@@ -416,7 +416,7 @@ def _end_clo_group(
         kill_deadline = time.monotonic() + _SUPERVISOR_EXIT_SECONDS
         while _group_running(pgid, marker) and time.monotonic() < kill_deadline:
             heartbeat()
-        time.sleep(_POLL_SECONDS)
+            time.sleep(_POLL_SECONDS)
 
 
 def _await_supervisor_exit(
