@@ -6,7 +6,7 @@ This primer owns repository-specific choices. Setup resolves values from reposit
 | --- | --- |
 | GitHub repository (`host/owner/repo`) | `github.com/Rakurai/trellis`, private. Creating further labels or issues needs the engineer's authorization. |
 | Default branch for feature integration | `main` |
-| Issue relationships | Native sub-issues and blocking dependencies expected on github.com; the installed `gh` offers `--parent`, `--blocked-by` and `--blocking`. The sub-issue and dependency endpoints respond on this repository (verified read-only on issue 1). Write support is not yet exercised; use body links only if native writes fail. |
+| Issue relationships | Native sub-issues and blocking dependencies. Writes verified on this repository on 2026-12-08: `gh issue create --parent <n> --blocked-by <n,n>` created the links, and `gh api repos/Rakurai/trellis/issues/<n>/sub_issues` and `.../issues/<n>/dependencies/blocked_by` read them back. Body links are not used. |
 | Feature branch convention | `feature/<slug>/main` |
 | Slice branch convention | `feature/<slug>/slice-<issue-number>` |
 | Feature planning directory | `plans/<feature>/` (`spec.md`, `plan.md`, `notes.md`) |
