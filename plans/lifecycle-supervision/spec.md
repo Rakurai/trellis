@@ -16,7 +16,7 @@ An operator, through the CLI, can start one optimization run on an experiment ta
 - **R6 One run per target.** A lock in the target blocks a second start. A lock whose process is gone is reported as stale before it is cleared.
 - **R7 Stop.** `stop` sends SIGTERM to the `clo` process group, waits with a timeout, then SIGKILL. It then removes the orphan worktree, checks the target back out to its original branch, and records `stopped`. The cleanup is in one module so it can be dropped when optimus stops cleanly.
 - **R8 Restart.** `restart` starts a new run after a `halted` or `stopped` one and links the records. There is no automatic retry.
-- **R9 Detach and reattach.** The supervisor survives the CLI exiting. A later `status` or `attach`-style follow of the progress events works from the record and the output, with no connection to the original process.
+- **R9 Detach and reattach.** The supervisor survives the CLI exiting. A later `status`, or `follow` of the progress events, works from the record and the captured output, with no connection to the original process.
 - **R10 Done.** A run that exits 0 is `done`. Best-experiment reporting is left to the results feature.
 
 ## Constraints
