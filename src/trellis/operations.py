@@ -14,8 +14,13 @@ from pathlib import Path
 
 from trellis import runstore
 from trellis.cleanup import restore_target
-from trellis.clo import latest_progress, run_branch_of
-from trellis.errors import NothingToStopError, RestartRefusedError, TargetError
+from trellis.clo import latest_progress, run_branch_of, scaffold_check
+from trellis.errors import (
+    NothingToStopError,
+    RestartRefusedError,
+    ScaffoldInvalidError,
+    TargetError,
+)
 from trellis.models import ProgressEvent, RunRecord, RunStatus
 from trellis.setup_gate import require_confirmed_setup
 from trellis.state import derive_state
@@ -119,6 +124,10 @@ def _check_launchable(target: Path) -> None:
     ScaffoldInvalidError naming its errors when the target is not valid, then calls
     `require_confirmed_setup`. Called by `_launch` with the lock held and the target restored.
     """
+    report = scaffold_check(target)
+    if not report.valid:
+        listed = "; ".join(report.errors) or "no errors listed"
+        raise ScaffoldInvalidError(f"the scaffold in {target} is not valid: {listed}")
     require_confirmed_setup(target)
 
 
