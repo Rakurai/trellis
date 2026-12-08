@@ -1,0 +1,10 @@
+{
+  "run_id": "",
+  "status": "running",
+  "branch": "clo/experiments/run-20261208-174636",
+  "total_experiments": 0,
+  "best_experiment": null,
+  "best_metrics": {},
+  "iterations_remaining": 20,
+  "stall_count": 0
+}

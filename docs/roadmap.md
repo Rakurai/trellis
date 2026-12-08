@@ -9,7 +9,7 @@ comfy-opt has no code yet and is building toward its own route in its `docs/road
 | # | Feature | Outcome | Needs |
 | --- | --- | --- | --- |
 | 1 | Integration-contract spike, part A (optimus) | Run `clo status`, `history`, `show`, `scaffold-check` and a halt against optimus's `invoice-extractor` example. Record which outputs are machine-readable, how a halt, stop and resume appear, and whether `clo` exposes a version. Evidence goes in `spike-results/`, and real output becomes the fixtures for the fake tools. | Nothing |
-| 2 | Single-chain lifecycle and supervision | Start, detach and reattach, interrupt behavior, halt classification by operator action, retry or alert, and state derived from git. Runs survive their front ends, which settles the supervisor process model. Developed and tested against optimus and the fake tools. | Feature 1; optimus requests marked in the ledger |
+| 2 | Single-chain lifecycle and supervision | Start, detach and reattach, interrupt behavior, halt classification by operator action, retry or alert, and state derived from git. Runs survive their front ends, which settles the supervisor process model. Allows one `optimize` per target at a time, because concurrent runs corrupt each other, and cleans up the branch and worktree a signal leaves behind. Developed and tested against optimus and the fake tools. | Feature 1; optimus requests marked in the ledger |
 | 3 | Resource manager | Start or attach to ComfyUI, check health, verify the MCP server and VLM endpoint, serialize queue access, place endpoint tiers and credentials, and run the startup compatibility guard. | Feature 1 |
 | 4 | Task intake | Wrap import, goal spec, trusted sidecar and axis tuning, ending at the human-confirmed setup gate. | comfy-opt import and goal loader (their feature 2) |
 | 5 | Results and export | Winner selection with an override, `comfy-opt export`, a run report and links to the commit trail. | comfy-opt export round trip (their feature 4) |
@@ -29,10 +29,11 @@ Status is `proposed`, `filed` or `landed`. A request becomes `landed` when the c
 
 | Request | Sibling | Sibling issue | Status | Unblocks |
 | --- | --- | --- | --- | --- |
-| Machine-readable (`--json`) status, progress and halt output | optimus | none | proposed, pending spike A | Features 2 and 7 |
-| Non-interactive start and resume | optimus | none | proposed, pending spike A | Feature 2 |
-| Stop and resume semantics for external supervision (issues #53 and #54 may already cover part) | optimus | none | proposed, pending spike A | Feature 2 |
-| `--version` on `clo` | optimus | none | proposed, pending spike A | Feature 3 |
+| `clo status` reports a halted chain and populates `run_id` (the `-o json` output exists, but a halted chain reads as `running` with an empty `run_id`) | optimus | none | proposed; evidence in `spike-results/optimus-contract.md` | Features 2 and 7 |
+| Resume an existing run branch non-interactively (a second `optimize` starts a new run) | optimus | none | proposed; evidence as above | Feature 2 |
+| Stop cleanly on SIGTERM and SIGINT: restore the branch, remove the worktree, record the stop (optimus issues #53 and #54 do not cover it) | optimus | none | proposed; evidence as above | Feature 2 |
+| `--version` on `clo` | optimus | none | proposed; confirmed absent | Feature 3 |
+| Command listing the adapters `clo` can see (or Trellis checks in clo's environment instead) | optimus | none | proposed, optional | Feature 3 |
 | Correct the `ProposerCheckObjection` docstring, which describes severity gating the code does not implement | optimus | none | proposed | None |
 | Attach-mode log-capture shim (open item in comfy-opt) | comfy-opt | none | proposed | Feature 2 on a user-launched ComfyUI |
 | Non-interactive import (comfy-opt's architecture already requires it) | comfy-opt | none | proposed; already committed in comfy-opt's architecture, so file nothing | Feature 4 |
