@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 from collections.abc import Callable
 from pathlib import Path
@@ -175,9 +176,13 @@ def test_a_clo_run_that_exits_zero_is_done(target: Path, fake_clo: Callable[[str
 
 
 def test_a_missing_clo_executable_halts_the_run_with_a_reason(
-    target: Path, monkeypatch: pytest.MonkeyPatch
+    target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("PATH", "/nonexistent")
+    # A PATH holding only git: `clo` is absent, but Trellis's own git calls still work.
+    git_only = tmp_path / "git-only"
+    git_only.mkdir()
+    (git_only / "git").symlink_to(shutil.which("git") or "git")
+    monkeypatch.setenv("PATH", str(git_only))
     start_run(target)
 
     halted = status_when(target, lambda s: s.state == "halted")
