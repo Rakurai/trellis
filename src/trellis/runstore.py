@@ -77,8 +77,13 @@ def read_record(target: Path, run_id: str) -> RunRecord | None:
 
 def latest_run_id(target: Path) -> str | None:
     """The id of the most recently started run with a record, or None when there is none."""
-    ids = sorted(p.stem for p in runs_dir(target).glob("*.json"))
-    return ids[-1] if ids else None
+    # Ids carry whole seconds only, so runs started within one second order by `started_at`.
+    started: list[tuple[datetime, str]] = []
+    for path in runs_dir(target).glob("*.json"):
+        record = read_record(target, path.stem)
+        if record is not None:
+            started.append((record.started_at, path.stem))
+    return max(started)[1] if started else None
 
 
 def ensure_excluded(target: Path) -> None:
