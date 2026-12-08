@@ -15,6 +15,7 @@ from pathlib import Path
 from trellis import procident, runstore
 from trellis.cleanup import restore_target
 from trellis.clo import (
+    final_error,
     latest_progress,
     parse_progress_line,
     run_branch_of,
@@ -33,7 +34,6 @@ from trellis.setup_gate import require_confirmed_setup
 from trellis.state import derive_state
 
 _GIT_TIMEOUT = 30
-_STDERR_TAIL_BYTES = 256 * 1024
 _POLL_SECONDS = 0.05
 _SUPERVISOR_EXIT_SECONDS = 15.0
 _STOP_GRACE_SECONDS = 60.0
@@ -57,21 +57,6 @@ def _current_branch(target: Path) -> str:
     if result.returncode != 0 or not branch:
         raise TargetError(f"{target} has no branch checked out to restore after a run")
     return branch
-
-
-def _stderr_tail(target: Path, run_id: str) -> str:
-    """The last part of the run's captured stderr, starting at a line boundary."""
-    try:
-        with runstore.stderr_path(target, run_id).open("rb") as handle:
-            size = handle.seek(0, 2)
-            start = max(0, size - _STDERR_TAIL_BYTES)
-            handle.seek(start)
-            data = handle.read()
-    except FileNotFoundError:
-        return ""
-    if start > 0:
-        data = data.partition(b"\n")[2]
-    return data.decode("utf-8", errors="replace")
 
 
 def start_run(target: Path) -> RunRecord:
@@ -168,13 +153,17 @@ def _check_launchable(target: Path) -> None:
     """Refuse a launch the target is not ready for.
 
     Runs `clo scaffold-check` through `trellis.clo.scaffold_check` and raises
-    ScaffoldInvalidError naming its errors when the target is not valid, then calls
+    ScaffoldInvalidError giving the failure count or error code, never `clo`'s text, when the target is not valid, then calls
     `require_confirmed_setup`. Called by `_launch` with the lock held and the target restored.
     """
     report = scaffold_check(target)
     if not report.valid:
-        listed = "; ".join(report.errors) or "no errors listed"
-        raise ScaffoldInvalidError(f"the scaffold in {target} is not valid: {listed}")
+        if report.code is not None:
+            detail = f"clo scaffold-check reported {report.code}"
+        else:
+            count = len(report.errors)
+            detail = f"{count} scaffold check{'' if count == 1 else 's'} failed"
+        raise ScaffoldInvalidError(f"the scaffold in {target} is not valid: {detail}")
     require_confirmed_setup(target)
 
 
@@ -273,7 +262,12 @@ def get_status(target: Path) -> RunStatus | None:
     state, halt_class, reason = derive_state(
         record, supervisor_alive=runstore.supervisor_alive(target, run_id)
     )
-    progress = latest_progress(_stderr_tail(target, run_id))
+    tail = runstore.read_stderr_tail(target, run_id)
+    progress = latest_progress(tail)
+    halt_message = None
+    if state == "halted" and (record.exit_code is not None or record.halt_code is not None):
+        error = final_error(tail)
+        halt_message = None if error is None else error.message
     run_branch = record.run_branch
     if run_branch is None and progress is not None:
         run_branch = run_branch_of(progress)
@@ -288,6 +282,7 @@ def get_status(target: Path) -> RunStatus | None:
         progress=progress,
         record=record,
         skipped_records=scan.skipped_records,
+        halt_message=halt_message,
     )
 
 

@@ -29,7 +29,7 @@ def scaffold_check(target: Path) -> ScaffoldReport:
 
     A `{"valid": ..., "errors": [...]}` object on stdout is the report, whatever the exit code.
     A final error object on stderr (for example a missing manifest) is reported as invalid with
-    its message as the one error. Raises CloUnavailableError when `clo` cannot be started and
+    its code on the report; the message is not kept. Raises CloUnavailableError when `clo` cannot be started and
     CloContractError, naming the field, when neither shape is present or the output is
     malformed.
     """
@@ -54,7 +54,7 @@ def scaffold_check(target: Path) -> ScaffoldReport:
         return report
     error = final_error(completed.stderr)
     if error is not None:
-        return ScaffoldReport(valid=False, errors=(error.message,))
+        return ScaffoldReport(valid=False, errors=(), code=error.code)
     raise CloContractError(
         "clo scaffold-check produced no report: expected a JSON object with `valid` and "
         f"`errors` on stdout (exit code {completed.returncode})"
