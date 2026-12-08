@@ -6,6 +6,8 @@ output verbatim to the capture files, and records how the run ended.
 
 from __future__ import annotations
 
+import os
+import signal
 import sys
 import threading
 import time
@@ -63,12 +65,21 @@ def _finish(target: Path, record: RunRecord, exit_code: int | None, reason: str 
     runstore.release_lock(target, record.run_id)
 
 
+def _kill_group(pgid: int) -> None:
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def supervise(target: Path, run_id: str) -> None:
     pending = _wait_for_record(target, run_id)
     if pending is None:
         runstore.release_lock(target, run_id)
         return
     record: RunRecord = pending
+    if runstore.read_stop_marker(target, run_id) is not None:
+        return
     try:
         process = spawn(target)
     except CloUnavailableError as exc:
@@ -77,6 +88,9 @@ def supervise(target: Path, run_id: str) -> None:
     assert process.stdout is not None and process.stderr is not None
     record = record.model_copy(update={"state": "running", "clo_pid": process.pid})
     runstore.write_record(target, record)
+    if runstore.read_stop_marker(target, run_id) is not None:
+        # A stop arrived before clo_pid was recorded, so the stopper could not signal the group.
+        _kill_group(process.pid)
 
     branch_seen = threading.Event()
 

@@ -2,20 +2,27 @@
 
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
 import sys
 import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 from trellis import runstore
+from trellis.cleanup import restore_target
 from trellis.clo import latest_progress, run_branch_of
-from trellis.errors import TargetError
+from trellis.errors import NothingToStopError, TargetError
 from trellis.models import RunRecord, RunStatus
 from trellis.state import derive_state
 
 _GIT_TIMEOUT = 30
 _STDERR_TAIL_BYTES = 256 * 1024
+_POLL_SECONDS = 0.05
+_SUPERVISOR_EXIT_SECONDS = 15.0
+_STOP_REASON = "stopped by operator"
 
 
 def _current_branch(target: Path) -> str:
@@ -121,4 +128,79 @@ def stop_run(target: Path, *, term_timeout: float = 10.0) -> RunStatus:
     Then remove the orphan worktree, check out the original branch, record `stopped` and
     release the lock. Raises NothingToStopError when no run holds the lock.
     """
-    raise NotImplementedError
+    run_id = runstore.read_lock_holder(target)
+    if run_id is None:
+        raise NothingToStopError(f"no run holds the lock on {target}")
+    record = runstore.read_record(target, run_id)
+    if record is None:
+        runstore.release_lock(target, run_id)
+        raise NothingToStopError(f"run {run_id} was still starting and left no record")
+    runstore.create_stop_marker(target, run_id, _STOP_REASON)
+    if record.clo_pid is not None:
+        _terminate_group(record.clo_pid, term_timeout)
+    _await_supervisor_exit(record.supervisor_pid)
+    # The supervisor has stopped writing, so this read sees its last record.
+    latest = runstore.read_record(target, run_id) or record
+    if latest.clo_pid is not None and latest.clo_pid != record.clo_pid:
+        _terminate_group(latest.clo_pid, term_timeout)
+    restore_target(target, latest.original_branch)
+    stopped = latest.model_copy(
+        update={"state": "stopped", "stop_reason": _STOP_REASON, "ended_at": datetime.now(UTC)}
+    )
+    runstore.write_record(target, stopped)
+    runstore.release_lock(target, run_id)
+    status = get_status(target)
+    assert status is not None
+    return status
+
+
+def _group_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _signal_group(pgid: int, sig: signal.Signals) -> None:
+    try:
+        os.killpg(pgid, sig)
+    except ProcessLookupError:
+        pass
+
+
+def _terminate_group(pgid: int, term_timeout: float) -> None:
+    """SIGTERM the process group, then SIGKILL it if it outlives `term_timeout`."""
+    _signal_group(pgid, signal.SIGTERM)
+    deadline = time.monotonic() + term_timeout
+    while _group_alive(pgid) and time.monotonic() < deadline:
+        time.sleep(_POLL_SECONDS)
+    if _group_alive(pgid):
+        _signal_group(pgid, signal.SIGKILL)
+        kill_deadline = time.monotonic() + _SUPERVISOR_EXIT_SECONDS
+        while _group_alive(pgid) and time.monotonic() < kill_deadline:
+            time.sleep(_POLL_SECONDS)
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _await_supervisor_exit(pid: int) -> None:
+    """Wait for the supervisor to exit so it cannot write after the stopper; kill it if stuck."""
+    deadline = time.monotonic() + _SUPERVISOR_EXIT_SECONDS
+    while _pid_alive(pid) and time.monotonic() < deadline:
+        time.sleep(_POLL_SECONDS)
+    if _pid_alive(pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
