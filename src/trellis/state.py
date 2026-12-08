@@ -13,4 +13,6 @@ def derive_state(
     A record that says `pending` or `running` with no live supervisor reads as `halted`,
     class `unclassified`, reason "supervisor lost". Any other record reports as recorded.
     """
-    raise NotImplementedError
+    if record.state in ("pending", "running") and not supervisor_alive:
+        return "halted", "unclassified", "supervisor lost"
+    return record.state, record.halt_class, record.reason
