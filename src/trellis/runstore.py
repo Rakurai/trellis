@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from trellis.errors import LockHeldError, TargetError
-from trellis.models import RunRecord
+from trellis.models import ClearedLock, RunRecord, RunScan
 
 STORE_DIR = ".trellis"
 _GIT_TIMEOUT = 30
@@ -67,7 +67,10 @@ def write_record(target: Path, record: RunRecord) -> None:
 
 
 def read_record(target: Path, run_id: str) -> RunRecord | None:
-    """The run's record, or None when it does not exist. A malformed record raises."""
+    """The run's record, or None when it does not exist. A malformed record raises RecordError.
+
+    The error names the file and never quotes its content.
+    """
     try:
         text = record_path(target, run_id).read_text()
     except FileNotFoundError:
@@ -76,7 +79,10 @@ def read_record(target: Path, run_id: str) -> RunRecord | None:
 
 
 def latest_run_id(target: Path) -> str | None:
-    """The id of the most recently started run with a record, or None when there is none."""
+    """The id of the most recently started run with a readable record, or None when there is none.
+
+    Slice 3 makes this `scan_runs(target).latest_run_id`.
+    """
     # Ids carry whole seconds only, so runs started within one second order by `started_at`.
     started: list[tuple[datetime, str]] = []
     for path in runs_dir(target).glob("*.json"):
@@ -84,6 +90,35 @@ def latest_run_id(target: Path) -> str | None:
         if record is not None:
             started.append((record.started_at, path.stem))
     return max(started)[1] if started else None
+
+
+def scan_runs(target: Path) -> RunScan:
+    """Read every record: the most recently started run, and the record files that were skipped.
+
+    Latest is by `(started_at, run id)`. A malformed record is skipped and named in
+    `skipped_records` by file name. When every record is malformed, raises RecordError naming
+    them, because an unreadable store is a failure and not an empty one.
+    """
+    raise NotImplementedError
+
+
+def stale_lock(target: Path) -> ClearedLock | None:
+    """The target's lock when its holder is gone, else None.
+
+    Stale means the lock names no run, or names a run whose record exists and whose supervisor is
+    not alive (see `supervisor_alive`). A free lock, a live holder and a holder that has no record
+    yet (a launch in progress) are not stale.
+    """
+    raise NotImplementedError
+
+
+def clear_stale_lock(target: Path, stale: ClearedLock) -> bool:
+    """Remove the lock only if it still names `stale.run_id`; return whether this call removed it.
+
+    Of several concurrent callers clearing the same stale lock at most one returns True, and none
+    removes a lock another caller has since taken.
+    """
+    raise NotImplementedError
 
 
 def ensure_excluded(target: Path) -> None:
@@ -133,7 +168,10 @@ def read_lock_holder(target: Path) -> str | None:
 
 
 def supervisor_alive(target: Path, run_id: str) -> bool:
-    """Whether the run's supervisor process exists. A run with no record yet is still starting."""
+    """Whether the run's supervisor process is alive. A run with no record yet is still starting.
+
+    Slice 3 also compares the recorded `supervisor_proc_start`, so a recycled pid reads as gone.
+    """
     record = read_record(target, run_id)
     return True if record is None else _pid_alive(record.supervisor_pid)
 
@@ -141,7 +179,9 @@ def supervisor_alive(target: Path, run_id: str) -> bool:
 def acquire_lock(target: Path, run_id: str) -> None:
     """Take the target's lock for `run_id`, or raise LockHeldError naming the holder.
 
-    Creation is `O_EXCL`, so of any number of concurrent callers exactly one succeeds.
+    The lock is published already holding its run id (slice 3: written to a temporary file and
+    hard-linked into place), so a reader never sees a half-made lock, and of any number of
+    concurrent callers exactly one succeeds.
     """
     path = lock_path(target)
     path.parent.mkdir(parents=True, exist_ok=True)

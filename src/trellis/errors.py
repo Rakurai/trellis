@@ -19,3 +19,19 @@ class NothingToStopError(TrellisError):
 
 class RestartRefusedError(TrellisError):
     """The target has no halted or stopped latest run to restart."""
+
+
+class RecordError(TrellisError, ValueError):
+    """A run record file exists but is malformed. The message names the file, never its content."""
+
+
+class ScaffoldInvalidError(TrellisError):
+    """`clo scaffold-check` reported the target is not a valid scaffold. The message names the errors."""
+
+
+class SetupNotConfirmedError(TrellisError):
+    """The engineer has not confirmed the target's setup, so a run may not start."""
+
+
+class NothingToFollowError(TrellisError):
+    """The target has no run whose progress could be followed."""

@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from helpers import ORIGINAL_BRANCH, pid_alive, run_git, status_when, wait_for
 
+from trellis.clo import CloUnavailableError
 from trellis.errors import LockHeldError, NothingToStopError, TargetError
 from trellis.operations import get_status, start_run, stop_run
 
@@ -166,22 +167,22 @@ def test_a_clo_run_that_exits_zero_is_done(target: Path, fake_clo: Callable[[str
     assert done.halt_class is None
 
 
-def test_a_missing_clo_executable_halts_the_run_with_a_reason(
+def test_a_missing_clo_executable_refuses_the_start_and_names_clo(
     target: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A PATH holding only git: `clo` is absent, but Trellis's own git calls still work.
+    # Slice 3 changes the asserted behavior: `start` runs `clo scaffold-check` first, so a missing
+    # `clo` is now refused up front instead of halting the run afterwards. A PATH holding only
+    # git: `clo` is absent, but Trellis's own git calls still work.
     git_only = tmp_path / "git-only"
     git_only.mkdir()
     (git_only / "git").symlink_to(shutil.which("git") or "git")
     monkeypatch.setenv("PATH", str(git_only))
-    start_run(target)
 
-    halted = status_when(target, lambda s: s.state == "halted")
+    with pytest.raises(CloUnavailableError, match="clo"):
+        start_run(target)
 
-    assert halted.halt_class == "unclassified"
-    assert halted.reason is not None
-    assert "clo" in halted.reason
-    assert halted.record.exit_code is None
+    assert not (target / ".trellis" / "lock").exists()
+    assert list((target / ".trellis" / "runs").glob("*.json")) == []
 
 
 def test_start_refuses_a_target_that_is_not_a_git_repository(

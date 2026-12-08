@@ -83,3 +83,12 @@ def stop(target: TargetArg) -> None:
     with _operator_errors():
         report = operations.stop_run(target)
     typer.echo(f"run {report.run_id}: {report.state}")
+
+
+@app.command()
+def follow(
+    target: TargetArg,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit one ProgressEvent per line.")] = False,
+) -> None:
+    """Print TARGET's run progress as it arrives; exit when the run ends."""
+    raise NotImplementedError

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -15,7 +16,8 @@ from trellis import runstore
 from trellis.cleanup import restore_target
 from trellis.clo import latest_progress, run_branch_of
 from trellis.errors import NothingToStopError, RestartRefusedError, TargetError
-from trellis.models import RunRecord, RunStatus
+from trellis.models import ProgressEvent, RunRecord, RunStatus
+from trellis.setup_gate import require_confirmed_setup
 from trellis.state import derive_state
 
 _GIT_TIMEOUT = 30
@@ -77,6 +79,7 @@ def _launch(
     try:
         if restore_first:
             restore_target(target, original_branch)
+        _check_launchable(target)
         supervisor = subprocess.Popen(
             [sys.executable, "-m", "trellis.supervisor", str(target), run_id],
             cwd=target,
@@ -107,6 +110,29 @@ def _launch(
         runstore.release_lock(target, run_id)
         raise
     return record
+
+
+def _check_launchable(target: Path) -> None:
+    """Refuse a launch the target is not ready for.
+
+    Runs `clo scaffold-check` through `trellis.clo.scaffold_check` and raises
+    ScaffoldInvalidError naming its errors when the target is not valid, then calls
+    `require_confirmed_setup`. Called by `_launch` with the lock held and the target restored.
+    """
+    require_confirmed_setup(target)
+
+
+def follow_run(target: Path, *, poll_seconds: float = 0.2) -> Iterator[ProgressEvent]:
+    """Yield the progress events of the target's latest run, past and future, until it ends.
+
+    Reads only the run record and the run's captured stderr, so it works from any process. Yields
+    every event already captured, then new ones as they are written, parsing complete lines and
+    ignoring lines that are not progress events. Returns once the derived state is `halted`,
+    `stopped` or `done` and the capture has been read to its end, so a finished run yields its
+    events and returns. Raises NothingToFollowError when the target has no run. The caller cancels
+    by closing the iterator; each wait is at most `poll_seconds`.
+    """
+    raise NotImplementedError
 
 
 def restart_run(target: Path) -> RunRecord:

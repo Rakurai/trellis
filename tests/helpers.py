@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -53,3 +54,14 @@ def status_when(
         return current if current is not None and predicate(current) else None
 
     return wait_for(probe, timeout)
+
+
+def trellis_cli(*args: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
+    """Run the Trellis CLI as a separate process."""
+    return subprocess.run(
+        [sys.executable, "-m", "trellis", *args],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )

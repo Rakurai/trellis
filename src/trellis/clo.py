@@ -9,13 +9,29 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from trellis.errors import TrellisError
-from trellis.models import CloError, HaltClass, ProgressEvent
+from trellis.models import CloError, HaltClass, ProgressEvent, ScaffoldReport
 
 _ARGV = ["clo", "optimize", "-o", "json"]
 
 
 class CloUnavailableError(TrellisError):
     """The `clo` executable could not be started."""
+
+
+class CloContractError(TrellisError):
+    """`clo` produced output that does not match the documented contract."""
+
+
+def scaffold_check(target: Path) -> ScaffoldReport:
+    """Run `clo scaffold-check -o json` in `target` with an explicit timeout.
+
+    A `{"valid": ..., "errors": [...]}` object on stdout is the report, whatever the exit code.
+    A final error object on stderr (for example a missing manifest) is reported as invalid with
+    its message as the one error. Raises CloUnavailableError when `clo` cannot be started and
+    CloContractError, naming the field, when neither shape is present or the output is
+    malformed.
+    """
+    raise NotImplementedError
 
 
 def spawn(target: Path) -> subprocess.Popen[bytes]:
