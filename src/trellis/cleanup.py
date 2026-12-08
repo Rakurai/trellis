@@ -45,11 +45,17 @@ def _orphan_worktrees(target: Path) -> list[Path]:
 def restore_target(target: Path, original_branch: str) -> None:
     """Remove orphan `.clo-worktrees` entries and check out `original_branch`.
 
-    A target that is already clean is success. A failed git call raises CleanupError.
+    A target that is already clean is success. A failed git call raises CleanupError, as does a
+    run branch with uncommitted tracked changes, which is never discarded.
     """
     for worktree in _orphan_worktrees(target):
         _git(target, "worktree", "remove", "--force", str(worktree))
     _git(target, "worktree", "prune")
     current = _git(target, "branch", "--show-current").strip()
     if current != original_branch:
+        if _git(target, "status", "--porcelain", "--untracked-files=no").strip():
+            raise CleanupError(
+                f"branch {current} in {target} has uncommitted changes; commit or discard them, "
+                "then run `trellis stop` again"
+            )
         _git(target, "checkout", original_branch)

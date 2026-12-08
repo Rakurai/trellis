@@ -11,7 +11,7 @@ import typer
 
 from trellis import operations
 from trellis.errors import TrellisError
-from trellis.models import RunStatus
+from trellis.models import RunRecord, RunStatus
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -47,11 +47,22 @@ def _summary(status: RunStatus) -> str:
     return "\n".join(lines)
 
 
+def _echo_recovery(record: RunRecord) -> None:
+    """Tell the operator what the launch cleared or skipped on the way."""
+    if record.cleared_lock is not None:
+        holder = record.cleared_lock.run_id
+        named = f"run {holder}" if holder is not None else "no run"
+        typer.echo(f"cleared stale lock held by {named}")
+    if record.skipped_records:
+        typer.echo(f"skipped unreadable records: {', '.join(record.skipped_records)}")
+
+
 @app.command()
 def start(target: TargetArg) -> None:
     """Start a detached run on TARGET and return once its record exists."""
     with _operator_errors():
         record = operations.start_run(target)
+    _echo_recovery(record)
     typer.echo(f"started run {record.run_id}")
 
 
@@ -60,6 +71,7 @@ def restart(target: TargetArg) -> None:
     """Start a new run on TARGET after its latest run halted or was stopped."""
     with _operator_errors():
         record = operations.restart_run(target)
+    _echo_recovery(record)
     typer.echo(f"restarted run {record.previous_run_id} as run {record.run_id}")
 
 
