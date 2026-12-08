@@ -8,21 +8,37 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
-from trellis import runstore
+from trellis import procident, runstore
 from trellis.cleanup import restore_target
-from trellis.clo import latest_progress, run_branch_of
-from trellis.errors import NothingToStopError, RestartRefusedError, TargetError
-from trellis.models import RunRecord, RunStatus
+from trellis.clo import (
+    latest_progress,
+    parse_progress_line,
+    run_branch_of,
+    scaffold_check,
+)
+from trellis.errors import (
+    LockHeldError,
+    NothingToFollowError,
+    NothingToStopError,
+    RestartRefusedError,
+    ScaffoldInvalidError,
+    TargetError,
+)
+from trellis.models import ClearedLock, ProgressEvent, RunRecord, RunStatus
+from trellis.setup_gate import require_confirmed_setup
 from trellis.state import derive_state
 
 _GIT_TIMEOUT = 30
 _STDERR_TAIL_BYTES = 256 * 1024
 _POLL_SECONDS = 0.05
 _SUPERVISOR_EXIT_SECONDS = 15.0
+_STOP_GRACE_SECONDS = 60.0
 _STOP_REASON = "stopped by operator"
+_TERMINAL_STATES = ("halted", "stopped", "done")
 
 
 def _current_branch(target: Path) -> str:
@@ -69,14 +85,50 @@ def start_run(target: Path) -> RunRecord:
 
 
 def _launch(
-    target: Path, original_branch: str, *, previous_run_id: str | None, restore_first: bool
+    target: Path,
+    original_branch: str,
+    *,
+    previous_run_id: str | None,
+    restore_first: bool,
+    skipped_records: tuple[str, ...] = (),
 ) -> RunRecord:
-    """Take the lock, optionally restore the target, and start a supervisor with its record."""
+    """Take the lock (recovering a stale one), optionally restore the target, and start a supervisor.
+
+    A stale lock whose run left a record is recovered: its surviving `clo` group is ended, its
+    lock cleared, and the target restored to that run's original branch, which the new run
+    records as its own. A live holder raises LockHeldError.
+    """
     run_id = runstore.new_run_id()
-    runstore.acquire_lock(target, run_id)
+    cleared: ClearedLock | None = None
+    stale_record: RunRecord | None = None
+    try:
+        runstore.acquire_lock(target, run_id)
+    except LockHeldError:
+        stale = runstore.stale_lock(target)
+        if stale is None:
+            raise
+        stale_record = None if stale.run_id is None else runstore.read_record(target, stale.run_id)
+        if stale_record is not None:
+            _end_clo_group(stale_record, _SUPERVISOR_EXIT_SECONDS)
+        if not runstore.clear_stale_lock(target, stale):
+            raise
+        cleared = stale
+        runstore.acquire_lock(target, run_id)
+        if stale_record is not None:
+            original_branch = stale_record.original_branch
+            restore_first = True
     try:
         if restore_first:
             restore_target(target, original_branch)
+        _check_launchable(target)
+    except BaseException:
+        runstore.release_lock(target, run_id)
+        if cleared is not None and cleared.run_id is not None and stale_record is not None:
+            # Hand the lock back to the stale run so `stop` and a later start still find the
+            # target on its run branch and retry the restore.
+            runstore.acquire_lock(target, cleared.run_id)
+        raise
+    try:
         supervisor = subprocess.Popen(
             [sys.executable, "-m", "trellis.supervisor", str(target), run_id],
             cwd=target,
@@ -97,8 +149,11 @@ def _launch(
         run_id=run_id,
         original_branch=original_branch,
         supervisor_pid=supervisor.pid,
+        supervisor_proc_start=procident.start_marker(supervisor.pid),
         started_at=datetime.now(UTC),
         previous_run_id=previous_run_id,
+        cleared_lock=cleared,
+        skipped_records=skipped_records,
     )
     try:
         runstore.write_record(target, record)
@@ -107,6 +162,80 @@ def _launch(
         runstore.release_lock(target, run_id)
         raise
     return record
+
+
+def _check_launchable(target: Path) -> None:
+    """Refuse a launch the target is not ready for.
+
+    Runs `clo scaffold-check` through `trellis.clo.scaffold_check` and raises
+    ScaffoldInvalidError naming its errors when the target is not valid, then calls
+    `require_confirmed_setup`. Called by `_launch` with the lock held and the target restored.
+    """
+    report = scaffold_check(target)
+    if not report.valid:
+        listed = "; ".join(report.errors) or "no errors listed"
+        raise ScaffoldInvalidError(f"the scaffold in {target} is not valid: {listed}")
+    require_confirmed_setup(target)
+
+
+def follow_run(target: Path, *, poll_seconds: float = 0.2) -> Iterator[ProgressEvent]:
+    """Yield the progress events of the target's latest run, past and future, until it ends.
+
+    Reads only the run record and the run's captured stderr, so it works from any process. Yields
+    every event already captured, then new ones as they are written, parsing complete lines and
+    ignoring lines that are not progress events. Returns once the derived state is `halted`,
+    `stopped` or `done` and the capture has been read to its end, so a finished run yields its
+    events and returns. Raises NothingToFollowError when the target has no run. The caller cancels
+    by closing the iterator; each wait is at most `poll_seconds`.
+    """
+    status = get_status(target)
+    if status is None:
+        raise NothingToFollowError(f"no run recorded for {target} to follow")
+    run_id = status.run_id
+    path = runstore.stderr_path(target, run_id)
+    offset = 0
+    pending = b""
+    while True:
+        # Read the state before draining: the supervisor writes the terminal record after the
+        # pipes drain, so a terminal state seen first means the drain below reaches the end.
+        current = get_status(target)
+        ended = current is not None and current.state in _TERMINAL_STATES
+        if ended and current is not None and current.state == "halted" and _stop_in_progress(
+            target, run_id
+        ):
+            # A stop kills `clo`, so the supervisor records `halted` before `stop_run` records
+            # `stopped`; the run is not over until then.
+            ended = False
+        try:
+            with path.open("rb") as handle:
+                handle.seek(offset)
+                data = handle.read()
+        except FileNotFoundError:
+            data = b""
+        offset += len(data)
+        pending += data
+        *lines, pending = pending.split(b"\n")
+        for raw in lines:
+            event = parse_progress_line(raw.decode("utf-8", errors="replace"))
+            if event is not None:
+                yield event
+        if ended:
+            return
+        time.sleep(poll_seconds)
+
+
+def _stop_in_progress(target: Path, run_id: str) -> bool:
+    """True while an operator's stop of this run has marked it but not yet released its lock.
+
+    A stop that was refused or crashed leaves the same marker and lock, so the marker counts only
+    for `_STOP_GRACE_SECONDS`; after that the run is reported as the halt it is.
+    """
+    marker = runstore.stop_marker_path(target, run_id)
+    try:
+        age = time.time() - marker.stat().st_mtime
+    except FileNotFoundError:
+        return False
+    return age < _STOP_GRACE_SECONDS and runstore.read_lock_holder(target) == run_id
 
 
 def restart_run(target: Path) -> RunRecord:
@@ -126,13 +255,18 @@ def restart_run(target: Path) -> RunRecord:
         )
     runstore.ensure_excluded(target)
     return _launch(
-        target, previous.original_branch, previous_run_id=previous.run_id, restore_first=True
+        target,
+        previous.original_branch,
+        previous_run_id=previous.run_id,
+        restore_first=True,
+        skipped_records=previous.skipped_records,
     )
 
 
 def get_status(target: Path) -> RunStatus | None:
     """Report the current run's state, or the most recent run's. None when no run was recorded."""
-    run_id = runstore.latest_run_id(target)
+    scan = runstore.scan_runs(target)
+    run_id = scan.latest_run_id
     record = None if run_id is None else runstore.read_record(target, run_id)
     if run_id is None or record is None:
         return None
@@ -153,6 +287,7 @@ def get_status(target: Path) -> RunStatus | None:
         run_branch=run_branch,
         progress=progress,
         record=record,
+        skipped_records=scan.skipped_records,
     )
 
 
@@ -170,13 +305,12 @@ def stop_run(target: Path, *, term_timeout: float = 10.0) -> RunStatus:
         runstore.release_lock(target, run_id)
         raise NothingToStopError(f"run {run_id} was still starting and left no record")
     runstore.create_stop_marker(target, run_id, _STOP_REASON)
-    if record.clo_pid is not None:
-        _terminate_group(record.clo_pid, term_timeout)
-    _await_supervisor_exit(record.supervisor_pid)
+    _end_clo_group(record, term_timeout)
+    _await_supervisor_exit(record.supervisor_pid, record.supervisor_proc_start)
     # The supervisor has stopped writing, so this read sees its last record.
     latest = runstore.read_record(target, run_id) or record
-    if latest.clo_pid is not None and latest.clo_pid != record.clo_pid:
-        _terminate_group(latest.clo_pid, term_timeout)
+    if latest.clo_pid != record.clo_pid:
+        _end_clo_group(latest, term_timeout)
     restore_target(target, latest.original_branch)
     stopped = latest.model_copy(
         update={"state": "stopped", "stop_reason": _STOP_REASON, "ended_at": datetime.now(UTC)}
@@ -188,7 +322,18 @@ def stop_run(target: Path, *, term_timeout: float = 10.0) -> RunStatus:
     return status
 
 
-def _group_alive(pgid: int) -> bool:
+def _group_running(pgid: int, marker: str | None) -> bool:
+    """Whether the recorded `clo` group still has members worth signalling.
+
+    The group is ours while its leader is the recorded process (`verified`) or while no process
+    holds the leader's pid (`gone`) and members remain. A leader that is another process or
+    cannot be verified is never ours.
+    """
+    identity = procident.check(pgid, marker)
+    if identity == "verified":
+        return True
+    if identity != "gone":
+        return False
     try:
         os.killpg(pgid, 0)
     except ProcessLookupError:
@@ -205,35 +350,37 @@ def _signal_group(pgid: int, sig: signal.Signals) -> None:
         pass
 
 
-def _terminate_group(pgid: int, term_timeout: float) -> None:
-    """SIGTERM the process group, then SIGKILL it if it outlives `term_timeout`."""
+def _end_clo_group(record: RunRecord, term_timeout: float) -> None:
+    """SIGTERM the record's `clo` group, then SIGKILL it if it outlives `term_timeout`.
+
+    Signals only a group that `_group_running` accepts; anything else counts as already exited.
+    """
+    pgid = record.clo_pid
+    if pgid is None:
+        return
+    marker = record.clo_proc_start
+    if not _group_running(pgid, marker):
+        return
     _signal_group(pgid, signal.SIGTERM)
     deadline = time.monotonic() + term_timeout
-    while _group_alive(pgid) and time.monotonic() < deadline:
+    while _group_running(pgid, marker) and time.monotonic() < deadline:
         time.sleep(_POLL_SECONDS)
-    if _group_alive(pgid):
+    if _group_running(pgid, marker):
         _signal_group(pgid, signal.SIGKILL)
         kill_deadline = time.monotonic() + _SUPERVISOR_EXIT_SECONDS
-        while _group_alive(pgid) and time.monotonic() < kill_deadline:
+        while _group_running(pgid, marker) and time.monotonic() < kill_deadline:
             time.sleep(_POLL_SECONDS)
 
 
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+def _await_supervisor_exit(pid: int, marker: str | None) -> None:
+    """Wait for the supervisor to exit so it cannot write after the stopper; kill it if stuck.
 
-
-def _await_supervisor_exit(pid: int) -> None:
-    """Wait for the supervisor to exit so it cannot write after the stopper; kill it if stuck."""
+    Only a process verified as the recorded supervisor is waited on or killed.
+    """
     deadline = time.monotonic() + _SUPERVISOR_EXIT_SECONDS
-    while _pid_alive(pid) and time.monotonic() < deadline:
+    while procident.check(pid, marker) == "verified" and time.monotonic() < deadline:
         time.sleep(_POLL_SECONDS)
-    if _pid_alive(pid):
+    if procident.check(pid, marker) == "verified":
         try:
             os.kill(pid, signal.SIGKILL)
         except ProcessLookupError:

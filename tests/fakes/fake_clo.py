@@ -11,6 +11,15 @@ Scenario comes from FAKE_CLO_SCENARIO:
 - halt-no-error: the captured halt without its final error object, exit 1, as for a crash.
 - done: emit the start and baseline events and exit 0. The real success output was not
   captured by the spike, so only the exit code is claimed here.
+
+`clo scaffold-check -o json` comes from FAKE_CLO_SCAFFOLD and appends its working directory to
+the file named by FAKE_CLO_SCAFFOLD_LOG:
+- valid (default): the captured stdout of fixture scaffold-check-nosecret, exit 0.
+- invalid: `{"valid": false, "errors": [...]}` on stdout, exit 0. DERIVED from optimus's
+  `scaffold_check_cmd.py`, which prints the report with exit 0 in JSON mode; the error text
+  follows its "Surface file not found" shape. Not captured from a real run.
+- error: the manifest-not-found error object on stderr, exit 1. DERIVED from `output_error` in
+  the same source and the error shape captured in the spike (`{"code", "message", "details"}`).
 """
 
 from __future__ import annotations
@@ -40,7 +49,34 @@ def git(*args: str) -> None:
     subprocess.run(["git", *GIT_ID, *args], check=True, capture_output=True, timeout=30)
 
 
+SCAFFOLD_FIXTURE = "scaffold-check-nosecret.stdout"
+INVALID_ERRORS = ["Surface file not found: prompts/system.md", "Surface directory not found: tools"]
+MANIFEST_ERROR = {
+    "code": "MANIFEST_NOT_FOUND",
+    "message": "No manifest found in the plugin directory",
+    "details": None,
+}
+
+
+def scaffold_check() -> int:
+    log = os.environ.get("FAKE_CLO_SCAFFOLD_LOG")
+    if log:
+        with Path(log).open("a") as handle:
+            handle.write(os.getcwd() + "\n")
+    mode = os.environ.get("FAKE_CLO_SCAFFOLD", "valid")
+    if mode == "invalid":
+        sys.stdout.write(json.dumps({"valid": False, "errors": INVALID_ERRORS}, indent=2) + "\n")
+        return 0
+    if mode == "error":
+        sys.stderr.write(json.dumps(MANIFEST_ERROR) + "\n")
+        return 1
+    sys.stdout.write((Path(os.environ["FAKE_CLO_FIXTURES"]) / SCAFFOLD_FIXTURE).read_text())
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:] == ["scaffold-check", "-o", "json"]:
+        return scaffold_check()
     if sys.argv[1:] != ["optimize", "-o", "json"]:
         sys.stderr.write(f"fake clo: unexpected arguments {sys.argv[1:]}\n")
         return 64

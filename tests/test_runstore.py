@@ -14,7 +14,7 @@ import pytest
 
 from trellis import runstore
 from trellis.errors import LockHeldError, TargetError
-from trellis.models import RunRecord
+from trellis.models import ClearedLock, RunRecord
 
 
 def make_record(run_id: str, pid: int) -> RunRecord:
@@ -154,3 +154,53 @@ def test_stop_marker_carries_its_reason_and_is_absent_until_created(tmp_path: Pa
     runstore.create_stop_marker(tmp_path, "r1", "operator requested stop")
     assert runstore.read_stop_marker(tmp_path, "r1") == "operator requested stop"
     assert runstore.read_stop_marker(tmp_path, "r2") is None
+
+
+def test_a_lock_is_stale_when_it_names_no_run_or_a_run_whose_supervisor_is_gone(
+    tmp_path: Path,
+) -> None:
+    assert runstore.stale_lock(tmp_path) is None
+    runstore.lock_path(tmp_path).parent.mkdir(parents=True)
+    runstore.lock_path(tmp_path).write_text("")
+    assert runstore.stale_lock(tmp_path) == ClearedLock(run_id=None)
+
+    runstore.lock_path(tmp_path).write_text("r1")
+    assert runstore.stale_lock(tmp_path) is None  # no record yet: a launch in progress
+    runstore.write_record(tmp_path, make_record("r1", pid=os.getpid()))
+    assert runstore.stale_lock(tmp_path) is None
+    runstore.write_record(tmp_path, make_record("r1", pid=dead_pid()))
+    assert runstore.stale_lock(tmp_path) == ClearedLock(run_id="r1")
+
+
+def test_clearing_a_stale_lock_never_removes_a_lock_that_changed_hands(tmp_path: Path) -> None:
+    runstore.write_record(tmp_path, make_record("r1", pid=dead_pid()))
+    runstore.acquire_lock(tmp_path, "r1")
+    stale = runstore.stale_lock(tmp_path)
+    assert stale is not None
+
+    runstore.lock_path(tmp_path).write_text("r2")
+    assert runstore.clear_stale_lock(tmp_path, stale) is False
+    assert runstore.read_lock_holder(tmp_path) == "r2"
+
+    runstore.lock_path(tmp_path).write_text("r1")
+    assert runstore.clear_stale_lock(tmp_path, stale) is True
+    assert runstore.read_lock_holder(tmp_path) is None
+    assert runstore.clear_stale_lock(tmp_path, stale) is False
+
+
+def test_concurrent_clearing_of_one_stale_lock_removes_it_once(tmp_path: Path) -> None:
+    runstore.write_record(tmp_path, make_record("r1", pid=dead_pid()))
+    runstore.acquire_lock(tmp_path, "r1")
+    stale = runstore.stale_lock(tmp_path)
+    assert stale is not None
+    callers = 8
+    barrier = Barrier(callers)
+
+    def clear(_: int) -> bool:
+        barrier.wait()
+        return runstore.clear_stale_lock(tmp_path, stale)
+
+    with ThreadPoolExecutor(max_workers=callers) as pool:
+        results = list(pool.map(clear, range(callers)))
+
+    assert results.count(True) == 1

@@ -9,13 +9,77 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from trellis.errors import TrellisError
-from trellis.models import CloError, HaltClass, ProgressEvent
+from trellis.models import CloError, HaltClass, ProgressEvent, ScaffoldReport
 
 _ARGV = ["clo", "optimize", "-o", "json"]
+_SCAFFOLD_ARGV = ["clo", "scaffold-check", "-o", "json"]
+_SCAFFOLD_TIMEOUT = 60
 
 
 class CloUnavailableError(TrellisError):
     """The `clo` executable could not be started."""
+
+
+class CloContractError(TrellisError):
+    """`clo` produced output that does not match the documented contract."""
+
+
+def scaffold_check(target: Path) -> ScaffoldReport:
+    """Run `clo scaffold-check -o json` in `target` with an explicit timeout.
+
+    A `{"valid": ..., "errors": [...]}` object on stdout is the report, whatever the exit code.
+    A final error object on stderr (for example a missing manifest) is reported as invalid with
+    its message as the one error. Raises CloUnavailableError when `clo` cannot be started and
+    CloContractError, naming the field, when neither shape is present or the output is
+    malformed.
+    """
+    try:
+        completed = subprocess.run(
+            _SCAFFOLD_ARGV,
+            cwd=target,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=_SCAFFOLD_TIMEOUT,
+            check=False,
+        )
+    except OSError as exc:
+        raise CloUnavailableError(f"cannot start the clo executable: {exc}") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise CloContractError(
+            f"clo scaffold-check did not finish within {_SCAFFOLD_TIMEOUT} seconds"
+        ) from exc
+    report = _scaffold_report(completed.stdout)
+    if report is not None:
+        return report
+    error = final_error(completed.stderr)
+    if error is not None:
+        return ScaffoldReport(valid=False, errors=(error.message,))
+    raise CloContractError(
+        "clo scaffold-check produced no report: expected a JSON object with `valid` and "
+        f"`errors` on stdout (exit code {completed.returncode})"
+    )
+
+
+def _scaffold_report(stdout_text: str) -> ScaffoldReport | None:
+    text = stdout_text.strip()
+    if not text:
+        return None
+    try:
+        payload = json.loads(text)
+    except ValueError as exc:
+        raise CloContractError(
+            f"clo scaffold-check stdout is not valid JSON: {exc.__class__.__name__}"
+        ) from exc
+    if not isinstance(payload, dict) or "valid" not in payload:
+        return None
+    try:
+        return ScaffoldReport.model_validate(payload)
+    except ValidationError as exc:
+        fields = ", ".join(str(".".join(map(str, e["loc"]))) for e in exc.errors())
+        raise CloContractError(
+            f"clo scaffold-check report has an invalid field: {fields}"
+        ) from exc
 
 
 def spawn(target: Path) -> subprocess.Popen[bytes]:

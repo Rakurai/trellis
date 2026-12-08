@@ -34,6 +34,32 @@ class CloError(BaseModel):
     message: str
 
 
+class ClearedLock(BaseModel):
+    """A stale target lock that a launch cleared. `run_id` is None for a lock that named no run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    run_id: str | None
+
+
+class ScaffoldReport(BaseModel):
+    """The result of `clo scaffold-check -o json`. `errors` are shown as `clo` wrote them."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    valid: bool
+    errors: tuple[str, ...]
+
+
+class RunScan(BaseModel):
+    """The result of reading every run record: the latest run and the files that were skipped."""
+
+    model_config = ConfigDict(frozen=True)
+
+    latest_run_id: str | None
+    skipped_records: tuple[str, ...]
+
+
 class RunRecord(BaseModel):
     """The persisted record of one run. The only content is identifiers, pids, times and codes."""
 
@@ -43,7 +69,9 @@ class RunRecord(BaseModel):
     original_branch: str
     run_branch: str | None = None
     supervisor_pid: int
+    supervisor_proc_start: str | None = None
     clo_pid: int | None = None
+    clo_proc_start: str | None = None
     started_at: datetime
     ended_at: datetime | None = None
     state: RunState = "pending"
@@ -53,6 +81,8 @@ class RunRecord(BaseModel):
     reason: str | None = None
     stop_reason: str | None = None
     previous_run_id: str | None = None
+    cleared_lock: ClearedLock | None = None
+    skipped_records: tuple[str, ...] = ()
 
 
 class RunStatus(BaseModel):
@@ -69,3 +99,4 @@ class RunStatus(BaseModel):
     run_branch: str | None
     progress: ProgressEvent | None
     record: RunRecord
+    skipped_records: tuple[str, ...] = ()
