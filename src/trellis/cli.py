@@ -30,6 +30,8 @@ def _operator_errors() -> Iterator[None]:
 
 def _summary(status: RunStatus) -> str:
     lines = [f"run {status.run_id}: {status.state}"]
+    if status.halt_code is not None:
+        lines.append(f"halt code: {status.halt_code}")
     if status.halt_class is not None:
         lines.append(f"halt class: {status.halt_class}")
     if status.reason is not None:
@@ -49,6 +51,14 @@ def start(target: TargetArg) -> None:
     with _operator_errors():
         record = operations.start_run(target)
     typer.echo(f"started run {record.run_id}")
+
+
+@app.command()
+def restart(target: TargetArg) -> None:
+    """Start a new run on TARGET after its latest run halted or was stopped."""
+    with _operator_errors():
+        record = operations.restart_run(target)
+    typer.echo(f"restarted run {record.previous_run_id} as run {record.run_id}")
 
 
 @app.command()

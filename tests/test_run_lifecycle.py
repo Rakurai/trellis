@@ -10,19 +10,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from helpers import ORIGINAL_BRANCH, pid_alive, run_git, wait_for
+from helpers import ORIGINAL_BRANCH, pid_alive, run_git, status_when, wait_for
 
 from trellis.errors import LockHeldError, NothingToStopError, TargetError
-from trellis.models import RunStatus
 from trellis.operations import get_status, start_run, stop_run
-
-
-def status_when(target: Path, predicate: Callable[[RunStatus], bool]) -> RunStatus:
-    def probe() -> RunStatus | None:
-        current = get_status(target)
-        return current if current is not None and predicate(current) else None
-
-    return wait_for(probe)
 
 
 def worktree_paths(target: Path) -> list[str]:
@@ -161,7 +152,7 @@ def test_a_halted_clo_run_is_reported_halted_and_releases_the_target(
     assert halted.record.ended_at is not None
     assert halted.progress is not None
     assert halted.progress.phase == "halt"
-    assert halted.halt_class == "unclassified"
+    assert halted.halt_class == "retryable"
     assert start_run(target).run_id != first.run_id
 
 

@@ -17,8 +17,15 @@ from pathlib import Path
 from typing import IO
 
 from trellis import runstore
-from trellis.clo import CloUnavailableError, parse_progress_line, run_branch_of, spawn
-from trellis.models import RunRecord
+from trellis.clo import (
+    CloUnavailableError,
+    classify_halt,
+    final_error,
+    parse_progress_line,
+    run_branch_of,
+    spawn,
+)
+from trellis.models import CloError, RunRecord
 
 _RECORD_WAIT_SECONDS = 30.0
 _DRAIN_SECONDS = 5.0
@@ -43,6 +50,13 @@ def _copy(pipe: IO[bytes], destination: Path, on_line: Callable[[str], None] | N
                 on_line(raw.decode("utf-8", errors="replace"))
 
 
+def _read_final_error(target: Path, run_id: str) -> CloError | None:
+    path = runstore.stderr_path(target, run_id)
+    if not path.exists():
+        return None
+    return final_error(path.read_text(encoding="utf-8", errors="replace"))
+
+
 def _finish(target: Path, record: RunRecord, exit_code: int | None, reason: str | None) -> None:
     """Write the terminal record unless a stop was requested, then the stopper owns it."""
     if runstore.read_stop_marker(target, record.run_id) is not None:
@@ -52,12 +66,14 @@ def _finish(target: Path, record: RunRecord, exit_code: int | None, reason: str 
             update={"state": "done", "exit_code": 0, "ended_at": datetime.now(UTC)}
         )
     else:
+        error = _read_final_error(target, record.run_id)
         final = record.model_copy(
             update={
                 "state": "halted",
                 "exit_code": exit_code,
-                "halt_class": "unclassified",
-                "reason": reason,
+                "halt_code": error.code if error else None,
+                "halt_class": classify_halt(error.code if error else None),
+                "reason": error.message if error else reason,
                 "ended_at": datetime.now(UTC),
             }
         )

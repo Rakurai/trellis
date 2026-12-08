@@ -9,7 +9,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from trellis.errors import TrellisError
-from trellis.models import ProgressEvent
+from trellis.models import CloError, HaltClass, ProgressEvent
 
 _ARGV = ["clo", "optimize", "-o", "json"]
 
@@ -65,3 +65,38 @@ def latest_progress(stderr_text: str) -> ProgressEvent | None:
         if event is not None:
             latest = event
     return latest
+
+
+def final_error(stderr_text: str) -> CloError | None:
+    """Return the last JSON object with a string `code` and `message` in captured stderr.
+
+    Progress events carry no `code`, so they never match; library warnings and truncated JSON
+    are skipped. None means `clo` wrote no error object, for example when it was killed.
+    """
+    latest: CloError | None = None
+    for line in stderr_text.splitlines():
+        text = line.strip()
+        if not text.startswith("{"):
+            continue
+        try:
+            latest_candidate = CloError.model_validate(json.loads(text))
+        except (ValueError, ValidationError):
+            continue
+        latest = latest_candidate
+    return latest
+
+
+_HALT_CLASSES: dict[str, HaltClass] = {
+    "transient_halt": "retryable",
+    "role_halt": "needs-operator",
+    "observer_halt": "needs-operator",
+}
+
+
+def classify_halt(code: str | None) -> HaltClass:
+    """Map a `clo` error code to the action it needs from the operator.
+
+    `transient_halt` is `retryable`; `role_halt` and `observer_halt` are `needs-operator`;
+    any other code, and None for no error object, is `unclassified`.
+    """
+    return _HALT_CLASSES.get(code, "unclassified") if code is not None else "unclassified"

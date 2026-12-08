@@ -14,7 +14,7 @@ from pathlib import Path
 from trellis import runstore
 from trellis.cleanup import restore_target
 from trellis.clo import latest_progress, run_branch_of
-from trellis.errors import NothingToStopError, TargetError
+from trellis.errors import NothingToStopError, RestartRefusedError, TargetError
 from trellis.models import RunRecord, RunStatus
 from trellis.state import derive_state
 
@@ -65,10 +65,18 @@ def start_run(target: Path) -> RunRecord:
     target is not a git repository and LockHeldError when the target's lock is held.
     """
     runstore.ensure_excluded(target)
-    original_branch = _current_branch(target)
+    return _launch(target, _current_branch(target), previous_run_id=None, restore_first=False)
+
+
+def _launch(
+    target: Path, original_branch: str, *, previous_run_id: str | None, restore_first: bool
+) -> RunRecord:
+    """Take the lock, optionally restore the target, and start a supervisor with its record."""
     run_id = runstore.new_run_id()
     runstore.acquire_lock(target, run_id)
     try:
+        if restore_first:
+            restore_target(target, original_branch)
         supervisor = subprocess.Popen(
             [sys.executable, "-m", "trellis.supervisor", str(target), run_id],
             cwd=target,
@@ -80,6 +88,9 @@ def start_run(target: Path) -> RunRecord:
     except OSError as exc:
         runstore.release_lock(target, run_id)
         raise TargetError(f"cannot start the supervisor: {exc}") from exc
+    except BaseException:
+        runstore.release_lock(target, run_id)
+        raise
     # A caller that outlives the supervisor must reap it, or its zombie reads as a live pid.
     threading.Thread(target=supervisor.wait, daemon=True).start()
     record = RunRecord(
@@ -87,6 +98,7 @@ def start_run(target: Path) -> RunRecord:
         original_branch=original_branch,
         supervisor_pid=supervisor.pid,
         started_at=datetime.now(UTC),
+        previous_run_id=previous_run_id,
     )
     try:
         runstore.write_record(target, record)
@@ -95,6 +107,27 @@ def start_run(target: Path) -> RunRecord:
         runstore.release_lock(target, run_id)
         raise
     return record
+
+
+def restart_run(target: Path) -> RunRecord:
+    """Start a new run after the target's latest run was `halted` or `stopped`.
+
+    First restores the target to the previous run's original branch, which the new run records as
+    its own, then launches as `start_run` does and names the previous run in `previous_run_id`.
+    Never retries by itself. Raises RestartRefusedError when no run exists or the latest run is
+    `pending`, `running` or `done`, and LockHeldError when the target's lock is still held.
+    """
+    previous = get_status(target)
+    if previous is None:
+        raise RestartRefusedError(f"no run recorded for {target} to restart")
+    if previous.state not in ("halted", "stopped"):
+        raise RestartRefusedError(
+            f"run {previous.run_id} is {previous.state}; only a halted or stopped run can restart"
+        )
+    runstore.ensure_excluded(target)
+    return _launch(
+        target, previous.original_branch, previous_run_id=previous.run_id, restore_first=True
+    )
 
 
 def get_status(target: Path) -> RunStatus | None:
@@ -113,6 +146,7 @@ def get_status(target: Path) -> RunStatus | None:
     return RunStatus(
         run_id=run_id,
         state=state,
+        halt_code=record.halt_code,
         halt_class=halt_class,
         reason=reason,
         original_branch=record.original_branch,
