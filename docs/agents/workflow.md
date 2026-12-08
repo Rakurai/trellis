@@ -4,9 +4,9 @@ This primer owns repository-specific choices. Setup resolves values from reposit
 
 | Choice | Value |
 | --- | --- |
-| GitHub repository (`host/owner/repo`) | `github.com/Rakurai/trellis`, private. Not yet created; do not create it, its labels or issues without the engineer's authorization. |
+| GitHub repository (`host/owner/repo`) | `github.com/Rakurai/trellis`, private. Creating further labels or issues needs the engineer's authorization. |
 | Default branch for feature integration | `main` |
-| Issue relationships | Native sub-issues and blocking dependencies expected on github.com; the installed `gh` offers `--parent`, `--blocked-by` and `--blocking`. Unverified against the host until the repository exists; verify with read-only calls first. |
+| Issue relationships | Native sub-issues and blocking dependencies expected on github.com; the installed `gh` offers `--parent`, `--blocked-by` and `--blocking`. The sub-issue and dependency endpoints respond on this repository (verified read-only on issue 1). Write support is not yet exercised; use body links only if native writes fail. |
 | Feature branch convention | `feature/<slug>/main` |
 | Slice branch convention | `feature/<slug>/slice-<issue-number>` |
 | Feature planning directory | `plans/<feature>/` (`spec.md`, `plan.md`, `notes.md`) |
@@ -15,8 +15,8 @@ This primer owns repository-specific choices. Setup resolves values from reposit
 | Feature plan retention | The feature's planning directory is deleted at completion; Git history is the archive. Spike evidence lives in `spike-results/`. |
 | Jira, Confluence, Groundwork | Not used. |
 | Sibling trackers | optimus: `bmw.ghe.com/TechOfficeUSA/BMW.TOUS.Agent.Optimizer`, issues labeled `enhancement` and `ready-for-agent`. comfy-opt: `github.com/Rakurai/comfy-opt`. Filing in either needs the engineer's authorization each time. |
-| Upstream tracking issues | A Trellis-side issue per filed sibling request, label `upstream` (not yet created), linking the sibling issue by URL because native dependencies cannot cross hosts. Slices that need the change are natively blocked by it. |
-| Pause label | `poc:paused` (not yet created) |
+| Upstream tracking issues | A Trellis-side issue per filed sibling request, label `upstream`, linking the sibling issue by URL because native dependencies cannot cross hosts. Slices that need the change are natively blocked by it. |
+| Pause label | `poc:paused` |
 | Validation command sources | `pyproject.toml` tool configuration, run through `uv`: `uv run ruff check`, `uv run mypy`, `uv run pytest -m "not smoke"`. Formatting is not enforced by a command; layout stays as written. |
 | Validation environment/cost boundaries | The three routine commands need no further authorization and use only fakes. Tests marked `smoke` use the real `clo`, `comfy-opt`, ComfyUI and LLM endpoints, and run only when the engineer authorizes that run. |
 
