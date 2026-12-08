@@ -70,3 +70,15 @@ def test_a_non_repository_is_a_failure(tmp_path: Path) -> None:
     plain.mkdir()
     with pytest.raises(CleanupError):
         restore_target(plain, ORIGINAL_BRANCH)
+
+
+def test_a_branch_name_matching_a_tracked_file_is_never_taken_for_a_path(target: Path) -> None:
+    (target / "docs").write_text("a tracked file named like the lost branch\n")
+    run_git(target, "add", "docs")
+    run_git(target, "commit", "-m", "add docs")
+    leave_sigterm_state(target)
+
+    with pytest.raises(CleanupError):
+        restore_target(target, "docs")
+
+    assert run_git(target, "branch", "--show-current") == RUN_BRANCH

@@ -8,13 +8,14 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
 from trellis import procident, runstore
 from trellis.cleanup import restore_target
 from trellis.clo import (
+    final_error,
     latest_progress,
     parse_progress_line,
     run_branch_of,
@@ -30,10 +31,9 @@ from trellis.errors import (
 )
 from trellis.models import ClearedLock, ProgressEvent, RunRecord, RunStatus
 from trellis.setup_gate import require_confirmed_setup
-from trellis.state import derive_state
+from trellis.state import derive_state, halted_record
 
 _GIT_TIMEOUT = 30
-_STDERR_TAIL_BYTES = 256 * 1024
 _POLL_SECONDS = 0.05
 _SUPERVISOR_EXIT_SECONDS = 15.0
 _STOP_GRACE_SECONDS = 60.0
@@ -57,21 +57,6 @@ def _current_branch(target: Path) -> str:
     if result.returncode != 0 or not branch:
         raise TargetError(f"{target} has no branch checked out to restore after a run")
     return branch
-
-
-def _stderr_tail(target: Path, run_id: str) -> str:
-    """The last part of the run's captured stderr, starting at a line boundary."""
-    try:
-        with runstore.stderr_path(target, run_id).open("rb") as handle:
-            size = handle.seek(0, 2)
-            start = max(0, size - _STDERR_TAIL_BYTES)
-            handle.seek(start)
-            data = handle.read()
-    except FileNotFoundError:
-        return ""
-    if start > 0:
-        data = data.partition(b"\n")[2]
-    return data.decode("utf-8", errors="replace")
 
 
 def start_run(target: Path) -> RunRecord:
@@ -117,16 +102,33 @@ def _launch(
         if stale_record is not None:
             original_branch = stale_record.original_branch
             restore_first = True
+    if not restore_first:
+        # The target may still sit on the run branch of a halted or done run; the branch to
+        # return the operator to is that run's original branch, not the leftover run branch.
+        previous = get_status(target)
+        if previous is not None and previous.run_branch == original_branch:
+            original_branch = previous.original_branch
+            restore_first = True
+    restore_refused = False
     try:
         if restore_first:
-            restore_target(target, original_branch)
+            try:
+                restore_target(target, original_branch)
+            except BaseException:
+                restore_refused = True
+                raise
         _check_launchable(target)
-    except BaseException:
+    except BaseException as failure:
         runstore.release_lock(target, run_id)
-        if cleared is not None and cleared.run_id is not None and stale_record is not None:
-            # Hand the lock back to the stale run so `stop` and a later start still find the
-            # target on its run branch and retry the restore.
-            runstore.acquire_lock(target, cleared.run_id)
+        if restore_refused and cleared is not None and cleared.run_id is not None:
+            # The old run's branch is still checked out: hand the lock back so `stop` and a
+            # later start can retry the restore.
+            try:
+                runstore.acquire_lock(target, cleared.run_id)
+            except LockHeldError:
+                failure.add_note(
+                    "the stale lock could not be handed back: another starter took the lock first"
+                )
         raise
     try:
         supervisor = subprocess.Popen(
@@ -168,13 +170,17 @@ def _check_launchable(target: Path) -> None:
     """Refuse a launch the target is not ready for.
 
     Runs `clo scaffold-check` through `trellis.clo.scaffold_check` and raises
-    ScaffoldInvalidError naming its errors when the target is not valid, then calls
+    ScaffoldInvalidError giving the failure count or error code, never `clo`'s text, when the target is not valid, then calls
     `require_confirmed_setup`. Called by `_launch` with the lock held and the target restored.
     """
     report = scaffold_check(target)
     if not report.valid:
-        listed = "; ".join(report.errors) or "no errors listed"
-        raise ScaffoldInvalidError(f"the scaffold in {target} is not valid: {listed}")
+        if report.code is not None:
+            detail = f"clo scaffold-check reported {report.code}"
+        else:
+            count = len(report.errors)
+            detail = f"{count} scaffold check{'' if count == 1 else 's'} failed"
+        raise ScaffoldInvalidError(f"the scaffold in {target} is not valid: {detail}")
     require_confirmed_setup(target)
 
 
@@ -188,17 +194,17 @@ def follow_run(target: Path, *, poll_seconds: float = 0.2) -> Iterator[ProgressE
     events and returns. Raises NothingToFollowError when the target has no run. The caller cancels
     by closing the iterator; each wait is at most `poll_seconds`.
     """
-    status = get_status(target)
-    if status is None:
+    first = get_status(target)
+    if first is None:
         raise NothingToFollowError(f"no run recorded for {target} to follow")
-    run_id = status.run_id
+    run_id = first.run_id
     path = runstore.stderr_path(target, run_id)
     offset = 0
     pending = b""
     while True:
         # Read the state before draining: the supervisor writes the terminal record after the
         # pipes drain, so a terminal state seen first means the drain below reaches the end.
-        current = get_status(target)
+        current = _status_of(target, run_id)
         ended = current is not None and current.state in _TERMINAL_STATES
         if ended and current is not None and current.state == "halted" and _stop_in_progress(
             target, run_id
@@ -267,13 +273,27 @@ def get_status(target: Path) -> RunStatus | None:
     """Report the current run's state, or the most recent run's. None when no run was recorded."""
     scan = runstore.scan_runs(target)
     run_id = scan.latest_run_id
-    record = None if run_id is None else runstore.read_record(target, run_id)
-    if run_id is None or record is None:
+    if run_id is None:
+        return None
+    return _status_of(target, run_id, scan.skipped_records)
+
+
+def _status_of(
+    target: Path, run_id: str, skipped_records: tuple[str, ...] = ()
+) -> RunStatus | None:
+    """Report one run's status from its own record, without scanning the store."""
+    record = runstore.read_record(target, run_id)
+    if record is None:
         return None
     state, halt_class, reason = derive_state(
         record, supervisor_alive=runstore.supervisor_alive(target, run_id)
     )
-    progress = latest_progress(_stderr_tail(target, run_id))
+    tail = runstore.read_stderr_tail(target, run_id)
+    progress = latest_progress(tail)
+    halt_message = None
+    if state == "halted" and (record.exit_code is not None or record.halt_code is not None):
+        error = final_error(tail)
+        halt_message = None if error is None else error.message
     run_branch = record.run_branch
     if run_branch is None and progress is not None:
         run_branch = run_branch_of(progress)
@@ -287,7 +307,8 @@ def get_status(target: Path) -> RunStatus | None:
         run_branch=run_branch,
         progress=progress,
         record=record,
-        skipped_records=scan.skipped_records,
+        skipped_records=skipped_records,
+        halt_message=halt_message,
     )
 
 
@@ -304,19 +325,41 @@ def stop_run(target: Path, *, term_timeout: float = 10.0) -> RunStatus:
     if record is None:
         runstore.release_lock(target, run_id)
         raise NothingToStopError(f"run {run_id} was still starting and left no record")
-    runstore.create_stop_marker(target, run_id, _STOP_REASON)
-    _end_clo_group(record, term_timeout)
-    _await_supervisor_exit(record.supervisor_pid, record.supervisor_proc_start)
+
+    def beat() -> None:
+        # The marker's age is how `follow` tells a stop that is working from one that died.
+        runstore.create_stop_marker(target, run_id, _STOP_REASON)
+
+    beat()
+    _end_clo_group(record, term_timeout, beat)
+    beat()
+    _await_supervisor_exit(record.supervisor_pid, record.supervisor_proc_start, beat)
+    beat()
     # The supervisor has stopped writing, so this read sees its last record.
     latest = runstore.read_record(target, run_id) or record
+    if latest.state in ("done", "halted", "stopped"):
+        # The run ended on its own before the stop landed; keep its outcome.
+        runstore.release_lock(target, run_id)
+        return _reported(target)
+    error = final_error(runstore.read_stderr_tail(target, run_id))
+    if error is not None:
+        # `clo` halted before the stop landed and the supervisor never recorded it.
+        runstore.write_record(target, halted_record(latest, None, error))
+        runstore.release_lock(target, run_id)
+        return _reported(target)
     if latest.clo_pid != record.clo_pid:
-        _end_clo_group(latest, term_timeout)
+        _end_clo_group(latest, term_timeout, beat)
+        beat()
     restore_target(target, latest.original_branch)
     stopped = latest.model_copy(
         update={"state": "stopped", "stop_reason": _STOP_REASON, "ended_at": datetime.now(UTC)}
     )
     runstore.write_record(target, stopped)
     runstore.release_lock(target, run_id)
+    return _reported(target)
+
+
+def _reported(target: Path) -> RunStatus:
     status = get_status(target)
     assert status is not None
     return status
@@ -350,7 +393,9 @@ def _signal_group(pgid: int, sig: signal.Signals) -> None:
         pass
 
 
-def _end_clo_group(record: RunRecord, term_timeout: float) -> None:
+def _end_clo_group(
+    record: RunRecord, term_timeout: float, heartbeat: Callable[[], None] = lambda: None
+) -> None:
     """SIGTERM the record's `clo` group, then SIGKILL it if it outlives `term_timeout`.
 
     Signals only a group that `_group_running` accepts; anything else counts as already exited.
@@ -364,21 +409,26 @@ def _end_clo_group(record: RunRecord, term_timeout: float) -> None:
     _signal_group(pgid, signal.SIGTERM)
     deadline = time.monotonic() + term_timeout
     while _group_running(pgid, marker) and time.monotonic() < deadline:
+        heartbeat()
         time.sleep(_POLL_SECONDS)
     if _group_running(pgid, marker):
         _signal_group(pgid, signal.SIGKILL)
         kill_deadline = time.monotonic() + _SUPERVISOR_EXIT_SECONDS
         while _group_running(pgid, marker) and time.monotonic() < kill_deadline:
+            heartbeat()
             time.sleep(_POLL_SECONDS)
 
 
-def _await_supervisor_exit(pid: int, marker: str | None) -> None:
+def _await_supervisor_exit(
+    pid: int, marker: str | None, heartbeat: Callable[[], None] = lambda: None
+) -> None:
     """Wait for the supervisor to exit so it cannot write after the stopper; kill it if stuck.
 
     Only a process verified as the recorded supervisor is waited on or killed.
     """
     deadline = time.monotonic() + _SUPERVISOR_EXIT_SECONDS
     while procident.check(pid, marker) == "verified" and time.monotonic() < deadline:
+        heartbeat()
         time.sleep(_POLL_SECONDS)
     if procident.check(pid, marker) == "verified":
         try:

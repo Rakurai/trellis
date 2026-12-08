@@ -12,8 +12,10 @@ from trellis import operations
 from trellis.errors import ScaffoldInvalidError, SetupNotConfirmedError
 from trellis.operations import restart_run, start_run
 
-# The error strings the fake `clo scaffold-check` reports for its `invalid` mode.
+# The error strings the fake `clo scaffold-check` reports for its `invalid` mode. Slice 4 (S4-R2)
+# keeps them out of Trellis's error text: a refusal gives their count, never `clo`'s words.
 INVALID_ERRORS = ["Surface file not found: prompts/system.md", "Surface directory not found: tools"]
+INVALID_REFUSAL = "2 scaffold checks failed"
 
 
 def assert_nothing_launched(target: Path, runs: int = 0) -> None:
@@ -35,7 +37,7 @@ def test_a_valid_target_is_checked_in_the_target_and_the_run_proceeds(
     assert [Path(line).resolve() for line in checked] == [target.resolve()]
 
 
-def test_start_refuses_an_invalid_scaffold_and_names_every_error(
+def test_start_refuses_an_invalid_scaffold_and_gives_the_count_not_the_text(
     target: Path, fake_scaffold: Callable[[str], None]
 ) -> None:
     fake_scaffold("invalid")
@@ -43,19 +45,21 @@ def test_start_refuses_an_invalid_scaffold_and_names_every_error(
     with pytest.raises(ScaffoldInvalidError) as refusal:
         start_run(target)
 
+    assert INVALID_REFUSAL in str(refusal.value)
     for error in INVALID_ERRORS:
-        assert error in str(refusal.value)
+        assert error not in str(refusal.value)
     assert_nothing_launched(target)
 
 
-def test_a_scaffold_check_error_object_also_refuses_and_names_its_message(
+def test_a_scaffold_check_error_object_also_refuses_and_names_its_code_not_its_message(
     target: Path, fake_scaffold: Callable[[str], None]
 ) -> None:
     fake_scaffold("error")
 
-    with pytest.raises(ScaffoldInvalidError, match="No manifest found"):
+    with pytest.raises(ScaffoldInvalidError, match="MANIFEST_NOT_FOUND") as refusal:
         start_run(target)
 
+    assert "No manifest found" not in str(refusal.value)
     assert_nothing_launched(target)
 
 
@@ -67,7 +71,7 @@ def test_restart_refuses_an_invalid_scaffold_and_leaves_the_halted_run_restartab
     status_when(target, lambda s: s.state == "halted")
     fake_scaffold("invalid")
 
-    with pytest.raises(ScaffoldInvalidError, match="prompts/system.md"):
+    with pytest.raises(ScaffoldInvalidError, match=INVALID_REFUSAL):
         restart_run(target)
 
     assert not (target / ".trellis" / "lock").exists()
@@ -90,7 +94,7 @@ def test_the_setup_confirmation_gate_is_one_seam_that_start_honors(
     assert_nothing_launched(target)
 
 
-def test_the_cli_shows_a_refused_start_as_an_error_naming_the_scaffold_errors(
+def test_the_cli_shows_a_refused_start_as_an_error_with_the_failure_count(
     target: Path, fake_scaffold: Callable[[str], None]
 ) -> None:
     fake_scaffold("invalid")
@@ -99,6 +103,7 @@ def test_the_cli_shows_a_refused_start_as_an_error_naming_the_scaffold_errors(
 
     assert result.returncode == 1
     assert "Traceback" not in result.stderr
+    assert INVALID_REFUSAL in result.stderr
     for error in INVALID_ERRORS:
-        assert error in result.stderr
+        assert error not in result.stderr
     assert_nothing_launched(target)

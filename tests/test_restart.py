@@ -36,9 +36,13 @@ def test_a_halt_records_the_original_code_and_message_with_its_class(
 
     assert halted.halt_code == code
     assert halted.halt_class == halt_class
-    assert halted.reason is not None
-    assert message_part in halted.reason
+    # Slice 4 changes the asserted behavior (S4-R2): the record holds a fixed Trellis phrase and the
+    # code, and the message comes from the capture at report time.
+    assert halted.reason == f"clo reported {code}"
+    assert halted.halt_message is not None
+    assert message_part in halted.halt_message
     assert halted.record.halt_code == code
+    assert message_part not in halted.record.model_dump_json()
 
 
 def test_a_non_zero_exit_without_an_error_object_is_unclassified(

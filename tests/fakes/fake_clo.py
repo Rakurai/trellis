@@ -9,6 +9,9 @@ Scenario comes from FAKE_CLO_SCENARIO:
   `observer_halt` code. DERIVED from optimus's `optimize_cmd.py`, not captured from a real run:
   the message shapes follow its source and exit code 2 follows the observed transient halt.
 - halt-no-error: the captured halt without its final error object, exit 1, as for a crash.
+- halt-noisy: as halt, with 300 KiB of non-JSON lines before the final error object.
+- halt-buried: as halt, with 300 KiB of non-JSON lines after the final error object. A real
+  `clo` never does this; it checks that a read is bounded to the tail of the capture.
 - done: emit the start and baseline events and exit 0. The real success output was not
   captured by the spike, so only the exit code is claimed here.
 
@@ -106,6 +109,15 @@ def main() -> int:
         code, message = DERIVED_HALTS[scenario]
         emit(lines[:-1])
         emit([json.dumps({"code": code, "message": message, "details": None})])
+        return 2
+    if scenario in ("halt-noisy", "halt-buried"):
+        noise = [f"library warning {n:05d} " + "x" * 90 for n in range(3000)]
+        emit(lines[:-1])
+        if scenario == "halt-noisy":
+            emit(noise)
+        emit(lines[-1:])
+        if scenario == "halt-buried":
+            emit(noise)
         return 2
     if scenario == "halt-no-error":
         emit(lines[:-1])

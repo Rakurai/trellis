@@ -19,13 +19,13 @@ from typing import IO
 from trellis import procident, runstore
 from trellis.clo import (
     CloUnavailableError,
-    classify_halt,
     final_error,
     parse_progress_line,
     run_branch_of,
     spawn,
 )
-from trellis.models import CloError, RunRecord
+from trellis.models import RunRecord
+from trellis.state import halted_record
 
 _RECORD_WAIT_SECONDS = 30.0
 _DRAIN_SECONDS = 5.0
@@ -50,15 +50,11 @@ def _copy(pipe: IO[bytes], destination: Path, on_line: Callable[[str], None] | N
                 on_line(raw.decode("utf-8", errors="replace"))
 
 
-def _read_final_error(target: Path, run_id: str) -> CloError | None:
-    path = runstore.stderr_path(target, run_id)
-    if not path.exists():
-        return None
-    return final_error(path.read_text(encoding="utf-8", errors="replace"))
-
-
 def _finish(target: Path, record: RunRecord, exit_code: int | None, reason: str | None) -> None:
-    """Write the terminal record unless a stop was requested, then the stopper owns it."""
+    """Write the terminal record unless a stop was requested, then the stopper owns it.
+
+    `reason` replaces the halted record's phrase when `clo` could not be started at all.
+    """
     if runstore.read_stop_marker(target, record.run_id) is not None:
         return
     if exit_code == 0:
@@ -66,17 +62,10 @@ def _finish(target: Path, record: RunRecord, exit_code: int | None, reason: str 
             update={"state": "done", "exit_code": 0, "ended_at": datetime.now(UTC)}
         )
     else:
-        error = _read_final_error(target, record.run_id)
-        final = record.model_copy(
-            update={
-                "state": "halted",
-                "exit_code": exit_code,
-                "halt_code": error.code if error else None,
-                "halt_class": classify_halt(error.code if error else None),
-                "reason": error.message if error else reason,
-                "ended_at": datetime.now(UTC),
-            }
-        )
+        error = final_error(runstore.read_stderr_tail(target, record.run_id))
+        final = halted_record(record, exit_code, error)
+        if reason is not None:
+            final = final.model_copy(update={"reason": reason})
     runstore.write_record(target, final)
     runstore.release_lock(target, record.run_id)
 
@@ -98,8 +87,8 @@ def supervise(target: Path, run_id: str) -> None:
         return
     try:
         process = spawn(target)
-    except CloUnavailableError as exc:
-        _finish(target, record, None, str(exc))
+    except CloUnavailableError:
+        _finish(target, record, None, "clo could not be started")
         return
     assert process.stdout is not None and process.stderr is not None
     record = record.model_copy(
@@ -142,7 +131,7 @@ def supervise(target: Path, run_id: str) -> None:
     # A descendant that outlives clo may hold the pipes open; do not wait for it forever.
     for copier in copiers:
         copier.join(timeout=_DRAIN_SECONDS)
-    _finish(target, record, exit_code, f"clo exited with code {exit_code}")
+    _finish(target, record, exit_code, None)
 
 
 def main(argv: list[str]) -> int:
