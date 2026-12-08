@@ -99,6 +99,8 @@ def stop(target: TargetArg) -> None:
     with _operator_errors():
         report = operations.stop_run(target)
     typer.echo(f"run {report.run_id}: {report.state}")
+    if report.state != "stopped":
+        typer.echo("the run had already ended; it was left as it was")
 
 
 @app.command()
