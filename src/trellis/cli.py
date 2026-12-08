@@ -2,20 +2,53 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
 import typer
+
+from trellis import operations
+from trellis.errors import TrellisError
+from trellis.models import RunStatus
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
 TargetArg = Annotated[Path, typer.Argument(help="Experiment target (a git repository).")]
 
 
+@contextmanager
+def _operator_errors() -> Iterator[None]:
+    """Show a TrellisError as one line on stderr with a non-zero exit, without a traceback."""
+    try:
+        yield
+    except TrellisError as exc:
+        typer.echo(f"trellis: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+def _summary(status: RunStatus) -> str:
+    lines = [f"run {status.run_id}: {status.state}"]
+    if status.halt_class is not None:
+        lines.append(f"halt class: {status.halt_class}")
+    if status.reason is not None:
+        lines.append(f"reason: {status.reason}")
+    lines.append(f"original branch: {status.original_branch}")
+    if status.run_branch is not None:
+        lines.append(f"run branch: {status.run_branch}")
+    if status.progress is not None:
+        lines.append(f"phase: {status.progress.phase}")
+        lines.append(f"message: {status.progress.message}")
+    return "\n".join(lines)
+
+
 @app.command()
 def start(target: TargetArg) -> None:
     """Start a detached run on TARGET and return once its record exists."""
-    raise NotImplementedError
+    with _operator_errors():
+        record = operations.start_run(target)
+    typer.echo(f"started run {record.run_id}")
 
 
 @app.command()
@@ -24,10 +57,19 @@ def status(
     as_json: Annotated[bool, typer.Option("--json", help="Emit the RunStatus model.")] = False,
 ) -> None:
     """Show the state and latest progress of TARGET's run."""
-    raise NotImplementedError
+    with _operator_errors():
+        report = operations.get_status(target)
+    if report is None:
+        typer.echo(f"no runs recorded for {target}")
+    elif as_json:
+        typer.echo(report.model_dump_json(indent=2))
+    else:
+        typer.echo(_summary(report))
 
 
 @app.command()
 def stop(target: TargetArg) -> None:
     """Stop TARGET's run and restore the target."""
-    raise NotImplementedError
+    with _operator_errors():
+        report = operations.stop_run(target)
+    typer.echo(f"run {report.run_id}: {report.state}")
