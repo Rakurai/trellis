@@ -14,8 +14,13 @@ from pathlib import Path
 
 from trellis import runstore
 from trellis.cleanup import restore_target
-from trellis.clo import latest_progress, run_branch_of
-from trellis.errors import NothingToStopError, RestartRefusedError, TargetError
+from trellis.clo import latest_progress, parse_progress_line, run_branch_of
+from trellis.errors import (
+    NothingToFollowError,
+    NothingToStopError,
+    RestartRefusedError,
+    TargetError,
+)
 from trellis.models import ProgressEvent, RunRecord, RunStatus
 from trellis.setup_gate import require_confirmed_setup
 from trellis.state import derive_state
@@ -25,6 +30,7 @@ _STDERR_TAIL_BYTES = 256 * 1024
 _POLL_SECONDS = 0.05
 _SUPERVISOR_EXIT_SECONDS = 15.0
 _STOP_REASON = "stopped by operator"
+_TERMINAL_STATES = ("halted", "stopped", "done")
 
 
 def _current_branch(target: Path) -> str:
@@ -132,7 +138,48 @@ def follow_run(target: Path, *, poll_seconds: float = 0.2) -> Iterator[ProgressE
     events and returns. Raises NothingToFollowError when the target has no run. The caller cancels
     by closing the iterator; each wait is at most `poll_seconds`.
     """
-    raise NotImplementedError
+    status = get_status(target)
+    if status is None:
+        raise NothingToFollowError(f"no run recorded for {target} to follow")
+    run_id = status.run_id
+    path = runstore.stderr_path(target, run_id)
+    offset = 0
+    pending = b""
+    while True:
+        # Read the state before draining: the supervisor writes the terminal record after the
+        # pipes drain, so a terminal state seen first means the drain below reaches the end.
+        current = get_status(target)
+        ended = current is not None and current.state in _TERMINAL_STATES
+        if ended and current is not None and current.state == "halted" and _stop_in_progress(
+            target, run_id
+        ):
+            # A stop kills `clo`, so the supervisor records `halted` before `stop_run` records
+            # `stopped`; the run is not over until then.
+            ended = False
+        try:
+            with path.open("rb") as handle:
+                handle.seek(offset)
+                data = handle.read()
+        except FileNotFoundError:
+            data = b""
+        offset += len(data)
+        pending += data
+        *lines, pending = pending.split(b"\n")
+        for raw in lines:
+            event = parse_progress_line(raw.decode("utf-8", errors="replace"))
+            if event is not None:
+                yield event
+        if ended:
+            return
+        time.sleep(poll_seconds)
+
+
+def _stop_in_progress(target: Path, run_id: str) -> bool:
+    """True while an operator's stop of this run has marked it but not yet released its lock."""
+    return (
+        runstore.read_stop_marker(target, run_id) is not None
+        and runstore.read_lock_holder(target) == run_id
+    )
 
 
 def restart_run(target: Path) -> RunRecord:
