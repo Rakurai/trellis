@@ -93,4 +93,15 @@ def follow(
     as_json: Annotated[bool, typer.Option("--json", help="Emit one ProgressEvent per line.")] = False,
 ) -> None:
     """Print TARGET's run progress as it arrives; exit when the run ends."""
-    raise NotImplementedError
+    try:
+        with _operator_errors():
+            for event in operations.follow_run(target):
+                typer.echo(
+                    event.model_dump_json() if as_json else f"{event.phase}: {event.message}"
+                )
+            if not as_json:
+                report = operations.get_status(target)
+                if report is not None:
+                    typer.echo(f"run {report.run_id}: {report.state}")
+    except KeyboardInterrupt:
+        raise typer.Exit(code=0) from None
