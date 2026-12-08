@@ -36,6 +36,8 @@ def _summary(status: RunStatus) -> str:
         lines.append(f"halt class: {status.halt_class}")
     if status.reason is not None:
         lines.append(f"reason: {status.reason}")
+    if status.halt_message is not None:
+        lines.append(f"halt message: {status.halt_message}")
     lines.append(f"original branch: {status.original_branch}")
     if status.run_branch is not None:
         lines.append(f"run branch: {status.run_branch}")
@@ -114,6 +116,8 @@ def follow(
             if not as_json:
                 report = operations.get_status(target)
                 if report is not None:
+                    if report.halt_message is not None:
+                        typer.echo(f"halt message: {report.halt_message}")
                     typer.echo(f"run {report.run_id}: {report.state}")
     except KeyboardInterrupt:
         raise typer.Exit(code=0) from None

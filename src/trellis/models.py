@@ -43,12 +43,13 @@ class ClearedLock(BaseModel):
 
 
 class ScaffoldReport(BaseModel):
-    """The result of `clo scaffold-check -o json`. `errors` are shown as `clo` wrote them."""
+    """The result of `clo scaffold-check -o json`. `code` is set when `clo` reported an error object instead of a report."""
 
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     valid: bool
     errors: tuple[str, ...]
+    code: str | None = None
 
 
 class RunScan(BaseModel):

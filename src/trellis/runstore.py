@@ -17,6 +17,7 @@ from trellis.models import ClearedLock, RunRecord, RunScan
 
 STORE_DIR = ".trellis"
 _GIT_TIMEOUT = 30
+_STDERR_TAIL_BYTES = 256 * 1024
 
 
 def store_dir(target: Path) -> Path:
@@ -33,6 +34,21 @@ def record_path(target: Path, run_id: str) -> Path:
 
 def stderr_path(target: Path, run_id: str) -> Path:
     return runs_dir(target) / f"{run_id}.stderr"
+
+
+def read_stderr_tail(target: Path, run_id: str) -> str:
+    """The last `_STDERR_TAIL_BYTES` of the run's captured stderr, starting at a line boundary."""
+    try:
+        with stderr_path(target, run_id).open("rb") as handle:
+            size = handle.seek(0, 2)
+            start = max(0, size - _STDERR_TAIL_BYTES)
+            handle.seek(start)
+            data = handle.read()
+    except FileNotFoundError:
+        return ""
+    if start > 0:
+        data = data.partition(b"\n")[2]
+    return data.decode("utf-8", errors="replace")
 
 
 def stdout_path(target: Path, run_id: str) -> Path:
