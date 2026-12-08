@@ -9,7 +9,7 @@ comfy-opt has no code yet and is building toward its own route in its `docs/road
 | # | Feature | Outcome | Needs |
 | --- | --- | --- | --- |
 | 1 | Integration-contract spike, part A (optimus) | Run `clo status`, `history`, `show`, `scaffold-check` and a halt against optimus's `invoice-extractor` example. Record which outputs are machine-readable, how a halt, stop and resume appear, and whether `clo` exposes a version. Evidence goes in `spike-results/`, and real output becomes the fixtures for the fake tools. | Nothing |
-| 2 | Single-chain lifecycle and supervision | Start, detach and reattach, interrupt behavior, halt classification by operator action, retry or alert, and state derived from git. Runs survive their front ends, which settles the supervisor process model. Allows one `optimize` per target at a time, because concurrent runs corrupt each other, and cleans up the branch and worktree a signal leaves behind. Developed and tested against optimus and the fake tools. | Feature 1; optimus requests marked in the ledger |
+| 2 | Single-chain lifecycle and supervision | Start, detach and reattach, interrupt behavior, halt classification by operator action, retry or alert, and state derived from git. Runs survive their front ends, which settles the supervisor process model. Allows one `optimize` per target at a time, because concurrent runs corrupt each other, and cleans up the branch and worktree a signal leaves behind. Developed and tested against optimus and the fake tools. **Delivered**; semantics in `docs/model.md`. | Feature 1; optimus requests marked in the ledger |
 | 3 | Resource manager | Start or attach to ComfyUI, check health, verify the MCP server and VLM endpoint, serialize queue access, place endpoint tiers and credentials, and run the startup compatibility guard. | Feature 1 |
 | 4 | Task intake | Wrap import, goal spec, trusted sidecar and axis tuning, ending at the human-confirmed setup gate. | comfy-opt import and goal loader (their feature 2) |
 | 5 | Results and export | Winner selection with an override, `comfy-opt export`, a run report and links to the commit trail. | comfy-opt export round trip (their feature 4) |
@@ -41,3 +41,9 @@ Status is `proposed`, `filed` or `landed`. A request becomes `landed` when the c
 | Command to re-insert trusted descriptions into chain history for the owner (open item in comfy-opt) | comfy-opt | none | proposed | Feature 7 |
 
 Trellis also absorbs comfy-opt's deferred user-ergonomics items: long-run UX, mid-chain goal edits, export winner selection, LLM credentials placement and the recommended VLM endpoint default. Narrowing comfy-opt to the adapter plus the workflow-shape CLI is done in its documents.
+
+## Follow-ups from delivered features
+
+- Lifecycle: a race between clearing a stale lock and a concurrent start can leave the lost run's orphan `clo` running and briefly allow two holders. Exactly one run still starts. Take it before any second front end can start runs. See `docs/model.md`.
+- Lifecycle: `RunStatus.halt_message` carries `clo`'s text for the local operator, so the web API must decide what to serve.
+- Spike A left the `success`, `revise` and `abandoned` outcomes, `CLO-Outcome` trailers and `show` output uncaptured; they need a capped real chain.
