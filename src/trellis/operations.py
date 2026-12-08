@@ -117,16 +117,33 @@ def _launch(
         if stale_record is not None:
             original_branch = stale_record.original_branch
             restore_first = True
+    if not restore_first:
+        # The target may still sit on the run branch of a halted or done run; the branch to
+        # return the operator to is that run's original branch, not the leftover run branch.
+        previous = get_status(target)
+        if previous is not None and previous.run_branch == original_branch:
+            original_branch = previous.original_branch
+            restore_first = True
+    restore_refused = False
     try:
         if restore_first:
-            restore_target(target, original_branch)
+            try:
+                restore_target(target, original_branch)
+            except BaseException:
+                restore_refused = True
+                raise
         _check_launchable(target)
-    except BaseException:
+    except BaseException as failure:
         runstore.release_lock(target, run_id)
-        if cleared is not None and cleared.run_id is not None and stale_record is not None:
-            # Hand the lock back to the stale run so `stop` and a later start still find the
-            # target on its run branch and retry the restore.
-            runstore.acquire_lock(target, cleared.run_id)
+        if restore_refused and cleared is not None and cleared.run_id is not None:
+            # The old run's branch is still checked out: hand the lock back so `stop` and a
+            # later start can retry the restore.
+            try:
+                runstore.acquire_lock(target, cleared.run_id)
+            except LockHeldError:
+                failure.add_note(
+                    "the stale lock could not be handed back: another starter took the lock first"
+                )
         raise
     try:
         supervisor = subprocess.Popen(

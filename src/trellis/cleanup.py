@@ -58,4 +58,4 @@ def restore_target(target: Path, original_branch: str) -> None:
                 f"branch {current} in {target} has uncommitted changes; commit or discard them, "
                 "then run `trellis stop` again"
             )
-        _git(target, "checkout", original_branch)
+        _git(target, "checkout", original_branch, "--")
