@@ -158,7 +158,8 @@ def restart_run(target: Path) -> RunRecord:
 
 def get_status(target: Path) -> RunStatus | None:
     """Report the current run's state, or the most recent run's. None when no run was recorded."""
-    run_id = runstore.latest_run_id(target)
+    scan = runstore.scan_runs(target)
+    run_id = scan.latest_run_id
     record = None if run_id is None else runstore.read_record(target, run_id)
     if run_id is None or record is None:
         return None
@@ -179,6 +180,7 @@ def get_status(target: Path) -> RunStatus | None:
         run_branch=run_branch,
         progress=progress,
         record=record,
+        skipped_records=scan.skipped_records,
     )
 
 

@@ -42,6 +42,8 @@ def _summary(status: RunStatus) -> str:
     if status.progress is not None:
         lines.append(f"phase: {status.progress.phase}")
         lines.append(f"message: {status.progress.message}")
+    if status.skipped_records:
+        lines.append(f"skipped unreadable records: {', '.join(status.skipped_records)}")
     return "\n".join(lines)
 
 

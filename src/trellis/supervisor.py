@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO
 
-from trellis import runstore
+from trellis import procident, runstore
 from trellis.clo import (
     CloUnavailableError,
     classify_halt,
@@ -102,7 +102,13 @@ def supervise(target: Path, run_id: str) -> None:
         _finish(target, record, None, str(exc))
         return
     assert process.stdout is not None and process.stderr is not None
-    record = record.model_copy(update={"state": "running", "clo_pid": process.pid})
+    record = record.model_copy(
+        update={
+            "state": "running",
+            "clo_pid": process.pid,
+            "clo_proc_start": procident.start_marker(process.pid),
+        }
+    )
     runstore.write_record(target, record)
     if runstore.read_stop_marker(target, run_id) is not None:
         # A stop arrived before clo_pid was recorded, so the stopper could not signal the group.
