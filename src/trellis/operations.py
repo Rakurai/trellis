@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import signal
 import subprocess
@@ -11,8 +12,9 @@ import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
-from trellis import procident, runstore
+from trellis import comfyui, endpoints, procident, runstore
 from trellis.cleanup import restore_target
 from trellis.clo import (
     final_error,
@@ -21,7 +23,9 @@ from trellis.clo import (
     run_branch_of,
     scaffold_check,
 )
+from trellis.config import TierConfig, load_config
 from trellis.errors import (
+    ConfigError,
     LockHeldError,
     NothingToFollowError,
     NothingToStopError,
@@ -29,10 +33,21 @@ from trellis.errors import (
     ScaffoldInvalidError,
     TargetError,
 )
-from trellis.models import ClearedLock, ProgressEvent, RunRecord, RunStatus
+from trellis.models import (
+    CheckReport,
+    CheckResource,
+    CheckResult,
+    ClearedLock,
+    ProgressEvent,
+    RunRecord,
+    RunStatus,
+)
 from trellis.setup_gate import require_confirmed_setup
 from trellis.state import derive_state, halted_record
 
+CHECK_TIMEOUT_SECONDS = 5.0
+
+_log = logging.getLogger(__name__)
 _GIT_TIMEOUT = 30
 _POLL_SECONDS = 0.05
 _SUPERVISOR_EXIT_SECONDS = 15.0
@@ -435,3 +450,52 @@ def _await_supervisor_exit(
             os.kill(pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+
+
+def check_resources(timeout: float = CHECK_TIMEOUT_SECONDS) -> CheckReport:
+    """Check ComfyUI and both endpoint tiers, in that order; one failure never stops the others.
+
+    A missing or malformed config fails all three with the config's reason. A tier whose key
+    variable is unset or empty fails as `key-unset` without any request.
+    """
+    started = time.monotonic()
+    _log.info("check started")
+    report = _check_resources(timeout)
+    _log.info(
+        "check finished ok=%s results=%s duration=%.2fs",
+        report.ok,
+        ",".join(f"{r.resource}:{r.reason or r.status}" for r in report.results),
+        time.monotonic() - started,
+    )
+    return report
+
+
+def _check_resources(timeout: float) -> CheckReport:
+    try:
+        config = load_config(os.environ)
+    except ConfigError as error:
+        resources: tuple[CheckResource, ...] = ("comfyui", "local", "frontier")
+        return CheckReport(
+            results=tuple(
+                CheckResult(resource=name, status="failed", reason=error.reason)
+                for name in resources
+            )
+        )
+    return CheckReport(
+        results=(
+            comfyui.check_health(config.comfyui_url, timeout),
+            _check_tier("local", config.local, timeout),
+            _check_tier("frontier", config.frontier, timeout),
+        )
+    )
+
+
+def _check_tier(
+    resource: Literal["local", "frontier"], tier: TierConfig, timeout: float
+) -> CheckResult:
+    key = os.environ.get(tier.key_env, "")
+    if not key:
+        return CheckResult(
+            resource=resource, status="failed", reason="key-unset", variable=tier.key_env
+        )
+    return endpoints.check_endpoint(resource, tier.base_url, key, timeout)

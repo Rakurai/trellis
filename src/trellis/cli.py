@@ -11,7 +11,7 @@ import typer
 
 from trellis import operations
 from trellis.errors import TrellisError
-from trellis.models import RunRecord, RunStatus
+from trellis.models import CheckResult, RunRecord, RunStatus
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -123,3 +123,28 @@ def follow(
                     typer.echo(f"run {report.run_id}: {report.state}")
     except KeyboardInterrupt:
         raise typer.Exit(code=0) from None
+
+
+@app.command()
+def check(
+    as_json: Annotated[bool, typer.Option("--json", help="Emit the report as JSON.")] = False,
+    timeout: Annotated[
+        float, typer.Option("--timeout", help="Seconds allowed per request.")
+    ] = operations.CHECK_TIMEOUT_SECONDS,
+) -> None:
+    """Check ComfyUI and both endpoint tiers; exit non-zero when any fails."""
+    report = operations.check_resources(timeout)
+    if as_json:
+        typer.echo(report.model_dump_json())
+    else:
+        for result in report.results:
+            typer.echo(_check_line(result))
+    if not report.ok:
+        raise typer.Exit(code=1)
+
+
+def _check_line(result: CheckResult) -> str:
+    if result.status == "ok":
+        return f"{result.resource}: ok"
+    details = [d for d in (result.reason, result.http_status_class, result.variable) if d]
+    return f"{result.resource}: failed ({', '.join(details)})"
