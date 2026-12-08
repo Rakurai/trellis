@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -15,8 +16,9 @@ import pytest
 from conftest import FIXTURES
 from helpers import status_when, trellis_cli, wait_for
 
+from trellis import runstore
 from trellis.errors import NothingToFollowError
-from trellis.models import ProgressEvent
+from trellis.models import ProgressEvent, RunScan
 from trellis.operations import follow_run, get_status, start_run, stop_run
 
 
@@ -151,3 +153,27 @@ def test_cli_follow_with_no_run_is_an_error_without_a_traceback(target: Path) ->
     assert result.returncode == 1
     assert result.stderr.startswith("trellis:")
     assert "Traceback" not in result.stderr
+
+
+def test_follow_resolves_the_run_once_and_does_not_rescan_every_record_each_poll(
+    target: Path, fake_clo: Callable[[str], None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start_run(target)
+    status_when(target, lambda s: s.progress is not None and s.progress.phase == "baseline")
+    scans: list[Path] = []
+    real_scan = runstore.scan_runs
+
+    def counting_scan(path: Path) -> RunScan:
+        scans.append(path)
+        return real_scan(path)
+
+    # Observes a read without changing it; the real scan still runs.
+    monkeypatch.setattr(runstore, "scan_runs", counting_scan)
+    follower = Follower(target)
+
+    time.sleep(1.0)  # about twenty polls
+    scans_while_following = len(scans)
+    stop_run(target, term_timeout=5)
+    follower.thread.join(timeout=20)
+
+    assert scans_while_following <= 2

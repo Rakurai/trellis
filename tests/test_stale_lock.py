@@ -14,7 +14,7 @@ from helpers import ORIGINAL_BRANCH, pid_alive, run_git, status_when, trellis_cl
 
 from trellis import runstore
 from trellis.cleanup import CleanupError
-from trellis.errors import LockHeldError
+from trellis.errors import LockHeldError, ScaffoldInvalidError
 from trellis.models import ClearedLock, RunRecord
 from trellis.operations import restart_run, start_run, stop_run
 
@@ -147,3 +147,45 @@ def test_a_refused_restore_while_clearing_a_stale_lock_keeps_the_way_back_to_the
     stopped = stop_run(target, term_timeout=5)
     assert stopped.state == "stopped"
     assert run_git(target, "branch", "--show-current") == ORIGINAL_BRANCH
+
+
+def test_a_scaffold_refusal_after_the_restore_succeeded_does_not_hand_the_lock_back(
+    target: Path, fake_clo: Callable[[str], None], fake_scaffold: Callable[[str], None]
+) -> None:
+    lose_the_supervisor(target)
+    fake_scaffold("invalid")
+
+    with pytest.raises(ScaffoldInvalidError):
+        start_run(target)
+
+    # The old run's orphans are gone and the target is back on the user's branch, so nothing is
+    # left for a handed-back lock to protect.
+    assert runstore.read_lock_holder(target) is None
+    assert run_git(target, "branch", "--show-current") == ORIGINAL_BRANCH
+    fake_scaffold("valid")
+    assert start_run(target).original_branch == ORIGINAL_BRANCH
+
+
+def test_losing_the_lock_to_another_starter_surfaces_the_original_refusal_with_a_note(
+    target: Path, fake_clo: Callable[[str], None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lost = lose_the_supervisor(target)
+    (target / "goal.yaml").write_text("goal: changed by the run\n")
+    real_release = runstore.release_lock
+    other = "20260101T000000-0ther0"
+
+    def release_then_lose_the_gap(path: Path, run_id: str) -> None:
+        real_release(path, run_id)
+        if run_id != lost.run_id:
+            # Another starter takes the lock in the gap before the hand-back.
+            runstore.acquire_lock(path, other)
+
+    # The one substitution inside Trellis: the gap between two lock calls cannot be hit on demand.
+    monkeypatch.setattr(runstore, "release_lock", release_then_lose_the_gap)
+
+    with pytest.raises(CleanupError, match="uncommitted") as failure:
+        start_run(target)
+
+    notes = getattr(failure.value, "__notes__", [])
+    assert any("lock" in note for note in notes)
+    assert runstore.read_lock_holder(target) == other
