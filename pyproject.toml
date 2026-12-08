@@ -12,6 +12,9 @@ dependencies = [
     "pydantic>=2.0",
 ]
 
+[project.scripts]
+trellis = "trellis.cli:app"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/trellis"]
 
