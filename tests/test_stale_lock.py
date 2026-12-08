@@ -13,9 +13,10 @@ import pytest
 from helpers import ORIGINAL_BRANCH, pid_alive, run_git, status_when, trellis_cli, wait_for
 
 from trellis import runstore
+from trellis.cleanup import CleanupError
 from trellis.errors import LockHeldError
 from trellis.models import ClearedLock, RunRecord
-from trellis.operations import restart_run, start_run
+from trellis.operations import restart_run, start_run, stop_run
 
 
 def lose_the_supervisor(target: Path) -> RunRecord:
@@ -130,3 +131,19 @@ def test_the_cli_reports_the_cleared_lock(target: Path, fake_clo: Callable[[str]
     assert "stale lock" in result.stdout
     assert lost.run_id in result.stdout
     assert run_git(target, "branch", "--list", "clo/experiments/*") != ""
+
+
+def test_a_refused_restore_while_clearing_a_stale_lock_keeps_the_way_back_to_the_branch(
+    target: Path, fake_clo: Callable[[str], None]
+) -> None:
+    lost = lose_the_supervisor(target)
+    (target / "goal.yaml").write_text("goal: changed by the run\n")
+
+    with pytest.raises(CleanupError, match="uncommitted"):
+        start_run(target)
+
+    assert runstore.read_lock_holder(target) == lost.run_id
+    run_git(target, "checkout", "--", "goal.yaml")
+    stopped = stop_run(target, term_timeout=5)
+    assert stopped.state == "stopped"
+    assert run_git(target, "branch", "--show-current") == ORIGINAL_BRANCH

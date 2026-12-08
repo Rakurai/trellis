@@ -36,6 +36,7 @@ _GIT_TIMEOUT = 30
 _STDERR_TAIL_BYTES = 256 * 1024
 _POLL_SECONDS = 0.05
 _SUPERVISOR_EXIT_SECONDS = 15.0
+_STOP_GRACE_SECONDS = 60.0
 _STOP_REASON = "stopped by operator"
 _TERMINAL_STATES = ("halted", "stopped", "done")
 
@@ -99,6 +100,7 @@ def _launch(
     """
     run_id = runstore.new_run_id()
     cleared: ClearedLock | None = None
+    stale_record: RunRecord | None = None
     try:
         runstore.acquire_lock(target, run_id)
     except LockHeldError:
@@ -121,6 +123,10 @@ def _launch(
         _check_launchable(target)
     except BaseException:
         runstore.release_lock(target, run_id)
+        if cleared is not None and cleared.run_id is not None and stale_record is not None:
+            # Hand the lock back to the stale run so `stop` and a later start still find the
+            # target on its run branch and retry the restore.
+            runstore.acquire_lock(target, cleared.run_id)
         raise
     try:
         supervisor = subprocess.Popen(
@@ -219,11 +225,17 @@ def follow_run(target: Path, *, poll_seconds: float = 0.2) -> Iterator[ProgressE
 
 
 def _stop_in_progress(target: Path, run_id: str) -> bool:
-    """True while an operator's stop of this run has marked it but not yet released its lock."""
-    return (
-        runstore.read_stop_marker(target, run_id) is not None
-        and runstore.read_lock_holder(target) == run_id
-    )
+    """True while an operator's stop of this run has marked it but not yet released its lock.
+
+    A stop that was refused or crashed leaves the same marker and lock, so the marker counts only
+    for `_STOP_GRACE_SECONDS`; after that the run is reported as the halt it is.
+    """
+    marker = runstore.stop_marker_path(target, run_id)
+    try:
+        age = time.time() - marker.stat().st_mtime
+    except FileNotFoundError:
+        return False
+    return age < _STOP_GRACE_SECONDS and runstore.read_lock_holder(target) == run_id
 
 
 def restart_run(target: Path) -> RunRecord:
