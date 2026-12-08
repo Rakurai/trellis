@@ -68,3 +68,42 @@ def test_second_start_fails_with_a_clear_message(
     assert second.returncode != 0
     assert "lock" in second.stderr.lower() or "already" in second.stderr.lower()
     assert "Traceback" not in second.stderr
+
+
+def test_restart_through_the_cli_links_the_new_run_to_the_halted_one(
+    target: Path, fake_clo: Callable[[str], None]
+) -> None:
+    fake_clo("halt-role")
+    assert trellis("start", str(target)).returncode == 0
+    wait_for(lambda: "halted" in trellis("status", str(target)).stdout or None)
+    halted = trellis("status", str(target))
+    assert "role_halt" in halted.stdout
+    assert "needs-operator" in halted.stdout
+
+    restarted = trellis("restart", str(target))
+
+    assert restarted.returncode == 0, restarted.stderr
+    report = json.loads(wait_for(lambda: _latest_json(target)))
+    assert report["record"]["previous_run_id"] is not None
+    assert report["record"]["original_branch"] == ORIGINAL_BRANCH
+
+
+def test_restart_of_a_running_target_fails_with_a_clear_message(
+    target: Path, fake_clo: Callable[[str], None]
+) -> None:
+    assert trellis("start", str(target)).returncode == 0
+    wait_for(lambda: "running" in trellis("status", str(target)).stdout or None)
+
+    refused = trellis("restart", str(target))
+
+    assert refused.returncode != 0
+    assert "running" in refused.stderr
+    assert "Traceback" not in refused.stderr
+
+
+def _latest_json(target: Path) -> str | None:
+    result = trellis("status", str(target), "--json")
+    if result.returncode != 0:
+        return None
+    report = json.loads(result.stdout)
+    return result.stdout if report["record"]["previous_run_id"] is not None else None

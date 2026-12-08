@@ -22,6 +22,18 @@ class ProgressEvent(BaseModel):
     message: str
 
 
+class CloError(BaseModel):
+    """The `{"code", "message", "details"}` error object `clo -o json` writes last on stderr.
+
+    Unknown keys are ignored. `message` is shown as `clo` wrote it and never logged.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    code: str
+    message: str
+
+
 class RunRecord(BaseModel):
     """The persisted record of one run. The only content is identifiers, pids, times and codes."""
 
@@ -36,9 +48,11 @@ class RunRecord(BaseModel):
     ended_at: datetime | None = None
     state: RunState = "pending"
     exit_code: int | None = None
+    halt_code: str | None = None
     halt_class: HaltClass | None = None
     reason: str | None = None
     stop_reason: str | None = None
+    previous_run_id: str | None = None
 
 
 class RunStatus(BaseModel):
@@ -48,6 +62,7 @@ class RunStatus(BaseModel):
 
     run_id: str
     state: RunState
+    halt_code: str | None
     halt_class: HaltClass | None
     reason: str | None
     original_branch: str

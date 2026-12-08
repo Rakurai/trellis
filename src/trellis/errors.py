@@ -15,3 +15,7 @@ class LockHeldError(TrellisError):
 
 class NothingToStopError(TrellisError):
     """The target has no run that is live or left behind in need of cleanup."""
+
+
+class RestartRefusedError(TrellisError):
+    """The target has no halted or stopped latest run to restart."""

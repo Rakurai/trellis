@@ -5,12 +5,17 @@ Scenario comes from FAKE_CLO_SCENARIO:
   kills it (exit 143) and leaves the branch and orphan worktree, as the real tool does.
 - ignore-term: as sleep, but SIGTERM is ignored so only SIGKILL ends it.
 - halt: replay the whole captured halt (fixture optimize-unreachable) and exit 2.
+- halt-role, halt-observer: as halt, but the final error object carries the `role_halt` or
+  `observer_halt` code. DERIVED from optimus's `optimize_cmd.py`, not captured from a real run:
+  the message shapes follow its source and exit code 2 follows the observed transient halt.
+- halt-no-error: the captured halt without its final error object, exit 1, as for a crash.
 - done: emit the start and baseline events and exit 0. The real success output was not
   captured by the spike, so only the exit code is claimed here.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import signal
@@ -21,6 +26,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 FIXTURE = "optimize-unreachable.stderr"
+DERIVED_HALTS = {
+    "halt-role": (
+        "role_halt",
+        "Role 'proposer' could not produce valid structured output (schema violation)",
+    ),
+    "halt-observer": ("observer_halt", "observer stopped the run: policy check failed"),
+}
 GIT_ID = ["-c", "user.name=fake-clo", "-c", "user.email=fake-clo@example.invalid"]
 
 
@@ -54,6 +66,14 @@ def main() -> int:
     if scenario == "halt":
         emit(lines)
         return 2
+    if scenario in DERIVED_HALTS:
+        code, message = DERIVED_HALTS[scenario]
+        emit(lines[:-1])
+        emit([json.dumps({"code": code, "message": message, "details": None})])
+        return 2
+    if scenario == "halt-no-error":
+        emit(lines[:-1])
+        return 1
 
     emit(lines[: baseline_at + 1])
     git("worktree", "add", "--detach", f".clo-worktrees/wt-{run_id}-exp-001")

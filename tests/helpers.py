@@ -8,6 +8,9 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from trellis.models import RunStatus
+from trellis.operations import get_status
+
 ORIGINAL_BRANCH = "trunk"
 
 
@@ -40,3 +43,13 @@ def pid_alive(pid: int) -> bool:
     except ProcessLookupError:
         return False
     return True
+
+
+def status_when(
+    target: Path, predicate: Callable[[RunStatus], bool], timeout: float = 20.0
+) -> RunStatus:
+    def probe() -> RunStatus | None:
+        current = get_status(target)
+        return current if current is not None and predicate(current) else None
+
+    return wait_for(probe, timeout)

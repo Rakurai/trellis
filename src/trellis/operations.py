@@ -97,6 +97,17 @@ def start_run(target: Path) -> RunRecord:
     return record
 
 
+def restart_run(target: Path) -> RunRecord:
+    """Start a new run after the target's latest run was `halted` or `stopped`.
+
+    First restores the target to the previous run's original branch, which the new run records as
+    its own, then launches as `start_run` does and names the previous run in `previous_run_id`.
+    Never retries by itself. Raises RestartRefusedError when no run exists or the latest run is
+    `pending`, `running` or `done`, and LockHeldError when the target's lock is still held.
+    """
+    raise NotImplementedError
+
+
 def get_status(target: Path) -> RunStatus | None:
     """Report the current run's state, or the most recent run's. None when no run was recorded."""
     run_id = runstore.latest_run_id(target)
@@ -113,6 +124,7 @@ def get_status(target: Path) -> RunStatus | None:
     return RunStatus(
         run_id=run_id,
         state=state,
+        halt_code=record.halt_code,
         halt_class=halt_class,
         reason=reason,
         original_branch=record.original_branch,
