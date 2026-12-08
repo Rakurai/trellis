@@ -15,6 +15,9 @@ Architectural planning is incomplete. This document records the boundaries settl
 - **Synchronous core.** Concurrency uses subprocesses and threads with explicit timeouts and process groups. Asyncio is permitted only at the HTTP edge.
 - **Compatibility guard.** Trellis declares one supported version range for `clo` and one for `comfy-opt`, checks both at startup, and refuses an incompatible pair, naming the mismatch. Optimus discovers adapters through entry points, so `clo` and comfy-opt must be installed in one Python environment; the guard checks that `clo` can see the `comfy-opt` platform.
 - **Platform-neutral lifecycle core.** Trellis is ComfyUI-only as a product, but the lifecycle and supervision code assumes nothing about ComfyUI. Contract and lifecycle tests run against optimus's `invoice-extractor` example and the fake tools. ComfyUI-specific code lives in the resource manager, intake and export.
+- **Detached per-run supervisor.** A run is executed by a small supervisor process the CLI launches in its own session. It owns the `clo` process group and the run record, and it survives the CLI and the browser closing.
+- **One run record per run.** Optimus's `status` cannot tell a halted chain from a running one, so Trellis keeps a small JSON record per run under `<target>/.trellis/runs/`, excluded through `.git/info/exclude`. It holds identifiers, pids, times, exit code, the halt code and class, and the stop reason, never trusted content. Chain content still comes only from git and optimus outputs. There is no database.
+- **One run per target.** A lock in the target blocks a second start, because concurrent `optimize` runs corrupt each other. A lock whose process is gone is reported as stale before it is cleared.
 - **Intake never imports over chain history.** Importing into a target that already has chains is refused, because comfy-opt leaves re-decomposition of such a target undefined.
 - **Scaffold check.** Trellis starts a chain only after `clo scaffold-check` passes and the engineer has confirmed the setup.
 - **Sibling changes are additive and tracked.** Trellis asks the sibling repositories only for additive changes. Each request is owned by the sibling's tracker and recorded in the roadmap ledger.
@@ -23,7 +26,6 @@ Architectural planning is incomplete. This document records the boundaries settl
 
 ## Open design
 
-- The supervisor's process model: a foreground process, a detached daemon, or tmux-style attach. Runs must survive their front ends, and the GUI depends on this being settled.
 - The GUI's frontend framework and how the API serves it.
-- Whether and where Trellis persists run records beyond git, and whether a database is justified once cross-chain scheduling exists.
+- Whether a database is justified once cross-chain scheduling exists.
 - The machine-readable surfaces needed from optimus and comfy-opt. The integration-contract spike produces the evidence.
