@@ -1,5 +1,7 @@
 """Failures the lifecycle operations report to their callers."""
 
+from typing import Literal
+
 
 class TrellisError(Exception):
     """Base class for failures a front end shows to the operator."""
@@ -35,3 +37,11 @@ class SetupNotConfirmedError(TrellisError):
 
 class NothingToFollowError(TrellisError):
     """The target has no run whose progress could be followed."""
+
+
+class ConfigError(TrellisError):
+    """The Trellis config file is missing or malformed. The message names the file and field, never a value."""
+
+    def __init__(self, reason: Literal["config-missing", "config-malformed"], message: str) -> None:
+        super().__init__(message)
+        self.reason = reason

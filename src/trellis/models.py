@@ -5,10 +5,21 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 RunState = Literal["pending", "running", "halted", "stopped", "done"]
 HaltClass = Literal["retryable", "needs-operator", "unclassified"]
+CheckResource = Literal["comfyui", "local", "frontier"]
+CheckReason = Literal[
+    "unreachable",
+    "timeout",
+    "unhealthy",
+    "rejected-key",
+    "unexpected-status",
+    "key-unset",
+    "config-missing",
+    "config-malformed",
+]
 
 
 class ProgressEvent(BaseModel):
@@ -106,3 +117,38 @@ class RunStatus(BaseModel):
     record: RunRecord
     skipped_records: tuple[str, ...] = ()
     halt_message: str | None = None
+
+
+class CheckResult(BaseModel):
+    """The outcome of checking one resource. All five fields are always serialized.
+
+    `variable` names the environment variable of an unset key; it is never the key's value.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    resource: CheckResource
+    status: Literal["ok", "failed"]
+    reason: CheckReason | None = None
+    http_status_class: Literal["2xx", "3xx", "4xx", "5xx"] | None = None
+    variable: str | None = None
+
+    @model_validator(mode="after")
+    def _reason_matches_status(self) -> CheckResult:
+        if self.status == "ok" and self.reason is not None:
+            raise ValueError("an ok result has no reason")
+        if self.status == "failed" and self.reason is None:
+            raise ValueError("a failed result needs a reason")
+        return self
+
+
+class CheckReport(BaseModel):
+    """The results of checking every resource."""
+
+    model_config = ConfigDict(frozen=True)
+
+    results: tuple[CheckResult, ...]
+
+    @property
+    def ok(self) -> bool:
+        return all(result.status == "ok" for result in self.results)
