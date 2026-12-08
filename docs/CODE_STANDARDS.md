@@ -24,7 +24,7 @@ Public functions are fully typed. Keep a `# type: ignore` or ruff suppression sc
 
 Keep three outcomes distinct in each owning module: failure, absence and cancellation. An experiment target with no chain branch is absence; a failed `git` call is a failure; the engineer's interrupt is cancellation. Returning an empty result for a failed read makes an unavailable repository look empty.
 
-Classify a chain halt as transient (endpoint unreachable, timeout, auth, ComfyUI down) or configuration (the environment will not work until something is changed). A transient halt may be retried by the operation that understands the dependency's reliability; a configuration halt is surfaced with the setting that is wrong. If a halt fits neither, surface it as unclassified. Do not guess and retry.
+Classify a chain halt by the action it needs from the operator, not by optimus's halt types. `retryable` (endpoint unreachable, timeout, ComfyUI down) may be retried by the operation that understands the dependency's reliability. `needs-operator` (auth, a wrong setting, a role that cannot proceed) is surfaced with the setting that is wrong. Map optimus's `TransientHalt | RoleHalt` payloads onto these in one place. If a halt fits neither, surface it as `unclassified`. Do not guess and retry.
 
 Validate required process configuration at startup and name the missing or malformed setting. Do not read a credential from a tracked file. Take credentials from the environment or the machine's credential store.
 

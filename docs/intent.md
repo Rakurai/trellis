@@ -17,7 +17,7 @@ In version one a human stays in the agent-assisted setup step: model-family sele
 - Task intake: turning a request (workflow, goal, constraints, budget) into an experiment target, including goal-spec authoring, trusted-sidecar handling and axis tuning.
 - Experiment lifecycle: tracking pending, running, halted and done, read from git and optimus outputs.
 - Resource management: starting or attaching to ComfyUI, verifying its health, the MCP server and the VLM endpoint, serializing access to the ComfyUI queue, and placing endpoint-tier configuration and credentials.
-- Supervision: long-run progress, detach and reattach, interrupt behavior, and classifying a halt as transient or configuration so it can be retried or surfaced.
+- Supervision: long-run progress, detach and reattach, interrupt behavior, and classifying a halt as retryable or needing the operator so it can be retried or surfaced.
 - Results: winner selection, export, a run report and links back to the commit trail.
 - Visualization and control: the CLI and the local web GUI described above.
 - Staying in step with optimus and comfy-opt: Trellis states which versions of each it supports, checks that at startup, and keeps a ledger of the changes it needs from them. It requests only additive changes. Anything that would break a frozen wire schema is the owner's decision before a request exists.

@@ -13,7 +13,10 @@ Architectural planning is incomplete. This document records the boundaries settl
 - **One application layer, two thin front ends.** The CLI and the HTTP API for the web GUI call the same operations and contain no logic of their own. The API's schema is derived from the same Pydantic models the CLI emits. A chain run is independent of its front ends: closing the CLI or the browser does not stop it.
 - **Local-only API.** The HTTP API binds to loopback, refuses any other address, and has no authentication in version one because there is a single local operator.
 - **Synchronous core.** Concurrency uses subprocesses and threads with explicit timeouts and process groups. Asyncio is permitted only at the HTTP edge.
-- **Compatibility guard.** Trellis declares the supported version range of `clo` and `comfy-opt`, checks it at startup, and refuses an incompatible pair, naming the mismatch.
+- **Compatibility guard.** Trellis declares one supported version range for `clo` and one for `comfy-opt`, checks both at startup, and refuses an incompatible pair, naming the mismatch. Optimus discovers adapters through entry points, so `clo` and comfy-opt must be installed in one Python environment; the guard checks that `clo` can see the `comfy-opt` platform.
+- **Platform-neutral lifecycle core.** Trellis is ComfyUI-only as a product, but the lifecycle and supervision code assumes nothing about ComfyUI. Contract and lifecycle tests run against optimus's `invoice-extractor` example and the fake tools. ComfyUI-specific code lives in the resource manager, intake and export.
+- **Intake never imports over chain history.** Importing into a target that already has chains is refused, because comfy-opt leaves re-decomposition of such a target undefined.
+- **Scaffold check.** Trellis starts a chain only after `clo scaffold-check` passes and the engineer has confirmed the setup.
 - **Sibling changes are additive and tracked.** Trellis asks the sibling repositories only for additive changes. Each request is owned by the sibling's tracker and recorded in the roadmap ledger.
 - **No LLM calls from Trellis in version one.**
 - **Single operator.** Resource management is a lock on the ComfyUI queue plus health checks, not a scheduler.

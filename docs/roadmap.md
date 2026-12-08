@@ -2,17 +2,24 @@
 
 Features are listed in intended order. Each is a candidate until it has a specification under `plans/<feature>/`. Slices are planned per feature, not here.
 
+comfy-opt has no code yet and is building toward its own route in its `docs/roadmap.md`. Features that need it name the comfy-opt feature they wait on. The lifecycle core does not wait: it develops against optimus alone.
+
 ## Features
 
-1. **Integration-contract spike.** Run `clo status`, `history`, `show` and the `comfy-opt` CLI against a real experiment target. Record which outputs are machine-readable today, which need `--json` or non-interactive changes, how a halt appears, and whether each tool exposes a usable version. Evidence goes in `spike-results/`. Real output captured here becomes the fixtures for the fake tools.
-2. **Resource manager.** Start or attach to ComfyUI, check health, verify the MCP server and VLM endpoint, serialize queue access, place endpoint tiers and credentials, and check the supported `clo` and `comfy-opt` versions at startup.
-3. **Task intake.** Wrap import, goal spec, trusted sidecar and axis tuning, ending at the human-confirmed setup gate.
-4. **Single-chain lifecycle and supervision.** Start, detach and reattach, interrupt behavior, halt classification (transient versus configuration), retry or alert, and state derived from git. Runs survive their front ends, which settles the supervisor process model.
-5. **Results and export.** Winner selection with an override, `comfy-opt export`, a run report and links to the commit trail.
-6. **Viewer GUI.** A read-only local web app: tasks, chain history, iteration results with images and video, metrics, evaluator prose, the commit trail, and textual diffs of surfaces and the API workflow. Chooses the frontend framework by spike.
-7. **Control GUI.** Setup, setup-gate confirmation, start, stop, resume, winner selection and export from the web app.
-8. **Cross-chain exploration.** Several chains on one target, winners compared. After version one.
-9. **Setup automation.** Agent-assisted model-family selection and goal axes. After version one.
+| # | Feature | Outcome | Needs |
+| --- | --- | --- | --- |
+| 1 | Integration-contract spike, part A (optimus) | Run `clo status`, `history`, `show`, `scaffold-check` and a halt against optimus's `invoice-extractor` example. Record which outputs are machine-readable, how a halt, stop and resume appear, and whether `clo` exposes a version. Evidence goes in `spike-results/`, and real output becomes the fixtures for the fake tools. | Nothing |
+| 2 | Single-chain lifecycle and supervision | Start, detach and reattach, interrupt behavior, halt classification by operator action, retry or alert, and state derived from git. Runs survive their front ends, which settles the supervisor process model. Developed and tested against optimus and the fake tools. | Feature 1; optimus requests marked in the ledger |
+| 3 | Resource manager | Start or attach to ComfyUI, check health, verify the MCP server and VLM endpoint, serialize queue access, place endpoint tiers and credentials, and run the startup compatibility guard. | Feature 1 |
+| 4 | Task intake | Wrap import, goal spec, trusted sidecar and axis tuning, ending at the human-confirmed setup gate. | comfy-opt import and goal loader (their feature 2) |
+| 5 | Results and export | Winner selection with an override, `comfy-opt export`, a run report and links to the commit trail. | comfy-opt export round trip (their feature 4) |
+| 6 | Integration checkpoint (spike B) | Run the real `comfy-opt` CLI and one authorized live chain on a real ComfyUI. Replace fixtures that drifted, and settle the `comfy-opt` rows of the ledger. | comfy-opt walking skeleton (their feature 3), Features 2 to 5 |
+| 7 | Viewer GUI | A read-only local web app: tasks, chain history, iteration results with images and video, metrics, evaluator prose, the commit trail, and textual diffs of surfaces and the API workflow. Chooses the frontend framework by spike. | Features 2 and 5 |
+| 8 | Control GUI | Setup, setup-gate confirmation, start, stop, resume, winner selection and export from the web app. | Features 4 and 7 |
+| 9 | Cross-chain exploration | Several chains on one target, winners compared. After version one. | Feature 8 |
+| 10 | Setup automation | Agent-assisted model-family selection and goal axes. After version one. | Feature 8 |
+
+Video results appear in the viewer only once comfy-opt's video evaluation exists (their feature 10).
 
 ## Changes needed in sibling repositories
 
@@ -22,12 +29,14 @@ Status is `proposed`, `filed` or `landed`. A request becomes `landed` when the c
 
 | Request | Sibling | Sibling issue | Status | Unblocks |
 | --- | --- | --- | --- | --- |
-| Machine-readable (`--json`) status, progress and halt output | optimus | none | proposed, pending the spike | Features 2 and 4 |
-| Non-interactive start and resume | optimus | none | proposed, pending the spike | Feature 4 |
-| Stop and resume semantics for external supervision (issues #53 and #54 may already cover part) | optimus | none | proposed, pending the spike | Feature 4 |
+| Machine-readable (`--json`) status, progress and halt output | optimus | none | proposed, pending spike A | Features 2 and 7 |
+| Non-interactive start and resume | optimus | none | proposed, pending spike A | Feature 2 |
+| Stop and resume semantics for external supervision (issues #53 and #54 may already cover part) | optimus | none | proposed, pending spike A | Feature 2 |
+| `--version` on `clo` | optimus | none | proposed, pending spike A | Feature 3 |
 | Correct the `ProposerCheckObjection` docstring, which describes severity gating the code does not implement | optimus | none | proposed | None |
-| Attach-mode log-capture shim | comfy-opt | none | proposed | Feature 4 |
-| Non-interactive way to run setup | comfy-opt | none | proposed, pending the spike | Feature 3 |
-| Narrow comfy-opt to the adapter and workflow-shape CLI, and point its shared-queue open item at Trellis | comfy-opt | none | proposed | None |
+| Attach-mode log-capture shim (open item in comfy-opt) | comfy-opt | none | proposed | Feature 2 on a user-launched ComfyUI |
+| Non-interactive import (comfy-opt's architecture already requires it) | comfy-opt | none | proposed; already committed in comfy-opt's architecture, so file nothing | Feature 4 |
+| `comfy-opt export --iteration` winner override (open item in comfy-opt) | comfy-opt | none | proposed; already committed in comfy-opt's architecture, so file nothing | Feature 5 |
+| Command to re-insert trusted descriptions into chain history for the owner (open item in comfy-opt) | comfy-opt | none | proposed | Feature 7 |
 
-Trellis also absorbs comfy-opt's deferred user-ergonomics items: long-run UX, mid-chain goal edits, export winner selection, LLM credentials placement and the recommended VLM endpoint default.
+Trellis also absorbs comfy-opt's deferred user-ergonomics items: long-run UX, mid-chain goal edits, export winner selection, LLM credentials placement and the recommended VLM endpoint default. Narrowing comfy-opt to the adapter plus the workflow-shape CLI is done in its documents.
