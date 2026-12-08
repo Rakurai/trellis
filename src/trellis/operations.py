@@ -498,4 +498,6 @@ def _check_tier(
         return CheckResult(
             resource=resource, status="failed", reason="key-unset", variable=tier.key_env
         )
-    return endpoints.check_endpoint(resource, tier.base_url, key, timeout)
+    return endpoints.check_endpoint(
+        resource, tier.base_url, key, timeout, key_variable=tier.key_env
+    )

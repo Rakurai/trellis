@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 RunState = Literal["pending", "running", "halted", "stopped", "done"]
 HaltClass = Literal["retryable", "needs-operator", "unclassified"]
+StatusClass = Literal["2xx", "3xx", "4xx", "5xx"]
 CheckResource = Literal["comfyui", "local", "frontier"]
 CheckReason = Literal[
     "unreachable",
@@ -17,6 +18,7 @@ CheckReason = Literal[
     "rejected-key",
     "unexpected-status",
     "key-unset",
+    "invalid-request",
     "config-missing",
     "config-malformed",
 ]
@@ -130,7 +132,7 @@ class CheckResult(BaseModel):
     resource: CheckResource
     status: Literal["ok", "failed"]
     reason: CheckReason | None = None
-    http_status_class: Literal["2xx", "3xx", "4xx", "5xx"] | None = None
+    http_status_class: StatusClass | None = None
     variable: str | None = None
 
     @model_validator(mode="after")

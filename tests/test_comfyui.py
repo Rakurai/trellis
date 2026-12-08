@@ -59,3 +59,33 @@ def test_a_redirect_is_not_followed() -> None:
         result = check_health(service.url, timeout=2.0)
     assert (result.reason, result.http_status_class) == ("unhealthy", "3xx")
     assert len(service.seen) == 1
+
+
+def test_malformed_url_is_a_failed_result_not_an_exception() -> None:
+    result = check_health("http://[::1", timeout=2.0)
+    assert result.status == "failed"
+    assert result.reason in ("invalid-request", "unreachable")
+
+
+def test_garbage_response_is_unhealthy() -> None:
+    import socket
+    import threading
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+
+    def answer() -> None:
+        conn, _ = server.accept()
+        conn.recv(4096)
+        conn.sendall(b"this is not http\r\n\r\n")
+        conn.close()
+
+    thread = threading.Thread(target=answer, daemon=True)
+    thread.start()
+    try:
+        result = check_health(f"http://127.0.0.1:{server.getsockname()[1]}", timeout=2.0)
+    finally:
+        thread.join(timeout=5)
+        server.close()
+    assert (result.status, result.reason) == ("failed", "unhealthy")

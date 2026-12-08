@@ -2,48 +2,42 @@
 
 This module owns the HTTP call to an endpoint tier's `/models` route. The key goes only to that
 URL, and neither the key nor any response body enters a result, a log line or an exception message.
+Tier requests honor the proxy variables, since an endpoint may only be reachable through one.
 """
 
 from __future__ import annotations
 
+import http.client
 import urllib.error
 import urllib.request
 from typing import Literal
 
-from trellis.models import CheckReason, CheckResult
+from trellis.httpprobe import probe_opener, status_class
+from trellis.models import CheckReason, CheckResult, StatusClass
 
-StatusClass = Literal["2xx", "3xx", "4xx", "5xx"]
-
-_CLASSES: dict[int, StatusClass] = {2: "2xx", 3: "3xx", 4: "4xx", 5: "5xx"}
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Refuse redirects so the key cannot travel to another host; the 3xx surfaces as an error."""
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: object,
-        code: int,
-        msg: str,
-        headers: object,
-        newurl: str,
-    ) -> None:
-        return None
-
-
-_OPENER = urllib.request.build_opener(_NoRedirect)
+_OPENER = probe_opener(use_proxy=True)
 
 
 def check_endpoint(
-    resource: Literal["local", "frontier"], base_url: str, key: str, timeout: float
+    resource: Literal["local", "frontier"],
+    base_url: str,
+    key: str,
+    timeout: float,
+    key_variable: str | None = None,
 ) -> CheckResult:
-    """Call `GET <base_url>/models` with the key as a bearer token and report what came back."""
-    url = base_url.rstrip("/") + "/models"
+    """Call `GET <base_url>/models` with the key as a bearer token and report what came back.
+
+    Never raises for an unusable URL, key or response. An unusable key is `invalid-request`
+    with `variable` set to `key_variable`, never the key itself.
+    """
+    if not (key.isascii() and key.isprintable()):
+        return _failed(resource, "invalid-request", variable=key_variable)
     try:
-        request = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}"})
+        request = urllib.request.Request(
+            base_url.rstrip("/") + "/models", headers={"Authorization": f"Bearer {key}"}
+        )
     except ValueError:
-        raise ValueError("endpoint URL or key is not usable") from None
+        return _failed(resource, "invalid-request")
     try:
         with _OPENER.open(request, timeout=timeout) as response:
             status: int = response.status
@@ -56,25 +50,32 @@ def check_endpoint(
         if isinstance(error.reason, TimeoutError):
             return _failed(resource, "timeout")
         return _failed(resource, "unreachable")
+    except http.client.HTTPException:
+        return _failed(resource, "unexpected-status")
+    except ValueError:
+        return _failed(resource, "invalid-request")
     except OSError:
         return _failed(resource, "unreachable")
-    except ValueError:
-        raise ValueError("endpoint URL or key is not usable") from None
 
-    status_class = _CLASSES.get(status // 100)
-    if status_class is None:
+    klass = status_class(status)
+    if klass is None:
         return _failed(resource, "unexpected-status")
-    if status_class == "2xx":
-        return CheckResult(resource=resource, status="ok", http_status_class=status_class)
+    if klass == "2xx":
+        return CheckResult(resource=resource, status="ok", http_status_class=klass)
     reason: CheckReason = "rejected-key" if status in (401, 403) else "unexpected-status"
-    return _failed(resource, reason, status_class)
+    return _failed(resource, reason, klass)
 
 
 def _failed(
     resource: Literal["local", "frontier"],
     reason: CheckReason,
-    status_class: StatusClass | None = None,
+    klass: StatusClass | None = None,
+    variable: str | None = None,
 ) -> CheckResult:
     return CheckResult(
-        resource=resource, status="failed", reason=reason, http_status_class=status_class
+        resource=resource,
+        status="failed",
+        reason=reason,
+        http_status_class=klass,
+        variable=variable,
     )

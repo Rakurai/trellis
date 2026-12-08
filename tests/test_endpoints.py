@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.server
+import socket
 import threading
 
 import pytest
@@ -125,9 +126,47 @@ def test_echoed_key_and_body_never_reach_the_result() -> None:
         assert "marker-body-text" not in dumped
 
 
-def test_unusable_key_raises_without_the_key() -> None:
-    bad_key = "line1\nline2-secret"
-    with serve() as service, pytest.raises(ValueError) as caught:
-        check_endpoint("local", service.url, bad_key, timeout=2)
-    assert "secret" not in str(caught.value)
+@pytest.mark.parametrize("bad_key", ["line1\nline2-secret", "caf\u00e9-secret", "tab\there-secret"])
+def test_unusable_key_is_a_failed_result_naming_the_variable_only(bad_key: str) -> None:
+    with serve() as service:
+        result = check_endpoint("local", service.url, bad_key, timeout=2, key_variable="MY_KEY")
+    assert (result.status, result.reason, result.variable) == (
+        "failed",
+        "invalid-request",
+        "MY_KEY",
+    )
+    assert "secret" not in result.model_dump_json() + repr(result)
     assert service.seen == []
+
+
+@pytest.mark.parametrize("base_url", ["not a url", "http://[::1", "http://127.0.0.1:99999/x"])
+def test_malformed_base_url_is_a_failed_result_without_the_key(base_url: str) -> None:
+    result = check_endpoint("local", base_url, KEY, timeout=2, key_variable="MY_KEY")
+    assert result.status == "failed"
+    assert result.reason in ("invalid-request", "unreachable")
+    assert result.variable is None
+    assert KEY not in result.model_dump_json()
+
+
+def test_garbage_server_response_is_a_failed_result() -> None:
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+
+    def answer() -> None:
+        conn, _ = server.accept()
+        conn.recv(4096)
+        conn.sendall(b"this is not http\r\n\r\n")
+        conn.close()
+
+    thread = threading.Thread(target=answer, daemon=True)
+    thread.start()
+    try:
+        result = check_endpoint(
+            "local", f"http://127.0.0.1:{server.getsockname()[1]}", KEY, timeout=2
+        )
+    finally:
+        thread.join(timeout=5)
+        server.close()
+    assert (result.status, result.reason) == ("failed", "unexpected-status")
+    assert KEY not in result.model_dump_json()
