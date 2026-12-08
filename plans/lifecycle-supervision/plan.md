@@ -25,3 +25,9 @@ Covers spec R5 and R8 and the contract test in the constraints. Outcome: a halte
 ## Slice 3: reattach, stale locks and hardening
 
 Covers spec R9, the scaffold-check guard in `start`, stale-lock reporting and clearing on `start`, and the slice 1 findings listed above.
+
+## Slice 3: merged (PR 19)
+
+## Slice 4: whole-feature review corrections (issue 20)
+
+Corrects the cross-slice defects found by the whole-feature review of `d26bf62`: `start` after a halted or done run recording the wrong original branch, `clo` message text in the run record, the `follow` stop grace, the stale-lock hand-back race, stop racing a natural exit, and bounded reads. After it merges, a short re-review of the correction diff precedes feature completion.
