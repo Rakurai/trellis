@@ -142,6 +142,7 @@ def test_a_directory_that_already_holds_files_is_refused_and_left_byte_identical
     error = response.json()["error"]
     assert error["kind"] == "directory_not_empty"
     assert str(target) in error["message"]
+    assert "already contains files" in error["message"]
     assert "different directory" in error["message"]
     assert snapshot(target) == before
     assert client.get("/api/studio").json()["project"] is None
