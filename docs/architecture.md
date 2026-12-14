@@ -2,6 +2,12 @@
 
 This document owns approved engineering structure and constraints. The repository holds no implementation yet, so everything below is a constraint on future work and not a description of existing code. Unresolved questions are listed last and are not approved design.
 
+## Code ownership
+
+Minimize the code Trellis must maintain across implementation, testing and upgrades. Use a suitable existing capability from the platform, standard library, sibling engine or an established maintained package, including a new dependency when it reduces that burden. Compare the integration work with the full cost of owning the equivalent behavior and its edge cases. Dependency count alone carries no architectural weight.
+
+Trellis owns studio-specific decisions such as which proposal the operator approved, which conversation position belongs to a fork, and which evidence qualifies a revision for Main. Implement the integration needed to express those decisions through the providers' public interfaces. For example, Git supplies ancestry, the Claude Agent SDK supplies agent sessions, and Trellis associates a result in that ancestry with its conversation position. Extend a provider only for a concrete requirement its existing capability cannot meet.
+
 ## Stack and process shape
 
 - Frontend: React, TypeScript, Vite, Material UI, assistant-ui primitives with ExternalStoreRuntime, React Router and TanStack Query. Prefer existing packages for conversation and UI over custom implementations.

@@ -4,14 +4,18 @@ These standards govern which tests exist, what they prove and where they run. Te
 
 ## What earns a test
 
-Judge a new or retained test by the invariant it protects, the consequence if it fails, a credible way the code could regress, and the protection already present. Unique coverage alone does not justify its lifetime cost. Later contributors copy the nearest test, including a weak oracle or needless mocking. When a module is deepened, reconsider its old tests at the new interface and do not carry their structure forward.
+Keep the smallest suite that adequately protects intended behavior. For a new or existing test, ask: with the rest of the suite in place, what important failure would go undetected without this test? Weigh the consequence and likelihood of that regression against the cost of understanding, running, debugging and maintaining the test. Omit or remove duplicate protection. A test whose unique protection is too small to justify its cost may be deleted without replacement.
+
+Choose the least costly level that can expose the failure. An additional layer or parameterized case earns its place when it catches a distinct consequential mistake. For example, a route test can show that retrying approval of the same proposal launches one attempt. A UI test can catch a different defect if a second click sends a different proposal identity.
 
 Specify expected results independently of the implementation. A round trip can hide symmetrical mistakes, and a test of a schema-generated relation proves only that the library derived it. Keep values central to the claim visible at the assertion. For a disputed test, name a plausible broken implementation and trace whether the assertions would still fail.
 
 ## Where behavior is observed
 
+Apply the following guidance when a feature introduces or changes the behavior in question.
+
 - Exercise real application routes and real Git behavior in routine tests. Substitute only at the boundaries to Optimus, comfy-opt, ComfyUI and the agent runtime, using an established adapter seam. Do not stub the project store or the event stream, because most of the product's risk sits in how they assemble.
-- Simulated generation belongs in tests, and fakes must reproduce the behaviors the product depends on: partial outputs, missing outputs, evaluator errors with and without an image, interrupted runs, late events and duplicate experiment numbers across attempts. A fake that only succeeds proves little.
+- Simulated generation belongs in tests. Give a fake only the behavior needed to expose the in-scope failure. For example, exercising qualification on a partial batch needs a decoded output and a missing one. Creating and reopening an empty project needs no simulated renderer.
 - Test pure policy, such as qualification, through the cheapest interface that establishes the claim. Qualification needs cases where the aggregate passes and a single output fails, where evidence is missing and where only an optional target is missed.
 - Drive time, process liveness and event ordering with controllable fakes. Do not use sleeps to order concurrent work. Concurrency claims, such as one active attempt per branch, isolation between attempts and an idempotent retry of approval or acceptance, need a test that interleaves the competing operations.
 - Test recovery from real interruption states: an attempt whose owner is gone, a stale status report, a missing artifact, and a client reconnecting between snapshot and stream. Assert that user changes survive and that no unrelated process is touched.
