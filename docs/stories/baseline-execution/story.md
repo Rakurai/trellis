@@ -7,10 +7,12 @@ The operator approves the exact baseline proposal they are looking at. Trellis r
 ## Behavior
 
 - A proposal that is complete shows an Approve and go action. Approving authorizes that displayed version and nothing else. A proposal that is incomplete, edited after it was shown or no longer current cannot be approved.
-- Approval is the only way a render starts. Chatting, drafting, editing, viewing and every agent action never submit one, and the agent has no way to approve.
+- Approval, or Run again on a failed attempt, is the only way a render starts. Chatting, drafting, editing, viewing and every agent action never submit one, and the agent has no way to approve or rerun.
 - Approving the same proposal version twice, including a retry after a failure or a restart, returns the same attempt and never starts a second. A branch has at most one active attempt.
+- Approval shows the cost as the number of renders it authorizes, with no currency or time estimate. The engine reports how many outputs it supports, and an approval that declares more is refused with the reason before anything launches.
 - The attempt records the proposal version it was approved against, the seeds and budget the approval declares, and which reference fed which input. The workflow that runs is exactly the approved one.
-- The workspace shows progress while the attempt runs. The attempt survives a Trellis server restart. The execution can finish while Trellis is offline, and a restarted Trellis shows its progress or retained result without launching it again. A stale status report never leaves an attempt apparently running.
+- The workspace shows progress while the attempt runs. The attempt survives a Trellis server restart. The execution can finish while Trellis is offline, and a restarted Trellis shows its progress or retained result without launching it again. A stale status report never leaves an attempt apparently running. When the execution's process is gone and its status never reached a terminal state, the attempt shows as interrupted, keeps any outputs the engine finished, and is never relaunched by Trellis on its own.
+- After a failed or interrupted attempt, the operator can choose **Run again**. It is a separate explicit action, allowed only when the previous attempt is terminal and failed or interrupted, and it records a new attempt for the same proposal version. Approve itself still returns the original attempt.
 - Every output the approval declared has a slot in the result. A missing output keeps its slot and is shown as missing. It is never omitted or renumbered.
 - Each output carries its scores and check results, and the result carries the aggregates and the evaluation version that produced them. A check passes, fails or is unverified. A check with no evidence is unverified and never passes. A median alone never shows that every output met a per-output requirement.
 - Render failure, an evaluation failure with an image, an evaluation failure without one, and a low score on a valid output are distinguishable in words.
@@ -25,15 +27,17 @@ The operator approves the exact baseline proposal they are looking at. Trellis r
 
 1. Approving a complete proposal starts one attempt, which renders and scores the baseline, and its result opens from a stable link.
 2. Retrying approval of the same version, including after a Trellis restart, returns the same attempt. Two interleaved approvals start one attempt.
-3. An incomplete, stale or edited-after-shown proposal cannot be approved, and the reason is given.
-4. No operation other than the operator's approval starts a render, including every agent tool call.
-5. Restarting Trellis during execution shows the same attempt, and on completion its retained result, without another launch.
-6. A batch with a missing output keeps the slot as missing, and a check with no evidence shows as unverified. An aggregate that passes does not hide a single output that fails.
-7. Each failure kind from the behavior list shows its own explanation.
-8. The result's images and evidence remain available after the engine's working files are gone, and a missing artifact shows as unavailable.
-9. A missed optional target does not stop a result from qualifying and stays visible. A missed required check does.
-10. The result's recorded conversation position identifies the thread point it came from.
-11. A distinctive trusted value appears in no result, error message or log.
+3. Run again on a failed or interrupted attempt records a new attempt for the same version. It is refused while the previous attempt is running or finished successfully.
+4. An incomplete, stale or edited-after-shown proposal cannot be approved, and the reason is given.
+5. No operation other than the operator's approval or Run again starts a render, including every agent tool call.
+6. Restarting Trellis during execution shows the same attempt, and on completion its retained result, without another launch. If the execution's process is gone, the attempt shows as interrupted and nothing relaunches.
+7. An approval that declares more outputs than the engine supports is refused before launch, with the reason.
+8. A batch with a missing output keeps the slot as missing, and a check with no evidence shows as unverified. An aggregate that passes does not hide a single output that fails.
+9. Each failure kind from the behavior list shows its own explanation.
+10. The result's images and evidence remain available after the engine's working files are gone, and a missing artifact shows as unavailable.
+11. A missed optional target does not stop a result from qualifying and stays visible. A missed required check does.
+12. The result's recorded conversation position identifies the thread point it came from.
+13. A distinctive trusted value appears in no result, error message or log.
 
 ## Scope boundaries
 
@@ -45,4 +49,3 @@ The operator approves the exact baseline proposal they are looking at. Trellis r
 ## Open questions
 
 - The exact shape of the sibling engine's per-output manifest and status file is designed but not built, and may change before its first release. Intake states the assumption it designs against and keeps the uncertainty at the adapter.
-- How the budget declared by the approval maps onto the engine's replica and seed behavior, and whether the baseline's cost is disclosed in the budget. Intake decides after reading the engine's current interface.
