@@ -12,7 +12,7 @@ export interface Studio {
   scratch: string;
 }
 
-const repositoryRoot = resolve(__dirname, "..", "..");
+const repositoryRoot = resolve(import.meta.dirname, "..", "..");
 
 async function freePort(): Promise<number> {
   return new Promise((done, fail) => {

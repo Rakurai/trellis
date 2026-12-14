@@ -11,7 +11,8 @@
     "test": "vitest run",
     "openapi": "cd .. && uv run python -m trellis_studio.openapi",
     "generate:api": "openapi-typescript openapi.json -o src/api/schema.d.ts",
-    "check:api": "node scripts/check-api.mjs"
+    "check:api": "node scripts/check-api.mjs",
+    "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",

@@ -3,13 +3,15 @@
 import asyncio
 from pathlib import Path
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.project_store import ProjectView, create_project
+
+BUILT_WEB_APP = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 _STATUS = {
     ErrorKind.DIRECTORY_NOT_EMPTY: 409,
@@ -44,7 +46,7 @@ def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
     return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
 
 
-def create_app() -> FastAPI:
+def create_app(web_root: Path = BUILT_WEB_APP) -> FastAPI:
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     app = FastAPI(title="Trellis Studio")
     app.add_middleware(LoopbackOnlyMiddleware)
@@ -86,4 +88,20 @@ def create_app() -> FastAPI:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return ConversationView(id="integration", title="Integration", messages=[])
 
+    if (web_root / "index.html").is_file():
+        _serve_web_app(app, web_root.resolve())
+
     return app
+
+
+def _serve_web_app(app: FastAPI, web_root: Path) -> None:
+    """Serve the built assets, falling back to index.html for client-side routes. API paths never fall back."""
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def web_app(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(status_code=404)
+        asset = (web_root / path).resolve()
+        if asset.is_file() and asset.is_relative_to(web_root):
+            return FileResponse(asset)
+        return FileResponse(web_root / "index.html")
