@@ -81,6 +81,64 @@
         }
       }
     },
+    "/api/projects/open": {
+      "post": {
+        "summary": "Open Existing",
+        "operationId": "open_existing_api_projects_open_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenProjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/conversations/integration": {
       "get": {
         "summary": "Integration Conversation",
@@ -193,7 +251,12 @@
           "invalid_directory",
           "project_already_open",
           "no_project_open",
-          "project_creation_failed"
+          "project_creation_failed",
+          "directory_missing",
+          "directory_unreadable",
+          "not_a_trellis_project",
+          "project_marker_invalid",
+          "project_open_elsewhere"
         ],
         "title": "ErrorKind"
       },
@@ -226,6 +289,19 @@
           "text"
         ],
         "title": "Message"
+      },
+      "OpenProjectRequest": {
+        "properties": {
+          "directory": {
+            "type": "string",
+            "title": "Directory"
+          }
+        },
+        "type": "object",
+        "required": [
+          "directory"
+        ],
+        "title": "OpenProjectRequest"
       },
       "ProjectView": {
         "properties": {
