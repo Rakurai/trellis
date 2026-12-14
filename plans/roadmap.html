@@ -15,7 +15,7 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>The project shell is merged (PR #54). The proposal feature is in progress with both of its spikes done. Baseline execution can be planned alongside it once the proposal contract is agreed.</dd></div>
+    <div><dt>State</dt><dd>The project shell is merged (PR #54). The proposal feature is in progress with both spikes done. The run config contract is documented, so baseline execution can be planned alongside it and delivered once the contract is implemented.</dd></div>
   </dl>
 </header>
 
@@ -45,7 +45,7 @@
       <details>
         <summary>Carries these decisions</summary>
         <p>How trusted material is entered without reaching outgoing chat or conversation history, which agent tools and diagnostics are safe, and whether the SDK session and transport recover thread state across reopen. Reading could not settle the last two, so the feature plan opened with a spike on them and cut its slices from the findings. The agent drafts UI-format workflows, the only format comfy-opt imports.</p>
-        <p>The feature owns the versioned proposal: its schema, its Git identity and one representative example with a UI-format workflow, bound references, checks and budget. Baseline execution consumes that contract, so it should land early in the feature and not wait for the feature's last slice.</p>
+        <p>The run config contract is documented in <code>docs/model.md</code>, which both this feature and baseline execution plan against. The feature's first slice after the persisted thread implements it: the types, the completeness rule and one committed example. Its other slices follow that slice.</p>
       </details>
     </li>
 
@@ -53,7 +53,7 @@
       <h3><a href="../docs/stories/baseline-execution/story.md">Approve the proposal, render and score the baseline, reopen the result</a></h3>
       <p>Approve and go authorizes the exact displayed proposal. The baseline renders and is scored with zero optimization iterations, and the operator reopens the same result, with its images, checks and evidence, from a stable link.</p>
       <aside>
-        <p class="requires"><a href="#s-proposal">Attach references and draft a baseline proposal in conversation</a> — only its versioned proposal contract and a committed example, not the conversation, session recovery or drafting. Planning can start now. Delivery starts once the contract lands in the proposal feature.</p>
+        <p class="requires"><a href="#s-proposal">Attach references and draft a baseline proposal in conversation</a> — only the run config contract in <code>docs/model.md</code>, not the conversation, session recovery or drafting. Every slice can be planned against the documented contract now. Delivery starts after the contract's implementation has merged, and nothing is built on unfinished work.</p>
         <p class="awaits"><a href="#l-baseline">comfy-opt baseline through <code>clo evaluate</code></a> — needed for the live demonstration, not for the test-backed flow.</p>
       </aside>
       <details>
