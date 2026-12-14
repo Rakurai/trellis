@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
+from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
@@ -84,7 +85,10 @@ def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
     return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
 
 
-def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None) -> FastAPI:
+def create_app(
+    web_root: Path = BUILT_WEB_APP, project_path: Path | None = None, agent: AgentRuntime | None = None
+) -> FastAPI:
+    """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available."""
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None

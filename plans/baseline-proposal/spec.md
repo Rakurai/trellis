@@ -34,6 +34,13 @@ Evidence is in `spike-results/session-recovery/` and `spike-results/trusted-entr
 - **Read projections.** Typed allow-lists scrubbed against the registered values: workflow summaries without free-text widget values or host paths, installed resources as names and versions, media as opaque ids with purposes, trusted values as handle names. They cannot be tested against comfy-opt's boundary until it exists.
 - **Sibling requests.** comfy-opt needs to supply a handle resolver that puts no value in command arguments, repository files or the goal spec, scrubbed errors and logs with a statement of which fields can carry resolved values, and a way to mark handle-reference fields. These are recorded in the roadmap ledger and not filed.
 
+## Agreements from the first slice's design
+
+- **Where thread state lives.** Under `.git/trellis-studio/`: `threads/integration/` holds the thread record (thread id, the Trellis-generated agent session id and whether the session was established) and the append-only turn log, `references/<id>/` holds each reference's media and metadata, and `agent/` is the agent state directory. All are outside Git versioning and out of the working tree.
+- **Turn log and view.** Each log record is one operator message, reply start, text delta, stop request or reply end. The thread's `revision` is the number of records. A reply with no end record and no live task in this process is shown as partial, so graceful shutdown and a crash recover the same way. A stop is a state, stopping, until the reply ends. One reply streams per thread, and a message sent meanwhile is refused.
+- **Event stream.** `GET /api/project/events` opens with a `ready` event carrying each thread's current revision, then sends a `thread` event with the new revision after each change. Events carry no content. A client refetches the thread on `ready` and on each `thread` event, which converges it whether a change happened before, during or after its fetch.
+- **Reference media.** Accepted by signature as PNG, JPEG, GIF or WebP, at most 20 MiB, identified by an opaque Trellis id and shown by purpose and filename.
+
 ## Planned shape
 
 The plan opens with two spikes. Slices are cut from their findings and stay tentative until then.
