@@ -235,6 +235,75 @@
         }
       }
     },
+    "/api/project/conversations/integration/replies/{reply_id}/stop": {
+      "post": {
+        "summary": "Stop Reply",
+        "operationId": "stop_reply_api_project_conversations_integration_replies__reply_id__stop_post",
+        "parameters": [
+          {
+            "name": "reply_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reply Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopAccepted"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/events": {
       "get": {
         "summary": "Events",
@@ -635,6 +704,8 @@
           "reference_not_found",
           "reference_unreadable",
           "reply_in_progress",
+          "reply_not_found",
+          "reply_not_active",
           "thread_unreadable"
         ],
         "title": "ErrorKind"
@@ -899,6 +970,25 @@
           "text"
         ],
         "title": "SendRequest"
+      },
+      "StopAccepted": {
+        "properties": {
+          "reply_id": {
+            "type": "string",
+            "title": "Reply Id"
+          },
+          "state": {
+            "type": "string",
+            "const": "stopping",
+            "title": "State",
+            "default": "stopping"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reply_id"
+        ],
+        "title": "StopAccepted"
       },
       "StudioView": {
         "properties": {

@@ -31,7 +31,7 @@ from trellis_studio.project_store import (
     state_directory,
 )
 from trellis_studio.references import MAX_BYTES, ReferenceStore, ReferenceView
-from trellis_studio.thread import THREAD_ID, IntegrationThread, MessageAccepted, ThreadView
+from trellis_studio.thread import THREAD_ID, IntegrationThread, MessageAccepted, StopAccepted, ThreadView
 
 logger = logging.getLogger("trellis_studio")
 
@@ -54,6 +54,8 @@ _STATUS = {
     ErrorKind.REFERENCE_NOT_FOUND: 404,
     ErrorKind.REFERENCE_UNREADABLE: 500,
     ErrorKind.REPLY_IN_PROGRESS: 409,
+    ErrorKind.REPLY_NOT_FOUND: 404,
+    ErrorKind.REPLY_NOT_ACTIVE: 409,
     ErrorKind.THREAD_UNREADABLE: 500,
 }
 
@@ -228,6 +230,19 @@ def create_app(
     )
     async def send_message(request: SendRequest) -> MessageAccepted:
         return await open_thread().send(request.text)
+
+    @app.post(
+        "/api/project/conversations/integration/replies/{reply_id}/stop",
+        status_code=202,
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.REPLY_NOT_FOUND,
+            ErrorKind.REPLY_NOT_ACTIVE,
+            ErrorKind.THREAD_UNREADABLE,
+        ),
+    )
+    async def stop_reply(reply_id: str) -> StopAccepted:
+        return await open_thread().stop(reply_id)
 
     @app.get(
         "/api/project/events",

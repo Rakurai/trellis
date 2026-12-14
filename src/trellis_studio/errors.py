@@ -22,6 +22,8 @@ class ErrorKind(StrEnum):
     REFERENCE_NOT_FOUND = "reference_not_found"
     REFERENCE_UNREADABLE = "reference_unreadable"
     REPLY_IN_PROGRESS = "reply_in_progress"
+    REPLY_NOT_FOUND = "reply_not_found"
+    REPLY_NOT_ACTIVE = "reply_not_active"
     THREAD_UNREADABLE = "thread_unreadable"
 
 

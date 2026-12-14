@@ -99,6 +99,11 @@ class MessageAccepted(BaseModel):
     reply_id: str
 
 
+class StopAccepted(BaseModel):
+    reply_id: str
+    state: Literal["stopping"] = "stopping"
+
+
 class ThreadRecord(BaseModel):
     """The stored identity of the thread's agent session."""
 
@@ -293,6 +298,27 @@ class IntegrationThread:
         logger.info("Message accepted: thread %s, message %s, reply %s", THREAD_ID, message_id, reply_id)
         return MessageAccepted(message_id=message_id, reply_id=reply_id)
 
+    async def stop(self, reply_id: str) -> StopAccepted:
+        """Ask the running reply to stop. It stays stopping until the runtime reports how it ended."""
+        records = await self._loaded()
+        async with self._lock:
+            live = self._live.get(reply_id)
+            if live is None:
+                if any(isinstance(r, ReplyStarted) and r.reply_id == reply_id for r in records):
+                    raise StudioError(ErrorKind.REPLY_NOT_ACTIVE, "That reply is not running, so it cannot be stopped.")
+                raise StudioError(ErrorKind.REPLY_NOT_FOUND, "There is no reply with that identity.")
+            requested = live.stop_requested
+            if not requested:
+                await self._write(StopRequested(reply_id=reply_id))
+                live.stop_requested = True
+            reply = live.reply
+        self._changed()
+        if not requested:
+            logger.info("Stop requested: reply %s", reply_id)
+            if reply is not None:
+                await self._interrupt(reply_id, reply)
+        return StopAccepted(reply_id=reply_id)
+
     async def watch(self) -> AsyncGenerator[int]:
         """The thread's revision now, then its latest revision after each change. Always releases its subscription."""
         changed = asyncio.Event()
@@ -415,6 +441,8 @@ class IntegrationThread:
             live.reply = await self._agent.start_reply(request)
         except Exception as error:
             return self._runtime_failed(reply_id, error)
+        if live.stop_requested:
+            await self._interrupt(reply_id, live.reply)
         events = aiter(live.reply.events())
         while True:
             try:
@@ -435,6 +463,13 @@ class IntegrationThread:
                     return ReplyInterrupted(reply_id=reply_id)
                 case Failed(kind=kind):
                     return ReplyFailed(reply_id=reply_id, failure=kind)
+
+    async def _interrupt(self, reply_id: str, reply: AgentReply) -> None:
+        """The outcome arrives as the runtime's own event, so a failure to ask only leaves the reply running."""
+        try:
+            await reply.interrupt()
+        except Exception as error:
+            logger.warning("Reply %s could not be interrupted: %s", reply_id, type(error).__name__)
 
     def _runtime_failed(self, reply_id: str, error: Exception) -> ReplyFailed:
         """Only the class of a runtime error is kept: its text can echo content."""
