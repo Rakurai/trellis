@@ -6,8 +6,9 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -26,7 +27,9 @@ from trellis_studio.project_store import (
     create_project,
     open_project,
     record_location,
+    state_directory,
 )
+from trellis_studio.references import MAX_BYTES, ReferenceStore, ReferenceView
 
 logger = logging.getLogger("trellis_studio")
 
@@ -44,6 +47,10 @@ _STATUS = {
     ErrorKind.PROJECT_OPEN_ELSEWHERE: 409,
     ErrorKind.PROJECT_CREATION_FAILED: 500,
     ErrorKind.LOCATION_NOT_FOUND: 404,
+    ErrorKind.REFERENCE_INVALID: 422,
+    ErrorKind.REFERENCE_TOO_LARGE: 413,
+    ErrorKind.REFERENCE_NOT_FOUND: 404,
+    ErrorKind.REFERENCE_UNREADABLE: 500,
 }
 
 
@@ -70,6 +77,10 @@ class OpenProjectRequest(BaseModel):
     directory: str
 
 
+class ReferenceList(BaseModel):
+    references: list[ReferenceView]
+
+
 class Message(BaseModel):
     id: str
     text: str
@@ -92,6 +103,7 @@ def create_app(
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
+    references: ReferenceStore | None = None
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
 
@@ -115,7 +127,7 @@ def create_app(
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
-        nonlocal held, open_failure
+        nonlocal held, references, open_failure
         started = time.monotonic()
         logger.info("%s project started: %s", operation, directory)
         try:
@@ -123,6 +135,7 @@ def create_app(
                 if held is not None:
                     raise StudioError(ErrorKind.PROJECT_ALREADY_OPEN, "A project is already open.")
                 held = await acquire(directory)
+                references = ReferenceStore(state_directory(Path(held.view.path)) / "references")
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning("%s project failed: %s (%s) after %.3fs", operation, directory, error.kind.value, elapsed)
@@ -185,6 +198,44 @@ def create_app(
         if held is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return ConversationView(id="integration", title="Integration", messages=[])
+
+    def open_references() -> ReferenceStore:
+        if references is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return references
+
+    @app.post(
+        "/api/project/references",
+        status_code=201,
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.REFERENCE_INVALID, ErrorKind.REFERENCE_TOO_LARGE
+        ),
+    )
+    async def attach_reference(file: UploadFile, purpose: Annotated[str, Form()]) -> ReferenceView:
+        store = open_references()
+        content = await file.read(MAX_BYTES + 1)
+        return await store.attach(purpose, file.filename or "", content)
+
+    @app.get(
+        "/api/project/references",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.REFERENCE_UNREADABLE),
+    )
+    async def list_references() -> ReferenceList:
+        return ReferenceList(references=await open_references().attached())
+
+    @app.get(
+        "/api/project/references/{reference_id}/media",
+        response_class=Response,
+        responses={
+            200: {"content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}},
+            **_declared_failures(
+                ErrorKind.NO_PROJECT_OPEN, ErrorKind.REFERENCE_NOT_FOUND, ErrorKind.REFERENCE_UNREADABLE
+            ),
+        },
+    )
+    async def reference_media(reference_id: str) -> Response:
+        content, media_type = await open_references().media(reference_id)
+        return Response(content, media_type=media_type)
 
     @app.put(
         "/api/project/location",

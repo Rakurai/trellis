@@ -17,6 +17,10 @@ class ErrorKind(StrEnum):
     PROJECT_MARKER_INVALID = "project_marker_invalid"
     PROJECT_OPEN_ELSEWHERE = "project_open_elsewhere"
     LOCATION_NOT_FOUND = "location_not_found"
+    REFERENCE_INVALID = "reference_invalid"
+    REFERENCE_TOO_LARGE = "reference_too_large"
+    REFERENCE_NOT_FOUND = "reference_not_found"
+    REFERENCE_UNREADABLE = "reference_unreadable"
 
 
 class ErrorBody(BaseModel):
