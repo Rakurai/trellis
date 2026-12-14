@@ -1,6 +1,6 @@
 import { Alert, Box, Chip, IconButton, Link, SvgIcon, Typography } from "@mui/material";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import type { ProjectView } from "./studio";
@@ -14,7 +14,7 @@ const sectionLabel = {
 } as const;
 
 /** The Round 2 laptop layout: project sidebar, workspace and conversation side by side. */
-export function Workspace({ project }: { project: ProjectView }) {
+export function Workspace({ project, location }: { project: ProjectView; location: string | null }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
   return (
@@ -26,8 +26,8 @@ export function Workspace({ project }: { project: ProjectView }) {
         bgcolor: "#101114",
       }}
     >
-      <Sidebar project={project} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
-      <Main project={project} />
+      <Sidebar project={project} location={location} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
+      <Main project={project} location={location} />
       <Conversation open={conversationOpen} onToggle={() => setConversationOpen((v) => !v)} />
     </Box>
   );
@@ -52,7 +52,7 @@ function PanelToggle({ label, expanded, direction, onToggle }: { label: string; 
   );
 }
 
-function Sidebar({ project, open, onToggle }: { project: ProjectView; open: boolean; onToggle: () => void }) {
+function Sidebar({ project, location, open, onToggle }: { project: ProjectView; location: string | null; open: boolean; onToggle: () => void }) {
   return (
     <Box
       component="nav"
@@ -93,13 +93,13 @@ function Sidebar({ project, open, onToggle }: { project: ProjectView; open: bool
             <Typography sx={{ ...sectionLabel, p: "0 10px 6px" }}>Integration</Typography>
             <Link
               component={RouterLink}
-              to="/"
-              aria-current="page"
+              to="/integration"
+              aria-current={location === "integration" ? "page" : undefined}
               underline="none"
               sx={{
                 p: "7px 10px",
                 borderRadius: "7px",
-                bgcolor: "#22262D",
+                bgcolor: location === "integration" ? "#22262D" : "transparent",
                 color: "text.primary",
                 fontSize: 13,
                 fontWeight: 600,
@@ -128,7 +128,37 @@ function Sidebar({ project, open, onToggle }: { project: ProjectView; open: bool
   );
 }
 
-function Main({ project }: { project: ProjectView }) {
+/** Tells the studio which location the operator is viewing, so it can bring them back to it. */
+function useReportLocation(location: string | null) {
+  const api = useApi();
+  const report = useMutation({
+    mutationFn: async (viewed: string) => {
+      const { error } = await api.PUT("/api/project/location", { body: { location: viewed } });
+      if (error) throw new Error("error" in error ? error.error.message : "The studio did not accept the location.");
+    },
+  });
+  const { mutate } = report;
+  useEffect(() => {
+    if (location) mutate(location);
+  }, [location, mutate]);
+  return report;
+}
+
+function Main({ project, location }: { project: ProjectView; location: string | null }) {
+  const report = useReportLocation(location);
+  if (!location) {
+    return (
+      <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, p: 3, bgcolor: "#16181C" }}>
+        <Typography component="h1" sx={{ fontSize: 19, fontWeight: 650, mb: 1 }}>
+          {project.name}
+        </Typography>
+        <Typography sx={{ mb: 1 }}>This project has no location at this address.</Typography>
+        <Link component={RouterLink} to="/integration">
+          Integration
+        </Link>
+      </Box>
+    );
+  }
   return (
     <Box
       component="main"
@@ -168,6 +198,11 @@ function Main({ project }: { project: ProjectView }) {
           }}
         />
       </Box>
+      {report.isError && (
+        <Alert severity="error" sx={{ m: 2 }}>
+          {report.error.message}
+        </Alert>
+      )}
     </Box>
   );
 }

@@ -1,6 +1,7 @@
 import { Alert, Box, Button, CircularProgress, TextField } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { studioKey, type ProjectView, type StudioView } from "./studio";
 
 interface ProjectPathFormProps {
@@ -13,6 +14,7 @@ interface ProjectPathFormProps {
 /** A typed project path and a submit button; the studio's refusal is shown in words and the path stays editable. */
 export function ProjectPathForm({ suggestedDirectory, submitLabel, request }: ProjectPathFormProps) {
   const queries = useQueryClient();
+  const navigate = useNavigate();
   const [directory, setDirectory] = useState(suggestedDirectory);
 
   const submission = useMutation({
@@ -21,7 +23,10 @@ export function ProjectPathForm({ suggestedDirectory, submitLabel, request }: Pr
       queries.setQueryData<StudioView>(studioKey, (studio) => ({
         suggested_directory: studio?.suggested_directory ?? suggestedDirectory,
         project,
+        location: "integration",
+        open_failure: null,
       }));
+      void navigate("/integration", { replace: true });
     },
   });
 
