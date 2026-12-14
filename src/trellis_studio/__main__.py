@@ -6,6 +6,7 @@ from pathlib import Path
 
 import uvicorn
 
+from trellis_studio.agent.claude_runtime import ClaudeAgentRuntime
 from trellis_studio.app import create_app
 
 HOST = "127.0.0.1"
@@ -18,7 +19,7 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     project = args.project.resolve() if args.project else None
-    uvicorn.run(create_app(project_path=project), host=HOST, port=args.port)
+    uvicorn.run(create_app(project_path=project, agent=ClaudeAgentRuntime()), host=HOST, port=args.port)
 
 
 if __name__ == "__main__":

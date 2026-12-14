@@ -1,29 +1,171 @@
 """The Claude Agent SDK adapter: every SDK type stays in this module."""
 
-from collections.abc import Callable
+import asyncio
+import json
+import logging
+import time
+from collections.abc import AsyncIterator, Callable
+from typing import Any
 
-from claude_agent_sdk import ClaudeAgentOptions
+from claude_agent_sdk import (
+    ClaudeAgentOptions,
+    ClaudeSDKClient,
+    CLIConnectionError,
+    HookContext,
+    HookMatcher,
+    ResultMessage,
+    StreamEvent,
+    SystemMessage,
+)
 
-from trellis_studio.agent.runtime import AgentReply, AgentRuntime, FailureKind, ReplyEvent, ReplyRequest
+from trellis_studio.agent.runtime import (
+    AgentReply,
+    AgentRuntime,
+    Completed,
+    Failed,
+    FailureKind,
+    Interrupted,
+    ReplyEvent,
+    ReplyRequest,
+    SessionStarted,
+    TextDelta,
+)
+
+logger = logging.getLogger(__name__)
+
+INTERRUPTED_REASON = "aborted_streaming"
+UNAUTHENTICATED_STATUSES = frozenset({401, 403})
+TRANSCRIPT_RETENTION_DAYS = 36500
+"""Passed as `cleanupPeriodDays` so the SDK transcript Trellis resumes from is not pruned."""
+
+
+async def deny_every_tool(hook_input: Any, _tool_use_id: str | None, _context: HookContext) -> Any:
+    logger.warning("agent tool use denied: %s", hook_input.get("tool_name"))
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "The Studio Agent has no tools in this configuration.",
+        }
+    }
 
 
 def build_options(request: ReplyRequest, stderr: Callable[[str], None]) -> ClaudeAgentOptions:
     """The locked-down options for one reply, following the feature specification's agent configuration."""
-    raise NotImplementedError("slice 58: agent adapter task")
+    return ClaudeAgentOptions(
+        tools=[],
+        allowed_tools=[],
+        mcp_servers={},
+        strict_mcp_config=True,
+        setting_sources=[],
+        skills=[],
+        settings=json.dumps({"cleanupPeriodDays": TRANSCRIPT_RETENTION_DAYS}),
+        permission_mode="dontAsk",
+        verbatim_prompts=True,
+        include_partial_messages=True,
+        session_id=None if request.resume else request.session_id,
+        resume=request.session_id if request.resume else None,
+        cwd=request.state_dir / "work",
+        env={
+            "CLAUDE_CONFIG_DIR": str(request.state_dir / "config"),
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+            "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+            "DISABLE_TELEMETRY": "1",
+        },
+        stderr=stderr,
+        hooks={"PreToolUse": [HookMatcher(hooks=[deny_every_tool])]},
+    )
 
 
 def map_message(message: object) -> ReplyEvent | None:
     """Translate one SDK stream message into a reply event, or None when it carries nothing Trellis needs."""
-    raise NotImplementedError("slice 58: agent adapter task")
+    if isinstance(message, StreamEvent):
+        event = message.event
+        delta = event.get("delta") if event.get("type") == "content_block_delta" else None
+        if isinstance(delta, dict) and delta.get("type") == "text_delta" and isinstance(delta.get("text"), str):
+            return TextDelta(delta["text"])
+        return None
+    if isinstance(message, SystemMessage):
+        return SessionStarted() if message.subtype == "init" else None
+    if isinstance(message, ResultMessage):
+        if message.terminal_reason == INTERRUPTED_REASON:
+            return Interrupted()
+        if not message.is_error:
+            return Completed()
+        if message.api_error_status in UNAUTHENTICATED_STATUSES:
+            return Failed(FailureKind.RUNTIME_UNAVAILABLE)
+        return Failed(FailureKind.REPLY_FAILED)
+    return None
 
 
 def classify_exception(error: BaseException) -> FailureKind:
     """The failure kind for an SDK or process exception. Never carries the exception's text."""
-    raise NotImplementedError("slice 58: agent adapter task")
+    if isinstance(error, CLIConnectionError):
+        return FailureKind.RUNTIME_UNAVAILABLE
+    return FailureKind.REPLY_FAILED
+
+
+class ClaudeReply:
+    """One reply: one SDK client, connected and released inside the task that iterates `events`."""
+
+    def __init__(self, request: ReplyRequest) -> None:
+        self._request = request
+        self._client: ClaudeSDKClient | None = None
+        self._interrupt_requested = False
+        self._stderr_lines = 0
+
+    def _count_stderr(self, _line: str) -> None:
+        self._stderr_lines += 1
+
+    async def events(self) -> AsyncIterator[ReplyEvent]:
+        started = time.monotonic()
+        outcome: ReplyEvent | None = None
+        client = ClaudeSDKClient(build_options(self._request, self._count_stderr))
+        try:
+            await client.connect()
+            self._client = client
+            await client.query(self._request.text)
+            if self._interrupt_requested:
+                await client.interrupt()
+            async for message in client.receive_response():
+                event = map_message(message)
+                if event is None:
+                    continue
+                if isinstance(event, Completed | Interrupted | Failed):
+                    outcome = event
+                yield event
+            if outcome is None:
+                outcome = Failed(FailureKind.REPLY_FAILED)
+                yield outcome
+        except Exception as error:
+            outcome = Failed(classify_exception(error))
+            logger.warning("agent reply error class: %s", type(error).__name__)
+            yield outcome
+        finally:
+            self._client = None
+            await client.disconnect()
+            logger.info(
+                "agent reply session=%s outcome=%s stderr_lines=%d duration=%.2fs",
+                self._request.session_id,
+                type(outcome).__name__ if outcome else "released",
+                self._stderr_lines,
+                time.monotonic() - started,
+            )
+
+    async def interrupt(self) -> None:
+        self._interrupt_requested = True
+        if self._client is not None:
+            await self._client.interrupt()
 
 
 class ClaudeAgentRuntime(AgentRuntime):
     """The real runtime, wired at the composition root. Routine tests never construct it."""
 
     async def start_reply(self, request: ReplyRequest) -> AgentReply:
-        raise NotImplementedError("slice 58: agent adapter task")
+        await asyncio.to_thread(self._prepare_state, request)
+        return ClaudeReply(request)
+
+    @staticmethod
+    def _prepare_state(request: ReplyRequest) -> None:
+        (request.state_dir / "config").mkdir(parents=True, exist_ok=True)
+        (request.state_dir / "work").mkdir(parents=True, exist_ok=True)
