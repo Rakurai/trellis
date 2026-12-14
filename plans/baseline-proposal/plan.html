@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trellis Studio · Baseline proposal · Slice plan</title>
+<link rel="stylesheet" href="roadmap-assets/roadmap.css">
+<script src="roadmap-assets/roadmap.js" defer></script>
+</head>
+<body>
+<main class="roadmap">
+
+<header class="snapshot">
+  <p class="project">Slice plan</p>
+  <h1>Attach references and draft a baseline proposal in conversation</h1>
+  <dl>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
+    <div><dt>Branch</dt><dd>feature/baseline-proposal/main @ cb5c70a</dd></div>
+    <div><dt>Specification</dt><dd><a href="spec.md">plans/baseline-proposal/spec.md</a></dd></div>
+  </dl>
+</header>
+
+<section class="outcome" id="outcome">
+  <h2>Outcome</h2>
+  <p class="goal">From a blank project the operator attaches references, describes a goal, and receives a reviewable, editable baseline proposal from the Studio Agent. Nothing renders.</p>
+</section>
+
+<section class="route" id="route">
+  <h2>Route to completion</h2>
+  <ol>
+    <li class="parallel">
+      <p>Two spikes answer questions that reading cannot settle. Slices are cut from their findings.</p>
+      <ol>
+        <li class="slice" id="k-session" data-kind="spike" data-state="proposed" data-next>
+          <h3>Session and transport recovery</h3>
+          <p>Can a thread be restored after reopen without replaying a stream, can a reply be stopped without side effects, can threads run concurrently, and can the agent reliably emit UI-format workflows?</p>
+          <p class="why">The thread, references and proposal versions all depend on how the session persists, and a finding that the agent cannot emit UI format is reported to comfy-opt.</p>
+        </li>
+        <li class="slice" id="k-trust" data-kind="spike" data-state="proposed">
+          <h3>Trusted entry and agent diagnostics</h3>
+          <p>Which tool projections, trusted-entry flows and diagnostics keep a trusted value out of outgoing chat, stored sessions, errors and logs?</p>
+          <p class="why">It gates giving the agent project reads, and it runs in parallel with the session spike.</p>
+        </li>
+      </ol>
+    </li>
+
+    <li class="slice" id="s-thread" data-state="proposed" data-tentative>
+      <h3>Attach references and keep a persisted Integration thread</h3>
+      <p>The operator attaches references with purposes, chats with the agent, stops a reply, and finds the thread and references after reopening.</p>
+      <aside>
+        <p class="requires"><a href="#k-session">Session and transport recovery</a> — how the thread persists and restores.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-draft" data-state="proposed" data-tentative>
+      <h3>Draft a versioned baseline proposal</h3>
+      <p>The agent drafts or adapts a workflow into a proposal that shows what will run and how outputs are scored. Each edit or revision is a new version, and an incomplete proposal is flagged and never shown as ready.</p>
+      <aside>
+        <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the thread and reference bindings the proposal uses.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-trust" data-state="proposed" data-tentative>
+      <h3>Project reads and trusted entry for the agent</h3>
+      <p>The agent reads project evidence and installed resources through safe projections, and the operator can enter trusted material locally. Agent or runtime failure is explained in the thread.</p>
+      <aside>
+        <p class="requires"><a href="#k-trust">Trusted entry and agent diagnostics</a> — which projections and flows are safe.</p>
+        <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the thread it reads and reports into.</p>
+      </aside>
+    </li>
+  </ol>
+</section>
+
+</main>
+</body>
+</html>
