@@ -265,10 +265,10 @@ function Conversation({ open, onToggle }: { open: boolean; onToggle: () => void 
           }}
         >
           {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
-          {thread.data?.messages.length === 0 && <Typography sx={{ fontSize: 12, color: "#9097A1" }}>No messages yet</Typography>}
-          {thread.data?.messages.map((message) => (
-            <Typography key={message.id} sx={{ fontSize: 13 }}>
-              {message.text}
+          {thread.data?.entries.length === 0 && <Typography sx={{ fontSize: 12, color: "#9097A1" }}>No messages yet</Typography>}
+          {thread.data?.entries.map((entry) => (
+            <Typography key={entry.id} sx={{ fontSize: 13 }}>
+              {entry.text}
             </Typography>
           ))}
         </Box>

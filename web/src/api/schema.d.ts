@@ -72,6 +72,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/conversations/integration/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Message */
+        post: operations["send_message_api_project_conversations_integration_messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description `ready` with each thread's revision, then `thread` with the latest revision after each change.
+         */
+        get: operations["events_api_project_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/references": {
         parameters: {
             query?: never;
@@ -128,6 +165,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AgentEntry */
+        AgentEntry: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "agent";
+            /** Id */
+            id: string;
+            /** Message Id */
+            message_id: string;
+            /** Text */
+            text: string;
+            state: components["schemas"]["ReplyState"];
+            failure: components["schemas"]["Failure"] | null;
+        };
         /** Body_attach_reference_api_project_references_post */
         Body_attach_reference_api_project_references_post: {
             /**
@@ -137,15 +190,6 @@ export interface components {
             file: string;
             /** Purpose */
             purpose: string;
-        };
-        /** ConversationView */
-        ConversationView: {
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /** Messages */
-            messages: components["schemas"]["Message"][];
         };
         /** CreateProjectRequest */
         CreateProjectRequest: {
@@ -177,15 +221,38 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "thread_unreadable";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
+        /** Failure */
+        Failure: {
+            kind: components["schemas"]["FailureKind"];
+            /** What Failed */
+            what_failed: string;
+            /** What Still Works */
+            what_still_works: string;
+        };
+        /**
+         * FailureKind
+         * @description Why a reply failed, classified at the adapter so no provider or runner text crosses this boundary.
+         * @enum {string}
+         */
+        FailureKind: "runtime_unavailable" | "reply_failed";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** IntegrationSubject */
+        IntegrationSubject: {
+            /**
+             * Kind
+             * @default integration
+             * @constant
+             */
+            kind: "integration";
         };
         /** LocationRequest */
         LocationRequest: {
@@ -197,17 +264,35 @@ export interface components {
             /** Location */
             location: string;
         };
-        /** Message */
-        Message: {
-            /** Id */
-            id: string;
-            /** Text */
-            text: string;
+        /** MessageAccepted */
+        MessageAccepted: {
+            /** Message Id */
+            message_id: string;
+            /** Reply Id */
+            reply_id: string;
         };
         /** OpenProjectRequest */
         OpenProjectRequest: {
             /** Directory */
             directory: string;
+        };
+        /** OperatorEntry */
+        OperatorEntry: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "operator";
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            subject: components["schemas"]["IntegrationSubject"];
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
         };
         /** ProjectView */
         ProjectView: {
@@ -240,6 +325,16 @@ export interface components {
              */
             added_at: string;
         };
+        /**
+         * ReplyState
+         * @enum {string}
+         */
+        ReplyState: "streaming" | "stopping" | "completed" | "stopped" | "partial" | "failed";
+        /** SendRequest */
+        SendRequest: {
+            /** Text */
+            text: string;
+        };
         /** StudioView */
         StudioView: {
             project: components["schemas"]["ProjectView"] | null;
@@ -248,6 +343,17 @@ export interface components {
             open_failure: components["schemas"]["ErrorBody"] | null;
             /** Suggested Directory */
             suggested_directory: string;
+        };
+        /** ThreadView */
+        ThreadView: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Revision */
+            revision: number;
+            /** Entries */
+            entries: (components["schemas"]["OperatorEntry"] | components["schemas"]["AgentEntry"])[];
         };
         /** ValidationError */
         ValidationError: {
@@ -408,7 +514,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationView"];
+                    "application/json": components["schemas"]["ThreadView"];
                 };
             };
             /** @description Conflict */
@@ -418,6 +524,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    send_message_api_project_conversations_integration_messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageAccepted"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    events_api_project_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ErrorResponse"];
                 };
             };
         };

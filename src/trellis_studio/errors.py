@@ -21,6 +21,8 @@ class ErrorKind(StrEnum):
     REFERENCE_TOO_LARGE = "reference_too_large"
     REFERENCE_NOT_FOUND = "reference_not_found"
     REFERENCE_UNREADABLE = "reference_unreadable"
+    REPLY_IN_PROGRESS = "reply_in_progress"
+    THREAD_UNREADABLE = "thread_unreadable"
 
 
 class ErrorBody(BaseModel):

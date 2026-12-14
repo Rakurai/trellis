@@ -8,10 +8,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, Form, Request, UploadFile
+from fastapi import Depends, FastAPI, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
@@ -30,6 +31,7 @@ from trellis_studio.project_store import (
     state_directory,
 )
 from trellis_studio.references import MAX_BYTES, ReferenceStore, ReferenceView
+from trellis_studio.thread import THREAD_ID, IntegrationThread, MessageAccepted, ThreadView
 
 logger = logging.getLogger("trellis_studio")
 
@@ -51,6 +53,8 @@ _STATUS = {
     ErrorKind.REFERENCE_TOO_LARGE: 413,
     ErrorKind.REFERENCE_NOT_FOUND: 404,
     ErrorKind.REFERENCE_UNREADABLE: 500,
+    ErrorKind.REPLY_IN_PROGRESS: 409,
+    ErrorKind.THREAD_UNREADABLE: 500,
 }
 
 
@@ -81,15 +85,23 @@ class ReferenceList(BaseModel):
     references: list[ReferenceView]
 
 
-class Message(BaseModel):
-    id: str
-    text: str
+def _not_blank(text: str) -> str:
+    if not text.strip():
+        raise ValueError("The message is blank.")
+    return text
 
 
-class ConversationView(BaseModel):
-    id: str
-    title: str
-    messages: list[Message]
+class SendRequest(BaseModel):
+    text: Annotated[str, AfterValidator(_not_blank)]
+
+
+class ReadyEvent(BaseModel):
+    threads: dict[str, int]
+
+
+class ThreadChangedEvent(BaseModel):
+    thread: str
+    revision: int
 
 
 def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
@@ -104,6 +116,7 @@ def create_app(
     home = Path.home()
     held: HeldProject | None = None
     references: ReferenceStore | None = None
+    thread: IntegrationThread | None = None
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
 
@@ -119,6 +132,8 @@ def create_app(
         try:
             yield
         finally:
+            if thread is not None:
+                await thread.close()
             if held is not None:
                 held.release()
 
@@ -127,7 +142,7 @@ def create_app(
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
-        nonlocal held, references, open_failure
+        nonlocal held, references, thread, open_failure
         started = time.monotonic()
         logger.info("%s project started: %s", operation, directory)
         try:
@@ -135,7 +150,9 @@ def create_app(
                 if held is not None:
                     raise StudioError(ErrorKind.PROJECT_ALREADY_OPEN, "A project is already open.")
                 held = await acquire(directory)
-                references = ReferenceStore(state_directory(Path(held.view.path)) / "references")
+                state = state_directory(Path(held.view.path))
+                references = ReferenceStore(state / "references")
+                thread = IntegrationThread(state / "threads" / THREAD_ID, state / "agent", agent)
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning("%s project failed: %s (%s) after %.3fs", operation, directory, error.kind.value, elapsed)
@@ -190,14 +207,42 @@ def create_app(
     async def open_existing(request: OpenProjectRequest) -> ProjectView:
         return await hold("Open", request.directory, open_project)
 
+    def open_thread() -> IntegrationThread:
+        if thread is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return thread
+
     @app.get(
         "/api/project/conversations/integration",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.THREAD_UNREADABLE),
+    )
+    async def integration_conversation() -> ThreadView:
+        return await open_thread().view()
+
+    @app.post(
+        "/api/project/conversations/integration/messages",
+        status_code=202,
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.REPLY_IN_PROGRESS, ErrorKind.THREAD_UNREADABLE
+        ),
+    )
+    async def send_message(request: SendRequest) -> MessageAccepted:
+        return await open_thread().send(request.text)
+
+    @app.get(
+        "/api/project/events",
+        response_class=EventSourceResponse,
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN),
     )
-    def integration_conversation() -> ConversationView:
-        if held is None:
-            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
-        return ConversationView(id="integration", title="Integration", messages=[])
+    async def events(watched: Annotated[IntegrationThread, Depends(open_thread)]) -> AsyncIterator[ServerSentEvent]:
+        """`ready` with each thread's revision, then `thread` with the latest revision after each change."""
+        ready = True
+        async for revision in watched.watch():
+            if ready:
+                yield ServerSentEvent(event="ready", data=ReadyEvent(threads={THREAD_ID: revision}))
+                ready = False
+            else:
+                yield ServerSentEvent(event="thread", data=ThreadChangedEvent(thread=THREAD_ID, revision=revision))
 
     def open_references() -> ReferenceStore:
         if references is None:
