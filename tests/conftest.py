@@ -7,10 +7,14 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+
+if TYPE_CHECKING:
+    from baseline_support import BaselineProject, SubstituteEngine
 
 LOOPBACK_BASE_URL = "http://127.0.0.1:8000"
 
@@ -128,3 +132,19 @@ def start_studio(home: Path) -> Iterator[Callable[..., StudioProcess]]:
     yield start
     for studio in started:
         studio.stop()
+
+
+@pytest.fixture
+def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> "SubstituteEngine":
+    """The substitute engine, controlled through marker files in its own directory."""
+    from baseline_support import set_control_directory
+
+    return set_control_directory(tmp_path / "engine-control", lambda name, value: monkeypatch.setenv(name, value))
+
+
+@pytest.fixture
+def baseline(tmp_path: Path) -> "BaselineProject":
+    """A project whose integration branch can hold committed run config versions."""
+    from baseline_support import BaselineProject
+
+    return BaselineProject(tmp_path / "project")
