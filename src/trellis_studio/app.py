@@ -7,13 +7,25 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException
+from starlette.responses import Response
+from starlette.types import Scope
 
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
+from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
-from trellis_studio.project_store import HeldProject, ProjectView, create_project, open_project
+from trellis_studio.project_store import (
+    LOCATIONS,
+    HeldProject,
+    ProjectView,
+    create_project,
+    open_project,
+    record_location,
+)
 
 logger = logging.getLogger("trellis_studio")
 
@@ -30,12 +42,23 @@ _STATUS = {
     ErrorKind.PROJECT_MARKER_INVALID: 422,
     ErrorKind.PROJECT_OPEN_ELSEWHERE: 409,
     ErrorKind.PROJECT_CREATION_FAILED: 500,
+    ErrorKind.LOCATION_NOT_FOUND: 404,
 }
 
 
 class StudioView(BaseModel):
     project: ProjectView | None
+    location: str | None
+    open_failure: ErrorBody | None
     suggested_directory: str
+
+
+class LocationRequest(BaseModel):
+    location: str
+
+
+class LocationView(BaseModel):
+    location: str
 
 
 class CreateProjectRequest(BaseModel):
@@ -63,11 +86,20 @@ def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
 
 def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None) -> FastAPI:
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
+    home = Path.home()
     held: HeldProject | None = None
+    open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        nonlocal open_failure
+        startup_directory = str(project_path) if project_path else read_last_project(home)
+        if startup_directory is not None:
+            try:
+                await hold("Open", startup_directory, open_project)
+            except StudioError as error:
+                open_failure = ErrorBody(kind=error.kind, message=error.message)
         try:
             yield
         finally:
@@ -79,7 +111,7 @@ def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None)
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
-        nonlocal held
+        nonlocal held, open_failure
         started = time.monotonic()
         logger.info("%s project started: %s", operation, directory)
         try:
@@ -95,6 +127,8 @@ def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None)
             elapsed = time.monotonic() - started
             logger.exception("%s project failed: %s (unexpected) after %.3fs", operation, directory, elapsed)
             raise
+        open_failure = None
+        await asyncio.to_thread(write_last_project, home, held.view.path)
         logger.info("%s project completed: %s after %.3fs", operation, held.view.path, time.monotonic() - started)
         return held.view
 
@@ -105,7 +139,12 @@ def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None)
 
     @app.get("/api/studio")
     def studio() -> StudioView:
-        return StudioView(project=held.view if held else None, suggested_directory=suggested_directory)
+        return StudioView(
+            project=held.view if held else None,
+            location=held.location if held else None,
+            open_failure=open_failure,
+            suggested_directory=suggested_directory,
+        )
 
     @app.post(
         "/api/projects",
@@ -143,20 +182,33 @@ def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None)
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return ConversationView(id="integration", title="Integration", messages=[])
 
+    @app.put(
+        "/api/project/location",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.LOCATION_NOT_FOUND),
+    )
+    async def view_location(request: LocationRequest) -> LocationView:
+        if held is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        if request.location not in LOCATIONS:
+            raise StudioError(ErrorKind.LOCATION_NOT_FOUND, f"There is no location named {request.location}.")
+        await record_location(held, request.location)
+        return LocationView(location=request.location)
+
     if (web_root / "index.html").is_file():
-        _serve_web_app(app, web_root.resolve())
+        app.mount("/", _WebApp(directory=web_root, html=True))
 
     return app
 
 
-def _serve_web_app(app: FastAPI, web_root: Path) -> None:
-    """Serve the built assets, falling back to index.html for client-side routes. API paths never fall back."""
+class _WebApp(StaticFiles):
+    """The built assets, falling back to index.html for client-side routes. API paths never fall back."""
 
-    @app.get("/{path:path}", include_in_schema=False)
-    def web_app(path: str) -> FileResponse:
-        if path == "api" or path.startswith("api/"):
-            raise HTTPException(status_code=404)
-        asset = (web_root / path).resolve()
-        if asset.is_file() and asset.is_relative_to(web_root):
-            return FileResponse(asset)
-        return FileResponse(web_root / "index.html")
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        try:
+            if path == "api" or path.startswith("api/"):
+                raise HTTPException(status_code=404)
+            return await super().get_response(path, scope)
+        except HTTPException as error:
+            if error.status_code != 404 or path == "api" or path.startswith("api/"):
+                raise
+            return await super().get_response("index.html", scope)

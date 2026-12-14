@@ -1,6 +1,7 @@
 """The project-store boundary: every Git operation and project-file write happens here."""
 
 import asyncio
+import logging
 import os
 import shutil
 import subprocess
@@ -11,15 +12,25 @@ from typing import Literal
 from filelock import FileLock, Timeout
 from pydantic import BaseModel, ValidationError
 
+from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.errors import ErrorKind, StudioError
+
+logger = logging.getLogger("trellis_studio")
 
 MARKER_FILE = "trellis-project.json"
 LOCK_FILE = "trellis-studio.lock"
+LOCATIONS = ("integration",)
+DEFAULT_LOCATION = "integration"
 _IDENTITY = ("-c", "user.name=Trellis", "-c", "user.email=trellis@localhost")
 
 
 class ProjectMarker(BaseModel):
     format: Literal[1]
+
+
+class StoredLocation(BaseModel):
+    format: Literal[1]
+    location: str
 
 
 class EmptyMain(BaseModel):
@@ -47,6 +58,7 @@ class HeldProject:
 
     view: ProjectView
     lock: FileLock
+    location: str = DEFAULT_LOCATION
 
     def release(self) -> None:
         self.lock.release()
@@ -132,12 +144,14 @@ def _refuse_unless_project_root(directory: str, path: Path) -> None:
     )
     if result.returncode != 0 or Path(result.stdout.strip()).resolve() != path:
         raise not_a_project()
-    marker = path / MARKER_FILE
-    if not marker.is_file():
+    committed = subprocess.run(
+        _git_command(path, "show", f"HEAD:{MARKER_FILE}"), env=_git_environment(), capture_output=True
+    )
+    if committed.returncode != 0:
         raise not_a_project()
     try:
-        ProjectMarker.model_validate_json(marker.read_bytes())
-    except (ValidationError, OSError) as error:
+        ProjectMarker.model_validate_json(committed.stdout)
+    except ValidationError as error:
         raise StudioError(
             ErrorKind.PROJECT_MARKER_INVALID,
             f"{directory} has a {MARKER_FILE} that this studio cannot accept (it must be a JSON object with "
@@ -179,7 +193,35 @@ def _open(directory: str) -> HeldProject:
             f"{directory} cannot be read by the studio: its lock file could not be created. "
             "Fix the permissions of its .git directory, or choose a different directory.",
         ) from error
-    return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain()), lock)
+    return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain()), lock, _read_location(path))
+
+
+def _location_file(path: Path) -> Path:
+    return path / ".git" / "trellis-studio" / "location.json"
+
+
+def _read_location(path: Path) -> str:
+    """The stored location, or the default when the file is missing or unusable (logged, repaired by viewing)."""
+    file = _location_file(path)
+    try:
+        stored = StoredLocation.model_validate_json(file.read_bytes())
+    except FileNotFoundError:
+        return DEFAULT_LOCATION
+    except (OSError, ValidationError) as error:
+        logger.warning("Ignoring the location file %s: %s", file, error)
+        return DEFAULT_LOCATION
+    if stored.location not in LOCATIONS:
+        logger.warning("Ignoring the location file %s: unknown location %s", file, stored.location)
+        return DEFAULT_LOCATION
+    return stored.location
+
+
+def _write_location(path: Path, location: str) -> None:
+    """Record the viewed location inside the Git directory; a failure is logged and never fails the view."""
+    try:
+        write_json_atomically(_location_file(path), StoredLocation(format=1, location=location))
+    except OSError:
+        logger.exception("Could not record the location in %s", _location_file(path))
 
 
 def _remove_made(path: Path, made: Path | None) -> None:
@@ -201,3 +243,9 @@ async def create_project(directory: str) -> HeldProject:
 async def open_project(directory: str) -> HeldProject:
     """Open the existing project at an absolute directory and hold its lock, or raise a StudioError."""
     return await asyncio.to_thread(_open, directory)
+
+
+async def record_location(held: HeldProject, location: str) -> None:
+    """Remember the viewed location, which must be one of LOCATIONS, in the held project."""
+    held.location = location
+    await asyncio.to_thread(_write_location, Path(held.view.path), location)
