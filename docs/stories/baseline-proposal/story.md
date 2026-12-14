@@ -33,10 +33,9 @@ From a blank project, the operator describes what they want, attaches reference 
 
 - Excludes approval, execution, results, qualification of real outputs and Main acceptance. The next feature authorizes the displayed proposal and runs it.
 - Excludes branches, forks and any thread other than Integration.
-- The proposal must be expressible in the form comfy-opt will accept, but this feature does not run comfy-opt. Reference bindings are drafted as state in the project repository, which is also the target comfy-opt evaluates.
+- The proposal must be expressible in the form comfy-opt will accept, but this feature does not run comfy-opt. Pass or fail and thresholds are Trellis's: comfy-opt supplies continuous scores and detections, and a missing output or a check without evidence has no verdict rather than failing. Reference bindings are drafted as state in the project repository, which is also the target comfy-opt evaluates.
 
 ## Open questions
 
 - Whether the SDK session and transport can recover the thread after reopen, and which agent diagnostics, tool projections and trusted-entry flows are safe to enable. Reading cannot settle these, so the feature plan opens with a spike on them and cuts slices from its findings. The story requires only the outcomes above.
-- Which workflow format the agent drafts, UI or API. Intake states it, because comfy-opt documents UI format only and decides on the API format from that statement.
-- How the baseline's required checks and optional targets map onto comfy-opt's goal axes and its per-output manifest. The manifest is not yet implemented, so intake states the assumption it designs against.
+- Whether the agent can reliably emit UI-format workflows. The agent drafts UI format, which is what comfy-opt imports, and adapting a supplied workflow is the preferred path. A finding that it cannot is reported to comfy-opt, which would reopen API-format import.
