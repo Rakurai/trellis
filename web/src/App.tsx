@@ -4,7 +4,7 @@ import { useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { ApiContext } from "./api/ApiContext";
 import type { ApiClient } from "./api/client";
-import { StudioSummary } from "./StudioSummary";
+import { StudioGate } from "./StudioGate";
 import { theme } from "./theme";
 
 export function App({ api }: { api: ApiClient }) {
@@ -16,7 +16,7 @@ export function App({ api }: { api: ApiClient }) {
         <QueryClientProvider client={queries}>
           <BrowserRouter>
             <Routes>
-              <Route path="*" element={<StudioSummary />} />
+              <Route path="*" element={<StudioGate />} />
             </Routes>
           </BrowserRouter>
         </QueryClientProvider>
