@@ -33,7 +33,7 @@ From a blank project, the operator describes what they want, attaches reference 
 
 - Excludes approval, execution, results, qualification of real outputs and Main acceptance. The next feature authorizes the displayed proposal and runs it.
 - Excludes branches, forks and any thread other than Integration.
-- The proposal must be expressible in the form comfy-opt will accept, but this feature does not run comfy-opt. Pass or fail and thresholds are Trellis's: comfy-opt supplies continuous scores and detections, and a missing output or a check without evidence has no verdict rather than failing. Reference bindings are drafted as state in the project repository, which is also the target comfy-opt evaluates.
+- The proposal must be expressible in the form comfy-opt will accept, but this feature does not run comfy-opt. Pass or fail and thresholds are Trellis's: comfy-opt supplies continuous scores and detections, and a missing output or a check without evidence is unverified rather than failing. Reference bindings are drafted as state in the project repository, which is also the target comfy-opt evaluates.
 
 ## Open questions
 
