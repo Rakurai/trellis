@@ -10,6 +10,8 @@ export interface Studio {
   home: string;
   /** A fresh directory path that does not exist yet. */
   scratch: string;
+  /** Stops the studio process and starts another on the same address and home, given a project path or none. */
+  restart(project?: string): Promise<void>;
 }
 
 const repositoryRoot = resolve(import.meta.dirname, "..", "..");
@@ -46,6 +48,7 @@ export const test = base.extend<{ studio: Studio }>({
     const root = await mkdtemp(join(tmpdir(), "trellis-e2e-"));
     const home = join(root, "home");
     const port = await freePort();
+    const url = `http://127.0.0.1:${port}`;
     const env = {
       ...process.env,
       HOME: home,
@@ -53,16 +56,35 @@ export const test = base.extend<{ studio: Studio }>({
       GIT_CONFIG_NOSYSTEM: "1",
     };
     await mkdir(home);
-    const child = spawn("uv", ["run", "--project", repositoryRoot, "trellis-studio", "--port", String(port)], {
-      env,
-      stdio: "ignore",
-    });
-    const url = `http://127.0.0.1:${port}`;
-    try {
+    let child: ChildProcess | null = null;
+
+    async function stop(): Promise<void> {
+      const running = child;
+      if (!running || running.exitCode !== null) return;
+      const exited = new Promise((done) => running.once("exit", done));
+      running.kill("SIGTERM");
+      await exited;
+    }
+
+    async function start(project?: string): Promise<void> {
+      const arguments_ = ["run", "--project", repositoryRoot, "trellis-studio", ...(project ? [project] : []), "--port", String(port)];
+      child = spawn("uv", arguments_, { env, stdio: "ignore" });
       await waitUntilServing(url, child);
-      await use({ url, home, scratch: join(root, "scratch") });
+    }
+
+    try {
+      await start();
+      await use({
+        url,
+        home,
+        scratch: join(root, "scratch"),
+        restart: async (project) => {
+          await stop();
+          await start(project);
+        },
+      });
     } finally {
-      child.kill("SIGTERM");
+      await stop();
     }
   },
 });

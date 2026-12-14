@@ -15,9 +15,12 @@ from fastapi.testclient import TestClient
 LOOPBACK_BASE_URL = "http://127.0.0.1:8000"
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A home directory with no git identity, signing or hooks, as on a clean machine."""
+    """A home directory with no git identity, signing or hooks, as on a clean machine.
+
+    Every test gets it, so nothing can read or write the developer's real ~/.trellis.
+    """
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -36,8 +39,11 @@ def make_client(home: Path) -> Iterator[Callable[..., TestClient]]:
 
     opened: list[TestClient] = []
 
-    def make(*, client_address: str = "127.0.0.1", base_url: str = LOOPBACK_BASE_URL) -> TestClient:
-        client = TestClient(create_app(), base_url=base_url, client=(client_address, 50000))
+    def make(
+        *, client_address: str = "127.0.0.1", base_url: str = LOOPBACK_BASE_URL, project: Path | None = None
+    ) -> TestClient:
+        app = create_app(project_path=project) if project else create_app()
+        client = TestClient(app, base_url=base_url, client=(client_address, 50000))
         client.__enter__()
         opened.append(client)
         return client
@@ -76,12 +82,13 @@ def make_project(path: Path) -> Path:
 class StudioProcess:
     """A real studio process on a free loopback port, talked to without proxy settings."""
 
-    def __init__(self) -> None:
+    def __init__(self, project: Path | str | None = None, cwd: Path | None = None) -> None:
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             self.port = int(probe.getsockname()[1])
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "trellis_studio", "--port", str(self.port)],
+            [sys.executable, "-m", "trellis_studio", *([str(project)] if project else []), "--port", str(self.port)],
+            cwd=cwd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -110,11 +117,11 @@ class StudioProcess:
 
 
 @pytest.fixture
-def start_studio(home: Path) -> Iterator[Callable[[], StudioProcess]]:
+def start_studio(home: Path) -> Iterator[Callable[..., StudioProcess]]:
     started: list[StudioProcess] = []
 
-    def start() -> StudioProcess:
-        studio = StudioProcess()
+    def start(project: Path | str | None = None, cwd: Path | None = None) -> StudioProcess:
+        studio = StudioProcess(project, cwd)
         started.append(studio)
         return studio
 

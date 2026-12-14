@@ -61,7 +61,7 @@ def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
     return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
 
 
-def create_app(web_root: Path = BUILT_WEB_APP) -> FastAPI:
+def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None) -> FastAPI:
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     held: HeldProject | None = None
     opening = asyncio.Lock()
