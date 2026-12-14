@@ -36,12 +36,13 @@ A check has an identifier, a label, a kind and a scope.
 - **Kind.** A required check must hold for a result to qualify. An optional target is a preference. Missing it never disqualifies a result and stays visible.
 - **Measure.** What the check observes, expressed in the evaluation engine's terms. Trellis applies the threshold. The engine reports scores and detections, and a pass or fail verdict comes from Trellis alone.
 - **Scope.** Per output means each output is judged alone. Aggregate means the set of outputs is judged together, for example by a median. An aggregate never satisfies a per-output check.
-- **Threshold.** The score or detection state at which the check holds, including its direction.
+- **Threshold.** The score or detection state at which the check holds, including its direction. An element the output must not contain is a required check whose threshold holds when the detection is absent.
+- **Weight.** A check carries none. Qualification judges each check against its own threshold and forms no composite score. Translating checks into an engine's weighted axes is the adapter's concern, and any later need for a primary metric adds weights then.
 - **Evidence.** The kind of observation that satisfies the check, such as a per-axis score or a detection with a reference to its location in the output. A check with no evidence of that kind is unverified.
 
 ## Result and qualification
 
-A result belongs to one attempt and records the run config version it ran, the evaluation version that scored it, and the conversation position it came from.
+A result belongs to one attempt and records the run config version it ran, the evaluation version that scored it, and the conversation position it came from, which is the tip of the thread when the operator approved.
 
 - **Output slot.** Each declared output has one slot with a stable identity within the attempt. A slot is present or missing. A missing slot is never omitted or renumbered. A present slot refers to a retained artifact that is available or unavailable.
 - **Check result.** For each check, and for each output slot a per-output check covers, the result is passed, failed or unverified. A missing slot, missing evidence, or an evaluation that failed before reaching the output makes that check unverified, never failed and never passed.
