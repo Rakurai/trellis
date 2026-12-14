@@ -9,12 +9,12 @@ This primer owns repository-specific choices. Setup resolves values from reposit
 | Issue relationships | Native sub-issues and blocking dependencies. Writes verified on this repository on 2026-12-08: `gh issue create --parent <n> --blocked-by <n,n>` created the links, and `gh api repos/Rakurai/trellis/issues/<n>/sub_issues` and `.../issues/<n>/dependencies/blocked_by` read them back. Re-verify before the first issue write after the 2026-12-14 reset. Body links are not used. |
 | Feature branch convention | `feature/<slug>/main` |
 | Slice branch convention | `feature/<slug>/slice-<issue-number>` |
-| Feature planning directory | `plans/<feature>/` (`spec.md`, `plan.html`, `notes.md`) |
+| Feature planning directory | `plans/<feature>/` (`spec.md`, `plan.md`, `notes.md`) |
 | Project roadmap surface | Repository HTML. |
 | Project roadmap editable source and published view | `plans/roadmap.html`, assets in `plans/roadmap-assets/`. Edited in place and not retired. No separately hosted view. |
 | Feature stories | Repository Markdown, `docs/stories/<slug>/story.md`. No Jira project. |
-| Feature slice plan surface | Repository HTML, `plans/<feature>/plan.html`, assets in `plans/<feature>/roadmap-assets/`. |
-| Feature plan retention | At feature completion, archive `plan.html` and its relative assets beside the story in `docs/stories/<slug>/`, verify the archive, then delete `plans/<feature>/`. Spike evidence lives in `spike-results/`. |
+| Feature slice plan surface | Repository Markdown, `plans/<feature>/plan.md`, under the accepted `plan-authoring` override. A feature planned before 2026-12-14 keeps its `plan.html` and assets until it completes. |
+| Feature plan retention | At feature completion, archive `plan.md` (or a legacy `plan.html` with its relative assets) beside the story in `docs/stories/<slug>/`, verify the archive, then delete `plans/<feature>/`. Spike evidence lives in `spike-results/`. |
 | Slice merge policy | Merge reviewed slice PRs into the feature branch automatically under a feature delivery request. A request that explicitly asks to inspect each slice PR still holds. |
 | Delivery orchestration | One interactive session per feature performs the feature planner and implementor roles and is the only agent that dispatches. It uses subagents for slice design, coding and independent review. Those subagents do not fork or delegate further, so depth stays at two. Research a leaf needs is requested from the orchestrator. The engineer decides whether the orchestrator's context has become a constraint. |
 | Granularity trial (next feature only) | Slice design may assign one worker to a linear chain of dependent tasks instead of one worker per task. The orchestrator records the agent count and wall-clock time per slice in the feature PR. Remove this row once the engineer records the result after that feature. |
