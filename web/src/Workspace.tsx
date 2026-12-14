@@ -1,0 +1,278 @@
+import { Alert, Box, Chip, IconButton, Link, SvgIcon, Typography } from "@mui/material";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
+import { useApi } from "./api/ApiContext";
+import { failureMessage } from "./api/failureMessage";
+import type { ProjectView } from "./studio";
+
+const sectionLabel = {
+  fontSize: 11,
+  fontWeight: 600,
+  letterSpacing: ".07em",
+  textTransform: "uppercase",
+  color: "#9097A1",
+} as const;
+
+/** The Round 2 laptop layout: project sidebar, workspace and conversation side by side. */
+export function Workspace({ project, location }: { project: ProjectView; location: string | null }) {
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [conversationOpen, setConversationOpen] = useState(true);
+  return (
+    <Box
+      sx={{
+        height: "100vh",
+        display: "flex",
+        overflow: "hidden",
+        bgcolor: "#101114",
+      }}
+    >
+      <Sidebar project={project} location={location} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
+      <Main project={project} location={location} />
+      <Conversation open={conversationOpen} onToggle={() => setConversationOpen((v) => !v)} />
+    </Box>
+  );
+}
+
+const COLLAPSED = 48;
+
+/** A chevron that points toward the edge the panel collapses to (or opens from). */
+function Chevron({ direction }: { direction: "left" | "right" }) {
+  return (
+    <SvgIcon fontSize="small">
+      <path d={direction === "left" ? "M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" : "M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"} />
+    </SvgIcon>
+  );
+}
+
+function PanelToggle({ label, expanded, direction, onToggle }: { label: string; expanded: boolean; direction: "left" | "right"; onToggle: () => void }) {
+  return (
+    <IconButton aria-label={label} aria-expanded={expanded} onClick={onToggle} size="small" sx={{ color: "#9097A1" }}>
+      <Chevron direction={direction} />
+    </IconButton>
+  );
+}
+
+function Sidebar({ project, location, open, onToggle }: { project: ProjectView; location: string | null; open: boolean; onToggle: () => void }) {
+  return (
+    <Box
+      component="nav"
+      aria-label="Project sidebar"
+      sx={{
+        flex: `0 0 ${open ? 232 : COLLAPSED}px`,
+        minWidth: 0,
+        display: "flex",
+        flexDirection: "column",
+        bgcolor: "#131519",
+        borderRight: "1px solid #23262C",
+        overflow: "hidden",
+      }}
+    >
+      {open && (
+        <>
+          <Box
+            sx={{
+              height: 48,
+              display: "flex",
+              alignItems: "center",
+              px: "14px",
+              flex: "none",
+            }}
+          >
+            <Typography noWrap sx={{ fontSize: 14.5, fontWeight: 700 }}>
+              {project.name}
+            </Typography>
+          </Box>
+          <Box
+            sx={{
+              p: "6px 8px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "2px",
+            }}
+          >
+            <Typography sx={{ ...sectionLabel, p: "0 10px 6px" }}>Integration</Typography>
+            <Link
+              component={RouterLink}
+              to="/integration"
+              aria-current={location === "integration" ? "page" : undefined}
+              underline="none"
+              sx={{
+                p: "7px 10px",
+                borderRadius: "7px",
+                bgcolor: location === "integration" ? "#22262D" : "transparent",
+                color: "text.primary",
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
+              Integration
+            </Link>
+          </Box>
+        </>
+      )}
+      <Box
+        sx={{
+          mt: "auto",
+          height: 48,
+          flex: "none",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: open ? "flex-end" : "center",
+          px: open ? "10px" : 0,
+          borderTop: "1px solid #23262C",
+        }}
+      >
+        <PanelToggle label={open ? "Collapse sidebar" : "Expand sidebar"} expanded={open} direction={open ? "left" : "right"} onToggle={onToggle} />
+      </Box>
+    </Box>
+  );
+}
+
+/** Tells the studio which location the operator is viewing, so it can bring them back to it. */
+function useReportLocation(location: string | null) {
+  const api = useApi();
+  const report = useMutation({
+    mutationFn: async (viewed: string) => {
+      const { error } = await api.PUT("/api/project/location", { body: { location: viewed } });
+      if (error) throw new Error(failureMessage(error, "The studio did not accept the location."));
+    },
+  });
+  const { mutate } = report;
+  useEffect(() => {
+    if (location) mutate(location);
+  }, [location, mutate]);
+  return report;
+}
+
+function Main({ project, location }: { project: ProjectView; location: string | null }) {
+  const report = useReportLocation(location);
+  if (!location) {
+    return (
+      <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, p: 3, bgcolor: "#16181C" }}>
+        <Typography component="h1" sx={{ fontSize: 19, fontWeight: 650, mb: 1 }}>
+          {project.name}
+        </Typography>
+        <Typography sx={{ mb: 1 }}>This project has no location at this address.</Typography>
+        <Link component={RouterLink} to="/integration">
+          Integration
+        </Link>
+      </Box>
+    );
+  }
+  return (
+    <Box
+      component="main"
+      sx={{
+        flex: "1 1 560px",
+        minWidth: 0,
+        display: "flex",
+        flexDirection: "column",
+        bgcolor: "#16181C",
+      }}
+    >
+      <Box
+        sx={{
+          flex: "none",
+          minHeight: 56,
+          px: 3,
+          py: "10px",
+          display: "flex",
+          alignItems: "center",
+          gap: "12px",
+          borderBottom: "1px solid #23262C",
+        }}
+      >
+        <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em" }}>
+          {project.name}
+        </Typography>
+        <Chip
+          label="Main · empty"
+          size="small"
+          sx={{
+            height: 22,
+            fontSize: 11.5,
+            fontWeight: 500,
+            bgcolor: "rgba(107,214,168,.14)",
+            color: "success.main",
+            border: "1px solid rgba(107,214,168,.35)",
+          }}
+        />
+      </Box>
+      {report.isError && (
+        <Alert severity="error" sx={{ m: 2 }}>
+          {report.error.message}
+        </Alert>
+      )}
+    </Box>
+  );
+}
+
+function Conversation({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const api = useApi();
+  const thread = useQuery({
+    queryKey: ["conversation", "integration"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/project/conversations/integration");
+      if (error || !data) throw new Error(failureMessage(error, "The conversation did not load."));
+      return data;
+    },
+  });
+
+  return (
+    <Box
+      component="aside"
+      aria-label="Conversation"
+      sx={{
+        flex: `0 0 ${open ? 360 : COLLAPSED}px`,
+        minWidth: 0,
+        display: "flex",
+        flexDirection: "column",
+        bgcolor: "#131519",
+        borderLeft: "1px solid #23262C",
+        overflow: "hidden",
+      }}
+    >
+      <Box
+        sx={{
+          flex: "none",
+          height: 48,
+          px: open ? 2 : 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: open ? "space-between" : "center",
+          borderBottom: "1px solid #23262C",
+        }}
+      >
+        {open && (
+          <Typography component="h2" sx={{ fontWeight: 600, fontSize: 13.5 }}>
+            Integration
+          </Typography>
+        )}
+        <PanelToggle label={open ? "Hide conversation" : "Show conversation"} expanded={open} direction={open ? "right" : "left"} onToggle={onToggle} />
+      </Box>
+      {open && (
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            overflow: "hidden",
+            p: 2,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "flex-end",
+            gap: 1,
+          }}
+        >
+          {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
+          {thread.data?.messages.length === 0 && <Typography sx={{ fontSize: 12, color: "#9097A1" }}>No messages yet</Typography>}
+          {thread.data?.messages.map((message) => (
+            <Typography key={message.id} sx={{ fontSize: 13 }}>
+              {message.text}
+            </Typography>
+          ))}
+        </Box>
+      )}
+    </Box>
+  );
+}
