@@ -1,0 +1,196 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "A · Conversation-first, adjacent timeline",
+      "expand": "fill",
+      "page": "r1"
+    },
+    {
+      "file": "LayoutB.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "B · Branch workspace, conversation attached to selection (recommended)",
+      "expand": "fill",
+      "page": "r1"
+    },
+    {
+      "file": "StatusVocabulary.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 560,
+      "h": 700,
+      "title": "Status vocabulary",
+      "page": "r1"
+    },
+    {
+      "file": "Thumb.dc.html",
+      "x": 3680,
+      "y": 0,
+      "w": 320,
+      "h": 320,
+      "title": "Thumb · drawn stand-in for renders",
+      "page": "r1"
+    },
+    {
+      "file": "Moment1Brief.dc.html",
+      "x": 0,
+      "y": 1380,
+      "w": 1440,
+      "h": 960,
+      "title": "1 · First brief → approval → baseline",
+      "expand": "fill",
+      "page": "r1"
+    },
+    {
+      "file": "Moment2Branch.dc.html",
+      "x": 1520,
+      "y": 1380,
+      "w": 1440,
+      "h": 960,
+      "title": "2 · Branch from Rain on glass · iteration 2",
+      "expand": "fill",
+      "page": "r1"
+    },
+    {
+      "file": "Moment3Accept.dc.html",
+      "x": 3040,
+      "y": 1380,
+      "w": 1440,
+      "h": 960,
+      "title": "3 · Review integration, accept an earlier iteration",
+      "expand": "fill",
+      "page": "r1"
+    },
+    {
+      "file": "R2Mid.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Mid-run · reading it. 2 while it. 4 runs",
+      "expand": "fill",
+      "page": "r2",
+      "is_interactive": true
+    },
+    {
+      "file": "R2Brief.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "1a · First brief",
+      "expand": "fill",
+      "page": "r2",
+      "is_interactive": true
+    },
+    {
+      "file": "R2Baseline.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "1b · First baseline",
+      "expand": "fill",
+      "page": "r2",
+      "is_interactive": true
+    },
+    {
+      "file": "R2Branch.dc.html",
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "2 · Branch from iteration 2",
+      "expand": "fill",
+      "page": "r2",
+      "is_interactive": true
+    },
+    {
+      "file": "R2Main.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "3a · Integration home: Main rev 4, attempt awaiting review",
+      "expand": "fill",
+      "page": "r2",
+      "is_interactive": true
+    },
+    {
+      "file": "R2ReviewTradeoff.dc.html",
+      "x": 1520,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "3b · Review: iteration 2 tradeoff",
+      "expand": "fill",
+      "page": "r2",
+      "is_interactive": true
+    },
+    {
+      "file": "R2ReviewAccept.dc.html",
+      "x": 3040,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "3c · Review: accept iteration 1",
+      "expand": "fill",
+      "page": "r2",
+      "is_interactive": true
+    },
+    {
+      "file": "R2MainRev5.dc.html",
+      "x": 4560,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "3d · Main after accepting: revision 5",
+      "expand": "fill",
+      "page": "r2",
+      "is_interactive": true
+    }
+  ],
+  "annotations": [
+    {
+      "id": "t1",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4000,
+      "text": "Two layouts, same moment: reading Rain on glass · it. 2 while it. 4 runs",
+      "kind": "title1",
+      "page": "r1"
+    },
+    {
+      "id": "t2",
+      "x": 0,
+      "y": 1080,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Direction B through three moments",
+      "kind": "title1",
+      "page": "r1"
+    }
+  ],
+  "launch": {
+    "view": "canvas",
+    "page": "r2"
+  },
+  "pages": [
+    {
+      "id": "r2",
+      "name": "Round 2 · B at laptop size"
+    },
+    {
+      "id": "r1",
+      "name": "Round 1"
+    }
+  ]
+}

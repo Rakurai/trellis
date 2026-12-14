@@ -1,1 +1,0 @@
-clo history -o json

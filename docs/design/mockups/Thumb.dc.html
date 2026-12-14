@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lighthouse thumbnail</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>body{margin:0}</style>
+</helmet>
+<div style="position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; background: {{skyBg}}">
+<div style="position: absolute; inset: 0; filter: blur({{blurPx}})">
+<div style="position: absolute; left: {{beamX}}%; top: {{beamTop}}%; width: 75%; height: 22%; transform-origin: 0 50%; transform: rotate(-9deg); background: linear-gradient(90deg, rgba(255,232,170,.7), rgba(255,232,170,0)); clip-path: polygon(0 44%, 100% 0, 100% 100%, 0 56%); opacity: {{glow}}"></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: {{seaBg}}"></div>
+<div style="position: absolute; left: {{headX}}%; bottom: 24%; width: 48%; height: 14%; border-radius: 50% 50% 0 0; background: {{land}}; opacity: {{landOp}}"></div>
+<div style="position: absolute; left: {{x}}%; bottom: 35%; width: 8%; height: 33%; clip-path: polygon(28% 0, 72% 0, 100% 100%, 0 100%); background: repeating-linear-gradient(180deg, {{towerA}} 0 18%, {{towerB}} 18% 34%); opacity: {{sil}}"></div>
+<div style="position: absolute; left: {{lampX}}%; bottom: 67%; width: 4.4%; height: 5%; border-radius: 2px; background: #FFE6A3; box-shadow: 0 0 14px 6px rgba(255,214,130,{{glowA}}); opacity: {{lampOp}}"></div>
+</div>
+<div style="position: absolute; inset: 0; background: rgba(196,212,228,{{fog}})"></div>
+<div style="position: absolute; inset: 0; opacity: {{streakOp}}; background: repeating-linear-gradient(97deg, rgba(255,255,255,0) 0 9px, rgba(220,235,255,.5) 9px 10px, rgba(255,255,255,0) 10px 23px),repeating-linear-gradient(93deg, rgba(255,255,255,0) 0 17px, rgba(220,235,255,.32) 17px 18px, rgba(255,255,255,0) 18px 41px)"></div>
+<div style="position: absolute; inset: 0; opacity: {{dropOp}}; background: radial-gradient(circle at 12% 18%, rgba(235,244,255,.75) 0 1.6px, rgba(235,244,255,.18) 2.2px, rgba(235,244,255,0) 3.2px),radial-gradient(circle at 27% 62%, rgba(235,244,255,.75) 0 2.2px, rgba(235,244,255,.18) 2.8000000000000003px, rgba(235,244,255,0) 3.8000000000000003px),radial-gradient(circle at 41% 30%, rgba(235,244,255,.75) 0 1.2px, rgba(235,244,255,.18) 1.7999999999999998px, rgba(235,244,255,0) 2.8px),radial-gradient(circle at 55% 78%, rgba(235,244,255,.75) 0 2.6px, rgba(235,244,255,.18) 3.2px, rgba(235,244,255,0) 4.2px),radial-gradient(circle at 68% 22%, rgba(235,244,255,.75) 0 1.8px, rgba(235,244,255,.18) 2.4px, rgba(235,244,255,0) 3.4000000000000004px),radial-gradient(circle at 82% 55%, rgba(235,244,255,.75) 0 1.4px, rgba(235,244,255,.18) 2.0px, rgba(235,244,255,0) 3.0px),radial-gradient(circle at 91% 84%, rgba(235,244,255,.75) 0 2.0px, rgba(235,244,255,.18) 2.6px, rgba(235,244,255,0) 3.6px),radial-gradient(circle at 18% 88%, rgba(235,244,255,.75) 0 1.3px, rgba(235,244,255,.18) 1.9px, rgba(235,244,255,0) 2.9000000000000004px),radial-gradient(circle at 35% 8%, rgba(235,244,255,.75) 0 1.7px, rgba(235,244,255,.18) 2.3px, rgba(235,244,255,0) 3.3px),radial-gradient(circle at 74% 40%, rgba(235,244,255,.75) 0 2.4px, rgba(235,244,255,.18) 3.0px, rgba(235,244,255,0) 4.0px),radial-gradient(circle at 60% 48%, rgba(235,244,255,.75) 0 1.1px, rgba(235,244,255,.18) 1.7000000000000002px, rgba(235,244,255,0) 2.7px),radial-gradient(circle at 8% 45%, rgba(235,244,255,.75) 0 2.1px, rgba(235,244,255,.18) 2.7px, rgba(235,244,255,0) 3.7px),radial-gradient(circle at 48% 92%, rgba(235,244,255,.75) 0 1.5px, rgba(235,244,255,.18) 2.1px, rgba(235,244,255,0) 3.1px),radial-gradient(circle at 88% 12%, rgba(235,244,255,.75) 0 1.3px, rgba(235,244,255,.18) 1.9px, rgba(235,244,255,0) 2.9000000000000004px),radial-gradient(circle at 23% 35%, rgba(235,244,255,.75) 0 1.0px, rgba(235,244,255,.18) 1.6px, rgba(235,244,255,0) 2.6px),radial-gradient(circle at 95% 66%, rgba(235,244,255,.75) 0 1.7px, rgba(235,244,255,.18) 2.3px, rgba(235,244,255,0) 3.3px)"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"x": {"editor": "range", "default": 44, "min": 10, "max": 80, "step": 1}, "sky": {"editor": "enum", "default": "dusk", "options": ["dusk", "storm", "night", "day"]}, "rain": {"editor": "int", "default": 2, "min": 0, "max": 3}, "sil": {"editor": "range", "default": 1, "min": 0, "max": 1, "step": 0.05}, "blur": {"editor": "range", "default": 0, "min": 0, "max": 4, "step": 0.1}, "glow": {"editor": "range", "default": 0.8, "min": 0, "max": 1, "step": 0.05}, "fog": {"editor": "range", "default": -1, "min": -1, "max": 0.5, "step": 0.01}, "$preview": {"width": 320, "height": 320}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var p = this.props;
+    var num = function (v, d) { var n = parseFloat(v); return isNaN(n) ? d : n; };
+    var S = {
+      dusk: { sky: 'linear-gradient(180deg, #2A3352 0%, #565B7A 42%, #B98468 72%, #DDA57B 100%)', sea: 'linear-gradient(180deg, #3B465A, #1C2430)', land: '#171A21', a: '#D6CFC2', b: '#86392F' },
+      storm: { sky: 'linear-gradient(180deg, #1C232C 0%, #36414E 55%, #5A6672 100%)', sea: 'linear-gradient(180deg, #26303A, #12181E)', land: '#10141A', a: '#A4A8AD', b: '#5C3430' },
+      night: { sky: 'linear-gradient(180deg, #0B1120 0%, #1A2440 60%, #2C3657 100%)', sea: 'linear-gradient(180deg, #121A2B, #080C15)', land: '#070A11', a: '#7C7B82', b: '#45262A' },
+      day: { sky: 'linear-gradient(180deg, #86AACB 0%, #BFD3E2 70%, #DCE7EE 100%)', sea: 'linear-gradient(180deg, #5C8097, #3A586B)', land: '#3A493E', a: '#F2EFE8', b: '#B0443A' }
+    };
+    var s = S[p.sky] || S.dusk;
+    var rain = Math.max(0, Math.min(3, Math.round(num(p.rain, 2))));
+    var x = num(p.x, 44);
+    var glow = num(p.glow, 0.8);
+    var sil = num(p.sil, 1);
+    var fogIn = num(p.fog, -1);
+    return {
+      skyBg: s.sky, seaBg: s.sea, land: s.land, towerA: s.a, towerB: s.b,
+      x: x, lampX: x + 1.8, beamX: x + 4, beamTop: 17, headX: x - 20,
+      sil: sil, landOp: sil > 0 ? 1 : 0, blurPx: num(p.blur, 0) + 'px',
+      glow: glow, glowA: (glow * 0.7).toFixed(2), lampOp: glow > 0 && sil > 0 ? 1 : 0,
+      streakOp: [0, 0.35, 0.6, 0.9][rain], dropOp: [0, 0.3, 0.65, 0.95][rain],
+      fog: fogIn >= 0 ? fogIn : [0, 0.04, 0.08, 0.16][rain]
+    };
+  }
+}
+</script>
+</body>
+</html>

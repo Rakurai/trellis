@@ -1,6 +1,7 @@
 # PoC workflow local files
 /.workflow/
 /.scratch/
+/.claude/worktrees/
 
 # Python
 __pycache__/
@@ -13,3 +14,15 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+
+# Node and Vite
+node_modules/
+.vite/
+coverage/
+*.tsbuildinfo
+playwright-report/
+test-results/
+.playwright-mcp/
+
+# macOS
+.DS_Store
