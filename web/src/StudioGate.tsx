@@ -1,9 +1,9 @@
 import { Alert, Box, CircularProgress } from "@mui/material";
-import { CreateProjectForm } from "./CreateProjectForm";
+import { ProjectChooser } from "./ProjectChooser";
 import { useStudio } from "./studio";
 import { Workspace } from "./Workspace";
 
-/** Shows the create form while no project is open, and the workspace once one is. */
+/** Shows the create-or-open chooser while no project is open, and the workspace once one is. */
 export function StudioGate() {
   const studio = useStudio();
   if (studio.isPending) {
@@ -15,5 +15,5 @@ export function StudioGate() {
   }
   if (studio.isError) return <Alert severity="error">{studio.error.message}</Alert>;
   const { project, suggested_directory } = studio.data;
-  return project ? <Workspace project={project} /> : <CreateProjectForm suggestedDirectory={suggested_directory} />;
+  return project ? <Workspace project={project} /> : <ProjectChooser suggestedDirectory={suggested_directory} />;
 }

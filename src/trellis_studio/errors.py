@@ -11,6 +11,11 @@ class ErrorKind(StrEnum):
     PROJECT_ALREADY_OPEN = "project_already_open"
     NO_PROJECT_OPEN = "no_project_open"
     PROJECT_CREATION_FAILED = "project_creation_failed"
+    DIRECTORY_MISSING = "directory_missing"
+    DIRECTORY_UNREADABLE = "directory_unreadable"
+    NOT_A_TRELLIS_PROJECT = "not_a_trellis_project"
+    PROJECT_MARKER_INVALID = "project_marker_invalid"
+    PROJECT_OPEN_ELSEWHERE = "project_open_elsewhere"
 
 
 class ErrorBody(BaseModel):

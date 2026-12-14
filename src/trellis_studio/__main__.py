@@ -1,6 +1,7 @@
 """Starts the studio on the loopback interface."""
 
 import argparse
+import logging
 
 import uvicorn
 
@@ -13,6 +14,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="trellis-studio")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
     uvicorn.run(create_app(), host=HOST, port=args.port)
 
 
