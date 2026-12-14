@@ -16,6 +16,7 @@ class ErrorKind(StrEnum):
     NOT_A_TRELLIS_PROJECT = "not_a_trellis_project"
     PROJECT_MARKER_INVALID = "project_marker_invalid"
     PROJECT_OPEN_ELSEWHERE = "project_open_elsewhere"
+    LOCATION_NOT_FOUND = "location_not_found"
 
 
 class ErrorBody(BaseModel):

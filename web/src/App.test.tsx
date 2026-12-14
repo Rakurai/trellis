@@ -17,7 +17,12 @@ function fakeStudio() {
   const fetch = async (input: Request | string | URL, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input, init);
     const path = new URL(request.url).pathname;
-    if (path === "/api/studio") return Response.json({ project, suggested_directory: "/home/me/trellis-projects/my-project" });
+    if (path === "/api/studio") return Response.json({
+        project,
+        location: project ? "integration" : null,
+        open_failure: null,
+        suggested_directory: "/home/me/trellis-projects/my-project",
+      });
     if (path === "/api/projects") {
       const { directory } = (await request.json()) as { directory: string };
       creates.push(directory);

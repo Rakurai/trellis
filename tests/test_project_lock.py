@@ -9,7 +9,7 @@ import httpx
 from conftest import StudioProcess, git, make_project
 from test_open_project import snapshot
 
-StartStudio = Callable[[], StudioProcess]
+StartStudio = Callable[..., StudioProcess]
 
 
 def open_in(studio: StudioProcess, directory: Path) -> httpx.Response:
@@ -61,11 +61,11 @@ def test_a_lock_left_by_a_studio_that_was_killed_does_not_block_opening(
     start_studio: StartStudio, tmp_path: Path
 ) -> None:
     target = make_project(tmp_path / "project")
-    first = start_studio()
+    first, second = start_studio(), start_studio()
     assert open_in(first, target).status_code == 200
     first.kill()
 
-    response = open_in(start_studio(), target)
+    response = open_in(second, target)
 
     assert response.status_code == 200
     assert response.json()["path"] == str(target.resolve())
@@ -86,9 +86,9 @@ def test_a_project_created_by_one_studio_is_held_against_a_second(start_studio: 
 
 def test_a_project_created_by_a_studio_that_was_killed_can_be_opened(start_studio: StartStudio, tmp_path: Path) -> None:
     target = tmp_path / "created"
-    first = start_studio()
+    first, second = start_studio(), start_studio()
     first.http.post("/api/projects", json={"directory": str(target)}).raise_for_status()
     first.process.send_signal(signal.SIGKILL)
     first.process.wait(timeout=10)
 
-    assert open_in(start_studio(), target).status_code == 200
+    assert open_in(second, target).status_code == 200
