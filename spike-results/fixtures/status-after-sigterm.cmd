@@ -1,1 +1,0 @@
-clo status -o json
