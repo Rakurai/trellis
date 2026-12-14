@@ -149,7 +149,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConversationView"
+                  "$ref": "#/components/schemas/ThreadView"
                 }
               }
             }
@@ -160,6 +160,351 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/conversations/integration/messages": {
+      "post": {
+        "summary": "Send Message",
+        "operationId": "send_message_api_project_conversations_integration_messages_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageAccepted"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/conversations/integration/replies/{reply_id}/stop": {
+      "post": {
+        "summary": "Stop Reply",
+        "operationId": "stop_reply_api_project_conversations_integration_replies__reply_id__stop_post",
+        "parameters": [
+          {
+            "name": "reply_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reply Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopAccepted"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/events": {
+      "get": {
+        "summary": "Events",
+        "description": "`ready` with each thread's revision, then `thread` with the latest revision after each change.",
+        "operationId": "events_api_project_events_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/references": {
+      "get": {
+        "summary": "List References",
+        "operationId": "list_references_api_project_references_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceList"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Attach Reference",
+        "operationId": "attach_reference_api_project_references_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_attach_reference_api_project_references_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/references/{reference_id}/media": {
+      "get": {
+        "summary": "Reference Media",
+        "operationId": "reference_media_api_project_references__reference_id__media_get",
+        "parameters": [
+          {
+            "name": "reference_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reference Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -228,31 +573,69 @@
   },
   "components": {
     "schemas": {
-      "ConversationView": {
+      "AgentEntry": {
         "properties": {
+          "kind": {
+            "type": "string",
+            "const": "agent",
+            "title": "Kind",
+            "default": "agent"
+          },
           "id": {
             "type": "string",
             "title": "Id"
           },
-          "title": {
+          "message_id": {
             "type": "string",
-            "title": "Title"
+            "title": "Message Id"
           },
-          "messages": {
-            "items": {
-              "$ref": "#/components/schemas/Message"
-            },
-            "type": "array",
-            "title": "Messages"
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReplyState"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Failure"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "id",
-          "title",
-          "messages"
+          "message_id",
+          "text",
+          "state",
+          "failure"
         ],
-        "title": "ConversationView"
+        "title": "AgentEntry"
+      },
+      "Body_attach_reference_api_project_references_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "purpose"
+        ],
+        "title": "Body_attach_reference_api_project_references_post"
       },
       "CreateProjectRequest": {
         "properties": {
@@ -315,7 +698,15 @@
           "not_a_trellis_project",
           "project_marker_invalid",
           "project_open_elsewhere",
-          "location_not_found"
+          "location_not_found",
+          "reference_invalid",
+          "reference_too_large",
+          "reference_not_found",
+          "reference_unreadable",
+          "reply_in_progress",
+          "reply_not_found",
+          "reply_not_active",
+          "thread_unreadable"
         ],
         "title": "ErrorKind"
       },
@@ -331,6 +722,37 @@
         ],
         "title": "ErrorResponse"
       },
+      "Failure": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FailureKind"
+          },
+          "what_failed": {
+            "type": "string",
+            "title": "What Failed"
+          },
+          "what_still_works": {
+            "type": "string",
+            "title": "What Still Works"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "what_failed",
+          "what_still_works"
+        ],
+        "title": "Failure"
+      },
+      "FailureKind": {
+        "type": "string",
+        "enum": [
+          "runtime_unavailable",
+          "reply_failed"
+        ],
+        "title": "FailureKind",
+        "description": "Why a reply failed, classified at the adapter so no provider or runner text crosses this boundary."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -343,6 +765,18 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "IntegrationSubject": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "integration",
+            "title": "Kind",
+            "default": "integration"
+          }
+        },
+        "type": "object",
+        "title": "IntegrationSubject"
       },
       "LocationRequest": {
         "properties": {
@@ -370,23 +804,23 @@
         ],
         "title": "LocationView"
       },
-      "Message": {
+      "MessageAccepted": {
         "properties": {
-          "id": {
+          "message_id": {
             "type": "string",
-            "title": "Id"
+            "title": "Message Id"
           },
-          "text": {
+          "reply_id": {
             "type": "string",
-            "title": "Text"
+            "title": "Reply Id"
           }
         },
         "type": "object",
         "required": [
-          "id",
-          "text"
+          "message_id",
+          "reply_id"
         ],
-        "title": "Message"
+        "title": "MessageAccepted"
       },
       "OpenProjectRequest": {
         "properties": {
@@ -400,6 +834,40 @@
           "directory"
         ],
         "title": "OpenProjectRequest"
+      },
+      "OperatorEntry": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "operator",
+            "title": "Kind",
+            "default": "operator"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/IntegrationSubject"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sent At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "subject",
+          "sent_at"
+        ],
+        "title": "OperatorEntry"
       },
       "ProjectView": {
         "properties": {
@@ -422,6 +890,105 @@
           "main"
         ],
         "title": "ProjectView"
+      },
+      "ReferenceList": {
+        "properties": {
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceView"
+            },
+            "type": "array",
+            "title": "References"
+          }
+        },
+        "type": "object",
+        "required": [
+          "references"
+        ],
+        "title": "ReferenceList"
+      },
+      "ReferenceView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Added At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "purpose",
+          "filename",
+          "media_type",
+          "size_bytes",
+          "added_at"
+        ],
+        "title": "ReferenceView"
+      },
+      "ReplyState": {
+        "type": "string",
+        "enum": [
+          "streaming",
+          "stopping",
+          "completed",
+          "stopped",
+          "partial",
+          "failed"
+        ],
+        "title": "ReplyState"
+      },
+      "SendRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "SendRequest"
+      },
+      "StopAccepted": {
+        "properties": {
+          "reply_id": {
+            "type": "string",
+            "title": "Reply Id"
+          },
+          "state": {
+            "type": "string",
+            "const": "stopping",
+            "title": "State",
+            "default": "stopping"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reply_id"
+        ],
+        "title": "StopAccepted"
       },
       "StudioView": {
         "properties": {
@@ -469,6 +1036,51 @@
           "suggested_directory"
         ],
         "title": "StudioView"
+      },
+      "ThreadView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "entries": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/OperatorEntry"
+                },
+                {
+                  "$ref": "#/components/schemas/AgentEntry"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "agent": "#/components/schemas/AgentEntry",
+                  "operator": "#/components/schemas/OperatorEntry"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "entries"
+        ],
+        "title": "ThreadView"
       },
       "ValidationError": {
         "properties": {

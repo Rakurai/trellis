@@ -124,7 +124,7 @@ def _create(directory: str) -> HeldProject:
     lock: FileLock | None = None
     try:
         _git(path, "init", "--initial-branch=main")
-        lock = FileLock(path / ".git" / LOCK_FILE, timeout=0)
+        lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
         lock.acquire()
         (path / MARKER_FILE).write_text(ProjectMarker(format=1).model_dump_json() + "\n")
         _git(path, "add", MARKER_FILE)
@@ -187,7 +187,7 @@ def _open(directory: str) -> HeldProject:
     except OSError as error:
         raise unreadable from error
     _refuse_unless_project_root(directory, path)
-    lock = FileLock(path / ".git" / LOCK_FILE, timeout=0)
+    lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
     try:
         lock.acquire()
     except Timeout as error:
@@ -204,8 +204,13 @@ def _open(directory: str) -> HeldProject:
     return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain()), lock, _read_location(path))
 
 
+def state_directory(project: Path) -> Path:
+    """Where Trellis keeps project state that is outside Git versioning and out of the working tree."""
+    return project / ".git" / "trellis-studio"
+
+
 def _location_file(path: Path) -> Path:
-    return path / ".git" / "trellis-studio" / "location.json"
+    return state_directory(path) / "location.json"
 
 
 def _read_location(path: Path) -> str:
