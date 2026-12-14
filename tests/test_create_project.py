@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -226,3 +227,17 @@ def test_user_git_hooks_do_not_block_creation(
 
     assert response.status_code == 201
     assert git(target, "rev-list", "--count", "HEAD") == "1"
+
+
+def test_simultaneous_creations_open_exactly_one_project(client: TestClient, tmp_path: Path) -> None:
+    targets = [tmp_path / "left", tmp_path / "right"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(
+            pool.map(lambda target: client.post("/api/projects", json={"directory": str(target)}), targets)
+        )
+
+    assert sorted(response.status_code for response in responses) == [201, 409]
+    created = [target for target in targets if target.exists()]
+    assert len(created) == 1
+    assert client.get("/api/studio").json()["project"]["path"] == str(created[0].resolve())
