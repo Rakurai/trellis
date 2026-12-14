@@ -1,7 +1,9 @@
 """Creating a project: real routes, real git, no simulated boundaries (nothing here calls an engine or agent)."""
 
 import json
-from collections.abc import Callable
+import os
+import stat
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -243,3 +245,34 @@ def test_simultaneous_creations_open_exactly_one_project(client: TestClient, tmp
     created = [target for target in targets if target.exists()]
     assert len(created) == 1
     assert client.get("/api/studio").json()["project"]["path"] == str(created[0].resolve())
+
+
+@pytest.fixture
+def unreadable_directory(tmp_path: Path) -> Iterator[Path]:
+    if os.geteuid() == 0:
+        pytest.skip("permission checks do not apply to root")
+    target = tmp_path / "locked-down"
+    target.mkdir()
+    target.chmod(0)
+    yield target
+    target.chmod(0o755)
+
+
+def test_an_existing_directory_the_studio_cannot_read_is_refused_in_words_and_left_unchanged(
+    client: TestClient, tmp_path: Path, unreadable_directory: Path
+) -> None:
+    response = client.post("/api/projects", json={"directory": str(unreadable_directory)})
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["kind"] == "directory_unreadable"
+    assert str(unreadable_directory) in error["message"]
+    assert "permissions" in error["message"]
+    assert stat.S_IMODE(unreadable_directory.stat().st_mode) == 0
+    assert client.get("/api/studio").json()["project"] is None
+    unreadable_directory.chmod(0o755)
+    assert list(unreadable_directory.iterdir()) == []
+    unreadable_directory.chmod(0)
+
+    elsewhere = client.post("/api/projects", json={"directory": str(tmp_path / "fresh")})
+    assert elsewhere.status_code == 201

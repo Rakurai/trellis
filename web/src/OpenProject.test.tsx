@@ -143,3 +143,40 @@ test("an open refusal does not carry over to the create form", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Create project" })).toBeVisible();
 });
+
+/** A studio whose project requests are answered by a proxy or crash with a body that is not the studio's error shape. */
+function fakeUnstructuredFailure(status: number, body: string) {
+  const fetch = async (input: Request | string | URL, init?: RequestInit): Promise<Response> => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    const path = new URL(request.url).pathname;
+    if (path === "/api/studio")
+      return Response.json({
+        project: null,
+        location: null,
+        open_failure: null,
+        suggested_directory: "/home/me/trellis-projects/my-project",
+      });
+    if (path === "/api/projects" || path === "/api/projects/open")
+      return new Response(body, { status, headers: { "Content-Type": "text/plain" } });
+    return new Response(null, { status: 404 });
+  };
+  return createApiClient({ baseUrl: "http://studio.test", fetch });
+}
+
+test.each([
+  ["create", 500, "Create project", "Internal Server Error"],
+  ["create", 403, "Create project", "Forbidden by proxy"],
+  ["open", 500, "Open project", "Internal Server Error"],
+])("a plain-text %s failure (%i) shows a generic alert in words and the form stays editable", async (kind, status, button, body) => {
+  render(<App api={fakeUnstructuredFailure(status, body)} />);
+  const user = userEvent.setup();
+  if (kind === "open") await user.click(await screen.findByRole("tab", { name: "Open a project" }));
+
+  await user.click(await screen.findByRole("button", { name: button }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(/could not (create|open) the project/i);
+  expect(alert).not.toHaveTextContent(/undefined|cannot read|typeerror/i);
+  expect(screen.getByRole("textbox", { name: "Project directory" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: button })).toBeEnabled();
+});

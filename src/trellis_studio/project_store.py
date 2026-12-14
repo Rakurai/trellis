@@ -101,11 +101,19 @@ def _create(directory: str) -> HeldProject:
     path = Path(directory).resolve()
     if path.exists() and not path.is_dir():
         raise _invalid(directory, "is not a directory")
-    if path.is_dir() and any(path.iterdir()):
-        raise StudioError(
-            ErrorKind.DIRECTORY_NOT_EMPTY,
-            f"{directory} already contains files. Choose a different directory or stop.",
-        )
+    if path.is_dir():
+        try:
+            occupied = any(path.iterdir())
+        except OSError as error:
+            raise StudioError(
+                ErrorKind.DIRECTORY_UNREADABLE,
+                f"{directory} cannot be read by the studio. Fix its permissions, or choose a different directory.",
+            ) from error
+        if occupied:
+            raise StudioError(
+                ErrorKind.DIRECTORY_NOT_EMPTY,
+                f"{directory} already contains files. Choose a different directory or stop.",
+            )
     made = _first_missing_ancestor(path)
     try:
         path.mkdir(parents=True, exist_ok=True)
