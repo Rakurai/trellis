@@ -17,7 +17,7 @@ The operator gives direction and holds the authority to run workflow execution a
 
 ## Authority
 
-Only the operator's explicit actions launch execution, pause, resume, stop, revalidate, accept or decline. Approving a proposal authorizes the displayed version; a changed proposal needs fresh approval. Retrying the same approval returns the same attempt, and retrying acceptance never advances Main twice. Drafting, viewing, forking, reading, discussing and selecting a result never submit a render. A conversational recommendation never performs an authorized action.
+Only the operator's explicit actions launch execution, pause, resume, stop, revalidate, accept or decline. Approving a proposal authorizes the displayed version; a changed proposal needs fresh approval. Retrying the same approval returns the same attempt, and retrying acceptance never advances Main twice. After a failed or interrupted attempt, **Run again** is a separate explicit action that records a new attempt for the same proposal version. Drafting, viewing, forking, reading, discussing and selecting a result never submit a render. A conversational recommendation never performs an authorized action.
 
 The agent can read project evidence and propose versioned run configs. A finding becomes a constraint only through an explicit proposal and operator approval. The user gives direction; a budget of four iterations authorizes bounded exploration and promises no particular four edits.
 
