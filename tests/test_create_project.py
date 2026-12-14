@@ -1,6 +1,7 @@
 """Creating a project: real routes, real git, no simulated boundaries (nothing here calls an engine or agent)."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -129,7 +130,7 @@ def populate_git_repository(root: Path) -> None:
     "populate", [populate_files, populate_hidden_only, populate_git_repository]
 )
 def test_a_directory_that_already_holds_files_is_refused_and_left_byte_identical(
-    client: TestClient, tmp_path: Path, populate
+    client: TestClient, tmp_path: Path, populate: Callable[[Path], None]
 ) -> None:
     target = tmp_path / "occupied"
     target.mkdir()
