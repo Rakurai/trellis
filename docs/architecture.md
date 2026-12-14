@@ -1,6 +1,6 @@
 # Architecture
 
-This document owns approved engineering structure and constraints. The repository holds no implementation yet, so everything below is a constraint on future work and not a description of existing code. Unresolved questions are listed last and are not approved design.
+This document owns approved engineering structure and constraints. Unresolved questions are listed last and are not approved design.
 
 ## Code ownership
 
@@ -12,7 +12,7 @@ Trellis owns studio-specific decisions such as which proposal the operator appro
 
 - Frontend: React, TypeScript, Vite, Material UI, assistant-ui primitives with ExternalStoreRuntime, React Router and TanStack Query. Prefer existing packages for conversation and UI over custom implementations.
 - Backend: Python with FastAPI and Pydantic, serving a loopback-only API and the built frontend. The Studio Agent uses the Python Claude Agent SDK behind this backend.
-- Engines: Optimus performs iterative optimization, comfy-opt executes and evaluates workflows, and ComfyUI owns its render queue. They are sibling projects. Trellis consumes their contracts and records needed upstream changes in the project roadmap's sibling ledger. It does not change them.
+- Engines: Optimus performs iterative optimization, comfy-opt executes and evaluates workflows, and ComfyUI owns its render queue. They are sibling projects. Trellis consumes their contracts. It does not change them, and raises needed upstream changes with the sibling as requests.
 
 ## Interface
 
@@ -58,7 +58,7 @@ Routine tests exercise real application routes and real Git behavior, with exter
 
 ## Unresolved planning dependencies
 
-Each item needs verification against the sibling versions chosen for implementation. The studio semantics in the product intent hold when an upstream capability needs work.
+Each item needs verification against the sibling versions chosen for implementation. Approved studio behavior holds when an upstream capability needs work.
 
 - Baseline-only execution: how Trellis materializes a draft and runs only the baseline, given that comfy-opt plans workflow import, goal axes and pinned inputs and Optimus evaluates a baseline before its loop.
 - Isolated execution: whether the selected Optimus interface supports isolated execution, progress and budget accounting. Known so far: it switches the target checkout to a run branch and uses per-iteration worktrees, its Python interface exposes iteration observers and boundary cancellation, cancellation terminates the run, and abandoned iterations have separate accounting. True resume and disclosure of baseline, replica and abandoned-work costs in the approved budget are unestablished.
