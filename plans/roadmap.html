@@ -15,7 +15,7 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>The project shell is merged (PR #54). No feature is active. Next: references and the baseline proposal, opening with a spike on agent session recovery and trusted entry.</dd></div>
+    <div><dt>State</dt><dd>The project shell is merged (PR #54). The proposal feature is in progress with both of its spikes done. Baseline execution can be planned alongside it once the proposal contract is agreed.</dd></div>
   </dl>
 </header>
 
@@ -36,7 +36,7 @@
       <p class="enables">Merged into <code>main</code> in PR #54. The operator can create a project, reopen it, and return to the last place they viewed. Merged is not user acceptance, and the live path needs no engine yet.</p>
     </li>
 
-    <li class="slice" id="s-proposal" data-state="proposed" data-next>
+    <li class="slice" id="s-proposal" data-state="active">
       <h3><a href="../docs/stories/baseline-proposal/story.md">Attach references and draft a baseline proposal in conversation</a></h3>
       <p>The operator attaches references with their purposes, describes the goal, and receives a reviewable, editable baseline run config from the Studio Agent, who can also adapt a supplied workflow.</p>
       <aside>
@@ -44,20 +44,21 @@
       </aside>
       <details>
         <summary>Carries these decisions</summary>
-        <p>How trusted material is entered without reaching outgoing chat or conversation history, which agent tools and diagnostics are safe, and whether the SDK session and transport recover thread state across reopen. Reading cannot settle the last two, so the feature plan opens with a spike on them and cuts slices from its findings. The workflow import format is settled at the feature's intake, since comfy-opt documents UI format only and has not yet decided whether to accept the API format.</p>
+        <p>How trusted material is entered without reaching outgoing chat or conversation history, which agent tools and diagnostics are safe, and whether the SDK session and transport recover thread state across reopen. Reading could not settle the last two, so the feature plan opened with a spike on them and cut its slices from the findings. The agent drafts UI-format workflows, the only format comfy-opt imports.</p>
+        <p>The feature owns the versioned proposal: its schema, its Git identity and one representative example with a UI-format workflow, bound references, checks and budget. Baseline execution consumes that contract, so it should land early in the feature and not wait for the feature's last slice.</p>
       </details>
     </li>
 
-    <li class="slice" id="s-baseline" data-state="proposed">
-      <h3>Approve the proposal, render and score the baseline, reopen the result</h3>
+    <li class="slice" id="s-baseline" data-state="proposed" data-next>
+      <h3><a href="../docs/stories/baseline-execution/story.md">Approve the proposal, render and score the baseline, reopen the result</a></h3>
       <p>Approve and go authorizes the exact displayed proposal. The baseline renders and is scored with zero optimization iterations, and the operator reopens the same result, with its images, checks and evidence, from a stable link.</p>
       <aside>
-        <p class="requires"><a href="#s-proposal">Attach references and draft a baseline proposal in conversation</a> — the proposal to approve.</p>
+        <p class="requires"><a href="#s-proposal">Attach references and draft a baseline proposal in conversation</a> — only its versioned proposal contract and a committed example, not the conversation, session recovery or drafting. Planning can start now. Delivery starts once the contract lands in the proposal feature.</p>
         <p class="awaits"><a href="#l-baseline">comfy-opt baseline through <code>clo evaluate</code></a> — needed for the live demonstration, not for the test-backed flow.</p>
       </aside>
       <details>
         <summary>How completion is shown</summary>
-        <p>The test-backed flow runs with a test substitute at the comfy-opt boundary and covers approval, idempotent retry, qualification, partial and failed renders, and reopen. Restart the Trellis server during execution and verify the same approved attempt continues or finishes while the server is offline. On return, show its progress or retained result without another launch. The live demonstration runs the real comfy-opt and ComfyUI path once the sibling capability exists, and only on the operator's explicit authorization.</p>
+        <p>The test-backed flow runs with a test substitute at the comfy-opt boundary and covers approval, idempotent retry, qualification, partial and failed renders, and reopen. Restart the Trellis server during execution and verify the same approved attempt continues or finishes while the server is offline. On return, show its progress or retained result without another launch. The recorded result also records its conversation position, so a later branch can fork from an imperfect baseline. The live demonstration runs the real comfy-opt and ComfyUI path once the sibling capability exists, and only on the operator's explicit authorization.</p>
       </details>
     </li>
 
@@ -76,7 +77,7 @@
           <h3>Branch from a result and explore independently</h3>
           <p>Branch from here opens a workspace from a recorded result or a Main revision, with the inherited workflow, evaluation and conversation through that point, and independent budgeted attempts.</p>
           <aside>
-            <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a recorded result to branch from.</p>
+            <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a recorded result with its workflow, evaluation, outputs and conversation position.</p>
             <p class="awaits"><a href="#l-concurrency">Optimus concurrent-run isolation</a> — checked before a second attempt runs.</p>
           </aside>
         </li>
