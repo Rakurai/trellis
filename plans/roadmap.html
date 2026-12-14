@@ -15,7 +15,7 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>Clean restart. No feature is active and no application code exists.</dd></div>
+    <div><dt>State</dt><dd>The project shell is merged (PR #54). No feature is active. Next: references and the baseline proposal, opening with a spike on agent session recovery and trusted entry.</dd></div>
   </dl>
 </header>
 
@@ -29,13 +29,14 @@
 <section class="route" id="route">
   <h2>Route toward the outcome</h2>
   <ol>
-    <li class="slice" id="s-shell" data-state="proposed" data-next>
+    <li class="slice" id="s-shell" data-state="delivered">
       <h3>Create and reopen a project in the studio</h3>
       <p>The operator creates a workflow Git repository in the studio and reopens that repository where they left off. Its committed files and Git tree carry versioned state. Its working directory retains generated outputs and studio files across reopen. Main is empty and the Integration conversation exists.</p>
       <p class="why">It is a small walking skeleton that establishes the backend and frontend toolchains, the loopback API, generated types and access to the project repository, so every later feature builds on a working studio. It needs nothing from the sibling projects.</p>
+      <p class="enables">Merged into <code>main</code> in PR #54. The operator can create a project, reopen it, and return to the last place they viewed. Merged is not user acceptance, and the live path needs no engine yet.</p>
     </li>
 
-    <li class="slice" id="s-proposal" data-state="proposed">
+    <li class="slice" id="s-proposal" data-state="proposed" data-next>
       <h3>Attach references and draft a baseline proposal in conversation</h3>
       <p>The operator attaches references with their purposes, describes the goal, and receives a reviewable, editable baseline run config from the Studio Agent, who can also adapt a supplied workflow.</p>
       <aside>
@@ -43,7 +44,7 @@
       </aside>
       <details>
         <summary>Carries these decisions</summary>
-        <p>How trusted material is entered without reaching outgoing chat or conversation history, which agent tools and diagnostics are safe, and whether the SDK session and transport recover thread state across reopen.</p>
+        <p>How trusted material is entered without reaching outgoing chat or conversation history, which agent tools and diagnostics are safe, and whether the SDK session and transport recover thread state across reopen. Reading cannot settle the last two, so the feature plan opens with a spike on them and cuts slices from its findings. The workflow import format is settled at the feature's intake, since comfy-opt documents UI format only and has not yet decided whether to accept the API format.</p>
       </details>
     </li>
 
@@ -52,7 +53,7 @@
       <p>Approve and go authorizes the exact displayed proposal. The baseline renders and is scored with zero optimization iterations, and the operator reopens the same result, with its images, checks and evidence, from a stable link.</p>
       <aside>
         <p class="requires"><a href="#s-proposal">Attach references and draft a baseline proposal in conversation</a> — the proposal to approve.</p>
-        <p class="awaits"><a href="#l-baseline">comfy-opt baseline operation</a> — needed for the live demonstration, not for the test-backed flow.</p>
+        <p class="awaits"><a href="#l-baseline">comfy-opt baseline through <code>clo evaluate</code></a> — needed for the live demonstration, not for the test-backed flow.</p>
       </aside>
       <details>
         <summary>How completion is shown</summary>
@@ -121,16 +122,16 @@
   <p>Changes the sibling repositories need. Nothing here has been filed. Filing in a sibling tracker needs the engineer's authorization each time, and the Trellis-side tracking issue carries the <code>upstream</code> label. Trellis does not prescribe a command line for either sibling.</p>
 
   <h3>comfy-opt</h3>
-  <p>As of 2026-12-08 the repository holds documentation and a feasibility spike and no code, package or version. The items below are documented as planned or absent.</p>
+  <p>As of 2026-12-14 the repository holds documentation and a feasibility spike and no code, package or version. The items below are documented as planned or absent. The comfy-opt maintainers reviewed Trellis's request and replied on 2026-12-14. Their answers are recorded here and nothing has been filed.</p>
   <ul>
-    <li id="l-baseline"><strong>Baseline operation.</strong> Run the exact approved workflow with its bound references, perform zero optimization iterations, and return identifiable output artifacts together with the evidence needed to qualify them. Per-replica scoring is planned; exposing that evidence alongside identifiable outputs is the gap. Needed by <a href="#s-baseline">the baseline feature</a> for the live demonstration. Re-scoring retained images belongs to revalidation in <a href="#s-integrate">the integration feature</a>.</li>
-    <li id="l-references"><strong>Reference binding and workflow input.</strong> No documented way to bind reference images into a run. Only UI-format workflow import is documented. Needed by <a href="#s-proposal">the proposal feature</a> and <a href="#s-baseline">the baseline feature</a>.</li>
+    <li id="l-baseline"><strong>Baseline through <code>clo evaluate</code>.</strong> comfy-opt confirmed that the baseline is <code>clo evaluate</code> run through the comfy-opt adapter, which already runs and scores the workflow once outside the optimization loop. It needs no Optimus change. comfy-opt plans an output directory it owns, a minted run identifier, a manifest of identifiable outputs with per-output scores and the evaluation version, and an atomically written status file that a restarted Trellis can read. The seeds are the ones the approval declares. Until comfy-opt's redaction feature lands, the manifest carries numeric evidence only. Needed by <a href="#s-baseline">the baseline feature</a> for the live demonstration. Re-scoring retained images belongs to revalidation in <a href="#s-integrate">the integration feature</a>.</li>
+    <li id="l-references"><strong>Reference binding and workflow input.</strong> comfy-opt proposes binding references as goal-spec state in the experiment target, which is the Trellis project repository, so Trellis writes the binding as a draft in the same repository. The binding records which reference fed which input. Only UI-format workflow import is documented, and comfy-opt will decide on the API format when the proposal feature's intake states what the agent drafts. Needed by <a href="#s-proposal">the proposal feature</a> and <a href="#s-baseline">the baseline feature</a>.</li>
     <li id="l-trust"><strong>Trusted-content boundary.</strong> Its structure and redaction are planned in later comfy-opt features, and until then its roadmap says no run uses genuinely confidential content. This bounds what a live demonstration may use. Needed by <a href="#s-proposal">the proposal feature</a>.</li>
   </ul>
 
   <h3>optimus</h3>
   <ul>
-    <li id="l-evaluate"><strong>Artifact retention in <code>clo evaluate</code>.</strong> It runs the adapter and scores outside the optimization loop and leaves the output directory unset. Verify whether artifacts are retained and attributable before deciding whether a change is needed. Needed by <a href="#s-baseline">the baseline feature</a>.</li>
+    <li id="l-evaluate"><strong>Artifact retention in <code>clo evaluate</code>.</strong> Resolved by the comfy-opt reply, which read the source. <code>clo evaluate</code> needs no change for the baseline, because comfy-opt's adapter owns the output directory. Optimus treats <code>max_iterations: 0</code> as unlimited, so a baseline must never be expressed as zero iterations in an optimization run. No Optimus request is needed.</li>
     <li id="l-concurrency"><strong>Concurrent-run isolation.</strong> A run switches the shared checkout's HEAD, and orphan-worktree cleanup can remove another run's worktrees. Verify the behavior and the isolation arrangement before assigning an upstream change. Needed by <a href="#s-branches">the branching feature</a>.</li>
     <li id="l-control"><strong>Cancellation, pause and resume.</strong> Cancellation is checked only at iteration boundaries and has no command-line signal handling. There is no pause, and resume needs a caller-supplied run identifier and re-runs the baseline. Run identifiers have one-second resolution. Verify before assigning a change. Needed by <a href="#s-control">the control feature</a>.</li>
   </ul>
