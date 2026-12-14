@@ -31,24 +31,27 @@
     <li class="parallel">
       <p>Two spikes answer questions that reading cannot settle. Slices are cut from their findings.</p>
       <ol>
-        <li class="slice" id="k-session" data-kind="spike" data-state="proposed" data-next>
+        <li class="slice" id="k-session" data-kind="spike" data-state="delivered">
           <h3>Session and transport recovery</h3>
           <p>Can a thread be restored after reopen without replaying a stream, can a reply be stopped without side effects, can threads run concurrently, and can the agent reliably emit UI-format workflows?</p>
           <p class="why">The thread, references and proposal versions all depend on how the session persists, and a finding that the agent cannot emit UI format is reported to comfy-opt.</p>
+          <p class="findings"><a href="https://github.com/Rakurai/trellis/issues/56">#56</a>: threads restore from a Trellis turn log and resume by session id, a reply stops without side effects, and the agent drafted valid UI-format workflows 8 of 8 times on a small sample.</p>
         </li>
-        <li class="slice" id="k-trust" data-kind="spike" data-state="proposed">
+        <li class="slice" id="k-trust" data-kind="spike" data-state="delivered">
           <h3>Trusted entry and agent diagnostics</h3>
           <p>Which tool projections, trusted-entry flows and diagnostics keep a trusted value out of outgoing chat, stored sessions, errors and logs?</p>
           <p class="why">It gates giving the agent project reads, and it runs in parallel with the session spike.</p>
+          <p class="findings"><a href="https://github.com/Rakurai/trellis/issues/57">#57</a>: a locked-down agent configuration, a body-only local entry route with scrubbed errors and logs, and typed read projections keep a canary out of every surface tested. Values Trellis has not registered cannot be detected.</p>
         </li>
       </ol>
     </li>
 
-    <li class="slice" id="s-thread" data-state="proposed" data-tentative>
+    <li class="slice" id="s-thread" data-state="proposed" data-next>
       <h3>Attach references and keep a persisted Integration thread</h3>
-      <p>The operator attaches references with purposes, chats with the agent, stops a reply, and finds the thread and references after reopening.</p>
+      <p>The operator attaches references with purposes and chats with a locked-down Studio Agent that streams its reply. The operator can stop a reply, and finds the thread and references after reopening. A runtime failure is explained in the thread.</p>
       <aside>
         <p class="requires"><a href="#k-session">Session and transport recovery</a> — how the thread persists and restores.</p>
+        <p class="requires"><a href="#k-trust">Trusted entry and agent diagnostics</a> — the safe agent configuration the chat runs under.</p>
       </aside>
     </li>
 
@@ -62,7 +65,7 @@
 
     <li class="slice" id="s-trust" data-state="proposed" data-tentative>
       <h3>Project reads and trusted entry for the agent</h3>
-      <p>The agent reads project evidence and installed resources through safe projections, and the operator can enter trusted material locally. Agent or runtime failure is explained in the thread.</p>
+      <p>The agent reads project evidence and installed resources through safe projections, and the operator can enter trusted material locally. Trusted values stay out of outgoing chat, stored conversation, errors and logs.</p>
       <aside>
         <p class="requires"><a href="#k-trust">Trusted entry and agent diagnostics</a> — which projections and flows are safe.</p>
         <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the thread it reads and reports into.</p>

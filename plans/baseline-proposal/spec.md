@@ -20,6 +20,20 @@ Status: draft for lead approval. Nothing here is published or committed until ap
 - **Reference bindings.** Drafted as state in the project repository, which is also the experiment target. The binding records which reference feeds which named input slot.
 - **Agent boundary.** Routine tests use a fake at the agent boundary. Spikes may make a small number of real Claude Agent SDK calls with trivial, non-confidential prompts, as the lead authorized on 2026-12-14. Anything beyond that needs a new authorization.
 
+## Agreements from the spikes
+
+Evidence is in `spike-results/session-recovery/` and `spike-results/trusted-entry/`, with findings on issues #56 and #57. Pin the Claude Agent SDK version, because the CLI behavior the findings rely on may change between releases.
+
+- **Agent configuration.** Run the agent with no built-in tools, an in-process MCP server of Trellis operations only, an explicit allow-list, `permission_mode="dontAsk"`, no setting sources or skills, verbatim prompts, a registered stderr callback and a minimal environment. A pre-tool hook denies by name and logs names only. The default SDK options are not isolated, so this configuration is required. The single write operation is the draft of a run config.
+- **Session placement.** Each project sets `CLAUDE_CONFIG_DIR` to a directory inside `.git/trellis-studio/` so no session state lives outside the project, and sets a long transcript retention. Trellis keeps a thread record (thread id to SDK session id) and its own append-only turn log written from the stream it receives. Reopen renders from that log and starts no process. The next message resumes the session by id. The log, not the SDK transcript reader, is the history of record, because the reader drops pre-compaction turns.
+- **Stopping a reply.** Interrupt the client for that thread only. The SDK reports an interrupt as an error, so Trellis keys on the terminal reason. A crashed backend leaves no interrupt marker, so Trellis marks a reply that was in flight at startup as partial.
+- **Concurrency.** One client per thread. This feature has only the Integration thread, so concurrency stays a design constraint and not a tested capability. An SSE reconnect during a reply is tested in the first slice.
+- **Workflow drafting.** The spike found valid UI-format output in 8 of 8 attempts on a small sample, with stale link counters that Trellis normalizes. Drafts are checked structurally before being shown as ready. This does not reopen the API-format question.
+- **Trusted entry.** The operator enters a trusted value through a dedicated loopback route or command that never touches the agent or the conversation store. The value goes in the body only, is stored outside Git and outside the SDK session directory with owner-only permissions, and the agent sees handle names only. The route returns no length or hash, uses a custom validation handler that returns no input echo, logs error classes only, and an unhandled error leaks nothing. Trellis checks outgoing text against the registered values before sending and before logging. A pasted value Trellis has not registered cannot be detected, which limits the guarantee.
+- **Error text.** Provider and runner error text can echo content and is classified before display, never shown raw or logged raw.
+- **Read projections.** Typed allow-lists scrubbed against the registered values: workflow summaries without free-text widget values or host paths, installed resources as names and versions, media as opaque ids with purposes, trusted values as handle names. They cannot be tested against comfy-opt's boundary until it exists.
+- **Sibling requests.** comfy-opt needs to supply a handle resolver that puts no value in command arguments, repository files or the goal spec, scrubbed errors and logs with a statement of which fields can carry resolved values, and a way to mark handle-reference fields. These are recorded in the roadmap ledger and not filed.
+
 ## Planned shape
 
 The plan opens with two spikes. Slices are cut from their findings and stay tentative until then.
