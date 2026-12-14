@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
+import { failureMessage } from "./api/failureMessage";
 import type { ProjectView } from "./studio";
 
 const sectionLabel = {
@@ -134,7 +135,7 @@ function useReportLocation(location: string | null) {
   const report = useMutation({
     mutationFn: async (viewed: string) => {
       const { error } = await api.PUT("/api/project/location", { body: { location: viewed } });
-      if (error) throw new Error("error" in error ? error.error.message : "The studio did not accept the location.");
+      if (error) throw new Error(failureMessage(error, "The studio did not accept the location."));
     },
   });
   const { mutate } = report;
@@ -213,7 +214,7 @@ function Conversation({ open, onToggle }: { open: boolean; onToggle: () => void 
     queryKey: ["conversation", "integration"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/project/conversations/integration");
-      if (error || !data) throw new Error(error?.error.message ?? "The conversation did not load.");
+      if (error || !data) throw new Error(failureMessage(error, "The conversation did not load."));
       return data;
     },
   });
