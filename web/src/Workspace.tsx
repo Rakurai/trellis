@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
+import { References } from "./References";
 import type { ProjectView } from "./studio";
 
 const sectionLabel = {
@@ -204,6 +205,9 @@ function Main({ project, location }: { project: ProjectView; location: string | 
           {report.error.message}
         </Alert>
       )}
+      <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+        <References />
+      </Box>
     </Box>
   );
 }
