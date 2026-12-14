@@ -1,0 +1,54 @@
+# Architecture
+
+This document owns approved engineering structure and constraints. The repository holds no implementation yet, so everything below is a constraint on future work and not a description of existing code. Unresolved questions are listed last and are not approved design.
+
+## Stack and process shape
+
+- Frontend: React, TypeScript, Vite, Material UI, assistant-ui primitives with ExternalStoreRuntime, React Router and TanStack Query. Prefer existing packages for conversation and UI over custom implementations.
+- Backend: Python with FastAPI and Pydantic, serving a loopback-only API and the built frontend. The Studio Agent uses the Python Claude Agent SDK behind this backend.
+- Engines: Optimus performs iterative optimization, comfy-opt executes and evaluates workflows, and ComfyUI owns its render queue. They are sibling projects. Trellis consumes their contracts and records needed upstream changes in the project roadmap's sibling ledger. It does not change them.
+
+## Interface
+
+- REST carries commands. Pydantic models own wire shapes, and TypeScript API types are generated from the OpenAPI document and never hand-written.
+- One project-wide server-sent-event stream carries scoped changes to attempts, results, drafts, integrations and replies. After a reconnect, a client converges on current durable state even when an event occurred between fetching a snapshot and establishing the stream.
+- Persisted conversation turns restore without replaying tokens. Each active thread streams independently.
+- Transient UI state stays local to components. Durable state is server-owned and read through TanStack Query.
+
+## Identity and lineage
+
+- A result is identified independently of branch names, attempt numbering and Optimus experiment numbers, which are scoped to a run. A result reference identifies its attempt as well as its iteration, and resolves to the same result after rename and reopen.
+- Each branchable result, including Main revisions, records a conversation position. A message records its subject when sent.
+- A launch records the proposal commit it was approved against. Approval is idempotent per displayed proposal version.
+- Accepting into Main is idempotent and checks the Main base it was reviewed against.
+
+## Storage and recovery
+
+- The project directory is the unit of recovery. Git versions workflows, run configs, evaluations, lineage and accepted revisions. Reference and output media, conversation history, fork positions, execution evidence and the last workspace location are project-local durable files outside Git versioning. Caches are rebuildable. There is no database service.
+- Referenced commits, artifacts and evidence are retained in the project before an execution target is released. A missing artifact has a distinct unavailable state.
+- After interruption, completed work is reconciled from durable evidence and halted state is verified before recovery actions are offered. Recovery acts only on processes and checkouts the attempt owns.
+
+## Execution isolation
+
+Simultaneous attempts cannot alter each other's checkout, history, artifacts or cancellation. The mechanism that delivers this is open: a linked worktree still shares Git state with its repository, so execution work must establish which arrangement, together with Optimus's own isolation, meets the requirement. A branch has at most one active attempt. ComfyUI schedules renders, and Trellis does not assume exclusive GPU access.
+
+## Studio Agent and trust
+
+- General shell, filesystem and Git tools are disabled for the agent. Reads and draft writes go through Trellis operations, and permissions are validated at the operation boundary.
+- The agent reads project evidence (Main, lineage, iterations, workflow summaries and diffs, evaluation versions, scores, errors, installed resources) and drafts versioned run configs in its current branch. The Integration thread can also draft the initial baseline while Main is empty, or edit the open integration. Launching, pausing, resuming, stopping, revalidating, accepting and declining are user actions only, and the draft operation is the only write made on the agent's behalf.
+- Trusted-content handling follows comfy-opt's boundary across agent tools, chat, session persistence, errors and logs. Frontier-tier tools see permitted handles, workflow representations and scrubbed observations.
+
+## Verification boundaries
+
+Routine tests exercise real application routes and real Git behavior, with external execution (Optimus, comfy-opt, ComfyUI) and agent calls substituted at their boundaries. Vitest, React Testing Library and Playwright cover the frontend where appropriate. A real render or paid-endpoint smoke test needs specific operator authorization.
+
+## Unresolved planning dependencies
+
+Each item needs verification against the sibling versions chosen for implementation. The studio semantics in the product intent hold when an upstream capability needs work.
+
+- Baseline-only execution: how Trellis materializes a draft and runs only the baseline, given that comfy-opt plans workflow import, goal axes and pinned inputs and Optimus evaluates a baseline before its loop.
+- Isolated execution: whether the selected Optimus interface supports isolated execution, progress and budget accounting. Known so far: it switches the target checkout to a run branch and uses per-iteration worktrees, its Python interface exposes iteration observers and boundary cancellation, cancellation terminates the run, and abandoned iterations have separate accounting. True resume and disclosure of baseline, replica and abandoned-work costs in the approved budget are unestablished.
+- Qualification evidence: what the adapter can supply for qualification and revalidation. comfy-opt's planned evaluator scores decoded seed replicas and reports aggregate metrics. Questions include output identities, evaluation versions, partial-batch behavior and access to retained outputs. Aggregates alone cannot prove per-output thresholds, and the existing Optimus evaluate command executes the runner before scoring.
+- Session and transport recovery: whether the SDK and transport can recover thread and attempt state, covering project-local session placement, transcript access through compaction, exact fork positions, concurrent replies and reconnect during active work.
+- Agent diagnostics and input paths: which tool projections, trusted-entry flows and retention behavior are safe before project-wide reads are enabled. Raw runner errors can contain sensitive content.
+- Server-restart survival of an attempt, and the persistent image collection, are product decisions recorded in the project intent.

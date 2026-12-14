@@ -2,6 +2,8 @@
 
 Project starter · December 14, 2026 · @Jason
 
+> **Working input, not an owner.** Init distributed this spec into `docs/intent.md` and `docs/architecture.md`, which govern wherever they differ. The two milestones in the final paragraph await the project roadmap. Delete this file once planning has placed them.
+
 ## Product and planning scope
 
 Trellis Studio is a local web application for one person developing an image-generation workflow. The operator can begin with an intention and reference images, approve a first render, explore several directions, and incorporate a finding into the accepted workflow. The first release supports one open project, ComfyUI text-to-image and image-to-image workflows, and still-image results. Video is a later extension.

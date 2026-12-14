@@ -1,0 +1,28 @@
+# PoC workflow
+
+This primer owns repository-specific choices. Setup resolves values from repository evidence and the engineer's selections. Unresolved values are not permission to guess. Executable tooling owns command flags and settings.
+
+| Choice | Value |
+| --- | --- |
+| GitHub repository (`host/owner/repo`) | `github.com/Rakurai/trellis`, private. Creating further labels or issues needs the engineer's authorization. |
+| Default branch for feature integration | `main` |
+| Issue relationships | Native sub-issues and blocking dependencies. Writes verified on this repository on 2026-12-08: `gh issue create --parent <n> --blocked-by <n,n>` created the links, and `gh api repos/Rakurai/trellis/issues/<n>/sub_issues` and `.../issues/<n>/dependencies/blocked_by` read them back. Re-verify before the first issue write after the 2026-12-14 reset. Body links are not used. |
+| Feature branch convention | `feature/<slug>/main` |
+| Slice branch convention | `feature/<slug>/slice-<issue-number>` |
+| Feature planning directory | `plans/<feature>/` (`spec.md`, `plan.html`, `notes.md`) |
+| Project roadmap surface | Repository HTML. |
+| Project roadmap editable source and published view | `plans/roadmap.html`, assets in `plans/roadmap-assets/`. Edited in place and not retired. No separately hosted view. |
+| Feature stories | Repository Markdown, `docs/stories/<slug>/story.md`. No Jira project. |
+| Feature slice plan surface | Repository HTML, `plans/<feature>/plan.html`, assets in `plans/<feature>/roadmap-assets/`. |
+| Feature plan retention | At feature completion, archive `plan.html` and its relative assets beside the story in `docs/stories/<slug>/`, verify the archive, then delete `plans/<feature>/`. Spike evidence lives in `spike-results/`. |
+| Slice merge policy | Merge reviewed slice PRs into the feature branch automatically under a feature delivery request. A request that explicitly asks to inspect each slice PR still holds. |
+| Jira, Confluence, Groundwork | Not used. Sprint planning and review are unavailable. |
+| Sibling trackers | optimus: `bmw.ghe.com/TechOfficeUSA/BMW.TOUS.Agent.Optimizer`, issues labeled `enhancement` and `ready-for-agent`. comfy-opt: `github.com/Rakurai/comfy-opt`. Filing in either needs the engineer's authorization each time. |
+| Upstream tracking issues | A Trellis-side issue per filed sibling request, label `upstream`, linking the sibling issue by URL because native dependencies cannot cross hosts. Slices that need the change are natively blocked by it. |
+| Pause label | `poc:paused` |
+| Validation command sources | Planned, not yet runnable: the repository has no manifests. Python tooling will be configured in `pyproject.toml` and frontend scripts in `package.json`, both run through the project's package managers. The first slice that establishes each toolchain records its commands here. |
+| Validation environment/cost boundaries | Routine checks use fakes at the Optimus, comfy-opt, ComfyUI and agent boundaries and need no further authorization. Tests that use a real render, a real workflow engine or a paid endpoint are marked as smoke tests and run only when the engineer authorizes that specific run. |
+
+These branch defaults apply to new features; active work retains its actual branch names. Slice issues identify their actual feature and slice branches and planning directory. Native issue relationships are preferred; body links use the plugin's issue contract. A generic ready label is not proof of an approved breakdown or available dependency.
+
+Credentials remain in existing credential stores and machine paths in personal settings. Personal preferences cannot override shared policy. `AGENTS.md` owns document responsibilities.
