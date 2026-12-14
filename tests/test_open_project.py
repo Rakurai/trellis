@@ -47,7 +47,8 @@ def test_opening_a_project_shows_the_same_workspace_state_as_a_created_one(
     assert client.get("/api/project/conversations/integration").json() == {
         "id": "integration",
         "title": "Integration",
-        "messages": [],
+        "revision": 0,
+        "entries": [],
     }
 
 

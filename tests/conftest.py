@@ -7,10 +7,15 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+
+if TYPE_CHECKING:
+    from fake_agent import FakeAgent
+    from studio_server import Studio
 
 LOOPBACK_BASE_URL = "http://127.0.0.1:8000"
 
@@ -122,6 +127,23 @@ def start_studio(home: Path) -> Iterator[Callable[..., StudioProcess]]:
 
     def start(project: Path | str | None = None, cwd: Path | None = None) -> StudioProcess:
         studio = StudioProcess(project, cwd)
+        started.append(studio)
+        return studio
+
+    yield start
+    for studio in started:
+        studio.stop()
+
+
+@pytest.fixture
+def start_server(home: Path) -> Iterator[Callable[..., "Studio"]]:
+    """Starts a studio served over loopback in this process; every one is stopped when the test ends."""
+    from studio_server import Studio
+
+    started: list[Studio] = []
+
+    def start(project: Path | None, agent: "FakeAgent | None" = None) -> Studio:
+        studio = Studio(project, agent)
         started.append(studio)
         return studio
 

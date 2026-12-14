@@ -81,7 +81,8 @@ def test_a_created_project_never_drafted_reopens_unchanged_after_the_studio_is_k
     assert second.http.get("/api/project/conversations/integration").json() == {
         "id": "integration",
         "title": "Integration",
-        "messages": [],
+        "revision": 0,
+        "entries": [],
     }
     assert working_files(target) == files
     assert git(target, "rev-parse", "HEAD") == head
@@ -102,7 +103,7 @@ def test_a_partly_drafted_project_reopens_with_every_file_and_staged_change_unch
     response = client.post("/api/projects/open", json={"directory": str(target)})
 
     assert response.status_code == 200
-    assert client.get("/api/project/conversations/integration").json()["messages"] == []
+    assert client.get("/api/project/conversations/integration").json()["entries"] == []
     assert client.get("/api/studio").json()["project"]["main"] == {"kind": "empty", "revision_count": 0}
     assert working_files(target) == files
     assert git(target, "status", "--porcelain") == status

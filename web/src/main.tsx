@@ -7,6 +7,6 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element.");
 createRoot(root).render(
   <StrictMode>
-    <App api={createApiClient()} />
+    <App api={createApiClient()} events={(url) => new EventSource(url)} />
   </StrictMode>,
 );
