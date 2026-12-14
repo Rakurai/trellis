@@ -1,9 +1,10 @@
 import { Alert, Box, Chip, IconButton, Link, SvgIcon, Typography } from "@mui/material";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
+import { ConversationThread } from "./Conversation";
 import { References } from "./References";
 import type { ProjectView } from "./studio";
 
@@ -213,16 +214,6 @@ function Main({ project, location }: { project: ProjectView; location: string | 
 }
 
 function Conversation({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const api = useApi();
-  const thread = useQuery({
-    queryKey: ["conversation", "integration"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/project/conversations/integration");
-      if (error || !data) throw new Error(failureMessage(error, "The conversation did not load."));
-      return data;
-    },
-  });
-
   return (
     <Box
       component="aside"
@@ -255,28 +246,7 @@ function Conversation({ open, onToggle }: { open: boolean; onToggle: () => void 
         )}
         <PanelToggle label={open ? "Hide conversation" : "Show conversation"} expanded={open} direction={open ? "right" : "left"} onToggle={onToggle} />
       </Box>
-      {open && (
-        <Box
-          sx={{
-            flex: 1,
-            minHeight: 0,
-            overflow: "hidden",
-            p: 2,
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "flex-end",
-            gap: 1,
-          }}
-        >
-          {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
-          {thread.data?.entries.length === 0 && <Typography sx={{ fontSize: 12, color: "#9097A1" }}>No messages yet</Typography>}
-          {thread.data?.entries.map((entry) => (
-            <Typography key={entry.id} sx={{ fontSize: 13 }}>
-              {entry.text}
-            </Typography>
-          ))}
-        </Box>
-      )}
+      {open && <ConversationThread />}
     </Box>
   );
 }
