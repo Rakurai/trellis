@@ -1,6 +1,6 @@
 # Coding standards
 
-These standards govern engineering decisions in the Python backend and the TypeScript frontend. Product behavior, who may authorize an action, and the trusted-content boundary belong to `docs/intent.md`. Structure and cross-process constraints belong to `docs/architecture.md`. Do not settle those inside an implementation choice; return a conflict to its owner. The repository has no manifests or checkers yet, so nothing here claims mechanical enforcement. The slice that installs a checker records what it scans and where it runs.
+These standards govern engineering decisions in the Python backend and the TypeScript frontend. They do not settle product behavior, who may authorize an action, the trusted-content boundary or cross-process structure. Do not decide those inside an implementation choice; return a conflict to its decision owner. Claim mechanical enforcement only for a check whose scan scope and execution point have been verified.
 
 "Prefer" marks a default that permits a local choice. Other wording marks a convention a reviewer should require, subject to the stated exceptions.
 
@@ -34,7 +34,7 @@ These standards govern engineering decisions in the Python backend and the TypeS
 
 - Concentrate Git operations and project-file writes in one project-store boundary. Callers receive typed values and a declared absence or failure, never repository paths, Git objects or half-written files. Write durable files so that an interruption leaves either the old or the new content.
 - Translate requests and responses at the route boundary and keep FastAPI request and exception types local to it. The command and event interface is an architecture decision, so changing its semantics is not an incidental edit.
-- Contain Optimus, comfy-opt and ComfyUI behind adapters that expose Trellis's own types. A sibling's limitation stays visible as a typed outcome; do not hide it with a workaround inside Trellis semantics. Record the needed upstream change in the sibling ledger.
+- Contain Optimus, comfy-opt and ComfyUI behind adapters that expose Trellis's own types. A sibling's limitation stays visible as a typed outcome; do not hide it with a workaround inside Trellis semantics. Raise the needed upstream change with that sibling as a request.
 
 ## Studio Agent and model integration
 
@@ -53,7 +53,7 @@ These standards govern engineering decisions in the Python backend and the TypeS
 ## Modules, comments and logging
 
 - Prefer deep interfaces that absorb sequencing and domain complexity. If deleting a layer would remove all of its complexity, delete the layer. Look for an existing helper, type or constant that owns a meaning before adding another.
-- Remove a superseded path in the same change unless a real consumer or approved requirement needs it. Nothing from the retired CLI or its supervisor is retained as compatibility.
+- Remove a superseded path in the same change unless a real consumer or approved requirement needs it.
 - Introduce a substitution point where behavior varies or a boundary carries a guarantee: the execution engines, the agent runtime, the clock and process identity. Wire external dependencies at the composition root. Do not swap globals or select behavior through dynamic imports.
 - Prefer an existing suitable package to a custom implementation. Before adopting one, check the installed version exposes the API and what it adds to bundle size and maintenance. Use the project's lockfile and registry configuration.
 - Log an operation's start, failure and completion once, at its owning boundary, with identifiers, outcome and duration. Keep prompts, messages, user submissions, media, resolved trusted values and raw runner errors out of logs and error messages. Raw runner output can contain sensitive content.

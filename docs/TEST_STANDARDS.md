@@ -1,6 +1,6 @@
 # Test standards
 
-These standards govern which tests exist, what they prove and where they run. Test expectations come from approved requirements: a test is evidence and cannot redefine behavior. `docs/agents/workflow.md` owns the validation commands and cost boundaries. No test runner or command is installed yet, so the slice that adds one records it there.
+These standards govern which tests exist, what they prove and where they run. Test expectations come from approved requirements: a test is evidence and cannot redefine behavior.
 
 ## What earns a test
 
