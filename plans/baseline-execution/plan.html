@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trellis Studio · Baseline execution · Slice plan</title>
+<link rel="stylesheet" href="roadmap-assets/roadmap.css">
+<script src="roadmap-assets/roadmap.js" defer></script>
+</head>
+<body>
+<main class="roadmap">
+
+<header class="snapshot">
+  <p class="project">Slice plan</p>
+  <h1>Approve the proposal, render and score the baseline, reopen the result</h1>
+  <dl>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
+    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ 04f8e94</dd></div>
+    <div><dt>Specification</dt><dd><a href="spec.md">plans/baseline-execution/spec.md</a></dd></div>
+    <div><dt>Story</dt><dd><a href="../../docs/stories/baseline-execution/story.md">docs/stories/baseline-execution/story.md</a></dd></div>
+  </dl>
+</header>
+
+<section class="outcome" id="outcome">
+  <h2>Outcome</h2>
+  <p class="goal">The operator approves the exact run config version they are looking at. Trellis renders and scores it once, with no optimization loop, and the operator reopens the same result, with its images, checks and evidence, from a stable link. The test-backed flow runs against a substitute engine. The live demonstration waits for comfy-opt.</p>
+</section>
+
+<section class="route" id="route">
+  <h2>Route to completion</h2>
+  <p>Every slice is planned against <code>docs/model.md</code>. Nothing is published or built until the proposal feature's <a href="../baseline-proposal/plan.html#s-contract">run config contract slice</a> has merged, because each slice here reads its types and completeness rule.</p>
+  <ol>
+    <li class="slice" id="s-approve" data-state="proposed" data-next>
+      <h3>Approve a complete run config and open its scored result</h3>
+      <p>Approve and go on a complete version shows the number of renders it authorizes and starts one attempt through the substitute engine. The attempt records the version commit, the seeds and budget, and which reference fed which slot. Its result, with retained images and one slot per declared output, opens from a stable link. An incomplete, stale or edited version is refused with the reason. Approving the same version again, including two at once, returns the same attempt.</p>
+      <p class="why">It is the whole path in its thinnest form: approval, the engine boundary, retention, and a result that reopens. Every later slice deepens one part of it.</p>
+      <aside>
+        <p class="requires">Proposal feature: run config contract slice — the types and the completeness rule approval checks.</p>
+        <p class="requires"><a href="#d-capacity">Engine output capacity</a> — how an over-capacity approval is refused before launch.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-qualify" data-state="proposed" data-tentative>
+      <h3>Qualify a result against its checks</h3>
+      <p>Each check shows passed, failed or unverified per output slot or for the aggregate. A median never shows that every output met a per-output check. A missed required check disqualifies the result and names the check and slot. A missed optional target stays visible and does not.</p>
+      <aside>
+        <p class="after"><a href="#s-approve">Approve a complete run config and open its scored result</a> — the result the verdicts attach to.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-partial" data-state="proposed" data-tentative>
+      <h3>Show partial and failed renders honestly</h3>
+      <p>A missing output keeps its slot and is shown as missing, and a check without evidence is unverified. Render failure, evaluation failure with an image, evaluation failure without one and a low score on a valid output each have their own explanation. An artifact that has gone missing shows as unavailable, and the result's images stay available after the engine's working files are gone.</p>
+      <aside>
+        <p class="after"><a href="#s-qualify">Qualify a result against its checks</a> — missing slots and absent evidence feed the verdicts.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-restart" data-state="proposed" data-tentative>
+      <h3>Survive a restart and show an interrupted attempt</h3>
+      <p>Restarting Trellis during execution shows the same attempt, and on completion its retained result, without another launch, including when the engine finished while Trellis was offline. If the engine's process is gone before the status reached a terminal state, the attempt shows as interrupted with the outputs it finished, and nothing relaunches it.</p>
+      <p class="why">The substitute engine runs as its own process, so this is tested for real and not by simulation.</p>
+      <aside>
+        <p class="after"><a href="#s-partial">Show partial and failed renders honestly</a> — an interrupted attempt keeps finished outputs and shows the rest as missing.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-rerun" data-state="proposed" data-tentative>
+      <h3>Run again after a failed or interrupted attempt</h3>
+      <p>Run again records a new attempt for the same version. It is refused while the previous attempt is running or finished successfully, and Approve still returns the original attempt. The branch keeps at most one active attempt.</p>
+      <aside>
+        <p class="after"><a href="#s-restart">Survive a restart and show an interrupted attempt</a> — the interrupted state it acts on.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-position" data-state="proposed" data-tentative>
+      <h3>Record the conversation position and keep trusted values out</h3>
+      <p>A result records the thread point it came from, so a later feature can branch from it. A distinctive trusted value appears in no result, error message or log.</p>
+      <aside>
+        <p class="requires">Proposal feature: <a href="../baseline-proposal/plan.html#s-thread">persisted Integration thread</a> — the thread positions a result can record.</p>
+        <p class="requires"><a href="#d-position">Which position a result records</a>.</p>
+        <p class="after"><a href="#s-partial">Show partial and failed renders honestly</a> — the errors and logs the boundary covers.</p>
+      </aside>
+    </li>
+
+    <li class="decision" id="d-capacity">
+      <h3>How the adapter learns how many outputs the engine supports</h3>
+      <p>comfy-opt's documented interface does not say how a consumer asks for this. Its feature 3 supports one replica and replicas arrive in its feature 5.</p>
+      <ul class="options">
+        <li data-recommended><strong>Adapter-held limit.</strong> <span class="then">The adapter states one output until the sibling ships replicas. A sibling request asks for a reported capability and is recorded in the ledger. Approval is not blocked.</span></li>
+        <li><strong>Wait for the engine to report it.</strong> <span class="then">Refusal of over-capacity approvals cannot be built or tested until comfy-opt specifies it.</span></li>
+      </ul>
+    </li>
+
+    <li class="decision" id="d-position">
+      <h3>Which conversation position a result records</h3>
+      <p><code>docs/model.md</code> says a result records the position it came from and does not say which one.</p>
+      <ul class="options">
+        <li data-recommended><strong>The thread's tip when the operator approved.</strong> <span class="then">Approval captures it with the attempt, so a fork lands where the operator was looking.</span></li>
+        <li><strong>The turn that produced the version.</strong> <span class="then">Needs each version to carry its originating turn, which is a field the contract does not state.</span></li>
+      </ul>
+    </li>
+  </ol>
+</section>
+
+</main>
+</body>
+</html>
