@@ -1,10 +1,14 @@
 """Shared fixtures: an isolated home, a git environment with no user configuration, and a loopback client."""
 
 import os
+import socket
 import subprocess
+import sys
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -54,3 +58,66 @@ def git(cwd: Path, *args: str) -> str:
         ["git", *args], cwd=cwd, env=os.environ, capture_output=True, text=True, check=True
     )
     return result.stdout.strip()
+
+
+MARKER_FILE = "trellis-project.json"
+
+
+def make_project(path: Path) -> Path:
+    """A Trellis project built with plain git and the documented marker, independent of the studio's own code."""
+    path.mkdir(parents=True)
+    git(path, "init", "-b", "main")
+    (path / MARKER_FILE).write_text('{"format": 1}\n')
+    git(path, "add", MARKER_FILE)
+    git(path, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-m", "Create Trellis project")
+    return path
+
+
+class StudioProcess:
+    """A real studio process on a free loopback port, talked to without proxy settings."""
+
+    def __init__(self) -> None:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.port = int(probe.getsockname()[1])
+        self.process = subprocess.Popen(
+            [sys.executable, "-m", "trellis_studio", "--port", str(self.port)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.http = httpx.Client(base_url=f"http://127.0.0.1:{self.port}", trust_env=False, timeout=30)
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                self.http.get("/api/studio").raise_for_status()
+                return
+            except httpx.TransportError:
+                if self.process.poll() is not None or time.monotonic() > deadline:
+                    self.stop()
+                    raise
+                time.sleep(0.1)
+
+    def kill(self) -> None:
+        """End the process without any cleanup, as a crash does."""
+        self.process.kill()
+        self.process.wait(timeout=10)
+
+    def stop(self) -> None:
+        self.http.close()
+        if self.process.poll() is None:
+            self.process.terminate()
+            self.process.wait(timeout=10)
+
+
+@pytest.fixture
+def start_studio(home: Path) -> Iterator[Callable[[], StudioProcess]]:
+    started: list[StudioProcess] = []
+
+    def start() -> StudioProcess:
+        studio = StudioProcess()
+        started.append(studio)
+        return studio
+
+    yield start
+    for studio in started:
+        studio.stop()
