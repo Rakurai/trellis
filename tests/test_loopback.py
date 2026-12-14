@@ -74,7 +74,7 @@ def running_studio(home: Path) -> Iterator[int]:
         deadline = time.monotonic() + 30
         while True:
             try:
-                httpx.get(f"http://127.0.0.1:{port}/api/studio").raise_for_status()
+                httpx.get(f"http://127.0.0.1:{port}/api/studio", trust_env=False).raise_for_status()
                 break
             except httpx.TransportError:
                 if process.poll() is not None or time.monotonic() > deadline:
