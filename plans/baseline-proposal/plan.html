@@ -46,21 +46,22 @@
       </ol>
     </li>
 
-    <li class="slice" id="s-thread" data-state="proposed" data-next>
+    <li class="slice" id="s-thread" data-state="delivered">
       <h3>Attach references and keep a persisted Integration thread</h3>
       <p>The operator attaches references with purposes and chats with a locked-down Studio Agent that streams its reply. The operator can stop a reply, and finds the thread and references after reopening. A runtime failure is explained in the thread.</p>
+      <p class="findings">Merged in <a href="https://github.com/Rakurai/trellis/pull/66">PR #66</a> after independent review with no blocking findings. The real-SDK behavior is unverified, covering the retention setting, interrupt timing and the client lifecycle. The conversation uses plain Material UI. assistant-ui was not examined beyond its not being installed, and its bundle cost was not measured. Revisit it when branches need message state.</p>
       <aside>
         <p class="requires"><a href="#k-session">Session and transport recovery</a> — how the thread persists and restores.</p>
         <p class="requires"><a href="#k-trust">Trusted entry and agent diagnostics</a> — the safe agent configuration the chat runs under.</p>
       </aside>
     </li>
 
-    <li class="slice" id="s-contract" data-state="proposed" data-tentative>
+    <li class="slice" id="s-contract" data-state="proposed" data-next>
       <h3>Implement the run config contract</h3>
       <p>The run config types, the completeness rule and one committed example exist as the contract in <code>docs/model.md</code> defines them. The example covers a UI-format workflow, bound references, required and optional checks with scope and threshold, seeds and an output count.</p>
       <p class="why">Baseline execution plans against this contract, so it merges before the drafting and trusted-entry slices.</p>
       <aside>
-        <p class="after"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the reference identities the bindings name.</p>
+        <p class="after"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the reference identities the bindings name. Merged.</p>
       </aside>
     </li>
 
