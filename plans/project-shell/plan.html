@@ -12,18 +12,18 @@
 
 <header class="snapshot">
   <h1>Create and reopen a project in the studio</h1>
-  <p>As of <time datetime="2026-12-14">14 Dec 2026</time>. Story: <code>docs/stories/project-shell/story.md</code>. Spec: <code>plans/project-shell/spec.md</code>. Branch: <code>feature/project-shell/main</code>. No slice has been published.</p>
+  <p>As of <time datetime="2026-12-14">14 Dec 2026</time>. Story: <code>docs/stories/project-shell/story.md</code>. Spec: <code>plans/project-shell/spec.md</code>. Branch: <code>feature/project-shell/main</code>. Slice 1 is accepted; slice 2 is next.</p>
 </header>
 <p class="goal">The operator creates a project in the local studio, leaves, and returns to find it exactly where they left it, with an empty Main and an Integration conversation ready for the next feature.</p>
 <section class="route" id="route">
   <h2>Route</h2>
   <ol>
-    <li class="slice" id="s-create-project" data-state="proposed" data-next>
+    <li class="slice" id="s-create-project" data-state="delivered">
       <h3>Create a project and see it in the workspace</h3>
       <p>The operator starts the studio on loopback only, types a directory path, creates a project, and sees "Main · empty" and an empty Integration thread in the laptop layout. It sets up the backend and frontend toolchains, generated API types and the project store, so every later slice builds on them. Creating into a non-empty directory leaves its files unchanged, and the project's Git repository is independent of Trellis's.</p>
-      <p class="why">It is the thinnest path through every layer, and it proves the toolchains before any error or persistence handling depends on them.</p>
+      <p class="why">Accepted in <a href="https://github.com/Rakurai/trellis/pull/40">PR #40</a> (issue <a href="https://github.com/Rakurai/trellis/issues/34">#34</a>) at <code>02c8de8</code>. It proved the toolchains before any error or persistence handling depended on them.</p>
     </li>
-    <li class="slice" id="s-open-project" data-state="proposed" data-tentative>
+    <li class="slice" id="s-open-project" data-state="proposed" data-next>
       <h3>Open an existing project and explain every failure</h3>
       <p>The operator opens a project by path. Missing, unreadable, non-project and already-open directories each get a distinct message and next step, and a crashed studio's stale lock does not block reopening.</p>
       <aside><a class="after" href="#s-create-project">After create</a></aside>
