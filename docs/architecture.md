@@ -13,7 +13,7 @@ This document owns approved engineering structure and constraints. The repositor
 - REST carries commands. Pydantic models own wire shapes, and TypeScript API types are generated from the OpenAPI document and never hand-written.
 - One project-wide server-sent-event stream carries scoped changes to attempts, results, drafts, integrations and replies. After a reconnect, a client converges on current durable state even when an event occurred between fetching a snapshot and establishing the stream.
 - Persisted conversation turns restore without replaying tokens. Each active thread streams independently.
-- Transient UI state stays local to components. Durable state is server-owned and read through TanStack Query.
+- Transient UI state stays local to components. The server exposes repository-backed state to the UI through TanStack Query.
 
 ## Identity and lineage
 
@@ -24,9 +24,9 @@ This document owns approved engineering structure and constraints. The repositor
 
 ## Storage and recovery
 
-- The project directory is the unit of recovery. Git versions workflows, run configs, evaluations, lineage and accepted revisions. Reference and output media, conversation history, fork positions, execution evidence and the last workspace location are project-local durable files outside Git versioning. Caches are rebuildable. There is no database service.
+- The project root is the Git repository root. Optimus records experiment history in committed files and the Git tree. Trellis reads that history and records studio decisions such as approvals and accepted revisions in the same repository. Reference and output media, conversation history, fork positions, execution evidence and the last workspace location are project-local durable files outside Git versioning. Caches are rebuildable. There is no database service.
 - Referenced commits, artifacts and evidence are retained in the project before an execution target is released. A missing artifact has a distinct unavailable state.
-- After interruption, completed work is reconciled from durable evidence and halted state is verified before recovery actions are offered. Recovery acts only on processes and checkouts the attempt owns.
+- An approved execution has a lifetime independent of the Trellis server. Optimus can progress and finish while Trellis is offline, without calling back into it. On startup Trellis reads repository evidence and reconnects to any active execution. After an actual execution interruption, completed work is reconciled from durable evidence and halted state is verified before recovery actions are offered. Recovery acts only on processes and checkouts the attempt owns.
 
 ## Execution isolation
 
@@ -51,4 +51,4 @@ Each item needs verification against the sibling versions chosen for implementat
 - Qualification evidence: what the adapter can supply for qualification and revalidation. comfy-opt's planned evaluator scores decoded seed replicas and reports aggregate metrics. Questions include output identities, evaluation versions, partial-batch behavior and access to retained outputs. Aggregates alone cannot prove per-output thresholds, and the existing Optimus evaluate command executes the runner before scoring.
 - Session and transport recovery: whether the SDK and transport can recover thread and attempt state, covering project-local session placement, transcript access through compaction, exact fork positions, concurrent replies and reconnect during active work.
 - Agent diagnostics and input paths: which tool projections, trusted-entry flows and retention behavior are safe before project-wide reads are enabled. Raw runner errors can contain sensitive content.
-- Server-restart survival of an attempt, and the persistent image collection, are product decisions recorded in the project intent.
+- Whether to support a persistent image collection remains a product decision.

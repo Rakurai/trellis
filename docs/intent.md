@@ -6,7 +6,7 @@ The operator gives direction and holds the authority to run workflow execution a
 
 ## Vocabulary
 
-- **Project**: a local project directory with a Git repository, an Integration conversation, and an accepted line called **Main**. Before the first acceptance Main has zero revisions. An empty or partly drafted project can be closed and reopened.
+- **Project**: the local Git repository for a workflow, with its working files, an Integration conversation, and an accepted line called **Main**. Before the first acceptance Main has zero revisions. An empty or partly drafted project can be closed and reopened.
 - **Run config**: a versioned Trellis proposal describing the exact starting workflow, reference bindings, intended change, evaluation, constraints and budget. The baseline proposal includes the runnable graph and how its outputs are scored.
 - **Reference**: an image with a project-local identity and an operator-supplied purpose, such as structure or palette.
 - **Branch**: a named line of exploration with its own conversation thread and a sequence of budgeted attempts.
@@ -47,7 +47,7 @@ Branches, including an integration, can have work in flight independently. Each 
 - **Stop** discards the attempt's pending work and requests termination of its active work as soon as supported. The interface shows Stopping until the outcome is known. Completed results and other attempts are preserved.
 - **Stop reply** interrupts only the streaming agent response in that thread.
 
-Closing the browser leaves active work running, and reopening shows the actual state. If execution is interrupted or its owner is lost, completed work is reconciled and the interruption identified before further execution is allowed. A stale status report never leaves an attempt apparently running indefinitely. Recovery preserves user changes and never terminates unrelated processes or another branch's render.
+Closing the browser or restarting the Trellis server leaves the same attempt running. On return, the studio shows its current progress or the outcome it reached while Trellis was offline. If execution is interrupted or its owner is lost, completed work is reconciled and the interruption identified before further execution is allowed. A stale status report never leaves an attempt apparently running indefinitely. Recovery preserves user changes and never terminates unrelated processes or another branch's render.
 
 ## Integration and acceptance
 
@@ -60,7 +60,7 @@ Closing the browser leaves active work running, and reopening shows the actual s
 
 ## Evidence and storage
 
-The local project directory is the unit of recovery. Git versions workflows, run configs, evaluations, lineage and accepted revisions. Project-local durable files hold reference and output media, conversation history and fork positions, execution evidence and the last workspace location. Caches are rebuildable. No separate database service is required.
+The complete local repository is the unit of recovery. Its committed files hold workflow definitions, run configs and evaluations. Its Git branches, commits and ancestry record experiment history and accepted revisions. Files in the repository’s working directory hold the remaining project state, including generated outputs, reference media, conversations, fork positions, execution evidence and the last workspace location. Preserving the full project includes its uncommitted files. Caches are rebuildable. No separate database service is required.
 
 Before an execution target is released, its referenced commits, artifacts and evidence are retained in the project. A missing artifact has a visible unavailable state. The operator can download an individual output, inspect its origin, and export or open a selected workflow in ComfyUI independently of Main acceptance.
 
@@ -84,5 +84,4 @@ The studio targets a laptop layout, with a reference viewport of 1440 × 900: a 
 
 - The first release is one open project, ComfyUI text-to-image and image-to-image, still images, with Optimus and comfy-opt as the optimization and evaluation engines. Their gaps are recorded as sibling requests, not worked around inside Trellis semantics.
 - Simulated generation belongs in tests. A real render or paid endpoint run needs specific operator authorization.
-- Unresolved: whether an attempt must survive a server restart. Browser closure already must leave work running.
 - Unresolved: whether a persistent collection of selected images is needed. Individual image download is in scope.

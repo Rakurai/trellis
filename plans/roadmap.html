@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trellis Studio · Project roadmap</title>
+<link rel="stylesheet" href="roadmap-assets/roadmap.css">
+<script src="roadmap-assets/roadmap.js" defer></script>
+</head>
+<body>
+<main class="roadmap" data-scale="project">
+
+<header class="snapshot">
+  <p class="project">Project roadmap</p>
+  <h1>Trellis Studio</h1>
+  <dl>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
+    <div><dt>State</dt><dd>Clean restart. No feature is active and no application code exists.</dd></div>
+  </dl>
+</header>
+
+<section class="outcome" id="outcome">
+  <h2>Project outcome</h2>
+  <p class="goal">One person develops an image-generation workflow in a local web studio: they describe an intention with references, approve a first render, explore several directions, and fold a finding into the accepted workflow.</p>
+  <p><strong>First milestone.</strong> From a blank project the operator attaches references, uses the Integration conversation to get a reviewable baseline proposal, approves that exact proposal, and reopens the project to inspect the scored baseline it produced. Two claims are tracked separately. The <em>test-backed studio flow</em> shows Trellis behaves correctly with simulated generation at the engine boundary. The <em>live demonstration</em> shows the operator can actually get an image through comfy-opt and ComfyUI, and needs the operator's authorization for each real run.</p>
+  <p><strong>Second milestone.</strong> Fork a result, explore independently, accept a qualifying integration result and trace it from Main. It stays visible below and gets investigated as its dependencies come into view.</p>
+</section>
+
+<section class="route" id="route">
+  <h2>Route toward the outcome</h2>
+  <ol>
+    <li class="slice" id="s-shell" data-state="proposed" data-next>
+      <h3>Create and reopen a project in the studio</h3>
+      <p>The operator creates a workflow Git repository in the studio and reopens that repository where they left off. Its committed files and Git tree carry versioned state. Its working directory retains generated outputs and studio files across reopen. Main is empty and the Integration conversation exists.</p>
+      <p class="why">It is a small walking skeleton that establishes the backend and frontend toolchains, the loopback API, generated types and access to the project repository, so every later feature builds on a working studio. It needs nothing from the sibling projects.</p>
+    </li>
+
+    <li class="slice" id="s-proposal" data-state="proposed">
+      <h3>Attach references and draft a baseline proposal in conversation</h3>
+      <p>The operator attaches references with their purposes, describes the goal, and receives a reviewable, editable baseline run config from the Studio Agent, who can also adapt a supplied workflow.</p>
+      <aside>
+        <p class="requires"><a href="#s-shell">Create and reopen a project in the studio</a> — the project, its Integration thread and its repository.</p>
+      </aside>
+      <details>
+        <summary>Carries these decisions</summary>
+        <p>How trusted material is entered without reaching outgoing chat or conversation history, which agent tools and diagnostics are safe, and whether the SDK session and transport recover thread state across reopen.</p>
+      </details>
+    </li>
+
+    <li class="slice" id="s-baseline" data-state="proposed">
+      <h3>Approve the proposal, render and score the baseline, reopen the result</h3>
+      <p>Approve and go authorizes the exact displayed proposal. The baseline renders and is scored with zero optimization iterations, and the operator reopens the same result, with its images, checks and evidence, from a stable link.</p>
+      <aside>
+        <p class="requires"><a href="#s-proposal">Attach references and draft a baseline proposal in conversation</a> — the proposal to approve.</p>
+        <p class="awaits"><a href="#l-baseline">comfy-opt baseline operation</a> — needed for the live demonstration, not for the test-backed flow.</p>
+      </aside>
+      <details>
+        <summary>How completion is shown</summary>
+        <p>The test-backed flow runs with a test substitute at the comfy-opt boundary and covers approval, idempotent retry, qualification, partial and failed renders, and reopen. Restart the Trellis server during execution and verify the same approved attempt continues or finishes while the server is offline. On return, show its progress or retained result without another launch. The live demonstration runs the real comfy-opt and ComfyUI path once the sibling capability exists, and only on the operator's explicit authorization.</p>
+      </details>
+    </li>
+
+    <li class="parallel">
+      <p>Both start from a recorded baseline result and neither depends on the other. The operator can explore a promising but imperfect first render before deciding what belongs on Main.</p>
+      <ol>
+        <li class="slice" id="s-main" data-state="proposed">
+          <h3>Accept a qualifying baseline as Main revision 1</h3>
+          <p>The operator accepts a qualifying baseline as Main revision 1, with any missed optional target still visible. They can instead branch from the baseline or download an output without advancing Main.</p>
+          <aside>
+            <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a qualifying baseline to accept.</p>
+          </aside>
+        </li>
+
+        <li class="slice" id="s-branches" data-state="proposed" data-tentative>
+          <h3>Branch from a result and explore independently</h3>
+          <p>Branch from here opens a workspace from a recorded result or a Main revision, with the inherited workflow, evaluation and conversation through that point, and independent budgeted attempts.</p>
+          <aside>
+            <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a recorded result to branch from.</p>
+            <p class="awaits"><a href="#l-concurrency">Optimus concurrent-run isolation</a> — checked before a second attempt runs.</p>
+          </aside>
+        </li>
+      </ol>
+    </li>
+
+    <li class="slice" id="s-control" data-state="proposed" data-tentative>
+      <h3>Pause, resume, stop and recover</h3>
+      <p>The operator can pause, resume and stop an attempt. After a Trellis restart the controls address the same attempt. If the engine itself was interrupted, the studio reconciles its evidence before offering recovery.</p>
+      <aside>
+        <p class="requires"><a href="#s-branches">Branch from a result and explore independently</a> — attempts that run for long enough to need control.</p>
+        <p class="awaits"><a href="#l-control">Optimus cancellation, pause and resume</a></p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-integrate" data-state="proposed" data-tentative>
+      <h3>Integrate a finding into Main</h3>
+      <p>Use in Integration, review of iteration cards, revalidation under revised criteria, and acceptance or decline with provenance back to the source exploration.</p>
+      <aside>
+        <p class="requires"><a href="#s-control">Pause, resume, stop and recover</a> — integration attempts use the same controls.</p>
+        <p class="requires"><a href="#s-main">Accept a qualifying baseline as Main revision 1</a> — an accepted revision to integrate onto.</p>
+        <p class="informs"><a href="#d-collection">Persistent image collection</a></p>
+      </aside>
+    </li>
+
+    <li class="decision" id="d-collection">
+      <h3>Is a persistent collection of selected images needed?</h3>
+      <p>Downloading an individual output is already in scope.</p>
+      <ul class="options">
+        <li data-recommended><strong>Wait</strong> Add it when a concrete workflow calls for it. <span class="then">No collection storage is designed now.</span></li>
+        <li><strong>Include</strong> Add collections to the first feature that selects images. <span class="then">Project storage gains a new kind of durable record early.</span></li>
+      </ul>
+      <aside>
+        <p class="affects"><a href="#s-main">Accept a qualifying baseline as Main revision 1</a> — image selection surfaces.</p>
+      </aside>
+      <p>Return to planning when a workflow needs to keep several selected images together.</p>
+    </li>
+  </ol>
+</section>
+
+<section id="ledger">
+  <h2>Sibling ledger</h2>
+  <p>Changes the sibling repositories need. Nothing here has been filed. Filing in a sibling tracker needs the engineer's authorization each time, and the Trellis-side tracking issue carries the <code>upstream</code> label. Trellis does not prescribe a command line for either sibling.</p>
+
+  <h3>comfy-opt</h3>
+  <p>As of 2026-12-08 the repository holds documentation and a feasibility spike and no code, package or version. The items below are documented as planned or absent.</p>
+  <ul>
+    <li id="l-baseline"><strong>Baseline operation.</strong> Run the exact approved workflow with its bound references, perform zero optimization iterations, and return identifiable output artifacts together with the evidence needed to qualify them. Per-replica scoring is planned; exposing that evidence alongside identifiable outputs is the gap. Needed by <a href="#s-baseline">the baseline feature</a> for the live demonstration. Re-scoring retained images belongs to revalidation in <a href="#s-integrate">the integration feature</a>.</li>
+    <li id="l-references"><strong>Reference binding and workflow input.</strong> No documented way to bind reference images into a run. Only UI-format workflow import is documented. Needed by <a href="#s-proposal">the proposal feature</a> and <a href="#s-baseline">the baseline feature</a>.</li>
+    <li id="l-trust"><strong>Trusted-content boundary.</strong> Its structure and redaction are planned in later comfy-opt features, and until then its roadmap says no run uses genuinely confidential content. This bounds what a live demonstration may use. Needed by <a href="#s-proposal">the proposal feature</a>.</li>
+  </ul>
+
+  <h3>optimus</h3>
+  <ul>
+    <li id="l-evaluate"><strong>Artifact retention in <code>clo evaluate</code>.</strong> It runs the adapter and scores outside the optimization loop and leaves the output directory unset. Verify whether artifacts are retained and attributable before deciding whether a change is needed. Needed by <a href="#s-baseline">the baseline feature</a>.</li>
+    <li id="l-concurrency"><strong>Concurrent-run isolation.</strong> A run switches the shared checkout's HEAD, and orphan-worktree cleanup can remove another run's worktrees. Verify the behavior and the isolation arrangement before assigning an upstream change. Needed by <a href="#s-branches">the branching feature</a>.</li>
+    <li id="l-control"><strong>Cancellation, pause and resume.</strong> Cancellation is checked only at iteration boundaries and has no command-line signal handling. There is no pause, and resume needs a caller-supplied run identifier and re-runs the baseline. Run identifiers have one-second resolution. Verify before assigning a change. Needed by <a href="#s-control">the control feature</a>.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

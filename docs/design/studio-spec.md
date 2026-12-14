@@ -12,7 +12,7 @@ Plan a fresh implementation from this specification. The reset retires the exist
 
 ## A project from first render to Main
 
-A project has a local project directory, a Git repository, an Integration conversation, and an accepted line called **Main**. Before the first acceptance it has zero accepted revisions. The operator can close and reopen this empty or partly drafted project.
+A project is a local Git repository with its working files, an Integration conversation, and an accepted line called **Main**. Before the first acceptance it has zero accepted revisions. The operator can close and reopen this empty or partly drafted project.
 
 1. In the Integration conversation the operator describes the goal and supplies references or an existing workflow. The Studio Agent can ask questions, inspect installed resources, and draft a graph or adapt the supplied one. A reference has a project-local identity and an operator-supplied purpose such as structure or palette. Workflow complexity follows the goal and available capabilities.
 2. The agent proposes a **run config**. This is a versioned Trellis proposal describing the exact starting workflow, reference bindings, intended change, evaluation, constraints and budget. The baseline proposal includes the runnable graph and how to score its outputs. The UI shows the operator what will run, with graph and evaluation details available on demand. The operator can edit the draft.
@@ -41,7 +41,7 @@ Different branches, including an integration, can have work in flight independen
 | Stop | Discard that attempt's pending work and request termination of its active work as soon as supported. Show Stopping until the outcome is known. Preserve completed results and other attempts. |
 | Stop reply | Interrupt only the streaming agent response in that thread. |
 
-Closing a browser leaves active work running. Reopening shows the actual state. If execution is interrupted or its owner is lost, reconcile completed work and identify the interruption before allowing further execution. A stale status report must never leave an attempt apparently running indefinitely. Recovery must preserve user changes and avoid terminating unrelated processes or another branch's render. The requirement for an attempt to survive a **server** restart remains a planning decision.
+Closing a browser leaves active work running. Reopening shows the actual state. If execution is interrupted or its owner is lost, reconcile completed work and identify the interruption before allowing further execution. A stale status report must never leave an attempt apparently running indefinitely. Recovery must preserve user changes and avoid terminating unrelated processes or another branch's render. An attempt also survives a Trellis server restart. On return, Trellis observes the same execution or its completed result.
 
 ## Evaluation and integration
 
