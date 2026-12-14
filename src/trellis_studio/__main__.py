@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+from pathlib import Path
 
 import uvicorn
 
@@ -12,10 +13,12 @@ HOST = "127.0.0.1"
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="trellis-studio")
+    parser.add_argument("project", nargs="?", type=Path, help="a project directory to open at startup")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
-    uvicorn.run(create_app(), host=HOST, port=args.port)
+    project = args.project.resolve() if args.project else None
+    uvicorn.run(create_app(project_path=project), host=HOST, port=args.port)
 
 
 if __name__ == "__main__":

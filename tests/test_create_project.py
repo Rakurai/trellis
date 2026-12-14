@@ -26,6 +26,8 @@ def test_studio_without_a_project_suggests_a_default_location(client: TestClient
 
     assert body == {
         "project": None,
+        "location": None,
+        "open_failure": None,
         "suggested_directory": str(home / "trellis-projects" / "my-project"),
     }
     assert not (home / "trellis-projects").exists()

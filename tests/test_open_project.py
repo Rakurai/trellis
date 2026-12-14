@@ -218,6 +218,7 @@ def test_each_refusal_has_its_own_message_so_the_operator_can_tell_the_causes_ap
     root.mkdir()
     bad_marker = make_project(root / "bad-marker")
     (bad_marker / MARKER_FILE).write_text("not json")
+    git(bad_marker, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-am", "break the marker")
     causes = {
         "missing": refuse_missing(root),
         "plain": refuse_plain_directory(root),
