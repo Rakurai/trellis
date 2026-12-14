@@ -55,10 +55,20 @@
       </aside>
     </li>
 
+    <li class="slice" id="s-contract" data-state="proposed" data-tentative>
+      <h3>Implement the run config contract</h3>
+      <p>The run config types, the completeness rule and one committed example exist as the contract in <code>docs/model.md</code> defines them. The example covers a UI-format workflow, bound references, required and optional checks with scope and threshold, seeds and an output count.</p>
+      <p class="why">Baseline execution plans against this contract, so it merges before the drafting and trusted-entry slices.</p>
+      <aside>
+        <p class="after"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the reference identities the bindings name.</p>
+      </aside>
+    </li>
+
     <li class="slice" id="s-draft" data-state="proposed" data-tentative>
       <h3>Draft a versioned baseline proposal</h3>
       <p>The agent drafts or adapts a workflow into a proposal that shows what will run and how outputs are scored. Each edit or revision is a new version, and an incomplete proposal is flagged and never shown as ready.</p>
       <aside>
+        <p class="requires"><a href="#s-contract">Implement the run config contract</a> — the types and completeness rule a proposal is built and checked against.</p>
         <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the thread and reference bindings the proposal uses.</p>
       </aside>
     </li>
@@ -69,6 +79,7 @@
       <aside>
         <p class="requires"><a href="#k-trust">Trusted entry and agent diagnostics</a> — which projections and flows are safe.</p>
         <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the thread it reads and reports into.</p>
+        <p class="after"><a href="#s-draft">Draft a versioned baseline proposal</a> — the drafting path whose reads it makes safe.</p>
       </aside>
     </li>
   </ol>

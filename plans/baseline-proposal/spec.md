@@ -8,6 +8,7 @@ Status: draft for lead approval. Nothing here is published or committed until ap
 - Feature branch: `feature/baseline-proposal/main`, created from `main` at `91993bf`.
 - Slice plan: `plans/baseline-proposal/plan.html`, with assets in `plans/baseline-proposal/roadmap-assets/`. At feature completion it is archived to `docs/stories/baseline-proposal/` and this directory is removed.
 - Depends on the merged project shell: the project, its Integration thread and its repository.
+- Run config contract: `docs/model.md` owns the meaning of the run config, its version identity, completeness rule and checks. This feature implements that contract as Pydantic types, the completeness rule and one committed example, in the slice after the persisted thread. Baseline execution plans against the same document and starts delivery after that slice merges.
 
 ## Agreements
 
@@ -40,6 +41,8 @@ The plan opens with two spikes. Slices are cut from their findings and stay tent
 
 1. **Spike A, session and transport recovery.** Project-local session placement, restoring a thread after reopen without replaying a stream, stopping a reply without side effects, concurrent threads, and whether the agent can reliably emit UI-format workflows. The first slice (references with purposes and a persisted thread) is cut from this.
 2. **Spike B, trusted entry and diagnostics.** What stays out of outgoing chat, stored sessions, errors and logs, which tool projections are safe, and how the local trusted-entry path works. The slice that gives the agent project reads and trusted entry waits for this.
+
+Slice order after the spikes: the persisted thread, then the run config contract, then drafting a versioned proposal, then project reads and trusted entry.
 
 ## Unresolved
 
