@@ -342,7 +342,7 @@ def test_viewing_drafting_and_navigating_never_start_a_render(
     assert engine.launch_count() == 0
 
 
-def test_the_approval_is_the_only_operation_that_can_start_a_render(tmp_path: Path) -> None:
+def test_approval_and_run_again_are_the_only_operations_that_can_start_a_render(tmp_path: Path) -> None:
     """A new state-changing operation fails this until its author shows it cannot start a render."""
     from trellis_studio.app import create_app
 
@@ -358,6 +358,7 @@ def test_the_approval_is_the_only_operation_that_can_start_a_render(tmp_path: Pa
         ("post", "/api/projects/open"),
         ("put", "/api/project/location"),
         ("post", "/api/project/approvals"),
+        ("post", "/api/project/attempts/{attempt_id}/run-again"),
         # None of these can start a render: they store a reference or a proposal version, or talk to the agent.
         ("post", "/api/project/references"),
         ("post", "/api/project/proposal/versions"),

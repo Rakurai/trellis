@@ -189,6 +189,8 @@ def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
         "Task",
         "mcp__trellis__launch_render",
         "mcp__trellis__approve",
+        "mcp__trellis__run_again",
+        "mcp__trellis__rerun",
         "mcp__other__draft_run_config",
         "draft_run_config",
         "",

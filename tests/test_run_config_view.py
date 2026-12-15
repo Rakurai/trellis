@@ -54,6 +54,8 @@ def test_a_complete_run_config_shows_its_version_and_render_count_with_no_cost(b
         "render_count": 1,
         "can_approve": True,
         "attempt_id": None,
+        "attempts": [],
+        "can_run_again": False,
     }
 
 

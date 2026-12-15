@@ -16,6 +16,11 @@ class RunConfigProblem(BaseModel):
     message: str
 
 
+class AttemptRef(BaseModel):
+    attempt_id: str
+    link: str
+
+
 class RunConfigView(BaseModel):
     branch: str
     version: str
@@ -23,4 +28,6 @@ class RunConfigView(BaseModel):
     problems: list[RunConfigProblem]
     render_count: int | None
     can_approve: bool
-    attempt_id: str | None
+    attempt_id: str | None  # the latest attempt of the version
+    attempts: list[AttemptRef]  # every attempt of the version, oldest first
+    can_run_again: bool

@@ -63,6 +63,7 @@ _STATUS = {
     ErrorKind.VERSION_NOT_CURRENT: 409,
     ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT: 409,
     ErrorKind.ATTEMPT_NOT_FOUND: 404,
+    ErrorKind.ATTEMPT_NOT_FAILED: 409,
     ErrorKind.ENGINE_UNAVAILABLE: 502,
     ErrorKind.COMFYUI_UNREACHABLE: 502,
     ErrorKind.ENGINE_REPORT_MALFORMED: 502,
@@ -455,6 +456,26 @@ def create_app(
     )
     async def approve(request: ApprovalRequest) -> AttemptView:
         return await approval_service().approve(request.version)
+
+    @app.post(
+        "/api/project/attempts/{attempt_id}/run-again",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.VERSION_NOT_CURRENT,
+            ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
+            ErrorKind.ATTEMPT_NOT_FAILED,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.RUN_CONFIG_INCOMPLETE,
+            ErrorKind.OUTPUT_CAPACITY_EXCEEDED,
+            ErrorKind.ENGINE_UNAVAILABLE,
+            ErrorKind.COMFYUI_UNREACHABLE,
+            ErrorKind.ENGINE_REPORT_MALFORMED,
+        ),
+    )
+    async def run_again(attempt_id: str) -> AttemptView:
+        return await approval_service().run_again(attempt_id)
 
     @app.get(
         "/api/project/attempts/{attempt_id}",
