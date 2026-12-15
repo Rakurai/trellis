@@ -55,6 +55,9 @@ _STATUS = {
     ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT: 409,
     ErrorKind.ATTEMPT_NOT_FOUND: 404,
     ErrorKind.ENGINE_UNAVAILABLE: 502,
+    ErrorKind.COMFYUI_UNREACHABLE: 502,
+    ErrorKind.ENGINE_REPORT_MALFORMED: 502,
+    ErrorKind.OUTPUT_NOT_FOUND: 404,
 }
 
 DEFAULT_ENGINE_COMMAND = ("clo",)
@@ -232,7 +235,10 @@ def create_app(
     @app.get(
         "/api/project/run-config",
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN, ErrorKind.RUN_CONFIG_MISSING, ErrorKind.RUN_CONFIG_INVALID
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.COMFYUI_UNREACHABLE,
         ),
     )
     async def run_config() -> RunConfigView:
@@ -249,6 +255,8 @@ def create_app(
             ErrorKind.VERSION_NOT_CURRENT,
             ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
             ErrorKind.ENGINE_UNAVAILABLE,
+            ErrorKind.COMFYUI_UNREACHABLE,
+            ErrorKind.ENGINE_REPORT_MALFORMED,
         ),
     )
     async def approve(request: ApprovalRequest) -> AttemptView:
@@ -256,10 +264,23 @@ def create_app(
 
     @app.get(
         "/api/project/attempts/{attempt_id}",
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.ATTEMPT_NOT_FOUND),
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.ATTEMPT_NOT_FOUND, ErrorKind.ENGINE_REPORT_MALFORMED
+        ),
     )
     async def attempt(attempt_id: str) -> AttemptView:
         return await approval_service().attempt(attempt_id)
+
+    @app.get(
+        "/api/project/attempts/{attempt_id}/outputs/{slot_id}/image",
+        response_class=Response,
+        responses={
+            200: {"content": {"image/png": {}}},
+            **_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.ATTEMPT_NOT_FOUND, ErrorKind.OUTPUT_NOT_FOUND),
+        },
+    )
+    async def output_image(attempt_id: str, slot_id: str) -> Response:
+        return Response(await approval_service().output_image(attempt_id, slot_id), media_type="image/png")
 
     if (web_root / "index.html").is_file():
         app.mount("/", _WebApp(directory=web_root, html=True))

@@ -3,7 +3,8 @@
 import re
 import shutil
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -44,6 +45,16 @@ class RetainedOutput(BaseModel):
 class RetainedResult(BaseModel):
     evaluation_version: str
     outputs: list[RetainedOutput]
+
+
+@dataclass(frozen=True)
+class OutputToRetain:
+    """A finished output: its slot, its scores as reported and the engine file its image is copied from."""
+
+    slot_id: str
+    index: int
+    scores: dict[str, float]
+    source: Path
 
 
 class Attempt(BaseModel):
@@ -136,6 +147,31 @@ class AttemptStore:
     def run_directory(self, attempt_id: str) -> Path:
         """Where the engine runs an attempt, inside the attempt's own directory."""
         return self._root / attempt_id / "run"
+
+    def retain(self, attempt_id: str, evaluation_version: str, outputs: Sequence[OutputToRetain]) -> Attempt:
+        """Copy the outputs' images into the attempt and mark it complete; a complete attempt is returned unchanged.
+
+        Idempotent under concurrent callers: the check, the copies and the record are one decision. Each image is
+        written to a temporary name and then replaced, so an interrupted copy leaves nothing half written, and the
+        record is written last, so an attempt is never complete without its images.
+        """
+        with self._lock:
+            attempt = self.read(attempt_id)
+            if attempt is None:
+                raise KeyError(attempt_id)
+            if attempt.state is AttemptState.COMPLETE:
+                return attempt
+            for output in outputs:
+                if not _SLOT_ID.fullmatch(output.slot_id):
+                    raise KeyError(f"{attempt_id}/{output.slot_id}")
+                write_bytes_atomically(self._image(attempt_id, output.slot_id), output.source.read_bytes())
+            result = RetainedResult(
+                evaluation_version=evaluation_version,
+                outputs=[RetainedOutput(slot_id=o.slot_id, index=o.index, scores=o.scores) for o in outputs],
+            )
+            completed = attempt.model_copy(update={"state": AttemptState.COMPLETE, "result": result})
+            self._write(completed)
+            return completed
 
     def mark_complete(self, attempt_id: str, result: RetainedResult) -> Attempt:
         with self._lock:

@@ -15,8 +15,9 @@ from trellis_studio.attempt_store import (
     Binding,
     BranchHasActiveAttempt,
     EngineRun,
+    OutputToRetain,
 )
-from trellis_studio.comfyui import WorkflowInspector
+from trellis_studio.comfyui import ComfyUIUnreachable, WorkflowInspector
 from trellis_studio.engine_adapter import (
     Check,
     EngineAdapter,
@@ -24,6 +25,8 @@ from trellis_studio.engine_adapter import (
     Finished,
     LaunchedRun,
     LaunchRequest,
+    MalformedReport,
+    NotYetReported,
     ProcessIdentity,
     Running,
     SlotBinding,
@@ -86,7 +89,7 @@ class ApprovalService:
 
     async def view(self) -> RunConfigView:
         """The current run config version and every reason it cannot be approved yet."""
-        committed = await read_run_config(self._held, self._inspector)
+        committed = await self._read_run_config()
         problems = [*committed.problems, *self._capacity_problems(committed)]
         attempt_id = await self._attempt_id_for(committed.version)
         return RunConfigView(
@@ -126,11 +129,27 @@ class ApprovalService:
             raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
         return await self._attempt_view(found)
 
+    async def output_image(self, attempt_id: str, slot_id: str) -> bytes:
+        """The retained bytes of one output; the engine's directory is never read."""
+        found = await asyncio.to_thread(self._store.read, attempt_id)
+        if found is None:
+            raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
+        content = await asyncio.to_thread(self._store.read_image, attempt_id, slot_id)
+        if content is None:
+            raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.")
+        return content
+
+    async def _read_run_config(self) -> CommittedRunConfig:
+        try:
+            return await read_run_config(self._held, self._inspector)
+        except ComfyUIUnreachable as error:
+            raise StudioError(ErrorKind.COMFYUI_UNREACHABLE, str(error)) from None
+
     async def _approve(self, version: str) -> Attempt:
         existing = await asyncio.to_thread(self._store.for_version, version)
         if existing:
             return existing[0]
-        committed = await read_run_config(self._held, self._inspector)
+        committed = await self._read_run_config()
         if committed.version != version:
             raise StudioError(
                 ErrorKind.VERSION_NOT_CURRENT,
@@ -211,6 +230,8 @@ class ApprovalService:
         return found[0].attempt_id if found else None
 
     async def _attempt_view(self, attempt: Attempt) -> AttemptView:
+        """The view derived from the authoritative source: a complete attempt from its record alone, a running one
+        from the engine's report, which on a finished report is retained first."""
         progress = None
         if attempt.state is AttemptState.RUNNING:
             run = LaunchedRun(
@@ -218,12 +239,18 @@ class ApprovalService:
                 Path(attempt.engine.run_directory),
                 ProcessIdentity(attempt.engine.process_id, attempt.created_at),
             )
-            report = await self._adapter.read(run)
+            try:
+                report = await self._adapter.read(run)
+                if isinstance(report, Finished):
+                    attempt = await asyncio.to_thread(self._retain, attempt, report)
+            except (MalformedReport, OSError) as error:
+                logger.error("engine report unusable attempt=%s error=%s", attempt.attempt_id, error)
+                raise StudioError(
+                    ErrorKind.ENGINE_REPORT_MALFORMED, "The render engine's report could not be read."
+                ) from None
             if isinstance(report, Running):
                 progress = Progress(completed=report.completed, total=report.total)
-            elif isinstance(report, Finished):
-                progress = Progress(completed=attempt.output_count, total=attempt.output_count)
-            else:
+            elif isinstance(report, NotYetReported):
                 progress = Progress(completed=0, total=attempt.output_count)
         return AttemptView(
             attempt_id=attempt.attempt_id,
@@ -236,6 +263,16 @@ class ApprovalService:
             link=f"/results/{attempt.attempt_id}",
             result=_result_view(attempt),
         )
+
+    def _retain(self, attempt: Attempt, report: Finished) -> Attempt:
+        ordered = sorted(report.outputs, key=lambda output: output.replica_index)
+        if len(ordered) != attempt.output_count:
+            raise MalformedReport("manifest.json")
+        outputs = [
+            OutputToRetain(f"output-{n}", n, output.scores, output.image_path)
+            for n, output in enumerate(ordered, start=1)
+        ]
+        return self._store.retain(attempt.attempt_id, report.evaluation_version, outputs)
 
 
 def _result_view(attempt: Attempt) -> ResultView | None:

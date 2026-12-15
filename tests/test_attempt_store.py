@@ -15,6 +15,7 @@ from trellis_studio.attempt_store import (
     Binding,
     BranchHasActiveAttempt,
     EngineRun,
+    OutputToRetain,
     RetainedOutput,
     RetainedResult,
 )
@@ -188,3 +189,29 @@ def test_retained_image_bytes_round_trip_and_unknown_slots_are_absent(store: Att
     assert store.read_image(attempt.attempt_id, "output-2") is None
     with pytest.raises(KeyError):
         store.store_image(attempt.attempt_id, "../x", content)
+
+
+def test_concurrent_retains_of_a_finishing_attempt_copy_once_and_leave_one_complete_record(
+    store: AttemptStore, tmp_path: Path
+) -> None:
+    attempt, _ = create(store, "v1")
+    source = tmp_path / "engine.png"
+    source.write_bytes(b"png-bytes")
+    outputs = [OutputToRetain("output-1", 1, {"likeness": 0.5}, source)]
+    results: list[Attempt] = []
+
+    def retain() -> None:
+        results.append(store.retain(attempt.attempt_id, "e1", outputs))
+        source.unlink(missing_ok=True)  # the engine directory may vanish once any reader has retained
+
+    threads = [threading.Thread(target=retain) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(results) == 8
+    assert {r.model_dump_json() for r in results} == {results[0].model_dump_json()}
+    assert results[0].state is AttemptState.COMPLETE
+    assert store.read_image(attempt.attempt_id, "output-1") == b"png-bytes"
+    assert store.read(attempt.attempt_id) == results[0]
