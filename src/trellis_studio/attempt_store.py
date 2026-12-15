@@ -20,6 +20,7 @@ _SLOT_ID = re.compile(r"[A-Za-z0-9_-]+")
 class AttemptState(StrEnum):
     RUNNING = "running"
     COMPLETE = "complete"
+    INTERRUPTED = "interrupted"
 
 
 class SlotStatus(StrEnum):
@@ -44,6 +45,7 @@ class EngineRun(BaseModel):
     run_id: str
     run_directory: str
     process_id: int
+    process_started_at: AwareDatetime  # the operating system's start time of the process, to tell it from a reused id
 
 
 @dataclass(frozen=True)
@@ -204,17 +206,40 @@ class AttemptStore:
         outputs: Sequence[OutputToRetain | UnscoredOutputToRetain],
         aggregates: dict[str, float] | None = None,
     ) -> Attempt:
-        """Copy the outputs' images into the attempt and mark it complete; a complete attempt is returned unchanged.
+        """Copy the outputs' images into the attempt and mark it complete; a terminal attempt is returned unchanged.
 
         Idempotent under concurrent callers: the check, the copies and the record are one decision. Each image is
         written to a temporary name and then replaced, so an interrupted copy leaves nothing half written, and the
         record is written last, so an attempt is never complete without its images.
         """
+        return self._finish(attempt_id, AttemptState.COMPLETE, evaluation_version, outputs, aggregates)
+
+    def interrupt(
+        self,
+        attempt_id: str,
+        evaluation_version: str,
+        outputs: Sequence[OutputToRetain | UnscoredOutputToRetain],
+        aggregates: dict[str, float] | None = None,
+    ) -> Attempt:
+        """Retain what a run that died finished and mark the attempt interrupted; a terminal attempt is unchanged.
+
+        It is `retain` with the other terminal state, so the first terminal outcome stands.
+        """
+        return self._finish(attempt_id, AttemptState.INTERRUPTED, evaluation_version, outputs, aggregates)
+
+    def _finish(
+        self,
+        attempt_id: str,
+        state: AttemptState,
+        evaluation_version: str,
+        outputs: Sequence[OutputToRetain | UnscoredOutputToRetain],
+        aggregates: dict[str, float] | None,
+    ) -> Attempt:
         with self._lock:
             attempt = self.read(attempt_id)
             if attempt is None:
                 raise KeyError(attempt_id)
-            if attempt.state is AttemptState.COMPLETE:
+            if attempt.state is not AttemptState.RUNNING:
                 return attempt
             for output in outputs:
                 if not _SLOT_ID.fullmatch(output.slot_id):
@@ -226,9 +251,9 @@ class AttemptStore:
                 outputs=[_retained(o) for o in outputs],
                 aggregates=aggregates,
             )
-            completed = attempt.model_copy(update={"state": AttemptState.COMPLETE, "result": result})
-            self._write(completed)
-            return completed
+            finished = attempt.model_copy(update={"state": state, "result": result})
+            self._write(finished)
+            return finished
 
     def mark_complete(self, attempt_id: str, result: RetainedResult) -> Attempt:
         with self._lock:
