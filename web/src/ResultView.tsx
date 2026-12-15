@@ -50,6 +50,18 @@ function explainSlot(slot: ResultView["slots"][number], verdicts: ResultView["ve
   }
 }
 
+/** Where in the Integration conversation the attempt came from, in words. */
+function positionWords(position: AttemptView["conversation_position"]): string {
+  switch (position.kind) {
+    case "at_revision":
+      return `Conversation position: after ${position.revision} records of the Integration conversation`;
+    case "empty":
+      return "Conversation position: the start, before any message was sent";
+    case "unknown":
+      return "Conversation position: not recorded";
+  }
+}
+
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result, progress } = attempt;
   return (
@@ -57,6 +69,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
       <Typography component="h1" sx={{ fontSize: 16, fontWeight: 600, mb: 1 }}>
         Result
       </Typography>
+      <Typography sx={{ fontSize: 13, mb: 1 }}>{positionWords(attempt.conversation_position)}</Typography>
       {attempt.state === "running" && <Typography sx={{ fontSize: 13 }}>Running</Typography>}
       {attempt.state === "interrupted" && (
         <Box sx={{ mb: 2 }}>

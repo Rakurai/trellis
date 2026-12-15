@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 
 from conftest import LOOPBACK_BASE_URL, make_project
 from proposal_support import FakeNodeTypes
+from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.node_types import NodeTypeSource
 
 PROPOSAL_REF = "refs/trellis/proposal/integration"
@@ -269,16 +270,18 @@ def wait_until(condition: Callable[[], bool], what: str, timeout: float = 30) ->
 
 @contextmanager
 def open_studio(
-    project: Path, engine: SubstituteEngine, node_types: NodeTypeSource | None = None
+    project: Path, engine: SubstituteEngine, node_types: NodeTypeSource | None = None, agent: AgentRuntime | None = None
 ) -> Iterator[TestClient]:
-    """The real application on `project`, with the substitute engine and a source of installed node types wired at
-    the root. The default source reports exactly the node types the example workflow uses."""
+    """The real application on `project`, with the substitute engine, a source of installed node types and, when a
+    test converses, the Studio Agent runtime wired at the root. The default source reports exactly the node types the
+    example workflow uses."""
     from trellis_studio.app import create_app
 
     app = create_app(
         project_path=project,
         engine_command=engine.command,
         node_types=node_types or FakeNodeTypes(),
+        agent=agent,
     )
     with TestClient(app, base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)) as client:
         yield client

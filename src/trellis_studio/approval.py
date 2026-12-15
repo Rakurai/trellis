@@ -26,6 +26,7 @@ from trellis_studio.attempt_store import (
     may_run_again,
 )
 from trellis_studio.completeness import ProblemCode
+from trellis_studio.conversation_position import ConversationPosition, RecordCounted, conversation_position
 from trellis_studio.engine_adapter import (
     Check,
     EndedWithoutOutput,
@@ -143,6 +144,7 @@ class ResultView(BaseModel):
     slots: list[ResultSlot]
     verdicts: list[CheckVerdictView]
     qualification: QualificationView
+    conversation_position: ConversationPosition
 
 
 class AttemptView(BaseModel):
@@ -156,6 +158,7 @@ class AttemptView(BaseModel):
     link: str
     result: ResultView | None
     failed: bool
+    conversation_position: ConversationPosition
 
 
 @dataclass(frozen=True)
@@ -167,16 +170,25 @@ class _Current:
     problems: list[RunConfigProblem]
 
 
+_Position = ConversationPosition | StudioError
+
+
 class ApprovalService:
     """The approval order: an existing attempt, the current version, completeness, capacity, then launch."""
 
     def __init__(
-        self, held: HeldProject, adapter: EngineAdapter, proposal: ProposalStore, references: ReferenceStore
+        self,
+        held: HeldProject,
+        adapter: EngineAdapter,
+        proposal: ProposalStore,
+        references: ReferenceStore,
+        thread: RecordCounted,
     ) -> None:
         self._held = held
         self._adapter = adapter
         self._proposal = proposal
         self._references = references
+        self._thread = thread
         self._store = AttemptStore(Path(held.view.path) / ".git")
 
     async def view(self) -> RunConfigView:
@@ -208,7 +220,7 @@ class ApprovalService:
         started = time.monotonic()
         logger.info("approval started version=%s", version)
         try:
-            attempt = await self._approve(version)
+            attempt = await self._approve(version, await self._position())
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning("approval failed version=%s kind=%s duration=%.3fs", version, error.kind.value, elapsed)
@@ -230,7 +242,7 @@ class ApprovalService:
         started = time.monotonic()
         logger.info("run again started attempt=%s", attempt_id)
         try:
-            attempt = await self._run_again(attempt_id)
+            attempt = await self._run_again(attempt_id, await self._position())
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning(
@@ -287,14 +299,14 @@ class ApprovalService:
             raise AssertionError("Readiness is ready, incomplete or unreadable.")
         return _Current(version.id, version.run_config, problems)
 
-    async def _approve(self, version: str) -> Attempt:
+    async def _approve(self, version: str, position: "_Position") -> Attempt:
         existing = await asyncio.to_thread(self._store.for_version, version)
         if existing:
             return existing[0]
         newest = await self._newest(version)
-        return await self._judge_and_launch(newest, rerun_of=None)
+        return await self._judge_and_launch(newest, position, rerun_of=None)
 
-    async def _run_again(self, attempt_id: str) -> Attempt:
+    async def _run_again(self, attempt_id: str, position: "_Position") -> Attempt:
         found = await asyncio.to_thread(self._store.read, attempt_id)
         if found is None:
             raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
@@ -316,7 +328,15 @@ class ApprovalService:
                 ErrorKind.ATTEMPT_NOT_FAILED,
                 "That attempt finished successfully, so there is nothing to run again.",
             )
-        return await self._judge_and_launch(newest, rerun_of=attempt_id)
+        return await self._judge_and_launch(newest, position, rerun_of=attempt_id)
+
+    async def _position(self) -> _Position:
+        """The conversation position as the request arrives. An unreadable thread is held, not raised, because only a
+        request that would launch fails for it."""
+        try:
+            return await conversation_position(self._thread)
+        except StudioError as error:
+            return error
 
     async def _newest(self, version: str) -> str:
         """The proposal's newest version, which must be the one named."""
@@ -330,7 +350,7 @@ class ApprovalService:
             )
         return newest
 
-    async def _judge_and_launch(self, newest: str, *, rerun_of: str | None) -> Attempt:
+    async def _judge_and_launch(self, newest: str, position: "_Position", *, rerun_of: str | None) -> Attempt:
         current = await self._judged(await self._proposal.version(newest))
         if current.problems:
             raise StudioError(
@@ -340,14 +360,16 @@ class ApprovalService:
         capacity = self._capacity_problems(current.config)
         if capacity:
             raise StudioError(ErrorKind.OUTPUT_CAPACITY_EXCEEDED, capacity[0].message)
-        return await self._launch(current, rerun_of)
+        if isinstance(position, StudioError):
+            raise position
+        return await self._launch(current, position, rerun_of)
 
     async def _reconcile_running(self) -> None:
         """Retain a finished or dead engine's result for every attempt still recorded as running on the branch."""
         for running in await asyncio.to_thread(self._store.active_on, INTEGRATION_BRANCH):
             await self._attempt_view(running)
 
-    async def _launch(self, current: "_Current", rerun_of: str | None) -> Attempt:
+    async def _launch(self, current: "_Current", position: ConversationPosition, rerun_of: str | None) -> Attempt:
         config = current.config
         evaluation, budget = config.evaluation, config.budget
         workflow = await self._proposal.workflow_bytes(current.version)
@@ -392,6 +414,7 @@ class ApprovalService:
                     output_count=output_count,
                     bindings=bindings,
                     launch=launch,
+                    conversation_position=position,
                 )
             else:
                 attempt, _ = await asyncio.to_thread(
@@ -403,6 +426,7 @@ class ApprovalService:
                     output_count=output_count,
                     bindings=bindings,
                     launch=launch,
+                    conversation_position=position,
                 )
         except BranchHasActiveAttempt as error:
             raise StudioError(
@@ -460,6 +484,7 @@ class ApprovalService:
             link=f"/results/{attempt.attempt_id}",
             result=await self._result_view(attempt),
             failed=attempt_failed(attempt),
+            conversation_position=attempt.conversation_position,
         )
 
     async def _result_view(self, attempt: Attempt) -> ResultView | None:
@@ -582,6 +607,7 @@ def _result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[
             )
             for v in qualification.verdicts
         ],
+        conversation_position=attempt.conversation_position,
         qualification=QualificationView(
             qualifies=qualification.qualifies,
             reasons=[

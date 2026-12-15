@@ -331,6 +331,15 @@ class IntegrationThread:
             entries=_entries(records, set(self._live)),
         )
 
+    async def record_count(self) -> int:
+        """How many turn log records the thread holds, counted under its lock so a send's message and its reply's
+        start are never split. Builds no entries."""
+        await self._loaded()
+        async with self._lock:
+            if self._records is None:
+                raise AssertionError("A loaded thread has its records.")
+            return len(self._records)
+
     async def send(self, text: str) -> MessageAccepted:
         """Record the message and the start of its reply, then run the reply. Refused while a reply is running."""
         await self._loaded()
