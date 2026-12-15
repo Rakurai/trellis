@@ -37,7 +37,7 @@ export function ApprovalPanel() {
   });
 
   const attemptId = approved ?? runConfig.data?.attempt_id ?? null;
-  const attempt = useAttempt(approved);
+  const attempt = useAttempt(attemptId);
 
   if (runConfig.isPending) return null;
   if (runConfig.isError) {

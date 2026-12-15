@@ -144,6 +144,11 @@ class AttemptStore:
         with self._lock:
             return [a for a in self._read_all() if a.run_config_version == run_config_version]
 
+    def active_on(self, branch: str) -> list[Attempt]:
+        """The branch's attempts still recorded as running, for a caller to reconcile with the engine's report."""
+        with self._lock:
+            return [a for a in self._read_all() if a.branch == branch and a.state is AttemptState.RUNNING]
+
     def run_directory(self, attempt_id: str) -> Path:
         """Where the engine runs an attempt, inside the attempt's own directory."""
         return self._root / attempt_id / "run"

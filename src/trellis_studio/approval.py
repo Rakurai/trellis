@@ -179,6 +179,9 @@ class ApprovalService:
                 raise AssertionError("A complete run config binds only references that exist.")
             slot_bindings.append(SlotBinding(binding.slot, file))
         loop = asyncio.get_running_loop()
+        # A finished engine releases the branch only once its result is retained, so retain it before deciding.
+        for running in await asyncio.to_thread(self._store.active_on, INTEGRATION_BRANCH):
+            await self._attempt_view(running)
 
         def launch(attempt_id: str) -> EngineRun:
             request = LaunchRequest(
