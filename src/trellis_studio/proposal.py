@@ -11,13 +11,26 @@ import logging
 import re
 import subprocess
 import time
+from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ValidationError
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
-from trellis_studio.completeness import is_ui_workflow
+from trellis_studio.completeness import (
+    NodeTypeAvailability,
+    Problem,
+    WorkflowFound,
+    WorkflowNotFound,
+    WorkflowRead,
+    assess,
+    image_slot_names,
+    is_ui_workflow,
+)
 from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.project_store import run_git
 from trellis_studio.references import ReferenceStore
 from trellis_studio.run_config import (
@@ -58,15 +71,53 @@ class SaveRequest(BaseModel):
     constraints: list[str]
 
 
+class Ready(BaseModel):
+    kind: Literal["ready"] = "ready"
+
+
+class Incomplete(BaseModel):
+    kind: Literal["incomplete"] = "incomplete"
+    problems: list[Problem]
+
+
+class Unreadable(BaseModel):
+    kind: Literal["unreadable"] = "unreadable"
+    message: str
+
+
+Readiness = Annotated[Ready | Incomplete | Unreadable, Field(discriminator="kind")]
+
+
+class GraphNode(BaseModel):
+    id: str
+    type: str
+    title: str | None
+
+
+class GraphLink(BaseModel):
+    from_node: str
+    to_node: str
+    type: str
+
+
+class WorkflowGraph(BaseModel):
+    nodes: list[GraphNode]
+    links: list[GraphLink]
+    image_slots: list[str]
+
+
 class VersionSummary(BaseModel):
     id: str
     saved_at: AwareDatetime
+    readiness: Readiness
 
 
 class VersionView(BaseModel):
     id: str
     saved_at: AwareDatetime
+    readiness: Readiness
     run_config: RunConfig | None
+    graph: WorkflowGraph | None
 
 
 class SaveResult(BaseModel):
@@ -96,12 +147,62 @@ def _serialize(config: RunConfig) -> bytes:
     return (config.model_dump_json(indent=2) + "\n").encode()
 
 
+@dataclass(frozen=True)
+class _Environment:
+    """What every version is assessed against, read once per request."""
+
+    node_types: NodeTypeAvailability
+    reference_ids: frozenset[str]
+
+
+@dataclass(frozen=True)
+class _VersionSources:
+    """The completeness rule's sources for one stored version: its own workflow, never the working tree."""
+
+    store: "ProposalStore"
+    commit: str
+    environment: _Environment
+
+    async def read_workflow(self, path: str) -> WorkflowRead:
+        stored = await asyncio.to_thread(self.store.blob, self.commit, path)
+        if stored is None:
+            return WorkflowNotFound()
+        try:
+            return WorkflowFound(json.loads(stored))
+        except ValueError:
+            return WorkflowNotFound()
+
+    async def installed_node_types(self) -> NodeTypeAvailability:
+        return self.environment.node_types
+
+    async def reference_ids(self) -> Collection[str]:
+        return self.environment.reference_ids
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _graph(document: object) -> WorkflowGraph | None:
+    if not isinstance(document, dict) or not is_ui_workflow(document):
+        return None
+    nodes = [node for node in document["nodes"] if isinstance(node, dict)]
+    links = [link for link in document["links"] if isinstance(link, list) and len(link) >= 6]
+    return WorkflowGraph(
+        nodes=[GraphNode(id=str(node.get("id")), type=_text(node.get("type")) or "", title=_text(node.get("title")))
+               for node in nodes],
+        links=[GraphLink(from_node=str(link[1]), to_node=str(link[3]), type=str(link[5])) for link in links],
+        image_slots=list(dict.fromkeys(image_slot_names(document))),
+    )
+
+
 class ProposalStore:
     """The proposal versions of one open project. Saves are serialized and move the ref only from what they read."""
 
-    def __init__(self, project: Path, references: ReferenceStore) -> None:
+    def __init__(self, project: Path, references: ReferenceStore, node_types: NodeTypeSource) -> None:
         self._project = project
         self._references = references
+        self._node_types = node_types
         self._saving = asyncio.Lock()
 
     async def save(self, request: SaveRequest) -> SaveResult:
@@ -111,30 +212,60 @@ class ProposalStore:
         try:
             async with self._saving:
                 known = {reference.id: reference.purpose for reference in await self._references.attached()}
-                result = await asyncio.to_thread(self._save, request, known)
+                created, commit = await asyncio.to_thread(self._save, request, known)
+            version = await self.version(commit)
         except StudioError as error:
-            logger.warning(
-                "Proposal save failed (%s) after %.3fs", error.kind.value, time.monotonic() - started
-            )
+            logger.warning("Proposal save failed (%s) after %.3fs", error.kind.value, time.monotonic() - started)
             raise
         except Exception:
             logger.exception("Proposal save failed (unexpected) after %.3fs", time.monotonic() - started)
             raise
         logger.info(
             "Proposal save completed: version %s (%s) after %.3fs",
-            result.version.id,
-            "created" if result.created else "unchanged",
+            version.id,
+            "created" if created else "unchanged",
             time.monotonic() - started,
         )
-        return result
+        return SaveResult(created=created, version=version)
 
     async def versions(self) -> list[VersionSummary]:
-        """Every version, newest first."""
-        return await asyncio.to_thread(self._summaries)
+        """Every version, newest first, each assessed on its own stored files."""
+        log = await asyncio.to_thread(self._log)
+        environment = await self._environment()
+        summaries: list[VersionSummary] = []
+        for version_id, saved_at in log:
+            config = await asyncio.to_thread(self._read_config, version_id)
+            readiness = await self._readiness(version_id, config, environment)
+            summaries.append(VersionSummary(id=version_id, saved_at=saved_at, readiness=readiness))
+        return summaries
 
     async def version(self, version_id: str) -> VersionView:
         """The version with this identifier, or `proposal_version_not_found` when it is not in the proposal line."""
-        return await asyncio.to_thread(self._view, version_id)
+        saved_at = await asyncio.to_thread(self._saved_at, version_id)
+        config = await asyncio.to_thread(self._read_config, version_id)
+        readiness = await self._readiness(version_id, config, await self._environment())
+        graph = await asyncio.to_thread(self._graph, version_id, config)
+        return VersionView(id=version_id, saved_at=saved_at, readiness=readiness, run_config=config, graph=graph)
+
+    async def _environment(self) -> _Environment:
+        node_types = await self._node_types.installed_node_types()
+        references = await self._references.attached()
+        return _Environment(node_types, frozenset(reference.id for reference in references))
+
+    async def _readiness(self, commit: str, config: RunConfig | None, environment: _Environment) -> Readiness:
+        if config is None:
+            return Unreadable(message="This version's saved run config cannot be read, so it cannot be shown as ready.")
+        completeness = await assess(config, _VersionSources(self, commit, environment))
+        return Incomplete(problems=completeness.problems) if completeness.problems else Ready()
+
+    def _graph(self, commit: str, config: RunConfig | None) -> WorkflowGraph | None:
+        stored = self.blob(commit, config.workflow.path) if config is not None else None
+        if stored is None:
+            return None
+        try:
+            return _graph(json.loads(stored))
+        except ValueError:
+            return None
 
     def _git(self, *args: str, stdin: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
         try:
@@ -166,15 +297,12 @@ class ProposalStore:
         lines = self._git_ok("log", "--format=%H %cI", head).decode().splitlines()
         return [(line.split(" ")[0], datetime.fromisoformat(line.split(" ")[1])) for line in lines]
 
-    def _summaries(self) -> list[VersionSummary]:
-        return [VersionSummary(id=version_id, saved_at=saved_at) for version_id, saved_at in self._log()]
-
-    def _blob(self, commit: str, path: str) -> bytes | None:
+    def blob(self, commit: str, path: str) -> bytes | None:
         result = self._git("show", f"{commit}:{path}")
         return result.stdout if result.returncode == 0 else None
 
     def _read_config(self, commit: str) -> RunConfig | None:
-        stored = self._blob(commit, RUN_CONFIG_FILE)
+        stored = self.blob(commit, RUN_CONFIG_FILE)
         if stored is None:
             return None
         try:
@@ -182,15 +310,15 @@ class ProposalStore:
         except ValidationError:
             return None
 
-    def _view(self, version_id: str) -> VersionView:
+    def _saved_at(self, version_id: str) -> datetime:
         entries = dict(self._log()) if _ID.fullmatch(version_id) else {}
         if version_id not in entries:
             raise StudioError(
                 ErrorKind.PROPOSAL_VERSION_NOT_FOUND, "There is no proposal version with that identity in this project."
             )
-        return VersionView(id=version_id, saved_at=entries[version_id], run_config=self._read_config(version_id))
+        return entries[version_id]
 
-    def _save(self, request: SaveRequest, known: dict[str, str]) -> SaveResult:
+    def _save(self, request: SaveRequest, known: dict[str, str]) -> tuple[bool, str]:
         head = self._head()
         current = self._read_config(head) if head is not None else None
         workflow = self._workflow_text(request, head)
@@ -212,10 +340,9 @@ class ProposalStore:
             budget=Budget(seeds=request.seeds, output_count=request.output_count),
             constraints=request.constraints,
         )
-        if head is not None and current == config and self._blob(head, WORKFLOW_FILE) == workflow.encode():
-            return SaveResult(created=False, version=self._view(head))
-        commit = self._commit(head, config, workflow)
-        return SaveResult(created=True, version=self._view(commit))
+        if head is not None and current == config and self.blob(head, WORKFLOW_FILE) == workflow.encode():
+            return False, head
+        return True, self._commit(head, config, workflow)
 
     def _workflow_text(self, request: SaveRequest, head: str | None) -> str:
         if request.workflow is not None:
@@ -228,7 +355,7 @@ class ProposalStore:
             return request.workflow
         if head is None:
             raise _invalid("Choose a workflow file for the first version.")
-        stored = self._blob(head, WORKFLOW_FILE)
+        stored = self.blob(head, WORKFLOW_FILE)
         if stored is None or self._read_config(head) is None:
             raise _invalid("The current version cannot be read, so its workflow cannot be kept. Choose a workflow.")
         return stored.decode()

@@ -158,6 +158,12 @@ def _output_problems(workflow: _Workflow) -> list[Problem]:
     return [_problem(ProblemCode.NO_OUTPUT_NODE, "workflow", "The workflow has no SaveImage node.")]
 
 
+def image_slot_names(document: object) -> list[str]:
+    """The names the rule gives a UI-format workflow's image input slots, in node order and with any repeats."""
+    workflow = _parse_workflow(document)
+    return _slot_names(workflow) if workflow is not None else []
+
+
 def _slot_names(workflow: _Workflow) -> list[str]:
     names: list[str] = []
     for node in workflow.nodes:

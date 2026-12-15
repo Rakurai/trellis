@@ -1135,6 +1135,59 @@
         "title": "FailureKind",
         "description": "Why a reply failed, classified at the adapter so no provider or runner text crosses this boundary."
       },
+      "GraphLink": {
+        "properties": {
+          "from_node": {
+            "type": "string",
+            "title": "From Node"
+          },
+          "to_node": {
+            "type": "string",
+            "title": "To Node"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_node",
+          "to_node",
+          "type"
+        ],
+        "title": "GraphLink"
+      },
+      "GraphNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "title"
+        ],
+        "title": "GraphNode"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1147,6 +1200,28 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "Incomplete": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "incomplete",
+            "title": "Kind",
+            "default": "incomplete"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "type": "object",
+        "required": [
+          "problems"
+        ],
+        "title": "Incomplete"
       },
       "IntegrationSubject": {
         "properties": {
@@ -1251,6 +1326,51 @@
         ],
         "title": "OperatorEntry"
       },
+      "Problem": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ProblemCode"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "subject",
+          "message"
+        ],
+        "title": "Problem",
+        "description": "One missing or invalid piece. `subject` names it and the code says what is wrong with it."
+      },
+      "ProblemCode": {
+        "type": "string",
+        "enum": [
+          "workflow_unreadable",
+          "link_unresolved",
+          "node_type_not_installed",
+          "node_types_unavailable",
+          "no_output_node",
+          "slot_name_ambiguous",
+          "slot_unbound",
+          "binding_slot_unknown",
+          "reference_missing",
+          "seeds_missing",
+          "output_count_invalid",
+          "no_required_check",
+          "check_id_duplicate",
+          "check_underspecified",
+          "check_evidence_mismatch",
+          "output_unscored"
+        ],
+        "title": "ProblemCode"
+      },
       "ProjectView": {
         "properties": {
           "name": {
@@ -1272,6 +1392,18 @@
           "main"
         ],
         "title": "ProjectView"
+      },
+      "Ready": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "ready",
+            "title": "Kind",
+            "default": "ready"
+          }
+        },
+        "type": "object",
+        "title": "Ready"
       },
       "ReferenceBinding": {
         "properties": {
@@ -1640,6 +1772,25 @@
         ],
         "title": "ThreadView"
       },
+      "Unreadable": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unreadable",
+            "title": "Kind",
+            "default": "unreadable"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "Unreadable"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -1706,12 +1857,35 @@
             "type": "string",
             "format": "date-time",
             "title": "Saved At"
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Ready"
+              },
+              {
+                "$ref": "#/components/schemas/Incomplete"
+              },
+              {
+                "$ref": "#/components/schemas/Unreadable"
+              }
+            ],
+            "title": "Readiness",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "incomplete": "#/components/schemas/Incomplete",
+                "ready": "#/components/schemas/Ready",
+                "unreadable": "#/components/schemas/Unreadable"
+              }
+            }
           }
         },
         "type": "object",
         "required": [
           "id",
-          "saved_at"
+          "saved_at",
+          "readiness"
         ],
         "title": "VersionSummary"
       },
@@ -1726,10 +1900,42 @@
             "format": "date-time",
             "title": "Saved At"
           },
+          "readiness": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Ready"
+              },
+              {
+                "$ref": "#/components/schemas/Incomplete"
+              },
+              {
+                "$ref": "#/components/schemas/Unreadable"
+              }
+            ],
+            "title": "Readiness",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "incomplete": "#/components/schemas/Incomplete",
+                "ready": "#/components/schemas/Ready",
+                "unreadable": "#/components/schemas/Unreadable"
+              }
+            }
+          },
           "run_config": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RunConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowGraph"
               },
               {
                 "type": "null"
@@ -1741,9 +1947,43 @@
         "required": [
           "id",
           "saved_at",
-          "run_config"
+          "readiness",
+          "run_config",
+          "graph"
         ],
         "title": "VersionView"
+      },
+      "WorkflowGraph": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/GraphLink"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "image_slots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Image Slots"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "links",
+          "image_slots"
+        ],
+        "title": "WorkflowGraph"
       },
       "WorkflowRef": {
         "properties": {

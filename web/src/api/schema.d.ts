@@ -379,10 +379,38 @@ export interface components {
          * @enum {string}
          */
         FailureKind: "runtime_unavailable" | "reply_failed";
+        /** GraphLink */
+        GraphLink: {
+            /** From Node */
+            from_node: string;
+            /** To Node */
+            to_node: string;
+            /** Type */
+            type: string;
+        };
+        /** GraphNode */
+        GraphNode: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+            /** Title */
+            title: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Incomplete */
+        Incomplete: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "incomplete";
+            /** Problems */
+            problems: components["schemas"]["Problem"][];
         };
         /** IntegrationSubject */
         IntegrationSubject: {
@@ -433,6 +461,22 @@ export interface components {
              */
             sent_at: string;
         };
+        /**
+         * Problem
+         * @description One missing or invalid piece. `subject` names it and the code says what is wrong with it.
+         */
+        Problem: {
+            code: components["schemas"]["ProblemCode"];
+            /** Subject */
+            subject: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * ProblemCode
+         * @enum {string}
+         */
+        ProblemCode: "workflow_unreadable" | "link_unresolved" | "node_type_not_installed" | "node_types_unavailable" | "no_output_node" | "slot_name_ambiguous" | "slot_unbound" | "binding_slot_unknown" | "reference_missing" | "seeds_missing" | "output_count_invalid" | "no_required_check" | "check_id_duplicate" | "check_underspecified" | "check_evidence_mismatch" | "output_unscored";
         /** ProjectView */
         ProjectView: {
             /** Name */
@@ -440,6 +484,14 @@ export interface components {
             /** Path */
             path: string;
             main: components["schemas"]["EmptyMain"];
+        };
+        /** Ready */
+        Ready: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "ready";
         };
         /** ReferenceBinding */
         ReferenceBinding: {
@@ -569,6 +621,16 @@ export interface components {
             /** Entries */
             entries: (components["schemas"]["OperatorEntry"] | components["schemas"]["AgentEntry"])[];
         };
+        /** Unreadable */
+        Unreadable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unreadable";
+            /** Message */
+            message: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -596,6 +658,8 @@ export interface components {
              * Format: date-time
              */
             saved_at: string;
+            /** Readiness */
+            readiness: components["schemas"]["Ready"] | components["schemas"]["Incomplete"] | components["schemas"]["Unreadable"];
         };
         /** VersionView */
         VersionView: {
@@ -606,7 +670,19 @@ export interface components {
              * Format: date-time
              */
             saved_at: string;
+            /** Readiness */
+            readiness: components["schemas"]["Ready"] | components["schemas"]["Incomplete"] | components["schemas"]["Unreadable"];
             run_config: components["schemas"]["RunConfig"] | null;
+            graph: components["schemas"]["WorkflowGraph"] | null;
+        };
+        /** WorkflowGraph */
+        WorkflowGraph: {
+            /** Nodes */
+            nodes: components["schemas"]["GraphNode"][];
+            /** Links */
+            links: components["schemas"]["GraphLink"][];
+            /** Image Slots */
+            image_slots: string[];
         };
         /**
          * WorkflowRef

@@ -21,7 +21,7 @@ from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
-from trellis_studio.node_types import NodeTypeSource
+from trellis_studio.node_types import NodeTypeSource, NoNodeTypeSource
 from trellis_studio.project_store import (
     LOCATIONS,
     HeldProject,
@@ -168,7 +168,7 @@ def create_app(
                 held = await acquire(directory)
                 state = state_directory(Path(held.view.path))
                 references = ReferenceStore(state / "references")
-                proposal = ProposalStore(Path(held.view.path), references)
+                proposal = ProposalStore(Path(held.view.path), references, node_types or NoNodeTypeSource())
                 thread = IntegrationThread(state / "threads" / THREAD_ID, state / "agent", agent)
         except StudioError as error:
             elapsed = time.monotonic() - started
