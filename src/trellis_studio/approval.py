@@ -22,10 +22,13 @@ from trellis_studio.attempt_store import (
 )
 from trellis_studio.comfyui import ComfyUIUnreachable, WorkflowInspector
 from trellis_studio.engine_adapter import (
+    STATUS_FILE,
     Check,
+    EndedWithoutOutput,
     EngineAdapter,
     EngineUnavailable,
     Finished,
+    FinishedOutput,
     LaunchedRun,
     LaunchRequest,
     MalformedReport,
@@ -274,6 +277,8 @@ class ApprovalService:
             )
             try:
                 report = await self._adapter.read(run)
+                if isinstance(report, EndedWithoutOutput):
+                    raise MalformedReport(STATUS_FILE)  # until the approval task reads it
                 if isinstance(report, Finished):
                     attempt = await asyncio.to_thread(self._retain, attempt, report)
             except (MalformedReport, OSError) as error:
@@ -314,6 +319,9 @@ class ApprovalService:
         ordered = sorted(report.outputs, key=lambda output: output.replica_index)
         if len(ordered) != attempt.output_count:
             raise MalformedReport("manifest.json")
+        scored = [output for output in ordered if isinstance(output, FinishedOutput)]
+        if len(scored) != len(ordered):  # until the approval task retains the unscored outcomes
+            raise MalformedReport("manifest.json")
         outputs = [
             OutputToRetain(
                 f"output-{n}",
@@ -324,7 +332,7 @@ class ApprovalService:
                 if output.detections is None
                 else tuple(RetainedDetection(d.element, d.evidence) for d in output.detections),
             )
-            for n, output in enumerate(ordered, start=1)
+            for n, output in enumerate(scored, start=1)
         ]
         return self._store.retain(attempt.attempt_id, report.evaluation_version, outputs, report.aggregates)
 
