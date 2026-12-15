@@ -2,7 +2,8 @@
 
 No I/O, no clock, no Git and no knowledge of the engine's manifest. Each check is judged on its own against its own
 threshold; nothing is averaged, weighted or combined into a composite. A check without evidence of its kind is
-unverified and never passes.
+unverified and never passes. An aggregate check covers every slot, so it is unverified whenever any slot is missing,
+however well the engine scored the aggregate.
 """
 
 from collections.abc import Mapping, Sequence
@@ -102,10 +103,12 @@ def qualify(
 ) -> Qualification:
     verdicts: list[CheckVerdict] = []
     reasons: list[Reason] = []
+    any_missing = any(isinstance(slot, MissingSlot) for slot in slots)
     for check in checks:
         judged: list[CheckVerdict]
         if check.scope == "aggregate":
-            judged = [CheckVerdict(check.id, None, _judge_aggregate(check, aggregates))]
+            verdict = Verdict.UNVERIFIED if any_missing else _judge_aggregate(check, aggregates)
+            judged = [CheckVerdict(check.id, None, verdict)]
         else:
             judged = [CheckVerdict(check.id, slot.slot_id, _judge_slot(check, slot)) for slot in slots]
         verdicts.extend(judged)
