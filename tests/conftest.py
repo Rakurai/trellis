@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 if TYPE_CHECKING:
     from fake_agent import FakeAgent
     from studio_server import Studio
+    from trellis_studio.node_types import NodeTypeSource
 
 LOOPBACK_BASE_URL = "http://127.0.0.1:8000"
 
@@ -142,8 +143,10 @@ def start_server(home: Path) -> Iterator[Callable[..., "Studio"]]:
 
     started: list[Studio] = []
 
-    def start(project: Path | None, agent: "FakeAgent | None" = None) -> Studio:
-        studio = Studio(project, agent)
+    def start(
+        project: Path | None, agent: "FakeAgent | None" = None, node_types: "NodeTypeSource | None" = None
+    ) -> Studio:
+        studio = Studio(project, agent, node_types)
         started.append(studio)
         return studio
 

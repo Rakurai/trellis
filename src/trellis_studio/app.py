@@ -21,6 +21,7 @@ from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
+from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.project_store import (
     LOCATIONS,
     HeldProject,
@@ -111,9 +112,16 @@ def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
 
 
 def create_app(
-    web_root: Path = BUILT_WEB_APP, project_path: Path | None = None, agent: AgentRuntime | None = None
+    web_root: Path = BUILT_WEB_APP,
+    project_path: Path | None = None,
+    agent: AgentRuntime | None = None,
+    node_types: NodeTypeSource | None = None,
 ) -> FastAPI:
-    """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available."""
+    """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available.
+
+    `node_types` is where proposal readiness learns which node types are installed; None means no source is
+    configured, so a version reports its node types as unavailable.
+    """
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
