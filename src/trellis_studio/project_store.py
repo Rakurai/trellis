@@ -125,7 +125,7 @@ def _create(directory: str) -> HeldProject:
     lock: FileLock | None = None
     try:
         _git(path, "init", "--initial-branch=main")
-        lock = FileLock(path / ".git" / LOCK_FILE, timeout=0)
+        lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
         lock.acquire()
         (path / MARKER_FILE).write_text(ProjectMarker(format=1).model_dump_json() + "\n")
         _git(path, "add", MARKER_FILE)
@@ -188,7 +188,7 @@ def _open(directory: str) -> HeldProject:
     except OSError as error:
         raise unreadable from error
     _refuse_unless_project_root(directory, path)
-    lock = FileLock(path / ".git" / LOCK_FILE, timeout=0)
+    lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
     try:
         lock.acquire()
     except Timeout as error:
@@ -320,3 +320,8 @@ async def reference_exists(held: HeldProject, reference: str) -> bool:
     """Whether the project holds a reference file with this identifier."""
     file = _reference_file(Path(held.view.path), reference)
     return file is not None and await asyncio.to_thread(file.is_file)
+
+
+def reference_file(held: HeldProject, reference: str) -> Path | None:
+    """The project-local file holding a reference, or None when the identifier is not a plain name."""
+    return _reference_file(Path(held.view.path), reference)
