@@ -51,7 +51,7 @@ export interface Save {
 }
 
 /** Saves the editable state as a version, then makes the list current. */
-export function useSaveVersion() {
+export function useSaveVersion(onSaved: (version: VersionView) => void) {
   const api = useApi();
   const queries = useQueryClient();
   return useMutation({
@@ -62,6 +62,8 @@ export function useSaveVersion() {
       return data;
     },
     onSuccess: async ({ version }) => {
+      // Select the saved version before anything awaits, so the result and the displayed version change together.
+      onSaved(version);
       queries.setQueryData(["proposal", "version", version.id], version);
       await queries.invalidateQueries({ queryKey: versionsKey });
     },

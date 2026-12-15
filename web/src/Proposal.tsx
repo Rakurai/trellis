@@ -31,7 +31,7 @@ export function Proposal() {
   const [selected, setSelected] = useState<string | null>(null);
   const versions = useVersionList();
   const references = useReferences();
-  const save = useSaveVersion();
+  const save = useSaveVersion((version) => setSelected(version.id));
   const [showGraph, setShowGraph] = useState(false);
   const [showEvaluation, setShowEvaluation] = useState(false);
   const newest = versions.data?.[0]?.id;
@@ -79,7 +79,7 @@ export function Proposal() {
           {showEvaluation && <EvaluationDetail version={displayed.data} />}
         </>
       )}
-      {save.data && (
+      {save.data && save.data.version.id === displayedId && (
         <Alert severity="success" role="status">
           {save.data.created
             ? `Saved version ${shortId(save.data.version.id)}.`
@@ -93,7 +93,7 @@ export function Proposal() {
           version={displayed.data}
           references={references.data ?? []}
           pending={save.isPending}
-          onSave={(request) => save.mutate(request, { onSuccess: ({ version }) => setSelected(version.id) })}
+          onSave={(request) => save.mutate(request)}
         />
       )}
     </Box>
