@@ -44,7 +44,7 @@ class ProjectView(BaseModel):
     main: EmptyMain
 
 
-def _git_environment() -> dict[str, str]:
+def git_environment() -> dict[str, str]:
     """The process environment minus every Git variable, so user configuration cannot reach Git."""
     environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     environment["GIT_CONFIG_GLOBAL"] = os.devnull
@@ -64,7 +64,7 @@ class HeldProject:
         self.lock.release()
 
 
-def _git_command(directory: Path, *args: str) -> list[str]:
+def git_command(directory: Path, *args: str) -> list[str]:
     return [
         "git",
         "-C",
@@ -78,8 +78,13 @@ def _git_command(directory: Path, *args: str) -> list[str]:
     ]
 
 
-def _git(directory: Path, *args: str) -> None:
-    subprocess.run(_git_command(directory, *args), env=_git_environment(), capture_output=True, check=True)
+def run_git(
+    directory: Path, *args: str, stdin: bytes | None = None, check: bool = True
+) -> subprocess.CompletedProcess[bytes]:
+    """Run Git in `directory` with the fixed Trellis identity and no user configuration, signing or hooks."""
+    return subprocess.run(
+        git_command(directory, *args), env=git_environment(), input=stdin, capture_output=True, check=check
+    )
 
 
 def _invalid(directory: str, reason: str) -> StudioError:
@@ -123,12 +128,12 @@ def _create(directory: str) -> HeldProject:
         raise _invalid(directory, "cannot be created") from error
     lock: FileLock | None = None
     try:
-        _git(path, "init", "--initial-branch=main")
+        run_git(path, "init", "--initial-branch=main")
         lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
         lock.acquire()
         (path / MARKER_FILE).write_text(ProjectMarker(format=1).model_dump_json() + "\n")
-        _git(path, "add", MARKER_FILE)
-        _git(path, "commit", "--message", "Create Trellis project")
+        run_git(path, "add", MARKER_FILE)
+        run_git(path, "commit", "--message", "Create Trellis project")
     except (OSError, Timeout, subprocess.CalledProcessError) as error:
         if lock is not None:
             lock.release()
@@ -148,12 +153,12 @@ def _refuse_unless_project_root(directory: str, path: Path) -> None:
         )
 
     result = subprocess.run(
-        _git_command(path, "rev-parse", "--show-toplevel"), env=_git_environment(), capture_output=True, text=True
+        git_command(path, "rev-parse", "--show-toplevel"), env=git_environment(), capture_output=True, text=True
     )
     if result.returncode != 0 or Path(result.stdout.strip()).resolve() != path:
         raise not_a_project()
     committed = subprocess.run(
-        _git_command(path, "show", f"HEAD:{MARKER_FILE}"), env=_git_environment(), capture_output=True
+        git_command(path, "show", f"HEAD:{MARKER_FILE}"), env=git_environment(), capture_output=True
     )
     if committed.returncode != 0:
         raise not_a_project()
