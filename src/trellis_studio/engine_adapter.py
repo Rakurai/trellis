@@ -23,6 +23,10 @@ Assumptions about the manifest and status shape (slice #96, PROVISIONAL; none is
   no manifest is a run that ended without output whatever its outputs record, and a malformed status or manifest is a
   typed failure, whatever the process is doing. Only a process that is gone,
   with neither a manifest nor a terminal status (not yet reported, or `running`), is interrupted.
+- A14. (PROVISIONAL; the merge worker's reading, raised with the lead.) `docs/model.md` does not say how an optional
+  check with no `measure` reaches the engine. The launch sends the engine only the checks that have a measure; a check
+  without one is unverified in qualification, so it never passes and never disqualifies. Callers pass every configured
+  check and this launch is the one place that decides.
 """
 
 import asyncio
@@ -72,7 +76,7 @@ class SlotBinding:
 @dataclass(frozen=True)
 class Check:
     id: str
-    measure: str
+    measure: str | None
 
 
 @dataclass(frozen=True)
@@ -250,7 +254,7 @@ class EngineAdapter:
                         "bindings": [
                             {"slot": b.slot, "reference_file": str(b.reference_file)} for b in request.bindings
                         ],
-                        "checks": [{"id": c.id, "measure": c.measure} for c in request.checks],
+                        "checks": [{"id": c.id, "measure": c.measure} for c in request.checks if c.measure],
                     }
                 )
             )

@@ -299,7 +299,7 @@ class ApprovalService:
                 seeds=tuple(seeds),
                 output_count=output_count,
                 bindings=tuple(slot_bindings),
-                checks=tuple(Check(check.id, check.measure) for check in evaluation.checks if check.measure),
+                checks=tuple(Check(check.id, check.measure) for check in evaluation.checks),
             )
             run = asyncio.run_coroutine_threadsafe(self._adapter.launch(request), loop).result()
             return EngineRun(
