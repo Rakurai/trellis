@@ -75,15 +75,17 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
             {result.slots.map((slot) => (
               <Box component="figure" key={slot.slot_id} sx={{ m: 0, width: 280 }}>
-                <Box
-                  component="img"
-                  src={slot.image.url}
-                  alt={`Output ${slot.index}`}
-                  sx={{ width: "100%", borderRadius: "8px", display: "block" }}
-                />
+                {"image" in slot && slot.image.kind === "available" && (
+                  <Box
+                    component="img"
+                    src={slot.image.url}
+                    alt={`Output ${slot.index}`}
+                    sx={{ width: "100%", borderRadius: "8px", display: "block" }}
+                  />
+                )}
                 <Box component="figcaption" sx={{ mt: 1 }}>
                   <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
-                    {Object.entries(slot.scores).map(([axis, value]) => (
+                    {Object.entries(slot.status === "scored" ? slot.scores : {}).map(([axis, value]) => (
                       <Typography component="li" key={axis} sx={{ fontSize: 13 }}>
                         {axis}: {value}
                       </Typography>

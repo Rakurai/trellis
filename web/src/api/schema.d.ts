@@ -194,8 +194,9 @@ export interface components {
             /**
              * Kind
              * @default available
+             * @constant
              */
-            kind: string;
+            kind: "available";
             /** Url */
             url: string;
         };
@@ -277,6 +278,32 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
+        /** EvaluationFailedWithImageSlot */
+        EvaluationFailedWithImageSlot: {
+            /** Slot Id */
+            slot_id: string;
+            /** Index */
+            index: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "evaluation_failed_with_image";
+            /** Image */
+            image: components["schemas"]["AvailableImage"] | components["schemas"]["UnavailableImage"];
+        };
+        /** EvaluationFailedWithoutImageSlot */
+        EvaluationFailedWithoutImageSlot: {
+            /** Slot Id */
+            slot_id: string;
+            /** Index */
+            index: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "evaluation_failed_without_image";
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -298,6 +325,18 @@ export interface components {
             id: string;
             /** Text */
             text: string;
+        };
+        /** MissingOutputSlot */
+        MissingOutputSlot: {
+            /** Slot Id */
+            slot_id: string;
+            /** Index */
+            index: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "missing";
         };
         /** OpenProjectRequest */
         OpenProjectRequest: {
@@ -347,24 +386,24 @@ export interface components {
             slot_id: string | null;
             cause: components["schemas"]["Cause"];
         };
-        /** ResultSlot */
-        ResultSlot: {
+        /** RenderFailedSlot */
+        RenderFailedSlot: {
             /** Slot Id */
             slot_id: string;
             /** Index */
             index: number;
-            /** Scores */
-            scores: {
-                [key: string]: number;
-            };
-            image: components["schemas"]["AvailableImage"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "render_failed";
         };
         /** ResultView */
         ResultView: {
             /** Evaluation Version */
             evaluation_version: string;
             /** Slots */
-            slots: components["schemas"]["ResultSlot"][];
+            slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
             /** Verdicts */
             verdicts: components["schemas"]["CheckVerdictView"][];
             qualification: components["schemas"]["QualificationView"];
@@ -386,6 +425,24 @@ export interface components {
             /** Attempt Id */
             attempt_id: string | null;
         };
+        /** ScoredSlot */
+        ScoredSlot: {
+            /** Slot Id */
+            slot_id: string;
+            /** Index */
+            index: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "scored";
+            /** Scores */
+            scores: {
+                [key: string]: number;
+            };
+            /** Image */
+            image: components["schemas"]["AvailableImage"] | components["schemas"]["UnavailableImage"];
+        };
         /** StudioView */
         StudioView: {
             project: components["schemas"]["ProjectView"] | null;
@@ -394,6 +451,15 @@ export interface components {
             open_failure: components["schemas"]["ErrorBody"] | null;
             /** Suggested Directory */
             suggested_directory: string;
+        };
+        /** UnavailableImage */
+        UnavailableImage: {
+            /**
+             * Kind
+             * @default unavailable
+             * @constant
+             */
+            kind: "unavailable";
         };
         /** ValidationError */
         ValidationError: {
