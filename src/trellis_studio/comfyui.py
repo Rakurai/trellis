@@ -16,10 +16,13 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from trellis_studio.completeness import NodeTypeAvailability, NodeTypesInstalled, NodeTypesUnavailable
+
 DEFAULT_ADDRESS = "http://127.0.0.1:8188"
 ADDRESS_VARIABLE = "TRELLIS_COMFYUI_URL"
 IMAGE_SLOT_NODE_TYPE = "LoadImage"
 
+# PROVISIONAL (slice #120, A15): `docs/model.md` does not say these count as installed; the merge worker's rule did.
 # Node types the ComfyUI frontend draws but the server does not register, so /object_info never lists them.
 _FRONTEND_ONLY_NODE_TYPES = frozenset({"Reroute", "PrimitiveNode", "Note", "MarkdownNote"})
 
@@ -86,7 +89,7 @@ class ComfyUIInspector:
         self._transport = transport
 
     async def inspect(self, workflow: bytes) -> Inspection:
-        installed = await self._installed_node_types()
+        installed = await self._catalogue()
         try:
             document = json.loads(workflow)
         except ValueError:
@@ -103,7 +106,15 @@ class ComfyUIInspector:
             (*_uninstalled(nodes, installed), *_unresolved_links(nodes, links if isinstance(links, list) else [])),
         )
 
-    async def _installed_node_types(self) -> frozenset[str]:
+    async def installed_node_types(self) -> NodeTypeAvailability:
+        """The node types ComfyUI has installed, or unavailable (never none installed) when it cannot say."""
+        try:
+            catalogue = await self._catalogue()
+        except ComfyUIUnreachable as error:
+            return NodeTypesUnavailable(reason=str(error))
+        return NodeTypesInstalled(catalogue | _FRONTEND_ONLY_NODE_TYPES)
+
+    async def _catalogue(self) -> frozenset[str]:
         try:
             async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
                 response = await client.get(f"{self._address}/object_info")
