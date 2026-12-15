@@ -23,6 +23,13 @@ export function ResultView() {
   );
 }
 
+const VERDICT_WORDS = { passed: "Passed", failed: "Failed", unverified: "Unverified" } as const;
+
+/** "Output 2" for a per-output slot id such as output-2, "All outputs" for an aggregate check. */
+function scopeLabel(slotId: string | null): string {
+  return slotId === null ? "All outputs" : `Output ${slotId.replace(/^output-/, "")}`;
+}
+
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result, progress } = attempt;
   return (
@@ -38,7 +45,33 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
       )}
       {result && (
         <>
-          <Typography sx={{ fontSize: 13, mb: 2 }}>Evaluation version {result.evaluation_version}</Typography>
+          <Box component="section" aria-label="Qualification" sx={{ mb: 2 }}>
+            <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
+              {result.qualification.qualifies ? "Qualifies" : "Does not qualify"}
+            </Typography>
+            {result.qualification.reasons.length > 0 && (
+              <Box component="ul" sx={{ m: 0, pl: 2 }}>
+                {result.qualification.reasons.map((reason) => (
+                  <Typography component="li" key={`${reason.check_id}/${reason.slot_id}`} sx={{ fontSize: 13 }}>
+                    {reason.label}, {scopeLabel(reason.slot_id)}: {reason.cause === "failed" ? "failed" : "missing evidence"}
+                  </Typography>
+                ))}
+              </Box>
+            )}
+            <Typography sx={{ fontSize: 13 }}>Evaluation version {result.evaluation_version}</Typography>
+          </Box>
+          <Box component="section" aria-label="Checks" sx={{ mb: 2 }}>
+            <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
+              Checks
+            </Typography>
+            <Box component="ul" sx={{ m: 0, pl: 2 }}>
+              {result.verdicts.map((check) => (
+                <Typography component="li" key={`${check.check_id}/${check.slot_id}`} sx={{ fontSize: 13 }}>
+                  {check.label}, {check.kind}, {scopeLabel(check.slot_id)}: {VERDICT_WORDS[check.verdict]}
+                </Typography>
+              ))}
+            </Box>
+          </Box>
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
             {result.slots.map((slot) => (
               <Box component="figure" key={slot.slot_id} sx={{ m: 0, width: 280 }}>
