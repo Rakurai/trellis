@@ -60,7 +60,7 @@ The plan opens with two spikes. Slices are cut from their findings and stay tent
 1. **Spike A, session and transport recovery.** Project-local session placement, restoring a thread after reopen without replaying a stream, stopping a reply without side effects, concurrent threads, and whether the agent can reliably emit UI-format workflows. The first slice (references with purposes and a persisted thread) is cut from this.
 2. **Spike B, trusted entry and diagnostics.** What stays out of outgoing chat, stored sessions, errors and logs, which tool projections are safe, and how the local trusted-entry path works. The slice that gives the agent project reads and trusted entry waits for this.
 
-Slice order after the spikes: the persisted thread, then the run config contract, then drafting a versioned proposal, then project reads and trusted entry.
+Slice order after the spikes: the persisted thread, then the run config contract, then editing and reviewing versioned proposals, then the agent drafting them, then project reads and trusted entry.
 
 ## Unresolved
 

@@ -56,7 +56,7 @@
       </aside>
     </li>
 
-    <li class="slice" id="s-contract" data-state="proposed" data-next>
+    <li class="slice" id="s-contract" data-state="delivered">
       <h3>Implement the run config contract</h3>
       <p>The run config types, the completeness rule and one committed example exist as the contract in <code>docs/model.md</code> defines them. The example covers a UI-format workflow, bound references, required and optional checks with scope and threshold, seeds and an output count.</p>
       <p class="why">Baseline execution plans against this contract, so it merges before the drafting and trusted-entry slices.</p>
@@ -65,12 +65,25 @@
       </aside>
     </li>
 
-    <li class="slice" id="s-draft" data-state="proposed" data-tentative>
-      <h3>Draft a versioned baseline proposal</h3>
-      <p>The agent drafts or adapts a workflow into a proposal that shows what will run and how outputs are scored. Each edit or revision is a new version, and an incomplete proposal is flagged and never shown as ready.</p>
+    <li class="slice" id="s-versions" data-state="proposed" data-next>
+      <h3>Edit and review versioned baseline proposals</h3>
+      <p>The operator supplies a UI-format workflow, binds references to its image inputs, sets the checks, seeds and output count, and saves the run config. Each save is a new committed version, earlier versions stay reviewable, and the workspace shows what will run in plain terms with graph and evaluation detail on demand. A version missing a required piece is named as incomplete and never shown as ready.</p>
+      <p class="why">It gives the agent a versioned target to write to, and it delivers the proposal's storage, display and readiness without depending on the agent.</p>
       <aside>
-        <p class="requires"><a href="#s-contract">Implement the run config contract</a> — the types and completeness rule a proposal is built and checked against.</p>
-        <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the thread and reference bindings the proposal uses.</p>
+        <p class="requires"><a href="#s-contract">Implement the run config contract</a> — the types and completeness rule.</p>
+        <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the references the bindings name.</p>
+      </aside>
+      <details>
+        <summary>Open: where installed node types come from</summary>
+        <p>A version is complete only when every node type it uses is installed, and no sibling interface for that is documented. The slice reads node types through the contract's injected provider, so until a source exists a version reports its node types as unavailable and cannot be approved. The source is decided before baseline execution's live demonstration and the feature PR, and is not needed to build this slice.</p>
+      </details>
+    </li>
+
+    <li class="slice" id="s-agent" data-state="proposed" data-tentative>
+      <h3>The agent drafts and adapts a baseline proposal</h3>
+      <p>From a goal and references the agent drafts a baseline run config, or adapts a supplied workflow, through the one draft operation. Each agent revision is a new version, and the agent can neither launch nor change anything else.</p>
+      <aside>
+        <p class="requires"><a href="#s-versions">Edit and review versioned baseline proposals</a> — the versions it writes.</p>
       </aside>
     </li>
 
@@ -80,7 +93,7 @@
       <aside>
         <p class="requires"><a href="#k-trust">Trusted entry and agent diagnostics</a> — which projections and flows are safe.</p>
         <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the thread it reads and reports into.</p>
-        <p class="after"><a href="#s-draft">Draft a versioned baseline proposal</a> — the drafting path whose reads it makes safe.</p>
+        <p class="after"><a href="#s-agent">The agent drafts and adapts a baseline proposal</a> — the drafting path whose reads it makes safe.</p>
       </aside>
     </li>
   </ol>
