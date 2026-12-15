@@ -15,7 +15,7 @@
   <h1>Approve the proposal, render and score the baseline, reopen the result</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
-    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ 5c3a7ab</dd></div>
+    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ 4387bf8</dd></div>
     <div><dt>Specification</dt><dd><a href="spec.md">plans/baseline-execution/spec.md</a></dd></div>
     <div><dt>Story</dt><dd><a href="../../docs/stories/baseline-execution/story.md">docs/stories/baseline-execution/story.md</a></dd></div>
   </dl>
@@ -48,15 +48,15 @@
       </aside>
     </li>
 
-    <li class="slice" id="s-partial" data-state="proposed" data-next>
-      <h3>Show partial and failed renders honestly</h3>
+    <li class="slice" id="s-partial" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/96">Show partial and failed renders honestly</a></h3>
       <p>A missing output keeps its slot and is shown as missing, and a check without evidence is unverified. Render failure, evaluation failure with an image, evaluation failure without one and a low score on a valid output each have their own explanation. An artifact that has gone missing shows as unavailable, and the result's images stay available after the engine's working files are gone.</p>
       <aside>
         <p class="after"><a href="#s-qualify">Qualify a result against its checks</a> — missing slots and absent evidence feed the verdicts.</p>
       </aside>
     </li>
 
-    <li class="slice" id="s-restart" data-state="proposed" data-tentative>
+    <li class="slice" id="s-restart" data-state="proposed" data-next>
       <h3>Survive a restart and show an interrupted attempt</h3>
       <p>Restarting Trellis during execution shows the same attempt, and on completion its retained result, without another launch, including when the engine finished while Trellis was offline. If the engine's process is gone before the status reached a terminal state, the attempt shows as interrupted with the outputs it finished, and nothing relaunches it.</p>
       <p class="why">The substitute engine runs as its own process, so this is tested for real and not by simulation.</p>
