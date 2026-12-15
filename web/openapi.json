@@ -846,6 +846,16 @@
               }
             }
           },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "502": {
             "description": "Bad Gateway",
             "content": {
@@ -914,6 +924,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           },
           "502": {
             "content": {
@@ -1228,6 +1248,28 @@
           "failed": {
             "type": "boolean",
             "title": "Failed"
+          },
+          "conversation_position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnknownPosition"
+              },
+              {
+                "$ref": "#/components/schemas/EmptyPosition"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionPosition"
+              }
+            ],
+            "title": "Conversation Position",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "at_revision": "#/components/schemas/RevisionPosition",
+                "empty": "#/components/schemas/EmptyPosition",
+                "unknown": "#/components/schemas/UnknownPosition"
+              }
+            }
           }
         },
         "type": "object",
@@ -1241,7 +1283,8 @@
           "progress",
           "link",
           "result",
-          "failed"
+          "failed",
+          "conversation_position"
         ],
         "title": "AttemptView"
       },
@@ -1626,6 +1669,19 @@
         },
         "type": "object",
         "title": "EmptyMain"
+      },
+      "EmptyPosition": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "empty",
+            "title": "Kind",
+            "default": "empty"
+          }
+        },
+        "type": "object",
+        "title": "EmptyPosition",
+        "description": "The thread had no record at all, which is a position and is not unknown."
       },
       "ErrorBody": {
         "properties": {
@@ -2349,6 +2405,28 @@
           },
           "qualification": {
             "$ref": "#/components/schemas/QualificationView"
+          },
+          "conversation_position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnknownPosition"
+              },
+              {
+                "$ref": "#/components/schemas/EmptyPosition"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionPosition"
+              }
+            ],
+            "title": "Conversation Position",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "at_revision": "#/components/schemas/RevisionPosition",
+                "empty": "#/components/schemas/EmptyPosition",
+                "unknown": "#/components/schemas/UnknownPosition"
+              }
+            }
           }
         },
         "type": "object",
@@ -2356,9 +2434,30 @@
           "evaluation_version",
           "slots",
           "verdicts",
-          "qualification"
+          "qualification",
+          "conversation_position"
         ],
         "title": "ResultView"
+      },
+      "RevisionPosition": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "at_revision",
+            "title": "Kind",
+            "default": "at_revision"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "title": "RevisionPosition",
+        "description": "The thread had `revision` turn log records."
       },
       "RunConfig": {
         "properties": {
@@ -2783,6 +2882,19 @@
         },
         "type": "object",
         "title": "UnavailableImage"
+      },
+      "UnknownPosition": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unknown",
+            "title": "Kind",
+            "default": "unknown"
+          }
+        },
+        "type": "object",
+        "title": "UnknownPosition",
+        "description": "An attempt recorded before positions existed; nothing is guessed for it."
       },
       "Unreadable": {
         "properties": {

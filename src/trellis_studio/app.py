@@ -224,11 +224,11 @@ def create_app(
 
     def approval_service() -> ApprovalService:
         nonlocal approvals
-        if held is None or proposal is None or references is None:
+        if held is None or proposal is None or references is None or thread is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         if approvals is None:
             adapter = EngineAdapter(engine_command or DEFAULT_ENGINE_COMMAND)
-            approvals = ApprovalService(held, adapter, proposal, references)
+            approvals = ApprovalService(held, adapter, proposal, references, thread)
         return approvals
 
     @app.exception_handler(StudioError)
@@ -452,6 +452,7 @@ def create_app(
             ErrorKind.ENGINE_UNAVAILABLE,
             ErrorKind.COMFYUI_UNREACHABLE,
             ErrorKind.ENGINE_REPORT_MALFORMED,
+            ErrorKind.THREAD_UNREADABLE,
         ),
     )
     async def approve(request: ApprovalRequest) -> AttemptView:
@@ -472,6 +473,7 @@ def create_app(
             ErrorKind.ENGINE_UNAVAILABLE,
             ErrorKind.COMFYUI_UNREACHABLE,
             ErrorKind.ENGINE_REPORT_MALFORMED,
+            ErrorKind.THREAD_UNREADABLE,
         ),
     )
     async def run_again(attempt_id: str) -> AttemptView:
