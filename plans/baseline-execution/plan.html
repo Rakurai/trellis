@@ -15,7 +15,7 @@
   <h1>Approve the proposal, render and score the baseline, reopen the result</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
-    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ a1f6b99</dd></div>
+    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ 1fe0a19</dd></div>
     <div><dt>Specification</dt><dd><a href="spec.md">plans/baseline-execution/spec.md</a></dd></div>
     <div><dt>Story</dt><dd><a href="../../docs/stories/baseline-execution/story.md">docs/stories/baseline-execution/story.md</a></dd></div>
   </dl>
@@ -28,7 +28,7 @@
 
 <section class="route" id="route">
   <h2>Route to completion</h2>
-  <p>Every slice is planned against <code>docs/model.md</code>. Nothing is published or built until the proposal feature's <a href="../baseline-proposal/plan.html#s-contract">run config contract slice</a> has merged, because each slice here reads its types and completeness rule.</p>
+  <p>Every slice is planned against <code>docs/model.md</code>. The proposal feature's run config contract has merged into <code>main</code> and this feature now builds on it.</p>
   <ol>
     <li class="slice" id="s-approve" data-state="delivered">
       <h3><a href="https://github.com/Rakurai/trellis/issues/65">Approve a complete run config and open its scored result</a></h3>
@@ -62,6 +62,14 @@
       <p class="why">The substitute engine runs as its own process, so this is tested for real and not by simulation.</p>
       <aside>
         <p class="after"><a href="#s-partial">Show partial and failed renders honestly</a> — an interrupted attempt keeps finished outputs and shows the rest as missing.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-align" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/120">Align baseline execution with the run config contract on main</a></h3>
+      <p>Corrective slice. The first slices were built beside provisional run config types. Approval now reads a version by its commit from the proposal ref, image slots are named as the contract names them, references come from the reference store, and the studio composes the ComfyUI inspector as its source of installed node types so a complete version reads as ready. Two review follow-ups are folded in, and an interrupted attempt shows its status beside the qualification.</p>
+      <aside>
+        <p class="after"><a href="#s-restart">Survive a restart and show an interrupted attempt</a> — the last slice built before the contract merged.</p>
       </aside>
     </li>
 
