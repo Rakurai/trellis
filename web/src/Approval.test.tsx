@@ -216,3 +216,50 @@ test("a running attempt keeps refreshing and stops saying running once the serve
   expect(within(main()).queryByText(/Running/)).toBeNull();
   expect(within(main()).queryByText("0 of 1 outputs")).toBeNull();
 }, 10000);
+
+/*
+ * Slice #120. A project with no proposal version yet has no run config: GET /api/project/run-config answers 404 with
+ * the declared `run_config_missing` failure. That is an absence, not a failure, so the Integration location shows no
+ * run config card and no error alert for it (the Proposal section already says there is no proposal yet). Any other
+ * failure to load the run config is still shown in the studio's own words.
+ */
+function studioWhereRunConfigFails(status: number, kind: string, message: string) {
+  const fetch = async (input: Request | string | URL, init?: RequestInit): Promise<Response> => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    const path = new URL(request.url).pathname;
+    if (path === "/api/studio")
+      return Response.json({
+        project: { name: "lighthouse", path: "/projects/lighthouse", main: { kind: "empty", revision_count: 0 } },
+        location: "integration",
+        open_failure: null,
+        suggested_directory: "/home/me/trellis-projects/my-project",
+      });
+    if (path === "/api/project/location") return Response.json({ location: "integration" });
+    if (path === "/api/project/conversations/integration")
+      return Response.json({ id: "integration", title: "Integration", messages: [] });
+    if (path === "/api/project/proposal/versions") return Response.json({ versions: [] });
+    if (path === "/api/project/references") return Response.json({ references: [] });
+    if (path === "/api/project/run-config") return Response.json({ error: { kind, message } }, { status });
+    return new Response(null, { status: 404 });
+  };
+  return createApiClient({ baseUrl: "http://studio.test", fetch });
+}
+
+test("a project with no proposal version yet shows no run config card and no error for it", async () => {
+  visit("/integration");
+  render(<App api={studioWhereRunConfigFails(404, "run_config_missing", "The proposal has no version yet.")} />);
+
+  expect(await screen.findByText(/No proposal yet/)).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Run config" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText(/did not load/i)).toBeNull();
+});
+
+test("a run config that cannot be read is still reported in the studio's own words", async () => {
+  visit("/integration");
+  const message = "The newest version is not a readable run config.";
+  render(<App api={studioWhereRunConfigFails(422, "run_config_invalid", message)} />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(screen.queryByRole("region", { name: "Run config" })).toBeNull();
+});

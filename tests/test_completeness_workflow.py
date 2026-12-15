@@ -79,6 +79,15 @@ def test_unavailable_node_types_are_explained_as_having_no_configured_source_and
     ]
 
 
+def test_a_provider_that_says_why_it_cannot_report_has_that_reason_shown_in_place_of_the_no_source_wording() -> None:
+    reason = "ComfyUI at http://comfy.test:8188 could not be reached to check the workflow."
+
+    result = judge(complete_config(), FakeSources(node_types=NodeTypesUnavailable(reason=reason)))
+
+    assert named(result) == [(ProblemCode.NODE_TYPES_UNAVAILABLE, "node types")]
+    assert [problem.message for problem in result.problems] == [reason]
+
+
 def test_a_workflow_with_no_output_node_is_named() -> None:
     document = workflow_document()
     document["nodes"] = _nodes(document)[:1]

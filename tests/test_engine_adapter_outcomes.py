@@ -99,6 +99,32 @@ def test_a_failed_run_with_no_manifest_is_a_run_that_ended_without_output_and_no
     [
         pytest.param([entry(0, f"exploded: {DIAGNOSTIC}")], id="an unknown status"),
         pytest.param([entry(0, "scored", file="outputs/kept.png")], id="scored without scores"),
+        pytest.param([entry(0, "evaluation_failed_with_image", file="../outside.png")], id="an image outside the run"),
+        pytest.param([entry(0, "render_failed"), entry(0, "missing")], id="the same output twice"),
+    ],
+)
+def test_a_failed_run_with_no_manifest_ended_without_output_even_when_its_recorded_outputs_are_malformed(
+    tmp_path: Path, outputs: object
+) -> None:
+    """Slice #120, R6: the terminal `failed` status decides, so the unused `outputs` entry is never converted."""
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (tmp_path / "outside.png").write_bytes(b"png")
+    (run_dir / "status.json").write_text(
+        json.dumps({"state": "failed", "completed": 1, "total": 2, "message": DIAGNOSTIC, "outputs": outputs})
+    )
+
+    report = read(run_dir)
+
+    assert report == EndedWithoutOutput()
+    assert "ENGINE-FREE-TEXT" not in repr(report)
+
+
+@pytest.mark.parametrize(
+    "outputs",
+    [
+        pytest.param([entry(0, f"exploded: {DIAGNOSTIC}")], id="an unknown status"),
+        pytest.param([entry(0, "scored", file="outputs/kept.png")], id="scored without scores"),
         pytest.param([entry(0, "evaluation_failed_with_image")], id="a retained image that is not named"),
         pytest.param(
             [entry(0, "evaluation_failed_with_image", file="outputs/nothing.png")], id="an image that is not there"
