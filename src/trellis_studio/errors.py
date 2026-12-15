@@ -25,6 +25,9 @@ class ErrorKind(StrEnum):
     BRANCH_HAS_ACTIVE_ATTEMPT = "branch_has_active_attempt"
     ATTEMPT_NOT_FOUND = "attempt_not_found"
     ENGINE_UNAVAILABLE = "engine_unavailable"
+    COMFYUI_UNREACHABLE = "comfyui_unreachable"
+    ENGINE_REPORT_MALFORMED = "engine_report_malformed"
+    OUTPUT_NOT_FOUND = "output_not_found"
 
 
 class ErrorBody(BaseModel):
