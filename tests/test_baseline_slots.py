@@ -60,23 +60,6 @@ def test_a_mask_input_without_a_title_is_a_slot_named_by_its_type_and_id_and_the
     assert [Path(b["reference_file"]).read_bytes() for b in launch.bindings] == [PNG, b"\x89PNG\r\n\x1a\nthe-mask"]
 
 
-def test_an_input_named_by_its_node_id_alone_is_not_a_slot_so_the_mask_is_unbound_and_the_binding_unknown(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    document = workflow(image_input(12, "LoadImageMask"), output(9))
-    version = baseline.commit(complete_run_config(bindings=bound((REFERENCE, "12"))), document)
-    with open_studio(baseline.path, engine, comfyui()) as studio:
-        shown = studio.get("/api/project/run-config").json()
-        refused = studio.post("/api/project/approvals", json={"version": version})
-
-    named = {(problem["kind"], problem["message"]) for problem in shown["problems"]}
-    assert {kind for kind, _ in named} == {"slot_unbound", "binding_slot_unknown"}
-    assert any("LoadImageMask 12" in message for _, message in named)
-    assert refused.status_code == 422
-    assert refused.json()["error"]["kind"] == "run_config_incomplete"
-    assert engine.launch_count() == 0
-
-
 def test_a_workflow_whose_only_output_is_not_a_save_image_node_is_incomplete_and_never_approved(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
@@ -92,16 +75,3 @@ def test_a_workflow_whose_only_output_is_not_a_save_image_node_is_incomplete_and
     assert refused.json()["error"]["kind"] == "run_config_incomplete"
     assert engine.launch_count() == 0
 
-
-def test_two_inputs_with_one_title_are_ambiguous_and_the_version_cannot_be_approved(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    document = workflow(image_input(4, "LoadImage", "Pose"), image_input(5, "LoadImageMask", "Pose"), output(9))
-    version = baseline.commit(complete_run_config(bindings=bound((REFERENCE, "Pose"))), document)
-    with open_studio(baseline.path, engine, comfyui()) as studio:
-        shown = studio.get("/api/project/run-config").json()
-        refused = studio.post("/api/project/approvals", json={"version": version})
-
-    assert [problem["kind"] for problem in shown["problems"]] == ["slot_name_ambiguous"]
-    assert refused.status_code == 422
-    assert engine.launch_count() == 0

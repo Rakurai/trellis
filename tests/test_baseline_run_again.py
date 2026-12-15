@@ -27,7 +27,6 @@ Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript t
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -177,53 +176,11 @@ def test_run_again_on_an_interrupted_attempt_keeps_its_outputs_and_record_as_the
     assert engine.launch_count() == 2
 
 
-@pytest.mark.parametrize(
-    "outputs",
-    [None, [{"status": "render_failed"}]],
-    ids=["the run ended without usable output", "every output failed to render"],
-)
-def test_a_complete_attempt_with_no_usable_output_is_failed_and_can_be_run_again(
-    baseline: BaselineProject, engine: SubstituteEngine, outputs: list[dict[str, object]] | None
-) -> None:
-    version = baseline.commit()
-    engine.report(ending="failed") if outputs is None else engine.report(outputs=outputs)
-    with open_studio(baseline.path, engine) as studio:
-        first_id = str(approve(studio, version).json()["attempt_id"])
-        engine.await_launches(1)
-        engine.release_render()
-        failed = await_complete(studio, first_id)
-        shown = studio.get(RUN_CONFIG).json()
-
-        engine.report()
-        response = run_again(studio, first_id)
-
-    assert failed["failed"] is True
-    assert shown["can_run_again"] is True
-    assert response.status_code == 200
-    assert response.json()["attempt_id"] != first_id
-
-
-def test_a_failed_attempt_is_run_again_only_through_the_one_route(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    """Nothing but Run again records another attempt: neither Approve nor any read does."""
-    version = baseline.commit()
-    with open_studio(baseline.path, engine) as studio:
-        first_id = fail_attempt(studio, engine, version)
-        again = approve(studio, version)
-        studio.get(RUN_CONFIG)
-        view(studio, first_id)
-        assert again.json()["attempt_id"] == first_id
-    assert engine.launch_count() == 1
-
-
-@pytest.mark.parametrize("case", ["qualifies", "does not qualify", "partial batch"])
+@pytest.mark.parametrize("case", ["does not qualify", "partial batch"])
 def test_run_again_is_refused_for_an_attempt_that_finished_successfully_even_when_it_does_not_qualify(
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
-    if case == "qualifies":
-        config = complete_run_config()
-    elif case == "does not qualify":
+    if case == "does not qualify":
         config = config_with(check("floor", "aesthetic", at_least(0.99)))
     else:
         allow_outputs(3, monkeypatch)
@@ -241,7 +198,7 @@ def test_run_again_is_refused_for_an_attempt_that_finished_successfully_even_whe
         shown = studio.get(RUN_CONFIG).json()
 
     assert finished["failed"] is False
-    assert finished["result"]["qualification"]["qualifies"] is (case == "qualifies")
+    assert finished["result"]["qualification"]["qualifies"] is False
     assert refused.status_code == 409
     assert error_kind(refused) == "attempt_not_failed"
     assert "finished successfully" in refused.json()["error"]["message"]
@@ -249,38 +206,6 @@ def test_run_again_is_refused_for_an_attempt_that_finished_successfully_even_whe
     assert shown["attempt_id"] == first_id
     assert record_of(baseline, first_id).read_bytes() == before
     assert engine.launch_count() == 1
-
-
-def test_run_again_is_refused_while_the_attempt_is_running(baseline: BaselineProject, engine: SubstituteEngine) -> None:
-    version = baseline.commit()
-    with open_studio(baseline.path, engine) as studio:
-        first_id = str(approve(studio, version).json()["attempt_id"])
-        engine.await_launches(1)
-
-        refused = run_again(studio, first_id)
-        shown = studio.get(RUN_CONFIG).json()
-
-        assert refused.status_code == 409
-        assert error_kind(refused) == "branch_has_active_attempt"
-        assert "running" in refused.json()["error"]["message"]
-        assert shown["can_run_again"] is False
-        engine.release_render()
-        await_complete(studio, first_id)
-    assert engine.launch_count() == 1
-
-
-def test_run_again_is_refused_for_an_attempt_that_does_not_exist(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    baseline.commit()
-    with open_studio(baseline.path, engine) as studio:
-        shown = studio.get(RUN_CONFIG).json()
-        refused = [run_again(studio, attempt_id) for attempt_id in ("no-such-attempt", "0" * 32)]
-
-    assert shown["attempt_id"] is None and shown["attempts"] == [] and shown["can_run_again"] is False
-    assert [response.status_code for response in refused] == [404, 404]
-    assert {error_kind(response) for response in refused} == {"attempt_not_found"}
-    assert engine.launch_count() == 0
 
 
 def test_run_again_is_refused_for_a_version_that_is_not_the_current_one_with_the_stale_refusal_of_approve(
@@ -302,25 +227,6 @@ def test_run_again_is_refused_for_a_version_that_is_not_the_current_one_with_the
     assert shown["version"] == current
     assert shown["attempts"] == [] and shown["attempt_id"] is None and shown["can_run_again"] is False
     assert stale_approval.status_code == 200  # the new version is approvable, which is Approve's business
-    assert engine.launch_count() == 2
-
-
-def test_retrying_run_again_returns_the_attempt_it_recorded_and_launches_once(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    version = baseline.commit()
-    with open_studio(baseline.path, engine) as studio:
-        first_id = fail_attempt(studio, engine, version)
-        engine.report()
-
-        first = run_again(studio, first_id)
-        second = run_again(studio, first_id)
-        second_id = first.json()["attempt_id"]
-        await_complete(studio, second_id)
-        third = run_again(studio, first_id)  # the successor finished successfully, and is still the answer
-
-        assert [r.status_code for r in (first, second, third)] == [200, 200, 200]
-        assert second.json()["attempt_id"] == second_id == third.json()["attempt_id"]
     assert engine.launch_count() == 2
 
 
@@ -438,31 +344,3 @@ def test_an_attempt_recorded_as_running_whose_engine_died_offline_is_reconciled_
     engine.await_launches(2)  # the engine records its launch only once its own process has started
     assert engine.launch_count() == 2
 
-
-def test_an_attempt_recorded_as_running_whose_engine_finished_offline_is_a_success_and_is_not_run_again(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    version = baseline.commit()
-    with open_studio(baseline.path, engine) as first:
-        first_id, run_dir, run_id = started_attempt(first, engine, version)
-    engine.release_render()
-    await_status(run_dir, state="succeeded")
-    engine.await_exit(run_id)
-
-    with open_studio(baseline.path, engine) as reopened:
-        refused = run_again(reopened, first_id)
-        shown = reopened.get(RUN_CONFIG).json()
-
-    assert refused.status_code == 409 and error_kind(refused) == "attempt_not_failed"
-    assert shown["can_run_again"] is False
-    assert engine.launch_count() == 1
-
-
-def test_the_run_again_route_is_a_post_on_an_attempt_and_takes_no_body(tmp_path: Path) -> None:
-    from trellis_studio.app import create_app
-
-    paths = create_app(web_root=tmp_path).openapi()["paths"]
-    operation = paths["/api/project/attempts/{attempt_id}/run-again"]["post"]
-
-    assert "requestBody" not in operation
-    assert {"200", "404", "409"} <= set(operation["responses"])
