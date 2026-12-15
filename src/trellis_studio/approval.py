@@ -18,6 +18,7 @@ from trellis_studio.attempt_store import (
     EngineRun,
     OutputToRetain,
     RetainedDetection,
+    RetainedOutput,
 )
 from trellis_studio.comfyui import ComfyUIUnreachable, WorkflowInspector
 from trellis_studio.engine_adapter import (
@@ -328,6 +329,13 @@ class ApprovalService:
         return self._store.retain(attempt.attempt_id, report.evaluation_version, outputs, report.aggregates)
 
 
+def _scored(output: RetainedOutput) -> dict[str, float]:
+    # Until the slot wire carries unscored slots, finishing retains only scored outputs.
+    if output.scores is None:
+        raise AssertionError("Only a scored slot is shown with scores.")
+    return output.scores
+
+
 def _result_view(attempt: Attempt, checks: list[ConfiguredCheck]) -> ResultView:
     result = attempt.result
     if result is None:
@@ -348,7 +356,7 @@ def _result_view(attempt: Attempt, checks: list[ConfiguredCheck]) -> ResultView:
             ResultSlot(
                 slot_id=output.slot_id,
                 index=output.index,
-                scores=output.scores,
+                scores=_scored(output),
                 image=AvailableImage(
                     url=f"/api/project/attempts/{attempt.attempt_id}/outputs/{output.slot_id}/image"
                 ),
