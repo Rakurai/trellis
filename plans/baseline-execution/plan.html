@@ -15,7 +15,7 @@
   <h1>Approve the proposal, render and score the baseline, reopen the result</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
-    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ 3cdeac0</dd></div>
+    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ 9604f07</dd></div>
     <div><dt>Specification</dt><dd><a href="spec.md">plans/baseline-execution/spec.md</a></dd></div>
     <div><dt>Story</dt><dd><a href="../../docs/stories/baseline-execution/story.md">docs/stories/baseline-execution/story.md</a></dd></div>
   </dl>
@@ -30,8 +30,8 @@
   <h2>Route to completion</h2>
   <p>Every slice is planned against <code>docs/model.md</code>. Nothing is published or built until the proposal feature's <a href="../baseline-proposal/plan.html#s-contract">run config contract slice</a> has merged, because each slice here reads its types and completeness rule.</p>
   <ol>
-    <li class="slice" id="s-approve" data-state="proposed" data-next>
-      <h3>Approve a complete run config and open its scored result</h3>
+    <li class="slice" id="s-approve" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/65">Approve a complete run config and open its scored result</a></h3>
       <p>Approve and go on a complete version shows the number of renders it authorizes and starts one attempt through the substitute engine. The attempt records the version commit, the seeds and budget, and which reference fed which slot. Its result, with retained images and one slot per declared output, opens from a stable link. An incomplete, stale or edited version is refused with the reason. Approving the same version again, including two at once, returns the same attempt.</p>
       <p class="why">It is the whole path in its thinnest form: approval, the engine boundary, retention, and a result that reopens. Every later slice deepens one part of it.</p>
       <aside>
@@ -40,7 +40,7 @@
       </aside>
     </li>
 
-    <li class="slice" id="s-qualify" data-state="proposed" data-tentative>
+    <li class="slice" id="s-qualify" data-state="proposed" data-next>
       <h3>Qualify a result against its checks</h3>
       <p>Each check shows passed, failed or unverified per output slot or for the aggregate. A median never shows that every output met a per-output check. A missed required check disqualifies the result and names the check and slot, including a check that an element must be absent. Qualification judges each check against its own threshold and forms no composite score. A missed optional target stays visible and does not.</p>
       <aside>
