@@ -83,7 +83,7 @@ def test_a_killed_engine_whose_manifest_is_unreadable_keeps_none_of_the_outputs_
         wait_until(lambda: recorded(run_dir / "status.json") == 1, "one output recorded")
         assert json.loads((run_dir / "status.json").read_text())["outputs"][0]["status"] == "scored"
         os.kill(run.process.pid, signal.SIGKILL)
-        os.waitpid(run.process.pid, 0)  # the engine is our child: reaping it leaves the process wholly gone
+        await asyncio.to_thread(os.waitpid, run.process.pid, 0)  # our child: reaping leaves it wholly gone
         (run_dir / "manifest.json").write_text(f'{{"evaluation_version": {ENGINE_TEXT}')
         assert await reported(adapter, run, Interrupted) == Interrupted(outputs=())
 
