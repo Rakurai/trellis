@@ -98,10 +98,6 @@ class RunConfigView(BaseModel):
     attempt_id: str | None
 
 
-class WorkflowInspectorNotConfigured(RuntimeError):
-    """The studio was composed without a workflow inspector, so a run config cannot be checked."""
-
-
 def parse_run_config(content: bytes) -> RunConfig:
     try:
         return RunConfig.model_validate_json(content)
@@ -183,10 +179,8 @@ def assess_completeness(
     return problems
 
 
-async def view_run_config(held: HeldProject, inspector: WorkflowInspector | None) -> RunConfigView:
+async def view_run_config(held: HeldProject, inspector: WorkflowInspector) -> RunConfigView:
     """The branch's current run config version and every reason it cannot be approved yet."""
-    if inspector is None:
-        raise WorkflowInspectorNotConfigured("The studio was started without a workflow inspector.")
     tip = await branch_tip(held)
     content = await read_committed_file(held, tip, RUN_CONFIG_FILE) if tip else None
     if tip is None or content is None:

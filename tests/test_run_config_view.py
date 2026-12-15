@@ -142,18 +142,6 @@ def test_the_workflow_inspector_receives_the_committed_workflow_bytes(baseline: 
     assert received == [WORKFLOW_BYTES]
 
 
-def test_a_studio_without_a_workflow_inspector_names_the_missing_configuration(baseline: BaselineProject) -> None:
-    from trellis_studio.app import create_app
-    from trellis_studio.run_config import WorkflowInspectorNotConfigured
-
-    baseline.commit()
-    app = create_app(project_path=baseline.path)
-    with TestClient(
-        app, base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000), raise_server_exceptions=True
-    ) as studio, pytest.raises(WorkflowInspectorNotConfigured):
-        studio.get("/api/project/run-config")
-
-
 def test_the_view_needs_an_open_project() -> None:
     from trellis_studio.app import create_app
 
