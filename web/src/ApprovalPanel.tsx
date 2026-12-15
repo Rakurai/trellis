@@ -90,6 +90,7 @@ function AttemptSummary({ attempt, attemptId }: { attempt: AttemptView | undefin
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
       {attempt?.state === "running" && <Typography sx={{ fontSize: 13 }}>Running</Typography>}
+      {attempt?.state === "interrupted" && <Typography sx={{ fontSize: 13 }}>Interrupted</Typography>}
       {attempt?.progress && (
         <Typography sx={{ fontSize: 13 }}>
           {attempt.progress.completed} of {attempt.progress.total} outputs
