@@ -22,6 +22,8 @@ from trellis_studio.attempt_store import (
     RetainedOutput,
     SlotStatus,
     UnscoredOutputToRetain,
+    attempt_failed,
+    may_run_again,
 )
 from trellis_studio.completeness import ProblemCode
 from trellis_studio.engine_adapter import (
@@ -50,7 +52,7 @@ from trellis_studio.qualification import Cause, MissingSlot, PresentSlot, Verdic
 from trellis_studio.references import ReferenceStore
 from trellis_studio.run_config import Check as ConfiguredCheck
 from trellis_studio.run_config import CheckKind, RunConfig
-from trellis_studio.run_config_view import OUTPUT_CAPACITY_EXCEEDED, RunConfigProblem, RunConfigView
+from trellis_studio.run_config_view import OUTPUT_CAPACITY_EXCEEDED, AttemptRef, RunConfigProblem, RunConfigView
 
 logger = logging.getLogger("trellis_studio")
 
@@ -153,6 +155,7 @@ class AttemptView(BaseModel):
     progress: Progress | None
     link: str
     result: ResultView | None
+    failed: bool
 
 
 @dataclass(frozen=True)
@@ -180,7 +183,15 @@ class ApprovalService:
         """The current proposal version and every reason it cannot be approved yet."""
         current = await self._current()
         problems = [*current.problems, *self._capacity_problems(current.config)]
-        attempt_id = await self._attempt_id_for(current.version)
+        chain = await asyncio.to_thread(self._store.for_version, current.version)
+        latest = chain[-1] if chain else None
+        can_run_again = False
+        if latest is not None:
+            # Read the latest through the engine's report so a stale "running" never hides or offers the action.
+            await self._attempt_view(latest)
+            reconciled = await asyncio.to_thread(self._store.read, latest.attempt_id)
+            can_run_again = reconciled is not None and may_run_again(reconciled) and not problems
+        attempt_id = latest.attempt_id if latest is not None else None
         return RunConfigView(
             branch=INTEGRATION_BRANCH,
             version=current.version,
@@ -189,6 +200,8 @@ class ApprovalService:
             render_count=current.config.budget.output_count,
             can_approve=not problems and attempt_id is None,
             attempt_id=attempt_id,
+            attempts=[AttemptRef(attempt_id=a.attempt_id, link=f"/results/{a.attempt_id}") for a in chain],
+            can_run_again=can_run_again,
         )
 
     async def approve(self, version: str) -> AttemptView:
@@ -207,6 +220,30 @@ class ApprovalService:
         logger.info(
             "approval completed version=%s attempt=%s duration=%.3fs",
             version,
+            attempt.attempt_id,
+            time.monotonic() - started,
+        )
+        return await self._attempt_view(attempt)
+
+    async def run_again(self, attempt_id: str) -> AttemptView:
+        """Record and launch one new attempt after a failed or interrupted one, or answer the one already recorded."""
+        started = time.monotonic()
+        logger.info("run again started attempt=%s", attempt_id)
+        try:
+            attempt = await self._run_again(attempt_id)
+        except StudioError as error:
+            elapsed = time.monotonic() - started
+            logger.warning(
+                "run again failed attempt=%s kind=%s duration=%.3fs", attempt_id, error.kind.value, elapsed
+            )
+            raise
+        except Exception:
+            elapsed = time.monotonic() - started
+            logger.exception("run again failed attempt=%s kind=unexpected duration=%.3fs", attempt_id, elapsed)
+            raise
+        logger.info(
+            "run again completed attempt=%s new_attempt=%s duration=%.3fs",
+            attempt_id,
             attempt.attempt_id,
             time.monotonic() - started,
         )
@@ -254,6 +291,35 @@ class ApprovalService:
         existing = await asyncio.to_thread(self._store.for_version, version)
         if existing:
             return existing[0]
+        newest = await self._newest(version)
+        return await self._judge_and_launch(newest, rerun_of=None)
+
+    async def _run_again(self, attempt_id: str) -> Attempt:
+        found = await asyncio.to_thread(self._store.read, attempt_id)
+        if found is None:
+            raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
+        await self._reconcile_running()
+        attempt = await asyncio.to_thread(self._store.read, attempt_id)
+        if attempt is None:
+            raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
+        successor = await asyncio.to_thread(self._store.successor, attempt_id)
+        if successor is not None:
+            return successor
+        newest = await self._newest(attempt.run_config_version)
+        if attempt.state is AttemptState.RUNNING:
+            raise StudioError(
+                ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
+                "That attempt is still running. Run it again if it fails or is interrupted.",
+            )
+        if not may_run_again(attempt):
+            raise StudioError(
+                ErrorKind.ATTEMPT_NOT_FAILED,
+                "That attempt finished successfully, so there is nothing to run again.",
+            )
+        return await self._judge_and_launch(newest, rerun_of=attempt_id)
+
+    async def _newest(self, version: str) -> str:
+        """The proposal's newest version, which must be the one named."""
         newest = await self._proposal.newest()
         if newest is None:
             raise StudioError(ErrorKind.RUN_CONFIG_MISSING, "There is no proposal yet.")
@@ -262,6 +328,9 @@ class ApprovalService:
                 ErrorKind.VERSION_NOT_CURRENT,
                 "That is not the current version of the run config. Review the current version and approve it instead.",
             )
+        return newest
+
+    async def _judge_and_launch(self, newest: str, *, rerun_of: str | None) -> Attempt:
         current = await self._judged(await self._proposal.version(newest))
         if current.problems:
             raise StudioError(
@@ -271,9 +340,14 @@ class ApprovalService:
         capacity = self._capacity_problems(current.config)
         if capacity:
             raise StudioError(ErrorKind.OUTPUT_CAPACITY_EXCEEDED, capacity[0].message)
-        return await self._launch(current)
+        return await self._launch(current, rerun_of)
 
-    async def _launch(self, current: "_Current") -> Attempt:
+    async def _reconcile_running(self) -> None:
+        """Retain a finished or dead engine's result for every attempt still recorded as running on the branch."""
+        for running in await asyncio.to_thread(self._store.active_on, INTEGRATION_BRANCH):
+            await self._attempt_view(running)
+
+    async def _launch(self, current: "_Current", rerun_of: str | None) -> Attempt:
         config = current.config
         evaluation, budget = config.evaluation, config.budget
         workflow = await self._proposal.workflow_bytes(current.version)
@@ -287,8 +361,7 @@ class ApprovalService:
             slot_bindings.append(SlotBinding(binding.slot, file))
         loop = asyncio.get_running_loop()
         # A finished engine releases the branch only once its result is retained, so retain it before deciding.
-        for running in await asyncio.to_thread(self._store.active_on, INTEGRATION_BRANCH):
-            await self._attempt_view(running)
+        await self._reconcile_running()
 
         def launch(attempt_id: str) -> EngineRun:
             request = LaunchRequest(
@@ -310,19 +383,31 @@ class ApprovalService:
             )
 
         try:
-            attempt, _ = await asyncio.to_thread(
-                self._store.create_or_get,
-                branch=INTEGRATION_BRANCH,
-                run_config_version=current.version,
-                seeds=seeds,
-                output_count=output_count,
-                bindings=bindings,
-                launch=launch,
-            )
+            if rerun_of is None:
+                attempt, _ = await asyncio.to_thread(
+                    self._store.create_or_get,
+                    branch=INTEGRATION_BRANCH,
+                    run_config_version=current.version,
+                    seeds=seeds,
+                    output_count=output_count,
+                    bindings=bindings,
+                    launch=launch,
+                )
+            else:
+                attempt, _ = await asyncio.to_thread(
+                    self._store.rerun,
+                    rerun_of,
+                    branch=INTEGRATION_BRANCH,
+                    run_config_version=current.version,
+                    seeds=seeds,
+                    output_count=output_count,
+                    bindings=bindings,
+                    launch=launch,
+                )
         except BranchHasActiveAttempt as error:
             raise StudioError(
                 ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
-                "Another approved run is still running on this branch. Approve this version when it has finished.",
+                "Another approved run is still running on this branch. Run again when it has finished.",
             ) from error
         except EngineUnavailable as error:
             raise StudioError(ErrorKind.ENGINE_UNAVAILABLE, str(error)) from None
@@ -339,10 +424,6 @@ class ApprovalService:
                 "per approval.",
             )
         ]
-
-    async def _attempt_id_for(self, version: str) -> str | None:
-        found = await asyncio.to_thread(self._store.for_version, version)
-        return found[0].attempt_id if found else None
 
     async def _attempt_view(self, attempt: Attempt) -> AttemptView:
         """The view derived from the authoritative source: a complete attempt from its record alone, a running one
@@ -378,6 +459,7 @@ class ApprovalService:
             progress=progress,
             link=f"/results/{attempt.attempt_id}",
             result=await self._result_view(attempt),
+            failed=attempt_failed(attempt),
         )
 
     async def _result_view(self, attempt: Attempt) -> ResultView | None:
