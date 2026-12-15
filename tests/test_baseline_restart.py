@@ -267,6 +267,53 @@ def test_an_interrupted_batch_keeps_the_outputs_the_engine_finished_and_shows_th
     assert engine.launch_count() == 1
 
 
+def test_an_interrupted_attempt_that_finished_every_output_qualifies_from_that_evidence_and_says_interrupted(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    """Slice #120, R7: the engine died after finishing its output and before its manifest; the state stays
+    `interrupted` and the verdict is the one the finished evidence gives."""
+    engine.report(crash_after=1)
+    version = baseline.commit()
+    with open_studio(baseline.path, engine) as first:
+        attempt_id, run_dir, run_id = started_attempt(first, engine, version)
+        engine.release_render()
+        await_status(run_dir, state="running", completed=1)
+        engine.release_exit()
+        assert engine.await_exit(run_id) == 1
+
+    with open_studio(baseline.path, engine) as reopened:
+        shown = view(reopened, attempt_id)
+
+    assert shown["state"] == "interrupted"
+    assert [slot["status"] for slot in shown["result"]["slots"]] == ["scored"]
+    assert shown["result"]["qualification"] == {"qualifies": True, "reasons": []}
+    assert [v["verdict"] for v in shown["result"]["verdicts"]] == ["passed"]
+
+
+def test_an_aggregate_check_of_an_interrupted_attempt_stays_unverified_because_no_aggregates_were_reported(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    engine.report(crash_after=1)
+    checks = [
+        check("floor", "aesthetic", at_least(0.5)),
+        check("median", "aesthetic", at_least(0.5), scope="aggregate"),
+    ]
+    version = baseline.commit(complete_run_config(evaluation={"version": EVALUATION_VERSION, "checks": checks}))
+    with open_studio(baseline.path, engine) as first:
+        attempt_id, run_dir, run_id = started_attempt(first, engine, version)
+        engine.release_render()
+        await_status(run_dir, state="running", completed=1)
+        engine.release_exit()
+        assert engine.await_exit(run_id) == 1
+
+    with open_studio(baseline.path, engine) as reopened:
+        shown = view(reopened, attempt_id)
+
+    assert shown["state"] == "interrupted"
+    assert shown["result"]["qualification"]["qualifies"] is False
+    assert reasons(shown) == [("median", None, "missing_evidence")]
+
+
 def test_a_different_process_that_reuses_the_engines_process_id_does_not_keep_the_attempt_running(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:

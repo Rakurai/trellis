@@ -14,7 +14,7 @@ At assignment start, apply published and local-only entries in `docs/agents/over
 - `docs/adr/`, when present, records consequential decisions that were contested or are easy to reverse by mistake. Operative rules live in their owning documents; superseded decisions are history.
 - `docs/stories/<slug>/story.md` owns the feature's outcome, behavior and acceptance criteria.
 - `plans/<feature>/spec.md` owns the feature's approved implementation requirements and changes to established behavior.
-- `plans/<feature>/plan.html` owns the feature's route through slices and spikes. Tentative later work is planning context.
+- `plans/<feature>/plan.md` owns the feature's route through slices and spikes. Tentative later work is planning context.
 - `plans/<feature>/notes.md` and `spike-results/` hold unresolved reasoning and supporting evidence.
 - `docs/design/mockups/` is the visual reference for the studio workspace. `docs/intent.md` governs where a board differs.
 

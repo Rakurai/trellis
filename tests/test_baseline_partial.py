@@ -91,8 +91,14 @@ def test_a_check_covering_a_missing_slot_is_unverified_never_failed_or_passed_an
     version = baseline.commit(
         batch_config(
             check("floor", "aesthetic", at_least(0.5)),
-            check("cap", "adherence", {"direction": "at_most", "value": 0.9}, scope="aggregate"),
-            check("stretch", "adherence", {"direction": "at_most", "value": 0.9}, kind="optional", scope="aggregate"),
+            check("cap", "adherence", {"kind": "score", "direction": "at_most", "value": 0.9}, scope="aggregate"),
+            check(
+                "stretch",
+                "adherence",
+                {"kind": "score", "direction": "at_most", "value": 0.9},
+                kind="optional",
+                scope="aggregate",
+            ),
         )
     )
     with open_studio(baseline.path, engine) as studio:

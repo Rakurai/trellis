@@ -14,6 +14,10 @@ import { createApiClient } from "./api/client";
  * and never "Running", never "The run ended without producing any usable output." (that sentence is a finished run
  * with no output, which is a different thing), and no button. The run config card on Integration shows "Interrupted"
  * and the link "Open result", and no button: Run again is a later slice, so there is no Approve and go and no Run again.
+ *
+ * Slice #120, R7: an interrupted attempt qualifies from the evidence it finished, so its verdict can be "Qualifies".
+ * The Qualification section then says, beside that verdict, "This run was interrupted. The verdict uses only the
+ * outputs it finished." for either verdict, and never for an attempt that is not interrupted.
  */
 
 const ATTEMPT = "/api/project/attempts/a1";
@@ -131,4 +135,55 @@ test("the run config card shows an interrupted attempt in words with a link to i
   expect(card.getByRole("link", { name: "Open result" })).toHaveAttribute("href", "/results/a1");
   expect(card.queryByText(/Running/)).toBeNull();
   expect(card.queryAllByRole("button")).toEqual([]);
+});
+
+const passed = (slot: string) => ({
+  check_id: "floor",
+  label: "Floor",
+  kind: "required",
+  scope: "per_output",
+  slot_id: slot,
+  verdict: "passed",
+});
+
+test("an interrupted attempt whose finished outputs satisfy every check shows Qualifies beside its interrupted status", async () => {
+  window.history.replaceState(null, "", "/results/a1");
+  const attempt = interrupted([finished], [passed("output-1")]);
+  render(
+    <App
+      api={studio({ ...attempt, result: { ...attempt.result, qualification: { qualifies: true, reasons: [] } } })}
+    />,
+  );
+
+  const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
+  expect(qualification.getByText("Qualifies")).toBeVisible();
+  expect(qualification.getByText("This run was interrupted. The verdict uses only the outputs it finished.")).toBeVisible();
+  expect(screen.queryAllByRole("button")).toEqual([]);
+});
+
+test("an interrupted attempt that does not qualify says the same beside its verdict", async () => {
+  window.history.replaceState(null, "", "/results/a1");
+  render(<App api={studio(interrupted([finished, missing(2)]))} />);
+
+  const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
+  expect(qualification.getByText("Does not qualify")).toBeVisible();
+  expect(qualification.getByText("This run was interrupted. The verdict uses only the outputs it finished.")).toBeVisible();
+});
+
+test("a complete attempt's qualification does not mention an interruption", async () => {
+  window.history.replaceState(null, "", "/results/a1");
+  const attempt = interrupted([finished], [passed("output-1")]);
+  render(
+    <App
+      api={studio({
+        ...attempt,
+        state: "complete",
+        result: { ...attempt.result, qualification: { qualifies: true, reasons: [] } },
+      })}
+    />,
+  );
+
+  const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
+  expect(qualification.getByText("Qualifies")).toBeVisible();
+  expect(qualification.queryByText(/interrupted/i)).toBeNull();
 });

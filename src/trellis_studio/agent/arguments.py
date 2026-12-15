@@ -1,0 +1,54 @@
+"""What the agent passes to its operations, validated at the operation boundary.
+
+These models also describe the operations to the model, so the schema the agent sees is the one that validates.
+"""
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from trellis_studio.run_config import Check
+
+_MAX_ERRORS = 8
+_MAX_LOCATION = 40
+
+
+class _Arguments(BaseModel):
+    """Unknown fields are refused, so a misspelt field is reported and not silently dropped."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class ReadArguments(_Arguments):
+    version_id: str | None = Field(
+        description="The version to read, as the identifier a draft or an earlier read returned. Null reads the newest."
+    )
+
+
+class DraftBinding(_Arguments):
+    reference_id: str = Field(description="The identifier of a reference from list_references.")
+    slot: str = Field(description="The name of one image input of the workflow, as the version's image_slots list it.")
+
+
+class DraftArguments(_Arguments):
+    based_on: str | None = Field(
+        description="The identifier of the newest version, which this draft revises. Null only while no version exists."
+    )
+    workflow: object = Field(
+        description="A ComfyUI workflow in UI format, as a JSON object or as JSON text. Null keeps the workflow of "
+        "the version this draft revises, and is refused for a first draft."
+    )
+    bindings: list[DraftBinding] = Field(description="Which reference feeds which image input. Say all of them.")
+    checks: list[Check] = Field(description="Every check of the proposal. A draft replaces the whole list.")
+    seeds: list[int] = Field(description="The seeds to render. Empty while they are not decided.")
+    output_count: int | None = Field(description="How many outputs each render declares. Null while undecided.")
+    constraints: list[str] = Field(description="Constraints on the run, one per item. Empty when there are none.")
+
+
+def describe_problems(error: ValidationError) -> str:
+    """Field locations and rules in words. Never the offered values, which can be anything the model was given."""
+    found: list[str] = []
+    for problem in error.errors(include_input=False, include_url=False)[:_MAX_ERRORS]:
+        location = ".".join(str(part)[:_MAX_LOCATION] for part in problem["loc"]) or "the arguments"
+        found.append(f"{location}: {problem['msg']}")
+    more = len(error.errors()) - _MAX_ERRORS
+    suffix = f" ({more} more)" if more > 0 else ""
+    return "The arguments are not valid. " + "; ".join(found) + suffix + ". Correct them and call again."

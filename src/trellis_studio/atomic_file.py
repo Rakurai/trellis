@@ -1,4 +1,4 @@
-"""Small durable-file helper shared by the per-user record and the project-local files."""
+"""Small durable-file helper shared by the per-user record and the project-local state files."""
 
 import os
 import tempfile
@@ -14,6 +14,8 @@ def write_bytes_atomically(path: Path, content: bytes) -> None:
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temporary, path)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
@@ -21,5 +23,5 @@ def write_bytes_atomically(path: Path, content: bytes) -> None:
 
 
 def write_json_atomically(path: Path, content: BaseModel) -> None:
-    """Replace `path` with the JSON of `content`, atomically."""
+    """Replace `path` with `content` as JSON, with the guarantee of `write_bytes_atomically`."""
     write_bytes_atomically(path, (content.model_dump_json() + "\n").encode())

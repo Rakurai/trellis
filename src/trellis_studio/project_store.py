@@ -5,7 +5,6 @@ import logging
 import os
 import shutil
 import subprocess
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -45,7 +44,7 @@ class ProjectView(BaseModel):
     main: EmptyMain
 
 
-def _git_environment() -> dict[str, str]:
+def git_environment() -> dict[str, str]:
     """The process environment minus every Git variable, so user configuration cannot reach Git."""
     environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     environment["GIT_CONFIG_GLOBAL"] = os.devnull
@@ -65,7 +64,7 @@ class HeldProject:
         self.lock.release()
 
 
-def _git_command(directory: Path, *args: str) -> list[str]:
+def git_command(directory: Path, *args: str) -> list[str]:
     return [
         "git",
         "-C",
@@ -79,8 +78,23 @@ def _git_command(directory: Path, *args: str) -> list[str]:
     ]
 
 
-def _git(directory: Path, *args: str) -> None:
-    subprocess.run(_git_command(directory, *args), env=_git_environment(), capture_output=True, check=True)
+def run_git(
+    directory: Path,
+    *args: str,
+    stdin: bytes | None = None,
+    check: bool = True,
+    author: tuple[str, str] | None = None,
+) -> subprocess.CompletedProcess[bytes]:
+    """Run Git in `directory` with the fixed Trellis identity and no user configuration, signing or hooks.
+
+    `author` is a (name, email) that replaces the author of a commit this call makes; the committer stays Trellis.
+    """
+    environment = git_environment()
+    if author is not None:
+        environment["GIT_AUTHOR_NAME"], environment["GIT_AUTHOR_EMAIL"] = author
+    return subprocess.run(
+        git_command(directory, *args), env=environment, input=stdin, capture_output=True, check=check
+    )
 
 
 def _invalid(directory: str, reason: str) -> StudioError:
@@ -124,12 +138,12 @@ def _create(directory: str) -> HeldProject:
         raise _invalid(directory, "cannot be created") from error
     lock: FileLock | None = None
     try:
-        _git(path, "init", "--initial-branch=main")
+        run_git(path, "init", "--initial-branch=main")
         lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
         lock.acquire()
         (path / MARKER_FILE).write_text(ProjectMarker(format=1).model_dump_json() + "\n")
-        _git(path, "add", MARKER_FILE)
-        _git(path, "commit", "--message", "Create Trellis project")
+        run_git(path, "add", MARKER_FILE)
+        run_git(path, "commit", "--message", "Create Trellis project")
     except (OSError, Timeout, subprocess.CalledProcessError) as error:
         if lock is not None:
             lock.release()
@@ -149,12 +163,12 @@ def _refuse_unless_project_root(directory: str, path: Path) -> None:
         )
 
     result = subprocess.run(
-        _git_command(path, "rev-parse", "--show-toplevel"), env=_git_environment(), capture_output=True, text=True
+        git_command(path, "rev-parse", "--show-toplevel"), env=git_environment(), capture_output=True, text=True
     )
     if result.returncode != 0 or Path(result.stdout.strip()).resolve() != path:
         raise not_a_project()
     committed = subprocess.run(
-        _git_command(path, "show", f"HEAD:{MARKER_FILE}"), env=_git_environment(), capture_output=True
+        git_command(path, "show", f"HEAD:{MARKER_FILE}"), env=git_environment(), capture_output=True
     )
     if committed.returncode != 0:
         raise not_a_project()
@@ -205,8 +219,13 @@ def _open(directory: str) -> HeldProject:
     return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain()), lock, _read_location(path))
 
 
+def state_directory(project: Path) -> Path:
+    """Where Trellis keeps project state that is outside Git versioning and out of the working tree."""
+    return project / ".git" / "trellis-studio"
+
+
 def _location_file(path: Path) -> Path:
-    return path / ".git" / "trellis-studio" / "location.json"
+    return state_directory(path) / "location.json"
 
 
 def _read_location(path: Path) -> str:
@@ -261,67 +280,3 @@ async def record_location(held: HeldProject, location: str) -> None:
 
 
 INTEGRATION_BRANCH = "integration"
-_REFERENCES = Path(".git") / "trellis-studio" / "references"
-
-
-def _read_git(path: Path, *args: str) -> bytes:
-    return subprocess.run(_git_command(path, *args), env=_git_environment(), capture_output=True, check=True).stdout
-
-
-def _branch_tip(path: Path, branch: str) -> str | None:
-    result = subprocess.run(
-        _git_command(path, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}^{{commit}}"),
-        env=_git_environment(),
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode == 0:
-        return result.stdout.strip()
-    if result.returncode == 1:
-        return None
-    result.check_returncode()
-    raise AssertionError("unreachable")
-
-
-def _committed_file(path: Path, revision: str, file: str) -> bytes | None:
-    if not _read_git(path, "ls-tree", "--name-only", revision, "--", file).strip():
-        return None
-    return _read_git(path, "cat-file", "blob", f"{revision}:{file}")
-
-
-def _latest_commit_touching(path: Path, revision: str, files: Sequence[str]) -> str | None:
-    found = _read_git(path, "log", "-1", "--format=%H", revision, "--", *files).decode().strip()
-    return found or None
-
-
-def _reference_file(path: Path, reference: str) -> Path | None:
-    """The project-local file for a reference identifier, or None when the identifier is not a plain name."""
-    if not reference or reference in {".", ".."} or "/" in reference or "\\" in reference or "\0" in reference:
-        return None
-    return path / _REFERENCES / reference
-
-
-async def branch_tip(held: HeldProject, branch: str = INTEGRATION_BRANCH) -> str | None:
-    """The commit a branch currently points at, or None when the branch does not exist."""
-    return await asyncio.to_thread(_branch_tip, Path(held.view.path), branch)
-
-
-async def read_committed_file(held: HeldProject, revision: str, file: str) -> bytes | None:
-    """The bytes of a file as committed at a revision (never the working tree), or None when it is not there."""
-    return await asyncio.to_thread(_committed_file, Path(held.view.path), revision, file)
-
-
-async def latest_commit_touching(held: HeldProject, revision: str, files: Sequence[str]) -> str | None:
-    """The newest commit reachable from a revision that changed any of the files, or None when none did."""
-    return await asyncio.to_thread(_latest_commit_touching, Path(held.view.path), revision, files)
-
-
-async def reference_exists(held: HeldProject, reference: str) -> bool:
-    """Whether the project holds a reference file with this identifier."""
-    file = _reference_file(Path(held.view.path), reference)
-    return file is not None and await asyncio.to_thread(file.is_file)
-
-
-def reference_file(held: HeldProject, reference: str) -> Path | None:
-    """The project-local file holding a reference, or None when the identifier is not a plain name."""
-    return _reference_file(Path(held.view.path), reference)

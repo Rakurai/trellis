@@ -44,7 +44,7 @@
       </aside>
       <details>
         <summary>Carries these decisions</summary>
-        <p>How trusted material is entered without reaching outgoing chat or conversation history, which agent tools and diagnostics are safe, and whether the SDK session and transport recover thread state across reopen. Reading could not settle the last two, so the feature plan opened with a spike on them and cut its slices from the findings. The agent drafts UI-format workflows, the only format comfy-opt imports.</p>
+        <p>Which agent diagnostics are safe, and whether the SDK session and transport recover thread state across reopen. Reading could not settle these, so the feature plan opened with a spike and cut its slices from the findings. Trusted entry and the agent's wider project reads moved to <a href="#s-trusted">their own feature</a>, because nothing in this feature needs them while live runs use only non-confidential content. The agent drafts UI-format workflows, the only format comfy-opt imports.</p>
         <p>The run config contract is documented in <code>docs/model.md</code>, which both this feature and baseline execution plan against. The feature's first slice after the persisted thread implements it: the types, the completeness rule and one committed example. Its other slices follow that slice.</p>
       </details>
     </li>
@@ -82,6 +82,15 @@
           </aside>
         </li>
       </ol>
+    </li>
+
+    <li class="slice" id="s-trusted" data-state="proposed" data-tentative>
+      <h3><a href="../docs/stories/trusted-entry/story.md">Enter trusted material locally and let the agent read project evidence safely</a></h3>
+      <p>The operator gives Trellis material that must never leave their machine through a local path that keeps it from the agent, and the agent reads project evidence through scrubbed projections. A trusted value appears in no chat, stored conversation, error or log.</p>
+      <aside>
+        <p class="requires"><a href="#s-proposal">Attach references and draft a baseline proposal in conversation</a> — the agent, its locked-down configuration and the conversation it reports into.</p>
+        <p class="awaits"><a href="#l-trust">comfy-opt trusted-content boundary</a> — needed before any run uses confidential content. It does not block this feature.</p>
+      </aside>
     </li>
 
     <li class="slice" id="s-control" data-state="proposed" data-tentative>
@@ -128,7 +137,7 @@
     <li id="l-baseline"><strong>Baseline through <code>clo evaluate</code>.</strong> comfy-opt confirmed that the baseline is <code>clo evaluate</code> run through the comfy-opt adapter, which already runs and scores the workflow once outside the optimization loop. It needs no Optimus change. comfy-opt plans an output directory it owns, a minted run identifier, a manifest of identifiable outputs with per-output scores and the evaluation version, and an atomically written status file that a restarted Trellis can read. The seeds are the ones the approval declares. Until comfy-opt's redaction feature lands, the manifest carries numeric evidence only. Needed by <a href="#s-baseline">the baseline feature</a> for the live demonstration. Re-scoring retained images belongs to revalidation in <a href="#s-integrate">the integration feature</a>.</li>
     <li id="l-references"><strong>Reference binding and workflow input.</strong> comfy-opt proposes binding references as goal-spec state in the experiment target, which is the Trellis project repository, so Trellis writes the binding as a draft in the same repository. The binding records which reference fed which input. Only UI-format workflow import is accepted, and API-format input is rejected with a structured error. The proposal feature's intake states that the agent drafts UI format. comfy-opt reopens API-format import if Trellis reports that the agent cannot reliably emit UI format, which the feature's first spike tests. Needed by <a href="#s-proposal">the proposal feature</a> and <a href="#s-baseline">the baseline feature</a>.</li>
     <li id="l-capacity"><strong>Reported output capacity.</strong> comfy-opt documents no way for a consumer to learn how many outputs an evaluation supports. Trellis holds a limit of one output in its adapter until comfy-opt ships seed replicas, and refuses an approval that declares more. A reported capability would let the adapter drop that limit. Needed by <a href="#s-baseline">the baseline feature</a>.</li>
-    <li id="l-trust"><strong>Trusted-content boundary.</strong> Its structure and redaction are planned in later comfy-opt features, and until then its roadmap says no run uses genuinely confidential content. This bounds what a live demonstration may use. Trellis's own spike (2026-12-14) found it needs three things from comfy-opt: a handle resolver that puts no value in command arguments, repository files or the goal spec; scrubbed <code>clo</code> errors and logs together with a statement of which manifest and log fields can carry resolved values or media; and a way to mark handle-reference fields so workflow summaries can omit them mechanically. Needed by <a href="#s-proposal">the proposal feature</a>.</li>
+    <li id="l-trust"><strong>Trusted-content boundary.</strong> Its structure and redaction are planned in later comfy-opt features, and until then its roadmap says no run uses genuinely confidential content. This bounds what a live demonstration may use. Trellis's own spike (2026-12-14) found it needs three things from comfy-opt: a handle resolver that puts no value in command arguments, repository files or the goal spec; scrubbed <code>clo</code> errors and logs together with a statement of which manifest and log fields can carry resolved values or media; and a way to mark handle-reference fields so workflow summaries can omit them mechanically. Needed by <a href="#s-trusted">the trusted-entry feature</a> before any run uses confidential content.</li>
   </ul>
 
   <h3>optimus</h3>

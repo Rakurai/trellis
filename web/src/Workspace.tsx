@@ -1,10 +1,14 @@
 import { Alert, Box, Chip, IconButton, Link, SvgIcon, Typography } from "@mui/material";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import { ApprovalPanel } from "./ApprovalPanel";
+import { ConversationThread } from "./Conversation";
+import { Proposal } from "./Proposal";
+import { useProjectEvents } from "./projectEvents";
+import { References } from "./References";
 import type { ProjectView } from "./studio";
 
 const sectionLabel = {
@@ -19,6 +23,9 @@ const sectionLabel = {
 export function Workspace({ project, location }: { project: ProjectView; location: string | null }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
+  useProjectEvents();
+  // The displayed version is the workspace's to hold: the proposal region shows it and the conversation can open one into it.
+  const [selected, setSelected] = useState<string | null>(null);
   return (
     <Box
       sx={{
@@ -29,8 +36,8 @@ export function Workspace({ project, location }: { project: ProjectView; locatio
       }}
     >
       <Sidebar project={project} location={location} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
-      <Main project={project} location={location} />
-      <Conversation open={conversationOpen} onToggle={() => setConversationOpen((v) => !v)} />
+      <Main project={project} location={location} selected={selected} onSelect={setSelected} />
+      <Conversation open={conversationOpen} onToggle={() => setConversationOpen((v) => !v)} onOpenVersion={setSelected} />
     </Box>
   );
 }
@@ -146,7 +153,17 @@ function useReportLocation(location: string | null) {
   return report;
 }
 
-function Main({ project, location }: { project: ProjectView; location: string | null }) {
+function Main({
+  project,
+  location,
+  selected,
+  onSelect,
+}: {
+  project: ProjectView;
+  location: string | null;
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
   const report = useReportLocation(location);
   if (!location) {
     return (
@@ -206,21 +223,15 @@ function Main({ project, location }: { project: ProjectView; location: string | 
           {report.error.message}
         </Alert>
       )}
+      <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+        <References />
+        <Proposal selected={selected} onSelect={onSelect} />
+      </Box>
     </Box>
   );
 }
 
-function Conversation({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const api = useApi();
-  const thread = useQuery({
-    queryKey: ["conversation", "integration"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/project/conversations/integration");
-      if (error || !data) throw new Error(failureMessage(error, "The conversation did not load."));
-      return data;
-    },
-  });
-
+function Conversation({ open, onToggle, onOpenVersion }: { open: boolean; onToggle: () => void; onOpenVersion: (id: string) => void }) {
   return (
     <Box
       component="aside"
@@ -253,28 +264,7 @@ function Conversation({ open, onToggle }: { open: boolean; onToggle: () => void 
         )}
         <PanelToggle label={open ? "Hide conversation" : "Show conversation"} expanded={open} direction={open ? "right" : "left"} onToggle={onToggle} />
       </Box>
-      {open && (
-        <Box
-          sx={{
-            flex: 1,
-            minHeight: 0,
-            overflow: "hidden",
-            p: 2,
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "flex-end",
-            gap: 1,
-          }}
-        >
-          {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
-          {thread.data?.messages.length === 0 && <Typography sx={{ fontSize: 12, color: "#9097A1" }}>No messages yet</Typography>}
-          {thread.data?.messages.map((message) => (
-            <Typography key={message.id} sx={{ fontSize: 13 }}>
-              {message.text}
-            </Typography>
-          ))}
-        </Box>
-      )}
+      {open && <ConversationThread onOpenVersion={onOpenVersion} />}
     </Box>
   );
 }
