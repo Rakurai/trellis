@@ -9,7 +9,7 @@ export type VersionSummary = Schemas["VersionSummary"];
 export type Check = Schemas["Check"];
 export type SaveRequest = Schemas["SaveRequest"];
 
-const versionsKey = ["proposal", "versions"] as const;
+export const versionsKey = ["proposal", "versions"] as const;
 
 /** The shown form of a version identifier: the first seven characters of the commit id. */
 export const shortId = (id: string) => id.slice(0, 7);

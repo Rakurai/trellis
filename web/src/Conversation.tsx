@@ -1,15 +1,14 @@
 import { Alert, Box, Button, TextField, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
-import { EventsContext } from "./api/events";
 import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
+import { threadKey } from "./conversationQueries";
 
 type Entry = components["schemas"]["ThreadView"]["entries"][number];
 type AgentEntry = components["schemas"]["AgentEntry"];
 
-const threadKey = ["conversation", "integration"] as const;
 const muted = { fontSize: 12, color: "#9097A1" } as const;
 const stateWords: Partial<Record<AgentEntry["state"], string>> = {
   stopping: "Stopping",
@@ -21,13 +20,12 @@ const inFlight = (entry: Entry): entry is AgentEntry =>
   entry.kind === "agent" && (entry.state === "streaming" || entry.state === "stopping");
 
 /**
- * The Integration thread as the studio stores it, with a composer. Streamed text arrives by refetching the stored
- * thread whenever the project event stream reports a new revision, so a dropped stream converges on reconnect.
+ * The Integration thread as the studio stores it, with a composer. The workspace's project event stream refetches the
+ * stored thread when it reports a new revision, so a dropped stream converges on reconnect.
  */
 export function ConversationThread() {
   const api = useApi();
   const queries = useQueryClient();
-  const openStream = useContext(EventsContext);
   const [draft, setDraft] = useState("");
 
   const thread = useQuery({
@@ -38,15 +36,6 @@ export function ConversationThread() {
       return data;
     },
   });
-
-  useEffect(() => {
-    if (!openStream) return;
-    const stream = openStream("/api/project/events");
-    const refetch = () => void queries.invalidateQueries({ queryKey: threadKey });
-    stream.addEventListener("ready", refetch);
-    stream.addEventListener("thread", refetch);
-    return () => stream.close();
-  }, [openStream, queries]);
 
   const send = useMutation({
     mutationFn: async (text: string) => {

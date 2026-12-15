@@ -12,7 +12,7 @@ export type FakeSave = Schemas["SaveRequest"];
 export interface FakeVersionSeed extends Partial<Omit<FakeSave, "checks">> {
   checks?: Record<string, unknown>[];
   /** Who made the version. A version the operator saved is the default. */
-  source?: "operator" | "agent";
+  source?: Source;
   readiness?: FakeReadiness;
   /** The stored run config cannot be read, so the studio reports the version as unreadable. */
   unreadable?: boolean;
@@ -23,8 +23,8 @@ interface FakeReferenceLike {
   purpose: string;
 }
 
-// `source` is part of the studio's version views from the agent drafting slice. The worker who regenerates the API types types it against the schema.
-type StoredVersion = Schemas["VersionView"] & { workflow: string; source: "operator" | "agent" };
+type StoredVersion = Schemas["VersionView"] & { workflow: string };
+type Source = Schemas["VersionView"]["source"];
 
 /** A UI-format workflow with one titled image input, "Structure", feeding one saved output. */
 export const sampleWorkflow = JSON.stringify({
@@ -67,7 +67,7 @@ function isUiWorkflow(text: string): boolean {
 /** Versions are kept newest first, as the studio lists them. Ids are 40 characters, as a commit's are. */
 export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersionSeed[] = []) {
   const versions: StoredVersion[] = [];
-  const viewOf = (version: StoredVersion) => ({
+  const viewOf = (version: StoredVersion): Schemas["VersionView"] => ({
     id: version.id,
     saved_at: version.saved_at,
     source: version.source,
@@ -80,7 +80,7 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
     request: Omit<FakeSave, "checks"> & { checks: Record<string, unknown>[] },
     readiness?: FakeReadiness,
     unreadable = false,
-    source: "operator" | "agent" = "operator",
+    source: Source = "operator",
   ): StoredVersion {
     const workflow = request.workflow ?? versions[0]?.workflow ?? "";
     const bindings = request.bindings.map((binding) => ({
@@ -135,7 +135,9 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
 
   async function handle(path: string, request: Request): Promise<Response | null> {
     if (path === "/api/project/proposal/versions" && request.method === "GET")
-      return Response.json({ versions: versions.map(({ id, saved_at, source, readiness }) => ({ id, saved_at, source, readiness })) });
+      return Response.json({
+        versions: versions.map(({ id, saved_at, source, readiness }) => ({ id, saved_at, source, readiness })),
+      } satisfies Schemas["VersionList"]);
     if (path === "/api/project/proposal/versions" && request.method === "POST") {
       const body = (await request.json()) as FakeSave;
       const workflow = body.workflow ?? versions[0]?.workflow;
@@ -144,14 +146,14 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
       const latest = versions[0];
       const candidate = build(body);
       if (latest && JSON.stringify(latest.run_config) === JSON.stringify(candidate.run_config) && latest.workflow === workflow)
-        return Response.json({ created: false, version: viewOf(latest) });
+        return Response.json({ created: false, version: viewOf(latest) } satisfies Schemas["SaveResult"]);
       versions.unshift(candidate);
-      return Response.json({ created: true, version: viewOf(candidate) });
+      return Response.json({ created: true, version: viewOf(candidate) } satisfies Schemas["SaveResult"]);
     }
     const one = path.match(/^\/api\/project\/proposal\/versions\/([^/]+)$/);
     if (one && request.method === "GET") {
       const found = versions.find((version) => version.id === one[1]);
-      return found ? Response.json(viewOf(found)) : refusal("proposal_version_not_found", "There is no such version.", 404);
+      return found ? Response.json(viewOf(found) satisfies Schemas["VersionView"]) : refusal("proposal_version_not_found", "There is no such version.", 404);
     }
     return null;
   }

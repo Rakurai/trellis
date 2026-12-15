@@ -6,6 +6,7 @@ import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import { ConversationThread } from "./Conversation";
 import { Proposal } from "./Proposal";
+import { useProjectEvents } from "./projectEvents";
 import { References } from "./References";
 import type { ProjectView } from "./studio";
 
@@ -21,6 +22,7 @@ const sectionLabel = {
 export function Workspace({ project, location }: { project: ProjectView; location: string | null }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
+  useProjectEvents();
   return (
     <Box
       sx={{
