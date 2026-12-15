@@ -1,5 +1,6 @@
 """A new proposal version is announced on the project event stream, whoever saved it."""
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from agent_support import StartServer, draft_input, identifier, start_session, workflow_document
@@ -9,12 +10,22 @@ from proposal_support import FakeNodeTypes, save, save_body, saved, workflow_tex
 from studio_server import EventStream
 
 
-def next_proposal_event(stream: EventStream) -> dict[str, object]:
-    """The next `proposal` event, skipping the thread's own."""
-    while True:
-        name, data = stream.next_event()
-        if name == "proposal":
-            return data
+def next_proposal_event(stream: EventStream, timeout: float = 10) -> dict[str, object]:
+    """The next `proposal` event, skipping the thread's own. Fails when none arrives, so it never hangs."""
+
+    def read() -> dict[str, object]:
+        while True:
+            name, data = stream.next_event()
+            if name == "proposal":
+                return data
+
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        return pool.submit(read).result(timeout)
+    except TimeoutError:
+        raise AssertionError("the studio announced no new version") from None
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def test_a_saved_version_is_announced_with_its_identifier_and_no_content(
