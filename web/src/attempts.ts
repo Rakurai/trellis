@@ -4,6 +4,7 @@ import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
 
 export type AttemptView = components["schemas"]["AttemptView"];
+export type AttemptRef = components["schemas"]["AttemptRef"];
 export type RunConfigView = components["schemas"]["RunConfigView"];
 
 export const runConfigKey = ["run-config"] as const;
