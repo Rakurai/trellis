@@ -15,7 +15,7 @@
   <h1>Approve the proposal, render and score the baseline, reopen the result</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
-    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ 1fe0a19</dd></div>
+    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ ea89f26</dd></div>
     <div><dt>Specification</dt><dd><a href="spec.md">plans/baseline-execution/spec.md</a></dd></div>
     <div><dt>Story</dt><dd><a href="../../docs/stories/baseline-execution/story.md">docs/stories/baseline-execution/story.md</a></dd></div>
   </dl>
@@ -73,19 +73,19 @@
       </aside>
     </li>
 
-    <li class="slice" id="s-rerun" data-state="proposed" data-next>
-      <h3>Run again after a failed or interrupted attempt</h3>
+    <li class="slice" id="s-rerun" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/130">Run again after a failed or interrupted attempt</a></h3>
       <p>Run again records a new attempt for the same version. It is refused while the previous attempt is running or finished successfully, and Approve still returns the original attempt. The branch keeps at most one active attempt.</p>
       <aside>
         <p class="after"><a href="#s-restart">Survive a restart and show an interrupted attempt</a> — the interrupted state it acts on.</p>
       </aside>
     </li>
 
-    <li class="slice" id="s-position" data-state="proposed" data-tentative>
+    <li class="slice" id="s-position" data-state="proposed" data-next>
       <h3>Record the conversation position and keep trusted values out</h3>
       <p>A result records the thread tip at the moment the operator approved, so a later feature can branch from it. A distinctive trusted value appears in no result, error message or log.</p>
       <aside>
-        <p class="requires">Proposal feature: <a href="../baseline-proposal/plan.html#s-thread">persisted Integration thread</a> — the thread positions a result can record.</p>
+        <p class="why">The proposal feature's persisted Integration thread has merged, so the position is read from the real thread.</p>
         <p class="after"><a href="#s-partial">Show partial and failed renders honestly</a> — the errors and logs the boundary covers.</p>
       </aside>
     </li>
