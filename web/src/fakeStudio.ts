@@ -1,5 +1,6 @@
 import { createApiClient } from "./api/client";
 import type { EventStreamLike, OpenEventStream } from "./api/events";
+import { fakeProposal, type FakeVersionSeed } from "./fakeProposal";
 
 interface Failure {
   kind: string;
@@ -30,6 +31,8 @@ interface Options {
   entries?: FakeEntry[];
   /** References the studio already stores. */
   references?: FakeReference[];
+  /** Proposal versions the studio already stores, oldest first. */
+  proposal?: FakeVersionSeed[];
   /** The project the studio already holds when the page loads. */
   project?: { name: string; path: string };
   /** What the studio reports about the recorded or given project that failed to open. */
@@ -82,6 +85,7 @@ export function fakeStudio(options: Options = {}) {
   const entries: FakeEntry[] = [...(options.entries ?? [])];
   const references: FakeReference[] = [...(options.references ?? [])];
   const stops: string[] = [];
+  const proposal = fakeProposal(references, options.proposal);
   const events = fakeEventStream();
   let revision = entries.length;
   const streaming = () => entries.find((entry) => entry.kind === "agent" && entry.state === "streaming");
@@ -156,6 +160,8 @@ export function fakeStudio(options: Options = {}) {
     if (path === "/api/project/references") return Response.json({ references });
     if (/^\/api\/project\/references\/[^/]+\/media$/.test(path))
       return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
+    const handled = await proposal.handle(path, request);
+    if (handled) return handled;
     return new Response(null, { status: 404 });
   };
   const control = {
@@ -189,5 +195,5 @@ export function fakeStudio(options: Options = {}) {
     },
     stops,
   };
-  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, events };
+  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, events, versions: proposal.versions };
 }
