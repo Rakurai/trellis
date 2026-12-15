@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from trellis_studio.comfyui import WorkflowInspector
+from trellis_studio.comfyui import ComfyUIInspector, WorkflowInspector, address_from_environment
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
@@ -93,6 +93,8 @@ def create_app(
     project_path: Path | None = None,
     workflow_inspector: WorkflowInspector | None = None,
 ) -> FastAPI:
+    if workflow_inspector is None:
+        workflow_inspector = ComfyUIInspector(address_from_environment())
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
