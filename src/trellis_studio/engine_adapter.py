@@ -7,21 +7,22 @@ Assumptions about the manifest and status shape (slice #96, PROVISIONAL; none is
   inside the run directory; only `scored` carries `scores`. A replica index the manifest does not list is the caller's
   concern. The engine's own `message` on a failed output is free text and is never read. Any other status, a duplicate
   or negative `replica_index`, or an image that is absent or outside the run directory is a malformed manifest.
-- A6. A status file in the terminal state `failed` with no manifest is a run that ended without usable outputs. A
+- A6. A status file in the terminal state `failed` with no manifest is a run that ended without usable outputs,
+  whatever its recorded `outputs` hold; they are never converted or validated. A
   manifest that exists still decides the report. Terminal `succeeded` without a manifest stays malformed.
 - A10. While it runs the engine records each output it has finished in `status.json` as `outputs`: manifest output
   entries in the A5 shape, in the order they finished, with `completed` counting them. With no manifest this is the
-  only durable evidence of what a run that died finished. An entry that is malformed, or an image outside the run
-  directory, is a malformed status.
+  only durable evidence of what a run that died finished. Under a `running` status an entry that is malformed, or an
+  image outside the run directory, is a malformed status; under `failed` the outputs are not read.
 - A11. The engine process is identified by its process id together with the operating system's start time of that
   process. A process id held by a process with another start time (more than one second apart, the clock resolution) is
   not the engine. A process that has ended is gone whether or not it has been reaped (a zombie is gone). Nothing is
   ever signalled, waited on or cleaned up.
 - A12. Liveness is observed first and the files are read after, so a run that finishes and exits between the two is
   never called interrupted. A manifest decides finished whatever the process is doing. A terminal `failed` status with
-  no manifest is a run that ended without output, and a malformed status or manifest is a typed failure, whatever the
-  process is doing. Only a process that is gone, with neither a manifest nor a terminal status (not yet reported, or
-  `running`), is interrupted.
+  no manifest is a run that ended without output whatever its outputs record, and a malformed status or manifest is a
+  typed failure, whatever the process is doing. Only a process that is gone,
+  with neither a manifest nor a terminal status (not yet reported, or `running`), is interrupted.
 """
 
 import asyncio
@@ -36,7 +37,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import psutil
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 logger = logging.getLogger("trellis_studio")
 
@@ -199,13 +200,14 @@ class _OutputWithoutImage(_Strict):
 
 
 _ManifestOutput = _ScoredOutput | _EvaluationFailedWithImage | _OutputWithoutImage
+_RecordedOutputs = TypeAdapter(list[_ManifestOutput] | None)
 
 
 class _Status(_Strict):
     state: str
     completed: int
     total: int
-    outputs: list[_ManifestOutput] | None = None
+    outputs: object = None  # held raw; validated only where a status is read as running (A10)
 
 
 class _Manifest(_Strict):
@@ -329,12 +331,19 @@ def _read(run: LaunchedRun) -> EngineReport:
     if status is None:
         return Interrupted(()) if gone else NotYetReported()
     assert isinstance(status, _Status)
-    finished = tuple(_converted(run_dir, status.outputs or (), STATUS_FILE))
-    if status.state == "running" and 0 <= status.completed <= status.total:
-        return Interrupted(finished) if gone else Running(status.completed, status.total)
     if status.state == "failed":
         return EndedWithoutOutput()
+    if status.state == "running" and 0 <= status.completed <= status.total:
+        finished = tuple(_converted(run_dir, _recorded_outputs(status), STATUS_FILE))
+        return Interrupted(finished) if gone else Running(status.completed, status.total)
     raise MalformedReport(STATUS_FILE)
+
+
+def _recorded_outputs(status: _Status) -> list[_ManifestOutput]:
+    try:
+        return _RecordedOutputs.validate_python(status.outputs) or []
+    except ValidationError:
+        raise MalformedReport(STATUS_FILE) from None
 
 
 def _retained_image(root: Path, file: str, report: str) -> Path:
