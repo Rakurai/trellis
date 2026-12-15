@@ -31,6 +31,7 @@ from trellis_studio.engine_adapter import (
     EvaluationFailed,
     Finished,
     FinishedOutput,
+    Interrupted,
     LaunchedRun,
     LaunchRequest,
     MalformedReport,
@@ -275,7 +276,12 @@ class ApprovalService:
                 checks=tuple(Check(check.id, check.measure) for check in evaluation.checks),
             )
             run = asyncio.run_coroutine_threadsafe(self._adapter.launch(request), loop).result()
-            return EngineRun(run_id=run.run_id, run_directory=str(run.run_dir), process_id=run.process.pid)
+            return EngineRun(
+                run_id=run.run_id,
+                run_directory=str(run.run_dir),
+                process_id=run.process.pid,
+                process_started_at=run.process.started_at,
+            )
 
         try:
             attempt, _ = await asyncio.to_thread(
@@ -320,11 +326,11 @@ class ApprovalService:
             run = LaunchedRun(
                 attempt.engine.run_id,
                 Path(attempt.engine.run_directory),
-                ProcessIdentity(attempt.engine.process_id, attempt.created_at),
+                ProcessIdentity(attempt.engine.process_id, attempt.engine.process_started_at),
             )
             try:
                 report = await self._adapter.read(run)
-                if isinstance(report, Finished | EndedWithoutOutput):
+                if isinstance(report, Finished | EndedWithoutOutput | Interrupted):
                     declared = await self._declared_evaluation_version(attempt)
                     attempt = await asyncio.to_thread(self._retain, attempt, report, declared)
             except (MalformedReport, OSError) as error:
@@ -372,18 +378,23 @@ class ApprovalService:
             if self._store.read_image(attempt.attempt_id, output.slot_id) is not None
         }
 
-    def _retain(self, attempt: Attempt, report: Finished | EndedWithoutOutput, declared_version: str) -> Attempt:
+    def _retain(
+        self, attempt: Attempt, report: Finished | EndedWithoutOutput | Interrupted, declared_version: str
+    ) -> Attempt:
         """Retain one slot per declared output: the listed outputs by their status, every other index as missing. A run
-        that ended without usable output has every slot missing and the evaluation version its run config declared."""
+        that ended without usable output has every slot missing and the evaluation version its run config declared. An
+        interrupted run keeps the outputs it finished, under the declared version, with no aggregates."""
         count = attempt.output_count
         listed: dict[int, Output] = {}
         evaluation_version = declared_version
         aggregates = None
         if isinstance(report, Finished):
             evaluation_version, aggregates = report.evaluation_version, report.aggregates
+        if isinstance(report, Finished | Interrupted):
+            source = "manifest.json" if isinstance(report, Finished) else "status.json"
             for output in report.outputs:
                 if not 0 <= output.replica_index < count or output.replica_index in listed:
-                    raise MalformedReport("manifest.json")
+                    raise MalformedReport(source)
                 listed[output.replica_index] = output
         outputs: list[OutputToRetain | UnscoredOutputToRetain] = []
         for position in range(count):
@@ -406,6 +417,10 @@ class ApprovalService:
                     outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.RENDER_FAILED))
                 case _:
                     outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.MISSING))
+        if isinstance(report, Interrupted):
+            retained = self._store.interrupt(attempt.attempt_id, evaluation_version, outputs)
+            logger.warning("attempt interrupted attempt=%s kept_outputs=%d", attempt.attempt_id, len(listed))
+            return retained
         return self._store.retain(attempt.attempt_id, evaluation_version, outputs, aggregates)
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:

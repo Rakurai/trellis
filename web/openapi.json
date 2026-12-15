@@ -504,7 +504,8 @@
         "type": "string",
         "enum": [
           "running",
-          "complete"
+          "complete",
+          "interrupted"
         ],
         "title": "AttemptState"
       },

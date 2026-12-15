@@ -12,6 +12,9 @@ Reconcile all of it with the proposal feature's types when they exist.
 """
 
 import json
+import os
+import signal
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
@@ -131,6 +134,7 @@ class SubstituteEngine:
         outputs: list[dict[str, object]] | None = None,
         aggregates: dict[str, float] | None = None,
         ending: str | None = None,
+        crash_after: int | None = None,
     ) -> None:
         """Shape the evidence the substitute's manifest reports; see `substitute_engine` for the keys."""
         body: dict[str, object] = {"outputs": outputs or []}
@@ -138,6 +142,8 @@ class SubstituteEngine:
             body["aggregates"] = aggregates
         if ending is not None:
             body["ending"] = ending
+        if crash_after is not None:
+            body["crash_after"] = crash_after
         (self.control / "report.json").write_text(json.dumps(body))
 
     def linger_after_finishing(self) -> None:
@@ -162,6 +168,58 @@ class SubstituteEngine:
                 )
             )
         return found
+
+    def kill(self, run_id: str) -> None:
+        """End the engine process of one run at once, as a crash or the operating system does, with no cleanup."""
+        pid = int(json.loads((self.control / "invocations" / f"{run_id}.json").read_text())["pid"])
+        os.kill(pid, signal.SIGKILL)
+
+    def await_exit(self, run_id: str) -> int:
+        """Wait for one run's engine process to end and return its exit code; negative means a signal ended it.
+
+        The engine is a child of the test process, so reaping it here leaves no zombie behind and the process is wholly
+        gone for the studio's next read.
+        """
+        pid = int(json.loads((self.control / "invocations" / f"{run_id}.json").read_text())["pid"])
+        ended: list[int] = []
+
+        def reaped() -> bool:
+            try:
+                done, status = os.waitpid(pid, os.WNOHANG)
+            except ChildProcessError:
+                ended.append(0)
+                return True
+            if done:
+                ended.append(os.waitstatus_to_exitcode(status))
+            return bool(done)
+
+        wait_until(reaped, f"the engine of run {run_id} to exit")
+        return ended[0]
+
+    def launch_stray(self, run_dir: Path, run_id: str, seeds: tuple[int, ...] = (7,)) -> subprocess.Popen[bytes]:
+        """Start a substitute engine that no attempt records, as a launch whose record write never happened leaves."""
+        run_dir.mkdir(parents=True)
+        (run_dir / WORKFLOW_FILE).write_bytes(WORKFLOW_BYTES)
+        goal = {"evaluation_version": EVALUATION_VERSION, "seeds": list(seeds), "output_count": len(seeds)}
+        (run_dir / "goal-spec.json").write_text(json.dumps({**goal, "bindings": [], "checks": []}))
+        return subprocess.Popen(
+            [
+                *self.command,
+                "evaluate",
+                "--run-dir",
+                str(run_dir),
+                "--run-id",
+                run_id,
+                "--workflow",
+                str(run_dir / WORKFLOW_FILE),
+                "--goal-spec",
+                str(run_dir / "goal-spec.json"),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
 
     def launch_count(self) -> int:
         return len(self.invocations()) if (self.control / "invocations").exists() else 0

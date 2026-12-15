@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import signal
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -124,9 +125,17 @@ def test_a_running_status_never_overrides_a_manifest_backed_finish(tmp_path: Pat
     assert isinstance(asyncio.run(EngineAdapter(["x"]).read(run)), Finished)
 
 
-def test_nothing_written_yet_is_not_yet_reported(tmp_path: Path) -> None:
-    run = LaunchedRun("run-1", tmp_path, _identity())
-    assert asyncio.run(EngineAdapter(["x"]).read(run)) == NotYetReported()
+def test_nothing_written_yet_is_not_yet_reported_while_the_engine_is_alive(tmp_path: Path) -> None:
+    adapter = EngineAdapter([sys.executable, "-c", "import time; time.sleep(60)"])
+
+    async def scenario() -> None:
+        run = await adapter.launch(request(tmp_path / "run"))
+        try:
+            assert await adapter.read(run) == NotYetReported()
+        finally:
+            os.kill(run.process.pid, signal.SIGKILL)
+
+    asyncio.run(scenario())
 
 
 def test_a_nonexistent_engine_command_is_a_typed_failure_with_no_runner_detail(

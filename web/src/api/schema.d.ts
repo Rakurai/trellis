@@ -170,7 +170,7 @@ export interface components {
          * AttemptState
          * @enum {string}
          */
-        AttemptState: "running" | "complete";
+        AttemptState: "running" | "complete" | "interrupted";
         /** AttemptView */
         AttemptView: {
             /** Attempt Id */
