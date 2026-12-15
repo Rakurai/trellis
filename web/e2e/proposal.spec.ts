@@ -46,6 +46,7 @@ test("two saved versions of a proposal are both present, with their content, aft
   await proposal.getByRole("spinbutton", { name: "Output count" }).fill("1");
   await proposal.getByRole("button", { name: "Save version" }).click();
   await expect(proposal.getByRole("status")).toContainText("Saved version");
+  await expect(proposal.getByRole("heading", { name: /^Version / })).not.toHaveText(`Version ${first}`);
   const second = (await proposal.getByRole("heading", { name: /^Version / }).innerText()).replace("Version ", "");
   expect(second).not.toBe(first);
 
