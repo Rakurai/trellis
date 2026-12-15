@@ -8,7 +8,7 @@ Working notes. `spec.md` governs approved requirements.
 
 - Candidates: Trellis queries the local ComfyUI directly for its node definitions, or comfy-opt exposes the information. The first adds a direct ComfyUI dependency that the architecture does not currently describe. The second is a sibling request not yet made.
 - Consequence of deferring: the editing slice reads node types through the contract's injected provider. Until a real source exists, a version reports its node types as unavailable and cannot be approved. The editing and agent slices build and test with a fake provider.
-- Revisit: the agent drafting slice does not read installed resources, so it proceeds without this. The slice that gives the agent project reads and installed resources needs the decision first, and in any case before baseline execution's live demonstration and the feature PR. Needs the lead's decision because it changes an engine boundary.
+- Revisit: the agent drafting slice does not read installed resources, so it proceeds without this. The slice that would give the agent installed resources was cut with trusted entry, yet the story still lists installed resources among the agent's reads (behavior and criteria 8). Whether that read stays in this feature, and where node types come from, needs the lead's decision before the feature PR, and in any case before baseline execution's live demonstration. It changes an engine boundary.
 
 ## Confirmation: where proposal versions live
 
@@ -20,7 +20,7 @@ The agent's tool schemas drop the top-level `required`, so a missing field is re
 
 ## Limitations from the agent slice, for later planning
 
-- The agent cannot read a stored workflow's text values, so it adapts a workflow the operator pastes or one it drafts. The reads slice can widen the summary once installed resources give it the node schema.
+- The agent cannot read a stored workflow's text values, so it adapts a workflow the operator pastes or one it drafts. A later read of installed resources could widen the summary by giving it the node schema.
 - A draft call that begins after a stop request but before the stream ends still saves. If recording the saved-draft note fails after the commit, the thread says the draft was not saved though the version exists.
 - `Proposal.tsx` sets the parent's selection during render, which React may warn about. Move it into an effect when the file is next touched.
 

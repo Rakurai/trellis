@@ -23,17 +23,14 @@ Status: draft for lead approval. Nothing here is published or committed until ap
 
 ## Agreements from the spikes
 
-Evidence is in `spike-results/session-recovery/` and `spike-results/trusted-entry/`, with findings on issues #56 and #57. Pin the Claude Agent SDK version, because the CLI behavior the findings rely on may change between releases.
+Evidence is in `spike-results/session-recovery/` and `spike-results/trusted-entry/`, with findings on issues #56 and #57. This feature uses the safe agent configuration and error-text findings from the second spike. Its trusted-entry and read-projection findings belong to the trusted-entry feature, which takes over that evidence. Pin the Claude Agent SDK version, because the CLI behavior the findings rely on may change between releases.
 
 - **Agent configuration.** Run the agent with no built-in tools, an in-process MCP server of Trellis operations only, an explicit allow-list, `permission_mode="dontAsk"`, no setting sources or skills, verbatim prompts, a registered stderr callback and a minimal environment. A pre-tool hook denies by name and logs names only. The default SDK options are not isolated, so this configuration is required. The single write operation is the draft of a run config.
 - **Session placement.** Each project sets `CLAUDE_CONFIG_DIR` to a directory inside `.git/trellis-studio/` so no session state lives outside the project, and sets a long transcript retention. Trellis keeps a thread record (thread id to SDK session id) and its own append-only turn log written from the stream it receives. Reopen renders from that log and starts no process. The next message resumes the session by id. The log, not the SDK transcript reader, is the history of record, because the reader drops pre-compaction turns.
 - **Stopping a reply.** Interrupt the client for that thread only. The SDK reports an interrupt as an error, so Trellis keys on the terminal reason. A crashed backend leaves no interrupt marker, so Trellis marks a reply that was in flight at startup as partial.
 - **Concurrency.** One client per thread. This feature has only the Integration thread, so concurrency stays a design constraint and not a tested capability. An SSE reconnect during a reply is tested in the first slice.
 - **Workflow drafting.** The spike found valid UI-format output in 8 of 8 attempts on a small sample, with stale link counters that Trellis normalizes. Drafts are checked structurally before being shown as ready. This does not reopen the API-format question.
-- **Trusted entry.** The operator enters a trusted value through a dedicated loopback route or command that never touches the agent or the conversation store. The value goes in the body only, is stored outside Git and outside the SDK session directory with owner-only permissions, and the agent sees handle names only. The route returns no length or hash, uses a custom validation handler that returns no input echo, logs error classes only, and an unhandled error leaks nothing. Trellis checks outgoing text against the registered values before sending and before logging. A pasted value Trellis has not registered cannot be detected, which limits the guarantee.
 - **Error text.** Provider and runner error text can echo content and is classified before display, never shown raw or logged raw.
-- **Read projections.** Typed allow-lists scrubbed against the registered values: workflow summaries without free-text widget values or host paths, installed resources as names and versions, media as opaque ids with purposes, trusted values as handle names. They cannot be tested against comfy-opt's boundary until it exists.
-- **Sibling requests.** comfy-opt needs to supply a handle resolver that puts no value in command arguments, repository files or the goal spec, scrubbed errors and logs with a statement of which fields can carry resolved values, and a way to mark handle-reference fields. These are recorded in the roadmap ledger and not filed.
 
 ## Agreements from the first slice's design
 
@@ -99,9 +96,9 @@ Slice issue #94. Routes, wire models and the operation contents below are owned 
 The plan opens with two spikes. Slices are cut from their findings and stay tentative until then.
 
 1. **Spike A, session and transport recovery.** Project-local session placement, restoring a thread after reopen without replaying a stream, stopping a reply without side effects, concurrent threads, and whether the agent can reliably emit UI-format workflows. The first slice (references with purposes and a persisted thread) is cut from this.
-2. **Spike B, trusted entry and diagnostics.** What stays out of outgoing chat, stored sessions, errors and logs, which tool projections are safe, and how the local trusted-entry path works. The slice that gives the agent project reads and trusted entry waits for this.
+2. **Spike B, trusted entry and diagnostics.** What stays out of outgoing chat, stored sessions, errors and logs, which tool projections are safe, and how the local trusted-entry path works. This feature uses its safe agent configuration. The trusted-entry feature takes over the rest of its evidence.
 
-Slice order after the spikes: the persisted thread, then the run config contract, then editing and reviewing versioned proposals, then the agent drafting them, then project reads and trusted entry.
+Slice order: the persisted thread, then the run config contract, then editing and reviewing versioned proposals, then the agent drafting them. Project reads and trusted entry were cut from this feature and are their own feature, `trusted-entry`.
 
 ## Unresolved
 

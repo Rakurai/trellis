@@ -13,8 +13,7 @@ From a blank project, the operator describes what they want, attaches reference 
 - The workspace shows what will run in plain terms: the references, the change, the checks every output must pass, the optional targets and the budget. Graph and evaluation detail open on demand. A required check says what it measures, whether it applies to each output or to an aggregate, and what evidence satisfies it.
 - The operator can edit the draft. Each saved edit and each agent revision is a new version of the proposal. Earlier versions remain reviewable.
 - Conversation turns, references and proposal versions survive closing and reopening the project. Reopening restores the thread without replaying a stream.
-- The agent can read project evidence and draft proposals in the current thread. It cannot launch execution or perform any other authorized action. Chatting, attaching, drafting, editing and viewing never submit a render.
-- The agent receives textual evidence only. The operator has a local way to enter trusted material that keeps it out of the outgoing chat, the stored conversation, errors and logs.
+- The agent can read the project's references, the installed resources and the current proposal, and draft proposals in the current thread. It cannot launch execution or perform any other authorized action. Chatting, attaching, drafting, editing and viewing never submit a render.
 - When the agent, its runtime or installed-resource inspection is unavailable, the operator is told in words what failed and what still works. A malformed or incomplete proposal is shown as such and is never presented as ready to approve.
 
 ## Acceptance criteria
@@ -25,17 +24,18 @@ From a blank project, the operator describes what they want, attaches reference 
 4. Stopping a streaming reply leaves the thread, references and proposal versions intact and does not end other work.
 5. After closing and reopening the project, the thread, references and every proposal version are present.
 6. No operation in this feature submits a render or changes Main, including every agent tool call.
-7. A distinctive trusted value entered through the local path appears in no outgoing chat content, stored conversation, error message or log.
-8. A proposal with a missing required piece, such as an unscored output, is flagged and cannot be shown as ready.
-9. Agent or runtime failure leaves the project usable, with the failure explained in the thread.
+7. A proposal with a missing required piece, such as an unscored output, is flagged and cannot be shown as ready.
+8. Agent or runtime failure leaves the project usable, with the failure explained in the thread.
 
 ## Scope boundaries
 
 - Excludes approval, execution, results, qualification of real outputs and Main acceptance. The next feature authorizes the displayed proposal and runs it.
 - Excludes branches, forks and any thread other than Integration.
-- The proposal must be expressible in the form comfy-opt will accept, but this feature does not run comfy-opt. Pass or fail and thresholds are Trellis's: comfy-opt supplies continuous scores and detections, and a missing output or a check without evidence is unverified rather than failing. Reference bindings are drafted as state in the project repository, which is also the target comfy-opt evaluates.
+- Excludes the operator's local entry of trusted material and the agent's reads of project evidence beyond the items above. The trusted-entry feature delivers them. Until then the agent receives textual evidence only, and no live run uses confidential content.
+- The proposal must be expressible in the form comfy-opt will accept, but this feature does not run comfy-opt. Reference bindings are drafted as state in the project repository, which is also the target comfy-opt evaluates.
 
 ## Open questions
 
-- Whether the SDK session and transport can recover the thread after reopen, and which agent diagnostics, tool projections and trusted-entry flows are safe to enable. Reading cannot settle these, so the feature plan opens with a spike on them and cuts slices from its findings. The story requires only the outcomes above.
+- Whether the SDK session and transport can recover the thread after reopen, and which agent diagnostics are safe to enable. Reading cannot settle these, so the feature plan opens with a spike on them and cuts slices from its findings. The story requires only the outcomes above.
 - Whether the agent can reliably emit UI-format workflows. The agent drafts UI format, which is what comfy-opt imports, and adapting a supplied workflow is the preferred path. A finding that it cannot is reported to comfy-opt, which would reopen API-format import.
+- How the baseline's required checks and optional targets map onto comfy-opt's goal axes and its per-output manifest. The manifest is not yet implemented, so intake states the assumption it designs against.

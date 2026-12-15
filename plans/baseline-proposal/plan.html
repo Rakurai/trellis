@@ -40,7 +40,7 @@
         <li class="slice" id="k-trust" data-kind="spike" data-state="delivered">
           <h3>Trusted entry and agent diagnostics</h3>
           <p>Which tool projections, trusted-entry flows and diagnostics keep a trusted value out of outgoing chat, stored sessions, errors and logs?</p>
-          <p class="why">It gates giving the agent project reads, and it runs in parallel with the session spike.</p>
+          <p class="why">It settles the safe agent configuration the chat runs under, and it runs in parallel with the session spike. Its trusted-entry findings go to the trusted-entry feature.</p>
           <p class="findings"><a href="https://github.com/Rakurai/trellis/issues/57">#57</a>: a locked-down agent configuration, a body-only local entry route with scrubbed errors and logs, and typed read projections keep a canary out of every surface tested. Values Trellis has not registered cannot be detected.</p>
         </li>
       </ol>
@@ -59,7 +59,7 @@
     <li class="slice" id="s-contract" data-state="delivered">
       <h3>Implement the run config contract</h3>
       <p>The run config types, the completeness rule and one committed example exist as the contract in <code>docs/model.md</code> defines them. The example covers a UI-format workflow, bound references, required and optional checks with scope and threshold, seeds and an output count.</p>
-      <p class="why">Baseline execution plans against this contract, so it merges before the drafting and trusted-entry slices.</p>
+      <p class="why">Baseline execution plans against this contract, so it merges before the drafting slice.</p>
       <aside>
         <p class="after"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the reference identities the bindings name. Merged.</p>
       </aside>
@@ -87,20 +87,10 @@
       </aside>
       <details>
         <summary>Delivered, with questions for the lead</summary>
-        <p class="findings">Merged in <a href="https://github.com/Rakurai/trellis/pull/110">PR #110</a>. The agent has three operations (read references, read a version, draft a run config) and each draft is a version marked as the agent's. The SDK still validates tool argument types itself and its message can quote a model-supplied value back to the model, so the lead can ask for permissive input schemas. The agent cannot read a stored workflow's text values, which limits adapting a stored workflow until the reads slice. Real SDK behavior for argument validation, denied calls and interrupts during a tool call is unverified.</p>
+        <p class="findings">Merged in <a href="https://github.com/Rakurai/trellis/pull/110">PR #110</a>. The agent has three operations (read references, read a version, draft a run config) and each draft is a version marked as the agent's. The SDK still validates tool argument types itself and its message can quote a model-supplied value back to the model, so the lead can ask for permissive input schemas. The agent cannot read a stored workflow's text values, which limits adapting a stored workflow. Real SDK behavior for argument validation, denied calls and interrupts during a tool call is unverified.</p>
       </details>
     </li>
 
-    <li class="slice" id="s-trust" data-state="proposed" data-tentative>
-      <h3>Project reads, installed resources and trusted entry for the agent</h3>
-      <p>The agent reads project evidence and installed resources through safe projections, and the operator can enter trusted material locally. Trusted values stay out of outgoing chat, stored conversation, errors and logs.</p>
-      <aside>
-        <p class="requires"><a href="#k-trust">Trusted entry and agent diagnostics</a> — which projections and flows are safe.</p>
-        <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the thread it reads and reports into.</p>
-        <p class="after"><a href="#s-agent">The agent drafts and adapts a baseline proposal</a> — the drafting path whose reads it makes safe.</p>
-        <p class="awaits">The lead's decision on the source of installed node types — needed before the agent reads installed resources.</p>
-      </aside>
-    </li>
   </ol>
 </section>
 
