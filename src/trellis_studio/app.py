@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -19,10 +19,13 @@ from starlette.types import Scope
 
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
+from trellis_studio.approval import ApprovalService, AttemptView
+from trellis_studio.comfyui import ComfyUIInspector, address_from_environment
+from trellis_studio.engine_adapter import EngineAdapter
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
-from trellis_studio.node_types import NodeTypeSource, NoNodeTypeSource
+from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.project_store import (
     LOCATIONS,
     HeldProject,
@@ -34,6 +37,7 @@ from trellis_studio.project_store import (
 )
 from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, VersionList, VersionView
 from trellis_studio.references import MAX_BYTES, ReferenceStore, ReferenceView
+from trellis_studio.run_config_view import RunConfigView
 from trellis_studio.thread import THREAD_ID, IntegrationThread, MessageAccepted, StopAccepted, ThreadView
 
 logger = logging.getLogger("trellis_studio")
@@ -52,6 +56,18 @@ _STATUS = {
     ErrorKind.PROJECT_OPEN_ELSEWHERE: 409,
     ErrorKind.PROJECT_CREATION_FAILED: 500,
     ErrorKind.LOCATION_NOT_FOUND: 404,
+    ErrorKind.RUN_CONFIG_MISSING: 404,
+    ErrorKind.RUN_CONFIG_INVALID: 422,
+    ErrorKind.RUN_CONFIG_INCOMPLETE: 422,
+    ErrorKind.OUTPUT_CAPACITY_EXCEEDED: 422,
+    ErrorKind.VERSION_NOT_CURRENT: 409,
+    ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT: 409,
+    ErrorKind.ATTEMPT_NOT_FOUND: 404,
+    ErrorKind.ATTEMPT_NOT_FAILED: 409,
+    ErrorKind.ENGINE_UNAVAILABLE: 502,
+    ErrorKind.COMFYUI_UNREACHABLE: 502,
+    ErrorKind.ENGINE_REPORT_MALFORMED: 502,
+    ErrorKind.OUTPUT_NOT_FOUND: 404,
     ErrorKind.REFERENCE_INVALID: 422,
     ErrorKind.REFERENCE_TOO_LARGE: 413,
     ErrorKind.REFERENCE_NOT_FOUND: 404,
@@ -65,6 +81,8 @@ _STATUS = {
     ErrorKind.PROPOSAL_VERSION_NOT_FOUND: 404,
     ErrorKind.PROPOSAL_UNREADABLE: 500,
 }
+
+DEFAULT_ENGINE_COMMAND = ("clo",)
 
 
 class StudioView(BaseModel):
@@ -88,6 +106,10 @@ class CreateProjectRequest(BaseModel):
 
 class OpenProjectRequest(BaseModel):
     directory: str
+
+
+class ApprovalRequest(BaseModel):
+    version: str
 
 
 class ReferenceList(BaseModel):
@@ -128,12 +150,16 @@ def create_app(
     project_path: Path | None = None,
     agent: AgentRuntime | None = None,
     node_types: NodeTypeSource | None = None,
+    engine_command: Sequence[str] | None = None,
 ) -> FastAPI:
     """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available.
 
-    `node_types` is where proposal readiness learns which node types are installed; None means no source is
-    configured, so a version reports its node types as unavailable.
+    `node_types` is where proposal readiness learns which node types are installed; None composes the
+    `ComfyUIInspector` at the address in the environment, read once here.
+
+    `engine_command` launches the render engine.
     """
+    node_source = node_types if node_types is not None else ComfyUIInspector(address_from_environment())
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
@@ -142,6 +168,7 @@ def create_app(
     thread: IntegrationThread | None = None
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
+    approvals: ApprovalService | None = None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -175,7 +202,7 @@ def create_app(
                 held = await acquire(directory)
                 state = state_directory(Path(held.view.path))
                 references = ReferenceStore(state / "references")
-                proposal = ProposalStore(Path(held.view.path), references, node_types or NoNodeTypeSource())
+                proposal = ProposalStore(Path(held.view.path), references, node_source)
                 thread = IntegrationThread(
                     state / "threads" / THREAD_ID,
                     state / "agent",
@@ -194,6 +221,15 @@ def create_app(
         await asyncio.to_thread(write_last_project, home, held.view.path)
         logger.info("%s project completed: %s after %.3fs", operation, held.view.path, time.monotonic() - started)
         return held.view
+
+    def approval_service() -> ApprovalService:
+        nonlocal approvals
+        if held is None or proposal is None or references is None or thread is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        if approvals is None:
+            adapter = EngineAdapter(engine_command or DEFAULT_ENGINE_COMMAND)
+            approvals = ApprovalService(held, adapter, proposal, references, thread)
+        return approvals
 
     @app.exception_handler(StudioError)
     def studio_error(_: Request, error: StudioError) -> JSONResponse:
@@ -390,6 +426,81 @@ def create_app(
             raise StudioError(ErrorKind.LOCATION_NOT_FOUND, f"There is no location named {request.location}.")
         await record_location(held, request.location)
         return LocationView(location=request.location)
+
+    @app.get(
+        "/api/project/run-config",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.COMFYUI_UNREACHABLE,
+        ),
+    )
+    async def run_config() -> RunConfigView:
+        return await approval_service().view()
+
+    @app.post(
+        "/api/project/approvals",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.RUN_CONFIG_INCOMPLETE,
+            ErrorKind.OUTPUT_CAPACITY_EXCEEDED,
+            ErrorKind.VERSION_NOT_CURRENT,
+            ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
+            ErrorKind.ENGINE_UNAVAILABLE,
+            ErrorKind.COMFYUI_UNREACHABLE,
+            ErrorKind.ENGINE_REPORT_MALFORMED,
+            ErrorKind.THREAD_UNREADABLE,
+        ),
+    )
+    async def approve(request: ApprovalRequest) -> AttemptView:
+        return await approval_service().approve(request.version)
+
+    @app.post(
+        "/api/project/attempts/{attempt_id}/run-again",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.VERSION_NOT_CURRENT,
+            ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
+            ErrorKind.ATTEMPT_NOT_FAILED,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.RUN_CONFIG_INCOMPLETE,
+            ErrorKind.OUTPUT_CAPACITY_EXCEEDED,
+            ErrorKind.ENGINE_UNAVAILABLE,
+            ErrorKind.COMFYUI_UNREACHABLE,
+            ErrorKind.ENGINE_REPORT_MALFORMED,
+            ErrorKind.THREAD_UNREADABLE,
+        ),
+    )
+    async def run_again(attempt_id: str) -> AttemptView:
+        return await approval_service().run_again(attempt_id)
+
+    @app.get(
+        "/api/project/attempts/{attempt_id}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.ENGINE_REPORT_MALFORMED,
+            ErrorKind.RUN_CONFIG_INVALID,
+        ),
+    )
+    async def attempt(attempt_id: str) -> AttemptView:
+        return await approval_service().attempt(attempt_id)
+
+    @app.get(
+        "/api/project/attempts/{attempt_id}/outputs/{slot_id}/image",
+        response_class=Response,
+        responses={
+            200: {"content": {"image/png": {}}},
+            **_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.ATTEMPT_NOT_FOUND, ErrorKind.OUTPUT_NOT_FOUND),
+        },
+    )
+    async def output_image(attempt_id: str, slot_id: str) -> Response:
+        return Response(await approval_service().output_image(attempt_id, slot_id), media_type="image/png")
 
     if (web_root / "index.html").is_file():
         app.mount("/", _WebApp(directory=web_root, html=True))

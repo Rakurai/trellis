@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 if TYPE_CHECKING:
+    from baseline_support import BaselineProject, SubstituteEngine
     from fake_agent import FakeAgent
     from studio_server import Studio
     from trellis_studio.node_types import NodeTypeSource
@@ -25,7 +26,8 @@ LOOPBACK_BASE_URL = "http://127.0.0.1:8000"
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A home directory with no git identity, signing or hooks, as on a clean machine.
 
-    Every test gets it, so nothing can read or write the developer's real ~/.trellis.
+    Every test gets it, so nothing can read or write the developer's real ~/.trellis. ComfyUI is configured at a
+    loopback port nothing listens on, so a studio that is not given a node type source never reaches a developer's own.
     """
     home = tmp_path / "home"
     home.mkdir()
@@ -36,6 +38,10 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         monkeypatch.delenv(f"GIT_AUTHOR_{name}", raising=False)
         monkeypatch.delenv(f"GIT_COMMITTER_{name}", raising=False)
     monkeypatch.delenv("EMAIL", raising=False)
+    with socket.socket() as closed:
+        closed.bind(("127.0.0.1", 0))
+        no_comfyui = f"http://127.0.0.1:{closed.getsockname()[1]}"
+    monkeypatch.setenv("TRELLIS_COMFYUI_URL", no_comfyui)
     return home
 
 
@@ -134,6 +140,22 @@ def start_studio(home: Path) -> Iterator[Callable[..., StudioProcess]]:
     yield start
     for studio in started:
         studio.stop()
+
+
+@pytest.fixture
+def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> "SubstituteEngine":
+    """The substitute engine, controlled through marker files in its own directory."""
+    from baseline_support import set_control_directory
+
+    return set_control_directory(tmp_path / "engine-control", lambda name, value: monkeypatch.setenv(name, value))
+
+
+@pytest.fixture
+def baseline(tmp_path: Path) -> "BaselineProject":
+    """A project whose integration branch can hold committed run config versions."""
+    from baseline_support import BaselineProject
+
+    return BaselineProject(tmp_path / "project")
 
 
 @pytest.fixture

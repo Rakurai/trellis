@@ -732,6 +732,354 @@
           }
         }
       }
+    },
+    "/api/project/run-config": {
+      "get": {
+        "summary": "Run Config",
+        "operationId": "run_config_api_project_run_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunConfigView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/approvals": {
+      "post": {
+        "summary": "Approve",
+        "operationId": "approve_api_project_approvals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/attempts/{attempt_id}/run-again": {
+      "post": {
+        "summary": "Run Again",
+        "operationId": "run_again_api_project_attempts__attempt_id__run_again_post",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/api/project/attempts/{attempt_id}": {
+      "get": {
+        "summary": "Attempt",
+        "operationId": "attempt_api_project_attempts__attempt_id__get",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/api/project/attempts/{attempt_id}/outputs/{slot_id}/image": {
+      "get": {
+        "summary": "Output Image",
+        "operationId": "output_image_api_project_attempts__attempt_id__outputs__slot_id__image_get",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          },
+          {
+            "name": "slot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -802,6 +1150,163 @@
         ],
         "title": "AgentEntry"
       },
+      "ApprovalRequest": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "ApprovalRequest"
+      },
+      "AttemptRef": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "link"
+        ],
+        "title": "AttemptRef"
+      },
+      "AttemptState": {
+        "type": "string",
+        "enum": [
+          "running",
+          "complete",
+          "interrupted"
+        ],
+        "title": "AttemptState"
+      },
+      "AttemptView": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AttemptState"
+          },
+          "run_config_version": {
+            "type": "string",
+            "title": "Run Config Version"
+          },
+          "seeds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Seeds"
+          },
+          "output_count": {
+            "type": "integer",
+            "title": "Output Count"
+          },
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/Binding"
+            },
+            "type": "array",
+            "title": "Bindings"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed": {
+            "type": "boolean",
+            "title": "Failed"
+          },
+          "conversation_position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnknownPosition"
+              },
+              {
+                "$ref": "#/components/schemas/EmptyPosition"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionPosition"
+              }
+            ],
+            "title": "Conversation Position",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "at_revision": "#/components/schemas/RevisionPosition",
+                "empty": "#/components/schemas/EmptyPosition",
+                "unknown": "#/components/schemas/UnknownPosition"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "state",
+          "run_config_version",
+          "seeds",
+          "output_count",
+          "bindings",
+          "progress",
+          "link",
+          "result",
+          "failed",
+          "conversation_position"
+        ],
+        "title": "AttemptView"
+      },
+      "AvailableImage": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "available",
+            "title": "Kind",
+            "default": "available"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "AvailableImage"
+      },
       "BaselineOnly": {
         "properties": {
           "kind": {
@@ -815,6 +1320,29 @@
         "type": "object",
         "title": "BaselineOnly",
         "description": "The starting workflow runs as written, with no optimization iterations."
+      },
+      "Binding": {
+        "properties": {
+          "slot": {
+            "type": "string",
+            "title": "Slot"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot",
+          "reference",
+          "purpose"
+        ],
+        "title": "Binding"
       },
       "BindingRequest": {
         "properties": {
@@ -878,6 +1406,14 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Budget"
+      },
+      "Cause": {
+        "type": "string",
+        "enum": [
+          "failed",
+          "missing_evidence"
+        ],
+        "title": "Cause"
       },
       "Check": {
         "properties": {
@@ -969,6 +1505,58 @@
           "aggregate"
         ],
         "title": "CheckScope"
+      },
+      "CheckVerdictView": {
+        "properties": {
+          "check_id": {
+            "type": "string",
+            "title": "Check Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "required",
+              "optional"
+            ],
+            "title": "Kind"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "per_output",
+              "aggregate"
+            ],
+            "title": "Scope"
+          },
+          "slot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Id"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          }
+        },
+        "type": "object",
+        "required": [
+          "check_id",
+          "label",
+          "kind",
+          "scope",
+          "slot_id",
+          "verdict"
+        ],
+        "title": "CheckVerdictView"
       },
       "CreateProjectRequest": {
         "properties": {
@@ -1082,6 +1670,19 @@
         "type": "object",
         "title": "EmptyMain"
       },
+      "EmptyPosition": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "empty",
+            "title": "Kind",
+            "default": "empty"
+          }
+        },
+        "type": "object",
+        "title": "EmptyPosition",
+        "description": "The thread had no record at all, which is a position and is not unknown."
+      },
       "ErrorBody": {
         "properties": {
           "kind": {
@@ -1113,6 +1714,18 @@
           "project_marker_invalid",
           "project_open_elsewhere",
           "location_not_found",
+          "run_config_missing",
+          "run_config_invalid",
+          "run_config_incomplete",
+          "output_capacity_exceeded",
+          "version_not_current",
+          "branch_has_active_attempt",
+          "attempt_not_found",
+          "attempt_not_failed",
+          "engine_unavailable",
+          "comfyui_unreachable",
+          "engine_report_malformed",
+          "output_not_found",
           "reference_invalid",
           "reference_too_large",
           "reference_not_found",
@@ -1162,6 +1775,66 @@
           "checks"
         ],
         "title": "Evaluation"
+      },
+      "EvaluationFailedWithImageSlot": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "type": "string",
+            "const": "evaluation_failed_with_image",
+            "title": "Status"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AvailableImage"
+              },
+              {
+                "$ref": "#/components/schemas/UnavailableImage"
+              }
+            ],
+            "title": "Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "index",
+          "status",
+          "image"
+        ],
+        "title": "EvaluationFailedWithImageSlot"
+      },
+      "EvaluationFailedWithoutImageSlot": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "type": "string",
+            "const": "evaluation_failed_without_image",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "index",
+          "status"
+        ],
+        "title": "EvaluationFailedWithoutImageSlot"
       },
       "EvidenceKind": {
         "type": "string",
@@ -1346,6 +2019,30 @@
         ],
         "title": "MessageAccepted"
       },
+      "MissingOutputSlot": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "type": "string",
+            "const": "missing",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "index",
+          "status"
+        ],
+        "title": "MissingOutputSlot"
+      },
       "OpenProjectRequest": {
         "properties": {
           "directory": {
@@ -1438,6 +2135,24 @@
         ],
         "title": "ProblemCode"
       },
+      "Progress": {
+        "properties": {
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "completed",
+          "total"
+        ],
+        "title": "Progress"
+      },
       "ProjectView": {
         "properties": {
           "name": {
@@ -1460,6 +2175,27 @@
         ],
         "title": "ProjectView"
       },
+      "QualificationView": {
+        "properties": {
+          "qualifies": {
+            "type": "boolean",
+            "title": "Qualifies"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReasonView"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "qualifies",
+          "reasons"
+        ],
+        "title": "QualificationView"
+      },
       "Ready": {
         "properties": {
           "kind": {
@@ -1471,6 +2207,40 @@
         },
         "type": "object",
         "title": "Ready"
+      },
+      "ReasonView": {
+        "properties": {
+          "check_id": {
+            "type": "string",
+            "title": "Check Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "slot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Id"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/Cause"
+          }
+        },
+        "type": "object",
+        "required": [
+          "check_id",
+          "label",
+          "slot_id",
+          "cause"
+        ],
+        "title": "ReasonView"
       },
       "ReferenceBinding": {
         "properties": {
@@ -1551,6 +2321,30 @@
         ],
         "title": "ReferenceView"
       },
+      "RenderFailedSlot": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "type": "string",
+            "const": "render_failed",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "index",
+          "status"
+        ],
+        "title": "RenderFailedSlot"
+      },
       "ReplyState": {
         "type": "string",
         "enum": [
@@ -1562,6 +2356,108 @@
           "failed"
         ],
         "title": "ReplyState"
+      },
+      "ResultView": {
+        "properties": {
+          "evaluation_version": {
+            "type": "string",
+            "title": "Evaluation Version"
+          },
+          "slots": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ScoredSlot"
+                },
+                {
+                  "$ref": "#/components/schemas/EvaluationFailedWithImageSlot"
+                },
+                {
+                  "$ref": "#/components/schemas/EvaluationFailedWithoutImageSlot"
+                },
+                {
+                  "$ref": "#/components/schemas/RenderFailedSlot"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingOutputSlot"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "status",
+                "mapping": {
+                  "evaluation_failed_with_image": "#/components/schemas/EvaluationFailedWithImageSlot",
+                  "evaluation_failed_without_image": "#/components/schemas/EvaluationFailedWithoutImageSlot",
+                  "missing": "#/components/schemas/MissingOutputSlot",
+                  "render_failed": "#/components/schemas/RenderFailedSlot",
+                  "scored": "#/components/schemas/ScoredSlot"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Slots"
+          },
+          "verdicts": {
+            "items": {
+              "$ref": "#/components/schemas/CheckVerdictView"
+            },
+            "type": "array",
+            "title": "Verdicts"
+          },
+          "qualification": {
+            "$ref": "#/components/schemas/QualificationView"
+          },
+          "conversation_position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnknownPosition"
+              },
+              {
+                "$ref": "#/components/schemas/EmptyPosition"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionPosition"
+              }
+            ],
+            "title": "Conversation Position",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "at_revision": "#/components/schemas/RevisionPosition",
+                "empty": "#/components/schemas/EmptyPosition",
+                "unknown": "#/components/schemas/UnknownPosition"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_version",
+          "slots",
+          "verdicts",
+          "qualification",
+          "conversation_position"
+        ],
+        "title": "ResultView"
+      },
+      "RevisionPosition": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "at_revision",
+            "title": "Kind",
+            "default": "at_revision"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "title": "RevisionPosition",
+        "description": "The thread had `revision` turn log records."
       },
       "RunConfig": {
         "properties": {
@@ -1607,6 +2503,98 @@
           "budget"
         ],
         "title": "RunConfig"
+      },
+      "RunConfigProblem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "message"
+        ],
+        "title": "RunConfigProblem",
+        "description": "One reason the version cannot be approved. `kind` is a completeness problem code or a capacity limit."
+      },
+      "RunConfigView": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/RunConfigProblem"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "render_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Count"
+          },
+          "can_approve": {
+            "type": "boolean",
+            "title": "Can Approve"
+          },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/AttemptRef"
+            },
+            "type": "array",
+            "title": "Attempts"
+          },
+          "can_run_again": {
+            "type": "boolean",
+            "title": "Can Run Again"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch",
+          "version",
+          "complete",
+          "problems",
+          "render_count",
+          "can_approve",
+          "attempt_id",
+          "attempts",
+          "can_run_again"
+        ],
+        "title": "RunConfigView"
       },
       "SaveRequest": {
         "properties": {
@@ -1714,6 +2702,50 @@
         ],
         "title": "ScoreThreshold",
         "description": "Holds when the measured score is on the stated side of `value`."
+      },
+      "ScoredSlot": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "type": "string",
+            "const": "scored",
+            "title": "Status"
+          },
+          "scores": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Scores"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AvailableImage"
+              },
+              {
+                "$ref": "#/components/schemas/UnavailableImage"
+              }
+            ],
+            "title": "Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "index",
+          "status",
+          "scores",
+          "image"
+        ],
+        "title": "ScoredSlot"
       },
       "SendRequest": {
         "properties": {
@@ -1839,6 +2871,31 @@
         ],
         "title": "ThreadView"
       },
+      "UnavailableImage": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Kind",
+            "default": "unavailable"
+          }
+        },
+        "type": "object",
+        "title": "UnavailableImage"
+      },
+      "UnknownPosition": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unknown",
+            "title": "Kind",
+            "default": "unknown"
+          }
+        },
+        "type": "object",
+        "title": "UnknownPosition",
+        "description": "An attempt recorded before positions existed; nothing is guessed for it."
+      },
       "Unreadable": {
         "properties": {
           "kind": {
@@ -1897,6 +2954,15 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Verdict": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "unverified"
+        ],
+        "title": "Verdict"
       },
       "VersionList": {
         "properties": {

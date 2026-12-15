@@ -1,6 +1,7 @@
 import { Alert, Box, CircularProgress } from "@mui/material";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { ProjectChooser } from "./ProjectChooser";
+import { ResultView } from "./ResultView";
 import { useStudio } from "./studio";
 import { Workspace } from "./Workspace";
 
@@ -21,6 +22,7 @@ export function StudioGate() {
     <Routes>
       <Route path="/" element={<Navigate to={`/${location ?? "integration"}`} replace />} />
       <Route path="/integration" element={<Workspace project={project} location="integration" />} />
+      <Route path="/results/:attemptId" element={<ResultView />} />
       <Route path="*" element={<Workspace project={project} location={null} />} />
     </Routes>
   );

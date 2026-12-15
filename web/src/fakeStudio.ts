@@ -179,6 +179,19 @@ export function fakeStudio(options: Options = {}) {
     if (path === "/api/project/references") return Response.json({ references });
     if (/^\/api\/project\/references\/[^/]+\/media$/.test(path))
       return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
+    // The run config card of baseline approval reads this; a studio with nothing to approve shows it empty.
+    if (path === "/api/project/run-config")
+      return Response.json({
+        branch: "integration",
+        version: "none",
+        complete: false,
+        problems: [],
+        render_count: null,
+        can_approve: false,
+        attempt_id: null,
+        attempts: [],
+        can_run_again: false,
+      });
     const handled = await proposal.handle(path, request);
     if (handled) return handled;
     return new Response(null, { status: 404 });

@@ -293,6 +293,29 @@ class ProposalStore:
         stored = await asyncio.to_thread(self.blob, version_id, WORKFLOW_FILE)
         return stored.decode(errors="replace") if stored is not None else None
 
+    async def workflow_bytes(self, version_id: str) -> bytes | None:
+        """The version's workflow exactly as stored, or None when it has none. Never the decoded text."""
+        config = await asyncio.to_thread(self._read_config, version_id)
+        path = config.workflow.path if config is not None else WORKFLOW_FILE
+        return await asyncio.to_thread(self.blob, version_id, path)
+
+    async def run_config(self, version_id: str) -> RunConfig:
+        """The run config stored at the version. It consults neither ComfyUI nor the ref's head.
+
+        Raises `run_config_missing` when the commit holds none and `run_config_invalid` when it cannot be read.
+        """
+        stored = await asyncio.to_thread(self.blob, version_id, RUN_CONFIG_FILE)
+        if stored is None:
+            raise StudioError(ErrorKind.RUN_CONFIG_MISSING, "The run config of this version can no longer be read.")
+        try:
+            return RunConfig.model_validate_json(stored)
+        except ValidationError as error:
+            raise StudioError(
+                ErrorKind.RUN_CONFIG_INVALID,
+                f"The run config of this version is not readable ({error.error_count()} "
+                f"problem{'s' if error.error_count() != 1 else ''}). Save the proposal again.",
+            ) from error
+
     async def version(self, version_id: str) -> VersionView:
         """The version with this identifier, or `proposal_version_not_found` when it is not in the proposal line."""
         saved_at, source = await asyncio.to_thread(self._stamp, version_id)

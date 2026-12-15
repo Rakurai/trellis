@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trellis Studio · Baseline execution · Slice plan</title>
+<link rel="stylesheet" href="roadmap-assets/roadmap.css">
+<script src="roadmap-assets/roadmap.js" defer></script>
+</head>
+<body>
+<main class="roadmap">
+
+<header class="snapshot">
+  <p class="project">Slice plan</p>
+  <h1>Approve the proposal, render and score the baseline, reopen the result</h1>
+  <dl>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
+    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ 2b64e39</dd></div>
+    <div><dt>Specification</dt><dd>Retired with the feature, recoverable in Git history (<code>plans/baseline-execution/spec.md</code>); its durable meaning lives in <code>docs/model.md</code> and <code>docs/architecture.md</code>.</dd></div>
+    <div><dt>Story</dt><dd><a href="story.md">docs/stories/baseline-execution/story.md</a></dd></div>
+  </dl>
+</header>
+
+<section class="outcome" id="outcome">
+  <h2>Outcome</h2>
+  <p class="goal">The operator approves the exact run config version they are looking at. Trellis renders and scores it once, with no optimization loop, and the operator reopens the same result, with its images, checks and evidence, from a stable link. The test-backed flow runs against a substitute engine. The live demonstration waits for comfy-opt.</p>
+</section>
+
+<section class="route" id="route">
+  <h2>Route to completion</h2>
+  <p>Every slice is planned against <code>docs/model.md</code>. The proposal feature's run config contract has merged into <code>main</code> and this feature now builds on it.</p>
+  <ol>
+    <li class="slice" id="s-approve" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/65">Approve a complete run config and open its scored result</a></h3>
+      <p>Approve and go on a complete version shows the number of renders it authorizes and starts one attempt through the substitute engine. The attempt records the version commit, the seeds and budget, and which reference fed which slot. Its result, with retained images and one slot per declared output, opens from a stable link. An incomplete, stale or edited version is refused with the reason. Approving the same version again, including two at once, returns the same attempt.</p>
+      <p class="why">It is the whole path in its thinnest form: approval, the engine boundary, retention, and a result that reopens. Every later slice deepens one part of it.</p>
+      <aside>
+        <p class="requires">Proposal feature: run config contract slice — the types and the completeness rule approval checks.</p>
+        <p class="awaits"><a href="../../../plans/roadmap.html#l-capacity">Reported output capacity</a> — unfiled sibling request. The adapter holds a limit of one output until comfy-opt reports one, and an approval that declares more is refused before launch.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-qualify" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/86">Qualify a result against its checks</a></h3>
+      <p>Each check shows passed, failed or unverified per output slot or for the aggregate. A median never shows that every output met a per-output check. A missed required check disqualifies the result and names the check and slot, including a check that an element must be absent. Qualification judges each check against its own threshold and forms no composite score. A missed optional target stays visible and does not.</p>
+      <aside>
+        <p class="after"><a href="#s-approve">Approve a complete run config and open its scored result</a> — the result the verdicts attach to.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-partial" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/96">Show partial and failed renders honestly</a></h3>
+      <p>A missing output keeps its slot and is shown as missing, and a check without evidence is unverified. Render failure, evaluation failure with an image, evaluation failure without one and a low score on a valid output each have their own explanation. An artifact that has gone missing shows as unavailable, and the result's images stay available after the engine's working files are gone.</p>
+      <aside>
+        <p class="after"><a href="#s-qualify">Qualify a result against its checks</a> — missing slots and absent evidence feed the verdicts.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-restart" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/109">Survive a restart and show an interrupted attempt</a></h3>
+      <p>Restarting Trellis during execution shows the same attempt, and on completion its retained result, without another launch, including when the engine finished while Trellis was offline. If the engine's process is gone before the status reached a terminal state, the attempt shows as interrupted with the outputs it finished, and nothing relaunches it.</p>
+      <p class="why">The substitute engine runs as its own process, so this is tested for real and not by simulation.</p>
+      <aside>
+        <p class="after"><a href="#s-partial">Show partial and failed renders honestly</a> — an interrupted attempt keeps finished outputs and shows the rest as missing.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-align" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/120">Align baseline execution with the run config contract on main</a></h3>
+      <p>Corrective slice. The first slices were built beside provisional run config types. Approval now reads a version by its commit from the proposal ref, image slots are named as the contract names them, references come from the reference store, and the studio composes the ComfyUI inspector as its source of installed node types so a complete version reads as ready. Two review follow-ups are folded in, and an interrupted attempt shows its status beside the qualification.</p>
+      <aside>
+        <p class="after"><a href="#s-restart">Survive a restart and show an interrupted attempt</a> — the last slice built before the contract merged.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-rerun" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/130">Run again after a failed or interrupted attempt</a></h3>
+      <p>Run again records a new attempt for the same version. It is refused while the previous attempt is running or finished successfully, and Approve still returns the original attempt. The branch keeps at most one active attempt.</p>
+      <aside>
+        <p class="after"><a href="#s-restart">Survive a restart and show an interrupted attempt</a> — the interrupted state it acts on.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-position" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/134">Record the conversation position and keep trusted values out</a></h3>
+      <p>An attempt records the Integration thread's position when the operator approved, or when they chose Run again, so a later feature can branch from it. A distinctive trusted value appears in no response, error message, log line or per-attempt file.</p>
+      <aside>
+        <p class="why">The proposal feature's persisted Integration thread had merged, so the position is read from the real thread.</p>
+        <p class="after"><a href="#s-partial">Show partial and failed renders honestly</a> — the errors and logs the boundary covers.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-recover" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/138">Release a branch whose engine died leaving an unreadable report</a></h3>
+      <p>Corrective slice from the whole-feature review. An attempt whose engine process is gone and whose status or manifest cannot be read is recorded as interrupted with no outputs kept, so it no longer blocks every later approval and Run again on its branch. A live engine with an unreadable report is still a failure.</p>
+      <aside>
+        <p class="after"><a href="#s-restart">Survive a restart and show an interrupted attempt</a> — the interrupted state it extends.</p>
+      </aside>
+    </li>
+  </ol>
+</section>
+
+</main>
+</body>
+</html>

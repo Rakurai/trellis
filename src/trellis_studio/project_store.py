@@ -277,3 +277,6 @@ async def record_location(held: HeldProject, location: str) -> None:
     """Remember the viewed location, which must be one of LOCATIONS, in the held project."""
     held.location = location
     await asyncio.to_thread(_write_location, Path(held.view.path), location)
+
+
+INTEGRATION_BRANCH = "integration"

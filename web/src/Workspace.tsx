@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
+import { ApprovalPanel } from "./ApprovalPanel";
 import { ConversationThread } from "./Conversation";
 import { Proposal } from "./Proposal";
 import { useProjectEvents } from "./projectEvents";
@@ -216,6 +217,7 @@ function Main({
           }}
         />
       </Box>
+      <ApprovalPanel />
       {report.isError && (
         <Alert severity="error" sx={{ m: 2 }}>
           {report.error.message}

@@ -74,7 +74,12 @@ class NodeTypesInstalled:
 
 @dataclass(frozen=True)
 class NodeTypesUnavailable:
-    """The provider could not say which node types are installed. It is never read as none installed."""
+    """The provider could not say which node types are installed. It is never read as none installed.
+
+    `reason` says why, in words safe to show; without one the problem reports that no source is configured.
+    """
+
+    reason: str | None = None
 
 
 NodeTypeAvailability = NodeTypesInstalled | NodeTypesUnavailable
@@ -142,7 +147,9 @@ def _link_problems(workflow: _Workflow) -> list[Problem]:
 
 def _node_type_problems(workflow: _Workflow, availability: NodeTypeAvailability) -> list[Problem]:
     if isinstance(availability, NodeTypesUnavailable):
-        message = "No source of installed node types is configured, so this version cannot be checked against them."
+        message = availability.reason or (
+            "No source of installed node types is configured, so this version cannot be checked against them."
+        )
         return [_problem(ProblemCode.NODE_TYPES_UNAVAILABLE, "node types", message)]
     used = {node["type"] for node in workflow.nodes if isinstance(node.get("type"), str)}
     return [
