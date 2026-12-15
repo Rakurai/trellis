@@ -36,15 +36,25 @@ class EngineRun(BaseModel):
     process_id: int
 
 
+@dataclass(frozen=True)
+class RetainedDetection:
+    """An element the engine found in an output, with an opaque reference to where in the output."""
+
+    element: str
+    evidence: str
+
+
 class RetainedOutput(BaseModel):
     slot_id: str
     index: int
     scores: dict[str, float]
+    detections: list[RetainedDetection] | None = None  # None: no evidence reported; []: reported nothing found
 
 
 class RetainedResult(BaseModel):
     evaluation_version: str
     outputs: list[RetainedOutput]
+    aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
 
 
 @dataclass(frozen=True)
@@ -55,6 +65,7 @@ class OutputToRetain:
     index: int
     scores: dict[str, float]
     source: Path
+    detections: Sequence[RetainedDetection] | None = None
 
 
 class Attempt(BaseModel):
@@ -153,7 +164,13 @@ class AttemptStore:
         """Where the engine runs an attempt, inside the attempt's own directory."""
         return self._root / attempt_id / "run"
 
-    def retain(self, attempt_id: str, evaluation_version: str, outputs: Sequence[OutputToRetain]) -> Attempt:
+    def retain(
+        self,
+        attempt_id: str,
+        evaluation_version: str,
+        outputs: Sequence[OutputToRetain],
+        aggregates: dict[str, float] | None = None,
+    ) -> Attempt:
         """Copy the outputs' images into the attempt and mark it complete; a complete attempt is returned unchanged.
 
         Idempotent under concurrent callers: the check, the copies and the record are one decision. Each image is
@@ -172,7 +189,16 @@ class AttemptStore:
                 write_bytes_atomically(self._image(attempt_id, output.slot_id), output.source.read_bytes())
             result = RetainedResult(
                 evaluation_version=evaluation_version,
-                outputs=[RetainedOutput(slot_id=o.slot_id, index=o.index, scores=o.scores) for o in outputs],
+                outputs=[
+                    RetainedOutput(
+                        slot_id=o.slot_id,
+                        index=o.index,
+                        scores=o.scores,
+                        detections=None if o.detections is None else list(o.detections),
+                    )
+                    for o in outputs
+                ],
+                aggregates=aggregates,
             )
             completed = attempt.model_copy(update={"state": AttemptState.COMPLETE, "result": result})
             self._write(completed)

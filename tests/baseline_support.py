@@ -125,6 +125,15 @@ class SubstituteEngine:
     def release_render(self) -> None:
         (self.control / "release-render").touch()
 
+    def report(
+        self, outputs: list[dict[str, object]] | None = None, aggregates: dict[str, float] | None = None
+    ) -> None:
+        """Shape the evidence the substitute's manifest reports; see `substitute_engine` for the keys."""
+        body: dict[str, object] = {"outputs": outputs or []}
+        if aggregates is not None:
+            body["aggregates"] = aggregates
+        (self.control / "report.json").write_text(json.dumps(body))
+
     def linger_after_finishing(self) -> None:
         (self.control / "linger").touch()
 

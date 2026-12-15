@@ -85,16 +85,26 @@ class Running:
 
 
 @dataclass(frozen=True)
+class Detection:
+    """An element the engine found in an output, with an opaque reference to where in the output."""
+
+    element: str
+    evidence: str
+
+
+@dataclass(frozen=True)
 class FinishedOutput:
     replica_index: int
     image_path: Path
     scores: dict[str, float]
+    detections: tuple[Detection, ...] | None = None  # None: no evidence reported; (): reported nothing found
 
 
 @dataclass(frozen=True)
 class Finished:
     evaluation_version: str
     outputs: tuple[FinishedOutput, ...]
+    aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
 
 
 EngineReport = NotYetReported | Running | Finished
@@ -110,15 +120,22 @@ class _Status(_Strict):
     total: int
 
 
+class _Detection(_Strict):
+    element: str
+    evidence: str
+
+
 class _ManifestOutput(_Strict):
     replica_index: int
     file: str
     status: Literal["scored"]
     scores: dict[str, float]
+    detections: list[_Detection] | None = None
 
 
 class _Manifest(_Strict):
     evaluation_version: str
+    aggregates: dict[str, float] | None = None
     outputs: list[_ManifestOutput]
 
 
@@ -224,5 +241,8 @@ def _finished(run_dir: Path, manifest: _Manifest) -> Finished:
         image = (root / item.file).resolve()
         if not image.is_relative_to(root) or not image.is_file():
             raise MalformedReport(MANIFEST_FILE)
-        outputs.append(FinishedOutput(item.replica_index, image, dict(item.scores)))
-    return Finished(manifest.evaluation_version, tuple(outputs))
+        found = item.detections
+        detections = None if found is None else tuple(Detection(d.element, d.evidence) for d in found)
+        outputs.append(FinishedOutput(item.replica_index, image, dict(item.scores), detections))
+    aggregates = None if manifest.aggregates is None else dict(manifest.aggregates)
+    return Finished(manifest.evaluation_version, tuple(outputs), aggregates)

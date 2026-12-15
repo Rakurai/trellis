@@ -208,6 +208,31 @@ export interface components {
             /** Purpose */
             purpose: string;
         };
+        /**
+         * Cause
+         * @enum {string}
+         */
+        Cause: "failed" | "missing_evidence";
+        /** CheckVerdictView */
+        CheckVerdictView: {
+            /** Check Id */
+            check_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "required" | "optional";
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "per_output" | "aggregate";
+            /** Slot Id */
+            slot_id: string | null;
+            verdict: components["schemas"]["Verdict"];
+        };
         /** ConversationView */
         ConversationView: {
             /** Id */
@@ -305,6 +330,23 @@ export interface components {
             path: string;
             main: components["schemas"]["EmptyMain"];
         };
+        /** QualificationView */
+        QualificationView: {
+            /** Qualifies */
+            qualifies: boolean;
+            /** Reasons */
+            reasons: components["schemas"]["ReasonView"][];
+        };
+        /** ReasonView */
+        ReasonView: {
+            /** Check Id */
+            check_id: string;
+            /** Label */
+            label: string;
+            /** Slot Id */
+            slot_id: string | null;
+            cause: components["schemas"]["Cause"];
+        };
         /** ResultSlot */
         ResultSlot: {
             /** Slot Id */
@@ -323,6 +365,9 @@ export interface components {
             evaluation_version: string;
             /** Slots */
             slots: components["schemas"]["ResultSlot"][];
+            /** Verdicts */
+            verdicts: components["schemas"]["CheckVerdictView"][];
+            qualification: components["schemas"]["QualificationView"];
         };
         /** RunConfigView */
         RunConfigView: {
@@ -363,6 +408,11 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /**
+         * Verdict
+         * @enum {string}
+         */
+        Verdict: "passed" | "failed" | "unverified";
     };
     responses: never;
     parameters: never;
