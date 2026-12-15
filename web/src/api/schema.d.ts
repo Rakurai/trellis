@@ -115,7 +115,7 @@ export interface paths {
         };
         /**
          * Events
-         * @description `ready` with each thread's revision, then `thread` with the latest revision after each change.
+         * @description `ready` with each thread's revision, then `thread` after each change, `proposal` after each new version.
          */
         get: operations["events_api_project_events_get"];
         put?: never;
@@ -658,6 +658,11 @@ export interface components {
              * Format: date-time
              */
             saved_at: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "operator" | "agent";
             /** Readiness */
             readiness: components["schemas"]["Ready"] | components["schemas"]["Incomplete"] | components["schemas"]["Unreadable"];
         };
@@ -670,6 +675,11 @@ export interface components {
              * Format: date-time
              */
             saved_at: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "operator" | "agent";
             /** Readiness */
             readiness: components["schemas"]["Ready"] | components["schemas"]["Incomplete"] | components["schemas"]["Unreadable"];
             run_config: components["schemas"]["RunConfig"] | null;

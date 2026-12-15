@@ -307,7 +307,7 @@
     "/api/project/events": {
       "get": {
         "summary": "Events",
-        "description": "`ready` with each thread's revision, then `thread` with the latest revision after each change.",
+        "description": "`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version.",
         "operationId": "events_api_project_events_get",
         "responses": {
           "200": {
@@ -1858,6 +1858,14 @@
             "format": "date-time",
             "title": "Saved At"
           },
+          "source": {
+            "type": "string",
+            "enum": [
+              "operator",
+              "agent"
+            ],
+            "title": "Source"
+          },
           "readiness": {
             "oneOf": [
               {
@@ -1885,6 +1893,7 @@
         "required": [
           "id",
           "saved_at",
+          "source",
           "readiness"
         ],
         "title": "VersionSummary"
@@ -1899,6 +1908,14 @@
             "type": "string",
             "format": "date-time",
             "title": "Saved At"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "operator",
+              "agent"
+            ],
+            "title": "Source"
           },
           "readiness": {
             "oneOf": [
@@ -1947,6 +1964,7 @@
         "required": [
           "id",
           "saved_at",
+          "source",
           "readiness",
           "run_config",
           "graph"

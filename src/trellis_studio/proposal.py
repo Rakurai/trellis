@@ -11,7 +11,8 @@ import logging
 import re
 import subprocess
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -49,6 +50,11 @@ PROPOSAL_REF = "refs/trellis/proposal/integration"
 RUN_CONFIG_FILE = "run-config.json"
 WORKFLOW_FILE = "workflows/baseline.json"
 _ID = re.compile(r"[0-9a-f]{40}")
+AGENT_AUTHOR = ("Trellis Studio Agent", "studio-agent@localhost")
+"""The author of a version the Studio Agent drafted. The committer stays the fixed Trellis identity."""
+
+Source = Literal["operator", "agent"]
+"""Who made a version: the operator's own save or the Studio Agent's draft. One closed vocabulary."""
 _NOT_A_UI_WORKFLOW = (
     "The workflow is not a ComfyUI UI-format workflow. Export it from ComfyUI with Save (not Save (API Format)) "
     "and choose that file."
@@ -109,12 +115,14 @@ class WorkflowGraph(BaseModel):
 class VersionSummary(BaseModel):
     id: str
     saved_at: AwareDatetime
+    source: Source
     readiness: Readiness
 
 
 class VersionView(BaseModel):
     id: str
     saved_at: AwareDatetime
+    source: Source
     readiness: Readiness
     run_config: RunConfig | None
     graph: WorkflowGraph | None
@@ -204,15 +212,29 @@ class ProposalStore:
         self._references = references
         self._node_types = node_types
         self._saving = asyncio.Lock()
+        self._announced: set[asyncio.Queue[str]] = set()
 
-    async def save(self, request: SaveRequest) -> SaveResult:
+    @contextmanager
+    def announcements(self) -> Iterator[asyncio.Queue[str]]:
+        """The identifier of each version created while the caller holds this, in order. Released on every exit."""
+        queue: asyncio.Queue[str] = asyncio.Queue()
+        self._announced.add(queue)
+        try:
+            yield queue
+        finally:
+            self._announced.discard(queue)
+
+    async def save(self, request: SaveRequest, source: Source = "operator") -> SaveResult:
         """Store the request as the next version, or return the current one when nothing changed."""
         started = time.monotonic()
         logger.info("Proposal save started")
         try:
             async with self._saving:
                 known = {reference.id: reference.purpose for reference in await self._references.attached()}
-                created, commit = await asyncio.to_thread(self._save, request, known)
+                created, commit = await asyncio.to_thread(self._save, request, known, source)
+            if created:
+                for queue in self._announced:
+                    queue.put_nowait(commit)
             version = await self.version(commit)
         except StudioError as error:
             logger.warning("Proposal save failed (%s) after %.3fs", error.kind.value, time.monotonic() - started)
@@ -233,19 +255,21 @@ class ProposalStore:
         log = await asyncio.to_thread(self._log)
         environment = await self._environment()
         summaries: list[VersionSummary] = []
-        for version_id, saved_at in log:
+        for version_id, saved_at, source in log:
             config = await asyncio.to_thread(self._read_config, version_id)
             readiness = await self._readiness(version_id, config, environment)
-            summaries.append(VersionSummary(id=version_id, saved_at=saved_at, readiness=readiness))
+            summaries.append(VersionSummary(id=version_id, saved_at=saved_at, source=source, readiness=readiness))
         return summaries
 
     async def version(self, version_id: str) -> VersionView:
         """The version with this identifier, or `proposal_version_not_found` when it is not in the proposal line."""
-        saved_at = await asyncio.to_thread(self._saved_at, version_id)
+        saved_at, source = await asyncio.to_thread(self._stamp, version_id)
         config = await asyncio.to_thread(self._read_config, version_id)
         readiness = await self._readiness(version_id, config, await self._environment())
         graph = await asyncio.to_thread(self._graph, version_id, config)
-        return VersionView(id=version_id, saved_at=saved_at, readiness=readiness, run_config=config, graph=graph)
+        return VersionView(
+            id=version_id, saved_at=saved_at, source=source, readiness=readiness, run_config=config, graph=graph
+        )
 
     async def _environment(self) -> _Environment:
         node_types = await self._node_types.installed_node_types()
@@ -267,14 +291,16 @@ class ProposalStore:
         except ValueError:
             return None
 
-    def _git(self, *args: str, stdin: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
+    def _git(
+        self, *args: str, stdin: bytes | None = None, author: tuple[str, str] | None = None
+    ) -> subprocess.CompletedProcess[bytes]:
         try:
-            return run_git(self._project, *args, stdin=stdin, check=False)
+            return run_git(self._project, *args, stdin=stdin, check=False, author=author)
         except OSError as error:
             raise _unreadable("The project's Git repository could not be run.") from error
 
-    def _git_ok(self, *args: str, stdin: bytes | None = None) -> bytes:
-        result = self._git(*args, stdin=stdin)
+    def _git_ok(self, *args: str, stdin: bytes | None = None, author: tuple[str, str] | None = None) -> bytes:
+        result = self._git(*args, stdin=stdin, author=author)
         if result.returncode != 0:
             logger.error("Git %s failed with status %d", args[0], result.returncode)
             raise _unreadable("The project's Git repository could not be read or written for the proposal versions.")
@@ -290,12 +316,16 @@ class ProposalStore:
             raise _unreadable("The project's Git repository could not be read for the proposal versions.")
         return result.stdout.decode().strip()
 
-    def _log(self) -> list[tuple[str, datetime]]:
+    def _log(self) -> list[tuple[str, datetime, Source]]:
         head = self._head()
         if head is None:
             return []
-        lines = self._git_ok("log", "--format=%H %cI", head).decode().splitlines()
-        return [(line.split(" ")[0], datetime.fromisoformat(line.split(" ")[1])) for line in lines]
+        lines = self._git_ok("log", "--format=%H %cI %ae", head).decode().splitlines()
+        entries = [line.split(" ") for line in lines]
+        return [
+            (version_id, datetime.fromisoformat(saved_at), "agent" if email == AGENT_AUTHOR[1] else "operator")
+            for version_id, saved_at, email in entries
+        ]
 
     def blob(self, commit: str, path: str) -> bytes | None:
         result = self._git("show", f"{commit}:{path}")
@@ -310,15 +340,15 @@ class ProposalStore:
         except ValidationError:
             return None
 
-    def _saved_at(self, version_id: str) -> datetime:
-        entries = dict(self._log()) if _ID.fullmatch(version_id) else {}
+    def _stamp(self, version_id: str) -> tuple[datetime, Source]:
+        entries = {entry[0]: entry[1:] for entry in self._log()} if _ID.fullmatch(version_id) else {}
         if version_id not in entries:
             raise StudioError(
                 ErrorKind.PROPOSAL_VERSION_NOT_FOUND, "There is no proposal version with that identity in this project."
             )
         return entries[version_id]
 
-    def _save(self, request: SaveRequest, known: dict[str, str]) -> tuple[bool, str]:
+    def _save(self, request: SaveRequest, known: dict[str, str], source: Source) -> tuple[bool, str]:
         head = self._head()
         current = self._read_config(head) if head is not None else None
         workflow = self._workflow_text(request, head)
@@ -342,7 +372,7 @@ class ProposalStore:
         )
         if head is not None and current == config and self.blob(head, WORKFLOW_FILE) == workflow.encode():
             return False, head
-        return True, self._commit(head, config, workflow)
+        return True, self._commit(head, config, workflow, source)
 
     def _workflow_text(self, request: SaveRequest, head: str | None) -> str:
         if request.workflow is not None:
@@ -366,13 +396,15 @@ class ProposalStore:
     def _tree(self, entries: str) -> str:
         return self._git_ok("mktree", stdin=entries.encode()).decode().strip()
 
-    def _commit(self, parent: str | None, config: RunConfig, workflow: str) -> str:
+    def _commit(self, parent: str | None, config: RunConfig, workflow: str, source: Source) -> str:
         """Write the version's objects and move the ref only if it still holds `parent`."""
         config_blob = self._blob_id(_serialize(config))
         workflows = self._tree(f"100644 blob {self._blob_id(workflow.encode())}\tbaseline.json\n")
         tree = self._tree(f"100644 blob {config_blob}\t{RUN_CONFIG_FILE}\n040000 tree {workflows}\tworkflows\n")
         parents = ["-p", parent] if parent is not None else []
-        commit = self._git_ok("commit-tree", tree, *parents, "-m", "Save proposal version").decode().strip()
+        author = AGENT_AUTHOR if source == "agent" else None
+        written = self._git_ok("commit-tree", tree, *parents, "-m", "Save proposal version", author=author)
+        commit = written.decode().strip()
         moved = self._git("update-ref", PROPOSAL_REF, commit, parent or "")
         if moved.returncode != 0:
             raise _invalid("The proposal changed while it was being saved. Save again.")
