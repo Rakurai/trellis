@@ -24,6 +24,7 @@ class ErrorKind(StrEnum):
     VERSION_NOT_CURRENT = "version_not_current"
     BRANCH_HAS_ACTIVE_ATTEMPT = "branch_has_active_attempt"
     ATTEMPT_NOT_FOUND = "attempt_not_found"
+    ATTEMPT_NOT_FAILED = "attempt_not_failed"
     ENGINE_UNAVAILABLE = "engine_unavailable"
     COMFYUI_UNREACHABLE = "comfyui_unreachable"
     ENGINE_REPORT_MALFORMED = "engine_report_malformed"

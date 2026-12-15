@@ -35,6 +35,26 @@ class SlotStatus(StrEnum):
     MISSING = "missing"
 
 
+def attempt_failed(attempt: "Attempt") -> bool:
+    """Whether the attempt is failed: complete, with no scored slot.
+
+    A16, PROVISIONAL and the lead's open question: the story says "failed or interrupted" and does not define failed.
+    This reads it as a run that ended without usable output, which includes a run whose every output failed to render
+    or to evaluate. A complete attempt with any scored slot is a successful finish, qualifying or not. This is the one
+    place the reading lives.
+    """
+    return (
+        attempt.state is AttemptState.COMPLETE
+        and attempt.result is not None
+        and not any(output.status is SlotStatus.SCORED for output in attempt.result.outputs)
+    )
+
+
+def may_run_again(attempt: "Attempt") -> bool:
+    """Whether Run again may follow the attempt: it was interrupted, or it is complete and failed (A16)."""
+    return attempt.state is AttemptState.INTERRUPTED or attempt_failed(attempt)
+
+
 class Binding(BaseModel):
     slot: str
     reference: str
@@ -105,6 +125,7 @@ class Attempt(BaseModel):
     state: AttemptState
     created_at: AwareDatetime
     result: RetainedResult | None = None
+    rerun_of: str | None = None  # the attempt a Run again followed; absent reads as an original
 
 
 class BranchHasActiveAttempt(Exception):
@@ -130,6 +151,20 @@ def _retained(output: OutputToRetain | UnscoredOutputToRetain) -> RetainedOutput
         scores=output.scores,
         detections=None if output.detections is None else list(output.detections),
     )
+
+
+def _chain(attempts: list[Attempt], run_config_version: str) -> list[Attempt]:
+    """The version's attempts from the original through each successor; order never comes from names or the clock."""
+    of_version = [a for a in attempts if a.run_config_version == run_config_version]
+    by_predecessor = {a.rerun_of: a for a in of_version}
+    chain: list[Attempt] = []
+    seen: set[str] = set()
+    link = by_predecessor.get(None)
+    while link is not None and link.attempt_id not in seen:
+        chain.append(link)
+        seen.add(link.attempt_id)
+        link = by_predecessor.get(link.attempt_id)
+    return chain
 
 
 class AttemptStore:
@@ -158,30 +193,89 @@ class AttemptStore:
         """
         with self._lock:
             attempts = self._read_all()
+            chain = _chain(attempts, run_config_version)
+            if chain:
+                return chain[0], False
+            return self._launch_new(
+                attempts,
+                branch=branch,
+                run_config_version=run_config_version,
+                seeds=seeds,
+                output_count=output_count,
+                bindings=bindings,
+                launch=launch,
+                rerun_of=None,
+            ), True
+
+    def rerun(
+        self,
+        after_attempt_id: str,
+        *,
+        branch: str,
+        run_config_version: str,
+        seeds: list[int],
+        output_count: int,
+        bindings: list[Binding],
+        launch: Callable[[str], EngineRun],
+    ) -> tuple[Attempt, bool]:
+        """The attempt that already follows `after_attempt_id`, else a new one launched by `launch(attempt_id)`.
+
+        The flag marks a new one. Lookup, active check, launch and record creation are one decision under the store
+        lock, so retries and simultaneous callers record one attempt. A launch that raises leaves no record. Raises
+        BranchHasActiveAttempt when any attempt on the branch is running, and KeyError for an unknown attempt.
+        """
+        with self._lock:
+            attempts = self._read_all()
             for attempt in attempts:
-                if attempt.run_config_version == run_config_version:
+                if attempt.rerun_of == after_attempt_id:
                     return attempt, False
-            for attempt in attempts:
-                if attempt.branch == branch and attempt.state is AttemptState.RUNNING:
-                    raise BranchHasActiveAttempt(branch, attempt)
-            attempt_id = uuid4().hex
-            try:
-                created = Attempt(
-                    attempt_id=attempt_id,
-                    branch=branch,
-                    run_config_version=run_config_version,
-                    seeds=seeds,
-                    output_count=output_count,
-                    bindings=bindings,
-                    engine=launch(attempt_id),
-                    state=AttemptState.RUNNING,
-                    created_at=self._clock(),
-                )
-                self._write(created)
-            except BaseException:
-                shutil.rmtree(self._root / attempt_id, ignore_errors=True)
-                raise
-            return created, True
+            if not any(a.attempt_id == after_attempt_id for a in attempts):
+                raise KeyError(after_attempt_id)
+            return self._launch_new(
+                attempts,
+                branch=branch,
+                run_config_version=run_config_version,
+                seeds=seeds,
+                output_count=output_count,
+                bindings=bindings,
+                launch=launch,
+                rerun_of=after_attempt_id,
+            ), True
+
+    def _launch_new(
+        self,
+        attempts: list[Attempt],
+        *,
+        branch: str,
+        run_config_version: str,
+        seeds: list[int],
+        output_count: int,
+        bindings: list[Binding],
+        launch: Callable[[str], EngineRun],
+        rerun_of: str | None,
+    ) -> Attempt:
+        for attempt in attempts:
+            if attempt.branch == branch and attempt.state is AttemptState.RUNNING:
+                raise BranchHasActiveAttempt(branch, attempt)
+        attempt_id = uuid4().hex
+        try:
+            created = Attempt(
+                attempt_id=attempt_id,
+                branch=branch,
+                run_config_version=run_config_version,
+                seeds=seeds,
+                output_count=output_count,
+                bindings=bindings,
+                engine=launch(attempt_id),
+                state=AttemptState.RUNNING,
+                created_at=self._clock(),
+                rerun_of=rerun_of,
+            )
+            self._write(created)
+        except BaseException:
+            shutil.rmtree(self._root / attempt_id, ignore_errors=True)
+            raise
+        return created
 
     def read(self, attempt_id: str) -> Attempt | None:
         """The attempt, or None when no such attempt exists; an unreadable record raises AttemptRecordInvalid."""
@@ -190,8 +284,14 @@ class AttemptStore:
         return self._read_file(self._record(attempt_id))
 
     def for_version(self, run_config_version: str) -> list[Attempt]:
+        """The version's attempts as a chain, oldest first: the original, then each Run again after its predecessor."""
         with self._lock:
-            return [a for a in self._read_all() if a.run_config_version == run_config_version]
+            return _chain(self._read_all(), run_config_version)
+
+    def successor(self, attempt_id: str) -> Attempt | None:
+        """The attempt a Run again recorded after this one, if any."""
+        with self._lock:
+            return next((a for a in self._read_all() if a.rerun_of == attempt_id), None)
 
     def active_on(self, branch: str) -> list[Attempt]:
         """The branch's attempts still recorded as running, for a caller to reconcile with the engine's report."""

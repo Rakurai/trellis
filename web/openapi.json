@@ -859,6 +859,75 @@
         }
       }
     },
+    "/api/project/attempts/{attempt_id}/run-again": {
+      "post": {
+        "summary": "Run Again",
+        "operationId": "run_again_api_project_attempts__attempt_id__run_again_post",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
     "/api/project/attempts/{attempt_id}": {
       "get": {
         "summary": "Attempt",
@@ -1074,6 +1143,24 @@
         ],
         "title": "ApprovalRequest"
       },
+      "AttemptRef": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "link"
+        ],
+        "title": "AttemptRef"
+      },
       "AttemptState": {
         "type": "string",
         "enum": [
@@ -1137,6 +1224,10 @@
                 "type": "null"
               }
             ]
+          },
+          "failed": {
+            "type": "boolean",
+            "title": "Failed"
           }
         },
         "type": "object",
@@ -1149,7 +1240,8 @@
           "bindings",
           "progress",
           "link",
-          "result"
+          "result",
+          "failed"
         ],
         "title": "AttemptView"
       },
@@ -1573,6 +1665,7 @@
           "version_not_current",
           "branch_has_active_attempt",
           "attempt_not_found",
+          "attempt_not_failed",
           "engine_unavailable",
           "comfyui_unreachable",
           "engine_report_malformed",
@@ -2377,6 +2470,17 @@
               }
             ],
             "title": "Attempt Id"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/AttemptRef"
+            },
+            "type": "array",
+            "title": "Attempts"
+          },
+          "can_run_again": {
+            "type": "boolean",
+            "title": "Can Run Again"
           }
         },
         "type": "object",
@@ -2387,7 +2491,9 @@
           "problems",
           "render_count",
           "can_approve",
-          "attempt_id"
+          "attempt_id",
+          "attempts",
+          "can_run_again"
         ],
         "title": "RunConfigView"
       },
