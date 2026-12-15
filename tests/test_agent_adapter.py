@@ -19,12 +19,19 @@ from trellis_studio.agent.runtime import (
     SessionStarted,
     TextDelta,
 )
+from trellis_studio.agent.studio_operations import NoOperations
 
 STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
 
 
 def request(*, resume: bool) -> ReplyRequest:
-    return ReplyRequest(text="Draw", session_id="3f2b8c1e-0000-4000-8000-000000000001", resume=resume, state_dir=STATE)
+    return ReplyRequest(
+        text="Draw",
+        session_id="3f2b8c1e-0000-4000-8000-000000000001",
+        resume=resume,
+        state_dir=STATE,
+        operations=NoOperations(),
+    )
 
 
 def result(*, error: bool, terminal_reason: str | None, status: int | None = None) -> ResultMessage:
@@ -49,12 +56,10 @@ def test_a_new_session_is_created_under_the_threads_id_and_a_later_one_resumed()
     assert (resumed.session_id, resumed.resume) == (None, "3f2b8c1e-0000-4000-8000-000000000001")
 
 
-def test_the_agent_has_no_tools_servers_settings_or_skills_and_runs_unprompted_in_dont_ask_mode() -> None:
+def test_the_agent_has_no_built_in_tools_settings_or_skills_and_runs_unprompted_in_dont_ask_mode() -> None:
     options = build_options(request(resume=False), lambda _: None)
 
     assert options.tools == []
-    assert not options.allowed_tools
-    assert not options.mcp_servers
     assert options.strict_mcp_config is True
     assert options.setting_sources == []
     assert options.skills == []

@@ -18,6 +18,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from trellis_studio.agent.runtime import AgentRuntime
+from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
@@ -112,6 +113,12 @@ class ThreadChangedEvent(BaseModel):
     revision: int
 
 
+class ProposalChangedEvent(BaseModel):
+    """A new proposal version exists. It carries the newest version's identifier and no content."""
+
+    newest: str
+
+
 def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
     return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
 
@@ -169,7 +176,12 @@ def create_app(
                 state = state_directory(Path(held.view.path))
                 references = ReferenceStore(state / "references")
                 proposal = ProposalStore(Path(held.view.path), references, node_types or NoNodeTypeSource())
-                thread = IntegrationThread(state / "threads" / THREAD_ID, state / "agent", agent)
+                thread = IntegrationThread(
+                    state / "threads" / THREAD_ID,
+                    state / "agent",
+                    agent,
+                    lambda record: StudioOperations(references, proposal, record),
+                )
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning("%s project failed: %s (%s) after %.3fs", operation, directory, error.kind.value, elapsed)
@@ -259,20 +271,46 @@ def create_app(
     async def stop_reply(reply_id: str) -> StopAccepted:
         return await open_thread().stop(reply_id)
 
+    def open_proposal() -> ProposalStore:
+        if proposal is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return proposal
+
     @app.get(
         "/api/project/events",
         response_class=EventSourceResponse,
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN),
     )
-    async def events(watched: Annotated[IntegrationThread, Depends(open_thread)]) -> AsyncIterator[ServerSentEvent]:
-        """`ready` with each thread's revision, then `thread` with the latest revision after each change."""
-        ready = True
-        async for revision in watched.watch():
-            if ready:
-                yield ServerSentEvent(event="ready", data=ReadyEvent(threads={THREAD_ID: revision}))
-                ready = False
-            else:
-                yield ServerSentEvent(event="thread", data=ThreadChangedEvent(thread=THREAD_ID, revision=revision))
+    async def events(
+        watched: Annotated[IntegrationThread, Depends(open_thread)],
+        versions: Annotated[ProposalStore, Depends(open_proposal)],
+    ) -> AsyncIterator[ServerSentEvent]:
+        """`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version."""
+        with versions.announcements() as created:
+            changes = watched.watch()
+            try:
+                yield ServerSentEvent(event="ready", data=ReadyEvent(threads={THREAD_ID: await anext(changes)}))
+                next_change = asyncio.ensure_future(anext(changes))
+                next_version = asyncio.ensure_future(created.get())
+                try:
+                    while True:
+                        await asyncio.wait({next_change, next_version}, return_when=asyncio.FIRST_COMPLETED)
+                        if next_version.done():
+                            newest = next_version.result()
+                            yield ServerSentEvent(event="proposal", data=ProposalChangedEvent(newest=newest))
+                            next_version = asyncio.ensure_future(created.get())
+                        if next_change.done():
+                            revision = next_change.result()
+                            yield ServerSentEvent(
+                                event="thread", data=ThreadChangedEvent(thread=THREAD_ID, revision=revision)
+                            )
+                            next_change = asyncio.ensure_future(anext(changes))
+                finally:
+                    next_change.cancel()
+                    next_version.cancel()
+                    await asyncio.gather(next_change, next_version, return_exceptions=True)
+            finally:
+                await changes.aclose()
 
     def open_references() -> ReferenceStore:
         if references is None:
@@ -311,11 +349,6 @@ def create_app(
     async def reference_media(reference_id: str) -> Response:
         content, media_type = await open_references().media(reference_id)
         return Response(content, media_type=media_type)
-
-    def open_proposal() -> ProposalStore:
-        if proposal is None:
-            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
-        return proposal
 
     @app.post(
         "/api/project/proposal/versions",

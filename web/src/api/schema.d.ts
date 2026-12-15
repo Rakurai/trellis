@@ -115,7 +115,7 @@ export interface paths {
         };
         /**
          * Events
-         * @description `ready` with each thread's revision, then `thread` with the latest revision after each change.
+         * @description `ready` with each thread's revision, then `thread` after each change, `proposal` after each new version.
          */
         get: operations["events_api_project_events_get"];
         put?: never;
@@ -232,6 +232,8 @@ export interface components {
             text: string;
             state: components["schemas"]["ReplyState"];
             failure: components["schemas"]["Failure"] | null;
+            /** Notes */
+            notes: (components["schemas"]["DraftSavedNote"] | components["schemas"]["DraftRefusedNote"])[];
         };
         /**
          * BaselineOnly
@@ -323,6 +325,34 @@ export interface components {
          * @enum {string}
          */
         Direction: "at_least" | "at_most";
+        /**
+         * DraftRefusedNote
+         * @description Trellis's own report, in words, of a draft that made no version.
+         */
+        DraftRefusedNote: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "draft_refused";
+            /** Message */
+            message: string;
+        };
+        /**
+         * DraftSavedNote
+         * @description Trellis's own report of a draft the agent saved. `created` is false when the draft changed nothing.
+         */
+        DraftSavedNote: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "draft_saved";
+            /** Version Id */
+            version_id: string;
+            /** Created */
+            created: boolean;
+        };
         /** EmptyMain */
         EmptyMain: {
             /**
@@ -658,6 +688,11 @@ export interface components {
              * Format: date-time
              */
             saved_at: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "operator" | "agent";
             /** Readiness */
             readiness: components["schemas"]["Ready"] | components["schemas"]["Incomplete"] | components["schemas"]["Unreadable"];
         };
@@ -670,6 +705,11 @@ export interface components {
              * Format: date-time
              */
             saved_at: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "operator" | "agent";
             /** Readiness */
             readiness: components["schemas"]["Ready"] | components["schemas"]["Incomplete"] | components["schemas"]["Unreadable"];
             run_config: components["schemas"]["RunConfig"] | null;
