@@ -191,7 +191,7 @@ test("a refused Run again is shown in the studio's own words and the card keeps 
 
   await user.click(await (await card()).findByRole("button", { name: "Run again" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent(refusal.message);
+  expect(await (await card()).findByRole("alert")).toHaveTextContent(refusal.message);
   expect(fake.posts).toEqual(["a1"]);
   expect((await card()).getAllByRole("link")).toHaveLength(1);
 });
