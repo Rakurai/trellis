@@ -18,6 +18,7 @@ export function ApprovalPanel() {
     queryKey: runConfigKey,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/project/run-config");
+      if (error?.error.kind === "run_config_missing") return null;
       if (error || !data) throw new Error(failureMessage(error, "The run config did not load."));
       return data;
     },
@@ -48,6 +49,7 @@ export function ApprovalPanel() {
     );
   }
   const view = runConfig.data;
+  if (view === null) return null;
 
   return (
     <Box component="section" aria-label="Run config" sx={panelSx}>
