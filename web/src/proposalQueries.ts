@@ -11,6 +11,9 @@ export type SaveRequest = Schemas["SaveRequest"];
 
 export const versionsKey = ["proposal", "versions"] as const;
 
+/** The word the studio's own assessment is shown as. */
+export const readinessWord = { ready: "Ready", incomplete: "Not ready", unreadable: "Unreadable" } as const;
+
 /** The shown form of a version identifier: the first seven characters of the commit id. */
 export const shortId = (id: string) => id.slice(0, 7);
 

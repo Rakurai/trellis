@@ -23,6 +23,8 @@ export function Workspace({ project, location }: { project: ProjectView; locatio
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
   useProjectEvents();
+  // The displayed version is the workspace's to hold: the proposal region shows it and the conversation can open one into it.
+  const [selected, setSelected] = useState<string | null>(null);
   return (
     <Box
       sx={{
@@ -33,8 +35,8 @@ export function Workspace({ project, location }: { project: ProjectView; locatio
       }}
     >
       <Sidebar project={project} location={location} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
-      <Main project={project} location={location} />
-      <Conversation open={conversationOpen} onToggle={() => setConversationOpen((v) => !v)} />
+      <Main project={project} location={location} selected={selected} onSelect={setSelected} />
+      <Conversation open={conversationOpen} onToggle={() => setConversationOpen((v) => !v)} onOpenVersion={setSelected} />
     </Box>
   );
 }
@@ -150,7 +152,17 @@ function useReportLocation(location: string | null) {
   return report;
 }
 
-function Main({ project, location }: { project: ProjectView; location: string | null }) {
+function Main({
+  project,
+  location,
+  selected,
+  onSelect,
+}: {
+  project: ProjectView;
+  location: string | null;
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
   const report = useReportLocation(location);
   if (!location) {
     return (
@@ -211,13 +223,13 @@ function Main({ project, location }: { project: ProjectView; location: string | 
       )}
       <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
         <References />
-        <Proposal />
+        <Proposal selected={selected} onSelect={onSelect} />
       </Box>
     </Box>
   );
 }
 
-function Conversation({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+function Conversation({ open, onToggle, onOpenVersion }: { open: boolean; onToggle: () => void; onOpenVersion: (id: string) => void }) {
   return (
     <Box
       component="aside"
@@ -250,7 +262,7 @@ function Conversation({ open, onToggle }: { open: boolean; onToggle: () => void 
         )}
         <PanelToggle label={open ? "Hide conversation" : "Show conversation"} expanded={open} direction={open ? "right" : "left"} onToggle={onToggle} />
       </Box>
-      {open && <ConversationThread />}
+      {open && <ConversationThread onOpenVersion={onOpenVersion} />}
     </Box>
   );
 }

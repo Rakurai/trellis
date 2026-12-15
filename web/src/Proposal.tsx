@@ -2,10 +2,9 @@ import { Alert, Box, Button, Typography } from "@mui/material";
 import { useState } from "react";
 import { ProposalForm } from "./ProposalForm";
 import { EvaluationDetail, GraphDetail, Readiness, Summary } from "./ProposalSummary";
-import { shortId, useSaveVersion, useVersion, useVersionList, type VersionSummary } from "./proposalQueries";
+import { readinessWord, shortId, useSaveVersion, useVersion, useVersionList, type VersionSummary } from "./proposalQueries";
 import { useReferences } from "./References";
 
-const readinessWord = { ready: "Ready", incomplete: "Not ready", unreadable: "Unreadable" } as const;
 const listedSource = { agent: "Agent draft", operator: "Your edit" } as const;
 const displayedSource = { agent: "Drafted by the Studio Agent", operator: "Saved by you" } as const;
 
@@ -32,8 +31,7 @@ function VersionList({ versions, displayed, onSelect }: { versions: VersionSumma
 }
 
 /** The proposal: its saved versions, the one being displayed, and the form that saves the next. */
-export function Proposal() {
-  const [selected, setSelected] = useState<string | null>(null);
+export function Proposal({ selected, onSelect: setSelected }: { selected: string | null; onSelect: (id: string) => void }) {
   const versions = useVersionList();
   const references = useReferences();
   const save = useSaveVersion((version) => setSelected(version.id));
@@ -45,7 +43,7 @@ export function Proposal() {
   // A version that arrives later is listed and never selected, so it cannot change what the operator is looking at.
   if (!firstLoaded && versions.data) {
     setFirstLoaded(true);
-    if (newest !== undefined) setSelected(newest);
+    if (selected === null && newest !== undefined) setSelected(newest);
   }
   const displayedId = selected ?? undefined;
   const displayed = useVersion(displayedId);
