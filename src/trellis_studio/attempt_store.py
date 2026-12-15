@@ -22,6 +22,16 @@ class AttemptState(StrEnum):
     COMPLETE = "complete"
 
 
+class SlotStatus(StrEnum):
+    """What became of an output slot; the one vocabulary the store persists and the wire reports."""
+
+    SCORED = "scored"
+    RENDER_FAILED = "render_failed"
+    EVALUATION_FAILED_WITH_IMAGE = "evaluation_failed_with_image"
+    EVALUATION_FAILED_WITHOUT_IMAGE = "evaluation_failed_without_image"
+    MISSING = "missing"
+
+
 class Binding(BaseModel):
     slot: str
     reference: str
@@ -47,7 +57,8 @@ class RetainedDetection:
 class RetainedOutput(BaseModel):
     slot_id: str
     index: int
-    scores: dict[str, float]
+    status: SlotStatus = SlotStatus.SCORED  # a record written before statuses existed holds only scored outputs
+    scores: dict[str, float] | None  # None: the slot has no scores, which is absence and not an empty map
     detections: list[RetainedDetection] | None = None  # None: no evidence reported; []: reported nothing found
 
 
@@ -66,6 +77,16 @@ class OutputToRetain:
     scores: dict[str, float]
     source: Path
     detections: Sequence[RetainedDetection] | None = None
+
+
+@dataclass(frozen=True)
+class UnscoredOutputToRetain:
+    """A slot with no scores. `source` is the engine file to copy, given only for a failed evaluation with its image."""
+
+    slot_id: str
+    index: int
+    status: SlotStatus
+    source: Path | None = None
 
 
 class Attempt(BaseModel):
@@ -93,6 +114,18 @@ class BranchHasActiveAttempt(Exception):
 
 class AttemptRecordInvalid(Exception):
     """A stored attempt record cannot be read; it is a failure, never an absent attempt."""
+
+
+def _retained(output: OutputToRetain | UnscoredOutputToRetain) -> RetainedOutput:
+    if isinstance(output, UnscoredOutputToRetain):
+        return RetainedOutput(slot_id=output.slot_id, index=output.index, status=output.status, scores=None)
+    return RetainedOutput(
+        slot_id=output.slot_id,
+        index=output.index,
+        status=SlotStatus.SCORED,
+        scores=output.scores,
+        detections=None if output.detections is None else list(output.detections),
+    )
 
 
 class AttemptStore:
@@ -168,7 +201,7 @@ class AttemptStore:
         self,
         attempt_id: str,
         evaluation_version: str,
-        outputs: Sequence[OutputToRetain],
+        outputs: Sequence[OutputToRetain | UnscoredOutputToRetain],
         aggregates: dict[str, float] | None = None,
     ) -> Attempt:
         """Copy the outputs' images into the attempt and mark it complete; a complete attempt is returned unchanged.
@@ -186,18 +219,11 @@ class AttemptStore:
             for output in outputs:
                 if not _SLOT_ID.fullmatch(output.slot_id):
                     raise KeyError(f"{attempt_id}/{output.slot_id}")
-                write_bytes_atomically(self._image(attempt_id, output.slot_id), output.source.read_bytes())
+                if output.source is not None:
+                    write_bytes_atomically(self._image(attempt_id, output.slot_id), output.source.read_bytes())
             result = RetainedResult(
                 evaluation_version=evaluation_version,
-                outputs=[
-                    RetainedOutput(
-                        slot_id=o.slot_id,
-                        index=o.index,
-                        scores=o.scores,
-                        detections=None if o.detections is None else list(o.detections),
-                    )
-                    for o in outputs
-                ],
+                outputs=[_retained(o) for o in outputs],
                 aggregates=aggregates,
             )
             completed = attempt.model_copy(update={"state": AttemptState.COMPLETE, "result": result})
