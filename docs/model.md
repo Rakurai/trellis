@@ -9,7 +9,7 @@ A run config is the versioned Trellis proposal for one execution. It is the only
 A run config states:
 
 - **Workflow.** The exact runnable ComfyUI workflow in UI format, held as a file in the project repository. The workflow that runs is byte-for-byte the workflow of the approved version.
-- **Reference bindings.** Each binding names a reference, its purpose, and the named input slot of the workflow that it feeds. An input slot that needs an image and has no binding makes the run config incomplete.
+- **Reference bindings.** Each binding names a reference, its purpose, and the named input slot of the workflow that it feeds. An image input slot is a `LoadImage` or `LoadImageMask` node, named by its title or, when it has none, by its node type and node identifier. Two slots with the same name, a slot with no binding, and a binding to a slot the workflow lacks each make the run config incomplete. The workflow's outputs are its `SaveImage` nodes.
 - **Intended change.** For a baseline, "baseline only": the starting workflow runs as written, with no optimization iterations.
 - **Evaluation.** The checks and targets that score the outputs, under an evaluation version identifier. A different set of checks is a different evaluation version.
 - **Budget.** The seeds and the number of outputs the execution will produce. Cost is disclosed as that number of renders, with no currency or time estimate.
