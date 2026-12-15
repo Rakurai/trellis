@@ -65,7 +65,7 @@
       </aside>
     </li>
 
-    <li class="slice" id="s-versions" data-state="proposed" data-next>
+    <li class="slice" id="s-versions" data-state="delivered">
       <h3>Edit and review versioned baseline proposals</h3>
       <p>The operator supplies a UI-format workflow, binds references to its image inputs, sets the checks, seeds and output count, and saves the run config. Each save is a new committed version, earlier versions stay reviewable, and the workspace shows what will run in plain terms with graph and evaluation detail on demand. A version missing a required piece is named as incomplete and never shown as ready.</p>
       <p class="why">It gives the agent a versioned target to write to, and it delivers the proposal's storage, display and readiness without depending on the agent.</p>
@@ -74,12 +74,12 @@
         <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the references the bindings name.</p>
       </aside>
       <details>
-        <summary>Open: where installed node types come from</summary>
-        <p>A version is complete only when every node type it uses is installed, and no sibling interface for that is documented. The slice reads node types through the contract's injected provider, so until a source exists a version reports its node types as unavailable and cannot be approved. The source is decided before baseline execution's live demonstration and the feature PR, and is not needed to build this slice.</p>
+        <summary>Delivered with one open decision: where installed node types come from</summary>
+        <p class="findings">Merged in <a href="https://github.com/Rakurai/trellis/pull/93">PR #93</a>. Versions are commits on a dedicated ref, not on a branch. A version is complete only when every node type it uses is installed, and no sibling interface for that is documented. The slice reads node types through the contract's injected provider, so until a source exists a version reports its node types as unavailable and cannot be approved. The source is decided before baseline execution's live demonstration and the feature PR, and is not needed to build this slice.</p>
       </details>
     </li>
 
-    <li class="slice" id="s-agent" data-state="proposed" data-tentative>
+    <li class="slice" id="s-agent" data-state="proposed" data-next>
       <h3>The agent drafts and adapts a baseline proposal</h3>
       <p>From a goal and references the agent drafts a baseline run config, or adapts a supplied workflow, through the one draft operation. Each agent revision is a new version, and the agent can neither launch nor change anything else.</p>
       <aside>
@@ -88,12 +88,13 @@
     </li>
 
     <li class="slice" id="s-trust" data-state="proposed" data-tentative>
-      <h3>Project reads and trusted entry for the agent</h3>
+      <h3>Project reads, installed resources and trusted entry for the agent</h3>
       <p>The agent reads project evidence and installed resources through safe projections, and the operator can enter trusted material locally. Trusted values stay out of outgoing chat, stored conversation, errors and logs.</p>
       <aside>
         <p class="requires"><a href="#k-trust">Trusted entry and agent diagnostics</a> — which projections and flows are safe.</p>
         <p class="requires"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the thread it reads and reports into.</p>
         <p class="after"><a href="#s-agent">The agent drafts and adapts a baseline proposal</a> — the drafting path whose reads it makes safe.</p>
+        <p class="awaits">The lead's decision on the source of installed node types — needed before the agent reads installed resources.</p>
       </aside>
     </li>
   </ol>

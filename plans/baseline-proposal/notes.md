@@ -8,7 +8,11 @@ Working notes. `spec.md` governs approved requirements.
 
 - Candidates: Trellis queries the local ComfyUI directly for its node definitions, or comfy-opt exposes the information. The first adds a direct ComfyUI dependency that the architecture does not currently describe. The second is a sibling request not yet made.
 - Consequence of deferring: the editing slice reads node types through the contract's injected provider. Until a real source exists, a version reports its node types as unavailable and cannot be approved. The editing and agent slices build and test with a fake provider.
-- Revisit: before the agent slice reads installed resources, and in any case before baseline execution's live demonstration and the feature PR. Needs the lead's decision because it changes an engine boundary.
+- Revisit: the agent drafting slice does not read installed resources, so it proceeds without this. The slice that gives the agent project reads and installed resources needs the decision first, and in any case before baseline execution's live demonstration and the feature PR. Needs the lead's decision because it changes an engine boundary.
+
+## Confirmation: where proposal versions live
+
+Versions are commits on `refs/trellis/proposal/integration`, on no branch. The review judged this sound against R8 (nothing changes Main). A plain clone or push does not carry them unless the ref is named. If the lead prefers a visible project branch, only the spec's design section and the version store change.
 
 ## Confirmations the lead may want to make
 
