@@ -6,6 +6,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
+from trellis_studio.agent.operations import AgentOperations
+
 
 class FailureKind(StrEnum):
     """Why a reply failed, classified at the adapter so no provider or runner text crosses this boundary."""
@@ -25,6 +27,8 @@ class ReplyRequest:
     """True once an earlier reply established the session, so the adapter resumes it instead of creating it."""
     state_dir: Path
     """The project's agent state directory inside `.git/trellis-studio/`."""
+    operations: AgentOperations | None = None
+    """What the agent can call during this reply. A seam until the thread supplies it; then required."""
 
 
 @dataclass(frozen=True)
