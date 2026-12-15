@@ -79,12 +79,16 @@
       </details>
     </li>
 
-    <li class="slice" id="s-agent" data-state="proposed" data-next>
+    <li class="slice" id="s-agent" data-state="delivered">
       <h3>The agent drafts and adapts a baseline proposal</h3>
       <p>From a goal and references the agent drafts a baseline run config, or adapts a supplied workflow, through the one draft operation. Each agent revision is a new version, and the agent can neither launch nor change anything else.</p>
       <aside>
         <p class="requires"><a href="#s-versions">Edit and review versioned baseline proposals</a> — the versions it writes.</p>
       </aside>
+      <details>
+        <summary>Delivered, with questions for the lead</summary>
+        <p class="findings">Merged in <a href="https://github.com/Rakurai/trellis/pull/110">PR #110</a>. The agent has three operations (read references, read a version, draft a run config) and each draft is a version marked as the agent's. The SDK still validates tool argument types itself and its message can quote a model-supplied value back to the model, so the lead can ask for permissive input schemas. The agent cannot read a stored workflow's text values, which limits adapting a stored workflow until the reads slice. Real SDK behavior for argument validation, denied calls and interrupts during a tool call is unverified.</p>
+      </details>
     </li>
 
     <li class="slice" id="s-trust" data-state="proposed" data-tentative>
