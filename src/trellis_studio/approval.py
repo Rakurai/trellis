@@ -275,7 +275,12 @@ class ApprovalService:
                 checks=tuple(Check(check.id, check.measure) for check in evaluation.checks),
             )
             run = asyncio.run_coroutine_threadsafe(self._adapter.launch(request), loop).result()
-            return EngineRun(run_id=run.run_id, run_directory=str(run.run_dir), process_id=run.process.pid)
+            return EngineRun(
+                run_id=run.run_id,
+                run_directory=str(run.run_dir),
+                process_id=run.process.pid,
+                process_started_at=run.process.started_at,
+            )
 
         try:
             attempt, _ = await asyncio.to_thread(
