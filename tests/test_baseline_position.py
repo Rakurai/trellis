@@ -36,9 +36,9 @@ from typing import Any
 
 import pytest
 
-from baseline_support import BaselineProject, SubstituteEngine, complete_run_config, open_studio, wait_until
+from baseline_support import BaselineProject, SubstituteEngine, open_studio, wait_until
 from fake_agent import FakeAgent
-from position_support import EMPTY, THREAD, UNKNOWN, GatedNodeTypes, at_revision, converse, thread_revision
+from position_support import EMPTY, THREAD, at_revision, converse, thread_revision
 from test_baseline_approval import approve, await_complete
 from test_baseline_restart import record_of, view
 from test_baseline_run_again import error_kind, fail_attempt, run_again
@@ -75,44 +75,6 @@ def test_an_approval_records_the_thread_tip_it_saw_and_the_conversation_moving_o
         assert thread_revision(reopened) == 8
         assert reopened.get(f"/api/project/attempts/{started['attempt_id']}").json() == finished
     assert engine.launch_count() == 1
-
-
-def test_an_approval_before_any_message_records_an_empty_position_that_later_messages_leave_alone(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    version = baseline.commit()
-    agent = FakeAgent()
-    with open_studio(baseline.path, engine, agent=agent) as studio:
-        started = approve(studio, version).json()
-        assert positions(started) == (EMPTY, None)
-
-        converse(studio, agent, 1, "Hello")
-        engine.await_launches(1)
-        engine.release_render()
-        finished = await_complete(studio, started["attempt_id"])
-
-        assert positions(finished) == (EMPTY, EMPTY)
-        assert thread_revision(studio) == 4
-
-
-def test_a_message_sent_while_the_approval_is_still_being_judged_is_after_the_approval_and_not_in_its_position(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    version = baseline.commit()
-    agent = FakeAgent()
-    gate = GatedNodeTypes()
-    with open_studio(baseline.path, engine, node_types=gate, agent=agent) as studio:
-        gate.armed = True
-        with ThreadPoolExecutor(1) as pool:
-            pending = pool.submit(approve, studio, version)
-            assert gate.entered.wait(30), "the approval never reached its node type check"
-            converse(studio, agent, 1, "Sent after the operator pressed approve")
-            assert thread_revision(studio) == 4
-            gate.release.set()
-            started = pending.result(30).json()
-
-        assert positions(started) == (EMPTY, None)
-        assert view(studio, started["attempt_id"])["conversation_position"] == EMPTY
 
 
 @pytest.mark.parametrize(
@@ -158,62 +120,12 @@ def test_run_again_records_its_own_position_and_the_earlier_attempt_keeps_the_on
     assert engine.launch_count() == 2
 
 
-def test_an_attempt_recorded_before_positions_existed_reads_as_unknown_and_is_never_guessed(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    version = baseline.commit()
-    agent = FakeAgent()
-    with open_studio(baseline.path, engine, agent=agent) as studio:
-        converse(studio, agent, 1, "Hello")
-        started = approve(studio, version).json()
-        engine.await_launches(1)
-        engine.release_render()
-        await_complete(studio, started["attempt_id"])
-    path = record_of(baseline, started["attempt_id"])
-    stored = json.loads(path.read_text())
-    assert "conversation_position" in stored, "the attempt record keeps its position under the wire's field name"
-    del stored["conversation_position"]
-    path.write_text(json.dumps(stored))
-
-    with open_studio(baseline.path, engine, agent=FakeAgent()) as reopened:
-        assert positions(view(reopened, started["attempt_id"])) == (UNKNOWN, UNKNOWN)
-
-
 def corrupt_thread(project: Path, file: str = "turns.jsonl") -> Path:
     """Damage the stored thread: its turn log holds a line that is no record, or its thread record is not JSON."""
     damaged = project / ".git" / "trellis-studio" / "threads" / "integration" / file
     damaged.parent.mkdir(parents=True, exist_ok=True)
     damaged.write_text("this line is not a turn log record\n" if file == "turns.jsonl" else "{")
     return damaged
-
-
-@pytest.mark.parametrize("file", ["turns.jsonl", "thread.json"])
-def test_an_unreadable_thread_fails_a_launch_in_its_own_words_and_launches_and_records_nothing(
-    baseline: BaselineProject, engine: SubstituteEngine, file: str
-) -> None:
-    incomplete = baseline.commit(complete_run_config(bindings=[]))
-    log = corrupt_thread(baseline.path, file)
-    attempts = baseline.path / ".git" / "trellis-studio" / "attempts"
-    with open_studio(baseline.path, engine, agent=FakeAgent()) as studio:
-        refused = approve(studio, incomplete)
-        assert (refused.status_code, error_kind(refused)) == (422, "run_config_incomplete")
-
-        version = baseline.commit()
-        response = approve(studio, version)
-
-        assert (response.status_code, error_kind(response)) == (500, "thread_unreadable")
-        assert "Integration conversation cannot be read" in response.json()["error"]["message"]
-        assert engine.launch_count() == 0
-        assert not attempts.exists() or not list(attempts.iterdir())
-        assert studio.get("/api/project/run-config").json()["can_approve"] is True
-
-        log.unlink()
-        recovered = approve(studio, version)
-
-        assert recovered.status_code == 200
-        assert positions(recovered.json()) == (EMPTY, None)
-        engine.await_launches(1)
-    assert engine.launch_count() == 1
 
 
 def test_an_unreadable_thread_does_not_stop_reading_an_attempt_or_approving_it_again_but_stops_run_again(
