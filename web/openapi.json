@@ -619,6 +619,66 @@
         ],
         "title": "Binding"
       },
+      "Cause": {
+        "type": "string",
+        "enum": [
+          "failed",
+          "missing_evidence"
+        ],
+        "title": "Cause"
+      },
+      "CheckVerdictView": {
+        "properties": {
+          "check_id": {
+            "type": "string",
+            "title": "Check Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "required",
+              "optional"
+            ],
+            "title": "Kind"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "per_output",
+              "aggregate"
+            ],
+            "title": "Scope"
+          },
+          "slot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Id"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          }
+        },
+        "type": "object",
+        "required": [
+          "check_id",
+          "label",
+          "kind",
+          "scope",
+          "slot_id",
+          "verdict"
+        ],
+        "title": "CheckVerdictView"
+      },
       "ConversationView": {
         "properties": {
           "id": {
@@ -874,6 +934,61 @@
         ],
         "title": "ProjectView"
       },
+      "QualificationView": {
+        "properties": {
+          "qualifies": {
+            "type": "boolean",
+            "title": "Qualifies"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReasonView"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "qualifies",
+          "reasons"
+        ],
+        "title": "QualificationView"
+      },
+      "ReasonView": {
+        "properties": {
+          "check_id": {
+            "type": "string",
+            "title": "Check Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "slot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Id"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/Cause"
+          }
+        },
+        "type": "object",
+        "required": [
+          "check_id",
+          "label",
+          "slot_id",
+          "cause"
+        ],
+        "title": "ReasonView"
+      },
       "ResultSlot": {
         "properties": {
           "slot_id": {
@@ -916,12 +1031,24 @@
             },
             "type": "array",
             "title": "Slots"
+          },
+          "verdicts": {
+            "items": {
+              "$ref": "#/components/schemas/CheckVerdictView"
+            },
+            "type": "array",
+            "title": "Verdicts"
+          },
+          "qualification": {
+            "$ref": "#/components/schemas/QualificationView"
           }
         },
         "type": "object",
         "required": [
           "evaluation_version",
-          "slots"
+          "slots",
+          "verdicts",
+          "qualification"
         ],
         "title": "ResultView"
       },
@@ -1071,6 +1198,15 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Verdict": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "unverified"
+        ],
+        "title": "Verdict"
       }
     }
   }

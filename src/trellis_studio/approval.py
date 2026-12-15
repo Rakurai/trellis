@@ -5,6 +5,7 @@ import asyncio
 import logging
 import time
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -33,14 +34,18 @@ from trellis_studio.engine_adapter import (
     SlotBinding,
 )
 from trellis_studio.errors import ErrorKind, StudioError
-from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject, reference_file
+from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject, read_committed_file, reference_file
+from trellis_studio.qualification import Cause, PresentSlot, Verdict, qualify
 from trellis_studio.run_config import (
+    RUN_CONFIG_FILE,
     CommittedRunConfig,
     Problem,
     ProblemKind,
     RunConfigView,
+    parse_run_config,
     read_run_config,
 )
+from trellis_studio.run_config import Check as ConfiguredCheck
 
 logger = logging.getLogger("trellis_studio")
 
@@ -62,9 +67,32 @@ class ResultSlot(BaseModel):
     image: AvailableImage
 
 
+class CheckVerdictView(BaseModel):
+    check_id: str
+    label: str
+    kind: Literal["required", "optional"]
+    scope: Literal["per_output", "aggregate"]
+    slot_id: str | None
+    verdict: Verdict
+
+
+class ReasonView(BaseModel):
+    check_id: str
+    label: str
+    slot_id: str | None
+    cause: Cause
+
+
+class QualificationView(BaseModel):
+    qualifies: bool
+    reasons: list[ReasonView]
+
+
 class ResultView(BaseModel):
     evaluation_version: str
     slots: list[ResultSlot]
+    verdicts: list[CheckVerdictView]
+    qualification: QualificationView
 
 
 class AttemptView(BaseModel):
@@ -265,8 +293,21 @@ class ApprovalService:
             bindings=attempt.bindings,
             progress=progress,
             link=f"/results/{attempt.attempt_id}",
-            result=_result_view(attempt),
+            result=await self._result_view(attempt),
         )
+
+    async def _result_view(self, attempt: Attempt) -> ResultView | None:
+        """The retained result with its verdicts, derived from the checks of the run config version the attempt was
+        approved at (never the branch tip), so a later edit cannot change what an attempt concluded."""
+        if attempt.result is None:
+            return None
+        content = await read_committed_file(self._held, attempt.run_config_version, RUN_CONFIG_FILE)
+        if content is None:
+            raise StudioError(
+                ErrorKind.RUN_CONFIG_MISSING, "The run config this attempt was approved at can no longer be read."
+            )
+        evaluation = parse_run_config(content).evaluation
+        return _result_view(attempt, evaluation.checks if evaluation else [])
 
     def _retain(self, attempt: Attempt, report: Finished) -> Attempt:
         ordered = sorted(report.outputs, key=lambda output: output.replica_index)
@@ -287,11 +328,22 @@ class ApprovalService:
         return self._store.retain(attempt.attempt_id, report.evaluation_version, outputs, report.aggregates)
 
 
-def _result_view(attempt: Attempt) -> ResultView | None:
-    if attempt.result is None:
-        return None
+def _result_view(attempt: Attempt, checks: list[ConfiguredCheck]) -> ResultView:
+    result = attempt.result
+    if result is None:
+        raise AssertionError("Only a complete attempt has a result.")
+    slots = [
+        PresentSlot(
+            output.slot_id,
+            output.scores,
+            None if output.detections is None else frozenset(d.element for d in output.detections),
+        )
+        for output in result.outputs
+    ]
+    qualification = qualify(checks, slots, result.aggregates)
+    by_id = {check.id: check for check in checks}
     return ResultView(
-        evaluation_version=attempt.result.evaluation_version,
+        evaluation_version=result.evaluation_version,
         slots=[
             ResultSlot(
                 slot_id=output.slot_id,
@@ -301,6 +353,24 @@ def _result_view(attempt: Attempt) -> ResultView | None:
                     url=f"/api/project/attempts/{attempt.attempt_id}/outputs/{output.slot_id}/image"
                 ),
             )
-            for output in attempt.result.outputs
+            for output in result.outputs
         ],
+        verdicts=[
+            CheckVerdictView(
+                check_id=v.check_id,
+                label=by_id[v.check_id].label,
+                kind=by_id[v.check_id].kind,
+                scope=by_id[v.check_id].scope,
+                slot_id=v.slot_id,
+                verdict=v.verdict,
+            )
+            for v in qualification.verdicts
+        ],
+        qualification=QualificationView(
+            qualifies=qualification.qualifies,
+            reasons=[
+                ReasonView(check_id=r.check_id, label=by_id[r.check_id].label, slot_id=r.slot_id, cause=r.cause)
+                for r in qualification.reasons
+            ],
+        ),
     )
