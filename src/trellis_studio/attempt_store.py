@@ -367,20 +367,6 @@ class AttemptStore:
             self._write(finished)
             return finished
 
-    def mark_complete(self, attempt_id: str, result: RetainedResult) -> Attempt:
-        with self._lock:
-            attempt = self.read(attempt_id)
-            if attempt is None:
-                raise KeyError(attempt_id)
-            completed = attempt.model_copy(update={"state": AttemptState.COMPLETE, "result": result})
-            self._write(completed)
-            return completed
-
-    def store_image(self, attempt_id: str, slot_id: str, content: bytes) -> None:
-        if not _SLOT_ID.fullmatch(slot_id) or self.read(attempt_id) is None:
-            raise KeyError(f"{attempt_id}/{slot_id}")
-        write_bytes_atomically(self._image(attempt_id, slot_id), content)
-
     def read_image(self, attempt_id: str, slot_id: str) -> bytes | None:
         if not _SLOT_ID.fullmatch(attempt_id) or not _SLOT_ID.fullmatch(slot_id):
             return None

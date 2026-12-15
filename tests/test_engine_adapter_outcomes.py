@@ -16,12 +16,12 @@ the caller's concern.
 
 import asyncio
 import json
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from baseline_support import live_identity
 from substitute_engine import DIAGNOSTIC
 from trellis_studio.engine_adapter import (
     EndedWithoutOutput,
@@ -33,13 +33,12 @@ from trellis_studio.engine_adapter import (
     LaunchedRun,
     MalformedReport,
     MissingOutput,
-    ProcessIdentity,
     RenderFailed,
 )
 
 
 def run_in(directory: Path) -> LaunchedRun:
-    return LaunchedRun("run-1", directory, ProcessIdentity(1, datetime.now(UTC)))
+    return LaunchedRun("run-1", directory, live_identity())
 
 
 def read(directory: Path) -> EngineReport:

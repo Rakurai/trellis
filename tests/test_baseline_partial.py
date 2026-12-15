@@ -254,6 +254,7 @@ def test_a_manifest_with_an_unknown_output_status_is_a_malformed_report_that_rep
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     allow_outputs(2, monkeypatch)
+    engine.linger_after_finishing()  # the process stays alive, so the unreadable manifest is a failure and not a death
     engine.report(outputs=[{}, {"status": f"exploded: {DIAGNOSTIC}"}])
     caplog.set_level("DEBUG")
     version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
@@ -264,6 +265,7 @@ def test_a_manifest_with_an_unknown_output_status_is_a_malformed_report_that_rep
         wait_until(lambda: (launch.run_dir / "manifest.json").exists(), "the engine's manifest")
         response = studio.get(f"{ATTEMPT}/{attempt_id}")
         recorded = engine_text_anywhere_trellis_wrote(baseline.path, attempt_id)
+        engine.release_exit()
 
     assert response.status_code == 502
     assert response.json()["error"]["kind"] == "engine_report_malformed"

@@ -17,14 +17,17 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import psutil
 import pytest
 from fastapi.testclient import TestClient
 
 from conftest import LOOPBACK_BASE_URL, make_project
 from proposal_support import FakeNodeTypes
 from trellis_studio.agent.runtime import AgentRuntime
+from trellis_studio.engine_adapter import ProcessIdentity
 from trellis_studio.node_types import NodeTypeSource
 
 PROPOSAL_REF = "refs/trellis/proposal/integration"
@@ -257,6 +260,26 @@ class SubstituteEngine:
     def await_launches(self, count: int) -> list[Invocation]:
         wait_until(lambda: self.launch_count() >= count, f"{count} engine launches")
         return self.invocations()
+
+
+def live_identity() -> ProcessIdentity:
+    """The identity of a process that is running, the test process itself, as the adapter observes it."""
+    return ProcessIdentity(os.getpid(), datetime.fromtimestamp(psutil.Process().create_time(), UTC))
+
+
+def identity_of_another_start() -> ProcessIdentity:
+    """A running process's id with a start time ten seconds off, as a reused process id looks."""
+    live = live_identity()
+    return ProcessIdentity(live.pid, live.started_at - timedelta(seconds=10))
+
+
+def gone_identity() -> ProcessIdentity:
+    """The identity of a process that existed, ended and was reaped: no process holds its id."""
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    identity = ProcessIdentity(process.pid, datetime.fromtimestamp(psutil.Process(process.pid).create_time(), UTC))
+    process.kill()
+    process.wait()
+    return identity
 
 
 def wait_until(condition: Callable[[], bool], what: str, timeout: float = 30) -> None:

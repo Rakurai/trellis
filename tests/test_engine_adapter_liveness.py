@@ -9,8 +9,9 @@ The interface these tests fix, all of it in the adapter module:
 - `read(run)` returns it only when the process identified by `run.process` (its id and its start time as the operating
   system reports it) is gone and the files hold neither a manifest nor a terminal status. A process that has ended
   counts as gone whether or not it has been reaped. A process id held by a process with another start time is not the
-  engine. A malformed status or manifest raises `MalformedReport` whatever the process is doing, including a malformed
-  `outputs` list in the status file.
+  engine. While that process is alive a malformed status or manifest raises `MalformedReport`, including a malformed
+  `outputs` list in the status file. When it is gone, a malformed status or manifest is `Interrupted(outputs=())`
+  (tests/test_engine_adapter_unreadable.py).
 - `launch` returns the identity of the process it started with the operating system's start time of that process.
 
 Everything about the report is read after the process is observed gone, so a run that finishes and exits between the
@@ -125,7 +126,7 @@ def test_an_interrupted_run_reports_the_outputs_its_status_records_as_finished(
     asyncio.run(scenario())
 
 
-def test_a_malformed_record_of_finished_outputs_is_a_typed_failure_not_a_dropped_item(
+def test_a_malformed_record_of_finished_outputs_is_a_typed_failure_while_the_engine_is_alive(
     engine: SubstituteEngine, tmp_path: Path
 ) -> None:
     engine.report(crash_after=1)
@@ -136,11 +137,13 @@ def test_a_malformed_record_of_finished_outputs_is_a_typed_failure_not_a_dropped
         run = await adapter.launch(request(tmp_path / "run"))
         engine.release_render()
         wait_until(lambda: recorded(status) == 1, "one output recorded")
-        os.kill(run.process.pid, signal.SIGKILL)
         body = json.loads(status.read_text())
         body["outputs"][0]["status"] = "not-a-status"
         status.write_text(json.dumps(body))
-        with pytest.raises(MalformedReport):
-            await adapter.read(run)
+        try:
+            with pytest.raises(MalformedReport):
+                await adapter.read(run)
+        finally:
+            os.kill(run.process.pid, signal.SIGKILL)
 
     asyncio.run(scenario())
