@@ -1,10 +1,10 @@
 import { Alert, Box, Button, Link, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
-import { type AttemptView, attemptKey, runConfigKey, useAttempt } from "./attempts";
+import { type AttemptRef, type AttemptView, attemptKey, runConfigKey, useAttempt } from "./attempts";
 
 const panelSx = { m: 3, p: 2, border: "1px solid #23262C", borderRadius: "10px", bgcolor: "#131519" } as const;
 
@@ -37,8 +37,34 @@ export function ApprovalPanel() {
     },
   });
 
+  const runAgain = useMutation({
+    mutationFn: async (fromAttempt: string) => {
+      const { data, error } = await api.POST("/api/project/attempts/{attempt_id}/run-again", {
+        params: { path: { attempt_id: fromAttempt } },
+      });
+      if (error || !data) throw new Error(failureMessage(error, "Run again was not accepted."));
+      return data;
+    },
+    onSuccess: (attempt) => {
+      queries.setQueryData(attemptKey(attempt.attempt_id), attempt);
+      setApproved(attempt.attempt_id);
+      void queries.invalidateQueries({ queryKey: runConfigKey });
+    },
+  });
+
   const attemptId = approved ?? runConfig.data?.attempt_id ?? null;
   const attempt = useAttempt(attemptId);
+
+  // When the shown attempt stops running, the server's answer about Run again and the attempt list may have changed.
+  const wasRunning = useRef(false);
+  const state = attempt.data?.state;
+  useEffect(() => {
+    if (state === "running") wasRunning.current = true;
+    else if (state !== undefined && wasRunning.current) {
+      wasRunning.current = false;
+      void queries.invalidateQueries({ queryKey: runConfigKey });
+    }
+  }, [state, queries]);
 
   if (runConfig.isPending) return null;
   if (runConfig.isError) {
@@ -75,8 +101,20 @@ export function ApprovalPanel() {
           {approve.error.message}
         </Alert>
       )}
+      {runAgain.isError && (
+        <Alert severity="error" sx={{ mb: 1 }}>
+          {runAgain.error.message}
+        </Alert>
+      )}
       {attemptId !== null ? (
-        <AttemptSummary attempt={attempt.data} attemptId={attemptId} />
+        <AttemptSummary
+          attempt={attempt.data}
+          attemptId={attemptId}
+          attempts={view.attempts}
+          canRunAgain={view.can_run_again}
+          running={runAgain.isPending}
+          onRunAgain={() => runAgain.mutate(attemptId)}
+        />
       ) : (
         view.can_approve && (
           <Button variant="contained" disabled={approve.isPending} onClick={() => approve.mutate(view.version)}>
@@ -88,19 +126,54 @@ export function ApprovalPanel() {
   );
 }
 
-function AttemptSummary({ attempt, attemptId }: { attempt: AttemptView | undefined; attemptId: string }) {
+interface AttemptSummaryProps {
+  attempt: AttemptView | undefined;
+  attemptId: string;
+  attempts: AttemptRef[];
+  canRunAgain: boolean;
+  running: boolean;
+  onRunAgain: () => void;
+}
+
+function AttemptSummary({ attempt, attemptId, attempts, canRunAgain, running, onRunAgain }: AttemptSummaryProps) {
+  // The shown attempt can be one the run config list has not caught up with yet; it still has its own link.
+  const listed = attempts.some((each) => each.attempt_id === attemptId)
+    ? attempts
+    : [...attempts, { attempt_id: attemptId, link: attempt?.link ?? `/results/${attemptId}` }];
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-      {attempt?.state === "running" && <Typography sx={{ fontSize: 13 }}>Running</Typography>}
-      {attempt?.state === "interrupted" && <Typography sx={{ fontSize: 13 }}>Interrupted</Typography>}
-      {attempt?.progress && (
-        <Typography sx={{ fontSize: 13 }}>
-          {attempt.progress.completed} of {attempt.progress.total} outputs
-        </Typography>
+    <Box>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+        {attempt?.state === "running" && <Typography sx={{ fontSize: 13 }}>Running</Typography>}
+        {attempt?.state === "interrupted" && <Typography sx={{ fontSize: 13 }}>Interrupted</Typography>}
+        {attempt?.state === "complete" && attempt.failed && <Typography sx={{ fontSize: 13 }}>Failed</Typography>}
+        {attempt?.progress && (
+          <Typography sx={{ fontSize: 13 }}>
+            {attempt.progress.completed} of {attempt.progress.total} outputs
+          </Typography>
+        )}
+        {listed.length === 1 && (
+          <Link component={RouterLink} to={attempt?.link ?? listed[0]?.link ?? `/results/${attemptId}`}>
+            Open result
+          </Link>
+        )}
+        {canRunAgain && (
+          <Button variant="contained" disabled={running} onClick={onRunAgain}>
+            Run again
+          </Button>
+        )}
+      </Box>
+      {listed.length > 1 && (
+        <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5 }}>
+          {listed.map((each, index) => (
+            <Typography component="li" key={each.attempt_id} sx={{ fontSize: 13 }}>
+              {index === listed.length - 1 ? `Attempt ${index + 1} (latest)` : `Attempt ${index + 1}`}{" "}
+              <Link component={RouterLink} to={each.link}>
+                {`Open result of attempt ${index + 1}`}
+              </Link>
+            </Typography>
+          ))}
+        </Box>
       )}
-      <Link component={RouterLink} to={attempt?.link ?? `/results/${attemptId}`}>
-        Open result
-      </Link>
     </Box>
   );
 }
