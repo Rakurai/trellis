@@ -462,7 +462,10 @@ def create_app(
     @app.get(
         "/api/project/attempts/{attempt_id}",
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN, ErrorKind.ATTEMPT_NOT_FOUND, ErrorKind.ENGINE_REPORT_MALFORMED
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.ENGINE_REPORT_MALFORMED,
+            ErrorKind.RUN_CONFIG_INVALID,
         ),
     )
     async def attempt(attempt_id: str) -> AttemptView:
