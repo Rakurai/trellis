@@ -11,9 +11,10 @@ from enum import StrEnum
 from pathlib import Path
 from uuid import uuid4
 
-from pydantic import AwareDatetime, BaseModel, ValidationError
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
+from trellis_studio.conversation_position import ConversationPosition, UnknownPosition
 
 _LOG = logging.getLogger(__name__)
 _SLOT_ID = re.compile(r"[A-Za-z0-9_-]+")
@@ -126,6 +127,8 @@ class Attempt(BaseModel):
     created_at: AwareDatetime
     result: RetainedResult | None = None
     rerun_of: str | None = None  # the attempt a Run again followed; absent reads as an original
+    # Where the Integration conversation stood at approval; absent reads as unknown and is never rewritten.
+    conversation_position: ConversationPosition = Field(default_factory=UnknownPosition)
 
 
 class BranchHasActiveAttempt(Exception):
@@ -185,6 +188,7 @@ class AttemptStore:
         output_count: int,
         bindings: list[Binding],
         launch: Callable[[str], EngineRun],
+        conversation_position: ConversationPosition | None = None,
     ) -> tuple[Attempt, bool]:
         """The version's existing attempt, else a new one launched by `launch(attempt_id)`; the flag marks a new one.
 
@@ -204,6 +208,7 @@ class AttemptStore:
                 output_count=output_count,
                 bindings=bindings,
                 launch=launch,
+                conversation_position=conversation_position,
                 rerun_of=None,
             ), True
 
@@ -217,6 +222,7 @@ class AttemptStore:
         output_count: int,
         bindings: list[Binding],
         launch: Callable[[str], EngineRun],
+        conversation_position: ConversationPosition | None = None,
     ) -> tuple[Attempt, bool]:
         """The attempt that already follows `after_attempt_id`, else a new one launched by `launch(attempt_id)`.
 
@@ -239,6 +245,7 @@ class AttemptStore:
                 output_count=output_count,
                 bindings=bindings,
                 launch=launch,
+                conversation_position=conversation_position,
                 rerun_of=after_attempt_id,
             ), True
 
@@ -252,6 +259,7 @@ class AttemptStore:
         output_count: int,
         bindings: list[Binding],
         launch: Callable[[str], EngineRun],
+        conversation_position: ConversationPosition | None,
         rerun_of: str | None,
     ) -> Attempt:
         for attempt in attempts:
@@ -270,6 +278,7 @@ class AttemptStore:
                 state=AttemptState.RUNNING,
                 created_at=self._clock(),
                 rerun_of=rerun_of,
+                conversation_position=conversation_position or UnknownPosition(),
             )
             self._write(created)
         except BaseException:

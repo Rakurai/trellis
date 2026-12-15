@@ -356,6 +356,8 @@ export interface components {
             result: components["schemas"]["ResultView"] | null;
             /** Failed */
             failed: boolean;
+            /** Conversation Position */
+            conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
         };
         /** AvailableImage */
         AvailableImage: {
@@ -534,6 +536,17 @@ export interface components {
              * @constant
              */
             revision_count: 0;
+        };
+        /**
+         * EmptyPosition
+         * @description The thread had no record at all, which is a position and is not unknown.
+         */
+        EmptyPosition: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "empty";
         };
         /** ErrorBody */
         ErrorBody: {
@@ -810,6 +823,21 @@ export interface components {
             /** Verdicts */
             verdicts: components["schemas"]["CheckVerdictView"][];
             qualification: components["schemas"]["QualificationView"];
+            /** Conversation Position */
+            conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+        };
+        /**
+         * RevisionPosition
+         * @description The thread had `revision` turn log records.
+         */
+        RevisionPosition: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "at_revision";
+            /** Revision */
+            revision: number;
         };
         /** RunConfig */
         RunConfig: {
@@ -959,6 +987,17 @@ export interface components {
              * @constant
              */
             kind: "unavailable";
+        };
+        /**
+         * UnknownPosition
+         * @description An attempt recorded before positions existed; nothing is guessed for it.
+         */
+        UnknownPosition: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unknown";
         };
         /** Unreadable */
         Unreadable: {
@@ -1803,6 +1842,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Bad Gateway */
             502: {
                 headers: {
@@ -1854,6 +1902,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
