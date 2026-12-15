@@ -38,4 +38,3 @@ From a blank project, the operator describes what they want, attaches reference 
 
 - Whether the SDK session and transport can recover the thread after reopen, and which agent diagnostics are safe to enable. Reading cannot settle these, so the feature plan opens with a spike on them and cuts slices from its findings. The story requires only the outcomes above.
 - Whether the agent can reliably emit UI-format workflows. The agent drafts UI format, which is what comfy-opt imports, and adapting a supplied workflow is the preferred path. A finding that it cannot is reported to comfy-opt, which would reopen API-format import.
-- How the baseline's required checks and optional targets map onto comfy-opt's goal axes and its per-output manifest. The manifest is not yet implemented, so intake states the assumption it designs against.
