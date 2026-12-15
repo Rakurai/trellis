@@ -16,7 +16,7 @@ from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import Literal
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from trellis_studio.comfyui import WorkflowInspection, WorkflowInspector
 from trellis_studio.errors import ErrorKind, StudioError
@@ -54,9 +54,24 @@ class ReferenceBinding(BaseModel):
     slot: str
 
 
-class Threshold(BaseModel):
+class ScoreThreshold(BaseModel):
+    """The score form: the check holds at this score on its axis."""
+
+    model_config = ConfigDict(extra="forbid")
+
     direction: Literal["at_least", "at_most"]
     value: float
+
+
+class DetectionThreshold(BaseModel):
+    """The detection form: the check holds when the named element is in this state."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["absent", "present"]
+
+
+Threshold = ScoreThreshold | DetectionThreshold
 
 
 class Check(BaseModel):
