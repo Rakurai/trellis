@@ -16,6 +16,7 @@ from trellis_studio.attempt_store import (
     BranchHasActiveAttempt,
     EngineRun,
     OutputToRetain,
+    RetainedDetection,
 )
 from trellis_studio.comfyui import ComfyUIUnreachable, WorkflowInspector
 from trellis_studio.engine_adapter import (
@@ -272,10 +273,18 @@ class ApprovalService:
         if len(ordered) != attempt.output_count:
             raise MalformedReport("manifest.json")
         outputs = [
-            OutputToRetain(f"output-{n}", n, output.scores, output.image_path)
+            OutputToRetain(
+                f"output-{n}",
+                n,
+                output.scores,
+                output.image_path,
+                None
+                if output.detections is None
+                else tuple(RetainedDetection(d.element, d.evidence) for d in output.detections),
+            )
             for n, output in enumerate(ordered, start=1)
         ]
-        return self._store.retain(attempt.attempt_id, report.evaluation_version, outputs)
+        return self._store.retain(attempt.attempt_id, report.evaluation_version, outputs, report.aggregates)
 
 
 def _result_view(attempt: Attempt) -> ResultView | None:
