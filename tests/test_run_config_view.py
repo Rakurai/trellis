@@ -1,4 +1,4 @@
-"""The run config view: what the integration branch's current run config shows and why it cannot be approved yet."""
+"""The run config view: what the newest proposal version shows and why it cannot be approved yet (slice #120, R2)."""
 
 import json
 from collections.abc import Iterator
@@ -8,22 +8,18 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from baseline_support import (
-    RUN_CONFIG_FILE,
-    BaselineProject,
-    FakeInspector,
-    Inspection,
-    complete_run_config,
-)
+from baseline_support import BaselineProject, complete_run_config
 from conftest import LOOPBACK_BASE_URL, git
+from proposal_support import FakeNodeTypes
 from test_baseline_approval import INCOMPLETE_CASES, Setup
+from trellis_studio.node_types import NodeTypeSource
 
 
 @contextmanager
-def view_studio(project: Path, inspector: FakeInspector | None = None) -> Iterator[TestClient]:
+def view_studio(project: Path, node_types: NodeTypeSource | None = None) -> Iterator[TestClient]:
     from trellis_studio.app import create_app
 
-    app = create_app(project_path=project, workflow_inspector=inspector or FakeInspector())
+    app = create_app(project_path=project, node_types=node_types or FakeNodeTypes())
     with TestClient(app, base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)) as client:
         yield client
 
@@ -34,9 +30,9 @@ def view_studio(project: Path, inspector: FakeInspector | None = None) -> Iterat
 def test_each_incomplete_case_is_shown_with_the_named_item_and_cannot_be_approved(
     baseline: BaselineProject, setup: Setup, named: list[tuple[str, str]]
 ) -> None:
-    inspector = FakeInspector()
-    baseline.commit(setup(baseline, inspector))
-    with view_studio(baseline.path, inspector) as studio:
+    node_types = FakeNodeTypes()
+    baseline.commit(setup(baseline, node_types))
+    with view_studio(baseline.path, node_types) as studio:
         shown = studio.get("/api/project/run-config").json()
 
     assert shown["complete"] is False
@@ -61,22 +57,25 @@ def test_a_complete_run_config_shows_its_version_and_render_count_with_no_cost(b
     }
 
 
-def test_the_version_is_the_latest_commit_touching_the_run_config_or_its_workflow(baseline: BaselineProject) -> None:
-    baseline.commit()
+def test_the_version_is_the_newest_commit_of_the_proposal_ref_whatever_else_is_committed(
+    baseline: BaselineProject,
+) -> None:
+    first = baseline.commit()
     (baseline.path / "notes.txt").write_text("unrelated")
     git(baseline.path, "add", "notes.txt")
     git(baseline.path, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-m", "Unrelated")
     with view_studio(baseline.path) as studio:
-        first = studio.get("/api/project/run-config").json()["version"]
+        shown_first = studio.get("/api/project/run-config").json()["version"]
         second = baseline.commit(complete_run_config(budget={"seeds": [7], "output_count": 1}))
         assert studio.get("/api/project/run-config").json()["version"] == second
+    assert shown_first == first
     assert first != second
-    assert first != git(baseline.path, "rev-parse", "integration~1")
+    assert git(baseline.path, "rev-parse", "refs/trellis/proposal/integration~1") == first
 
 
 def test_the_view_reads_committed_content_and_not_the_working_tree(baseline: BaselineProject) -> None:
     version = baseline.commit()
-    (baseline.path / RUN_CONFIG_FILE).write_text(json.dumps(complete_run_config(budget={"seeds": []})))
+    (baseline.path / "run-config.json").write_text(json.dumps(complete_run_config(budget={"seeds": []})))
     with view_studio(baseline.path) as studio:
         shown = studio.get("/api/project/run-config").json()
 
@@ -84,7 +83,22 @@ def test_the_view_reads_committed_content_and_not_the_working_tree(baseline: Bas
     assert shown["complete"] is True
 
 
-def test_a_branch_without_a_run_config_is_a_visible_absence(baseline: BaselineProject) -> None:
+def test_a_run_config_on_the_integration_branch_is_not_a_version(baseline: BaselineProject) -> None:
+    """Slice #120, R2: approval once read `run-config.json` from a branch named `integration`; it no longer does."""
+    git(baseline.path, "checkout", "-b", "integration")
+    (baseline.path / "run-config.json").write_text(json.dumps(complete_run_config()))
+    (baseline.path / "workflows").mkdir()
+    (baseline.path / "workflows" / "baseline.json").write_bytes(b'{"nodes": [], "links": []}')
+    git(baseline.path, "add", "run-config.json", "workflows")
+    git(baseline.path, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-m", "Old arrangement")
+    with view_studio(baseline.path) as studio:
+        shown = studio.get("/api/project/run-config")
+
+    assert shown.status_code == 404
+    assert shown.json()["error"]["kind"] == "run_config_missing"
+
+
+def test_a_project_with_no_proposal_version_is_a_visible_absence(baseline: BaselineProject) -> None:
     with view_studio(baseline.path) as studio:
         shown = studio.get("/api/project/run-config")
 
@@ -103,9 +117,7 @@ def test_a_run_config_that_does_not_parse_is_a_visible_failure_not_an_empty_conf
 
 def test_a_file_that_is_not_json_is_a_visible_failure(baseline: BaselineProject) -> None:
     baseline.commit()
-    (baseline.path / RUN_CONFIG_FILE).write_text("{ broken")
-    git(baseline.path, "add", RUN_CONFIG_FILE)
-    git(baseline.path, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-m", "Break it")
+    baseline.commit_text("{ broken")
     with view_studio(baseline.path) as studio:
         shown = studio.get("/api/project/run-config")
 
@@ -125,28 +137,11 @@ def test_a_workflow_that_is_not_in_the_tree_is_named_as_a_problem(baseline: Base
     )
 
 
-def test_the_workflow_inspector_receives_the_committed_workflow_bytes(baseline: BaselineProject) -> None:
-    from baseline_support import WORKFLOW_BYTES
-
-    received: list[bytes] = []
-
-    class Recording(FakeInspector):
-        async def inspect(self, workflow: bytes) -> Inspection:
-            received.append(workflow)
-            return await super().inspect(workflow)
-
-    baseline.commit()
-    with view_studio(baseline.path, Recording()) as studio:
-        studio.get("/api/project/run-config")
-
-    assert received == [WORKFLOW_BYTES]
-
-
 def test_the_view_needs_an_open_project() -> None:
     from trellis_studio.app import create_app
 
     with TestClient(
-        create_app(workflow_inspector=FakeInspector()), base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)
+        create_app(node_types=FakeNodeTypes()), base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)
     ) as studio:
         shown = studio.get("/api/project/run-config")
 

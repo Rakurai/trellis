@@ -1,5 +1,6 @@
-"""Approving a baseline run config (slice #65, R1-R6): real routes and real Git, with the substitute engine as a
-separate process and a fake ComfyUI workflow inspector. No real render."""
+"""Approving a baseline run config (slice #65, R1-R6; slice #120, R2): real routes and real Git, with the substitute
+engine as a separate process and a fake source of installed ComfyUI node types. A version is a commit on the proposal
+ref. No real render."""
 
 import threading
 from collections.abc import Callable
@@ -12,19 +13,20 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from baseline_support import (
-    BRANCH,
     EVALUATION_VERSION,
+    PNG,
     REFERENCE,
     SLOT,
     WORKFLOW_BYTES,
     BaselineProject,
-    FakeInspector,
     SubstituteEngine,
     complete_run_config,
     open_studio,
     wait_until,
 )
 from conftest import git
+from proposal_support import INSTALLED, FakeNodeTypes
+from trellis_studio.completeness import NodeTypesInstalled
 
 APPROVALS = "/api/project/approvals"
 
@@ -64,7 +66,7 @@ def test_approving_a_complete_run_config_starts_one_attempt_and_its_result_opens
         finished = await_complete(studio, started["attempt_id"])
     assert finished["result"] is not None
 
-    git(baseline.path, "branch", "-m", BRANCH, "renamed-after-approval")
+    git(baseline.path, "branch", "-m", "main", "renamed-after-approval")
     with open_studio(baseline.path, engine) as reopened:
         assert reopened.get(f"/api/project/attempts/{started['attempt_id']}").json() == finished
     assert engine.launch_count() == 1
@@ -135,39 +137,40 @@ def test_a_branch_has_at_most_one_active_attempt_and_the_next_version_waits_for_
     assert engine.launch_count() == 2
 
 
-Setup = Callable[[BaselineProject, FakeInspector], dict[str, object]]
+Setup = Callable[[BaselineProject, FakeNodeTypes], dict[str, object]]
 
-def with_workflow_problem(inspector: FakeInspector, kind: str, detail: str) -> dict[str, object]:
-    inspector.problems.append((kind, detail))
+
+def without_load_image_installed(node_types: FakeNodeTypes) -> dict[str, object]:
+    node_types.availability = NodeTypesInstalled(INSTALLED - {"LoadImage"})
     return complete_run_config()
 
 
 INCOMPLETE_CASES: list[tuple[str, Setup, list[tuple[str, str]]]] = [
     (
         "an image input slot with no binding",
-        lambda _project, _inspector: complete_run_config(bindings=[]),
+        lambda _project, _node_types: complete_run_config(bindings=[]),
         [("slot_unbound", SLOT)],
     ),
     (
         "a binding to a reference that does not exist",
-        lambda _project, _inspector: complete_run_config(
+        lambda _project, _node_types: complete_run_config(
             bindings=[{"reference_id": "ref-gone", "purpose": "structure", "slot": SLOT}]
         ),
         [("reference_missing", "ref-gone")],
     ),
     (
         "no seeds",
-        lambda _project, _inspector: complete_run_config(budget={"seeds": [], "output_count": 1}),
+        lambda _project, _node_types: complete_run_config(budget={"seeds": [], "output_count": 1}),
         [("seeds_missing", "seeds")],
     ),
     (
         "no output count",
-        lambda _project, _inspector: complete_run_config(budget={"seeds": [1234]}),
+        lambda _project, _node_types: complete_run_config(budget={"seeds": [1234]}),
         [("output_count_invalid", "output")],
     ),
     (
         "only an optional target",
-        lambda _project, _inspector: complete_run_config(
+        lambda _project, _node_types: complete_run_config(
             evaluation={
                 "version": EVALUATION_VERSION,
                 "checks": [
@@ -187,7 +190,7 @@ INCOMPLETE_CASES: list[tuple[str, Setup, list[tuple[str, str]]]] = [
     ),
     (
         "a required check with no threshold",
-        lambda _project, _inspector: complete_run_config(
+        lambda _project, _node_types: complete_run_config(
             evaluation={
                 "version": EVALUATION_VERSION,
                 "checks": [
@@ -204,13 +207,13 @@ INCOMPLETE_CASES: list[tuple[str, Setup, list[tuple[str, str]]]] = [
         [("check_underspecified", "half-written")],
     ),
     (
-        "a workflow the ComfyUI boundary reports as invalid",
-        lambda _project, inspector: with_workflow_problem(inspector, "node_not_installed", "KSamplerX missing"),
-        [("workflow_invalid", "KSamplerX")],
+        "a workflow using a node type ComfyUI does not have installed",
+        lambda _project, node_types: without_load_image_installed(node_types),
+        [("node_type_not_installed", "LoadImage")],
     ),
     (
         "two missing pieces at once",
-        lambda _project, _inspector: complete_run_config(
+        lambda _project, _node_types: complete_run_config(
             budget={"seeds": [], "output_count": 1},
             bindings=[{"reference_id": "ref-gone", "purpose": "structure", "slot": SLOT}],
         ),
@@ -225,9 +228,9 @@ INCOMPLETE_CASES: list[tuple[str, Setup, list[tuple[str, str]]]] = [
 def test_an_incomplete_run_config_cannot_be_approved_and_each_missing_piece_is_named(
     baseline: BaselineProject, engine: SubstituteEngine, setup: Setup, named: list[tuple[str, str]]
 ) -> None:
-    inspector = FakeInspector()
-    version = baseline.commit(setup(baseline, inspector))
-    with open_studio(baseline.path, engine, inspector) as studio:
+    node_types = FakeNodeTypes()
+    version = baseline.commit(setup(baseline, node_types))
+    with open_studio(baseline.path, engine, node_types) as studio:
         shown = studio.get("/api/project/run-config").json()
         refused = approve(studio, version)
 
@@ -305,7 +308,8 @@ def test_the_attempt_records_what_was_approved_and_the_engine_runs_exactly_the_c
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     version = baseline.commit()
-    (baseline.path / "workflow.json").write_bytes(b'{"uncommitted": "edit"}')
+    (baseline.path / "workflows").mkdir()
+    (baseline.path / "workflows" / "baseline.json").write_bytes(b'{"uncommitted": "edit"}')
     with open_studio(baseline.path, engine) as studio:
         attempt = approve(studio, version).json()
         (launch,) = engine.await_launches(1)
@@ -319,7 +323,7 @@ def test_the_attempt_records_what_was_approved_and_the_engine_runs_exactly_the_c
     assert launch.output_count == 1
     assert launch.evaluation_version == EVALUATION_VERSION
     assert [binding["slot"] for binding in launch.bindings] == [SLOT]
-    assert launch.bindings[0]["reference_file"].endswith(REFERENCE)
+    assert Path(launch.bindings[0]["reference_file"]).read_bytes() == PNG
 
 
 def test_viewing_drafting_and_navigating_never_start_a_render(

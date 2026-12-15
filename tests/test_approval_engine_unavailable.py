@@ -4,8 +4,9 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from baseline_support import BaselineProject, FakeInspector, SubstituteEngine, open_studio
+from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from conftest import LOOPBACK_BASE_URL
+from proposal_support import FakeNodeTypes
 
 
 def test_an_unavailable_engine_command_is_a_clear_failure_that_leaves_no_active_attempt(
@@ -15,7 +16,7 @@ def test_an_unavailable_engine_command_is_a_clear_failure_that_leaves_no_active_
 
     version = baseline.commit()
     missing = ["/nonexistent/engine-command"]
-    app = create_app(project_path=baseline.path, engine_command=missing, workflow_inspector=FakeInspector())
+    app = create_app(project_path=baseline.path, engine_command=missing, node_types=FakeNodeTypes())
     with TestClient(app, base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)) as broken:
         refused = broken.post("/api/project/approvals", json={"version": version})
         shown = broken.get("/api/project/run-config").json()
