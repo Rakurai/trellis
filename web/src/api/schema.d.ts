@@ -161,6 +161,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/proposal/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Proposal Versions */
+        get: operations["list_proposal_versions_api_project_proposal_versions_get"];
+        put?: never;
+        /** Save Proposal */
+        post: operations["save_proposal_api_project_proposal_versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/proposal/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proposal Version */
+        get: operations["proposal_version_api_project_proposal_versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/location": {
         parameters: {
             query?: never;
@@ -198,6 +233,25 @@ export interface components {
             state: components["schemas"]["ReplyState"];
             failure: components["schemas"]["Failure"] | null;
         };
+        /**
+         * BaselineOnly
+         * @description The starting workflow runs as written, with no optimization iterations.
+         */
+        BaselineOnly: {
+            /**
+             * Kind
+             * @default baseline_only
+             * @constant
+             */
+            kind: "baseline_only";
+        };
+        /** BindingRequest */
+        BindingRequest: {
+            /** Reference Id */
+            reference_id: string;
+            /** Slot */
+            slot: string;
+        };
         /** Body_attach_reference_api_project_references_post */
         Body_attach_reference_api_project_references_post: {
             /**
@@ -208,11 +262,67 @@ export interface components {
             /** Purpose */
             purpose: string;
         };
+        /** Budget */
+        Budget: {
+            /** Seeds */
+            seeds?: number[];
+            /** Output Count */
+            output_count?: number | null;
+        };
+        /**
+         * Check
+         * @description `measure`, `threshold` and `evidence` are None while a draft has not stated them yet.
+         */
+        Check: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            kind: components["schemas"]["CheckKind"];
+            scope: components["schemas"]["CheckScope"];
+            /** Measure */
+            measure?: string | null;
+            /** Threshold */
+            threshold?: (components["schemas"]["ScoreThreshold"] | components["schemas"]["DetectionThreshold"]) | null;
+            evidence?: components["schemas"]["EvidenceKind"] | null;
+        };
+        /**
+         * CheckKind
+         * @enum {string}
+         */
+        CheckKind: "required" | "optional_target";
+        /**
+         * CheckScope
+         * @enum {string}
+         */
+        CheckScope: "per_output" | "aggregate";
         /** CreateProjectRequest */
         CreateProjectRequest: {
             /** Directory */
             directory: string;
         };
+        /**
+         * DetectionState
+         * @enum {string}
+         */
+        DetectionState: "present" | "absent";
+        /**
+         * DetectionThreshold
+         * @description Holds when the detection is in the stated state. A forbidden element holds when it is absent.
+         */
+        DetectionThreshold: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "detection";
+            holds_when: components["schemas"]["DetectionState"];
+        };
+        /**
+         * Direction
+         * @enum {string}
+         */
+        Direction: "at_least" | "at_most";
         /** EmptyMain */
         EmptyMain: {
             /**
@@ -238,11 +348,23 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
+        /** Evaluation */
+        Evaluation: {
+            /** Version */
+            version: string;
+            /** Checks */
+            checks: components["schemas"]["Check"][];
+        };
+        /**
+         * EvidenceKind
+         * @enum {string}
+         */
+        EvidenceKind: "axis_score" | "detection";
         /** Failure */
         Failure: {
             kind: components["schemas"]["FailureKind"];
@@ -257,10 +379,38 @@ export interface components {
          * @enum {string}
          */
         FailureKind: "runtime_unavailable" | "reply_failed";
+        /** GraphLink */
+        GraphLink: {
+            /** From Node */
+            from_node: string;
+            /** To Node */
+            to_node: string;
+            /** Type */
+            type: string;
+        };
+        /** GraphNode */
+        GraphNode: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+            /** Title */
+            title: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Incomplete */
+        Incomplete: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "incomplete";
+            /** Problems */
+            problems: components["schemas"]["Problem"][];
         };
         /** IntegrationSubject */
         IntegrationSubject: {
@@ -311,6 +461,22 @@ export interface components {
              */
             sent_at: string;
         };
+        /**
+         * Problem
+         * @description One missing or invalid piece. `subject` names it and the code says what is wrong with it.
+         */
+        Problem: {
+            code: components["schemas"]["ProblemCode"];
+            /** Subject */
+            subject: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * ProblemCode
+         * @enum {string}
+         */
+        ProblemCode: "workflow_unreadable" | "link_unresolved" | "node_type_not_installed" | "node_types_unavailable" | "no_output_node" | "slot_name_ambiguous" | "slot_unbound" | "binding_slot_unknown" | "reference_missing" | "seeds_missing" | "output_count_invalid" | "no_required_check" | "check_id_duplicate" | "check_underspecified" | "check_evidence_mismatch" | "output_unscored";
         /** ProjectView */
         ProjectView: {
             /** Name */
@@ -318,6 +484,23 @@ export interface components {
             /** Path */
             path: string;
             main: components["schemas"]["EmptyMain"];
+        };
+        /** Ready */
+        Ready: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "ready";
+        };
+        /** ReferenceBinding */
+        ReferenceBinding: {
+            /** Reference Id */
+            reference_id: string;
+            /** Purpose */
+            purpose: string;
+            /** Slot */
+            slot: string;
         };
         /** ReferenceList */
         ReferenceList: {
@@ -347,6 +530,61 @@ export interface components {
          * @enum {string}
          */
         ReplyState: "streaming" | "stopping" | "completed" | "stopped" | "partial" | "failed";
+        /** RunConfig */
+        RunConfig: {
+            /**
+             * Format
+             * @default 1
+             * @constant
+             */
+            format: 1;
+            workflow: components["schemas"]["WorkflowRef"];
+            /** Bindings */
+            bindings?: components["schemas"]["ReferenceBinding"][];
+            intended_change: components["schemas"]["BaselineOnly"];
+            evaluation: components["schemas"]["Evaluation"];
+            budget: components["schemas"]["Budget"];
+            /** Constraints */
+            constraints?: string[];
+        };
+        /**
+         * SaveRequest
+         * @description The whole editable state. A `workflow` of None keeps the current version's workflow.
+         */
+        SaveRequest: {
+            /** Workflow */
+            workflow: string | null;
+            /** Bindings */
+            bindings: components["schemas"]["BindingRequest"][];
+            /** Checks */
+            checks: components["schemas"]["Check"][];
+            /** Seeds */
+            seeds: number[];
+            /** Output Count */
+            output_count: number | null;
+            /** Constraints */
+            constraints: string[];
+        };
+        /** SaveResult */
+        SaveResult: {
+            /** Created */
+            created: boolean;
+            version: components["schemas"]["VersionView"];
+        };
+        /**
+         * ScoreThreshold
+         * @description Holds when the measured score is on the stated side of `value`.
+         */
+        ScoreThreshold: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "score";
+            /** Value */
+            value: number;
+            direction: components["schemas"]["Direction"];
+        };
         /** SendRequest */
         SendRequest: {
             /** Text */
@@ -383,6 +621,16 @@ export interface components {
             /** Entries */
             entries: (components["schemas"]["OperatorEntry"] | components["schemas"]["AgentEntry"])[];
         };
+        /** Unreadable */
+        Unreadable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unreadable";
+            /** Message */
+            message: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -395,6 +643,54 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VersionList */
+        VersionList: {
+            /** Versions */
+            versions: components["schemas"]["VersionSummary"][];
+        };
+        /** VersionSummary */
+        VersionSummary: {
+            /** Id */
+            id: string;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+            /** Readiness */
+            readiness: components["schemas"]["Ready"] | components["schemas"]["Incomplete"] | components["schemas"]["Unreadable"];
+        };
+        /** VersionView */
+        VersionView: {
+            /** Id */
+            id: string;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+            /** Readiness */
+            readiness: components["schemas"]["Ready"] | components["schemas"]["Incomplete"] | components["schemas"]["Unreadable"];
+            run_config: components["schemas"]["RunConfig"] | null;
+            graph: components["schemas"]["WorkflowGraph"] | null;
+        };
+        /** WorkflowGraph */
+        WorkflowGraph: {
+            /** Nodes */
+            nodes: components["schemas"]["GraphNode"][];
+            /** Links */
+            links: components["schemas"]["GraphLink"][];
+            /** Image Slots */
+            image_slots: string[];
+        };
+        /**
+         * WorkflowRef
+         * @description A UI-format ComfyUI workflow file, as a POSIX path relative to the project repository root.
+         */
+        WorkflowRef: {
+            /** Path */
+            path: string;
         };
     };
     responses: never;
@@ -810,6 +1106,153 @@ export interface operations {
                 };
                 content: {
                     "image/*": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_proposal_versions_api_project_proposal_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionList"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_proposal_api_project_proposal_versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    proposal_version_api_project_proposal_versions__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionView"];
                 };
             };
             /** @description Not Found */

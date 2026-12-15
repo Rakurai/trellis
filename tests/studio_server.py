@@ -14,6 +14,7 @@ import uvicorn
 
 from fake_agent import FakeAgent
 from trellis_studio.app import create_app
+from trellis_studio.node_types import NodeTypeSource
 
 
 class EventStream:
@@ -52,14 +53,14 @@ class EventStream:
 
 
 class Studio:
-    """One studio over `project`, using `agent` as its Studio Agent runtime."""
+    """One studio over `project`, using `agent` as its Studio Agent runtime and `node_types` as its node type source."""
 
-    def __init__(self, project: Path | None, agent: FakeAgent | None) -> None:
+    def __init__(self, project: Path | None, agent: FakeAgent | None, node_types: NodeTypeSource | None = None) -> None:
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = int(probe.getsockname()[1])
         self.agent = agent
-        app = create_app(project_path=project, agent=agent)
+        app = create_app(project_path=project, agent=agent, node_types=node_types)
         self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
         self._thread = threading.Thread(target=self.server.run, daemon=True)
         self._thread.start()

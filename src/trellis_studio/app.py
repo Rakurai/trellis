@@ -21,6 +21,7 @@ from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
+from trellis_studio.node_types import NodeTypeSource, NoNodeTypeSource
 from trellis_studio.project_store import (
     LOCATIONS,
     HeldProject,
@@ -30,6 +31,7 @@ from trellis_studio.project_store import (
     record_location,
     state_directory,
 )
+from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, VersionList, VersionView
 from trellis_studio.references import MAX_BYTES, ReferenceStore, ReferenceView
 from trellis_studio.thread import THREAD_ID, IntegrationThread, MessageAccepted, StopAccepted, ThreadView
 
@@ -57,6 +59,10 @@ _STATUS = {
     ErrorKind.REPLY_NOT_FOUND: 404,
     ErrorKind.REPLY_NOT_ACTIVE: 409,
     ErrorKind.THREAD_UNREADABLE: 500,
+    ErrorKind.WORKFLOW_INVALID: 422,
+    ErrorKind.PROPOSAL_INVALID: 422,
+    ErrorKind.PROPOSAL_VERSION_NOT_FOUND: 404,
+    ErrorKind.PROPOSAL_UNREADABLE: 500,
 }
 
 
@@ -111,13 +117,21 @@ def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
 
 
 def create_app(
-    web_root: Path = BUILT_WEB_APP, project_path: Path | None = None, agent: AgentRuntime | None = None
+    web_root: Path = BUILT_WEB_APP,
+    project_path: Path | None = None,
+    agent: AgentRuntime | None = None,
+    node_types: NodeTypeSource | None = None,
 ) -> FastAPI:
-    """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available."""
+    """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available.
+
+    `node_types` is where proposal readiness learns which node types are installed; None means no source is
+    configured, so a version reports its node types as unavailable.
+    """
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
     references: ReferenceStore | None = None
+    proposal: ProposalStore | None = None
     thread: IntegrationThread | None = None
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
@@ -144,7 +158,7 @@ def create_app(
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
-        nonlocal held, references, thread, open_failure
+        nonlocal held, references, proposal, thread, open_failure
         started = time.monotonic()
         logger.info("%s project started: %s", operation, directory)
         try:
@@ -154,6 +168,7 @@ def create_app(
                 held = await acquire(directory)
                 state = state_directory(Path(held.view.path))
                 references = ReferenceStore(state / "references")
+                proposal = ProposalStore(Path(held.view.path), references, node_types or NoNodeTypeSource())
                 thread = IntegrationThread(state / "threads" / THREAD_ID, state / "agent", agent)
         except StudioError as error:
             elapsed = time.monotonic() - started
@@ -296,6 +311,40 @@ def create_app(
     async def reference_media(reference_id: str) -> Response:
         content, media_type = await open_references().media(reference_id)
         return Response(content, media_type=media_type)
+
+    def open_proposal() -> ProposalStore:
+        if proposal is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return proposal
+
+    @app.post(
+        "/api/project/proposal/versions",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.WORKFLOW_INVALID,
+            ErrorKind.PROPOSAL_INVALID,
+            ErrorKind.REFERENCE_UNREADABLE,
+            ErrorKind.PROPOSAL_UNREADABLE,
+        ),
+    )
+    async def save_proposal(request: SaveRequest) -> SaveResult:
+        return await open_proposal().save(request)
+
+    @app.get(
+        "/api/project/proposal/versions",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.PROPOSAL_UNREADABLE),
+    )
+    async def list_proposal_versions() -> VersionList:
+        return VersionList(versions=await open_proposal().versions())
+
+    @app.get(
+        "/api/project/proposal/versions/{version_id}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.PROPOSAL_VERSION_NOT_FOUND, ErrorKind.PROPOSAL_UNREADABLE
+        ),
+    )
+    async def proposal_version(version_id: str) -> VersionView:
+        return await open_proposal().version(version_id)
 
     @app.put(
         "/api/project/location",

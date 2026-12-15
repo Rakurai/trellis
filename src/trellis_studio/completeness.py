@@ -114,6 +114,11 @@ def _parse_workflow(document: object) -> _Workflow | None:
     )
 
 
+def is_ui_workflow(document: object) -> bool:
+    """Whether `document` is a UI-format workflow, the only format the rule and a saved proposal accept."""
+    return _parse_workflow(document) is not None
+
+
 def _problem(code: ProblemCode, subject: str, message: str) -> Problem:
     return Problem(code=code, subject=subject, message=message)
 
@@ -151,6 +156,12 @@ def _output_problems(workflow: _Workflow) -> list[Problem]:
     if any(node.get("type") == _OUTPUT_TYPE for node in workflow.nodes):
         return []
     return [_problem(ProblemCode.NO_OUTPUT_NODE, "workflow", "The workflow has no SaveImage node.")]
+
+
+def image_slot_names(document: object) -> list[str]:
+    """The names the rule gives a UI-format workflow's image input slots, in node order and with any repeats."""
+    workflow = _parse_workflow(document)
+    return _slot_names(workflow) if workflow is not None else []
 
 
 def _slot_names(workflow: _Workflow) -> list[str]:
