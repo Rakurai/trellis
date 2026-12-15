@@ -6,6 +6,19 @@ import { failureMessage } from "./api/failureMessage";
 
 const referencesKey = ["references"] as const;
 
+/** The project's references, shared by the list and by anything that binds one. */
+export function useReferences() {
+  const api = useApi();
+  return useQuery({
+    queryKey: referencesKey,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/project/references");
+      if (error || !data) throw new Error(failureMessage(error, "The references did not load."));
+      return data.references;
+    },
+  });
+}
+
 /** The project's reference images, each with the purpose the operator gave it, and a form to attach another. */
 export function References() {
   const api = useApi();
@@ -14,14 +27,7 @@ export function References() {
   const [file, setFile] = useState<File | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const references = useQuery({
-    queryKey: referencesKey,
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/project/references");
-      if (error || !data) throw new Error(failureMessage(error, "The references did not load."));
-      return data.references;
-    },
-  });
+  const references = useReferences();
 
   const attach = useMutation({
     mutationFn: async (upload: { file: File | null; purpose: string }) => {

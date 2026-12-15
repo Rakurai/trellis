@@ -5,6 +5,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import { ConversationThread } from "./Conversation";
+import { Proposal } from "./Proposal";
 import { References } from "./References";
 import type { ProjectView } from "./studio";
 
@@ -208,6 +209,7 @@ function Main({ project, location }: { project: ProjectView; location: string | 
       )}
       <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
         <References />
+        <Proposal />
       </Box>
     </Box>
   );

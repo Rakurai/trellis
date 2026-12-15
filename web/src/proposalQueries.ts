@@ -1,0 +1,69 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useApi } from "./api/ApiContext";
+import { failureMessage } from "./api/failureMessage";
+import type { components } from "./api/schema";
+
+type Schemas = components["schemas"];
+export type VersionView = Schemas["VersionView"];
+export type VersionSummary = Schemas["VersionSummary"];
+export type Check = Schemas["Check"];
+export type SaveRequest = Schemas["SaveRequest"];
+
+const versionsKey = ["proposal", "versions"] as const;
+
+/** The shown form of a version identifier: the first seven characters of the commit id. */
+export const shortId = (id: string) => id.slice(0, 7);
+
+/** The saved versions, newest first. */
+export function useVersionList() {
+  const api = useApi();
+  return useQuery({
+    queryKey: versionsKey,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/project/proposal/versions");
+      if (error || !data) throw new Error(failureMessage(error, "The versions did not load."));
+      return data.versions;
+    },
+  });
+}
+
+/** One stored version. A version never changes, so a loaded one is never refetched. */
+export function useVersion(id: string | undefined) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["proposal", "version", id],
+    enabled: id !== undefined,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/project/proposal/versions/{version_id}", {
+        params: { path: { version_id: id ?? "" } },
+      });
+      if (error || !data) throw new Error(failureMessage(error, "The version did not load."));
+      return data;
+    },
+  });
+}
+
+export interface Save {
+  /** The workflow file the operator supplied, or null to keep the displayed version's. */
+  file: File | null;
+  request: Omit<SaveRequest, "workflow">;
+}
+
+/** Saves the editable state as a version, then makes the list current. */
+export function useSaveVersion() {
+  const api = useApi();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, request }: Save) => {
+      const workflow = file ? await file.text() : null;
+      const { data, error } = await api.POST("/api/project/proposal/versions", { body: { ...request, workflow } });
+      if (error || !data) throw new Error(failureMessage(error, "The studio did not save the version."));
+      return data;
+    },
+    onSuccess: async ({ version }) => {
+      queries.setQueryData(["proposal", "version", version.id], version);
+      await queries.invalidateQueries({ queryKey: versionsKey });
+    },
+  });
+}
