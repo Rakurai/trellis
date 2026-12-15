@@ -4,12 +4,13 @@ These tests construct SDK values and make no SDK call.
 """
 
 import asyncio
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
 from claude_agent_sdk import CLINotFoundError, ProcessError, ResultMessage, StreamEvent, SystemMessage
 
-from trellis_studio.agent.claude_runtime import build_options, classify_exception, map_message
+from trellis_studio.agent.claude_runtime import ClaudeReply, build_options, classify_exception, map_message
 from trellis_studio.agent.runtime import (
     Completed,
     Failed,
@@ -111,6 +112,54 @@ def test_an_interrupt_is_keyed_on_the_terminal_reason_not_the_error_flag() -> No
     assert map_message(result(error=True, terminal_reason="aborted_streaming")) == Interrupted()
     assert map_message(result(error=True, terminal_reason="model_error")) == Failed(FailureKind.REPLY_FAILED)
     assert map_message(result(error=True, terminal_reason=None, status=401)) == Failed(FailureKind.RUNTIME_UNAVAILABLE)
+
+
+class FakeClient:
+    """Stands in for the SDK client and ends a reply the way the real one did when stopped during a tool call."""
+
+    messages: list[ResultMessage] = []
+
+    def __init__(self, options: object) -> None:
+        self.interrupted = False
+
+    async def connect(self) -> None: ...
+
+    async def disconnect(self) -> None: ...
+
+    async def query(self, text: str) -> None: ...
+
+    async def interrupt(self) -> None:
+        self.interrupted = True
+
+    async def receive_response(self) -> AsyncIterator[ResultMessage]:
+        for message in self.messages:
+            yield message
+
+
+async def final_event(reply_after_stop: bool) -> object:
+    reply = ClaudeReply(request(resume=False))
+    if reply_after_stop:
+        await reply.interrupt()
+    return [event async for event in reply.events()][-1]
+
+
+@pytest.mark.parametrize("messages", [[result(error=True, terminal_reason="aborted_tools")], []])
+def test_a_reply_stopped_during_a_tool_call_ends_as_stopped_whatever_the_runner_reports(
+    monkeypatch: pytest.MonkeyPatch, messages: list[ResultMessage]
+) -> None:
+    """A real SDK run ended a reply interrupted mid-tool-call as an error, not as an aborted stream."""
+    monkeypatch.setattr("trellis_studio.agent.claude_runtime.ClaudeSDKClient", FakeClient)
+    FakeClient.messages = messages
+
+    assert asyncio.run(final_event(reply_after_stop=True)) == Interrupted()
+    assert asyncio.run(final_event(reply_after_stop=False)) == Failed(FailureKind.REPLY_FAILED)
+
+
+def test_a_reply_that_completed_before_the_stop_arrived_stays_completed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("trellis_studio.agent.claude_runtime.ClaudeSDKClient", FakeClient)
+    FakeClient.messages = [result(error=False, terminal_reason="completed")]
+
+    assert asyncio.run(final_event(reply_after_stop=True)) == Completed()
 
 
 @pytest.mark.parametrize(

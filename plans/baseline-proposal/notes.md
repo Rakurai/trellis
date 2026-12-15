@@ -2,13 +2,11 @@
 
 Working notes. `spec.md` governs approved requirements.
 
-## Deferred: source of installed node types
+## Settled: source of installed node types
 
-`docs/model.md` makes a run config complete only when every node type in its workflow is installed. No sibling interface for listing installed node types or models is documented. The agent also needs installed resources to draft sensibly (architecture, Studio Agent section).
+`docs/model.md` makes a run config complete only when every node type in its workflow is installed. This feature reads node types through the contract's injected provider, and the real studio composes none, so a version reports its node types as unavailable and no version shows ready until a source is wired.
 
-- Candidates: Trellis queries the local ComfyUI directly for its node definitions, or comfy-opt exposes the information. The first adds a direct ComfyUI dependency that the architecture does not currently describe. The second is a sibling request not yet made.
-- Consequence of deferring: the editing slice reads node types through the contract's injected provider. Until a real source exists, a version reports its node types as unavailable and cannot be approved. The editing and agent slices build and test with a fake provider.
-- Revisit: the agent drafting slice does not read installed resources, so it proceeds without this. The slice that would give the agent installed resources was cut with trusted entry, yet the story still lists installed resources among the agent's reads (behavior and criteria 8). Whether that read stays in this feature, and where node types come from, needs the lead's decision before the feature PR, and in any case before baseline execution's live demonstration. It changes an engine boundary.
+The lead settled this: baseline execution already has a production source, `ComfyUIInspector`, which queries ComfyUI's `/object_info`, and the execution agent wires it into proposal readiness when it syncs from `main`. The agent's own installed-resources read belongs to the trusted-entry feature, and the story no longer lists it here. The agent's workflow summary withholds text values, and the trusted-entry feature owns scrubbing it later.
 
 ## Confirmation: where proposal versions live
 

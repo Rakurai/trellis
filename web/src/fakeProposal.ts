@@ -40,7 +40,7 @@ const refusal = (kind: Schemas["ErrorKind"], message: string, status = 422) =>
 
 const incompleteByDefault: FakeReadiness = {
   kind: "incomplete",
-  problems: [{ code: "node_types_unavailable", subject: "node types", message: "The installed node types could not be read." }],
+  problems: [{ code: "node_types_unavailable", subject: "node types", message: "No source of installed node types is configured, so this version cannot be checked against them." }],
 };
 
 function graphOf(workflow: string): Schemas["WorkflowGraph"] {

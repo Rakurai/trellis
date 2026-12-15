@@ -107,6 +107,17 @@ class ClaudeReply:
     def _count_stderr(self, _line: str) -> None:
         self._stderr_lines += 1
 
+    def _settled(self, outcome: Completed | Interrupted | Failed) -> Completed | Interrupted | Failed:
+        """A reply that failed after the operator asked it to stop was stopped.
+
+        A real run interrupted while a tool call was in flight ended as an error without the aborted-stream reason.
+        A genuine failure that lands just after the stop request is also shown as stopped, which hides its cause
+        and loses nothing else.
+        """
+        if self._interrupt_requested and isinstance(outcome, Failed) and outcome.kind is FailureKind.REPLY_FAILED:
+            return Interrupted()
+        return outcome
+
     async def events(self) -> AsyncIterator[ReplyEvent]:
         started = time.monotonic()
         outcome: ReplyEvent | None = None
@@ -122,13 +133,14 @@ class ClaudeReply:
                 if event is None:
                     continue
                 if isinstance(event, Completed | Interrupted | Failed):
+                    event = self._settled(event)
                     outcome = event
                 yield event
             if outcome is None:
-                outcome = Failed(FailureKind.REPLY_FAILED)
+                outcome = self._settled(Failed(FailureKind.REPLY_FAILED))
                 yield outcome
         except Exception as error:
-            outcome = Failed(classify_exception(error))
+            outcome = self._settled(Failed(classify_exception(error)))
             logger.warning("agent reply error class: %s", type(error).__name__)
             yield outcome
         finally:

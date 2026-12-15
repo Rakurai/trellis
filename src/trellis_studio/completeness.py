@@ -142,9 +142,8 @@ def _link_problems(workflow: _Workflow) -> list[Problem]:
 
 def _node_type_problems(workflow: _Workflow, availability: NodeTypeAvailability) -> list[Problem]:
     if isinstance(availability, NodeTypesUnavailable):
-        return [
-            _problem(ProblemCode.NODE_TYPES_UNAVAILABLE, "node types", "The installed node types could not be read.")
-        ]
+        message = "No source of installed node types is configured, so this version cannot be checked against them."
+        return [_problem(ProblemCode.NODE_TYPES_UNAVAILABLE, "node types", message)]
     used = {node["type"] for node in workflow.nodes if isinstance(node.get("type"), str)}
     return [
         _problem(ProblemCode.NODE_TYPE_NOT_INSTALLED, str(missing), f"Node type {missing} is not installed.")

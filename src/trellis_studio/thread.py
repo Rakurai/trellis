@@ -400,10 +400,12 @@ class IntegrationThread:
 
     async def close(self) -> None:
         """Cancel every running reply without ending it, and close the log."""
-        tasks = [live.task for live in self._live.values() if live.task is not None]
+        lives = list(self._live.values())
+        tasks = [live.task for live in lives if live.task is not None]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*(live.operations.close() for live in lives), return_exceptions=True)
         if self._log is not None:
             await asyncio.to_thread(self._log.close)
             self._log = None
@@ -505,7 +507,7 @@ class IntegrationThread:
         try:
             end = await self._stream(reply_id, request, live)
         except asyncio.CancelledError:
-            live.operations.end()
+            await live.operations.close()
             raise
         await live.operations.close()
         await self._finish(end)
