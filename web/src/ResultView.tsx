@@ -79,6 +79,11 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
             <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
               {result.qualification.qualifies ? "Qualifies" : "Does not qualify"}
             </Typography>
+            {attempt.state === "interrupted" && (
+              <Typography sx={{ fontSize: 13 }}>
+                This run was interrupted. The verdict uses only the outputs it finished.
+              </Typography>
+            )}
             {result.qualification.reasons.length > 0 && (
               <Box component="ul" sx={{ m: 0, pl: 2 }}>
                 {result.qualification.reasons.map((reason) => (
