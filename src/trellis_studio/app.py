@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
+from trellis_studio.comfyui import WorkflowInspector
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
@@ -26,6 +27,7 @@ from trellis_studio.project_store import (
     open_project,
     record_location,
 )
+from trellis_studio.run_config import RunConfigView, view_run_config
 
 logger = logging.getLogger("trellis_studio")
 
@@ -43,6 +45,8 @@ _STATUS = {
     ErrorKind.PROJECT_OPEN_ELSEWHERE: 409,
     ErrorKind.PROJECT_CREATION_FAILED: 500,
     ErrorKind.LOCATION_NOT_FOUND: 404,
+    ErrorKind.RUN_CONFIG_MISSING: 404,
+    ErrorKind.RUN_CONFIG_INVALID: 422,
 }
 
 
@@ -84,7 +88,11 @@ def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
     return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
 
 
-def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None) -> FastAPI:
+def create_app(
+    web_root: Path = BUILT_WEB_APP,
+    project_path: Path | None = None,
+    workflow_inspector: WorkflowInspector | None = None,
+) -> FastAPI:
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
@@ -193,6 +201,17 @@ def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None)
             raise StudioError(ErrorKind.LOCATION_NOT_FOUND, f"There is no location named {request.location}.")
         await record_location(held, request.location)
         return LocationView(location=request.location)
+
+    @app.get(
+        "/api/project/run-config",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.RUN_CONFIG_MISSING, ErrorKind.RUN_CONFIG_INVALID
+        ),
+    )
+    async def run_config() -> RunConfigView:
+        if held is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return await view_run_config(held, workflow_inspector)
 
     if (web_root / "index.html").is_file():
         app.mount("/", _WebApp(directory=web_root, html=True))

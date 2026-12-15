@@ -17,6 +17,8 @@ class ErrorKind(StrEnum):
     PROJECT_MARKER_INVALID = "project_marker_invalid"
     PROJECT_OPEN_ELSEWHERE = "project_open_elsewhere"
     LOCATION_NOT_FOUND = "location_not_found"
+    RUN_CONFIG_MISSING = "run_config_missing"
+    RUN_CONFIG_INVALID = "run_config_invalid"
 
 
 class ErrorBody(BaseModel):

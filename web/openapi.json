@@ -224,6 +224,54 @@
           }
         }
       }
+    },
+    "/api/project/run-config": {
+      "get": {
+        "summary": "Run Config",
+        "operationId": "run_config_api_project_run_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunConfigView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -315,7 +363,9 @@
           "not_a_trellis_project",
           "project_marker_invalid",
           "project_open_elsewhere",
-          "location_not_found"
+          "location_not_found",
+          "run_config_missing",
+          "run_config_invalid"
         ],
         "title": "ErrorKind"
       },
@@ -401,6 +451,37 @@
         ],
         "title": "OpenProjectRequest"
       },
+      "Problem": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ProblemKind"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "message"
+        ],
+        "title": "Problem"
+      },
+      "ProblemKind": {
+        "type": "string",
+        "enum": [
+          "workflow_invalid",
+          "image_slot_unbound",
+          "reference_missing",
+          "seeds_missing",
+          "output_count_missing",
+          "required_check_missing",
+          "required_check_underspecified",
+          "output_capacity_exceeded"
+        ],
+        "title": "ProblemKind"
+      },
       "ProjectView": {
         "properties": {
           "name": {
@@ -422,6 +503,66 @@
           "main"
         ],
         "title": "ProjectView"
+      },
+      "RunConfigView": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "render_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Count"
+          },
+          "can_approve": {
+            "type": "boolean",
+            "title": "Can Approve"
+          },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch",
+          "version",
+          "complete",
+          "problems",
+          "render_count",
+          "can_approve",
+          "attempt_id"
+        ],
+        "title": "RunConfigView"
       },
       "StudioView": {
         "properties": {
