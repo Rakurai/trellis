@@ -165,6 +165,28 @@ def test_a_reply_stopped_while_a_draft_is_being_saved_ends_with_one_whole_versio
     subprocess.run(["git", "fsck", "--strict"], cwd=session.project, check=True, capture_output=True)
 
 
+def test_a_shutdown_while_a_draft_is_being_saved_waits_for_it_and_keeps_its_note_for_the_reopened_project(
+    start_server: StartServer, tmp_path: Path
+) -> None:
+    blocking = BlockingNodeTypes()
+    session = start_session(start_server, tmp_path, blocking)
+    reference = attach(session.http, "structure").json()["id"]
+    blocking.blocking = True
+
+    session.reply.start_call("draft_run_config", complete_draft(reference))
+    assert blocking.reached.wait(20), "the draft never reached the node type source"
+    releasing = threading.Timer(0.5, blocking.release.set)
+    releasing.start()
+    session.studio.stop()
+    releasing.join()
+
+    reopened = start_server(session.project, FakeAgent(), FakeNodeTypes())
+    ids = version_ids(reopened.http)
+    assert len(ids) == 1
+    assert agent_notes(reopened.http) == [{"kind": "draft_saved", "version_id": ids[0], "created": True}]
+    subprocess.run(["git", "fsck", "--strict"], cwd=session.project, check=True, capture_output=True)
+
+
 def test_versions_saved_before_the_runtime_became_unavailable_stay_intact_and_the_failure_is_explained(
     start_server: StartServer, tmp_path: Path
 ) -> None:

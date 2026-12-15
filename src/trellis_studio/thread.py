@@ -505,7 +505,7 @@ class IntegrationThread:
         try:
             end = await self._stream(reply_id, request, live)
         except asyncio.CancelledError:
-            live.operations.end()
+            await live.operations.close()
             raise
         await live.operations.close()
         await self._finish(end)

@@ -71,6 +71,14 @@ def test_node_types_the_provider_could_not_report_are_unavailable_and_never_all_
     assert not result.complete
 
 
+def test_unavailable_node_types_are_explained_as_having_no_configured_source_and_not_as_a_fault() -> None:
+    result = judge(complete_config(), FakeSources(node_types=NodeTypesUnavailable()))
+
+    assert [problem.message for problem in result.problems] == [
+        "No source of installed node types is configured, so this version cannot be checked against them."
+    ]
+
+
 def test_a_workflow_with_no_output_node_is_named() -> None:
     document = workflow_document()
     document["nodes"] = _nodes(document)[:1]
