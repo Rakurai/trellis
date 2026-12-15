@@ -512,6 +512,169 @@
         }
       }
     },
+    "/api/project/proposal/versions": {
+      "get": {
+        "summary": "List Proposal Versions",
+        "operationId": "list_proposal_versions_api_project_proposal_versions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionList"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Save Proposal",
+        "operationId": "save_proposal_api_project_proposal_versions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/proposal/versions/{version_id}": {
+      "get": {
+        "summary": "Proposal Version",
+        "operationId": "proposal_version_api_project_proposal_versions__version_id__get",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/location": {
       "put": {
         "summary": "View Location",
@@ -617,6 +780,38 @@
         ],
         "title": "AgentEntry"
       },
+      "BaselineOnly": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "baseline_only",
+            "title": "Kind",
+            "default": "baseline_only"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BaselineOnly",
+        "description": "The starting workflow runs as written, with no optimization iterations."
+      },
+      "BindingRequest": {
+        "properties": {
+          "reference_id": {
+            "type": "string",
+            "title": "Reference Id"
+          },
+          "slot": {
+            "type": "string",
+            "title": "Slot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reference_id",
+          "slot"
+        ],
+        "title": "BindingRequest"
+      },
       "Body_attach_reference_api_project_references_post": {
         "properties": {
           "file": {
@@ -637,6 +832,122 @@
         ],
         "title": "Body_attach_reference_api_project_references_post"
       },
+      "Budget": {
+        "properties": {
+          "seeds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Seeds"
+          },
+          "output_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Budget"
+      },
+      "Check": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CheckKind"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CheckScope"
+          },
+          "measure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measure"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ScoreThreshold"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DetectionThreshold"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "detection": "#/components/schemas/DetectionThreshold",
+                    "score": "#/components/schemas/ScoreThreshold"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "scope"
+        ],
+        "title": "Check",
+        "description": "`measure`, `threshold` and `evidence` are None while a draft has not stated them yet."
+      },
+      "CheckKind": {
+        "type": "string",
+        "enum": [
+          "required",
+          "optional_target"
+        ],
+        "title": "CheckKind"
+      },
+      "CheckScope": {
+        "type": "string",
+        "enum": [
+          "per_output",
+          "aggregate"
+        ],
+        "title": "CheckScope"
+      },
       "CreateProjectRequest": {
         "properties": {
           "directory": {
@@ -649,6 +960,42 @@
           "directory"
         ],
         "title": "CreateProjectRequest"
+      },
+      "DetectionState": {
+        "type": "string",
+        "enum": [
+          "present",
+          "absent"
+        ],
+        "title": "DetectionState"
+      },
+      "DetectionThreshold": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "detection",
+            "title": "Kind",
+            "default": "detection"
+          },
+          "holds_when": {
+            "$ref": "#/components/schemas/DetectionState"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "holds_when"
+        ],
+        "title": "DetectionThreshold",
+        "description": "Holds when the detection is in the stated state. A forbidden element holds when it is absent."
+      },
+      "Direction": {
+        "type": "string",
+        "enum": [
+          "at_least",
+          "at_most"
+        ],
+        "title": "Direction"
       },
       "EmptyMain": {
         "properties": {
@@ -706,7 +1053,11 @@
           "reply_in_progress",
           "reply_not_found",
           "reply_not_active",
-          "thread_unreadable"
+          "thread_unreadable",
+          "workflow_invalid",
+          "proposal_invalid",
+          "proposal_version_not_found",
+          "proposal_unreadable"
         ],
         "title": "ErrorKind"
       },
@@ -721,6 +1072,37 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "Evaluation": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "checks"
+        ],
+        "title": "Evaluation"
+      },
+      "EvidenceKind": {
+        "type": "string",
+        "enum": [
+          "axis_score",
+          "detection"
+        ],
+        "title": "EvidenceKind"
       },
       "Failure": {
         "properties": {
@@ -891,6 +1273,30 @@
         ],
         "title": "ProjectView"
       },
+      "ReferenceBinding": {
+        "properties": {
+          "reference_id": {
+            "type": "string",
+            "title": "Reference Id"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "slot": {
+            "type": "string",
+            "title": "Slot"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference_id",
+          "purpose",
+          "slot"
+        ],
+        "title": "ReferenceBinding"
+      },
       "ReferenceList": {
         "properties": {
           "references": {
@@ -957,6 +1363,158 @@
           "failed"
         ],
         "title": "ReplyState"
+      },
+      "RunConfig": {
+        "properties": {
+          "format": {
+            "type": "integer",
+            "const": 1,
+            "title": "Format",
+            "default": 1
+          },
+          "workflow": {
+            "$ref": "#/components/schemas/WorkflowRef"
+          },
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceBinding"
+            },
+            "type": "array",
+            "title": "Bindings"
+          },
+          "intended_change": {
+            "$ref": "#/components/schemas/BaselineOnly"
+          },
+          "evaluation": {
+            "$ref": "#/components/schemas/Evaluation"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "constraints": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Constraints"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "workflow",
+          "intended_change",
+          "evaluation",
+          "budget"
+        ],
+        "title": "RunConfig"
+      },
+      "SaveRequest": {
+        "properties": {
+          "workflow": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow"
+          },
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/BindingRequest"
+            },
+            "type": "array",
+            "title": "Bindings"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "seeds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Seeds"
+          },
+          "output_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Count"
+          },
+          "constraints": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Constraints"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow",
+          "bindings",
+          "checks",
+          "seeds",
+          "output_count",
+          "constraints"
+        ],
+        "title": "SaveRequest",
+        "description": "The whole editable state. A `workflow` of None keeps the current version's workflow."
+      },
+      "SaveResult": {
+        "properties": {
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionView"
+          }
+        },
+        "type": "object",
+        "required": [
+          "created",
+          "version"
+        ],
+        "title": "SaveResult"
+      },
+      "ScoreThreshold": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "score",
+            "title": "Kind",
+            "default": "score"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value",
+          "direction"
+        ],
+        "title": "ScoreThreshold",
+        "description": "Holds when the measured score is on the stated side of `value`."
       },
       "SendRequest": {
         "properties": {
@@ -1121,6 +1679,87 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VersionList": {
+        "properties": {
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionSummary"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "versions"
+        ],
+        "title": "VersionList"
+      },
+      "VersionSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "saved_at"
+        ],
+        "title": "VersionSummary"
+      },
+      "VersionView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At"
+          },
+          "run_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "saved_at",
+          "run_config"
+        ],
+        "title": "VersionView"
+      },
+      "WorkflowRef": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "WorkflowRef",
+        "description": "A UI-format ComfyUI workflow file, as a POSIX path relative to the project repository root."
       }
     }
   }

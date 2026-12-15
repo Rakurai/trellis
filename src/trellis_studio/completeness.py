@@ -114,6 +114,11 @@ def _parse_workflow(document: object) -> _Workflow | None:
     )
 
 
+def is_ui_workflow(document: object) -> bool:
+    """Whether `document` is a UI-format workflow, the only format the rule and a saved proposal accept."""
+    return _parse_workflow(document) is not None
+
+
 def _problem(code: ProblemCode, subject: str, message: str) -> Problem:
     return Problem(code=code, subject=subject, message=message)
 
