@@ -36,6 +36,6 @@ From a blank project, the operator describes what they want, attaches reference 
 
 ## Open questions
 
-- Whether the SDK session and transport can recover the thread after reopen, and and which agent diagnostics are safe to enable. Reading cannot settle these, so the feature plan opens with a spike on them and cuts slices from its findings. The story requires only the outcomes above.
+- Whether the SDK session and transport can recover the thread after reopen, and which agent diagnostics are safe to enable. Reading cannot settle these, so the feature plan opens with a spike on them and cuts slices from its findings. The story requires only the outcomes above.
 - Which workflow format the agent drafts, UI or API. Intake states it, because comfy-opt documents UI format only and decides on the API format from that statement.
 - How the baseline's required checks and optional targets map onto comfy-opt's goal axes and its per-output manifest. The manifest is not yet implemented, so intake states the assumption it designs against.
