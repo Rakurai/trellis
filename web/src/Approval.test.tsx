@@ -42,6 +42,7 @@ const runningAttempt = {
   bindings: [{ slot: "style_ref", reference: "ref-lighthouse", purpose: "structure" }],
   progress: { completed: 0, total: 1 },
   link: "/results/a1",
+  conversation_position: { kind: "unknown" },
   result: null,
 };
 

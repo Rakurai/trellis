@@ -40,6 +40,7 @@ function attempt(slots: object[], verdicts: object[] = []) {
     bindings: [],
     progress: null,
     link: "/results/a1",
+    conversation_position: { kind: "unknown" },
     result: {
       evaluation_version: "ev-1",
       slots,

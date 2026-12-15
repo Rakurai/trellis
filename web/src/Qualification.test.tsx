@@ -58,6 +58,7 @@ function attempt(
     bindings: [],
     progress: state === "running" ? { completed: 0, total: 2 } : null,
     link: "/results/a1",
+    conversation_position: { kind: "unknown" },
     result:
       state === "running" ? null : { evaluation_version: "ev-1", slots: [slot(1), slot(2)], verdicts, qualification },
   };
