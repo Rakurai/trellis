@@ -18,6 +18,7 @@ from trellis_studio.engine_adapter import (
     EngineReport,
     EngineUnavailable,
     Finished,
+    FinishedOutput,
     LaunchedRun,
     LaunchRequest,
     MalformedReport,
@@ -81,6 +82,7 @@ def test_launch_hands_the_engine_a_byte_exact_workflow_and_the_goal_and_reports_
         assert isinstance(report, Finished)
         assert report.evaluation_version == "eval-3"
         (output,) = report.outputs
+        assert isinstance(output, FinishedOutput)
         assert (output.replica_index, output.scores) == (0, SCORES)
         assert output.image_path.read_bytes() == fake_png(11)
 
