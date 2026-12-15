@@ -14,8 +14,8 @@
   <p class="project">Project roadmap</p>
   <h1>Trellis Studio</h1>
   <dl>
-    <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>The project shell is merged (PR #54). The proposal feature is in progress with both spikes done. The run config contract is documented, so baseline execution can be planned alongside it and delivered once the contract is implemented.</dd></div>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-15">15 Dec 2026</time></dd></div>
+    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119) and baseline execution (PR #142) are merged. The operator can draft, approve, run and reopen a scored baseline against a test substitute at the comfy-opt boundary. No real render has run. Main acceptance is next, and the trusted-entry and branching features are open for planning.</dd></div>
   </dl>
 </header>
 
@@ -36,7 +36,7 @@
       <p class="enables">Merged into <code>main</code> in PR #54. The operator can create a project, reopen it, and return to the last place they viewed. Merged is not user acceptance, and the live path needs no engine yet.</p>
     </li>
 
-    <li class="slice" id="s-proposal" data-state="active">
+    <li class="slice" id="s-proposal" data-state="delivered">
       <h3><a href="../docs/stories/baseline-proposal/story.md">Attach references and draft a baseline proposal in conversation</a></h3>
       <p>The operator attaches references with their purposes, describes the goal, and receives a reviewable, editable baseline run config from the Studio Agent, who can also adapt a supplied workflow.</p>
       <aside>
@@ -45,11 +45,12 @@
       <details>
         <summary>Carries these decisions</summary>
         <p>Which agent diagnostics are safe, and whether the SDK session and transport recover thread state across reopen. Reading could not settle these, so the feature plan opened with a spike and cut its slices from the findings. Trusted entry and the agent's wider project reads moved to <a href="#s-trusted">their own feature</a>, because nothing in this feature needs them while live runs use only non-confidential content. The agent drafts UI-format workflows, the only format comfy-opt imports.</p>
-        <p>The run config contract is documented in <code>docs/model.md</code>, which both this feature and baseline execution plan against. The feature's first slice after the persisted thread implements it: the types, the completeness rule and one committed example. Its other slices follow that slice.</p>
+        <p>The run config contract is documented in <code>docs/model.md</code>, which both this feature and baseline execution planned against. This feature implemented it.</p>
       </details>
+      <p class="enables">Merged into <code>main</code> in PR #119.</p>
     </li>
 
-    <li class="slice" id="s-baseline" data-state="proposed" data-next>
+    <li class="slice" id="s-baseline" data-state="delivered">
       <h3><a href="../docs/stories/baseline-execution/story.md">Approve the proposal, render and score the baseline, reopen the result</a></h3>
       <p>Approve and go authorizes the exact displayed proposal. The baseline renders and is scored with zero optimization iterations, and the operator reopens the same result, with its images, checks and evidence, from a stable link.</p>
       <aside>
@@ -60,14 +61,15 @@
         <summary>How completion is shown</summary>
         <p>The test-backed flow runs with a test substitute at the comfy-opt boundary and covers approval, idempotent retry, qualification, partial and failed renders, and reopen. Restart the Trellis server during execution and verify the same approved attempt continues or finishes while the server is offline. On return, show its progress or retained result without another launch. The recorded result also records its conversation position, so a later branch can fork from an imperfect baseline. The live demonstration runs the real comfy-opt and ComfyUI path once the sibling capability exists, and only on the operator's explicit authorization.</p>
       </details>
+      <p class="enables">Merged into <code>main</code> in PR #142. The result opens as a full page for now, and the live demonstration has not run.</p>
     </li>
 
     <li class="parallel">
       <p>Both start from a recorded baseline result and neither depends on the other. The operator can explore a promising but imperfect first render before deciding what belongs on Main.</p>
       <ol>
-        <li class="slice" id="s-main" data-state="proposed">
+        <li class="slice" id="s-main" data-state="proposed" data-next>
           <h3>Accept a qualifying baseline as Main revision 1</h3>
-          <p>The operator accepts a qualifying baseline as Main revision 1, with any missed optional target still visible. They can instead branch from the baseline or download an output without advancing Main.</p>
+          <p>The operator accepts a qualifying baseline as Main revision 1, with any missed optional target still visible. They can instead branch from the baseline or download an output without advancing Main. The result opens inside the workspace layout of sidebar, workspace and conversation panel that <code>docs/intent.md</code> describes. Baseline execution left it as a full page.</p>
           <aside>
             <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a qualifying baseline to accept.</p>
           </aside>
