@@ -111,6 +111,8 @@ class ClaudeReply:
         """A reply that failed after the operator asked it to stop was stopped.
 
         A real run interrupted while a tool call was in flight ended as an error without the aborted-stream reason.
+        A genuine failure that lands just after the stop request is also shown as stopped, which hides its cause
+        and loses nothing else.
         """
         if self._interrupt_requested and isinstance(outcome, Failed) and outcome.kind is FailureKind.REPLY_FAILED:
             return Interrupted()
