@@ -20,7 +20,6 @@ from starlette.types import Scope
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.approval import ApprovalService, AttemptView
-from trellis_studio.comfyui import ComfyUIInspector, WorkflowInspector, address_from_environment
 from trellis_studio.engine_adapter import EngineAdapter
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
@@ -150,18 +149,14 @@ def create_app(
     agent: AgentRuntime | None = None,
     node_types: NodeTypeSource | None = None,
     engine_command: Sequence[str] | None = None,
-    workflow_inspector: WorkflowInspector | None = None,
 ) -> FastAPI:
     """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available.
 
     `node_types` is where proposal readiness learns which node types are installed; None means no source is
     configured, so a version reports its node types as unavailable.
 
-    `engine_command` launches the render engine and `workflow_inspector` is the ComfyUI boundary baseline approval
-    checks a workflow against.
+    `engine_command` launches the render engine.
     """
-    if workflow_inspector is None:
-        workflow_inspector = ComfyUIInspector(address_from_environment())
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
@@ -226,11 +221,11 @@ def create_app(
 
     def approval_service() -> ApprovalService:
         nonlocal approvals
-        if held is None:
+        if held is None or proposal is None or references is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         if approvals is None:
             adapter = EngineAdapter(engine_command or DEFAULT_ENGINE_COMMAND)
-            approvals = ApprovalService(held, adapter, workflow_inspector)
+            approvals = ApprovalService(held, adapter, proposal, references)
         return approvals
 
     @app.exception_handler(StudioError)
