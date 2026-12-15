@@ -1,4 +1,15 @@
-"""The engine boundary: the only module that knows the engine's launch input, status file and manifest."""
+"""The engine boundary: the only module that knows the engine's launch input, status file and manifest.
+
+Assumptions about the manifest and status shape (slice #96, PROVISIONAL; none is stated by docs/model.md):
+
+- A5. Each manifest output has a `status`: `scored`, `render_failed`, `evaluation_failed_with_image`,
+  `evaluation_failed_without_image` or `missing`. Only `scored` and `evaluation_failed_with_image` carry `file`, a path
+  inside the run directory; only `scored` carries `scores`. A replica index the manifest does not list is the caller's
+  concern. The engine's own `message` on a failed output is free text and is never read. Any other status, a duplicate
+  or negative `replica_index`, or an image that is absent or outside the run directory is a malformed manifest.
+- A6. A status file in the terminal state `failed` with no manifest is a run that ended without usable outputs. A
+  manifest that exists still decides the report. Terminal `succeeded` without a manifest stays malformed.
+"""
 
 import asyncio
 import json
@@ -9,9 +20,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 logger = logging.getLogger("trellis_studio")
 
@@ -101,13 +112,37 @@ class FinishedOutput:
 
 
 @dataclass(frozen=True)
+class RenderFailed:
+    replica_index: int
+
+
+@dataclass(frozen=True)
+class EvaluationFailed:
+    replica_index: int
+    image_path: Path | None  # None: the failure kept no image
+
+
+@dataclass(frozen=True)
+class MissingOutput:
+    replica_index: int
+
+
+@dataclass(frozen=True)
+class EndedWithoutOutput:
+    """The run reached its terminal failed state and reported no manifest."""
+
+
+Output = FinishedOutput | RenderFailed | EvaluationFailed | MissingOutput
+
+
+@dataclass(frozen=True)
 class Finished:
     evaluation_version: str
-    outputs: tuple[FinishedOutput, ...]
+    outputs: tuple[Output, ...]
     aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
 
 
-EngineReport = NotYetReported | Running | Finished
+EngineReport = NotYetReported | Running | Finished | EndedWithoutOutput
 
 
 class _Strict(BaseModel):
@@ -125,12 +160,26 @@ class _Detection(_Strict):
     evidence: str
 
 
-class _ManifestOutput(_Strict):
-    replica_index: int
-    file: str
+class _ScoredOutput(_Strict):
+    replica_index: Annotated[int, Field(ge=0)]
     status: Literal["scored"]
+    file: str
     scores: dict[str, float]
     detections: list[_Detection] | None = None
+
+
+class _EvaluationFailedWithImage(_Strict):
+    replica_index: Annotated[int, Field(ge=0)]
+    status: Literal["evaluation_failed_with_image"]
+    file: str
+
+
+class _OutputWithoutImage(_Strict):
+    replica_index: Annotated[int, Field(ge=0)]
+    status: Literal["render_failed", "evaluation_failed_without_image", "missing"]
+
+
+_ManifestOutput = _ScoredOutput | _EvaluationFailedWithImage | _OutputWithoutImage
 
 
 class _Manifest(_Strict):
@@ -231,18 +280,36 @@ def _read(run_dir: Path) -> EngineReport:
     assert isinstance(status, _Status)
     if status.state == "running" and 0 <= status.completed <= status.total:
         return Running(status.completed, status.total)
+    if status.state == "failed":
+        return EndedWithoutOutput()
     raise MalformedReport(STATUS_FILE)
+
+
+def _retained_image(root: Path, file: str) -> Path:
+    image = (root / file).resolve()
+    if not image.is_relative_to(root) or not image.is_file():
+        raise MalformedReport(MANIFEST_FILE)
+    return image
 
 
 def _finished(run_dir: Path, manifest: _Manifest) -> Finished:
     root = run_dir.resolve()
-    outputs = []
+    if len({item.replica_index for item in manifest.outputs}) != len(manifest.outputs):
+        raise MalformedReport(MANIFEST_FILE)
+    outputs: list[Output] = []
     for item in manifest.outputs:
-        image = (root / item.file).resolve()
-        if not image.is_relative_to(root) or not image.is_file():
-            raise MalformedReport(MANIFEST_FILE)
-        found = item.detections
-        detections = None if found is None else tuple(Detection(d.element, d.evidence) for d in found)
-        outputs.append(FinishedOutput(item.replica_index, image, dict(item.scores), detections))
+        if isinstance(item, _ScoredOutput):
+            image = _retained_image(root, item.file)
+            found = item.detections
+            detections = None if found is None else tuple(Detection(d.element, d.evidence) for d in found)
+            outputs.append(FinishedOutput(item.replica_index, image, dict(item.scores), detections))
+        elif isinstance(item, _EvaluationFailedWithImage):
+            outputs.append(EvaluationFailed(item.replica_index, _retained_image(root, item.file)))
+        elif item.status == "render_failed":
+            outputs.append(RenderFailed(item.replica_index))
+        elif item.status == "missing":
+            outputs.append(MissingOutput(item.replica_index))
+        else:
+            outputs.append(EvaluationFailed(item.replica_index, None))
     aggregates = None if manifest.aggregates is None else dict(manifest.aggregates)
     return Finished(manifest.evaluation_version, tuple(outputs), aggregates)
