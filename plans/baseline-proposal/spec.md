@@ -42,6 +42,17 @@ Evidence is in `spike-results/session-recovery/` and `spike-results/trusted-entr
 - **Event stream.** `GET /api/project/events` opens with a `ready` event carrying each thread's current revision, then sends a `thread` event with the new revision after each change. Events carry no content. A client refetches the thread on `ready` and on each `thread` event, which converges it whether a change happened before, during or after its fetch.
 - **Reference media.** Accepted by signature as PNG, JPEG, GIF or WebP, at most 20 MiB, identified by an opaque Trellis id and shown by purpose and filename.
 
+## Agreements from the run config contract's design
+
+Types are in `src/trellis_studio/run_config.py` and the rule in `src/trellis_studio/completeness.py`. They own the exact shapes and the problem vocabulary.
+
+- **Drafts are representable.** A check's measure, threshold and evidence, a budget's seeds and output count, and a workflow file may all be absent in a draft, so the rule names them. Required identity fields (a check's id, label, kind and scope) are enforced by the type.
+- **Injected sources.** One `CompletenessSources` supplies the workflow file, the installed node types and the existing reference ids. Installed node types are reported as available or unavailable, and unavailable is never read as none installed.
+- **Workflow structure.** The rule reads the UI-format document and checks only what `docs/model.md` lists: link endpoints and node input links resolve, each node type is installed, and at least one `SaveImage` node exists as the output the evaluation scores. Importer-level checks such as widget-value arity belong to the drafting slice.
+- **Input slots.** An image input slot is a `LoadImage` or `LoadImageMask` node. Its name is its node title, or `<type> <id>` when untitled. Two slots with one name are ambiguous and reported, not guessed.
+- **Declared outputs.** Output slots are `1` to the budget's output count. A fully specified per-output check covers every slot, so an output is unscored when no such check exists. Aggregate checks never cover an output.
+- **Unreadable workflow.** When the workflow file is missing or is not a UI-format document, the rule reports that alone for the workflow and does not guess its slots, links or types. Conditions that do not depend on its content are still judged.
+
 ## Planned shape
 
 The plan opens with two spikes. Slices are cut from their findings and stay tentative until then.
