@@ -1,6 +1,7 @@
 import { Alert, Box, Button, Typography } from "@mui/material";
 import { useState } from "react";
 import { ProposalForm } from "./ProposalForm";
+import { EvaluationDetail, GraphDetail, Readiness, Summary } from "./ProposalSummary";
 import { shortId, useSaveVersion, useVersion, useVersionList, type VersionSummary } from "./proposalQueries";
 import { useReferences } from "./References";
 
@@ -31,7 +32,12 @@ export function Proposal() {
   const versions = useVersionList();
   const references = useReferences();
   const save = useSaveVersion();
-  const displayedId = selected ?? versions.data?.[0]?.id;
+  const [showGraph, setShowGraph] = useState(false);
+  const [showEvaluation, setShowEvaluation] = useState(false);
+  const newest = versions.data?.[0]?.id;
+  // The newest version is displayed until the operator picks another. Pinning it keeps a refetch from changing the subject of an open draft.
+  if (selected === null && newest !== undefined) setSelected(newest);
+  const displayedId = selected ?? undefined;
   const displayed = useVersion(displayedId);
 
   return (
@@ -55,9 +61,23 @@ export function Proposal() {
         />
       )}
       {displayed.data && (
-        <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>
-          {`Version ${shortId(displayed.data.id)}`}
-        </Typography>
+        <>
+          <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>
+            {`Version ${shortId(displayed.data.id)}`}
+          </Typography>
+          {displayed.data.run_config && <Summary config={displayed.data.run_config} />}
+          <Readiness readiness={displayed.data.readiness} />
+          <Box sx={{ display: "flex", gap: 1 }}>
+            <Button size="small" aria-expanded={showGraph} onClick={() => setShowGraph(!showGraph)}>
+              Workflow graph
+            </Button>
+            <Button size="small" aria-expanded={showEvaluation} onClick={() => setShowEvaluation(!showEvaluation)}>
+              Evaluation detail
+            </Button>
+          </Box>
+          {showGraph && <GraphDetail version={displayed.data} />}
+          {showEvaluation && <EvaluationDetail version={displayed.data} />}
+        </>
       )}
       {save.data && (
         <Alert severity="success" role="status">
