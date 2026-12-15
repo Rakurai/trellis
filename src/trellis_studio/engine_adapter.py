@@ -20,9 +20,11 @@ Assumptions about the manifest and status shape (slice #96, PROVISIONAL; none is
   ever signalled, waited on or cleaned up.
 - A12. Liveness is observed first and the files are read after, so a run that finishes and exits between the two is
   never called interrupted. A manifest decides finished whatever the process is doing. A terminal `failed` status with
-  no manifest is a run that ended without output whatever its outputs record, and a malformed status or manifest is a
-  typed failure, whatever the process is doing. Only a process that is gone,
-  with neither a manifest nor a terminal status (not yet reported, or `running`), is interrupted.
+  no manifest is a run that ended without output whatever its outputs record. A malformed status or manifest is a
+  typed failure while the process is alive, and an interrupted run with no outputs when it is gone (a malformed report
+  cannot be told from a half-written one, so none of its outputs are kept). A readable manifest or terminal status
+  decides first. A process that is gone with neither a manifest nor a terminal status (not yet reported, or `running`)
+  is interrupted.
 - A14. (PROVISIONAL; the merge worker's reading, raised with the lead.) `docs/model.md` does not say how an optional
   check with no `measure` reaches the engine. The launch sends the engine only the checks that have a measure; a check
   without one is unverified in qualification, so it never passes and never disqualifies. Callers pass every configured
@@ -314,7 +316,8 @@ def _is_gone(identity: ProcessIdentity) -> bool:
     """Observe the engine process: it ended (reaped or not), or its id is held by a process that started elsewhen."""
     try:
         process = psutil.Process(identity.pid)
-        if process.status() == psutil.STATUS_ZOMBIE:
+        # Idle is the state macOS reports for a process in the instant between a kill and its becoming a zombie.
+        if process.status() in (psutil.STATUS_ZOMBIE, psutil.STATUS_IDLE):
             return True
         started = datetime.fromtimestamp(process.create_time(), UTC)
     except psutil.NoSuchProcess:
@@ -327,6 +330,17 @@ def _is_gone(identity: ProcessIdentity) -> bool:
 def _read(run: LaunchedRun) -> EngineReport:
     """Observe the process first, then read the files (A12)."""
     gone = _is_gone(run.process)
+    try:
+        return _decide(run, gone)
+    except MalformedReport:
+        if not gone:
+            raise
+        # Nothing about a half-written file can be trusted, so no outputs are kept and nothing of the file is logged.
+        logger.warning("engine report unreadable and process gone; interrupted run=%s", run.run_id)
+        return Interrupted(())
+
+
+def _decide(run: LaunchedRun, gone: bool) -> EngineReport:
     run_dir = run.run_dir
     manifest = _read_file(run_dir / MANIFEST_FILE, _Manifest)
     if isinstance(manifest, _Manifest):
