@@ -19,6 +19,12 @@ class ErrorKind(StrEnum):
     LOCATION_NOT_FOUND = "location_not_found"
     RUN_CONFIG_MISSING = "run_config_missing"
     RUN_CONFIG_INVALID = "run_config_invalid"
+    RUN_CONFIG_INCOMPLETE = "run_config_incomplete"
+    OUTPUT_CAPACITY_EXCEEDED = "output_capacity_exceeded"
+    VERSION_NOT_CURRENT = "version_not_current"
+    BRANCH_HAS_ACTIVE_ATTEMPT = "branch_has_active_attempt"
+    ATTEMPT_NOT_FOUND = "attempt_not_found"
+    ENGINE_UNAVAILABLE = "engine_unavailable"
 
 
 class ErrorBody(BaseModel):

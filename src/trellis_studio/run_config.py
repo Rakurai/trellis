@@ -11,6 +11,7 @@ docs/model.md to reconcile with them, not a settled decision:
 """
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import Literal
@@ -183,8 +184,18 @@ def assess_completeness(
     return problems
 
 
-async def view_run_config(held: HeldProject, inspector: WorkflowInspector | None) -> RunConfigView:
-    """The branch's current run config version and every reason it cannot be approved yet."""
+@dataclass(frozen=True)
+class CommittedRunConfig:
+    """The branch's current run config as committed: its version, the workflow's committed bytes and the problems."""
+
+    version: str
+    config: RunConfig
+    workflow: bytes | None
+    problems: list[Problem]
+
+
+async def read_run_config(held: HeldProject, inspector: WorkflowInspector | None) -> CommittedRunConfig:
+    """Read the branch's current run config from Git objects and assess its completeness."""
     if inspector is None:
         raise WorkflowInspectorNotConfigured("The studio was started without a workflow inspector.")
     tip = await branch_tip(held)
@@ -204,13 +215,4 @@ async def view_run_config(held: HeldProject, inspector: WorkflowInspector | None
     existing = [
         binding.reference for binding in config.reference_bindings if await reference_exists(held, binding.reference)
     ]
-    problems = assess_completeness(config, inspection, existing)
-    return RunConfigView(
-        branch=INTEGRATION_BRANCH,
-        version=version,
-        complete=not problems,
-        problems=problems,
-        render_count=config.output_count,
-        can_approve=not problems,
-        attempt_id=None,
-    )
+    return CommittedRunConfig(version, config, workflow, assess_completeness(config, inspection, existing))

@@ -1,6 +1,7 @@
 """Attempts and their retained results, kept inside the project-store boundary under the Git directory."""
 
 import re
+import shutil
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -104,18 +105,22 @@ class AttemptStore:
                 if attempt.branch == branch and attempt.state is AttemptState.RUNNING:
                     raise BranchHasActiveAttempt(branch, attempt)
             attempt_id = uuid4().hex
-            created = Attempt(
-                attempt_id=attempt_id,
-                branch=branch,
-                run_config_version=run_config_version,
-                seeds=seeds,
-                output_count=output_count,
-                bindings=bindings,
-                engine=launch(attempt_id),
-                state=AttemptState.RUNNING,
-                created_at=self._clock(),
-            )
-            self._write(created)
+            try:
+                created = Attempt(
+                    attempt_id=attempt_id,
+                    branch=branch,
+                    run_config_version=run_config_version,
+                    seeds=seeds,
+                    output_count=output_count,
+                    bindings=bindings,
+                    engine=launch(attempt_id),
+                    state=AttemptState.RUNNING,
+                    created_at=self._clock(),
+                )
+                self._write(created)
+            except BaseException:
+                shutil.rmtree(self._root / attempt_id, ignore_errors=True)
+                raise
             return created, True
 
     def read(self, attempt_id: str) -> Attempt | None:
@@ -125,7 +130,12 @@ class AttemptStore:
         return self._read_file(self._record(attempt_id))
 
     def for_version(self, run_config_version: str) -> list[Attempt]:
-        return [a for a in self._read_all() if a.run_config_version == run_config_version]
+        with self._lock:
+            return [a for a in self._read_all() if a.run_config_version == run_config_version]
+
+    def run_directory(self, attempt_id: str) -> Path:
+        """Where the engine runs an attempt, inside the attempt's own directory."""
+        return self._root / attempt_id / "run"
 
     def mark_complete(self, attempt_id: str, result: RetainedResult) -> Attempt:
         with self._lock:

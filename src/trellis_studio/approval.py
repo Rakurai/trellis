@@ -1,0 +1,257 @@
+"""Approving a run config: the one operation that starts a render, composed from the run config reading, the engine
+adapter and the attempt store."""
+
+import asyncio
+import logging
+import time
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from trellis_studio.attempt_store import (
+    Attempt,
+    AttemptState,
+    AttemptStore,
+    Binding,
+    BranchHasActiveAttempt,
+    EngineRun,
+)
+from trellis_studio.comfyui import WorkflowInspector
+from trellis_studio.engine_adapter import (
+    Check,
+    EngineAdapter,
+    EngineUnavailable,
+    Finished,
+    LaunchedRun,
+    LaunchRequest,
+    ProcessIdentity,
+    Running,
+    SlotBinding,
+)
+from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject, reference_file
+from trellis_studio.run_config import (
+    CommittedRunConfig,
+    Problem,
+    ProblemKind,
+    RunConfigView,
+    read_run_config,
+)
+
+logger = logging.getLogger("trellis_studio")
+
+
+class Progress(BaseModel):
+    completed: int
+    total: int
+
+
+class AvailableImage(BaseModel):
+    kind: str = "available"
+    url: str
+
+
+class ResultSlot(BaseModel):
+    slot_id: str
+    index: int
+    scores: dict[str, float]
+    image: AvailableImage
+
+
+class ResultView(BaseModel):
+    evaluation_version: str
+    slots: list[ResultSlot]
+
+
+class AttemptView(BaseModel):
+    attempt_id: str
+    state: AttemptState
+    run_config_version: str
+    seeds: list[int]
+    output_count: int
+    bindings: list[Binding]
+    progress: Progress | None
+    link: str
+    result: ResultView | None
+
+
+class ApprovalService:
+    """The approval order: an existing attempt, the current version, completeness, capacity, then launch."""
+
+    def __init__(self, held: HeldProject, adapter: EngineAdapter, inspector: WorkflowInspector | None) -> None:
+        self._held = held
+        self._adapter = adapter
+        self._inspector = inspector
+        self._store = AttemptStore(Path(held.view.path) / ".git")
+
+    async def view(self) -> RunConfigView:
+        """The current run config version and every reason it cannot be approved yet."""
+        committed = await read_run_config(self._held, self._inspector)
+        problems = [*committed.problems, *self._capacity_problems(committed)]
+        attempt_id = await self._attempt_id_for(committed.version)
+        return RunConfigView(
+            branch=INTEGRATION_BRANCH,
+            version=committed.version,
+            complete=not committed.problems,
+            problems=problems,
+            render_count=committed.config.output_count,
+            can_approve=not problems and attempt_id is None,
+            attempt_id=attempt_id,
+        )
+
+    async def approve(self, version: str) -> AttemptView:
+        started = time.monotonic()
+        logger.info("approval started version=%s", version)
+        try:
+            attempt = await self._approve(version)
+        except StudioError as error:
+            elapsed = time.monotonic() - started
+            logger.warning("approval failed version=%s kind=%s duration=%.3fs", version, error.kind.value, elapsed)
+            raise
+        except Exception:
+            elapsed = time.monotonic() - started
+            logger.exception("approval failed version=%s kind=unexpected duration=%.3fs", version, elapsed)
+            raise
+        logger.info(
+            "approval completed version=%s attempt=%s duration=%.3fs",
+            version,
+            attempt.attempt_id,
+            time.monotonic() - started,
+        )
+        return await self._attempt_view(attempt)
+
+    async def attempt(self, attempt_id: str) -> AttemptView:
+        found = await asyncio.to_thread(self._store.read, attempt_id)
+        if found is None:
+            raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
+        return await self._attempt_view(found)
+
+    async def _approve(self, version: str) -> Attempt:
+        existing = await asyncio.to_thread(self._store.for_version, version)
+        if existing:
+            return existing[0]
+        committed = await read_run_config(self._held, self._inspector)
+        if committed.version != version:
+            raise StudioError(
+                ErrorKind.VERSION_NOT_CURRENT,
+                "That is not the current version of the run config. Review the current version and approve it instead.",
+            )
+        if committed.problems:
+            raise StudioError(
+                ErrorKind.RUN_CONFIG_INCOMPLETE,
+                "The run config is not complete: " + " ".join(problem.message for problem in committed.problems),
+            )
+        capacity = self._capacity_problems(committed)
+        if capacity:
+            raise StudioError(ErrorKind.OUTPUT_CAPACITY_EXCEEDED, capacity[0].message)
+        return await self._launch(committed)
+
+    async def _launch(self, committed: CommittedRunConfig) -> Attempt:
+        config = committed.config
+        evaluation, budget, workflow = config.evaluation, config.budget, committed.workflow
+        if evaluation is None or budget is None or budget.output_count is None or workflow is None:
+            raise AssertionError("A complete run config declares an evaluation, a budget and a workflow.")
+        bindings = [Binding(slot=b.slot, reference=b.reference, purpose=b.purpose) for b in config.reference_bindings]
+        seeds, output_count = list(budget.seeds), budget.output_count
+        slot_bindings = []
+        for binding in bindings:
+            file = reference_file(self._held, binding.reference)
+            if file is None:
+                raise AssertionError("A complete run config binds only references that exist.")
+            slot_bindings.append(SlotBinding(binding.slot, file))
+        loop = asyncio.get_running_loop()
+
+        def launch(attempt_id: str) -> EngineRun:
+            request = LaunchRequest(
+                run_id=attempt_id,
+                run_dir=self._store.run_directory(attempt_id),
+                workflow=workflow,
+                evaluation_version=evaluation.version,
+                seeds=tuple(seeds),
+                output_count=output_count,
+                bindings=tuple(slot_bindings),
+                checks=tuple(Check(check.id, check.measure) for check in evaluation.checks),
+            )
+            run = asyncio.run_coroutine_threadsafe(self._adapter.launch(request), loop).result()
+            return EngineRun(run_id=run.run_id, run_directory=str(run.run_dir), process_id=run.process.pid)
+
+        try:
+            attempt, _ = await asyncio.to_thread(
+                self._store.create_or_get,
+                branch=INTEGRATION_BRANCH,
+                run_config_version=committed.version,
+                seeds=seeds,
+                output_count=output_count,
+                bindings=bindings,
+                launch=launch,
+            )
+        except BranchHasActiveAttempt as error:
+            raise StudioError(
+                ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
+                "Another approved run is still running on this branch. Approve this version when it has finished.",
+            ) from error
+        except EngineUnavailable as error:
+            raise StudioError(ErrorKind.ENGINE_UNAVAILABLE, str(error)) from None
+        return attempt
+
+    def _capacity_problems(self, committed: CommittedRunConfig) -> list[Problem]:
+        declared = committed.config.output_count
+        if declared is None or declared <= self._adapter.capacity:
+            return []
+        return [
+            Problem(
+                kind=ProblemKind.OUTPUT_CAPACITY_EXCEEDED,
+                message=f"The run config declares {declared} outputs but the engine supports {self._adapter.capacity} "
+                "per approval.",
+            )
+        ]
+
+    async def _attempt_id_for(self, version: str) -> str | None:
+        found = await asyncio.to_thread(self._store.for_version, version)
+        return found[0].attempt_id if found else None
+
+    async def _attempt_view(self, attempt: Attempt) -> AttemptView:
+        progress = None
+        if attempt.state is AttemptState.RUNNING:
+            run = LaunchedRun(
+                attempt.engine.run_id,
+                Path(attempt.engine.run_directory),
+                ProcessIdentity(attempt.engine.process_id, attempt.created_at),
+            )
+            report = await self._adapter.read(run)
+            if isinstance(report, Running):
+                progress = Progress(completed=report.completed, total=report.total)
+            elif isinstance(report, Finished):
+                progress = Progress(completed=attempt.output_count, total=attempt.output_count)
+            else:
+                progress = Progress(completed=0, total=attempt.output_count)
+        return AttemptView(
+            attempt_id=attempt.attempt_id,
+            state=attempt.state,
+            run_config_version=attempt.run_config_version,
+            seeds=attempt.seeds,
+            output_count=attempt.output_count,
+            bindings=attempt.bindings,
+            progress=progress,
+            link=f"/results/{attempt.attempt_id}",
+            result=_result_view(attempt),
+        )
+
+
+def _result_view(attempt: Attempt) -> ResultView | None:
+    if attempt.result is None:
+        return None
+    return ResultView(
+        evaluation_version=attempt.result.evaluation_version,
+        slots=[
+            ResultSlot(
+                slot_id=output.slot_id,
+                index=output.index,
+                scores=output.scores,
+                image=AvailableImage(
+                    url=f"/api/project/attempts/{attempt.attempt_id}/outputs/{output.slot_id}/image"
+                ),
+            )
+            for output in attempt.result.outputs
+        ],
+    )
