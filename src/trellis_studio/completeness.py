@@ -7,7 +7,15 @@ from typing import Protocol
 
 from pydantic import BaseModel, computed_field
 
-from trellis_studio.run_config import RunConfig
+from trellis_studio.run_config import (
+    Check,
+    CheckKind,
+    CheckScope,
+    DetectionThreshold,
+    EvidenceKind,
+    RunConfig,
+    ScoreThreshold,
+)
 
 
 class ProblemCode(StrEnum):
@@ -192,6 +200,79 @@ def _reference_problems(config: RunConfig, known: Collection[str]) -> list[Probl
     return [_problem(ProblemCode.REFERENCE_MISSING, ref, f"Reference {ref} does not exist.") for ref in missing]
 
 
+def _budget_problems(config: RunConfig) -> list[Problem]:
+    problems: list[Problem] = []
+    if not config.budget.seeds:
+        problems.append(_problem(ProblemCode.SEEDS_MISSING, "seeds", "No seeds are stated."))
+    if not _output_count_valid(config):
+        problems.append(
+            _problem(ProblemCode.OUTPUT_COUNT_INVALID, "output count", "The output count must be at least one.")
+        )
+    return problems
+
+
+def _output_count_valid(config: RunConfig) -> bool:
+    count = config.budget.output_count
+    return count is not None and count >= 1
+
+
+def _missing_pieces(check: Check) -> list[str]:
+    pieces = {
+        "measure": check.measure is not None and bool(check.measure.strip()),
+        "threshold": check.threshold is not None,
+        "evidence": check.evidence is not None,
+    }
+    return [name for name, stated in pieces.items() if not stated]
+
+
+def _evidence_consistent(check: Check) -> bool:
+    match check.threshold, check.evidence:
+        case ScoreThreshold(), evidence if evidence is not None:
+            return evidence == EvidenceKind.AXIS_SCORE
+        case DetectionThreshold(), evidence if evidence is not None:
+            return evidence == EvidenceKind.DETECTION
+        case _:
+            return True
+
+
+def _scores_outputs(check: Check) -> bool:
+    return check.scope == CheckScope.PER_OUTPUT and not _missing_pieces(check) and _evidence_consistent(check)
+
+
+def _check_problems(config: RunConfig) -> list[Problem]:
+    checks = config.evaluation.checks
+    problems: list[Problem] = []
+    if not any(check.kind == CheckKind.REQUIRED for check in checks):
+        problems.append(_problem(ProblemCode.NO_REQUIRED_CHECK, "evaluation", "No check is required."))
+    ids = [check.id for check in checks]
+    problems += [
+        _problem(ProblemCode.CHECK_ID_DUPLICATE, check_id, f"More than one check is named {check_id}.")
+        for check_id in sorted({i for i in ids if ids.count(i) > 1})
+    ]
+    for check in checks:
+        if check.kind == CheckKind.REQUIRED:
+            problems += [
+                _problem(ProblemCode.CHECK_UNDERSPECIFIED, f"{check.id}.{piece}", f"Check {check.id} lacks {piece}.")
+                for piece in _missing_pieces(check)
+            ]
+        if not _evidence_consistent(check):
+            message = f"Check {check.id} threshold and evidence differ."
+            problems.append(_problem(ProblemCode.CHECK_EVIDENCE_MISMATCH, check.id, message))
+    return problems
+
+
+def _unscored_output_problems(config: RunConfig) -> list[Problem]:
+    count = config.budget.output_count
+    if count is None or not _output_count_valid(config):
+        return []
+    if any(_scores_outputs(check) for check in config.evaluation.checks):
+        return []
+    return [
+        _problem(ProblemCode.OUTPUT_UNSCORED, str(slot), f"Output {slot} is not scored.")
+        for slot in range(1, count + 1)
+    ]
+
+
 async def assess(config: RunConfig, sources: CompletenessSources) -> Completeness:
     """Every missing or invalid piece of `config`, or none when it is complete."""
     read = await sources.read_workflow(config.workflow.path)
@@ -200,5 +281,8 @@ async def assess(config: RunConfig, sources: CompletenessSources) -> Completenes
     problems = [
         *_workflow_problems(config, read, availability),
         *_reference_problems(config, references),
+        *_budget_problems(config),
+        *_check_problems(config),
+        *_unscored_output_problems(config),
     ]
     return Completeness(problems=problems)
