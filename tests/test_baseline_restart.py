@@ -20,7 +20,8 @@ Assumptions (PROVISIONAL, all of them kept at the adapter; none is stated by doc
   process that has ended, including one that has ended but is not yet reaped.
 - A12. The report is read after the process is observed gone, never before. A manifest decides finished whatever the
   process is doing, and a terminal `failed` status with no manifest is a run that ended without output (A9) whatever the
-  process is doing. Only a run with neither, whose process is gone, is interrupted.
+  process is doing. Only a run with neither, whose process is gone, is interrupted. A malformed status or manifest is a
+  typed failure while the process is alive; when the process is gone it is interrupted with no outputs (slice #138).
 """
 
 import json

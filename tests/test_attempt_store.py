@@ -46,12 +46,6 @@ def create(
     )
 
 
-def result() -> RetainedResult:
-    return RetainedResult(
-        evaluation_version="e1", outputs=[RetainedOutput(slot_id="output-1", index=1, scores={"likeness": 0.5})]
-    )
-
-
 @pytest.fixture
 def store(tmp_path: Path) -> AttemptStore:
     return AttemptStore(tmp_path / ".git")
@@ -118,7 +112,7 @@ def test_another_version_is_refused_while_running_and_allowed_once_complete(stor
     assert refused.value.active.attempt_id == first.attempt_id
     assert store.for_version("v2") == []
 
-    store.mark_complete(first.attempt_id, result())
+    store.retain(first.attempt_id, "e1", [])
     second, created = create(store, "v2")
 
     assert created and second.attempt_id != first.attempt_id
@@ -132,7 +126,7 @@ def test_a_running_attempt_on_another_branch_does_not_block(store: AttemptStore)
 
 def test_an_older_version_still_returns_its_attempt_after_a_newer_one_exists(store: AttemptStore) -> None:
     first, _ = create(store, "v1")
-    store.mark_complete(first.attempt_id, result())
+    store.retain(first.attempt_id, "e1", [])
     create(store, "v2")
 
     again, created = create(store, "v1")
@@ -152,16 +146,20 @@ def test_a_failed_launch_leaves_no_active_attempt(store: AttemptStore) -> None:
     assert created
 
 
-def test_completion_retains_the_result_across_reopen(tmp_path: Path) -> None:
+def test_completion_retains_the_result_and_the_creation_time_across_reopen(tmp_path: Path) -> None:
     store = AttemptStore(tmp_path / ".git", clock=lambda: datetime(2026, 1, 1, tzinfo=UTC))
     attempt, _ = create(store, "v1")
+    source = tmp_path / "engine.png"
+    source.write_bytes(b"png-bytes")
 
-    store.mark_complete(attempt.attempt_id, result())
+    store.retain(attempt.attempt_id, "e1", [OutputToRetain("output-1", 1, {"likeness": 0.5}, source)])
 
     stored = AttemptStore(tmp_path / ".git").read(attempt.attempt_id)
     assert stored is not None
     assert stored.state is AttemptState.COMPLETE
-    assert stored.result == result()
+    assert stored.result == RetainedResult(
+        evaluation_version="e1", outputs=[RetainedOutput(slot_id="output-1", index=1, scores={"likeness": 0.5})]
+    )
     assert stored.created_at == datetime(2026, 1, 1, tzinfo=UTC)
 
 
@@ -182,16 +180,22 @@ def test_a_corrupt_record_is_a_failure_not_an_absence(store: AttemptStore, tmp_p
         create(store, "v2")
 
 
-def test_retained_image_bytes_round_trip_and_unknown_slots_are_absent(store: AttemptStore) -> None:
+def test_retained_image_bytes_round_trip_unknown_slots_are_absent_and_an_unsafe_slot_is_refused(
+    store: AttemptStore, tmp_path: Path
+) -> None:
     attempt, _ = create(store, "v1")
     content = b"\x89PNG\r\n\x1a\n\x00\xff"
+    source = tmp_path / "engine.png"
+    source.write_bytes(content)
 
-    store.store_image(attempt.attempt_id, "output-1", content)
+    with pytest.raises(KeyError):
+        store.retain(attempt.attempt_id, "e1", [OutputToRetain("../x", 1, {"likeness": 0.5}, source)])
+    assert store.read(attempt.attempt_id) == attempt  # the refused retain left it running, with nothing recorded
+
+    store.retain(attempt.attempt_id, "e1", [OutputToRetain("output-1", 1, {"likeness": 0.5}, source)])
 
     assert store.read_image(attempt.attempt_id, "output-1") == content
     assert store.read_image(attempt.attempt_id, "output-2") is None
-    with pytest.raises(KeyError):
-        store.store_image(attempt.attempt_id, "../x", content)
 
 
 def test_concurrent_retains_of_a_finishing_attempt_copy_once_and_leave_one_complete_record(

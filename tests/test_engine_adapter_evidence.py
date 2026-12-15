@@ -8,13 +8,12 @@ kind, which differs from a key reporting nothing found. The engine's own `check_
 
 import asyncio
 import json
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from baseline_support import SubstituteEngine
+from baseline_support import SubstituteEngine, live_identity
 from test_engine_adapter import request as launch_request
 from test_engine_adapter import settled
 from trellis_studio.engine_adapter import (
@@ -24,7 +23,6 @@ from trellis_studio.engine_adapter import (
     FinishedOutput,
     LaunchedRun,
     MalformedReport,
-    ProcessIdentity,
 )
 
 
@@ -34,7 +32,7 @@ def write_manifest(directory: Path, output: dict[str, Any], **manifest: object) 
     base = {"replica_index": 0, "file": "outputs/00000.png", "status": "scored", "scores": {"a": 1.0}}
     body = {"evaluation_version": "eval-3", "outputs": [{**base, **output}], **manifest}
     (directory / "manifest.json").write_text(json.dumps(body))
-    return LaunchedRun("run-1", directory, ProcessIdentity(1, datetime.now(UTC)))
+    return LaunchedRun("run-1", directory, live_identity())
 
 
 def read_finished(run: LaunchedRun) -> Finished:

@@ -253,10 +253,11 @@ def test_an_interrupted_attempt_and_the_run_again_after_it_carry_no_trusted_valu
 
 
 @pytest.mark.parametrize("damaged", ["manifest.json", "status.json"])
-def test_a_malformed_engine_file_is_a_failure_that_repeats_none_of_it(
+def test_a_malformed_engine_file_of_a_live_engine_is_a_failure_that_repeats_none_of_it(
     baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture, damaged: str
 ) -> None:
     caplog.set_level(logging.DEBUG)
+    engine.linger_after_finishing()  # the process stays alive, so the unreadable file is a failure and not a death
     engine.report(ending="failed" if damaged == "status.json" else None)
     version = marked_project(baseline)
     with open_studio(baseline.path, engine) as studio:
@@ -269,9 +270,11 @@ def test_a_malformed_engine_file_is_a_failure_that_repeats_none_of_it(
         response = seen.get(f"{ATTEMPT}/{attempt_id}")
         seen.get(RUN_CONFIG)
         retried = seen.run_again(attempt_id)
+        engine.release_exit()
 
     assert (response.status_code, error_kind(response)) == (502, "engine_report_malformed")
     assert retried.status_code == 502
+    assert json.loads(record_of(baseline, attempt_id).read_text())["state"] == "running"
     assert_trusted_values_absent(seen, baseline.path, caplog.text, [attempt_id])
 
 
