@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -15,6 +15,9 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
+from trellis_studio.approval import ApprovalService, AttemptView
+from trellis_studio.comfyui import ComfyUIInspector, WorkflowInspector, address_from_environment
+from trellis_studio.engine_adapter import EngineAdapter
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
@@ -26,6 +29,7 @@ from trellis_studio.project_store import (
     open_project,
     record_location,
 )
+from trellis_studio.run_config import RunConfigView
 
 logger = logging.getLogger("trellis_studio")
 
@@ -43,7 +47,20 @@ _STATUS = {
     ErrorKind.PROJECT_OPEN_ELSEWHERE: 409,
     ErrorKind.PROJECT_CREATION_FAILED: 500,
     ErrorKind.LOCATION_NOT_FOUND: 404,
+    ErrorKind.RUN_CONFIG_MISSING: 404,
+    ErrorKind.RUN_CONFIG_INVALID: 422,
+    ErrorKind.RUN_CONFIG_INCOMPLETE: 422,
+    ErrorKind.OUTPUT_CAPACITY_EXCEEDED: 422,
+    ErrorKind.VERSION_NOT_CURRENT: 409,
+    ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT: 409,
+    ErrorKind.ATTEMPT_NOT_FOUND: 404,
+    ErrorKind.ENGINE_UNAVAILABLE: 502,
+    ErrorKind.COMFYUI_UNREACHABLE: 502,
+    ErrorKind.ENGINE_REPORT_MALFORMED: 502,
+    ErrorKind.OUTPUT_NOT_FOUND: 404,
 }
+
+DEFAULT_ENGINE_COMMAND = ("clo",)
 
 
 class StudioView(BaseModel):
@@ -69,6 +86,10 @@ class OpenProjectRequest(BaseModel):
     directory: str
 
 
+class ApprovalRequest(BaseModel):
+    version: str
+
+
 class Message(BaseModel):
     id: str
     text: str
@@ -84,12 +105,20 @@ def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
     return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
 
 
-def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None) -> FastAPI:
+def create_app(
+    web_root: Path = BUILT_WEB_APP,
+    project_path: Path | None = None,
+    engine_command: Sequence[str] | None = None,
+    workflow_inspector: WorkflowInspector | None = None,
+) -> FastAPI:
+    if workflow_inspector is None:
+        workflow_inspector = ComfyUIInspector(address_from_environment())
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
+    approvals: ApprovalService | None = None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -131,6 +160,15 @@ def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None)
         await asyncio.to_thread(write_last_project, home, held.view.path)
         logger.info("%s project completed: %s after %.3fs", operation, held.view.path, time.monotonic() - started)
         return held.view
+
+    def approval_service() -> ApprovalService:
+        nonlocal approvals
+        if held is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        if approvals is None:
+            adapter = EngineAdapter(engine_command or DEFAULT_ENGINE_COMMAND)
+            approvals = ApprovalService(held, adapter, workflow_inspector)
+        return approvals
 
     @app.exception_handler(StudioError)
     def studio_error(_: Request, error: StudioError) -> JSONResponse:
@@ -193,6 +231,56 @@ def create_app(web_root: Path = BUILT_WEB_APP, project_path: Path | None = None)
             raise StudioError(ErrorKind.LOCATION_NOT_FOUND, f"There is no location named {request.location}.")
         await record_location(held, request.location)
         return LocationView(location=request.location)
+
+    @app.get(
+        "/api/project/run-config",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.COMFYUI_UNREACHABLE,
+        ),
+    )
+    async def run_config() -> RunConfigView:
+        return await approval_service().view()
+
+    @app.post(
+        "/api/project/approvals",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.RUN_CONFIG_INCOMPLETE,
+            ErrorKind.OUTPUT_CAPACITY_EXCEEDED,
+            ErrorKind.VERSION_NOT_CURRENT,
+            ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
+            ErrorKind.ENGINE_UNAVAILABLE,
+            ErrorKind.COMFYUI_UNREACHABLE,
+            ErrorKind.ENGINE_REPORT_MALFORMED,
+        ),
+    )
+    async def approve(request: ApprovalRequest) -> AttemptView:
+        return await approval_service().approve(request.version)
+
+    @app.get(
+        "/api/project/attempts/{attempt_id}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.ATTEMPT_NOT_FOUND, ErrorKind.ENGINE_REPORT_MALFORMED
+        ),
+    )
+    async def attempt(attempt_id: str) -> AttemptView:
+        return await approval_service().attempt(attempt_id)
+
+    @app.get(
+        "/api/project/attempts/{attempt_id}/outputs/{slot_id}/image",
+        response_class=Response,
+        responses={
+            200: {"content": {"image/png": {}}},
+            **_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.ATTEMPT_NOT_FOUND, ErrorKind.OUTPUT_NOT_FOUND),
+        },
+    )
+    async def output_image(attempt_id: str, slot_id: str) -> Response:
+        return Response(await approval_service().output_image(attempt_id, slot_id), media_type="image/png")
 
     if (web_root / "index.html").is_file():
         app.mount("/", _WebApp(directory=web_root, html=True))

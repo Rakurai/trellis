@@ -5,6 +5,7 @@ import logging
 import os
 import shutil
 import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -124,7 +125,7 @@ def _create(directory: str) -> HeldProject:
     lock: FileLock | None = None
     try:
         _git(path, "init", "--initial-branch=main")
-        lock = FileLock(path / ".git" / LOCK_FILE, timeout=0)
+        lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
         lock.acquire()
         (path / MARKER_FILE).write_text(ProjectMarker(format=1).model_dump_json() + "\n")
         _git(path, "add", MARKER_FILE)
@@ -187,7 +188,7 @@ def _open(directory: str) -> HeldProject:
     except OSError as error:
         raise unreadable from error
     _refuse_unless_project_root(directory, path)
-    lock = FileLock(path / ".git" / LOCK_FILE, timeout=0)
+    lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
     try:
         lock.acquire()
     except Timeout as error:
@@ -257,3 +258,70 @@ async def record_location(held: HeldProject, location: str) -> None:
     """Remember the viewed location, which must be one of LOCATIONS, in the held project."""
     held.location = location
     await asyncio.to_thread(_write_location, Path(held.view.path), location)
+
+
+INTEGRATION_BRANCH = "integration"
+_REFERENCES = Path(".git") / "trellis-studio" / "references"
+
+
+def _read_git(path: Path, *args: str) -> bytes:
+    return subprocess.run(_git_command(path, *args), env=_git_environment(), capture_output=True, check=True).stdout
+
+
+def _branch_tip(path: Path, branch: str) -> str | None:
+    result = subprocess.run(
+        _git_command(path, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}^{{commit}}"),
+        env=_git_environment(),
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode == 0:
+        return result.stdout.strip()
+    if result.returncode == 1:
+        return None
+    result.check_returncode()
+    raise AssertionError("unreachable")
+
+
+def _committed_file(path: Path, revision: str, file: str) -> bytes | None:
+    if not _read_git(path, "ls-tree", "--name-only", revision, "--", file).strip():
+        return None
+    return _read_git(path, "cat-file", "blob", f"{revision}:{file}")
+
+
+def _latest_commit_touching(path: Path, revision: str, files: Sequence[str]) -> str | None:
+    found = _read_git(path, "log", "-1", "--format=%H", revision, "--", *files).decode().strip()
+    return found or None
+
+
+def _reference_file(path: Path, reference: str) -> Path | None:
+    """The project-local file for a reference identifier, or None when the identifier is not a plain name."""
+    if not reference or reference in {".", ".."} or "/" in reference or "\\" in reference or "\0" in reference:
+        return None
+    return path / _REFERENCES / reference
+
+
+async def branch_tip(held: HeldProject, branch: str = INTEGRATION_BRANCH) -> str | None:
+    """The commit a branch currently points at, or None when the branch does not exist."""
+    return await asyncio.to_thread(_branch_tip, Path(held.view.path), branch)
+
+
+async def read_committed_file(held: HeldProject, revision: str, file: str) -> bytes | None:
+    """The bytes of a file as committed at a revision (never the working tree), or None when it is not there."""
+    return await asyncio.to_thread(_committed_file, Path(held.view.path), revision, file)
+
+
+async def latest_commit_touching(held: HeldProject, revision: str, files: Sequence[str]) -> str | None:
+    """The newest commit reachable from a revision that changed any of the files, or None when none did."""
+    return await asyncio.to_thread(_latest_commit_touching, Path(held.view.path), revision, files)
+
+
+async def reference_exists(held: HeldProject, reference: str) -> bool:
+    """Whether the project holds a reference file with this identifier."""
+    file = _reference_file(Path(held.view.path), reference)
+    return file is not None and await asyncio.to_thread(file.is_file)
+
+
+def reference_file(held: HeldProject, reference: str) -> Path | None:
+    """The project-local file holding a reference, or None when the identifier is not a plain name."""
+    return _reference_file(Path(held.view.path), reference)

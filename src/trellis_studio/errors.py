@@ -17,6 +17,17 @@ class ErrorKind(StrEnum):
     PROJECT_MARKER_INVALID = "project_marker_invalid"
     PROJECT_OPEN_ELSEWHERE = "project_open_elsewhere"
     LOCATION_NOT_FOUND = "location_not_found"
+    RUN_CONFIG_MISSING = "run_config_missing"
+    RUN_CONFIG_INVALID = "run_config_invalid"
+    RUN_CONFIG_INCOMPLETE = "run_config_incomplete"
+    OUTPUT_CAPACITY_EXCEEDED = "output_capacity_exceeded"
+    VERSION_NOT_CURRENT = "version_not_current"
+    BRANCH_HAS_ACTIVE_ATTEMPT = "branch_has_active_attempt"
+    ATTEMPT_NOT_FOUND = "attempt_not_found"
+    ENGINE_UNAVAILABLE = "engine_unavailable"
+    COMFYUI_UNREACHABLE = "comfyui_unreachable"
+    ENGINE_REPORT_MALFORMED = "engine_report_malformed"
+    OUTPUT_NOT_FOUND = "output_not_found"
 
 
 class ErrorBody(BaseModel):

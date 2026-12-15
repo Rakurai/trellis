@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
+import { ApprovalPanel } from "./ApprovalPanel";
 import type { ProjectView } from "./studio";
 
 const sectionLabel = {
@@ -199,6 +200,7 @@ function Main({ project, location }: { project: ProjectView; location: string | 
           }}
         />
       </Box>
+      <ApprovalPanel />
       {report.isError && (
         <Alert severity="error" sx={{ m: 2 }}>
           {report.error.message}
