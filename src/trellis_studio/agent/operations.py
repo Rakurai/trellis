@@ -1,0 +1,46 @@
+"""The operations the Studio Agent can call: Trellis's side of the agent boundary, free of any SDK type.
+
+Arguments arrive as `object` because they come from a model and are validated where each operation runs. A
+refusal is a result the agent can act on, never an exception, and its content states what to change in words.
+"""
+
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Protocol
+
+LIST_REFERENCES = "list_references"
+READ_PROPOSAL_VERSION = "read_proposal_version"
+DRAFT_RUN_CONFIG = "draft_run_config"
+
+OPERATION_NAMES = (LIST_REFERENCES, READ_PROPOSAL_VERSION, DRAFT_RUN_CONFIG)
+"""Every operation the agent can call. Each name is also the `AgentOperations` method that runs it."""
+
+
+class Refusal(StrEnum):
+    """Why an operation did nothing. Persisted in the thread and returned to the agent, so values stay stable."""
+
+    INVALID_INPUT = "invalid_input"
+    WORKFLOW_INVALID = "workflow_invalid"
+    PROPOSAL_INVALID = "proposal_invalid"
+    PROPOSAL_CHANGED = "proposal_changed"
+    NOT_FOUND = "not_found"
+    UNAVAILABLE = "unavailable"
+
+
+@dataclass(frozen=True)
+class OperationResult:
+    """`content` is JSON-serializable and is all the agent sees. A refused result changed nothing."""
+
+    refused: bool
+    content: dict[str, object]
+
+
+class AgentOperations(Protocol):
+    """One reply's operations. They are valid while the reply runs and refuse afterwards."""
+
+    async def list_references(self) -> OperationResult: ...
+
+    async def read_proposal_version(self, arguments: object) -> OperationResult: ...
+
+    async def draft_run_config(self, arguments: object) -> OperationResult:
+        """The only write: a full save of the proposal, attributed to the agent."""

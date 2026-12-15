@@ -17,6 +17,18 @@ class ErrorKind(StrEnum):
     PROJECT_MARKER_INVALID = "project_marker_invalid"
     PROJECT_OPEN_ELSEWHERE = "project_open_elsewhere"
     LOCATION_NOT_FOUND = "location_not_found"
+    REFERENCE_INVALID = "reference_invalid"
+    REFERENCE_TOO_LARGE = "reference_too_large"
+    REFERENCE_NOT_FOUND = "reference_not_found"
+    REFERENCE_UNREADABLE = "reference_unreadable"
+    REPLY_IN_PROGRESS = "reply_in_progress"
+    REPLY_NOT_FOUND = "reply_not_found"
+    REPLY_NOT_ACTIVE = "reply_not_active"
+    THREAD_UNREADABLE = "thread_unreadable"
+    WORKFLOW_INVALID = "workflow_invalid"
+    PROPOSAL_INVALID = "proposal_invalid"
+    PROPOSAL_VERSION_NOT_FOUND = "proposal_version_not_found"
+    PROPOSAL_UNREADABLE = "proposal_unreadable"
 
 
 class ErrorBody(BaseModel):

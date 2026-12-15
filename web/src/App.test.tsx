@@ -33,7 +33,7 @@ function fakeStudio() {
       return Response.json(project, { status: 201 });
     }
     if (path === "/api/project/conversations/integration")
-      return Response.json({ id: "integration", title: "Integration", messages: [] });
+      return Response.json({ id: "integration", title: "Integration", revision: 0, entries: [] });
     return new Response(null, { status: 404 });
   };
   return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), creates, refusals, hold: (until: Promise<void>) => (held = until) };

@@ -53,7 +53,8 @@ def test_create_in_a_new_nested_directory_opens_a_project_with_empty_main(
     assert client.get("/api/project/conversations/integration").json() == {
         "id": "integration",
         "title": "Integration",
-        "messages": [],
+        "revision": 0,
+        "entries": [],
     }
 
 
