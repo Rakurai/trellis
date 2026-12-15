@@ -9,6 +9,19 @@ Assumptions about the manifest and status shape (slice #96, PROVISIONAL; none is
   or negative `replica_index`, or an image that is absent or outside the run directory is a malformed manifest.
 - A6. A status file in the terminal state `failed` with no manifest is a run that ended without usable outputs. A
   manifest that exists still decides the report. Terminal `succeeded` without a manifest stays malformed.
+- A10. While it runs the engine records each output it has finished in `status.json` as `outputs`: manifest output
+  entries in the A5 shape, in the order they finished, with `completed` counting them. With no manifest this is the
+  only durable evidence of what a run that died finished. An entry that is malformed, or an image outside the run
+  directory, is a malformed status.
+- A11. The engine process is identified by its process id together with the operating system's start time of that
+  process. A process id held by a process with another start time (more than one second apart, the clock resolution) is
+  not the engine. A process that has ended is gone whether or not it has been reaped (a zombie is gone). Nothing is
+  ever signalled, waited on or cleaned up.
+- A12. Liveness is observed first and the files are read after, so a run that finishes and exits between the two is
+  never called interrupted. A manifest decides finished whatever the process is doing. A terminal `failed` status with
+  no manifest is a run that ended without output, and a malformed status or manifest is a typed failure, whatever the
+  process is doing. Only a process that is gone, with neither a manifest nor a terminal status (not yet reported, or
+  `running`), is interrupted.
 """
 
 import asyncio
@@ -22,6 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
+import psutil
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 logger = logging.getLogger("trellis_studio")
@@ -30,6 +44,7 @@ WORKFLOW_FILE = "workflow.json"
 GOAL_SPEC_FILE = "goal-spec.json"
 STATUS_FILE = "status.json"
 MANIFEST_FILE = "manifest.json"
+_CLOCK_RESOLUTION_SECONDS = 1.0
 
 
 class EngineUnavailable(Exception):
@@ -142,17 +157,21 @@ class Finished:
     aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
 
 
-EngineReport = NotYetReported | Running | Finished | EndedWithoutOutput
+@dataclass(frozen=True)
+class Interrupted:
+    """The engine process is gone and reported neither a manifest nor a terminal status.
+
+    `outputs` are those its status file recorded as finished, in the order recorded; empty when none.
+    """
+
+    outputs: tuple[Output, ...]
+
+
+EngineReport = NotYetReported | Running | Finished | EndedWithoutOutput | Interrupted
 
 
 class _Strict(BaseModel):
     model_config = ConfigDict(strict=True, extra="ignore")
-
-
-class _Status(_Strict):
-    state: str
-    completed: int
-    total: int
 
 
 class _Detection(_Strict):
@@ -182,6 +201,13 @@ class _OutputWithoutImage(_Strict):
 _ManifestOutput = _ScoredOutput | _EvaluationFailedWithImage | _OutputWithoutImage
 
 
+class _Status(_Strict):
+    state: str
+    completed: int
+    total: int
+    outputs: list[_ManifestOutput] | None = None
+
+
 class _Manifest(_Strict):
     evaluation_version: str
     aggregates: dict[str, float] | None = None
@@ -202,7 +228,7 @@ class EngineAdapter:
         return await asyncio.to_thread(self._launch, request)
 
     async def read(self, run: LaunchedRun) -> EngineReport:
-        return await asyncio.to_thread(_read, run.run_dir)
+        return await asyncio.to_thread(_read, run)
 
     def _launch(self, request: LaunchRequest) -> LaunchedRun:
         started = time.monotonic()
@@ -253,7 +279,7 @@ class EngineAdapter:
             process.pid,
             time.monotonic() - started,
         )
-        return LaunchedRun(request.run_id, run_dir, ProcessIdentity(process.pid, datetime.now(UTC)))
+        return LaunchedRun(request.run_id, run_dir, ProcessIdentity(process.pid, _start_time(process.pid)))
 
 
 def _read_file(path: Path, model: type[_Status] | type[_Manifest]) -> _Status | _Manifest | None:
@@ -269,47 +295,78 @@ def _read_file(path: Path, model: type[_Status] | type[_Manifest]) -> _Status | 
         raise MalformedReport(path.name) from None
 
 
-def _read(run_dir: Path) -> EngineReport:
-    """A manifest decides a finished report; the process being alive or gone is never consulted."""
+def _start_time(pid: int) -> datetime:
+    """The operating system's start time of the process just started."""
+    try:
+        return datetime.fromtimestamp(psutil.Process(pid).create_time(), UTC)
+    except psutil.Error:
+        # The process is already gone; any identity that cannot match a live process says so.
+        return datetime.now(UTC)
+
+
+def _is_gone(identity: ProcessIdentity) -> bool:
+    """Observe the engine process: it ended (reaped or not), or its id is held by a process that started elsewhen."""
+    try:
+        process = psutil.Process(identity.pid)
+        if process.status() == psutil.STATUS_ZOMBIE:
+            return True
+        started = datetime.fromtimestamp(process.create_time(), UTC)
+    except psutil.NoSuchProcess:
+        return True
+    except psutil.Error:
+        return False  # cannot be observed; never call a run interrupted on doubt
+    return abs((started - identity.started_at).total_seconds()) > _CLOCK_RESOLUTION_SECONDS
+
+
+def _read(run: LaunchedRun) -> EngineReport:
+    """Observe the process first, then read the files (A12)."""
+    gone = _is_gone(run.process)
+    run_dir = run.run_dir
     manifest = _read_file(run_dir / MANIFEST_FILE, _Manifest)
     if isinstance(manifest, _Manifest):
         return _finished(run_dir, manifest)
     status = _read_file(run_dir / STATUS_FILE, _Status)
     if status is None:
-        return NotYetReported()
+        return Interrupted(()) if gone else NotYetReported()
     assert isinstance(status, _Status)
+    finished = tuple(_converted(run_dir, status.outputs or (), STATUS_FILE))
     if status.state == "running" and 0 <= status.completed <= status.total:
-        return Running(status.completed, status.total)
+        return Interrupted(finished) if gone else Running(status.completed, status.total)
     if status.state == "failed":
         return EndedWithoutOutput()
     raise MalformedReport(STATUS_FILE)
 
 
-def _retained_image(root: Path, file: str) -> Path:
+def _retained_image(root: Path, file: str, report: str) -> Path:
     image = (root / file).resolve()
     if not image.is_relative_to(root) or not image.is_file():
-        raise MalformedReport(MANIFEST_FILE)
+        raise MalformedReport(report)
     return image
 
 
-def _finished(run_dir: Path, manifest: _Manifest) -> Finished:
+def _converted(run_dir: Path, items: Sequence[_ManifestOutput], report: str) -> list[Output]:
     root = run_dir.resolve()
-    if len({item.replica_index for item in manifest.outputs}) != len(manifest.outputs):
-        raise MalformedReport(MANIFEST_FILE)
+    if len({item.replica_index for item in items}) != len(items):
+        raise MalformedReport(report)
     outputs: list[Output] = []
-    for item in manifest.outputs:
+    for item in items:
         if isinstance(item, _ScoredOutput):
-            image = _retained_image(root, item.file)
+            image = _retained_image(root, item.file, report)
             found = item.detections
             detections = None if found is None else tuple(Detection(d.element, d.evidence) for d in found)
             outputs.append(FinishedOutput(item.replica_index, image, dict(item.scores), detections))
         elif isinstance(item, _EvaluationFailedWithImage):
-            outputs.append(EvaluationFailed(item.replica_index, _retained_image(root, item.file)))
+            outputs.append(EvaluationFailed(item.replica_index, _retained_image(root, item.file, report)))
         elif item.status == "render_failed":
             outputs.append(RenderFailed(item.replica_index))
         elif item.status == "missing":
             outputs.append(MissingOutput(item.replica_index))
         else:
             outputs.append(EvaluationFailed(item.replica_index, None))
+    return outputs
+
+
+def _finished(run_dir: Path, manifest: _Manifest) -> Finished:
+    outputs = _converted(run_dir, manifest.outputs, MANIFEST_FILE)
     aggregates = None if manifest.aggregates is None else dict(manifest.aggregates)
     return Finished(manifest.evaluation_version, tuple(outputs), aggregates)
