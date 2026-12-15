@@ -30,6 +30,26 @@ function scopeLabel(slotId: string | null): string {
   return slotId === null ? "All outputs" : `Output ${slotId.replace(/^output-/, "")}`;
 }
 
+type ResultView = NonNullable<AttemptView["result"]>;
+
+/** The words that explain a slot that did not simply score well; null for a scored slot with no failed check. */
+function explainSlot(slot: ResultView["slots"][number], verdicts: ResultView["verdicts"]): string | null {
+  switch (slot.status) {
+    case "missing":
+      return "Missing. The engine produced no output for this slot.";
+    case "render_failed":
+      return "Render failed. The engine could not render this output.";
+    case "evaluation_failed_with_image":
+      return "Evaluation failed. The image was rendered but could not be scored.";
+    case "evaluation_failed_without_image":
+      return "Evaluation failed. The output could not be scored and no image was kept.";
+    case "scored":
+      return verdicts.some((check) => check.slot_id === slot.slot_id && check.verdict === "failed")
+        ? "Low score. A check failed for this output."
+        : null;
+  }
+}
+
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result, progress } = attempt;
   return (
@@ -72,26 +92,40 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
               ))}
             </Box>
           </Box>
+          {result.slots.every((slot) => slot.status === "missing") && (
+            <Typography sx={{ fontSize: 13, mb: 2 }}>The run ended without producing any usable output.</Typography>
+          )}
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
-            {result.slots.map((slot) => (
-              <Box component="figure" key={slot.slot_id} sx={{ m: 0, width: 280 }}>
-                <Box
-                  component="img"
-                  src={slot.image.url}
-                  alt={`Output ${slot.index}`}
-                  sx={{ width: "100%", borderRadius: "8px", display: "block" }}
-                />
-                <Box component="figcaption" sx={{ mt: 1 }}>
-                  <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
-                    {Object.entries(slot.scores).map(([axis, value]) => (
-                      <Typography component="li" key={axis} sx={{ fontSize: 13 }}>
-                        {axis}: {value}
-                      </Typography>
-                    ))}
+            {result.slots.map((slot) => {
+              const explanation = explainSlot(slot, result.verdicts);
+              return (
+                <Box component="figure" aria-label={`Output ${slot.index}`} key={slot.slot_id} sx={{ m: 0, width: 280 }}>
+                  {"image" in slot && slot.image.kind === "available" && (
+                    <Box
+                      component="img"
+                      src={slot.image.url}
+                      alt={`Output ${slot.index}`}
+                      sx={{ width: "100%", borderRadius: "8px", display: "block" }}
+                    />
+                  )}
+                  {"image" in slot && slot.image.kind === "unavailable" && (
+                    <Typography sx={{ fontSize: 13, p: 2, border: "1px dashed", borderRadius: "8px" }}>
+                      Image unavailable
+                    </Typography>
+                  )}
+                  <Box component="figcaption" sx={{ mt: 1 }}>
+                    {explanation && <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{explanation}</Typography>}
+                    <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
+                      {Object.entries(slot.status === "scored" ? slot.scores : {}).map(([axis, value]) => (
+                        <Typography component="li" key={axis} sx={{ fontSize: 13 }}>
+                          {axis}: {value}
+                        </Typography>
+                      ))}
+                    </Box>
                   </Box>
                 </Box>
-              </Box>
-            ))}
+              );
+            })}
           </Box>
         </>
       )}

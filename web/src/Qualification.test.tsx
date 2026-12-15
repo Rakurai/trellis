@@ -25,6 +25,7 @@ interface CheckVerdict {
 const slot = (n: number) => ({
   slot_id: `output-${n}`,
   index: n,
+  status: "scored",
   scores: { aesthetic: 0.5 },
   image: { kind: "available", url: `/api/project/attempts/a1/outputs/output-${n}/image` },
 });

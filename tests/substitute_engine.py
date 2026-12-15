@@ -25,6 +25,20 @@ and no aggregates. A test shapes what the manifest reports with `report.json` in
 - `aggregates`: optional, axis to number, reported once for the set of outputs.
 
 The manifest then carries, per output, `scores`, `detections` and `check_results` as given, and `aggregates`.
+
+Outcomes other than a scored output (slice #96, assumption A5, PROVISIONAL like the rest of the manifest). An output
+entry may set `status` to one of the strings below; leaving it out is `scored`. The manifest's output `status` is one
+of `scored`, `render_failed`, `evaluation_failed_with_image`, `evaluation_failed_without_image` and `missing`:
+
+- `scored`: an image is written, with `file` and `scores`;
+- `evaluation_failed_with_image`: an image is written and `file` names it, with no `scores`;
+- `render_failed`, `evaluation_failed_without_image`, `missing`: no image and no `file`, with no `scores`;
+- `absent` (this harness only, never a manifest value): the manifest has no entry for that replica index at all;
+- any other string is written to the manifest unchanged, with an image, so a test can offer an unknown status.
+
+Every entry that is not scored carries `message`, the engine's own free text (`DIAGNOSTIC`). Trellis must never
+read it. The report key `ending` set to `failed` makes the run end without usable outputs: it writes a terminal
+`status.json` with state `failed` and `message` (`DIAGNOSTIC`), no manifest and no images.
 """
 
 import argparse
@@ -39,6 +53,8 @@ from typing import Any
 POLL_SECONDS = 0.02
 GIVE_UP_SECONDS = 60
 SCORES = {"aesthetic": 0.8125, "adherence": 0.5}
+DIAGNOSTIC = "ENGINE-FREE-TEXT-7f3a: CUDA out of memory loading /home/secret/private-model.safetensors"
+WITHOUT_IMAGE = {"render_failed", "evaluation_failed_without_image", "missing"}
 
 
 def fake_png(seed: int) -> bytes:
@@ -98,22 +114,33 @@ def main() -> None:
     _write_atomically(status, {"run_id": args.run_id, "state": "running", "completed": 0, "total": total})
     _wait_for(control / "release-render")
 
-    (args.run_dir / "outputs").mkdir(exist_ok=True)
     report = _report(control)
+    if report.get("ending") == "failed":
+        _write_atomically(
+            status,
+            {"run_id": args.run_id, "state": "failed", "completed": 0, "total": total, "message": DIAGNOSTIC},
+        )
+        if (control / "linger").exists():
+            _wait_for(control / "release-exit")
+        return
+
+    (args.run_dir / "outputs").mkdir(exist_ok=True)
     shaped = report.get("outputs", [])
     outputs = []
     for index, seed in enumerate(goal["seeds"][:total]):
-        relative = f"outputs/{index:05d}.png"
-        (args.run_dir / relative).write_bytes(fake_png(seed))
         wanted = shaped[index] if index < len(shaped) else {}
-        output = {
-            "replica_index": index,
-            "output_node": "9",
-            "output_index": 0,
-            "file": relative,
-            "status": "scored",
-            "scores": wanted.get("scores", SCORES),
-        }
+        kind = wanted.get("status", "scored")
+        if kind == "absent":
+            continue
+        output: dict[str, Any] = {"replica_index": index, "output_node": "9", "output_index": 0, "status": kind}
+        if kind not in WITHOUT_IMAGE:
+            relative = f"outputs/{index:05d}.png"
+            (args.run_dir / relative).write_bytes(fake_png(seed))
+            output["file"] = relative
+        if kind == "scored":
+            output["scores"] = wanted.get("scores", SCORES)
+        else:
+            output["message"] = DIAGNOSTIC
         if "detections" in wanted:
             output["detections"] = wanted["detections"]
         if "check_results" in wanted:

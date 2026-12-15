@@ -15,8 +15,8 @@ the set of detected element names, so an empty set means the engine looked and f
 from typing import Any
 
 import pytest
-from trellis_studio.qualification import MissingSlot, PresentSlot, qualify
 
+from trellis_studio.qualification import MissingSlot, PresentSlot, qualify
 from trellis_studio.run_config import Check
 
 
@@ -204,7 +204,8 @@ def test_a_result_qualifies_only_when_every_required_check_holds_for_every_slot_
     assert reasons(qualifying) == []
     assert one_slot_missing.qualifies is False
     assert verdicts(one_slot_missing)[("floor", "output-2")] == "unverified"
-    assert reasons(one_slot_missing) == [("floor", "output-2", "missing_evidence")]
+    assert verdicts(one_slot_missing)[("cap", None)] == "unverified"
+    assert reasons(one_slot_missing) == [("floor", "output-2", "missing_evidence"), ("cap", None, "missing_evidence")]
 
 
 def test_the_reason_names_every_required_check_and_slot_that_does_not_hold_and_its_cause() -> None:

@@ -582,6 +582,7 @@
         "properties": {
           "kind": {
             "type": "string",
+            "const": "available",
             "title": "Kind",
             "default": "available"
           },
@@ -793,6 +794,66 @@
         ],
         "title": "ErrorResponse"
       },
+      "EvaluationFailedWithImageSlot": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "type": "string",
+            "const": "evaluation_failed_with_image",
+            "title": "Status"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AvailableImage"
+              },
+              {
+                "$ref": "#/components/schemas/UnavailableImage"
+              }
+            ],
+            "title": "Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "index",
+          "status",
+          "image"
+        ],
+        "title": "EvaluationFailedWithImageSlot"
+      },
+      "EvaluationFailedWithoutImageSlot": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "type": "string",
+            "const": "evaluation_failed_without_image",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "index",
+          "status"
+        ],
+        "title": "EvaluationFailedWithoutImageSlot"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -849,6 +910,30 @@
           "text"
         ],
         "title": "Message"
+      },
+      "MissingOutputSlot": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "type": "string",
+            "const": "missing",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "index",
+          "status"
+        ],
+        "title": "MissingOutputSlot"
       },
       "OpenProjectRequest": {
         "properties": {
@@ -989,7 +1074,7 @@
         ],
         "title": "ReasonView"
       },
-      "ResultSlot": {
+      "RenderFailedSlot": {
         "properties": {
           "slot_id": {
             "type": "string",
@@ -999,25 +1084,19 @@
             "type": "integer",
             "title": "Index"
           },
-          "scores": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "type": "object",
-            "title": "Scores"
-          },
-          "image": {
-            "$ref": "#/components/schemas/AvailableImage"
+          "status": {
+            "type": "string",
+            "const": "render_failed",
+            "title": "Status"
           }
         },
         "type": "object",
         "required": [
           "slot_id",
           "index",
-          "scores",
-          "image"
+          "status"
         ],
-        "title": "ResultSlot"
+        "title": "RenderFailedSlot"
       },
       "ResultView": {
         "properties": {
@@ -1027,7 +1106,33 @@
           },
           "slots": {
             "items": {
-              "$ref": "#/components/schemas/ResultSlot"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ScoredSlot"
+                },
+                {
+                  "$ref": "#/components/schemas/EvaluationFailedWithImageSlot"
+                },
+                {
+                  "$ref": "#/components/schemas/EvaluationFailedWithoutImageSlot"
+                },
+                {
+                  "$ref": "#/components/schemas/RenderFailedSlot"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingOutputSlot"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "status",
+                "mapping": {
+                  "evaluation_failed_with_image": "#/components/schemas/EvaluationFailedWithImageSlot",
+                  "evaluation_failed_without_image": "#/components/schemas/EvaluationFailedWithoutImageSlot",
+                  "missing": "#/components/schemas/MissingOutputSlot",
+                  "render_failed": "#/components/schemas/RenderFailedSlot",
+                  "scored": "#/components/schemas/ScoredSlot"
+                }
+              }
             },
             "type": "array",
             "title": "Slots"
@@ -1112,6 +1217,50 @@
         ],
         "title": "RunConfigView"
       },
+      "ScoredSlot": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "type": "string",
+            "const": "scored",
+            "title": "Status"
+          },
+          "scores": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Scores"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AvailableImage"
+              },
+              {
+                "$ref": "#/components/schemas/UnavailableImage"
+              }
+            ],
+            "title": "Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "index",
+          "status",
+          "scores",
+          "image"
+        ],
+        "title": "ScoredSlot"
+      },
       "StudioView": {
         "properties": {
           "project": {
@@ -1158,6 +1307,18 @@
           "suggested_directory"
         ],
         "title": "StudioView"
+      },
+      "UnavailableImage": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Kind",
+            "default": "unavailable"
+          }
+        },
+        "type": "object",
+        "title": "UnavailableImage"
       },
       "ValidationError": {
         "properties": {

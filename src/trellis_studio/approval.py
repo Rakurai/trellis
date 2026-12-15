@@ -5,9 +5,9 @@ import asyncio
 import logging
 import time
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from trellis_studio.attempt_store import (
     Attempt,
@@ -18,24 +18,32 @@ from trellis_studio.attempt_store import (
     EngineRun,
     OutputToRetain,
     RetainedDetection,
+    RetainedOutput,
+    SlotStatus,
+    UnscoredOutputToRetain,
 )
 from trellis_studio.comfyui import ComfyUIUnreachable, WorkflowInspector
 from trellis_studio.engine_adapter import (
     Check,
+    EndedWithoutOutput,
     EngineAdapter,
     EngineUnavailable,
+    EvaluationFailed,
     Finished,
+    FinishedOutput,
     LaunchedRun,
     LaunchRequest,
     MalformedReport,
     NotYetReported,
+    Output,
     ProcessIdentity,
+    RenderFailed,
     Running,
     SlotBinding,
 )
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject, read_committed_file, reference_file
-from trellis_studio.qualification import Cause, PresentSlot, Verdict, qualify
+from trellis_studio.qualification import Cause, MissingSlot, PresentSlot, Verdict, qualify
 from trellis_studio.run_config import (
     RUN_CONFIG_FILE,
     CommittedRunConfig,
@@ -56,15 +64,58 @@ class Progress(BaseModel):
 
 
 class AvailableImage(BaseModel):
-    kind: str = "available"
+    kind: Literal["available"] = "available"
     url: str
 
 
-class ResultSlot(BaseModel):
+class UnavailableImage(BaseModel):
+    kind: Literal["unavailable"] = "unavailable"
+
+
+SlotImage = AvailableImage | UnavailableImage
+
+
+class ScoredSlot(BaseModel):
     slot_id: str
     index: int
+    status: Literal[SlotStatus.SCORED]
     scores: dict[str, float]
-    image: AvailableImage
+    image: SlotImage
+
+
+class EvaluationFailedWithImageSlot(BaseModel):
+    slot_id: str
+    index: int
+    status: Literal[SlotStatus.EVALUATION_FAILED_WITH_IMAGE]
+    image: SlotImage
+
+
+class EvaluationFailedWithoutImageSlot(BaseModel):
+    slot_id: str
+    index: int
+    status: Literal[SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE]
+
+
+class RenderFailedSlot(BaseModel):
+    slot_id: str
+    index: int
+    status: Literal[SlotStatus.RENDER_FAILED]
+
+
+class MissingOutputSlot(BaseModel):
+    slot_id: str
+    index: int
+    status: Literal[SlotStatus.MISSING]
+
+
+ResultSlot = Annotated[
+    ScoredSlot
+    | EvaluationFailedWithImageSlot
+    | EvaluationFailedWithoutImageSlot
+    | RenderFailedSlot
+    | MissingOutputSlot,
+    Field(discriminator="status"),
+]
 
 
 class CheckVerdictView(BaseModel):
@@ -273,8 +324,9 @@ class ApprovalService:
             )
             try:
                 report = await self._adapter.read(run)
-                if isinstance(report, Finished):
-                    attempt = await asyncio.to_thread(self._retain, attempt, report)
+                if isinstance(report, Finished | EndedWithoutOutput):
+                    declared = await self._declared_evaluation_version(attempt)
+                    attempt = await asyncio.to_thread(self._retain, attempt, report, declared)
             except (MalformedReport, OSError) as error:
                 logger.error("engine report unusable attempt=%s error=%s", attempt.attempt_id, error)
                 raise StudioError(
@@ -307,28 +359,88 @@ class ApprovalService:
                 ErrorKind.RUN_CONFIG_MISSING, "The run config this attempt was approved at can no longer be read."
             )
         evaluation = parse_run_config(content).evaluation
-        return _result_view(attempt, evaluation.checks if evaluation else [])
+        readable = await asyncio.to_thread(self._readable_images, attempt)
+        return _result_view(attempt, evaluation.checks if evaluation else [], readable)
 
-    def _retain(self, attempt: Attempt, report: Finished) -> Attempt:
-        ordered = sorted(report.outputs, key=lambda output: output.replica_index)
-        if len(ordered) != attempt.output_count:
-            raise MalformedReport("manifest.json")
-        outputs = [
-            OutputToRetain(
-                f"output-{n}",
-                n,
-                output.scores,
-                output.image_path,
-                None
-                if output.detections is None
-                else tuple(RetainedDetection(d.element, d.evidence) for d in output.detections),
+    def _readable_images(self, attempt: Attempt) -> set[str]:
+        """The slots whose retained image the store can read now."""
+        if attempt.result is None:
+            return set()
+        return {
+            output.slot_id
+            for output in attempt.result.outputs
+            if self._store.read_image(attempt.attempt_id, output.slot_id) is not None
+        }
+
+    def _retain(self, attempt: Attempt, report: Finished | EndedWithoutOutput, declared_version: str) -> Attempt:
+        """Retain one slot per declared output: the listed outputs by their status, every other index as missing. A run
+        that ended without usable output has every slot missing and the evaluation version its run config declared."""
+        count = attempt.output_count
+        listed: dict[int, Output] = {}
+        evaluation_version = declared_version
+        aggregates = None
+        if isinstance(report, Finished):
+            evaluation_version, aggregates = report.evaluation_version, report.aggregates
+            for output in report.outputs:
+                if not 0 <= output.replica_index < count or output.replica_index in listed:
+                    raise MalformedReport("manifest.json")
+                listed[output.replica_index] = output
+        outputs: list[OutputToRetain | UnscoredOutputToRetain] = []
+        for position in range(count):
+            slot_id, index = f"output-{position + 1}", position + 1
+            match listed.get(position):
+                case FinishedOutput() as scored:
+                    detections = (
+                        None
+                        if scored.detections is None
+                        else tuple(RetainedDetection(d.element, d.evidence) for d in scored.detections)
+                    )
+                    outputs.append(OutputToRetain(slot_id, index, scored.scores, scored.image_path, detections))
+                case EvaluationFailed(image_path=None):
+                    outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE))
+                case EvaluationFailed(image_path=path):
+                    outputs.append(
+                        UnscoredOutputToRetain(slot_id, index, SlotStatus.EVALUATION_FAILED_WITH_IMAGE, path)
+                    )
+                case RenderFailed():
+                    outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.RENDER_FAILED))
+                case _:
+                    outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.MISSING))
+        return self._store.retain(attempt.attempt_id, evaluation_version, outputs, aggregates)
+
+    async def _declared_evaluation_version(self, attempt: Attempt) -> str:
+        content = await read_committed_file(self._held, attempt.run_config_version, RUN_CONFIG_FILE)
+        evaluation = None if content is None else parse_run_config(content).evaluation
+        if evaluation is None:
+            raise StudioError(
+                ErrorKind.RUN_CONFIG_MISSING, "The run config this attempt was approved at can no longer be read."
             )
-            for n, output in enumerate(ordered, start=1)
-        ]
-        return self._store.retain(attempt.attempt_id, report.evaluation_version, outputs, report.aggregates)
+        return evaluation.version
 
 
-def _result_view(attempt: Attempt, checks: list[ConfiguredCheck]) -> ResultView:
+def _slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:
+    image: SlotImage = (
+        AvailableImage(url=f"/api/project/attempts/{attempt_id}/outputs/{output.slot_id}/image")
+        if output.slot_id in readable
+        else UnavailableImage()
+    )
+    slot_id, index = output.slot_id, output.index
+    match output.status:
+        case SlotStatus.SCORED:
+            if output.scores is None:
+                raise AssertionError("A scored slot has scores.")
+            return ScoredSlot(slot_id=slot_id, index=index, status=output.status, scores=output.scores, image=image)
+        case SlotStatus.EVALUATION_FAILED_WITH_IMAGE:
+            return EvaluationFailedWithImageSlot(slot_id=slot_id, index=index, status=output.status, image=image)
+        case SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE:
+            return EvaluationFailedWithoutImageSlot(slot_id=slot_id, index=index, status=output.status)
+        case SlotStatus.RENDER_FAILED:
+            return RenderFailedSlot(slot_id=slot_id, index=index, status=output.status)
+        case SlotStatus.MISSING:
+            return MissingOutputSlot(slot_id=slot_id, index=index, status=output.status)
+
+
+def _result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[str]) -> ResultView:
     result = attempt.result
     if result is None:
         raise AssertionError("Only a complete attempt has a result.")
@@ -338,23 +450,15 @@ def _result_view(attempt: Attempt, checks: list[ConfiguredCheck]) -> ResultView:
             output.scores,
             None if output.detections is None else frozenset(d.element for d in output.detections),
         )
+        if output.status is SlotStatus.SCORED and output.scores is not None
+        else MissingSlot(output.slot_id)
         for output in result.outputs
     ]
     qualification = qualify(checks, slots, result.aggregates)
     by_id = {check.id: check for check in checks}
     return ResultView(
         evaluation_version=result.evaluation_version,
-        slots=[
-            ResultSlot(
-                slot_id=output.slot_id,
-                index=output.index,
-                scores=output.scores,
-                image=AvailableImage(
-                    url=f"/api/project/attempts/{attempt.attempt_id}/outputs/{output.slot_id}/image"
-                ),
-            )
-            for output in result.outputs
-        ],
+        slots=[_slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
         verdicts=[
             CheckVerdictView(
                 check_id=v.check_id,

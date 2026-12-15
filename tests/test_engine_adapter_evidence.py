@@ -21,6 +21,7 @@ from trellis_studio.engine_adapter import (
     Detection,
     EngineAdapter,
     Finished,
+    FinishedOutput,
     LaunchedRun,
     MalformedReport,
     ProcessIdentity,
@@ -57,6 +58,7 @@ def test_detections_and_aggregates_are_read_with_their_evidence_references(tmp_p
     report = read_finished(run)
 
     (output,) = report.outputs
+    assert isinstance(output, FinishedOutput)
     assert output.detections == (Detection("watermark", "region-3"), Detection("logo", "region-7"))
     assert report.aggregates == {"a": 0.75}
 
@@ -68,8 +70,11 @@ def test_no_detection_key_is_no_evidence_and_an_empty_list_is_a_report_that_noth
     unreported = read_finished(write_manifest(tmp_path / "unreported", {}))
     reported = read_finished(write_manifest(tmp_path / "reported", {"detections": []}))
 
-    assert unreported.outputs[0].detections is None
-    assert reported.outputs[0].detections == ()
+    unreported_output, reported_output = unreported.outputs[0], reported.outputs[0]
+    assert isinstance(unreported_output, FinishedOutput)
+    assert isinstance(reported_output, FinishedOutput)
+    assert unreported_output.detections is None
+    assert reported_output.detections == ()
     assert unreported.aggregates is None
 
 
@@ -121,6 +126,7 @@ def test_evidence_the_substitute_engine_writes_reaches_the_adapter(engine: Subst
     report = asyncio.run(scenario())
 
     (output,) = report.outputs
+    assert isinstance(output, FinishedOutput)
     assert output.scores == {"a": 0.25}
     assert output.detections == (Detection("watermark", "region-3"),)
     assert report.aggregates == {"a": 0.25}
