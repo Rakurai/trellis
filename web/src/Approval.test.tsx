@@ -10,8 +10,9 @@ import { createApiClient } from "./api/client";
  *   GET  /api/project/attempts/{id}       -> attempt
  *   attempt = { attempt_id, state: "running" | "complete", run_config_version, seeds, output_count,
  *               bindings: [{slot, reference, purpose}], progress: {completed, total} | null, link, result | null }
- *   result  = { evaluation_version, slots: [{ slot_id, index, scores: {axis: number}, image: {kind: "available", url} }],
- *               verdicts, qualification }   (slice #86 adds the last two; Qualification.test.tsx fixes their shape)
+ *   result  = { evaluation_version, slots: [{ slot_id, index, status: "scored", scores: {axis: number}, image: {kind: "available", url} }],
+ *               verdicts, qualification }   (slice #86 adds the last two; Qualification.test.tsx fixes their shape;
+ *               slice #96 adds slot `status`, and PartialResult.test.tsx fixes the statuses other than "scored")
  */
 
 interface Problem {
@@ -51,6 +52,7 @@ const completeAttempt = {
       {
         slot_id: "output-1",
         index: 1,
+        status: "scored",
         scores: { aesthetic: 0.8125, adherence: 0.5 },
         image: { kind: "available", url: "/api/project/attempts/a1/outputs/output-1/image" },
       },

@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from conftest import LOOPBACK_BASE_URL, git, make_project
@@ -126,12 +127,17 @@ class SubstituteEngine:
         (self.control / "release-render").touch()
 
     def report(
-        self, outputs: list[dict[str, object]] | None = None, aggregates: dict[str, float] | None = None
+        self,
+        outputs: list[dict[str, object]] | None = None,
+        aggregates: dict[str, float] | None = None,
+        ending: str | None = None,
     ) -> None:
         """Shape the evidence the substitute's manifest reports; see `substitute_engine` for the keys."""
         body: dict[str, object] = {"outputs": outputs or []}
         if aggregates is not None:
             body["aggregates"] = aggregates
+        if ending is not None:
+            body["ending"] = ending
         (self.control / "report.json").write_text(json.dumps(body))
 
     def linger_after_finishing(self) -> None:
@@ -188,6 +194,21 @@ def open_studio(
     )
     with TestClient(app, base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)) as client:
         yield client
+
+
+def allow_outputs(count: int, monkeypatch: "pytest.MonkeyPatch") -> None:
+    """Lift the adapter's one-output capacity so a test can approve a batch; remove with the adapter's limit."""
+    from trellis_studio.engine_adapter import EngineAdapter
+
+    monkeypatch.setattr(EngineAdapter, "capacity", count)
+
+
+def batch_config(*checks: dict[str, object], seeds: tuple[int, ...] = (11, 22, 33)) -> dict[str, object]:
+    """A complete run config declaring one output per seed and judged by `checks`."""
+    return complete_run_config(
+        evaluation={"version": EVALUATION_VERSION, "checks": list(checks)},
+        budget={"seeds": list(seeds), "output_count": len(seeds)},
+    )
 
 
 def set_control_directory(directory: Path, monkeypatch_setenv: Callable[[str, str], None]) -> SubstituteEngine:
