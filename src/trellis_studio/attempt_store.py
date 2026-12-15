@@ -1,5 +1,6 @@
 """Attempts and their retained results, kept inside the project-store boundary under the Git directory."""
 
+import logging
 import re
 import shutil
 import threading
@@ -14,6 +15,7 @@ from pydantic import AwareDatetime, BaseModel, ValidationError
 
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
 
+_LOG = logging.getLogger(__name__)
 _SLOT_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
@@ -135,6 +137,7 @@ class AttemptStore:
         self._root = git_directory / "trellis-studio" / "attempts"
         self._clock = clock or (lambda: datetime.now(UTC))
         self._lock = threading.Lock()
+        self._reported_orphans: set[str] = set()
 
     def create_or_get(
         self,
@@ -264,10 +267,14 @@ class AttemptStore:
     def _read_all(self) -> list[Attempt]:
         if not self._root.is_dir():
             return []
-        found = [self._read_file(directory / "attempt.json") for directory in sorted(self._root.iterdir())]
-        attempts = [a for a in found if a is not None]
-        if len(attempts) != len(found):
-            raise AttemptRecordInvalid(f"An attempt directory under {self._root} has no readable record.")
+        attempts: list[Attempt] = []
+        for directory in sorted(self._root.iterdir()):
+            attempt = self._read_file(directory / "attempt.json")
+            if attempt is not None:
+                attempts.append(attempt)
+            elif directory.name not in self._reported_orphans:
+                self._reported_orphans.add(directory.name)
+                _LOG.warning("Ignoring attempt directory %s: it has no attempt record.", directory.name)
         return attempts
 
     def _read_file(self, file: Path) -> Attempt | None:
