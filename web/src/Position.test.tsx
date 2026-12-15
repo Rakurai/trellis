@@ -13,7 +13,8 @@ import { createApiClient } from "./api/client";
  *
  * The copy is fixed here and awaits the lead's confirmation. The result address shows one line in the Result section,
  * for every state of the attempt, whether or not it has a result yet:
- *   at_revision N  "Conversation position: after N records of the Integration conversation"
+ *   at_revision N  "Conversation position: after N records of the Integration conversation", and "after 1 record"
+ *                  when N is 1
  *   empty          "Conversation position: the start, before any message was sent"
  *   unknown        "Conversation position: not recorded"
  * and never the raw words "at_revision", "empty" or "unknown". The line is read-only: it adds no button or link.
@@ -74,6 +75,7 @@ const open = async (body: object) => {
 };
 
 test.each([
+  [{ kind: "at_revision", revision: 1 }, "Conversation position: after 1 record of the Integration conversation"],
   [{ kind: "at_revision", revision: 4 }, "Conversation position: after 4 records of the Integration conversation"],
   [{ kind: "at_revision", revision: 12 }, "Conversation position: after 12 records of the Integration conversation"],
   [{ kind: "empty" }, "Conversation position: the start, before any message was sent"],

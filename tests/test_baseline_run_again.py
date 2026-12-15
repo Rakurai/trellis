@@ -116,6 +116,32 @@ def test_run_again_on_a_failed_attempt_records_a_new_attempt_and_leaves_the_earl
     assert engine.launch_count() == 2
 
 
+def test_an_attempt_whose_only_output_failed_evaluation_with_an_image_is_failed_and_can_be_run_again(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    """A16, confirmed by the lead: an output that kept its image but was never scored is not a scored slot, so a
+    complete attempt with no other output is failed and Run again is offered and allowed."""
+    version = baseline.commit()
+    engine.report(outputs=[{"status": "evaluation_failed_with_image"}])
+    with open_studio(baseline.path, engine) as studio:
+        first_id = str(approve(studio, version).json()["attempt_id"])
+        engine.await_launches(1)
+        engine.release_render()
+        finished = await_complete(studio, first_id)
+        shown = studio.get(RUN_CONFIG).json()
+
+        engine.report()
+        response = run_again(studio, first_id)
+
+    assert [slot["status"] for slot in finished["result"]["slots"]] == ["evaluation_failed_with_image"]
+    assert finished["result"]["slots"][0]["image"]["kind"] == "available"
+    assert finished["state"] == "complete" and finished["failed"] is True
+    assert shown["can_run_again"] is True
+    assert response.status_code == 200
+    assert response.json()["attempt_id"] != first_id
+    assert response.json()["state"] == "running"
+
+
 def test_run_again_on_an_interrupted_attempt_keeps_its_outputs_and_record_as_they_were(
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:

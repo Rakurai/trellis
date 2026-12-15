@@ -195,6 +195,23 @@ def test_a_missed_optional_target_stays_visible_and_never_disqualifies() -> None
     assert reasons(result) == []
 
 
+@pytest.mark.parametrize(
+    "checks",
+    [
+        pytest.param([], id="no check at all"),
+        pytest.param([check("nice", "m", at_least(0.99), kind="optional")], id="only a missed optional target"),
+    ],
+)
+def test_a_result_with_no_required_check_qualifies_vacuously_even_when_a_slot_is_missing(checks: list[Check]) -> None:
+    """Confirmed by the lead: qualification means every required check holds, so with none there is nothing to fail,
+    and a slot that no required check covers cannot make the result unqualified. The completeness rule keeps such a run
+    config from being approved at all, so this pins the policy and not a reachable product state."""
+    result = qualify(checks, [scored("output-1", m=0.1), MissingSlot("output-2")], None)
+
+    assert result.qualifies is True
+    assert reasons(result) == []
+
+
 def test_a_result_qualifies_only_when_every_required_check_holds_for_every_slot_it_covers() -> None:
     checks = [check("floor", "m", at_least(0.5)), check("cap", "n", at_most(0.5), scope="aggregate")]
 

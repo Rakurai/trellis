@@ -54,7 +54,7 @@ function explainSlot(slot: ResultView["slots"][number], verdicts: ResultView["ve
 function positionWords(position: AttemptView["conversation_position"]): string {
   switch (position.kind) {
     case "at_revision":
-      return `Conversation position: after ${position.revision} records of the Integration conversation`;
+      return `Conversation position: after ${position.revision} ${position.revision === 1 ? "record" : "records"} of the Integration conversation`;
     case "empty":
       return "Conversation position: the start, before any message was sent";
     case "unknown":
