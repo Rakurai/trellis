@@ -175,7 +175,7 @@ def test_a_shutdown_while_a_draft_is_being_saved_waits_for_it_and_keeps_its_note
 
     session.reply.start_call("draft_run_config", complete_draft(reference))
     assert blocking.reached.wait(20), "the draft never reached the node type source"
-    releasing = threading.Timer(0.5, blocking.release.set)
+    releasing = threading.Timer(1.5, blocking.release.set)
     releasing.start()
     session.studio.stop()
     releasing.join()

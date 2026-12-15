@@ -404,6 +404,7 @@ class IntegrationThread:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*(live.operations.close() for live in list(self._live.values())), return_exceptions=True)
         if self._log is not None:
             await asyncio.to_thread(self._log.close)
             self._log = None
