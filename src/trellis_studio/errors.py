@@ -28,6 +28,18 @@ class ErrorKind(StrEnum):
     COMFYUI_UNREACHABLE = "comfyui_unreachable"
     ENGINE_REPORT_MALFORMED = "engine_report_malformed"
     OUTPUT_NOT_FOUND = "output_not_found"
+    REFERENCE_INVALID = "reference_invalid"
+    REFERENCE_TOO_LARGE = "reference_too_large"
+    REFERENCE_NOT_FOUND = "reference_not_found"
+    REFERENCE_UNREADABLE = "reference_unreadable"
+    REPLY_IN_PROGRESS = "reply_in_progress"
+    REPLY_NOT_FOUND = "reply_not_found"
+    REPLY_NOT_ACTIVE = "reply_not_active"
+    THREAD_UNREADABLE = "thread_unreadable"
+    WORKFLOW_INVALID = "workflow_invalid"
+    PROPOSAL_INVALID = "proposal_invalid"
+    PROPOSAL_VERSION_NOT_FOUND = "proposal_version_not_found"
+    PROPOSAL_UNREADABLE = "proposal_unreadable"
 
 
 class ErrorBody(BaseModel):

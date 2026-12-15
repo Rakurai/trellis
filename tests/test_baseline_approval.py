@@ -137,11 +137,6 @@ def test_a_branch_has_at_most_one_active_attempt_and_the_next_version_waits_for_
 
 Setup = Callable[[BaselineProject, FakeInspector], dict[str, object]]
 
-def with_image_slot(inspector: FakeInspector, slot: str) -> dict[str, object]:
-    inspector.image_slots.add(slot)
-    return complete_run_config()
-
-
 def with_workflow_problem(inspector: FakeInspector, kind: str, detail: str) -> dict[str, object]:
     inspector.problems.append((kind, detail))
     return complete_run_config()
@@ -150,13 +145,13 @@ def with_workflow_problem(inspector: FakeInspector, kind: str, detail: str) -> d
 INCOMPLETE_CASES: list[tuple[str, Setup, list[tuple[str, str]]]] = [
     (
         "an image input slot with no binding",
-        lambda _project, inspector: with_image_slot(inspector, "pose_ref"),
-        [("image_slot_unbound", "pose_ref")],
+        lambda _project, _inspector: complete_run_config(bindings=[]),
+        [("slot_unbound", SLOT)],
     ),
     (
         "a binding to a reference that does not exist",
         lambda _project, _inspector: complete_run_config(
-            reference_bindings=[{"reference": "ref-gone", "purpose": "structure", "slot": SLOT}]
+            bindings=[{"reference_id": "ref-gone", "purpose": "structure", "slot": SLOT}]
         ),
         [("reference_missing", "ref-gone")],
     ),
@@ -168,7 +163,7 @@ INCOMPLETE_CASES: list[tuple[str, Setup, list[tuple[str, str]]]] = [
     (
         "no output count",
         lambda _project, _inspector: complete_run_config(budget={"seeds": [1234]}),
-        [("output_count_missing", "output")],
+        [("output_count_invalid", "output")],
     ),
     (
         "only an optional target",
@@ -179,15 +174,16 @@ INCOMPLETE_CASES: list[tuple[str, Setup, list[tuple[str, str]]]] = [
                     {
                         "id": "nice-to-have",
                         "label": "Nice to have",
-                        "kind": "optional",
+                        "kind": "optional_target",
                         "scope": "aggregate",
                         "measure": "aesthetic",
-                        "threshold": {"direction": "at_least", "value": 0.9},
+                        "threshold": {"kind": "score", "direction": "at_least", "value": 0.9},
+                        "evidence": "axis_score",
                     }
                 ],
             }
         ),
-        [("required_check_missing", "required")],
+        [("no_required_check", "required")],
     ),
     (
         "a required check with no threshold",
@@ -205,7 +201,7 @@ INCOMPLETE_CASES: list[tuple[str, Setup, list[tuple[str, str]]]] = [
                 ],
             }
         ),
-        [("required_check_underspecified", "half-written")],
+        [("check_underspecified", "half-written")],
     ),
     (
         "a workflow the ComfyUI boundary reports as invalid",
@@ -216,7 +212,7 @@ INCOMPLETE_CASES: list[tuple[str, Setup, list[tuple[str, str]]]] = [
         "two missing pieces at once",
         lambda _project, _inspector: complete_run_config(
             budget={"seeds": [], "output_count": 1},
-            reference_bindings=[{"reference": "ref-gone", "purpose": "structure", "slot": SLOT}],
+            bindings=[{"reference_id": "ref-gone", "purpose": "structure", "slot": SLOT}],
         ),
         [("seeds_missing", "seeds"), ("reference_missing", "ref-gone")],
     ),
@@ -358,4 +354,9 @@ def test_the_approval_is_the_only_operation_that_can_start_a_render(tmp_path: Pa
         ("post", "/api/projects/open"),
         ("put", "/api/project/location"),
         ("post", "/api/project/approvals"),
+        # None of these can start a render: they store a reference or a proposal version, or talk to the agent.
+        ("post", "/api/project/references"),
+        ("post", "/api/project/proposal/versions"),
+        ("post", "/api/project/conversations/integration/messages"),
+        ("post", "/api/project/conversations/integration/replies/{reply_id}/stop"),
     }

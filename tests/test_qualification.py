@@ -28,17 +28,18 @@ def check(
     kind: str = "required",
     scope: str = "per_output",
 ) -> Check:
+    kind = "optional_target" if kind == "optional" else kind
     return Check.model_validate(
         {"id": id_, "label": id_, "kind": kind, "scope": scope, "measure": measure, "threshold": threshold}
     )
 
 
 def at_least(value: float) -> dict[str, Any]:
-    return {"direction": "at_least", "value": value}
+    return {"kind": "score", "direction": "at_least", "value": value}
 
 
 def at_most(value: float) -> dict[str, Any]:
-    return {"direction": "at_most", "value": value}
+    return {"kind": "score", "direction": "at_most", "value": value}
 
 
 def scored(slot_id: str, **scores: float) -> PresentSlot:
@@ -160,7 +161,7 @@ def test_a_detection_check_holds_when_the_element_is_in_the_state_it_requires(
 ) -> None:
     slot = PresentSlot("output-1", scores=None, detections=detected)
 
-    result = qualify([check("no-watermark", "watermark", {"state": state})], [slot], None)
+    result = qualify([check("no-watermark", "watermark", {"kind": "detection", "holds_when": state})], [slot], None)
 
     assert verdicts(result) == {("no-watermark", "output-1"): expected}
     assert result.qualifies is (expected == "passed")
@@ -170,7 +171,7 @@ def test_a_detection_check_holds_when_the_element_is_in_the_state_it_requires(
 def test_a_missing_detection_report_is_no_evidence_for_either_state(state: str) -> None:
     slot = PresentSlot("output-1", scores={"watermark": 0.0}, detections=None)
 
-    result = qualify([check("c", "watermark", {"state": state})], [slot], {"watermark": 0.0})
+    result = qualify([check("c", "watermark", {"kind": "detection", "holds_when": state})], [slot], {"watermark": 0.0})
 
     assert verdicts(result) == {("c", "output-1"): "unverified"}
     assert reasons(result) == [("c", "output-1", "missing_evidence")]

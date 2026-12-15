@@ -93,7 +93,7 @@ def test_a_branch_without_a_run_config_is_a_visible_absence(baseline: BaselinePr
 
 
 def test_a_run_config_that_does_not_parse_is_a_visible_failure_not_an_empty_config(baseline: BaselineProject) -> None:
-    baseline.commit({"workflow": "workflow.json", "budget": "not an object"})
+    baseline.commit({"workflow": {"path": "workflow.json"}, "budget": "not an object"})
     with view_studio(baseline.path) as studio:
         shown = studio.get("/api/project/run-config")
 
@@ -114,13 +114,13 @@ def test_a_file_that_is_not_json_is_a_visible_failure(baseline: BaselineProject)
 
 
 def test_a_workflow_that_is_not_in_the_tree_is_named_as_a_problem(baseline: BaselineProject) -> None:
-    baseline.commit(complete_run_config(workflow="missing-workflow.json"))
+    baseline.commit(complete_run_config(workflow={"path": "missing-workflow.json"}))
     with view_studio(baseline.path) as studio:
         shown = studio.get("/api/project/run-config").json()
 
     assert shown["can_approve"] is False
     assert any(
-        problem["kind"] == "workflow_invalid" and "missing-workflow.json" in problem["message"]
+        problem["kind"] == "workflow_unreadable" and "missing-workflow.json" in problem["message"]
         for problem in shown["problems"]
     )
 

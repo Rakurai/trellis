@@ -1,0 +1,80 @@
+{
+  "format": 1,
+  "workflow": {
+    "path": "workflows/baseline.json"
+  },
+  "bindings": [
+    {
+      "reference_id": "0123456789abcdef0123456789abcdef",
+      "purpose": "structure",
+      "slot": "Structure"
+    }
+  ],
+  "intended_change": {
+    "kind": "baseline_only"
+  },
+  "evaluation": {
+    "version": "example-1",
+    "checks": [
+      {
+        "id": "prompt-adherence",
+        "label": "Follows the prompt",
+        "kind": "required",
+        "scope": "per_output",
+        "measure": "prompt_adherence",
+        "threshold": {
+          "kind": "score",
+          "value": 0.7,
+          "direction": "at_least"
+        },
+        "evidence": "axis_score"
+      },
+      {
+        "id": "no-watermark",
+        "label": "Has no watermark",
+        "kind": "required",
+        "scope": "per_output",
+        "measure": "watermark",
+        "threshold": {
+          "kind": "detection",
+          "holds_when": "absent"
+        },
+        "evidence": "detection"
+      },
+      {
+        "id": "artifact-level",
+        "label": "Few artifacts",
+        "kind": "optional_target",
+        "scope": "aggregate",
+        "measure": "artifact_level",
+        "threshold": {
+          "kind": "score",
+          "value": 0.3,
+          "direction": "at_most"
+        },
+        "evidence": "axis_score"
+      },
+      {
+        "id": "style-median",
+        "label": "Median style match",
+        "kind": "optional_target",
+        "scope": "aggregate",
+        "measure": "style_match",
+        "threshold": {
+          "kind": "score",
+          "value": 0.6,
+          "direction": "at_least"
+        },
+        "evidence": "axis_score"
+      }
+    ]
+  },
+  "budget": {
+    "seeds": [
+      11,
+      12
+    ],
+    "output_count": 2
+  },
+  "constraints": []
+}

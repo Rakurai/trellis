@@ -1,14 +1,13 @@
 """Support for the baseline approval tests: a project holding a committed run config, a substitute engine and a
 fake ComfyUI workflow inspector.
 
-The run config layout below is PROVISIONAL. The proposal feature's run config types are not available, so this slice
-reads the run config as docs/model.md describes it through the smallest types it needs, at these assumed places:
+The run config is the contract of `trellis_studio.run_config`. Where it is read from is PROVISIONAL (slice 120):
 
 - the run config is `run-config.json` at the root of the `integration` branch, and its workflow is the file it names;
 - a version is the latest commit on that branch that touches `run-config.json` or the workflow it names;
 - a reference is a project-local file `.git/trellis-studio/references/<reference id>`.
 
-Reconcile all of it with the proposal feature's types when they exist.
+The later task that reads versions from the proposal ref replaces these.
 """
 
 import json
@@ -33,7 +32,10 @@ WORKFLOW_FILE = "workflow.json"
 REFERENCES = Path(".git") / "trellis-studio" / "references"
 ENGINE_SCRIPT = Path(__file__).with_name("substitute_engine.py")
 # Deliberately awkward bytes: re-serialising this JSON would change them.
-WORKFLOW_BYTES = b'{ "nodes":[ ],\r\n"links" : [],  "version":0.4 }  \r\n'
+WORKFLOW_BYTES = (
+    b'{ "nodes":[ {"id": 1, "type": "LoadImage", "title": "style_ref"},\r\n'
+    b'{"id": 2, "type": "SaveImage"} ],\r\n"links" : [],  "version":0.4 }  \r\n'
+)
 EVALUATION_VERSION = "ev-1"
 SLOT = "style_ref"
 REFERENCE = "ref-lighthouse"
@@ -42,8 +44,10 @@ REFERENCE = "ref-lighthouse"
 def complete_run_config(**changes: object) -> dict[str, object]:
     """A run config that satisfies the completeness rule in docs/model.md, with `changes` replacing top-level fields."""
     config: dict[str, object] = {
-        "workflow": WORKFLOW_FILE,
-        "reference_bindings": [{"reference": REFERENCE, "purpose": "structure", "slot": SLOT}],
+        "format": 1,
+        "workflow": {"path": WORKFLOW_FILE},
+        "bindings": [{"reference_id": REFERENCE, "purpose": "structure", "slot": SLOT}],
+        "intended_change": {"kind": "baseline_only"},
         "evaluation": {
             "version": EVALUATION_VERSION,
             "checks": [
@@ -53,7 +57,8 @@ def complete_run_config(**changes: object) -> dict[str, object]:
                     "kind": "required",
                     "scope": "per_output",
                     "measure": "aesthetic",
-                    "threshold": {"direction": "at_least", "value": 0.7},
+                    "threshold": {"kind": "score", "direction": "at_least", "value": 0.7},
+                    "evidence": "axis_score",
                 }
             ],
         },

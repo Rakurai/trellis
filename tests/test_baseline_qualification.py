@@ -36,7 +36,17 @@ def check(
     id_: str, measure: str, threshold: dict[str, object], *, kind: str = "required", scope: str = "per_output"
 ) -> dict[str, object]:
     label = id_.capitalize()
-    return {"id": id_, "label": label, "kind": kind, "scope": scope, "measure": measure, "threshold": threshold}
+    kind = "optional_target" if kind == "optional" else kind
+    evidence = "detection" if threshold["kind"] == "detection" else "axis_score"
+    return {
+        "id": id_,
+        "label": label,
+        "kind": kind,
+        "scope": scope,
+        "measure": measure,
+        "threshold": threshold,
+        "evidence": evidence,
+    }
 
 
 def config_with(*checks: dict[str, object]) -> dict[str, object]:
@@ -44,11 +54,11 @@ def config_with(*checks: dict[str, object]) -> dict[str, object]:
 
 
 def at_least(value: float) -> dict[str, object]:
-    return {"direction": "at_least", "value": value}
+    return {"kind": "score", "direction": "at_least", "value": value}
 
 
 def at_most(value: float) -> dict[str, object]:
-    return {"direction": "at_most", "value": value}
+    return {"kind": "score", "direction": "at_most", "value": value}
 
 
 def run_to_result(
@@ -178,7 +188,8 @@ def test_a_required_check_that_an_element_is_absent_holds_only_when_the_engine_r
 ) -> None:
     output: dict[str, object] = {} if detections is None else {"detections": detections}
     engine.report(outputs=[output])
-    version = baseline.commit(config_with(check("no-watermark", "watermark", {"state": "absent"})))
+    absent: dict[str, object] = {"kind": "detection", "holds_when": "absent"}
+    version = baseline.commit(config_with(check("no-watermark", "watermark", absent)))
     with open_studio(baseline.path, engine) as studio:
         assert studio.get("/api/project/run-config").json()["problems"] == []
         result = run_to_result(studio, engine, version)
@@ -218,7 +229,7 @@ def test_verdicts_are_the_approved_checks_applied_to_retained_evidence_after_the
     version = baseline.commit(
         config_with(
             check("floor", "aesthetic", at_least(0.9)),
-            check("no-watermark", "watermark", {"state": "absent"}),
+            check("no-watermark", "watermark", {"kind": "detection", "holds_when": "absent"}),
             check("cap", "adherence", at_most(0.6), scope="aggregate"),
         )
     )

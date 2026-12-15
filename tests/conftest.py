@@ -15,6 +15,9 @@ from fastapi.testclient import TestClient
 
 if TYPE_CHECKING:
     from baseline_support import BaselineProject, SubstituteEngine
+    from fake_agent import FakeAgent
+    from studio_server import Studio
+    from trellis_studio.node_types import NodeTypeSource
 
 LOOPBACK_BASE_URL = "http://127.0.0.1:8000"
 
@@ -148,3 +151,22 @@ def baseline(tmp_path: Path) -> "BaselineProject":
     from baseline_support import BaselineProject
 
     return BaselineProject(tmp_path / "project")
+
+
+@pytest.fixture
+def start_server(home: Path) -> Iterator[Callable[..., "Studio"]]:
+    """Starts a studio served over loopback in this process; every one is stopped when the test ends."""
+    from studio_server import Studio
+
+    started: list[Studio] = []
+
+    def start(
+        project: Path | None, agent: "FakeAgent | None" = None, node_types: "NodeTypeSource | None" = None
+    ) -> Studio:
+        studio = Studio(project, agent, node_types)
+        started.append(studio)
+        return studio
+
+    yield start
+    for studio in started:
+        studio.stop()

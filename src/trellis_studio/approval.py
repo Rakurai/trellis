@@ -45,16 +45,17 @@ from trellis_studio.engine_adapter import (
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject, read_committed_file, reference_file
 from trellis_studio.qualification import Cause, MissingSlot, PresentSlot, Verdict, qualify
-from trellis_studio.run_config import (
+from trellis_studio.run_config import Check as ConfiguredCheck
+from trellis_studio.run_config import CheckKind, Evaluation
+from trellis_studio.run_config_view import (
+    OUTPUT_CAPACITY_EXCEEDED,
     RUN_CONFIG_FILE,
     CommittedRunConfig,
-    Problem,
-    ProblemKind,
+    RunConfigProblem,
     RunConfigView,
     parse_run_config,
     read_run_config,
 )
-from trellis_studio.run_config import Check as ConfiguredCheck
 
 logger = logging.getLogger("trellis_studio")
 
@@ -178,7 +179,7 @@ class ApprovalService:
             version=committed.version,
             complete=not committed.problems,
             problems=problems,
-            render_count=committed.config.output_count,
+            render_count=committed.config.budget.output_count,
             can_approve=not problems and attempt_id is None,
             attempt_id=attempt_id,
         )
@@ -249,9 +250,9 @@ class ApprovalService:
     async def _launch(self, committed: CommittedRunConfig) -> Attempt:
         config = committed.config
         evaluation, budget, workflow = config.evaluation, config.budget, committed.workflow
-        if evaluation is None or budget is None or budget.output_count is None or workflow is None:
-            raise AssertionError("A complete run config declares an evaluation, a budget and a workflow.")
-        bindings = [Binding(slot=b.slot, reference=b.reference, purpose=b.purpose) for b in config.reference_bindings]
+        if budget.output_count is None or workflow is None:
+            raise AssertionError("A complete run config declares an output count and a workflow.")
+        bindings = [Binding(slot=b.slot, reference=b.reference_id, purpose=b.purpose) for b in config.bindings]
         seeds, output_count = list(budget.seeds), budget.output_count
         slot_bindings = []
         for binding in bindings:
@@ -273,7 +274,7 @@ class ApprovalService:
                 seeds=tuple(seeds),
                 output_count=output_count,
                 bindings=tuple(slot_bindings),
-                checks=tuple(Check(check.id, check.measure) for check in evaluation.checks),
+                checks=tuple(Check(check.id, check.measure) for check in evaluation.checks if check.measure),
             )
             run = asyncio.run_coroutine_threadsafe(self._adapter.launch(request), loop).result()
             return EngineRun(
@@ -302,13 +303,13 @@ class ApprovalService:
             raise StudioError(ErrorKind.ENGINE_UNAVAILABLE, str(error)) from None
         return attempt
 
-    def _capacity_problems(self, committed: CommittedRunConfig) -> list[Problem]:
-        declared = committed.config.output_count
+    def _capacity_problems(self, committed: CommittedRunConfig) -> list[RunConfigProblem]:
+        declared = committed.config.budget.output_count
         if declared is None or declared <= self._adapter.capacity:
             return []
         return [
-            Problem(
-                kind=ProblemKind.OUTPUT_CAPACITY_EXCEEDED,
+            RunConfigProblem(
+                kind=OUTPUT_CAPACITY_EXCEEDED,
                 message=f"The run config declares {declared} outputs but the engine supports {self._adapter.capacity} "
                 "per approval.",
             )
@@ -366,7 +367,7 @@ class ApprovalService:
             )
         evaluation = parse_run_config(content).evaluation
         readable = await asyncio.to_thread(self._readable_images, attempt)
-        return _result_view(attempt, evaluation.checks if evaluation else [], readable)
+        return _result_view(attempt, evaluation.checks, readable)
 
     def _readable_images(self, attempt: Attempt) -> set[str]:
         """The slots whose retained image the store can read now."""
@@ -425,7 +426,7 @@ class ApprovalService:
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
         content = await read_committed_file(self._held, attempt.run_config_version, RUN_CONFIG_FILE)
-        evaluation = None if content is None else parse_run_config(content).evaluation
+        evaluation: Evaluation | None = None if content is None else parse_run_config(content).evaluation
         if evaluation is None:
             raise StudioError(
                 ErrorKind.RUN_CONFIG_MISSING, "The run config this attempt was approved at can no longer be read."
@@ -478,8 +479,8 @@ def _result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[
             CheckVerdictView(
                 check_id=v.check_id,
                 label=by_id[v.check_id].label,
-                kind=by_id[v.check_id].kind,
-                scope=by_id[v.check_id].scope,
+                kind="required" if by_id[v.check_id].kind is CheckKind.REQUIRED else "optional",
+                scope=by_id[v.check_id].scope.value,
                 slot_id=v.slot_id,
                 verdict=v.verdict,
             )
