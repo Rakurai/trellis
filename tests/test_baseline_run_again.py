@@ -409,6 +409,7 @@ def test_an_attempt_recorded_as_running_whose_engine_died_offline_is_reconciled_
     assert response.status_code == 200
     assert response.json()["attempt_id"] != first_id
     assert interrupted["state"] == "interrupted"
+    engine.await_launches(2)  # the engine records its launch only once its own process has started
     assert engine.launch_count() == 2
 
 
