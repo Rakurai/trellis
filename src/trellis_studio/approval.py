@@ -20,21 +20,24 @@ from trellis_studio.attempt_store import (
     RetainedDetection,
     RetainedOutput,
     SlotStatus,
+    UnscoredOutputToRetain,
 )
 from trellis_studio.comfyui import ComfyUIUnreachable, WorkflowInspector
 from trellis_studio.engine_adapter import (
-    STATUS_FILE,
     Check,
     EndedWithoutOutput,
     EngineAdapter,
     EngineUnavailable,
+    EvaluationFailed,
     Finished,
     FinishedOutput,
     LaunchedRun,
     LaunchRequest,
     MalformedReport,
     NotYetReported,
+    Output,
     ProcessIdentity,
+    RenderFailed,
     Running,
     SlotBinding,
 )
@@ -321,10 +324,9 @@ class ApprovalService:
             )
             try:
                 report = await self._adapter.read(run)
-                if isinstance(report, EndedWithoutOutput):
-                    raise MalformedReport(STATUS_FILE)  # until the approval task reads it
-                if isinstance(report, Finished):
-                    attempt = await asyncio.to_thread(self._retain, attempt, report)
+                if isinstance(report, Finished | EndedWithoutOutput):
+                    declared = await self._declared_evaluation_version(attempt)
+                    attempt = await asyncio.to_thread(self._retain, attempt, report, declared)
             except (MalformedReport, OSError) as error:
                 logger.error("engine report unusable attempt=%s error=%s", attempt.attempt_id, error)
                 raise StudioError(
@@ -370,26 +372,50 @@ class ApprovalService:
             if self._store.read_image(attempt.attempt_id, output.slot_id) is not None
         }
 
-    def _retain(self, attempt: Attempt, report: Finished) -> Attempt:
-        ordered = sorted(report.outputs, key=lambda output: output.replica_index)
-        if len(ordered) != attempt.output_count:
-            raise MalformedReport("manifest.json")
-        scored = [output for output in ordered if isinstance(output, FinishedOutput)]
-        if len(scored) != len(ordered):  # until the approval task retains the unscored outcomes
-            raise MalformedReport("manifest.json")
-        outputs = [
-            OutputToRetain(
-                f"output-{n}",
-                n,
-                output.scores,
-                output.image_path,
-                None
-                if output.detections is None
-                else tuple(RetainedDetection(d.element, d.evidence) for d in output.detections),
+    def _retain(self, attempt: Attempt, report: Finished | EndedWithoutOutput, declared_version: str) -> Attempt:
+        """Retain one slot per declared output: the listed outputs by their status, every other index as missing. A run
+        that ended without usable output has every slot missing and the evaluation version its run config declared."""
+        count = attempt.output_count
+        listed: dict[int, Output] = {}
+        evaluation_version = declared_version
+        aggregates = None
+        if isinstance(report, Finished):
+            evaluation_version, aggregates = report.evaluation_version, report.aggregates
+            for output in report.outputs:
+                if not 0 <= output.replica_index < count or output.replica_index in listed:
+                    raise MalformedReport("manifest.json")
+                listed[output.replica_index] = output
+        outputs: list[OutputToRetain | UnscoredOutputToRetain] = []
+        for position in range(count):
+            slot_id, index = f"output-{position + 1}", position + 1
+            match listed.get(position):
+                case FinishedOutput() as scored:
+                    detections = (
+                        None
+                        if scored.detections is None
+                        else tuple(RetainedDetection(d.element, d.evidence) for d in scored.detections)
+                    )
+                    outputs.append(OutputToRetain(slot_id, index, scored.scores, scored.image_path, detections))
+                case EvaluationFailed(image_path=None):
+                    outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE))
+                case EvaluationFailed(image_path=path):
+                    outputs.append(
+                        UnscoredOutputToRetain(slot_id, index, SlotStatus.EVALUATION_FAILED_WITH_IMAGE, path)
+                    )
+                case RenderFailed():
+                    outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.RENDER_FAILED))
+                case _:
+                    outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.MISSING))
+        return self._store.retain(attempt.attempt_id, evaluation_version, outputs, aggregates)
+
+    async def _declared_evaluation_version(self, attempt: Attempt) -> str:
+        content = await read_committed_file(self._held, attempt.run_config_version, RUN_CONFIG_FILE)
+        evaluation = None if content is None else parse_run_config(content).evaluation
+        if evaluation is None:
+            raise StudioError(
+                ErrorKind.RUN_CONFIG_MISSING, "The run config this attempt was approved at can no longer be read."
             )
-            for n, output in enumerate(scored, start=1)
-        ]
-        return self._store.retain(attempt.attempt_id, report.evaluation_version, outputs, report.aggregates)
+        return evaluation.version
 
 
 def _slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:
