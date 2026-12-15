@@ -28,6 +28,9 @@ interface RunConfigView {
   render_count: number;
   can_approve: boolean;
   attempt_id: string | null;
+  /** Slice #130: every attempt of the version, oldest first, and whether the server offers Run again. */
+  attempts: { attempt_id: string; link: string }[];
+  can_run_again: boolean;
 }
 
 const runningAttempt = {
@@ -79,6 +82,8 @@ const approvable: RunConfigView = {
   render_count: 1,
   can_approve: true,
   attempt_id: null,
+  attempts: [],
+  can_run_again: false,
 };
 
 /** Fakes the network boundary: the shell routes plus the baseline routes. Attempt reads step through `attempts`. */
@@ -184,7 +189,7 @@ test("an approval declaring more outputs than the engine supports is refused wit
 
 test("a version that already has an attempt links to it and offers no second approval", async () => {
   visit("/integration");
-  render(<App api={baselineStudio({ ...approvable, attempt_id: "a1" }).api} />);
+  render(<App api={baselineStudio({ ...approvable, attempt_id: "a1", attempts: [{ attempt_id: "a1", link: "/results/a1" }] }).api} />);
 
   expect(await within(await screen.findByRole("main")).findByRole("link", { name: "Open result" })).toHaveAttribute(
     "href",

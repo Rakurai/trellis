@@ -13,7 +13,8 @@ import { createApiClient } from "./api/client";
  *   "Outputs it finished are kept and every other output is shown as missing. Trellis did not start it again."
  * and never "Running", never "The run ended without producing any usable output." (that sentence is a finished run
  * with no output, which is a different thing), and no button. The run config card on Integration shows "Interrupted"
- * and the link "Open result", and no button: Run again is a later slice, so there is no Approve and go and no Run again.
+ * and the link "Open result", and one button, "Run again" (slice #130 supersedes slice #109's no-button rule here; the
+ * result address still has no button). There is no Approve and go.
  *
  * Slice #120, R7: an interrupted attempt qualifies from the evidence it finished, so its verdict can be "Qualifies".
  * The Qualification section then says, beside that verdict, "This run was interrupted. The verdict uses only the
@@ -72,6 +73,8 @@ const runConfig = {
   render_count: 2,
   can_approve: false,
   attempt_id: "a1",
+  attempts: [{ attempt_id: "a1", link: "/results/a1" }],
+  can_run_again: true,
 };
 
 test("the result of an interrupted attempt says so in words, keeps what finished and offers no action", async () => {
@@ -126,7 +129,7 @@ test("an interrupted attempt with nothing finished is not described as a run tha
   expect(screen.getAllByRole("figure")).toHaveLength(2);
 });
 
-test("the run config card shows an interrupted attempt in words with a link to it and no Approve or Run again", async () => {
+test("the run config card shows an interrupted attempt in words with a link to it and Run again beside it", async () => {
   window.history.replaceState(null, "", "/integration");
   render(<App api={studio(interrupted([finished, missing(2)]), runConfig)} />);
 
@@ -134,7 +137,8 @@ test("the run config card shows an interrupted attempt in words with a link to i
   expect(await card.findByText("Interrupted")).toBeVisible();
   expect(card.getByRole("link", { name: "Open result" })).toHaveAttribute("href", "/results/a1");
   expect(card.queryByText(/Running/)).toBeNull();
-  expect(card.queryAllByRole("button")).toEqual([]);
+  expect(card.getAllByRole("button").map((button) => button.textContent)).toEqual(["Run again"]);
+  expect(card.queryByRole("button", { name: "Approve and go" })).toBeNull();
 });
 
 const passed = (slot: string) => ({

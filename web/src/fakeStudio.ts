@@ -189,6 +189,8 @@ export function fakeStudio(options: Options = {}) {
         render_count: null,
         can_approve: false,
         attempt_id: null,
+        attempts: [],
+        can_run_again: false,
       });
     const handled = await proposal.handle(path, request);
     if (handled) return handled;
