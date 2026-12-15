@@ -14,6 +14,17 @@ SUBSTITUTE_ENGINE_CONTROL, so a test orders it without sleeping:
 - it records the invocation under `invocations/` and reports `running` before anything else;
 - it renders only once `release-render` exists;
 - when `linger` exists it stays alive after the terminal status until `release-exit` exists.
+
+Evidence is the default `SCORES` for every output and nothing else, which is a manifest that reports no detections
+and no aggregates. A test shapes what the manifest reports with `report.json` in the control directory, a JSON object:
+
+- `outputs`: a list, one entry per output in order, each with optional `scores` (axis to number), optional
+  `detections` (a list of `{"element", "evidence"}`; an empty list reports that nothing was detected, and leaving the
+  key out reports no detection evidence at all) and optional `check_results` (check id to the engine's own pass or
+  fail, which Trellis must never use);
+- `aggregates`: optional, axis to number, reported once for the set of outputs.
+
+The manifest then carries, per output, `scores`, `detections` and `check_results` as given, and `aggregates`.
 """
 
 import argparse
@@ -23,6 +34,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 POLL_SECONDS = 0.02
 GIVE_UP_SECONDS = 60
@@ -32,6 +44,11 @@ SCORES = {"aesthetic": 0.8125, "adherence": 0.5}
 def fake_png(seed: int) -> bytes:
     """The bytes this engine writes as the image rendered for `seed`."""
     return b"\x89PNG\r\n\x1a\n" + f"substitute-image-{seed}".encode()
+
+
+def _report(control: Path) -> dict[str, Any]:
+    path = control / "report.json"
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def _write_atomically(path: Path, content: object) -> None:
@@ -82,29 +99,35 @@ def main() -> None:
     _wait_for(control / "release-render")
 
     (args.run_dir / "outputs").mkdir(exist_ok=True)
+    report = _report(control)
+    shaped = report.get("outputs", [])
     outputs = []
     for index, seed in enumerate(goal["seeds"][:total]):
         relative = f"outputs/{index:05d}.png"
         (args.run_dir / relative).write_bytes(fake_png(seed))
-        outputs.append(
-            {
-                "replica_index": index,
-                "output_node": "9",
-                "output_index": 0,
-                "file": relative,
-                "status": "scored",
-                "scores": SCORES,
-            }
-        )
-    _write_atomically(
-        args.run_dir / "manifest.json",
-        {
-            "run_id": args.run_id,
-            "evaluation_version": goal["evaluation_version"],
-            "bindings": goal["bindings"],
-            "outputs": outputs,
-        },
-    )
+        wanted = shaped[index] if index < len(shaped) else {}
+        output = {
+            "replica_index": index,
+            "output_node": "9",
+            "output_index": 0,
+            "file": relative,
+            "status": "scored",
+            "scores": wanted.get("scores", SCORES),
+        }
+        if "detections" in wanted:
+            output["detections"] = wanted["detections"]
+        if "check_results" in wanted:
+            output["check_results"] = [{"id": id_, "passed": passed} for id_, passed in wanted["check_results"].items()]
+        outputs.append(output)
+    manifest = {
+        "run_id": args.run_id,
+        "evaluation_version": goal["evaluation_version"],
+        "bindings": goal["bindings"],
+        "outputs": outputs,
+    }
+    if "aggregates" in report:
+        manifest["aggregates"] = report["aggregates"]
+    _write_atomically(args.run_dir / "manifest.json", manifest)
     _write_atomically(status, {"run_id": args.run_id, "state": "succeeded", "completed": total, "total": total})
 
     if (control / "linger").exists():
