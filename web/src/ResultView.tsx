@@ -58,6 +58,16 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
         Result
       </Typography>
       {attempt.state === "running" && <Typography sx={{ fontSize: 13 }}>Running</Typography>}
+      {attempt.state === "interrupted" && (
+        <Box sx={{ mb: 2 }}>
+          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
+            Interrupted. The render engine stopped before it reported a result.
+          </Typography>
+          <Typography sx={{ fontSize: 13 }}>
+            Outputs it finished are kept and every other output is shown as missing. Trellis did not start it again.
+          </Typography>
+        </Box>
+      )}
       {progress && (
         <Typography sx={{ fontSize: 13 }}>
           {progress.completed} of {progress.total} outputs
@@ -92,7 +102,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
               ))}
             </Box>
           </Box>
-          {result.slots.every((slot) => slot.status === "missing") && (
+          {attempt.state === "complete" && result.slots.every((slot) => slot.status === "missing") && (
             <Typography sx={{ fontSize: 13, mb: 2 }}>The run ended without producing any usable output.</Typography>
           )}
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
