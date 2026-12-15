@@ -15,9 +15,9 @@
   <h1>Approve the proposal, render and score the baseline, reopen the result</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-14">14 Dec 2026</time></dd></div>
-    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ ea89f26</dd></div>
-    <div><dt>Specification</dt><dd><a href="spec.md">plans/baseline-execution/spec.md</a></dd></div>
-    <div><dt>Story</dt><dd><a href="../../docs/stories/baseline-execution/story.md">docs/stories/baseline-execution/story.md</a></dd></div>
+    <div><dt>Branch</dt><dd>feature/baseline-execution/main @ 2b64e39</dd></div>
+    <div><dt>Specification</dt><dd>Retired with the feature, recoverable in Git history (<code>plans/baseline-execution/spec.md</code>); its durable meaning lives in <code>docs/model.md</code> and <code>docs/architecture.md</code>.</dd></div>
+    <div><dt>Story</dt><dd><a href="story.md">docs/stories/baseline-execution/story.md</a></dd></div>
   </dl>
 </header>
 
@@ -36,7 +36,7 @@
       <p class="why">It is the whole path in its thinnest form: approval, the engine boundary, retention, and a result that reopens. Every later slice deepens one part of it.</p>
       <aside>
         <p class="requires">Proposal feature: run config contract slice — the types and the completeness rule approval checks.</p>
-        <p class="awaits"><a href="../../plans/roadmap.html#l-capacity">Reported output capacity</a> — unfiled sibling request. The adapter holds a limit of one output until comfy-opt reports one, and an approval that declares more is refused before launch.</p>
+        <p class="awaits"><a href="../../../plans/roadmap.html#l-capacity">Reported output capacity</a> — unfiled sibling request. The adapter holds a limit of one output until comfy-opt reports one, and an approval that declares more is refused before launch.</p>
       </aside>
     </li>
 
@@ -81,12 +81,20 @@
       </aside>
     </li>
 
-    <li class="slice" id="s-position" data-state="proposed" data-next>
-      <h3>Record the conversation position and keep trusted values out</h3>
-      <p>A result records the thread tip at the moment the operator approved, so a later feature can branch from it. A distinctive trusted value appears in no result, error message or log.</p>
+    <li class="slice" id="s-position" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/134">Record the conversation position and keep trusted values out</a></h3>
+      <p>An attempt records the Integration thread's position when the operator approved, or when they chose Run again, so a later feature can branch from it. A distinctive trusted value appears in no response, error message, log line or per-attempt file.</p>
       <aside>
-        <p class="why">The proposal feature's persisted Integration thread has merged, so the position is read from the real thread.</p>
+        <p class="why">The proposal feature's persisted Integration thread had merged, so the position is read from the real thread.</p>
         <p class="after"><a href="#s-partial">Show partial and failed renders honestly</a> — the errors and logs the boundary covers.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-recover" data-state="delivered">
+      <h3><a href="https://github.com/Rakurai/trellis/issues/138">Release a branch whose engine died leaving an unreadable report</a></h3>
+      <p>Corrective slice from the whole-feature review. An attempt whose engine process is gone and whose status or manifest cannot be read is recorded as interrupted with no outputs kept, so it no longer blocks every later approval and Run again on its branch. A live engine with an unreadable report is still a failure.</p>
+      <aside>
+        <p class="after"><a href="#s-restart">Survive a restart and show an interrupted attempt</a> — the interrupted state it extends.</p>
       </aside>
     </li>
   </ol>
