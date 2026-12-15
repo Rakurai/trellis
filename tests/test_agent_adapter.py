@@ -19,12 +19,19 @@ from trellis_studio.agent.runtime import (
     SessionStarted,
     TextDelta,
 )
+from trellis_studio.agent.studio_operations import NoOperations
 
 STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
 
 
 def request(*, resume: bool) -> ReplyRequest:
-    return ReplyRequest(text="Draw", session_id="3f2b8c1e-0000-4000-8000-000000000001", resume=resume, state_dir=STATE)
+    return ReplyRequest(
+        text="Draw",
+        session_id="3f2b8c1e-0000-4000-8000-000000000001",
+        resume=resume,
+        state_dir=STATE,
+        operations=NoOperations(),
+    )
 
 
 def result(*, error: bool, terminal_reason: str | None, status: int | None = None) -> ResultMessage:

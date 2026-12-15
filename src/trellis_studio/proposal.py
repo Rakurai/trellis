@@ -61,6 +61,21 @@ _NOT_A_UI_WORKFLOW = (
 )
 
 
+@dataclass(frozen=True)
+class Revising:
+    """A save that revises one version and must find it still the newest. None means no version exists yet."""
+
+    based_on: str | None
+
+
+class StaleBasis(Exception):
+    """A save revised a version that is no longer the newest. Nothing was saved."""
+
+    def __init__(self, newest: str | None) -> None:
+        super().__init__("The version this save revised is not the newest.")
+        self.newest = newest
+
+
 class BindingRequest(BaseModel):
     reference_id: str
     slot: str
@@ -224,18 +239,26 @@ class ProposalStore:
         finally:
             self._announced.discard(queue)
 
-    async def save(self, request: SaveRequest, source: Source = "operator") -> SaveResult:
-        """Store the request as the next version, or return the current one when nothing changed."""
+    async def save(
+        self, request: SaveRequest, source: Source = "operator", revising: Revising | None = None
+    ) -> SaveResult:
+        """Store the request as the next version, or return the current one when nothing changed.
+
+        With `revising`, the save is refused with `StaleBasis` unless that version is still the newest.
+        """
         started = time.monotonic()
         logger.info("Proposal save started")
         try:
             async with self._saving:
                 known = {reference.id: reference.purpose for reference in await self._references.attached()}
-                created, commit = await asyncio.to_thread(self._save, request, known, source)
+                created, commit = await asyncio.to_thread(self._save, request, known, source, revising)
             if created:
                 for queue in self._announced:
                     queue.put_nowait(commit)
             version = await self.version(commit)
+        except StaleBasis:
+            logger.warning("Proposal save refused (stale basis) after %.3fs", time.monotonic() - started)
+            raise
         except StudioError as error:
             logger.warning("Proposal save failed (%s) after %.3fs", error.kind.value, time.monotonic() - started)
             raise
@@ -260,6 +283,15 @@ class ProposalStore:
             readiness = await self._readiness(version_id, config, environment)
             summaries.append(VersionSummary(id=version_id, saved_at=saved_at, source=source, readiness=readiness))
         return summaries
+
+    async def newest(self) -> str | None:
+        """The newest version's identifier, or None while no version exists."""
+        return await asyncio.to_thread(self._head)
+
+    async def workflow_text(self, version_id: str) -> str | None:
+        """The version's stored workflow text, exactly as saved, or None when it has none."""
+        stored = await asyncio.to_thread(self.blob, version_id, WORKFLOW_FILE)
+        return stored.decode(errors="replace") if stored is not None else None
 
     async def version(self, version_id: str) -> VersionView:
         """The version with this identifier, or `proposal_version_not_found` when it is not in the proposal line."""
@@ -348,8 +380,12 @@ class ProposalStore:
             )
         return entries[version_id]
 
-    def _save(self, request: SaveRequest, known: dict[str, str], source: Source) -> tuple[bool, str]:
+    def _save(
+        self, request: SaveRequest, known: dict[str, str], source: Source, revising: Revising | None
+    ) -> tuple[bool, str]:
         head = self._head()
+        if revising is not None and revising.based_on != head:
+            raise StaleBasis(head)
         current = self._read_config(head) if head is not None else None
         workflow = self._workflow_text(request, head)
         slots = [binding.slot for binding in request.bindings]

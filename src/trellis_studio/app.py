@@ -18,6 +18,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from trellis_studio.agent.runtime import AgentRuntime
+from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
@@ -175,7 +176,12 @@ def create_app(
                 state = state_directory(Path(held.view.path))
                 references = ReferenceStore(state / "references")
                 proposal = ProposalStore(Path(held.view.path), references, node_types or NoNodeTypeSource())
-                thread = IntegrationThread(state / "threads" / THREAD_ID, state / "agent", agent)
+                thread = IntegrationThread(
+                    state / "threads" / THREAD_ID,
+                    state / "agent",
+                    agent,
+                    lambda record: StudioOperations(references, proposal, record),
+                )
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning("%s project failed: %s (%s) after %.3fs", operation, directory, error.kind.value, elapsed)
