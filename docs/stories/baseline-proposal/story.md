@@ -7,14 +7,14 @@ From a blank project, the operator describes what they want, attaches reference 
 ## Behavior
 
 - In the Integration conversation the operator states the goal and attaches reference images. Each reference gets a project-local identity and a purpose the operator supplies, such as structure or palette. The operator can also supply an existing workflow for the agent to adapt.
-- The Studio Agent replies in the thread and streams its answer. It can ask clarifying questions, inspect installed resources, and draft a new workflow graph or adapt a supplied one. Its workflow complexity follows the goal and the capabilities available.
+- The Studio Agent replies in the thread and streams its answer. It can ask clarifying questions and draft a new workflow graph or adapt a supplied one. Its workflow complexity follows the goal and the capabilities available.
 - The operator can stop a streaming reply. Stopping a reply interrupts only that response and has no effect on anything else.
 - The agent proposes a baseline run config. A run config is a versioned Trellis proposal. For a baseline it records the exact starting workflow, the reference bindings, "baseline only" as the intended change, how outputs are scored, the constraints, and the budget for the declared outputs or replicas.
 - The workspace shows what will run in plain terms: the references, the change, the checks every output must pass, the optional targets and the budget. Graph and evaluation detail open on demand. A required check says what it measures, whether it applies to each output or to an aggregate, and what evidence satisfies it.
 - The operator can edit the draft. Each saved edit and each agent revision is a new version of the proposal. Earlier versions remain reviewable.
 - Conversation turns, references and proposal versions survive closing and reopening the project. Reopening restores the thread without replaying a stream.
-- The agent can read the project's references, the installed resources and the current proposal, and draft proposals in the current thread. It cannot launch execution or perform any other authorized action. Chatting, attaching, drafting, editing and viewing never submit a render.
-- When the agent, its runtime or installed-resource inspection is unavailable, the operator is told in words what failed and what still works. A malformed or incomplete proposal is shown as such and is never presented as ready to approve.
+- The agent can read the project's references and the proposal versions, and draft proposals in the current thread. It cannot launch execution or perform any other authorized action. Chatting, attaching, drafting, editing and viewing never submit a render.
+- When the agent or its runtime is unavailable, the operator is told in words what failed and what still works. A malformed or incomplete proposal is shown as such and is never presented as ready to approve.
 
 ## Acceptance criteria
 
@@ -31,7 +31,7 @@ From a blank project, the operator describes what they want, attaches reference 
 
 - Excludes approval, execution, results, qualification of real outputs and Main acceptance. The next feature authorizes the displayed proposal and runs it.
 - Excludes branches, forks and any thread other than Integration.
-- Excludes the operator's local entry of trusted material and the agent's reads of project evidence beyond the items above. The trusted-entry feature delivers them. Until then the agent receives textual evidence only, and no live run uses confidential content.
+- Excludes the operator's local entry of trusted material, the agent's inspection of installed resources and its other reads of project evidence. The trusted-entry feature delivers the reads. Baseline execution supplies the real source of installed node types, and until that source is wired in, no proposal version shows as ready in the real studio, though one is never shown as ready when it is not. Until then the agent receives textual evidence only, and no live run uses confidential content.
 - The proposal must be expressible in the form comfy-opt will accept, but this feature does not run comfy-opt. Reference bindings are drafted as state in the project repository, which is also the target comfy-opt evaluates.
 
 ## Open questions
