@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
@@ -260,4 +261,46 @@ test("seeds that are not whole numbers are refused in words and nothing is saved
 
   expect(await within(region).findByRole("alert")).toHaveTextContent("Seeds must be whole numbers separated by commas.");
   expect(versionButtons(region)).toHaveLength(1);
+});
+
+test("the result of a save never shows while an earlier version is still displayed", async () => {
+  window.history.replaceState(null, "", "/integration");
+  const studio = fakeStudio({
+    project: { name: "lighthouse", path: "/projects/lighthouse" },
+    references: [reference],
+  });
+  // A slow list refetch after the save, as on a real network, opens the gap between the save result and the selection.
+  const get = studio.api.GET.bind(studio.api);
+  studio.api.GET = ((path: string, ...rest: unknown[]) =>
+    path === "/api/project/proposal/versions"
+      ? new Promise((resolve) => setTimeout(resolve, 150)).then(() => (get as (...a: unknown[]) => unknown)(path, ...rest))
+      : (get as (...a: unknown[]) => unknown)(path, ...rest)) as typeof studio.api.GET;
+  const post = studio.api.POST.bind(studio.api);
+  studio.api.POST = ((...args: unknown[]) =>
+    new Promise((resolve) => setTimeout(resolve, 150)).then(() => (post as (...a: unknown[]) => unknown)(...args))) as typeof studio.api.POST;
+  const contradictions: string[] = [];
+  const checkEachCommit = () => {
+    const status = document.querySelector('[role="status"]')?.textContent ?? "";
+    const heading = [...document.querySelectorAll("h3")].find((node) => node.textContent?.startsWith("Version "))?.textContent ?? "";
+    if (status.includes("Saved version 2222222") && heading !== "Version 2222222") contradictions.push(`${status} | ${heading}`);
+  };
+  render(
+    <Profiler id="studio" onRender={checkEachCommit}>
+      <App api={studio.api} events={studio.events.open} />
+    </Profiler>,
+  );
+  const region = await screen.findByRole("region", { name: "Proposal" });
+  const user = userEvent.setup();
+  await within(region).findByLabelText("Workflow file");
+  await supply(region, user, sampleWorkflow);
+  await within(region).findByRole("heading", { name: "Version 1111111" });
+  await within(region).findByRole("status");
+
+  await user.type(within(region).getByRole("textbox", { name: "Seeds" }), "2");
+  await user.click(within(region).getByRole("button", { name: "Save version" }));
+  expect(within(region).queryByRole("status")).toBeNull();
+  expect(await within(region).findByRole("heading", { name: "Version 2222222" })).toBeVisible();
+  expect(await within(region).findByRole("status")).toHaveTextContent("Saved version 2222222");
+
+  expect(contradictions).toEqual([]);
 });
