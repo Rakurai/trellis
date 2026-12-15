@@ -1,15 +1,16 @@
 import { Alert, Box, Button, TextField, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
-import { EventsContext } from "./api/events";
 import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
+import { threadKey } from "./conversationQueries";
+import { readinessWord, shortId, useVersionList } from "./proposalQueries";
 
 type Entry = components["schemas"]["ThreadView"]["entries"][number];
 type AgentEntry = components["schemas"]["AgentEntry"];
+type Note = AgentEntry["notes"][number];
 
-const threadKey = ["conversation", "integration"] as const;
 const muted = { fontSize: 12, color: "#9097A1" } as const;
 const stateWords: Partial<Record<AgentEntry["state"], string>> = {
   stopping: "Stopping",
@@ -21,13 +22,12 @@ const inFlight = (entry: Entry): entry is AgentEntry =>
   entry.kind === "agent" && (entry.state === "streaming" || entry.state === "stopping");
 
 /**
- * The Integration thread as the studio stores it, with a composer. Streamed text arrives by refetching the stored
- * thread whenever the project event stream reports a new revision, so a dropped stream converges on reconnect.
+ * The Integration thread as the studio stores it, with a composer. The workspace's project event stream refetches the
+ * stored thread when it reports a new revision, so a dropped stream converges on reconnect.
  */
-export function ConversationThread() {
+export function ConversationThread({ onOpenVersion }: { onOpenVersion: (versionId: string) => void }) {
   const api = useApi();
   const queries = useQueryClient();
-  const openStream = useContext(EventsContext);
   const [draft, setDraft] = useState("");
 
   const thread = useQuery({
@@ -38,15 +38,6 @@ export function ConversationThread() {
       return data;
     },
   });
-
-  useEffect(() => {
-    if (!openStream) return;
-    const stream = openStream("/api/project/events");
-    const refetch = () => void queries.invalidateQueries({ queryKey: threadKey });
-    stream.addEventListener("ready", refetch);
-    stream.addEventListener("thread", refetch);
-    return () => stream.close();
-  }, [openStream, queries]);
 
   const send = useMutation({
     mutationFn: async (text: string) => {
@@ -106,7 +97,7 @@ export function ConversationThread() {
         <Box sx={{ mt: "auto" }} />
         {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
         {thread.data && entries.length === 0 && <Typography sx={muted}>No messages yet</Typography>}
-        {entries.map((entry) => (entry.kind === "operator" ? <OperatorTurn key={entry.id} text={entry.text} /> : <AgentTurn key={entry.id} entry={entry} />))}
+        {entries.map((entry) => (entry.kind === "operator" ? <OperatorTurn key={entry.id} text={entry.text} /> : <AgentTurn key={entry.id} entry={entry} onOpenVersion={onOpenVersion} />))}
       </Box>
       <Box
         component="form"
@@ -156,11 +147,42 @@ function OperatorTurn({ text }: { text: string }) {
   );
 }
 
-function AgentTurn({ entry }: { entry: AgentEntry }) {
+/** What Trellis recorded about a draft, in its own words. Readiness comes from the proposal's versions, never from the agent's text. */
+function DraftNote({ note, onOpenVersion }: { note: Note; onOpenVersion: (versionId: string) => void }) {
+  const versions = useVersionList();
+  if (note.kind === "draft_refused")
+    return (
+      <Alert severity="warning" role="group" aria-label="Draft not saved" sx={{ fontSize: 12.5 }}>
+        <Typography sx={{ fontSize: 12.5 }}>{note.message}</Typography>
+      </Alert>
+    );
+  const short = shortId(note.version_id);
+  const kind = versions.data?.find((version) => version.id === note.version_id)?.readiness.kind;
+  if (!note.created)
+    return (
+      <Box role="group" aria-label={`Draft of version ${short}`}>
+        <Typography sx={{ fontSize: 12.5 }}>{`No change. The draft matched version ${short}.`}</Typography>
+      </Box>
+    );
+  return (
+    <Box role="group" aria-label={`Draft of version ${short}`} sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.5 }}>
+      <Typography sx={{ fontSize: 12.5 }}>{`Drafted version ${short}`}</Typography>
+      {kind && <Typography sx={{ fontSize: 12.5 }}>{readinessWord[kind]}</Typography>}
+      <Button size="small" variant="outlined" color="inherit" onClick={() => onOpenVersion(note.version_id)}>
+        {`Open version ${short}`}
+      </Button>
+    </Box>
+  );
+}
+
+function AgentTurn({ entry, onOpenVersion }: { entry: AgentEntry; onOpenVersion: (versionId: string) => void }) {
   const label = stateWords[entry.state];
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, maxWidth: "92%" }}>
       {entry.text && <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{entry.text}</Typography>}
+      {entry.notes.map((note, index) => (
+        <DraftNote key={index} note={note} onOpenVersion={onOpenVersion} />
+      ))}
       {label && <Typography sx={muted}>{label}</Typography>}
       {entry.failure && (
         <Alert severity="warning" role="group" sx={{ fontSize: 12.5 }}>

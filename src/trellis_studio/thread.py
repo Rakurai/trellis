@@ -5,7 +5,7 @@ import logging
 import os
 import time
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -24,6 +24,13 @@ from trellis_studio.agent.runtime import (
     ReplyRequest,
     SessionStarted,
     TextDelta,
+)
+from trellis_studio.agent.studio_operations import (
+    DraftOutcome,
+    DraftRecorder,
+    DraftSavedOutcome,
+    NoOperations,
+    ReplyOperations,
 )
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.errors import ErrorKind, StudioError
@@ -75,6 +82,24 @@ class OperatorEntry(BaseModel):
     sent_at: AwareDatetime
 
 
+class DraftSavedNote(BaseModel):
+    """Trellis's own report of a draft the agent saved. `created` is false when the draft changed nothing."""
+
+    kind: Literal["draft_saved"] = "draft_saved"
+    version_id: str
+    created: bool
+
+
+class DraftRefusedNote(BaseModel):
+    """Trellis's own report, in words, of a draft that made no version."""
+
+    kind: Literal["draft_refused"] = "draft_refused"
+    message: str
+
+
+Note = Annotated[DraftSavedNote | DraftRefusedNote, Field(discriminator="kind")]
+
+
 class AgentEntry(BaseModel):
     kind: Literal["agent"] = "agent"
     id: str
@@ -82,6 +107,7 @@ class AgentEntry(BaseModel):
     text: str
     state: ReplyState
     failure: Failure | None
+    notes: list[Note]
 
 
 Entry = Annotated[OperatorEntry | AgentEntry, Field(discriminator="kind")]
@@ -154,9 +180,25 @@ class ReplyFailed(BaseModel):
     failure: FailureKind
 
 
+class DraftSavedRecorded(DraftSavedNote):
+    reply_id: str
+
+
+class DraftRefusedRecorded(DraftRefusedNote):
+    reply_id: str
+
+
 ReplyEnd = ReplyCompleted | ReplyInterrupted | ReplyFailed
 Record = Annotated[
-    OperatorMessage | ReplyStarted | TextRecorded | StopRequested | ReplyCompleted | ReplyInterrupted | ReplyFailed,
+    OperatorMessage
+    | ReplyStarted
+    | TextRecorded
+    | StopRequested
+    | DraftSavedRecorded
+    | DraftRefusedRecorded
+    | ReplyCompleted
+    | ReplyInterrupted
+    | ReplyFailed,
     Field(discriminator="kind"),
 ]
 _RECORD: TypeAdapter[Record] = TypeAdapter(Record)
@@ -166,6 +208,7 @@ _RECORD: TypeAdapter[Record] = TypeAdapter(Record)
 class _LiveReply:
     """A reply this process is running. `reply` is None until the runtime has started it."""
 
+    operations: ReplyOperations
     task: asyncio.Task[None] | None = None
     reply: AgentReply | None = None
     stop_requested: bool = False
@@ -175,6 +218,7 @@ class _LiveReply:
 class _ReplyBuilder:
     message_id: str
     text: list[str] = field(default_factory=list)
+    notes: list[DraftSavedNote | DraftRefusedNote] = field(default_factory=list)
     stop_requested: bool = False
     end: ReplyEnd | None = None
 
@@ -203,6 +247,10 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry]:
                 raise _unreadable("a record does not belong to a reply in progress")
             if isinstance(record, TextRecorded):
                 reply.text.append(record.text)
+            elif isinstance(record, DraftSavedRecorded):
+                reply.notes.append(DraftSavedNote(version_id=record.version_id, created=record.created))
+            elif isinstance(record, DraftRefusedRecorded):
+                reply.notes.append(DraftRefusedNote(message=record.message))
             elif isinstance(record, StopRequested):
                 reply.stop_requested = True
             else:
@@ -218,7 +266,12 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry]:
             state, failure = _state(item, reply, live)
             entries.append(
                 AgentEntry(
-                    id=item, message_id=reply.message_id, text="".join(reply.text), state=state, failure=failure
+                    id=item,
+                    message_id=reply.message_id,
+                    text="".join(reply.text),
+                    state=state,
+                    failure=failure,
+                    notes=reply.notes,
                 )
             )
     return entries
@@ -246,10 +299,17 @@ class IntegrationThread:
     with no end and no live task is partial after either a shutdown or a crash.
     """
 
-    def __init__(self, directory: Path, agent_directory: Path, agent: AgentRuntime | None) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        agent_directory: Path,
+        agent: AgentRuntime | None,
+        operations: Callable[[DraftRecorder], ReplyOperations] | None = None,
+    ) -> None:
         self._directory = directory
         self._agent_directory = agent_directory
         self._agent = agent
+        self._operations = operations
         self._lock = asyncio.Lock()
         self._records: list[Record] | None = None
         self._thread_record: ThreadRecord | None = None
@@ -284,13 +344,15 @@ class IntegrationThread:
             now = datetime.now(UTC)
             await self._write(OperatorMessage(id=message_id, text=text, sent_at=now), durable=True)
             await self._write(ReplyStarted(reply_id=reply_id, message_id=message_id, started_at=now), durable=True)
+            operations = self._operations(self._drafts_of(reply_id)) if self._operations else NoOperations()
             request = ReplyRequest(
                 text=text,
                 session_id=session.session_id,
                 resume=session.session_established,
                 state_dir=self._agent_directory,
+                operations=operations,
             )
-            live = _LiveReply()
+            live = _LiveReply(operations)
             live.task = asyncio.create_task(self._run(reply_id, request, live))
             live.task.add_done_callback(lambda task: self._released(reply_id, task))
             self._live[reply_id] = live
@@ -420,6 +482,16 @@ class IntegrationThread:
             await self._write(record)
         self._changed()
 
+    def _drafts_of(self, reply_id: str) -> DraftRecorder:
+        async def record(outcome: DraftOutcome) -> None:
+            if isinstance(outcome, DraftSavedOutcome):
+                saved = DraftSavedRecorded(reply_id=reply_id, version_id=outcome.version_id, created=outcome.created)
+                await self._record(saved)
+            else:
+                await self._record(DraftRefusedRecorded(reply_id=reply_id, message=outcome.message))
+
+        return record
+
     async def _finish(self, end: ReplyEnd) -> None:
         """Write the reply's end and make the thread ready for the next message in the same step."""
         async with self._lock:
@@ -430,7 +502,12 @@ class IntegrationThread:
     async def _run(self, reply_id: str, request: ReplyRequest, live: _LiveReply) -> None:
         started = time.monotonic()
         logger.info("Reply started: thread %s, reply %s", THREAD_ID, reply_id)
-        end = await self._stream(reply_id, request, live)
+        try:
+            end = await self._stream(reply_id, request, live)
+        except asyncio.CancelledError:
+            live.operations.end()
+            raise
+        await live.operations.close()
         await self._finish(end)
         logger.info("Reply ended: reply %s, %s, after %.3fs", reply_id, end.kind, time.monotonic() - started)
 

@@ -7,7 +7,9 @@ order work by events and never by sleeping.
 import asyncio
 import threading
 from collections.abc import AsyncIterator
+from concurrent.futures import Future
 
+from trellis_studio.agent.operations import OPERATION_NAMES, OperationResult
 from trellis_studio.agent.runtime import (
     AgentReply,
     AgentRuntime,
@@ -48,6 +50,19 @@ class FakeReply(AgentReply):
     def crash(self, error: BaseException) -> None:
         """The runtime raises mid-reply, as an SDK or process error would."""
         self._put(error)
+
+    def start_call(self, name: str, arguments: object | None = None) -> "Future[OperationResult]":
+        """The agent calls one of its operations, as a tool call does, on the studio's own event loop."""
+        assert name in OPERATION_NAMES, f"{name} is not an operation the agent can call"
+        operations = self.request.operations
+        assert operations is not None, "the studio gave the agent no operations"
+        operation = getattr(operations, name)
+        call = operation() if name == "list_references" else operation(arguments)
+        return asyncio.run_coroutine_threadsafe(call, self._loop)
+
+    def call(self, name: str, arguments: object | None = None, timeout: float = 20) -> OperationResult:
+        """Like `start_call`, waiting for the operation's result."""
+        return self.start_call(name, arguments).result(timeout)
 
     async def events(self) -> AsyncIterator[ReplyEvent]:
         if self._announce_session:

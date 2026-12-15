@@ -5,19 +5,18 @@ import json
 import logging
 import time
 from collections.abc import AsyncIterator, Callable
-from typing import Any
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
     ClaudeSDKClient,
     CLIConnectionError,
-    HookContext,
     HookMatcher,
     ResultMessage,
     StreamEvent,
     SystemMessage,
 )
 
+from trellis_studio.agent.prompt import render as render_prompt
 from trellis_studio.agent.runtime import (
     AgentReply,
     AgentRuntime,
@@ -30,6 +29,7 @@ from trellis_studio.agent.runtime import (
     SessionStarted,
     TextDelta,
 )
+from trellis_studio.agent.tools import ALLOWED_TOOLS, SERVER, allow_only_trellis_tools, tool_server
 
 logger = logging.getLogger(__name__)
 
@@ -39,23 +39,13 @@ TRANSCRIPT_RETENTION_DAYS = 36500
 """Passed as `cleanupPeriodDays` so the SDK transcript Trellis resumes from is not pruned."""
 
 
-async def deny_every_tool(hook_input: Any, _tool_use_id: str | None, _context: HookContext) -> Any:
-    logger.warning("agent tool use denied: %s", hook_input.get("tool_name"))
-    return {
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": "The Studio Agent has no tools in this configuration.",
-        }
-    }
-
-
 def build_options(request: ReplyRequest, stderr: Callable[[str], None]) -> ClaudeAgentOptions:
     """The locked-down options for one reply, following the feature specification's agent configuration."""
     return ClaudeAgentOptions(
         tools=[],
-        allowed_tools=[],
-        mcp_servers={},
+        allowed_tools=ALLOWED_TOOLS,
+        mcp_servers={SERVER: tool_server(request.operations)},
+        system_prompt=render_prompt(),
         strict_mcp_config=True,
         setting_sources=[],
         skills=[],
@@ -73,7 +63,7 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None]) -> Claud
             "DISABLE_TELEMETRY": "1",
         },
         stderr=stderr,
-        hooks={"PreToolUse": [HookMatcher(hooks=[deny_every_tool])]},
+        hooks={"PreToolUse": [HookMatcher(hooks=[allow_only_trellis_tools])]},
     )
 
 

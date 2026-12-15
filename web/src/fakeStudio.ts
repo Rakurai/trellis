@@ -1,4 +1,5 @@
 import { createApiClient } from "./api/client";
+import type { components } from "./api/schema";
 import type { EventStreamLike, OpenEventStream } from "./api/events";
 import { fakeProposal, type FakeVersionSeed } from "./fakeProposal";
 
@@ -13,6 +14,8 @@ export interface FakeEntry {
   text: string;
   state?: "streaming" | "stopping" | "completed" | "stopped" | "partial" | "failed";
   failure?: { kind: string; what_failed: string; what_still_works: string } | null;
+  /** What Trellis recorded about the agent's drafts in this reply. The studio sends an empty list when there are none. */
+  notes?: components["schemas"]["AgentEntry"]["notes"];
   subject?: { kind: "integration" };
   message_id?: string;
 }
@@ -45,12 +48,16 @@ const knownLocations = ["integration"];
 export function fakeEventStream() {
   const listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>();
   let connected = false;
+  let opened = 0;
+  let closed = 0;
   const open: OpenEventStream = () => {
     connected = true;
+    opened += 1;
     const stream: EventStreamLike = {
       addEventListener: (name, listener) => listeners.set(name, [...(listeners.get(name) ?? []), listener]),
       close: () => {
         connected = false;
+        closed += 1;
       },
     };
     return stream;
@@ -60,6 +67,13 @@ export function fakeEventStream() {
   };
   return {
     open,
+    /** How many streams the page has opened and closed, so a test can see that the workspace opens one. */
+    get opened() {
+      return opened;
+    },
+    get closed() {
+      return closed;
+    },
     /** Delivers a change event while the stream is up. A dropped stream delivers nothing. */
     emit: (name: string, data: unknown) => {
       if (connected) dispatch(name, data);
@@ -117,7 +131,12 @@ export function fakeStudio(options: Options = {}) {
       return Response.json({ location });
     }
     if (path === "/api/project/conversations/integration")
-      return Response.json({ id: "integration", title: "Integration", revision, entries });
+      return Response.json({
+        id: "integration",
+        title: "Integration",
+        revision,
+        entries: entries.map((entry) => (entry.kind === "agent" ? { notes: [], ...entry } : entry)),
+      });
     if (path === "/api/project/conversations/integration/messages" && request.method === "POST") {
       if (streaming())
         return Response.json({ error: { kind: "reply_in_progress", message: "A reply is still streaming." } }, { status: 409 });
@@ -195,5 +214,16 @@ export function fakeStudio(options: Options = {}) {
     },
     stops,
   };
-  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, events, versions: proposal.versions };
+  const agent = {
+    /**
+     * The agent drafts a version. The studio stores it as the newest and announces it on the event stream,
+     * unless `announce` is false, as when no client was listening.
+     */
+    draft(seed: FakeVersionSeed = {}, { announce = true }: { announce?: boolean } = {}) {
+      const version = proposal.draft(seed);
+      if (announce) events.emit("proposal", { newest: version.id });
+      return version;
+    },
+  };
+  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events, versions: proposal.versions };
 }

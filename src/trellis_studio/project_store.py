@@ -79,11 +79,21 @@ def git_command(directory: Path, *args: str) -> list[str]:
 
 
 def run_git(
-    directory: Path, *args: str, stdin: bytes | None = None, check: bool = True
+    directory: Path,
+    *args: str,
+    stdin: bytes | None = None,
+    check: bool = True,
+    author: tuple[str, str] | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
-    """Run Git in `directory` with the fixed Trellis identity and no user configuration, signing or hooks."""
+    """Run Git in `directory` with the fixed Trellis identity and no user configuration, signing or hooks.
+
+    `author` is a (name, email) that replaces the author of a commit this call makes; the committer stays Trellis.
+    """
+    environment = git_environment()
+    if author is not None:
+        environment["GIT_AUTHOR_NAME"], environment["GIT_AUTHOR_EMAIL"] = author
     return subprocess.run(
-        git_command(directory, *args), env=git_environment(), input=stdin, capture_output=True, check=check
+        git_command(directory, *args), env=environment, input=stdin, capture_output=True, check=check
     )
 
 

@@ -307,7 +307,7 @@
     "/api/project/events": {
       "get": {
         "summary": "Events",
-        "description": "`ready` with each thread's revision, then `thread` with the latest revision after each change.",
+        "description": "`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version.",
         "operationId": "events_api_project_events_get",
         "responses": {
           "200": {
@@ -768,6 +768,27 @@
                 "type": "null"
               }
             ]
+          },
+          "notes": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DraftSavedNote"
+                },
+                {
+                  "$ref": "#/components/schemas/DraftRefusedNote"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "draft_refused": "#/components/schemas/DraftRefusedNote",
+                  "draft_saved": "#/components/schemas/DraftSavedNote"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Notes"
           }
         },
         "type": "object",
@@ -776,7 +797,8 @@
           "message_id",
           "text",
           "state",
-          "failure"
+          "failure",
+          "notes"
         ],
         "title": "AgentEntry"
       },
@@ -996,6 +1018,51 @@
           "at_most"
         ],
         "title": "Direction"
+      },
+      "DraftRefusedNote": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "draft_refused",
+            "title": "Kind",
+            "default": "draft_refused"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "DraftRefusedNote",
+        "description": "Trellis's own report, in words, of a draft that made no version."
+      },
+      "DraftSavedNote": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "draft_saved",
+            "title": "Kind",
+            "default": "draft_saved"
+          },
+          "version_id": {
+            "type": "string",
+            "title": "Version Id"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version_id",
+          "created"
+        ],
+        "title": "DraftSavedNote",
+        "description": "Trellis's own report of a draft the agent saved. `created` is false when the draft changed nothing."
       },
       "EmptyMain": {
         "properties": {
@@ -1858,6 +1925,14 @@
             "format": "date-time",
             "title": "Saved At"
           },
+          "source": {
+            "type": "string",
+            "enum": [
+              "operator",
+              "agent"
+            ],
+            "title": "Source"
+          },
           "readiness": {
             "oneOf": [
               {
@@ -1885,6 +1960,7 @@
         "required": [
           "id",
           "saved_at",
+          "source",
           "readiness"
         ],
         "title": "VersionSummary"
@@ -1899,6 +1975,14 @@
             "type": "string",
             "format": "date-time",
             "title": "Saved At"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "operator",
+              "agent"
+            ],
+            "title": "Source"
           },
           "readiness": {
             "oneOf": [
@@ -1947,6 +2031,7 @@
         "required": [
           "id",
           "saved_at",
+          "source",
           "readiness",
           "run_config",
           "graph"
