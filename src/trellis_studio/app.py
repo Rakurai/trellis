@@ -20,11 +20,12 @@ from starlette.types import Scope
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.approval import ApprovalService, AttemptView
+from trellis_studio.comfyui import ComfyUIInspector, address_from_environment
 from trellis_studio.engine_adapter import EngineAdapter
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
-from trellis_studio.node_types import NodeTypeSource, NoNodeTypeSource
+from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.project_store import (
     LOCATIONS,
     HeldProject,
@@ -152,11 +153,12 @@ def create_app(
 ) -> FastAPI:
     """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available.
 
-    `node_types` is where proposal readiness learns which node types are installed; None means no source is
-    configured, so a version reports its node types as unavailable.
+    `node_types` is where proposal readiness learns which node types are installed; None composes the
+    `ComfyUIInspector` at the address in the environment, read once here.
 
     `engine_command` launches the render engine.
     """
+    node_source = node_types if node_types is not None else ComfyUIInspector(address_from_environment())
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
@@ -199,7 +201,7 @@ def create_app(
                 held = await acquire(directory)
                 state = state_directory(Path(held.view.path))
                 references = ReferenceStore(state / "references")
-                proposal = ProposalStore(Path(held.view.path), references, node_types or NoNodeTypeSource())
+                proposal = ProposalStore(Path(held.view.path), references, node_source)
                 thread = IntegrationThread(
                     state / "threads" / THREAD_ID,
                     state / "agent",
