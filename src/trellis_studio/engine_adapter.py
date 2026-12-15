@@ -316,8 +316,7 @@ def _is_gone(identity: ProcessIdentity) -> bool:
     """Observe the engine process: it ended (reaped or not), or its id is held by a process that started elsewhen."""
     try:
         process = psutil.Process(identity.pid)
-        # Idle is the state macOS reports for a process in the instant between a kill and its becoming a zombie.
-        if process.status() in (psutil.STATUS_ZOMBIE, psutil.STATUS_IDLE):
+        if process.status() == psutil.STATUS_ZOMBIE:
             return True
         started = datetime.fromtimestamp(process.create_time(), UTC)
     except psutil.NoSuchProcess:
