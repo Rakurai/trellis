@@ -15,6 +15,19 @@ SUBSTITUTE_ENGINE_CONTROL, so a test orders it without sleeping:
 - it renders only once `release-render` exists;
 - when `linger` exists it stays alive after the terminal status until `release-exit` exists.
 
+Restart and interruption (slice #109, assumption A10, PROVISIONAL like the rest of the status shape). While it runs, the
+engine records every output it has finished in `status.json` as `outputs`: a list of manifest output entries in the
+shape below, in the order they finished, with `completed` counting them. The manifest is still written once, at the
+end. A run that dies before then has no manifest, and `status.json` is the only durable evidence of what it finished.
+Its invocation record also carries the engine's own `pid`, so a test can end the process itself.
+
+A test makes the process end without a terminal report through `report.json`:
+
+- `crash_after`: a count n. After the nth output is recorded it waits for `release-exit` and then exits at once with
+  status 1, writing neither a manifest nor a terminal status;
+- `ending` set to `manifest_then_crash`: it writes the manifest, leaves `status.json` saying `running`, waits for
+  `release-exit` and then exits at once with status 1.
+
 Evidence is the default `SCORES` for every output and nothing else, which is a manifest that reports no detections
 and no aggregates. A test shapes what the manifest reports with `report.json` in the control directory, a JSON object:
 
@@ -101,6 +114,7 @@ def main() -> None:
         {
             "run_id": args.run_id,
             "run_dir": str(args.run_dir),
+            "pid": os.getpid(),
             "workflow_sha256": hashlib.sha256(workflow).hexdigest(),
             "seeds": goal["seeds"],
             "output_count": total,
@@ -126,8 +140,11 @@ def main() -> None:
 
     (args.run_dir / "outputs").mkdir(exist_ok=True)
     shaped = report.get("outputs", [])
-    outputs = []
+    crash_after = report.get("crash_after")
+    outputs: list[dict[str, Any]] = []
     for index, seed in enumerate(goal["seeds"][:total]):
+        if crash_after is not None and len(outputs) >= crash_after:
+            break
         wanted = shaped[index] if index < len(shaped) else {}
         kind = wanted.get("status", "scored")
         if kind == "absent":
@@ -146,6 +163,13 @@ def main() -> None:
         if "check_results" in wanted:
             output["check_results"] = [{"id": id_, "passed": passed} for id_, passed in wanted["check_results"].items()]
         outputs.append(output)
+        _write_atomically(
+            status,
+            {"run_id": args.run_id, "state": "running", "completed": len(outputs), "total": total, "outputs": outputs},
+        )
+    if crash_after is not None:
+        _wait_for(control / "release-exit")
+        os._exit(1)
     manifest = {
         "run_id": args.run_id,
         "evaluation_version": goal["evaluation_version"],
@@ -155,6 +179,9 @@ def main() -> None:
     if "aggregates" in report:
         manifest["aggregates"] = report["aggregates"]
     _write_atomically(args.run_dir / "manifest.json", manifest)
+    if report.get("ending") == "manifest_then_crash":
+        _wait_for(control / "release-exit")
+        os._exit(1)
     _write_atomically(status, {"run_id": args.run_id, "state": "succeeded", "completed": total, "total": total})
 
     if (control / "linger").exists():

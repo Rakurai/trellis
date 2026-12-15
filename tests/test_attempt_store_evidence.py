@@ -7,6 +7,7 @@ back. None is no evidence of that kind and an empty sequence is a report that no
 other.
 """
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 from trellis_studio.attempt_store import (
@@ -25,7 +26,12 @@ def started(store: AttemptStore) -> str:
         seeds=[1, 2],
         output_count=2,
         bindings=[Binding(slot="face", reference="ref-1", purpose="identity")],
-        launch=lambda attempt_id: EngineRun(run_id=attempt_id, run_directory="/runs/x", process_id=1),
+        launch=lambda attempt_id: EngineRun(
+            run_id=attempt_id,
+            run_directory="/runs/x",
+            process_id=1,
+            process_started_at=datetime(2026, 1, 1, tzinfo=UTC),
+        ),
     )
     return attempt.attempt_id
 
