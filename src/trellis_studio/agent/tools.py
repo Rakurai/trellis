@@ -1,0 +1,111 @@
+"""The agent's three operations as an in-process tool server. SDK types stay in the agent module."""
+
+import json
+import logging
+import re
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from claude_agent_sdk import HookContext, McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
+
+from trellis_studio.agent.arguments import DraftArguments, ReadArguments
+from trellis_studio.agent.operations import (
+    DRAFT_RUN_CONFIG,
+    LIST_REFERENCES,
+    OPERATION_NAMES,
+    READ_PROPOSAL_VERSION,
+    AgentOperations,
+    OperationResult,
+)
+
+logger = logging.getLogger("trellis_studio")
+
+SERVER = "trellis"
+ALLOWED_TOOLS = [f"mcp__{SERVER}__{name}" for name in OPERATION_NAMES]
+
+_FAILED = (
+    '{"kind": "refused", "reason": "unavailable", "message": "Trellis could not complete this operation because of '
+    'an internal error. Read the proposal again to see whether anything changed before you continue."}'
+)
+_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.\-]")
+_MAX_NAME = 80
+
+_LIST_DESCRIPTION = (
+    "List the project's references. Returns {references: [{id, purpose, filename, media_type, size_bytes}]}. "
+    "Never returns image content."
+)
+_READ_DESCRIPTION = (
+    "Read one version of the proposal. Returns {kind: 'version', id, source ('agent' or 'operator'), readiness, "
+    "run_config, workflow} where workflow summarizes nodes, links, image_slots and numeric or boolean widget values "
+    "with text values withheld, or {kind: 'none'} when no version exists yet. Refused when the id is unknown."
+)
+_DRAFT_DESCRIPTION = (
+    "Save a new version of the proposal from the whole state given. The only operation that changes anything. "
+    "Returns {kind: 'saved', created, version_id, readiness}, where readiness lists every missing piece, or a "
+    "refusal with a reason and a message saying what to change. A refusal saves nothing."
+)
+
+
+def _schema(model: type[Any]) -> dict[str, Any]:
+    """The model's JSON Schema as guidance for the agent. Operations enforce which fields are required."""
+    schema: dict[str, Any] = model.model_json_schema()
+    schema.pop("required", None)
+    schema.pop("title", None)
+    return schema
+
+
+def _wire(result: OperationResult) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": json.dumps(result.content)}], "is_error": result.refused}
+
+
+def _handler(
+    name: str, call: Callable[[Any], Awaitable[OperationResult]]
+) -> Callable[[Any], Awaitable[dict[str, Any]]]:
+    async def handle(arguments: Any) -> dict[str, Any]:
+        try:
+            return _wire(await call(arguments))
+        except Exception as error:
+            logger.error("agent tool %s failed: %s", name, type(error).__name__)
+            return {"content": [{"type": "text", "text": _FAILED}], "is_error": True}
+
+    return handle
+
+
+def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
+    """One server exposing exactly the reply's three operations."""
+
+    async def list_references(_: Any) -> OperationResult:
+        return await operations.list_references()
+
+    tools: list[SdkMcpTool[Any]] = [
+        tool(LIST_REFERENCES, _LIST_DESCRIPTION, {"type": "object", "properties": {}})(
+            _handler(LIST_REFERENCES, list_references)
+        ),
+        tool(READ_PROPOSAL_VERSION, _READ_DESCRIPTION, _schema(ReadArguments))(
+            _handler(READ_PROPOSAL_VERSION, operations.read_proposal_version)
+        ),
+        tool(DRAFT_RUN_CONFIG, _DRAFT_DESCRIPTION, _schema(DraftArguments))(
+            _handler(DRAFT_RUN_CONFIG, operations.draft_run_config)
+        ),
+    ]
+    return create_sdk_mcp_server(SERVER, tools=tools)
+
+
+def _loggable(name: object) -> str:
+    """A tool name the model chose, cut and cleaned so it cannot carry content into a log."""
+    return _NAME_CHARACTERS.sub("?", name[:_MAX_NAME]) if isinstance(name, str) else type(name).__name__
+
+
+async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _context: HookContext) -> Any:
+    """Let the three operations through and deny every other tool by name, logging the name only."""
+    name = hook_input.get("tool_name")
+    if name in ALLOWED_TOOLS:
+        return {}
+    logger.warning("agent tool use denied: %s", _loggable(name))
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "The Studio Agent can call only its three Trellis operations.",
+        }
+    }
