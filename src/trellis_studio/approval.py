@@ -4,6 +4,7 @@ adapter and the attempt store."""
 import asyncio
 import logging
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -22,7 +23,7 @@ from trellis_studio.attempt_store import (
     SlotStatus,
     UnscoredOutputToRetain,
 )
-from trellis_studio.comfyui import ComfyUIUnreachable, WorkflowInspector
+from trellis_studio.completeness import ProblemCode
 from trellis_studio.engine_adapter import (
     Check,
     EndedWithoutOutput,
@@ -43,19 +44,13 @@ from trellis_studio.engine_adapter import (
     SlotBinding,
 )
 from trellis_studio.errors import ErrorKind, StudioError
-from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject, read_committed_file, reference_file
+from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject
+from trellis_studio.proposal import Incomplete, ProposalStore, Ready, Unreadable, VersionView
 from trellis_studio.qualification import Cause, MissingSlot, PresentSlot, Verdict, qualify
+from trellis_studio.references import ReferenceStore
 from trellis_studio.run_config import Check as ConfiguredCheck
-from trellis_studio.run_config import CheckKind, Evaluation
-from trellis_studio.run_config_view import (
-    OUTPUT_CAPACITY_EXCEEDED,
-    RUN_CONFIG_FILE,
-    CommittedRunConfig,
-    RunConfigProblem,
-    RunConfigView,
-    parse_run_config,
-    read_run_config,
-)
+from trellis_studio.run_config import CheckKind, RunConfig
+from trellis_studio.run_config_view import OUTPUT_CAPACITY_EXCEEDED, RunConfigProblem, RunConfigView
 
 logger = logging.getLogger("trellis_studio")
 
@@ -160,26 +155,38 @@ class AttemptView(BaseModel):
     result: ResultView | None
 
 
+@dataclass(frozen=True)
+class _Current:
+    """The version approval is judging: its run config and the completeness problems it still has."""
+
+    version: str
+    config: RunConfig
+    problems: list[RunConfigProblem]
+
+
 class ApprovalService:
     """The approval order: an existing attempt, the current version, completeness, capacity, then launch."""
 
-    def __init__(self, held: HeldProject, adapter: EngineAdapter, inspector: WorkflowInspector) -> None:
+    def __init__(
+        self, held: HeldProject, adapter: EngineAdapter, proposal: ProposalStore, references: ReferenceStore
+    ) -> None:
         self._held = held
         self._adapter = adapter
-        self._inspector = inspector
+        self._proposal = proposal
+        self._references = references
         self._store = AttemptStore(Path(held.view.path) / ".git")
 
     async def view(self) -> RunConfigView:
-        """The current run config version and every reason it cannot be approved yet."""
-        committed = await self._read_run_config()
-        problems = [*committed.problems, *self._capacity_problems(committed)]
-        attempt_id = await self._attempt_id_for(committed.version)
+        """The current proposal version and every reason it cannot be approved yet."""
+        current = await self._current()
+        problems = [*current.problems, *self._capacity_problems(current.config)]
+        attempt_id = await self._attempt_id_for(current.version)
         return RunConfigView(
             branch=INTEGRATION_BRANCH,
-            version=committed.version,
-            complete=not committed.problems,
+            version=current.version,
+            complete=not current.problems,
             problems=problems,
-            render_count=committed.config.budget.output_count,
+            render_count=current.config.budget.output_count,
             can_approve=not problems and attempt_id is None,
             attempt_id=attempt_id,
         )
@@ -221,44 +228,62 @@ class ApprovalService:
             raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.")
         return content
 
-    async def _read_run_config(self) -> CommittedRunConfig:
-        try:
-            return await read_run_config(self._held, self._inspector)
-        except ComfyUIUnreachable as error:
-            raise StudioError(ErrorKind.COMFYUI_UNREACHABLE, str(error)) from None
+    async def _current(self) -> "_Current":
+        """The newest version, judged by the proposal store's one completeness rule."""
+        newest = await self._proposal.newest()
+        if newest is None:
+            raise StudioError(ErrorKind.RUN_CONFIG_MISSING, "There is no proposal yet.")
+        return await self._judged(await self._proposal.version(newest))
+
+    async def _judged(self, version: VersionView) -> "_Current":
+        readiness = version.readiness
+        if isinstance(readiness, Unreadable) or version.run_config is None:
+            message = readiness.message if isinstance(readiness, Unreadable) else "The run config cannot be read."
+            raise StudioError(ErrorKind.RUN_CONFIG_INVALID, message)
+        problems: list[RunConfigProblem] = []
+        if isinstance(readiness, Incomplete):
+            for problem in readiness.problems:
+                if problem.code is ProblemCode.NODE_TYPES_UNAVAILABLE:
+                    raise StudioError(ErrorKind.COMFYUI_UNREACHABLE, problem.message)
+                problems.append(RunConfigProblem(kind=problem.code.value, message=problem.message))
+        elif not isinstance(readiness, Ready):
+            raise AssertionError("Readiness is ready, incomplete or unreadable.")
+        return _Current(version.id, version.run_config, problems)
 
     async def _approve(self, version: str) -> Attempt:
         existing = await asyncio.to_thread(self._store.for_version, version)
         if existing:
             return existing[0]
-        committed = await self._read_run_config()
-        if committed.version != version:
+        newest = await self._proposal.newest()
+        if newest is None:
+            raise StudioError(ErrorKind.RUN_CONFIG_MISSING, "There is no proposal yet.")
+        if newest != version:
             raise StudioError(
                 ErrorKind.VERSION_NOT_CURRENT,
                 "That is not the current version of the run config. Review the current version and approve it instead.",
             )
-        if committed.problems:
+        current = await self._judged(await self._proposal.version(newest))
+        if current.problems:
             raise StudioError(
                 ErrorKind.RUN_CONFIG_INCOMPLETE,
-                "The run config is not complete: " + " ".join(problem.message for problem in committed.problems),
+                "The run config is not complete: " + " ".join(problem.message for problem in current.problems),
             )
-        capacity = self._capacity_problems(committed)
+        capacity = self._capacity_problems(current.config)
         if capacity:
             raise StudioError(ErrorKind.OUTPUT_CAPACITY_EXCEEDED, capacity[0].message)
-        return await self._launch(committed)
+        return await self._launch(current)
 
-    async def _launch(self, committed: CommittedRunConfig) -> Attempt:
-        config = committed.config
-        evaluation, budget, workflow = config.evaluation, config.budget, committed.workflow
+    async def _launch(self, current: "_Current") -> Attempt:
+        config = current.config
+        evaluation, budget = config.evaluation, config.budget
+        workflow = await self._proposal.workflow_bytes(current.version)
         if budget.output_count is None or workflow is None:
             raise AssertionError("A complete run config declares an output count and a workflow.")
         bindings = [Binding(slot=b.slot, reference=b.reference_id, purpose=b.purpose) for b in config.bindings]
         seeds, output_count = list(budget.seeds), budget.output_count
         slot_bindings = []
         for binding in bindings:
-            file = reference_file(self._held, binding.reference)
-            if file is None:
-                raise AssertionError("A complete run config binds only references that exist.")
+            file = await asyncio.to_thread(self._references.media_file, binding.reference)
             slot_bindings.append(SlotBinding(binding.slot, file))
         loop = asyncio.get_running_loop()
         # A finished engine releases the branch only once its result is retained, so retain it before deciding.
@@ -288,7 +313,7 @@ class ApprovalService:
             attempt, _ = await asyncio.to_thread(
                 self._store.create_or_get,
                 branch=INTEGRATION_BRANCH,
-                run_config_version=committed.version,
+                run_config_version=current.version,
                 seeds=seeds,
                 output_count=output_count,
                 bindings=bindings,
@@ -303,8 +328,8 @@ class ApprovalService:
             raise StudioError(ErrorKind.ENGINE_UNAVAILABLE, str(error)) from None
         return attempt
 
-    def _capacity_problems(self, committed: CommittedRunConfig) -> list[RunConfigProblem]:
-        declared = committed.config.budget.output_count
+    def _capacity_problems(self, config: RunConfig) -> list[RunConfigProblem]:
+        declared = config.budget.output_count
         if declared is None or declared <= self._adapter.capacity:
             return []
         return [
@@ -360,12 +385,7 @@ class ApprovalService:
         approved at (never the branch tip), so a later edit cannot change what an attempt concluded."""
         if attempt.result is None:
             return None
-        content = await read_committed_file(self._held, attempt.run_config_version, RUN_CONFIG_FILE)
-        if content is None:
-            raise StudioError(
-                ErrorKind.RUN_CONFIG_MISSING, "The run config this attempt was approved at can no longer be read."
-            )
-        evaluation = parse_run_config(content).evaluation
+        evaluation = (await self._proposal.run_config(attempt.run_config_version)).evaluation
         readable = await asyncio.to_thread(self._readable_images, attempt)
         return _result_view(attempt, evaluation.checks, readable)
 
@@ -425,13 +445,7 @@ class ApprovalService:
         return self._store.retain(attempt.attempt_id, evaluation_version, outputs, aggregates)
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
-        content = await read_committed_file(self._held, attempt.run_config_version, RUN_CONFIG_FILE)
-        evaluation: Evaluation | None = None if content is None else parse_run_config(content).evaluation
-        if evaluation is None:
-            raise StudioError(
-                ErrorKind.RUN_CONFIG_MISSING, "The run config this attempt was approved at can no longer be read."
-            )
-        return evaluation.version
+        return (await self._proposal.run_config(attempt.run_config_version)).evaluation.version
 
 
 def _slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:

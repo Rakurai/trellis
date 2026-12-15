@@ -97,6 +97,15 @@ class ReferenceStore:
         """The stored bytes and media type of a reference."""
         return await asyncio.to_thread(self._read_media, reference_id)
 
+    def media_file(self, reference_id: str) -> Path:
+        """The stored media file of an attached reference, or `reference_not_found`."""
+        if not _ID.fullmatch(reference_id):
+            raise _not_found()
+        directory = self._root / reference_id
+        if self._read(directory) is None:
+            raise _not_found()
+        return directory / _MEDIA
+
     def _store(self, purpose: str, filename: str, media_type: str, content: bytes) -> ReferenceView:
         sequence = max((item.sequence for item in self._read_all()), default=0) + 1
         view = ReferenceView(
