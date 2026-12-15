@@ -1,4 +1,5 @@
 import { createApiClient } from "./api/client";
+import type { components } from "./api/schema";
 import type { EventStreamLike, OpenEventStream } from "./api/events";
 import { fakeProposal, type FakeVersionSeed } from "./fakeProposal";
 
@@ -14,7 +15,7 @@ export interface FakeEntry {
   state?: "streaming" | "stopping" | "completed" | "stopped" | "partial" | "failed";
   failure?: { kind: string; what_failed: string; what_still_works: string } | null;
   /** What Trellis recorded about the agent's drafts in this reply. The studio sends an empty list when there are none. */
-  notes?: ({ kind: "draft_saved"; version_id: string; created: boolean } | { kind: "draft_refused"; message: string })[];
+  notes?: components["schemas"]["AgentEntry"]["notes"];
   subject?: { kind: "integration" };
   message_id?: string;
 }
