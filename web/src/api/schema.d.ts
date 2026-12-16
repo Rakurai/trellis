@@ -115,7 +115,8 @@ export interface paths {
         };
         /**
          * Events
-         * @description `ready` with each thread's revision, then `thread` after each change, `proposal` after each new version.
+         * @description `ready` with each thread's revision, then `thread` after each change, `proposal` after each new version
+         *     and `main` after each advance of Main.
          */
         get: operations["events_api_project_events_get"];
         put?: never;
@@ -190,6 +191,41 @@ export interface paths {
         get: operations["proposal_version_api_project_proposal_versions__version_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/main/revisions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Main Revision */
+        get: operations["main_revision_api_project_main_revisions__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/attempts/{attempt_id}/acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Acceptance */
+        get: operations["review_acceptance_api_project_attempts__attempt_id__acceptance_get"];
+        put?: never;
+        /** Accept Result */
+        post: operations["accept_result_api_project_attempts__attempt_id__acceptance_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -302,6 +338,44 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Acceptable */
+        Acceptable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "acceptable";
+        };
+        /** AcceptanceEvidence */
+        AcceptanceEvidence: {
+            /** Run Config Version */
+            run_config_version: string;
+            /** Evaluation Version */
+            evaluation_version: string;
+            workflow: components["schemas"]["WorkflowGraph"];
+            /** Verdicts */
+            verdicts: components["schemas"]["CheckVerdictView"][];
+            /** Slots */
+            slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
+            /** Missed Optional Targets */
+            missed_optional_targets: components["schemas"]["ReasonView"][];
+            /** Review Token */
+            review_token: string;
+        };
+        /** AcceptanceRequest */
+        AcceptanceRequest: {
+            /** Review Token */
+            review_token: string;
+        };
+        /** AcceptanceReview */
+        AcceptanceReview: {
+            /** Attempt Id */
+            attempt_id: string;
+            source: components["schemas"]["RevisionSource"];
+            /** Offer */
+            offer: components["schemas"]["Acceptable"] | components["schemas"]["Refused"];
+            evidence: components["schemas"]["AcceptanceEvidence"] | null;
+        };
         /** AgentEntry */
         AgentEntry: {
             /**
@@ -525,9 +599,8 @@ export interface components {
         /** EmptyMain */
         EmptyMain: {
             /**
-             * Kind
-             * @default empty
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             kind: "empty";
             /**
@@ -558,7 +631,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "version_not_current" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "version_not_current" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -657,6 +730,16 @@ export interface components {
              */
             kind: "integration";
         };
+        /** InterruptedRefusal */
+        InterruptedRefusal: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "interrupted";
+            /** Message */
+            message: string;
+        };
         /** LocationRequest */
         LocationRequest: {
             /** Location */
@@ -666,6 +749,18 @@ export interface components {
         LocationView: {
             /** Location */
             location: string;
+        };
+        /** MainHasRevisionRefusal */
+        MainHasRevisionRefusal: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "main_has_revision";
+            /** Message */
+            message: string;
+            /** Revision */
+            revision: number;
         };
         /** MessageAccepted */
         MessageAccepted: {
@@ -685,6 +780,18 @@ export interface components {
              * @enum {string}
              */
             status: "missing";
+        };
+        /** NotQualifiedRefusal */
+        NotQualifiedRefusal: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "not_qualified";
+            /** Message */
+            message: string;
+            /** Reasons */
+            reasons: components["schemas"]["ReasonView"][];
         };
         /** OpenProjectRequest */
         OpenProjectRequest: {
@@ -708,6 +815,18 @@ export interface components {
              * Format: date-time
              */
             sent_at: string;
+        };
+        /** OutputUnavailableRefusal */
+        OutputUnavailableRefusal: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "output_unavailable";
+            /** Message */
+            message: string;
+            /** Slot Id */
+            slot_id: string;
         };
         /**
          * Problem
@@ -738,7 +857,8 @@ export interface components {
             name: string;
             /** Path */
             path: string;
-            main: components["schemas"]["EmptyMain"];
+            /** Main */
+            main: components["schemas"]["EmptyMain"] | components["schemas"]["RevisionsMain"] | components["schemas"]["UnreadableMain"];
         };
         /** QualificationView */
         QualificationView: {
@@ -797,6 +917,16 @@ export interface components {
              */
             added_at: string;
         };
+        /** Refused */
+        Refused: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "refused";
+            /** Refusals */
+            refusals: (components["schemas"]["RunningRefusal"] | components["schemas"]["InterruptedRefusal"] | components["schemas"]["NotQualifiedRefusal"] | components["schemas"]["OutputUnavailableRefusal"] | components["schemas"]["MainHasRevisionRefusal"])[];
+        };
         /** RenderFailedSlot */
         RenderFailedSlot: {
             /** Slot Id */
@@ -838,6 +968,46 @@ export interface components {
             kind: "at_revision";
             /** Revision */
             revision: number;
+        };
+        /** RevisionSource */
+        RevisionSource: {
+            /** Attempt Id */
+            attempt_id: string;
+            /** Link */
+            link: string;
+            /** Conversation Position */
+            conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+        };
+        /** RevisionView */
+        RevisionView: {
+            /** Number */
+            number: number;
+            /** Commit */
+            commit: string;
+            /** Run Config Version */
+            run_config_version: string;
+            /** Evaluation Version */
+            evaluation_version: string;
+            workflow: components["schemas"]["WorkflowGraph"];
+            /** Verdicts */
+            verdicts: components["schemas"]["CheckVerdictView"][];
+            /** Missed Optional Targets */
+            missed_optional_targets: components["schemas"]["ReasonView"][];
+            source: components["schemas"]["RevisionSource"];
+            /** Outputs */
+            outputs: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
+        };
+        /** RevisionsMain */
+        RevisionsMain: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "revisions";
+            /** Revision Count */
+            revision_count: number;
+            /** Latest Revision */
+            latest_revision: number;
         };
         /** RunConfig */
         RunConfig: {
@@ -886,6 +1056,16 @@ export interface components {
             attempts: components["schemas"]["AttemptRef"][];
             /** Can Run Again */
             can_run_again: boolean;
+        };
+        /** RunningRefusal */
+        RunningRefusal: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "running";
+            /** Message */
+            message: string;
         };
         /**
          * SaveRequest
@@ -1001,6 +1181,16 @@ export interface components {
         };
         /** Unreadable */
         Unreadable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unreadable";
+            /** Message */
+            message: string;
+        };
+        /** UnreadableMain */
+        UnreadableMain: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1673,6 +1863,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    main_revision_api_project_main_revisions__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    review_acceptance_api_project_attempts__attempt_id__acceptance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceReview"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    accept_result_api_project_attempts__attempt_id__acceptance_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Internal Server Error */
