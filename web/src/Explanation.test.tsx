@@ -77,7 +77,7 @@ test("an interrupted attempt with an unrecognized result says so in words beside
   const result = within(await screen.findByRole("region", { name: "Result" }));
   expect(result.getByText("Interrupted. The render engine stopped before it reported a result.")).toBeVisible();
   expect(result.getByText(UNRECOGNIZED.text)).toBeVisible();
-  expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(result.queryAllByRole("button")).toEqual([]);
 });
 
 test("an attempt with no explanation shows none", async () => {

@@ -103,7 +103,7 @@ test("the result of an interrupted attempt says so in words, keeps what finished
   expect(
     within(screen.getByRole("figure", { name: "Output 2" })).getByText("Missing. The engine produced no output for this slot."),
   ).toBeVisible();
-  expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(within(screen.getByRole("region", { name: "Result" })).queryAllByRole("button")).toEqual([]);
 });
 
 const passed = (slot: string) => ({
@@ -127,5 +127,5 @@ test("an interrupted attempt whose finished outputs satisfy every check shows Qu
   const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
   expect(qualification.getByText("Qualifies")).toBeVisible();
   expect(qualification.getByText("This run was interrupted. The verdict uses only the outputs it finished.")).toBeVisible();
-  expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(within(screen.getByRole("region", { name: "Result" })).queryAllByRole("button")).toEqual([]);
 });

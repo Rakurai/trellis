@@ -295,6 +295,10 @@ class AttemptStore:
             return None
         return self._read_file(self._record(attempt_id))
 
+    def exists(self, attempt_id: str) -> bool:
+        """Whether an attempt record exists under this identifier; malformed identifiers name no attempt."""
+        return bool(_SLOT_ID.fullmatch(attempt_id)) and self._record(attempt_id).is_file()
+
     def for_version(self, run_config_version: str) -> list[Attempt]:
         """The version's attempts as a chain, oldest first: the original, then each Run again after its predecessor."""
         with self._lock:

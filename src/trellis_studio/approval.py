@@ -516,7 +516,7 @@ class ApprovalService:
             return None
         evaluation = (await self._proposal.run_config(attempt.run_config_version)).evaluation
         readable = await asyncio.to_thread(self._readable_images, attempt)
-        return _result_view(attempt, evaluation.checks, readable)
+        return result_view(attempt, evaluation.checks, readable)
 
     def _readable_images(self, attempt: Attempt) -> set[str]:
         """The slots whose retained image the store can read now."""
@@ -599,7 +599,7 @@ def _explanation_view(attempt: Attempt) -> ExplanationView | None:
     return ExplanationView(code=attempt.result.explanation, text=explanation_text(attempt.result.explanation))
 
 
-def _slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:
+def slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:
     image: SlotImage = (
         AvailableImage(url=f"/api/project/attempts/{attempt_id}/outputs/{output.slot_id}/image")
         if output.slot_id in readable
@@ -621,7 +621,7 @@ def _slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> R
             return MissingOutputSlot(slot_id=slot_id, index=index, status=output.status)
 
 
-def _result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[str]) -> ResultView:
+def result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[str]) -> ResultView:
     result = attempt.result
     if result is None:
         raise AssertionError("Only a complete attempt has a result.")
@@ -642,7 +642,7 @@ def _result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[
     return ResultView(
         evaluation_version=result.evaluation_version,
         evidence=PlaceholderEvidence() if placeholder else UnrecordedEvidence(),
-        slots=[_slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
+        slots=[slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
         verdicts=[
             CheckVerdictView(
                 check_id=v.check_id,
