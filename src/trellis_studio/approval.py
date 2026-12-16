@@ -223,11 +223,11 @@ class ApprovalService:
             can_run_again=can_run_again,
         )
 
-    async def approve(self, version: str) -> AttemptView:
+    async def approve(self, version: str, *, confirmed: bool) -> AttemptView:
         started = time.monotonic()
         logger.info("approval started version=%s", version)
         try:
-            attempt = await self._approve(version, await self._position())
+            attempt = await self._approve(version, await self._position(), confirmed)
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning("approval failed version=%s kind=%s duration=%.3fs", version, error.kind.value, elapsed)
@@ -244,12 +244,12 @@ class ApprovalService:
         )
         return await self._attempt_view(attempt)
 
-    async def run_again(self, attempt_id: str) -> AttemptView:
+    async def run_again(self, attempt_id: str, *, confirmed: bool) -> AttemptView:
         """Record and launch one new attempt after a failed or interrupted one, or answer the one already recorded."""
         started = time.monotonic()
         logger.info("run again started attempt=%s", attempt_id)
         try:
-            attempt = await self._run_again(attempt_id, await self._position())
+            attempt = await self._run_again(attempt_id, await self._position(), confirmed)
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning(
@@ -306,14 +306,15 @@ class ApprovalService:
             raise AssertionError("Readiness is ready, incomplete or unreadable.")
         return _Current(version.id, version.run_config, problems)
 
-    async def _approve(self, version: str, position: "_Position") -> Attempt:
+    async def _approve(self, version: str, position: "_Position", confirmed: bool) -> Attempt:
         existing = await asyncio.to_thread(self._store.for_version, version)
         if existing:
             return existing[0]
+        _require_confirmation(confirmed)
         newest = await self._newest(version)
         return await self._judge_and_launch(newest, position, rerun_of=None)
 
-    async def _run_again(self, attempt_id: str, position: "_Position") -> Attempt:
+    async def _run_again(self, attempt_id: str, position: "_Position", confirmed: bool) -> Attempt:
         found = await asyncio.to_thread(self._store.read, attempt_id)
         if found is None:
             raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
@@ -324,6 +325,7 @@ class ApprovalService:
         successor = await asyncio.to_thread(self._store.successor, attempt_id)
         if successor is not None:
             return successor
+        _require_confirmation(confirmed)
         newest = await self._newest(attempt.run_config_version)
         if attempt.state is AttemptState.RUNNING:
             raise StudioError(
@@ -559,6 +561,16 @@ class ApprovalService:
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
         return (await self._proposal.run_config(attempt.run_config_version)).evaluation.version
+
+
+def _require_confirmation(confirmed: bool) -> None:
+    """A request that would start a render needs the operator's confirmation, judged before anything else."""
+    if not confirmed:
+        raise StudioError(
+            ErrorKind.REAL_RENDER_NOT_CONFIRMED,
+            "This run makes one real render through comfy-opt and ComfyUI, "
+            "so it needs your confirmation before it starts.",
+        )
 
 
 def _explanation_view(attempt: Attempt) -> ExplanationView | None:

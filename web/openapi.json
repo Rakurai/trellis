@@ -884,6 +884,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RunAgainRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1155,6 +1172,11 @@
           "version": {
             "type": "string",
             "title": "Version"
+          },
+          "confirmed_real_render": {
+            "type": "boolean",
+            "title": "Confirmed Real Render",
+            "default": false
           }
         },
         "type": "object",
@@ -1729,6 +1751,7 @@
           "run_config_invalid",
           "run_config_incomplete",
           "output_capacity_exceeded",
+          "real_render_not_confirmed",
           "version_not_current",
           "branch_has_active_attempt",
           "attempt_not_found",
@@ -2501,6 +2524,17 @@
         ],
         "title": "RevisionPosition",
         "description": "The thread had `revision` turn log records."
+      },
+      "RunAgainRequest": {
+        "properties": {
+          "confirmed_real_render": {
+            "type": "boolean",
+            "title": "Confirmed Real Render",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "RunAgainRequest"
       },
       "RunConfig": {
         "properties": {

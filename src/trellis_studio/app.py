@@ -59,6 +59,7 @@ _STATUS = {
     ErrorKind.RUN_CONFIG_MISSING: 404,
     ErrorKind.RUN_CONFIG_INVALID: 422,
     ErrorKind.RUN_CONFIG_INCOMPLETE: 422,
+    ErrorKind.REAL_RENDER_NOT_CONFIRMED: 422,
     ErrorKind.OUTPUT_CAPACITY_EXCEEDED: 422,
     ErrorKind.VERSION_NOT_CURRENT: 409,
     ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT: 409,
@@ -110,6 +111,11 @@ class OpenProjectRequest(BaseModel):
 
 class ApprovalRequest(BaseModel):
     version: str
+    confirmed_real_render: bool = False
+
+
+class RunAgainRequest(BaseModel):
+    confirmed_real_render: bool = False
 
 
 class ReferenceList(BaseModel):
@@ -448,6 +454,7 @@ def create_app(
             ErrorKind.RUN_CONFIG_INVALID,
             ErrorKind.RUN_CONFIG_INCOMPLETE,
             ErrorKind.OUTPUT_CAPACITY_EXCEEDED,
+            ErrorKind.REAL_RENDER_NOT_CONFIRMED,
             ErrorKind.VERSION_NOT_CURRENT,
             ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
             ErrorKind.ENGINE_UNAVAILABLE,
@@ -457,13 +464,14 @@ def create_app(
         ),
     )
     async def approve(request: ApprovalRequest) -> AttemptView:
-        return await approval_service().approve(request.version)
+        return await approval_service().approve(request.version, confirmed=request.confirmed_real_render)
 
     @app.post(
         "/api/project/attempts/{attempt_id}/run-again",
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.REAL_RENDER_NOT_CONFIRMED,
             ErrorKind.VERSION_NOT_CURRENT,
             ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
             ErrorKind.ATTEMPT_NOT_FAILED,
@@ -477,8 +485,9 @@ def create_app(
             ErrorKind.THREAD_UNREADABLE,
         ),
     )
-    async def run_again(attempt_id: str) -> AttemptView:
-        return await approval_service().run_again(attempt_id)
+    async def run_again(attempt_id: str, request: RunAgainRequest | None = None) -> AttemptView:
+        confirmed = request is not None and request.confirmed_real_render
+        return await approval_service().run_again(attempt_id, confirmed=confirmed)
 
     @app.get(
         "/api/project/attempts/{attempt_id}",
