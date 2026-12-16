@@ -115,7 +115,8 @@ export interface paths {
         };
         /**
          * Events
-         * @description `ready` with each thread's revision, then `thread` after each change, `proposal` after each new version.
+         * @description `ready` with each thread's revision, then `thread` after each change, `proposal` after each new version
+         *     and `fork` once when a fork becomes visible.
          */
         get: operations["events_api_project_events_get"];
         put?: never;
@@ -188,6 +189,91 @@ export interface paths {
         };
         /** Proposal Version */
         get: operations["proposal_version_api_project_proposal_versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/forks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make Fork */
+        post: operations["make_fork_api_project_forks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/forks/{fork_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fork */
+        get: operations["fork_api_project_forks__fork_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/forks/{fork_id}/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fork Conversation */
+        get: operations["fork_conversation_api_project_forks__fork_id__conversation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/forks/{fork_id}/proposal/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fork Proposal Versions */
+        get: operations["fork_proposal_versions_api_project_forks__fork_id__proposal_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/forks/{fork_id}/proposal/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fork Proposal Version */
+        get: operations["fork_proposal_version_api_project_forks__fork_id__proposal_versions__version_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -358,6 +444,8 @@ export interface components {
             failed: boolean;
             /** Conversation Position */
             conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            /** Can Fork */
+            can_fork: boolean;
         };
         /** AvailableImage */
         AvailableImage: {
@@ -369,6 +457,23 @@ export interface components {
             kind: "available";
             /** Url */
             url: string;
+        };
+        /** AvailableOutput */
+        AvailableOutput: {
+            /**
+             * State
+             * @default available
+             * @constant
+             */
+            state: "available";
+            /** Attempt Id */
+            attempt_id: string;
+            /** Slot Id */
+            slot_id: string;
+            /** Index */
+            index: number;
+            /** Image Url */
+            image_url: string;
         };
         /**
          * BaselineOnly
@@ -558,7 +663,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "version_not_current" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -615,6 +720,137 @@ export interface components {
          * @enum {string}
          */
         FailureKind: "runtime_unavailable" | "reply_failed";
+        /**
+         * ForkDividerEntry
+         * @description Where a fork's own conversation begins, and the result and position it came from.
+         */
+        ForkDividerEntry: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fork_divider";
+            origin: components["schemas"]["ForkOrigin"];
+            /** Position */
+            position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            /** Prefix */
+            prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"] | components["schemas"]["ForkPrefixUnknownPositionView"] | components["schemas"]["ForkPrefixBeyondLogView"];
+        };
+        /** ForkOrigin */
+        ForkOrigin: {
+            /** Attempt Id */
+            attempt_id: string;
+            /** Link */
+            link: string;
+        };
+        /** ForkPrefixBeyondLogView */
+        ForkPrefixBeyondLogView: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "beyond_log";
+            /** Recorded */
+            recorded: number;
+            /** Held */
+            held: number;
+            /** Words */
+            words: string;
+        };
+        /** ForkPrefixCopiedView */
+        ForkPrefixCopiedView: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "copied";
+            /** Records */
+            records: number;
+            /** Words */
+            words: string;
+        };
+        /** ForkPrefixEmptyView */
+        ForkPrefixEmptyView: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "empty";
+            /** Words */
+            words: string;
+        };
+        /** ForkPrefixUnknownPositionView */
+        ForkPrefixUnknownPositionView: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unknown_position";
+            /** Words */
+            words: string;
+        };
+        /** ForkReference */
+        ForkReference: {
+            /** Reference Id */
+            reference_id: string;
+            /** Slot */
+            slot: string;
+            /** Purpose */
+            purpose: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "unavailable";
+        };
+        /**
+         * ForkRequest
+         * @description `request_id` is chosen by the client when the operator acts, so a retry of one action repeats it.
+         */
+        ForkRequest: {
+            /** Request Id */
+            request_id: string;
+            /** Attempt Id */
+            attempt_id: string;
+        };
+        /**
+         * ForkThreadView
+         * @description A fork's thread: the copied entries, then the divider where its own conversation begins.
+         */
+        ForkThreadView: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Revision */
+            revision: number;
+            /** Entries */
+            entries: (components["schemas"]["OperatorEntry"] | components["schemas"]["AgentEntry"] | components["schemas"]["ForkDividerEntry"])[];
+        };
+        /** ForkView */
+        ForkView: {
+            /** Fork Id */
+            fork_id: string;
+            /** Title */
+            title: string;
+            /** Link */
+            link: string;
+            /**
+             * Status
+             * @default idle
+             * @constant
+             */
+            status: "idle";
+            origin: components["schemas"]["ForkOrigin"];
+            /** Proposal Version */
+            proposal_version: string;
+            /** Outputs */
+            outputs: (components["schemas"]["AvailableOutput"] | components["schemas"]["UnavailableOutput"] | components["schemas"]["MissingOutput"])[];
+            /** References */
+            references: components["schemas"]["ForkReference"][];
+            /** Prefix */
+            prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"] | components["schemas"]["ForkPrefixUnknownPositionView"] | components["schemas"]["ForkPrefixBeyondLogView"];
+        };
         /** GraphLink */
         GraphLink: {
             /** From Node */
@@ -673,6 +909,25 @@ export interface components {
             message_id: string;
             /** Reply Id */
             reply_id: string;
+        };
+        /**
+         * MissingOutput
+         * @description The slot never had an image. `status` is the slot's own closed vocabulary value.
+         */
+        MissingOutput: {
+            /**
+             * State
+             * @default missing
+             * @constant
+             */
+            state: "missing";
+            /** Attempt Id */
+            attempt_id: string;
+            /** Slot Id */
+            slot_id: string;
+            /** Index */
+            index: number;
+            status: components["schemas"]["SlotStatus"];
         };
         /** MissingOutputSlot */
         MissingOutputSlot: {
@@ -948,6 +1203,12 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * SlotStatus
+         * @description What became of an output slot; the one vocabulary the store persists and the wire reports.
+         * @enum {string}
+         */
+        SlotStatus: "scored" | "render_failed" | "evaluation_failed_with_image" | "evaluation_failed_without_image" | "missing";
         /** StopAccepted */
         StopAccepted: {
             /** Reply Id */
@@ -987,6 +1248,24 @@ export interface components {
              * @constant
              */
             kind: "unavailable";
+        };
+        /**
+         * UnavailableOutput
+         * @description The slot had an image and the retained file is gone.
+         */
+        UnavailableOutput: {
+            /**
+             * State
+             * @default unavailable
+             * @constant
+             */
+            state: "unavailable";
+            /** Attempt Id */
+            attempt_id: string;
+            /** Slot Id */
+            slot_id: string;
+            /** Index */
+            index: number;
         };
         /**
          * UnknownPosition
@@ -1633,6 +1912,290 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    make_fork_api_project_forks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForkView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    fork_api_project_forks__fork_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForkView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    fork_conversation_api_project_forks__fork_id__conversation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForkThreadView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    fork_proposal_versions_api_project_forks__fork_id__proposal_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionList"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    fork_proposal_version_api_project_forks__fork_id__proposal_versions__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fork_id: string;
                 version_id: string;
             };
             cookie?: never;

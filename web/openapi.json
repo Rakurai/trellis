@@ -307,7 +307,7 @@
     "/api/project/events": {
       "get": {
         "summary": "Events",
-        "description": "`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version.",
+        "description": "`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version\nand `fork` once when a fork becomes visible.",
         "operationId": "events_api_project_events_get",
         "responses": {
           "200": {
@@ -611,6 +611,349 @@
         "summary": "Proposal Version",
         "operationId": "proposal_version_api_project_proposal_versions__version_id__get",
         "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/forks": {
+      "post": {
+        "summary": "Make Fork",
+        "operationId": "make_fork_api_project_forks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForkView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/forks/{fork_id}": {
+      "get": {
+        "summary": "Fork",
+        "operationId": "fork_api_project_forks__fork_id__get",
+        "parameters": [
+          {
+            "name": "fork_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Fork Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForkView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/project/forks/{fork_id}/conversation": {
+      "get": {
+        "summary": "Fork Conversation",
+        "operationId": "fork_conversation_api_project_forks__fork_id__conversation_get",
+        "parameters": [
+          {
+            "name": "fork_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Fork Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForkThreadView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/forks/{fork_id}/proposal/versions": {
+      "get": {
+        "summary": "Fork Proposal Versions",
+        "operationId": "fork_proposal_versions_api_project_forks__fork_id__proposal_versions_get",
+        "parameters": [
+          {
+            "name": "fork_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Fork Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionList"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/forks/{fork_id}/proposal/versions/{version_id}": {
+      "get": {
+        "summary": "Fork Proposal Version",
+        "operationId": "fork_proposal_version_api_project_forks__fork_id__proposal_versions__version_id__get",
+        "parameters": [
+          {
+            "name": "fork_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Fork Id"
+            }
+          },
           {
             "name": "version_id",
             "in": "path",
@@ -1270,6 +1613,10 @@
                 "unknown": "#/components/schemas/UnknownPosition"
               }
             }
+          },
+          "can_fork": {
+            "type": "boolean",
+            "title": "Can Fork"
           }
         },
         "type": "object",
@@ -1284,7 +1631,8 @@
           "link",
           "result",
           "failed",
-          "conversation_position"
+          "conversation_position",
+          "can_fork"
         ],
         "title": "AttemptView"
       },
@@ -1306,6 +1654,40 @@
           "url"
         ],
         "title": "AvailableImage"
+      },
+      "AvailableOutput": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "available",
+            "title": "State",
+            "default": "available"
+          },
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "slot_id",
+          "index",
+          "image_url"
+        ],
+        "title": "AvailableOutput"
       },
       "BaselineOnly": {
         "properties": {
@@ -1719,6 +2101,7 @@
           "run_config_incomplete",
           "output_capacity_exceeded",
           "version_not_current",
+          "fork_is_idle",
           "branch_has_active_attempt",
           "attempt_not_found",
           "attempt_not_failed",
@@ -1737,7 +2120,13 @@
           "workflow_invalid",
           "proposal_invalid",
           "proposal_version_not_found",
-          "proposal_unreadable"
+          "proposal_unreadable",
+          "fork_source_running",
+          "fork_run_config_unreadable",
+          "fork_source_log_unreadable",
+          "fork_write_failed",
+          "fork_request_conflict",
+          "fork_not_found"
         ],
         "title": "ErrorKind"
       },
@@ -1874,6 +2263,377 @@
         ],
         "title": "FailureKind",
         "description": "Why a reply failed, classified at the adapter so no provider or runner text crosses this boundary."
+      },
+      "ForkDividerEntry": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "fork_divider",
+            "title": "Kind",
+            "default": "fork_divider"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ForkOrigin"
+          },
+          "position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnknownPosition"
+              },
+              {
+                "$ref": "#/components/schemas/EmptyPosition"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionPosition"
+              }
+            ],
+            "title": "Position",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "at_revision": "#/components/schemas/RevisionPosition",
+                "empty": "#/components/schemas/EmptyPosition",
+                "unknown": "#/components/schemas/UnknownPosition"
+              }
+            }
+          },
+          "prefix": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForkPrefixCopiedView"
+              },
+              {
+                "$ref": "#/components/schemas/ForkPrefixEmptyView"
+              },
+              {
+                "$ref": "#/components/schemas/ForkPrefixUnknownPositionView"
+              },
+              {
+                "$ref": "#/components/schemas/ForkPrefixBeyondLogView"
+              }
+            ],
+            "title": "Prefix",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "beyond_log": "#/components/schemas/ForkPrefixBeyondLogView",
+                "copied": "#/components/schemas/ForkPrefixCopiedView",
+                "empty": "#/components/schemas/ForkPrefixEmptyView",
+                "unknown_position": "#/components/schemas/ForkPrefixUnknownPositionView"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "origin",
+          "position",
+          "prefix"
+        ],
+        "title": "ForkDividerEntry",
+        "description": "Where a fork's own conversation begins, and the result and position it came from."
+      },
+      "ForkOrigin": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "link"
+        ],
+        "title": "ForkOrigin"
+      },
+      "ForkPrefixBeyondLogView": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "beyond_log",
+            "title": "Kind",
+            "default": "beyond_log"
+          },
+          "recorded": {
+            "type": "integer",
+            "title": "Recorded"
+          },
+          "held": {
+            "type": "integer",
+            "title": "Held"
+          },
+          "words": {
+            "type": "string",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recorded",
+          "held",
+          "words"
+        ],
+        "title": "ForkPrefixBeyondLogView"
+      },
+      "ForkPrefixCopiedView": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "copied",
+            "title": "Kind",
+            "default": "copied"
+          },
+          "records": {
+            "type": "integer",
+            "title": "Records"
+          },
+          "words": {
+            "type": "string",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "records",
+          "words"
+        ],
+        "title": "ForkPrefixCopiedView"
+      },
+      "ForkPrefixEmptyView": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "empty",
+            "title": "Kind",
+            "default": "empty"
+          },
+          "words": {
+            "type": "string",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "words"
+        ],
+        "title": "ForkPrefixEmptyView"
+      },
+      "ForkPrefixUnknownPositionView": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unknown_position",
+            "title": "Kind",
+            "default": "unknown_position"
+          },
+          "words": {
+            "type": "string",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "words"
+        ],
+        "title": "ForkPrefixUnknownPositionView"
+      },
+      "ForkReference": {
+        "properties": {
+          "reference_id": {
+            "type": "string",
+            "title": "Reference Id"
+          },
+          "slot": {
+            "type": "string",
+            "title": "Slot"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reference_id",
+          "slot",
+          "purpose",
+          "state"
+        ],
+        "title": "ForkReference"
+      },
+      "ForkRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Request Id"
+          },
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "attempt_id"
+        ],
+        "title": "ForkRequest",
+        "description": "`request_id` is chosen by the client when the operator acts, so a retry of one action repeats it."
+      },
+      "ForkThreadView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "entries": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/OperatorEntry"
+                },
+                {
+                  "$ref": "#/components/schemas/AgentEntry"
+                },
+                {
+                  "$ref": "#/components/schemas/ForkDividerEntry"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "agent": "#/components/schemas/AgentEntry",
+                  "fork_divider": "#/components/schemas/ForkDividerEntry",
+                  "operator": "#/components/schemas/OperatorEntry"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "entries"
+        ],
+        "title": "ForkThreadView",
+        "description": "A fork's thread: the copied entries, then the divider where its own conversation begins."
+      },
+      "ForkView": {
+        "properties": {
+          "fork_id": {
+            "type": "string",
+            "title": "Fork Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          },
+          "status": {
+            "type": "string",
+            "const": "idle",
+            "title": "Status",
+            "default": "idle"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ForkOrigin"
+          },
+          "proposal_version": {
+            "type": "string",
+            "title": "Proposal Version"
+          },
+          "outputs": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AvailableOutput"
+                },
+                {
+                  "$ref": "#/components/schemas/UnavailableOutput"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingOutput"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Outputs"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/ForkReference"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "prefix": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForkPrefixCopiedView"
+              },
+              {
+                "$ref": "#/components/schemas/ForkPrefixEmptyView"
+              },
+              {
+                "$ref": "#/components/schemas/ForkPrefixUnknownPositionView"
+              },
+              {
+                "$ref": "#/components/schemas/ForkPrefixBeyondLogView"
+              }
+            ],
+            "title": "Prefix",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "beyond_log": "#/components/schemas/ForkPrefixBeyondLogView",
+                "copied": "#/components/schemas/ForkPrefixCopiedView",
+                "empty": "#/components/schemas/ForkPrefixEmptyView",
+                "unknown_position": "#/components/schemas/ForkPrefixUnknownPositionView"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "fork_id",
+          "title",
+          "link",
+          "origin",
+          "proposal_version",
+          "outputs",
+          "references",
+          "prefix"
+        ],
+        "title": "ForkView"
       },
       "GraphLink": {
         "properties": {
@@ -2018,6 +2778,40 @@
           "reply_id"
         ],
         "title": "MessageAccepted"
+      },
+      "MissingOutput": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "missing",
+            "title": "State",
+            "default": "missing"
+          },
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SlotStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "slot_id",
+          "index",
+          "status"
+        ],
+        "title": "MissingOutput",
+        "description": "The slot never had an image. `status` is the slot's own closed vocabulary value."
       },
       "MissingOutputSlot": {
         "properties": {
@@ -2760,6 +3554,18 @@
         ],
         "title": "SendRequest"
       },
+      "SlotStatus": {
+        "type": "string",
+        "enum": [
+          "scored",
+          "render_failed",
+          "evaluation_failed_with_image",
+          "evaluation_failed_without_image",
+          "missing"
+        ],
+        "title": "SlotStatus",
+        "description": "What became of an output slot; the one vocabulary the store persists and the wire reports."
+      },
       "StopAccepted": {
         "properties": {
           "reply_id": {
@@ -2882,6 +3688,36 @@
         },
         "type": "object",
         "title": "UnavailableImage"
+      },
+      "UnavailableOutput": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "State",
+            "default": "unavailable"
+          },
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "slot_id",
+          "index"
+        ],
+        "title": "UnavailableOutput",
+        "description": "The slot had an image and the retained file is gone."
       },
       "UnknownPosition": {
         "properties": {

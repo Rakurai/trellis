@@ -22,6 +22,7 @@ class ErrorKind(StrEnum):
     RUN_CONFIG_INCOMPLETE = "run_config_incomplete"
     OUTPUT_CAPACITY_EXCEEDED = "output_capacity_exceeded"
     VERSION_NOT_CURRENT = "version_not_current"
+    FORK_IS_IDLE = "fork_is_idle"
     BRANCH_HAS_ACTIVE_ATTEMPT = "branch_has_active_attempt"
     ATTEMPT_NOT_FOUND = "attempt_not_found"
     ATTEMPT_NOT_FAILED = "attempt_not_failed"
@@ -41,6 +42,12 @@ class ErrorKind(StrEnum):
     PROPOSAL_INVALID = "proposal_invalid"
     PROPOSAL_VERSION_NOT_FOUND = "proposal_version_not_found"
     PROPOSAL_UNREADABLE = "proposal_unreadable"
+    FORK_SOURCE_RUNNING = "fork_source_running"
+    FORK_RUN_CONFIG_UNREADABLE = "fork_run_config_unreadable"
+    FORK_SOURCE_LOG_UNREADABLE = "fork_source_log_unreadable"
+    FORK_WRITE_FAILED = "fork_write_failed"
+    FORK_REQUEST_CONFLICT = "fork_request_conflict"
+    FORK_NOT_FOUND = "fork_not_found"
 
 
 class ErrorBody(BaseModel):

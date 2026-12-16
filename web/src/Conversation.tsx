@@ -1,13 +1,16 @@
-import { Alert, Box, Button, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Link, TextField, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
 import { threadKey } from "./conversationQueries";
+import { forkThreadKey } from "./forkQueries";
 import { readinessWord, shortId, useVersionList } from "./proposalQueries";
 
-type Entry = components["schemas"]["ThreadView"]["entries"][number];
+type Entry = components["schemas"]["ThreadView"]["entries"][number] | components["schemas"]["ForkThreadView"]["entries"][number];
+type DividerEntry = components["schemas"]["ForkDividerEntry"];
 type AgentEntry = components["schemas"]["AgentEntry"];
 type Note = AgentEntry["notes"][number];
 
@@ -22,18 +25,22 @@ const inFlight = (entry: Entry): entry is AgentEntry =>
   entry.kind === "agent" && (entry.state === "streaming" || entry.state === "stopping");
 
 /**
- * The Integration thread as the studio stores it, with a composer. The workspace's project event stream refetches the
- * stored thread when it reports a new revision, so a dropped stream converges on reconnect.
+ * The Integration thread as the studio stores it, with a composer, or the thread of the fork `forkId` names, which has
+ * none in this slice. The workspace's project event stream refetches the stored thread when it reports a new revision,
+ * so a dropped stream converges on reconnect.
  */
-export function ConversationThread({ onOpenVersion }: { onOpenVersion: (versionId: string) => void }) {
+export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (versionId: string) => void; forkId?: string }) {
   const api = useApi();
   const queries = useQueryClient();
   const [draft, setDraft] = useState("");
 
   const thread = useQuery({
-    queryKey: threadKey,
+    queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId),
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/project/conversations/integration");
+      const { data, error } =
+        forkId === undefined
+          ? await api.GET("/api/project/conversations/integration")
+          : await api.GET("/api/project/forks/{fork_id}/conversation", { params: { path: { fork_id: forkId } } });
       if (error || !data) throw new Error(failureMessage(error, "The conversation did not load."));
       return data;
     },
@@ -60,7 +67,7 @@ export function ConversationThread({ onOpenVersion }: { onOpenVersion: (versionI
     onSuccess: () => queries.invalidateQueries({ queryKey: threadKey }),
   });
 
-  const entries = thread.data?.entries ?? [];
+  const entries: Entry[] = thread.data?.entries ?? [];
   const replying = entries.some(inFlight);
   const streaming = entries.find((entry): entry is AgentEntry => entry.kind === "agent" && entry.state === "streaming");
   const [refusal, setRefusal] = useState(false);
@@ -97,8 +104,17 @@ export function ConversationThread({ onOpenVersion }: { onOpenVersion: (versionI
         <Box sx={{ mt: "auto" }} />
         {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
         {thread.data && entries.length === 0 && <Typography sx={muted}>No messages yet</Typography>}
-        {entries.map((entry) => (entry.kind === "operator" ? <OperatorTurn key={entry.id} text={entry.text} /> : <AgentTurn key={entry.id} entry={entry} onOpenVersion={onOpenVersion} />))}
+        {entries.map((entry) => {
+          if (entry.kind === "operator") return <OperatorTurn key={entry.id} text={entry.text} />;
+          if (entry.kind === "fork_divider") return <ForkDivider key="fork-divider" entry={entry} />;
+          return <AgentTurn key={entry.id} entry={entry} onOpenVersion={onOpenVersion} />;
+        })}
       </Box>
+      {forkId !== undefined ? (
+        <Box sx={{ flex: "none", p: 2, borderTop: "1px solid #23262C" }}>
+          <Typography sx={muted}>Messaging in a fork arrives later. This fork keeps the conversation it was made with.</Typography>
+        </Box>
+      ) : (
       <Box
         component="form"
         onSubmit={(event) => {
@@ -135,7 +151,20 @@ export function ConversationThread({ onOpenVersion }: { onOpenVersion: (versionI
           </Button>
         </Box>
       </Box>
+      )}
     </>
+  );
+}
+
+/** Where the fork's own conversation begins: the result it came from, and the studio's words for what the fork did with the position. */
+function ForkDivider({ entry }: { entry: DividerEntry }) {
+  return (
+    <Box role="group" aria-label="Fork divider" sx={{ borderTop: "1px solid #3A3F47", pt: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
+      <Link component={RouterLink} to={entry.origin.link} sx={{ fontSize: 12.5 }}>
+        {`Forked from ${entry.origin.attempt_id}`}
+      </Link>
+      <Typography sx={muted}>{entry.prefix.words}</Typography>
+    </Box>
   );
 }
 

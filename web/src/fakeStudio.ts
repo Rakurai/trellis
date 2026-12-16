@@ -3,6 +3,12 @@ import type { components } from "./api/schema";
 import type { EventStreamLike, OpenEventStream } from "./api/events";
 import { fakeProposal, type FakeVersionSeed } from "./fakeProposal";
 
+type Schemas = components["schemas"];
+type AttemptView = Schemas["AttemptView"];
+type ForkView = Schemas["ForkView"];
+type ForkEntry = Schemas["ForkThreadView"]["entries"][number];
+type Prefix = ForkView["prefix"];
+
 interface Failure {
   kind: string;
   message: string;
@@ -40,9 +46,43 @@ interface Options {
   project?: { name: string; path: string };
   /** What the studio reports about the recorded or given project that failed to open. */
   openFailure?: Failure;
+  /** The location the studio last recorded. The root address returns to it. */
+  location?: string;
+  /** Attempts the studio already records, as the attempt route reports them. */
+  attempts?: AttemptView[];
+  /** Fork workspaces the studio already stores, as after reopening the project. */
+  forks?: FakeForkSeed[];
 }
 
-const knownLocations = ["integration"];
+/** A fork workspace the studio already stores. */
+export interface FakeForkSeed {
+  fork_id: string;
+  title?: string;
+  origin?: string;
+  outputs?: ForkView["outputs"];
+  references?: ForkView["references"];
+  prefix?: Prefix;
+  /** The fork's thread: copied entries, then the divider. A divider for the origin is added when the list has none. */
+  entries?: ForkEntry[];
+  /** The inherited proposal version the fork's line starts at. */
+  version?: FakeVersionSeed;
+}
+
+interface StoredFork extends FakeForkSeed {
+  title: string;
+  origin: string;
+  outputs: ForkView["outputs"];
+  references: ForkView["references"];
+  prefix: Prefix;
+  entries: ForkEntry[];
+  proposal: ReturnType<typeof fakeProposal>;
+  versionId: string;
+  requestId?: string;
+}
+
+const forkRoutes = /^\/api\/project\/forks\/([^/]+)(\/.*)?$/;
+const refusal = (kind: Schemas["ErrorKind"], message: string, status: number) =>
+  Response.json({ error: { kind, message } } satisfies Schemas["ErrorResponse"], { status });
 
 /** A project event stream the test controls: it can push events, drop and come back as a browser's does. */
 function fakeEventStream() {
@@ -90,6 +130,88 @@ export function fakeStudio(options: Options = {}) {
   const stops: string[] = [];
   const proposal = fakeProposal(references, options.proposal);
   const events = fakeEventStream();
+  const attempts: AttemptView[] = [...(options.attempts ?? [])];
+  const forks = new Map<string, StoredFork>();
+  const forkPosts: { request_id: string; attempt_id: string }[] = [];
+  let forkFailure: Failure | null = null;
+  const recordedLocation = options.location ?? "integration";
+  const storeFork = (seed: FakeForkSeed, requestId?: string): StoredFork => {
+    const origin = seed.origin ?? "a1";
+    const prefix = seed.prefix ?? { kind: "empty", words: "This fork starts from the beginning of the conversation." };
+    const proposal = fakeProposal(references, [seed.version ?? {}], `/api/project/forks/${seed.fork_id}/proposal`);
+    const stored: StoredFork = {
+      ...seed,
+      title: seed.title ?? `Fork of ${origin.slice(0, 8)}`,
+      origin,
+      outputs: seed.outputs ?? [],
+      references: seed.references ?? [],
+      prefix,
+      entries: [...(seed.entries ?? [])],
+      proposal,
+      versionId: "1".repeat(40),
+      requestId,
+    };
+    if (!stored.entries.some((entry) => entry.kind === "fork_divider"))
+      stored.entries.push({
+        kind: "fork_divider",
+        origin: { attempt_id: origin, link: `/results/${origin}` },
+        position: { kind: "unknown" },
+        prefix,
+      });
+    forks.set(seed.fork_id, stored);
+    return stored;
+  };
+  for (const seed of options.forks ?? []) storeFork(seed);
+  const forkView = (fork: StoredFork): ForkView => ({
+    fork_id: fork.fork_id,
+    title: fork.title,
+    link: `/forks/${fork.fork_id}`,
+    status: "idle",
+    origin: { attempt_id: fork.origin, link: `/results/${fork.origin}` },
+    proposal_version: fork.versionId,
+    outputs: fork.outputs,
+    references: fork.references,
+    prefix: fork.prefix,
+  });
+  const forkNotFound = () => refusal("fork_not_found", "This project has no fork at that address.", 404);
+  const forkResponse = async (path: string, request: Request): Promise<Response | null> => {
+    if (path === "/api/project/forks" && request.method === "POST") {
+      const body = (await request.json()) as { request_id: string; attempt_id: string };
+      forkPosts.push(body);
+      if (forkFailure) {
+        const { kind, message } = forkFailure;
+        forkFailure = null;
+        return Response.json({ error: { kind, message } }, { status: 500 });
+      }
+      const source = attempts.find((attempt) => attempt.attempt_id === body.attempt_id);
+      if (!source) return refusal("attempt_not_found", "That result is not recorded.", 404);
+      if (source.state === "running") return refusal("fork_source_running", "That attempt is still running, so it has no result to branch from.", 409);
+      const existing = [...forks.values()].find((fork) => fork.requestId === body.request_id);
+      if (existing) return Response.json(forkView(existing));
+      const stored = storeFork(
+        {
+          fork_id: `f${String(forks.size + 1).padStart(24, "0")}`,
+          origin: source.attempt_id,
+          outputs: (source.result?.slots ?? []).map((slot) =>
+            "image" in slot && slot.image.kind === "available"
+              ? { state: "available", attempt_id: source.attempt_id, slot_id: slot.slot_id, index: slot.index, image_url: slot.image.url }
+              : { state: "unavailable", attempt_id: source.attempt_id, slot_id: slot.slot_id, index: slot.index },
+          ),
+        },
+        body.request_id,
+      );
+      return Response.json(forkView(stored));
+    }
+    const route = path.match(forkRoutes);
+    if (!route) return null;
+    const fork = forks.get(route[1] ?? "");
+    if (!fork) return forkNotFound();
+    const rest = route[2] ?? "";
+    if (rest === "") return Response.json(forkView(fork));
+    if (rest === "/conversation")
+      return Response.json({ id: fork.fork_id, title: fork.title, revision: fork.entries.length, entries: fork.entries } satisfies Schemas["ForkThreadView"]);
+    return fork.proposal.handle(path, request);
+  };
   let revision = entries.length;
   const streaming = () => entries.find((entry) => entry.kind === "agent" && entry.state === "streaming");
   const announce = () => events.emit("thread", { thread: "integration", revision });
@@ -99,7 +221,7 @@ export function fakeStudio(options: Options = {}) {
     if (path === "/api/studio")
       return Response.json({
         project,
-        location: project ? "integration" : null,
+        location: project ? recordedLocation : null,
         open_failure: openFailure,
         suggested_directory: "/home/me/trellis-projects/my-project",
       });
@@ -112,7 +234,8 @@ export function fakeStudio(options: Options = {}) {
     if (path === "/api/project/location" && request.method === "PUT") {
       const { location } = (await request.json()) as { location: string };
       viewed.push(location);
-      if (!knownLocations.includes(location))
+      const known = location === "integration" || (location.startsWith("forks/") && forks.has(location.slice("forks/".length)));
+      if (!known)
         return Response.json(
           { error: { kind: "location_not_found", message: `This project has no location called ${location}.` } },
           { status: 404 },
@@ -148,6 +271,13 @@ export function fakeStudio(options: Options = {}) {
       }
       return Response.json({ reply_id: stop[1] ?? "", state: "stopping" }, { status: 202 });
     }
+    const attempt = path.match(/^\/api\/project\/attempts\/([^/]+)$/);
+    if (attempt) {
+      const found = attempts.find((candidate) => candidate.attempt_id === attempt[1]);
+      return found ? Response.json(found) : refusal("attempt_not_found", "That result is not recorded.", 404);
+    }
+    const forked = await forkResponse(path, request);
+    if (forked) return forked;
     if (path === "/api/project/references" && request.method === "POST") {
       const form = await request.formData();
       const purpose = String(form.get("purpose") ?? "").trim();
@@ -227,5 +357,32 @@ export function fakeStudio(options: Options = {}) {
       return version;
     },
   };
-  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events };
+  const forkControl = {
+    /** Every fork request the studio received, in order. */
+    posts: forkPosts,
+    /** How many workspaces the studio stores. */
+    get count() {
+      return forks.size;
+    },
+    /** The next fork request fails with the studio's words and makes nothing, as a write failure does. */
+    failNext(failure: Failure) {
+      forkFailure = failure;
+    },
+    /** A fork appears in the stored state and is announced, as when another window made it. */
+    add(seed: FakeForkSeed) {
+      storeFork(seed);
+      events.emit("fork", { fork_id: seed.fork_id });
+    },
+    /** The fork's stored thread gains an entry while no client is listening: nothing is announced. */
+    appendQuietly(forkId: string, entry: ForkEntry) {
+      const fork = forks.get(forkId);
+      if (!fork) throw new Error(`no fork ${forkId}`);
+      fork.entries.push(entry);
+    },
+    /** The studio announces a change to a fork. */
+    announce(forkId: string) {
+      events.emit("fork", { fork_id: forkId });
+    },
+  };
+  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events, forks: forkControl };
 }

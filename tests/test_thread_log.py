@@ -6,18 +6,18 @@ from pathlib import Path
 import pytest
 
 from trellis_studio.errors import ErrorKind, StudioError
-from trellis_studio.thread import IntegrationThread
+from trellis_studio.thread import Thread
 
 MESSAGE = '{"kind":"operator_message","id":"m1","text":"hi","sent_at":"2026-12-14T10:00:00Z"}\n'
 START = '{"kind":"reply_started","reply_id":"r1","message_id":"m1","started_at":"2026-12-14T10:00:01Z"}\n'
 DELTA = '{"kind":"text_delta","reply_id":"r1","text":"Hel"}\n'
 
 
-def make_thread(tmp_path: Path, log: str) -> IntegrationThread:
+def make_thread(tmp_path: Path, log: str) -> Thread:
     directory = tmp_path / "threads" / "integration"
     directory.mkdir(parents=True)
     (directory / "turns.jsonl").write_text(log)
-    return IntegrationThread(directory, tmp_path / "agent", None)
+    return Thread(directory, tmp_path / "agent", None)
 
 
 def test_a_torn_final_record_is_ignored_and_its_reply_is_partial(

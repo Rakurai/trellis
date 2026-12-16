@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -21,6 +22,8 @@ MARKER_FILE = "trellis-project.json"
 LOCK_FILE = "trellis-studio.lock"
 LOCATIONS = ("integration",)
 DEFAULT_LOCATION = "integration"
+FORK_LOCATION = re.compile(r"forks/(f[0-9a-f]{24})")
+"""A fork workspace's location. It exists only while the fork has its record."""
 _IDENTITY = ("-c", "user.name=Trellis", "-c", "user.email=trellis@localhost")
 
 
@@ -237,6 +240,12 @@ def _read_location(path: Path) -> str:
         return DEFAULT_LOCATION
     except (OSError, ValidationError) as error:
         logger.warning("Ignoring the location file %s: %s", file, error)
+        return DEFAULT_LOCATION
+    fork = FORK_LOCATION.fullmatch(stored.location)
+    if fork is not None:
+        if (state_directory(path) / "threads" / fork.group(1) / "fork.json").is_file():
+            return stored.location
+        logger.warning("Ignoring the location file %s: the fork %s no longer exists", file, fork.group(1))
         return DEFAULT_LOCATION
     if stored.location not in LOCATIONS:
         logger.warning("Ignoring the location file %s: unknown location %s", file, stored.location)

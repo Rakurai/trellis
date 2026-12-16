@@ -65,7 +65,7 @@ function isUiWorkflow(text: string): boolean {
 }
 
 /** Versions are kept newest first, as the studio lists them. Ids are 40 characters, as a commit's are. */
-export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersionSeed[] = []) {
+export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersionSeed[] = [], base = "/api/project/proposal") {
   const versions: StoredVersion[] = [];
   const viewOf = (version: StoredVersion): Schemas["VersionView"] => ({
     id: version.id,
@@ -134,11 +134,11 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
   }
 
   async function handle(path: string, request: Request): Promise<Response | null> {
-    if (path === "/api/project/proposal/versions" && request.method === "GET")
+    if (path === `${base}/versions` && request.method === "GET")
       return Response.json({
         versions: versions.map(({ id, saved_at, source, readiness }) => ({ id, saved_at, source, readiness })),
       } satisfies Schemas["VersionList"]);
-    if (path === "/api/project/proposal/versions" && request.method === "POST") {
+    if (path === `${base}/versions` && request.method === "POST") {
       const body = (await request.json()) as FakeSave;
       const workflow = body.workflow ?? versions[0]?.workflow;
       if (workflow === undefined) return refusal("proposal_invalid", "Supply a workflow file to create the proposal.");
@@ -150,7 +150,7 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
       versions.unshift(candidate);
       return Response.json({ created: true, version: viewOf(candidate) } satisfies Schemas["SaveResult"]);
     }
-    const one = path.match(/^\/api\/project\/proposal\/versions\/([^/]+)$/);
+    const one = path.startsWith(`${base}/versions/`) ? path.slice(`${base}/versions/`.length).match(/^([^/]+)$/) : null;
     if (one && request.method === "GET") {
       const found = versions.find((version) => version.id === one[1]);
       return found ? Response.json(viewOf(found) satisfies Schemas["VersionView"]) : refusal("proposal_version_not_found", "There is no such version.", 404);

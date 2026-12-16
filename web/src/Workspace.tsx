@@ -6,6 +6,8 @@ import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { ConversationThread } from "./Conversation";
+import { ForkMain } from "./ForkWorkspace";
+import { useFork } from "./forkQueries";
 import { Proposal } from "./Proposal";
 import { useProjectEvents } from "./projectEvents";
 import { References } from "./References";
@@ -20,12 +22,15 @@ const sectionLabel = {
 } as const;
 
 /** The Round 2 laptop layout: project sidebar, workspace and conversation side by side. */
-export function Workspace({ project, location }: { project: ProjectView; location: string | null }) {
+export function Workspace({ project, location, forkId }: { project: ProjectView; location: string | null; forkId?: string }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
   useProjectEvents();
   // The displayed version is the workspace's to hold: the proposal region shows it and the conversation can open one into it.
   const [selected, setSelected] = useState<string | null>(null);
+  // A fork's location is recorded only once the studio has shown that the fork exists.
+  const fork = useFork(forkId ?? null);
+  const viewed = forkId === undefined ? location : fork.data ? `forks/${forkId}` : null;
   return (
     <Box
       sx={{
@@ -36,8 +41,16 @@ export function Workspace({ project, location }: { project: ProjectView; locatio
       }}
     >
       <Sidebar project={project} location={location} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
-      <Main project={project} location={location} selected={selected} onSelect={setSelected} />
-      <Conversation open={conversationOpen} onToggle={() => setConversationOpen((v) => !v)} onOpenVersion={setSelected} />
+      <Main project={project} location={viewed} forkId={forkId} selected={selected} onSelect={setSelected} />
+      {(forkId === undefined || fork.data) && (
+        <Conversation
+          open={conversationOpen}
+          onToggle={() => setConversationOpen((v) => !v)}
+          onOpenVersion={setSelected}
+          forkId={forkId}
+          title={fork.data?.title ?? "Integration"}
+        />
+      )}
     </Box>
   );
 }
@@ -156,15 +169,29 @@ function useReportLocation(location: string | null) {
 function Main({
   project,
   location,
+  forkId,
   selected,
   onSelect,
 }: {
   project: ProjectView;
   location: string | null;
+  forkId: string | undefined;
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
   const report = useReportLocation(location);
+  if (forkId !== undefined) {
+    return (
+      <>
+        {report.isError && (
+          <Alert severity="error" sx={{ m: 2 }}>
+            {report.error.message}
+          </Alert>
+        )}
+        <ForkMain forkId={forkId} projectName={project.name} />
+      </>
+    );
+  }
   if (!location) {
     return (
       <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, p: 3, bgcolor: "#16181C" }}>
@@ -231,7 +258,19 @@ function Main({
   );
 }
 
-function Conversation({ open, onToggle, onOpenVersion }: { open: boolean; onToggle: () => void; onOpenVersion: (id: string) => void }) {
+function Conversation({
+  open,
+  onToggle,
+  onOpenVersion,
+  forkId,
+  title,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  onOpenVersion: (id: string) => void;
+  forkId: string | undefined;
+  title: string;
+}) {
   return (
     <Box
       component="aside"
@@ -259,12 +298,12 @@ function Conversation({ open, onToggle, onOpenVersion }: { open: boolean; onTogg
       >
         {open && (
           <Typography component="h2" sx={{ fontWeight: 600, fontSize: 13.5 }}>
-            Integration
+            {title}
           </Typography>
         )}
         <PanelToggle label={open ? "Hide conversation" : "Show conversation"} expanded={open} direction={open ? "right" : "left"} onToggle={onToggle} />
       </Box>
-      {open && <ConversationThread onOpenVersion={onOpenVersion} />}
+      {open && <ConversationThread onOpenVersion={onOpenVersion} forkId={forkId} />}
     </Box>
   );
 }
