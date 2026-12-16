@@ -219,4 +219,6 @@ def test_approval_and_run_again_are_the_only_operations_that_can_start_a_render(
         # A fork's thread is the same agent conversation with the same tool allow-list, which has no launch tool.
         ("post", "/api/project/forks/{fork_id}/messages"),
         ("post", "/api/project/forks/{fork_id}/replies/{reply_id}/stop"),
+        # Renaming rewrites the title in a fork's own record and nothing else; it has no engine adapter to reach (#198).
+        ("put", "/api/project/forks/{fork_id}/title"),
     }
