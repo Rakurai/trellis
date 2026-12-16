@@ -7,7 +7,6 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from types import TracebackType
 
 import httpx
 import uvicorn
@@ -20,8 +19,7 @@ from trellis_studio.node_types import NodeTypeSource
 class EventStream:
     """The studio's project event stream, read one event at a time."""
 
-    def __init__(self, response: httpx.Response, lines: Iterator[str]) -> None:
-        self.response = response
+    def __init__(self, lines: Iterator[str]) -> None:
         self._lines = lines
 
     def next_event(self) -> tuple[str, dict[str, object]]:
@@ -35,15 +33,15 @@ class EventStream:
                 return name, json.loads(data)
         raise AssertionError("the event stream ended")
 
-    def wait_for_revision(self, revision: int, thread: str = "integration") -> int:
-        """Read until the stream reports the thread at `revision` or later, and return what it reported."""
+    def wait_for_revision(self, revision: int) -> int:
+        """Read until the stream reports the integration thread at `revision` or later, and return what it reported."""
         while True:
             name, data = self.next_event()
             if name == "ready":
                 threads = data["threads"]
                 assert isinstance(threads, dict)
-                reported = threads[thread]
-            elif name == "thread" and data["thread"] == thread:
+                reported = threads["integration"]
+            elif name == "thread" and data["thread"] == "integration":
                 reported = data["revision"]
             else:
                 continue
@@ -75,18 +73,10 @@ class Studio:
     def events(self) -> Iterator[EventStream]:
         with self.http.stream("GET", "/api/project/events", timeout=httpx.Timeout(30)) as response:
             response.raise_for_status()
-            yield EventStream(response, response.iter_lines())
+            yield EventStream(response.iter_lines())
 
     def stop(self) -> None:
         """End the studio as a graceful shutdown does, releasing the project lock."""
         self.http.close()
         self.server.should_exit = True
         self._thread.join(timeout=30)
-
-    def __enter__(self) -> "Studio":
-        return self
-
-    def __exit__(
-        self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
-    ) -> None:
-        self.stop()

@@ -55,7 +55,6 @@ read it. The report key `ending` set to `failed` makes the run end without usabl
 """
 
 import argparse
-import hashlib
 import json
 import os
 import sys
@@ -115,7 +114,6 @@ def main() -> None:
             "run_id": args.run_id,
             "run_dir": str(args.run_dir),
             "pid": os.getpid(),
-            "workflow_sha256": hashlib.sha256(workflow).hexdigest(),
             "seeds": goal["seeds"],
             "output_count": total,
             "bindings": goal["bindings"],

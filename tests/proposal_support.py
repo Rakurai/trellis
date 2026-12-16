@@ -81,13 +81,13 @@ def save_body(
     }
 
 
-def complete_body(reference_id: str, workflow: str | None = None, seeds: Iterable[int] = (11, 12)) -> dict[str, object]:
+def complete_body(reference_id: str, workflow: str | None = None) -> dict[str, object]:
     """Everything `docs/model.md` asks for, so the version is complete once its node types are known."""
     return save_body(
         workflow if workflow is not None else workflow_text(),
         bindings=[(reference_id, "Structure")],
         checks=[prompt_check(), style_target()],
-        seeds=seeds,
+        seeds=(11, 12),
         output_count=2,
     )
 

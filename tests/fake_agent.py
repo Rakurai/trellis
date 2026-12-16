@@ -59,9 +59,9 @@ class FakeReply(AgentReply):
         call = operation() if name == "list_references" else operation(arguments)
         return asyncio.run_coroutine_threadsafe(call, self._loop)
 
-    def call(self, name: str, arguments: object | None = None, timeout: float = 20) -> OperationResult:
+    def call(self, name: str, arguments: object | None = None) -> OperationResult:
         """Like `start_call`, waiting for the operation's result."""
-        return self.start_call(name, arguments).result(timeout)
+        return self.start_call(name, arguments).result(20)
 
     async def events(self) -> AsyncIterator[ReplyEvent]:
         if self._announce_session:
@@ -99,9 +99,9 @@ class FakeAgent(AgentRuntime):
             self._started.notify_all()
         return reply
 
-    def reply(self, number: int = 1, timeout: float = 10) -> FakeReply:
+    def reply(self, number: int = 1) -> FakeReply:
         """The `number`th reply the studio started, waiting for it if it has not started yet."""
         with self._started:
-            if not self._started.wait_for(lambda: len(self._replies) >= number, timeout):
+            if not self._started.wait_for(lambda: len(self._replies) >= number, 10):
                 raise AssertionError(f"the studio never started reply {number}")
             return self._replies[number - 1]
