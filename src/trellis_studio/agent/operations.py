@@ -11,8 +11,9 @@ from typing import Protocol
 LIST_REFERENCES = "list_references"
 READ_PROPOSAL_VERSION = "read_proposal_version"
 DRAFT_RUN_CONFIG = "draft_run_config"
+LIST_TRUSTED_HANDLES = "list_trusted_handles"
 
-OPERATION_NAMES = (LIST_REFERENCES, READ_PROPOSAL_VERSION, DRAFT_RUN_CONFIG)
+OPERATION_NAMES = (LIST_REFERENCES, READ_PROPOSAL_VERSION, DRAFT_RUN_CONFIG, LIST_TRUSTED_HANDLES)
 """Every operation the agent can call. Each name is also the `AgentOperations` method that runs it."""
 
 
@@ -25,6 +26,7 @@ class Refusal(StrEnum):
     PROPOSAL_CHANGED = "proposal_changed"
     NOT_FOUND = "not_found"
     UNAVAILABLE = "unavailable"
+    TRUSTED_VALUE_WITHHELD = "trusted_value_withheld"
 
 
 @dataclass(frozen=True)
@@ -44,3 +46,6 @@ class AgentOperations(Protocol):
 
     async def draft_run_config(self, arguments: object) -> OperationResult:
         """The only write: a full save of the proposal, attributed to the agent."""
+
+    async def list_trusted_handles(self) -> OperationResult:
+        """The public names of the registered trusted values. Never a value."""

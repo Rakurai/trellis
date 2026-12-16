@@ -41,6 +41,7 @@ from trellis_studio.agent.studio_operations import (
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.conversation_position import ConversationPosition
 from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.trusted import TrustedStore
 
 logger = logging.getLogger("trellis_studio")
 
@@ -485,7 +486,9 @@ class Thread:
         title: str = INTEGRATION_TITLE,
         rebuilds_session: bool = False,
         on_change: Callable[[str, int], None] | None = None,
+        trusted: TrustedStore | None = None,
     ) -> None:
+        self._trusted = trusted
         self._rebuilds = rebuilds_session
         self._on_change = on_change
         self._thread_id = thread_id
@@ -543,8 +546,16 @@ class Thread:
                 raise StudioError(
                     ErrorKind.REPLY_IN_PROGRESS, "The Studio Agent is still replying. Wait for it or stop the reply."
                 )
+            values = await self._trusted.values() if self._trusted is not None else []
+            if any(value in text for value in values):
+                logger.warning("Message refused: thread %s, it contained a trusted value", self._thread_id)
+                raise StudioError(
+                    ErrorKind.TRUSTED_VALUE_DETECTED,
+                    "This message contains a trusted value, so it was not stored or sent. Name the value's handle "
+                    "instead and send the message again.",
+                )
             session = await self._session()
-            history = self._history() if self._rebuilds and not session.session_established else ()
+            history = self._history(values) if self._rebuilds and not session.session_established else ()
             message_id, reply_id = uuid.uuid4().hex, uuid.uuid4().hex
             now = datetime.now(UTC)
             await self._write(OperatorMessage(id=message_id, text=text, sent_at=now), durable=True)
@@ -626,10 +637,14 @@ class Thread:
         if self._on_change is not None and self._records is not None:
             self._on_change(self._thread_id, len(self._records))
 
-    def _history(self) -> tuple[PriorTurn, ...]:
+    def _history(self, values: list[str]) -> tuple[PriorTurn, ...]:
+        """The prior turns for a rebuilt session, leaving out any turn that holds a registered value. The log is
+        not changed."""
         assert self._records is not None
         turns: list[PriorTurn] = []
         for entry in _entries(self._records, set()):
+            if isinstance(entry, OperatorEntry | AgentEntry) and any(value in entry.text for value in values):
+                continue
             if isinstance(entry, OperatorEntry):
                 turns.append(PriorOperatorMessage(entry.text))
             elif isinstance(entry, AgentEntry):

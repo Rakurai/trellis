@@ -219,6 +219,26 @@ def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
     return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
 
 
+def _declared_message_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
+    """The failures of a message route. Its 422 is either a refusal of the message's content or, for a blank message,
+    the framework's validation error, so the document names both bodies."""
+    responses = _declared_failures(*kinds)
+    responses[422] = {
+        "description": "Unprocessable Content",
+        "content": {
+            "application/json": {
+                "schema": {
+                    "anyOf": [
+                        {"$ref": "#/components/schemas/ErrorResponse"},
+                        {"$ref": "#/components/schemas/HTTPValidationError"},
+                    ]
+                }
+            }
+        },
+    }
+    return responses
+
+
 def create_app(
     web_root: Path = BUILT_WEB_APP,
     project_path: Path | None = None,
@@ -285,15 +305,21 @@ def create_app(
                 references = ReferenceStore(state / "references")
                 proposal = ProposalStore(Path(held.view.path), references, node_source)
                 main = MainStore(Path(held.view.path))
-                trusted = TrustedStore(state)
+                store = trusted = TrustedStore(state)
                 thread = Thread(
                     state / "threads" / THREAD_ID,
                     state / "agent",
                     agent,
-                    lambda record: StudioOperations(references, proposal, record),
+                    lambda record: StudioOperations(references, proposal, record, store),
+                    trusted=store,
                 )
                 forks = ForkService(
-                    Path(held.view.path), AttemptStore(Path(held.view.path) / ".git"), references, node_source, agent
+                    Path(held.view.path),
+                    AttemptStore(Path(held.view.path) / ".git"),
+                    references,
+                    node_source,
+                    store,
+                    agent,
                 )
         except StudioError as error:
             elapsed = time.monotonic() - started
@@ -387,7 +413,7 @@ def create_app(
     @app.post(
         "/api/project/conversations/integration/messages",
         status_code=202,
-        responses=_declared_failures(
+        responses=_declared_message_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.REPLY_IN_PROGRESS,
             ErrorKind.THREAD_UNREADABLE,
@@ -672,7 +698,7 @@ def create_app(
     @app.post(
         "/api/project/forks/{fork_id}/messages",
         status_code=202,
-        responses=_declared_failures(
+        responses=_declared_message_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
             ErrorKind.FORK_DAMAGED,
