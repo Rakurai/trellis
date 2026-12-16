@@ -40,9 +40,11 @@ interface Options {
   project?: { name: string; path: string };
   /** What the studio reports about the recorded or given project that failed to open. */
   openFailure?: Failure;
+  /** Retained attempts the studio holds, by attempt id. Each is a location, `results/<id>`, while it is held. */
+  attempts?: Record<string, object>;
+  /** The location the studio has recorded for the project; integration when unset. */
+  location?: string;
 }
-
-const knownLocations = ["integration"];
 
 /** A project event stream the test controls: it can push events, drop and come back as a browser's does. */
 function fakeEventStream() {
@@ -85,6 +87,9 @@ export function fakeStudio(options: Options = {}) {
     : null;
   let openFailure: Failure | null = options.openFailure ?? null;
   const viewed: string[] = [];
+  const attempts = options.attempts ?? {};
+  const knownLocation = (location: string) =>
+    location === "integration" || (location.startsWith("results/") && location.slice("results/".length) in attempts);
   const entries: FakeEntry[] = [...(options.entries ?? [])];
   const references: FakeReference[] = [...(options.references ?? [])];
   const stops: string[] = [];
@@ -99,7 +104,7 @@ export function fakeStudio(options: Options = {}) {
     if (path === "/api/studio")
       return Response.json({
         project,
-        location: project ? "integration" : null,
+        location: project ? (options.location ?? "integration") : null,
         open_failure: openFailure,
         suggested_directory: "/home/me/trellis-projects/my-project",
       });
@@ -112,13 +117,21 @@ export function fakeStudio(options: Options = {}) {
     if (path === "/api/project/location" && request.method === "PUT") {
       const { location } = (await request.json()) as { location: string };
       viewed.push(location);
-      if (!knownLocations.includes(location))
+      if (!knownLocation(location))
         return Response.json(
           { error: { kind: "location_not_found", message: `This project has no location called ${location}.` } },
           { status: 404 },
         );
       return Response.json({ location });
     }
+    const attempt = path.match(/^\/api\/project\/attempts\/([^/]+)$/);
+    if (attempt)
+      return (attempt[1] ?? "") in attempts
+        ? Response.json(attempts[attempt[1] ?? ""])
+        : Response.json(
+            { error: { kind: "attempt_not_found", message: "There is no attempt with that identifier." } },
+            { status: 404 },
+          );
     if (path === "/api/project/conversations/integration")
       return Response.json({
         id: "integration",
