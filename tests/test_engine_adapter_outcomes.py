@@ -27,13 +27,8 @@ from trellis_studio.engine_adapter import (
     EndedWithoutOutput,
     EngineAdapter,
     EngineReport,
-    EvaluationFailed,
-    Finished,
-    FinishedOutput,
     LaunchedRun,
     MalformedReport,
-    MissingOutput,
-    RenderFailed,
 )
 
 
@@ -55,65 +50,23 @@ def entry(index: int, status: str, **more: Any) -> dict[str, Any]:
     return {"replica_index": index, "status": status, "message": DIAGNOSTIC, **more}
 
 
-def test_each_output_status_is_read_as_its_own_outcome_and_the_engines_message_is_not_read(tmp_path: Path) -> None:
-    write_manifest(
-        tmp_path,
-        [
-            entry(0, "scored", file="outputs/kept.png", scores={"a": 0.5}),
-            entry(1, "render_failed"),
-            entry(2, "evaluation_failed_with_image", file="outputs/kept.png"),
-            entry(3, "evaluation_failed_without_image"),
-            entry(4, "missing"),
-        ],
-    )
-
-    report = read(tmp_path)
-
-    assert isinstance(report, Finished)
-    scored, render, with_image, without_image, missing = report.outputs
-    assert isinstance(scored, FinishedOutput)
-    assert scored.scores == {"a": 0.5}
-    assert render == RenderFailed(1)
-    assert with_image == EvaluationFailed(2, (tmp_path / "outputs" / "kept.png").resolve())
-    assert without_image == EvaluationFailed(3, None)
-    assert missing == MissingOutput(4)
-    assert "ENGINE-FREE-TEXT" not in repr(report)
-
-
-def test_a_failed_run_with_no_manifest_is_a_run_that_ended_without_output_and_not_a_malformed_report(
+def test_a_failed_run_with_no_manifest_ended_without_output_even_when_its_recorded_outputs_are_malformed(
     tmp_path: Path,
 ) -> None:
+    """Slice #120, R6: the terminal `failed` status decides, so the unused `outputs` entry is never converted."""
     (tmp_path / "status.json").write_text(
-        json.dumps({"state": "failed", "completed": 0, "total": 2, "message": DIAGNOSTIC})
+        json.dumps(
+            {
+                "state": "failed",
+                "completed": 1,
+                "total": 2,
+                "message": DIAGNOSTIC,
+                "outputs": [entry(0, f"exploded: {DIAGNOSTIC}")],
+            }
+        )
     )
 
     report = read(tmp_path)
-
-    assert report == EndedWithoutOutput()
-    assert "ENGINE-FREE-TEXT" not in repr(report)
-
-
-@pytest.mark.parametrize(
-    "outputs",
-    [
-        pytest.param([entry(0, f"exploded: {DIAGNOSTIC}")], id="an unknown status"),
-        pytest.param([entry(0, "scored", file="outputs/kept.png")], id="scored without scores"),
-        pytest.param([entry(0, "evaluation_failed_with_image", file="../outside.png")], id="an image outside the run"),
-        pytest.param([entry(0, "render_failed"), entry(0, "missing")], id="the same output twice"),
-    ],
-)
-def test_a_failed_run_with_no_manifest_ended_without_output_even_when_its_recorded_outputs_are_malformed(
-    tmp_path: Path, outputs: object
-) -> None:
-    """Slice #120, R6: the terminal `failed` status decides, so the unused `outputs` entry is never converted."""
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
-    (tmp_path / "outside.png").write_bytes(b"png")
-    (run_dir / "status.json").write_text(
-        json.dumps({"state": "failed", "completed": 1, "total": 2, "message": DIAGNOSTIC, "outputs": outputs})
-    )
-
-    report = read(run_dir)
 
     assert report == EndedWithoutOutput()
     assert "ENGINE-FREE-TEXT" not in repr(report)

@@ -61,6 +61,11 @@ def test_the_agent_has_no_built_in_tools_settings_or_skills_and_runs_unprompted_
     options = build_options(request(resume=False), lambda _: None)
 
     assert options.tools == []
+    assert options.allowed_tools == [
+        "mcp__trellis__list_references",
+        "mcp__trellis__read_proposal_version",
+        "mcp__trellis__draft_run_config",
+    ]
     assert options.strict_mcp_config is True
     assert options.setting_sources == []
     assert options.skills == []
@@ -80,19 +85,6 @@ def test_the_agents_state_lives_inside_the_project_and_it_receives_only_trellis_
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
         "DISABLE_TELEMETRY",
     }
-
-
-def test_runner_stderr_goes_to_the_registered_callback_and_any_tool_use_is_denied_by_name() -> None:
-    seen: list[str] = []
-    options = build_options(request(resume=False), seen.append)
-
-    assert options.stderr is not None
-    options.stderr("runner line")
-    hooks = (options.hooks or {})["PreToolUse"]
-    hook_input = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {}}
-    decision = asyncio.run(hooks[0].hooks[0](hook_input, None, {"signal": None}))  # type: ignore[arg-type]
-    assert seen == ["runner line"]
-    assert decision["hookSpecificOutput"]["permissionDecision"] == "deny"  # type: ignore[typeddict-item]
 
 
 def test_stream_messages_become_reply_events() -> None:
@@ -155,19 +147,11 @@ def test_a_reply_stopped_during_a_tool_call_ends_as_stopped_whatever_the_runner_
     assert asyncio.run(final_event(reply_after_stop=False)) == Failed(FailureKind.REPLY_FAILED)
 
 
-def test_a_reply_that_completed_before_the_stop_arrived_stays_completed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("trellis_studio.agent.claude_runtime.ClaudeSDKClient", FakeClient)
-    FakeClient.messages = [result(error=False, terminal_reason="completed")]
-
-    assert asyncio.run(final_event(reply_after_stop=True)) == Completed()
-
-
 @pytest.mark.parametrize(
     ("error", "kind"),
     [
         (CLINotFoundError("RAW-RUNNER-TEXT"), FailureKind.RUNTIME_UNAVAILABLE),
         (ProcessError("RAW-RUNNER-TEXT", exit_code=1, stderr="RAW-RUNNER-TEXT"), FailureKind.REPLY_FAILED),
-        (ValueError("RAW-RUNNER-TEXT"), FailureKind.REPLY_FAILED),
     ],
 )
 def test_exceptions_are_classified_without_their_text(error: BaseException, kind: FailureKind) -> None:

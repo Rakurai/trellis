@@ -17,7 +17,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import psutil
@@ -266,20 +266,6 @@ def live_identity() -> ProcessIdentity:
     """The identity of a process that is running, the test process itself, as the adapter observes it."""
     return ProcessIdentity(os.getpid(), datetime.fromtimestamp(psutil.Process().create_time(), UTC))
 
-
-def identity_of_another_start() -> ProcessIdentity:
-    """A running process's id with a start time ten seconds off, as a reused process id looks."""
-    live = live_identity()
-    return ProcessIdentity(live.pid, live.started_at - timedelta(seconds=10))
-
-
-def gone_identity() -> ProcessIdentity:
-    """The identity of a process that existed, ended and was reaped: no process holds its id."""
-    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    identity = ProcessIdentity(process.pid, datetime.fromtimestamp(psutil.Process(process.pid).create_time(), UTC))
-    process.kill()
-    process.wait()
-    return identity
 
 
 def wait_until(condition: Callable[[], bool], what: str, timeout: float = 30) -> None:

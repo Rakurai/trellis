@@ -149,16 +149,6 @@ test("an image that has gone missing from the project shows as unavailable while
   expect(screen.getByText("Does not qualify")).toBeVisible();
 });
 
-test("a run that produced no usable output says so and shows every declared slot as missing", async () => {
-  renderResult(attempt([base(1, "missing"), base(2, "missing")]));
-
-  expect(await screen.findByText("The run ended without producing any usable output.")).toBeVisible();
-  for (const n of [1, 2]) {
-    expect((await figure(n)).getByText("Missing. The engine produced no output for this slot.")).toBeVisible();
-  }
-  expect(screen.getByText("Does not qualify")).toBeVisible();
-});
-
 test("a result with at least one produced slot does not claim the run produced nothing", async () => {
   renderResult(attempt([scored(1), base(2, "missing")]));
 

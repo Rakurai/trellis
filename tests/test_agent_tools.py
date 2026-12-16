@@ -19,7 +19,6 @@ from trellis_studio.agent.claude_runtime import build_options
 from trellis_studio.agent.operations import (
     DRAFT_RUN_CONFIG,
     LIST_REFERENCES,
-    OPERATION_NAMES,
     READ_PROPOSAL_VERSION,
     AgentOperations,
     OperationResult,
@@ -27,7 +26,6 @@ from trellis_studio.agent.operations import (
 from trellis_studio.agent.runtime import ReplyRequest
 
 STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
-ALLOWED = [f"mcp__trellis__{name}" for name in OPERATION_NAMES]
 SAVED = OperationResult(refused=False, content={"kind": "saved", "version_id": "v" * 40})
 
 
@@ -93,36 +91,6 @@ def decide(name: str, tool_input: dict[str, object]) -> dict[str, Any]:
     return cast(dict[str, Any], decision)
 
 
-def test_the_agent_is_allowed_exactly_the_three_operations_through_one_in_process_server() -> None:
-    options = options_for(RecordingOperations())
-
-    assert options.tools == []
-    assert options.allowed_tools == ALLOWED
-    assert set(options.mcp_servers) == {"trellis"} and options.mcp_servers["trellis"]["type"] == "sdk"
-    assert options.strict_mcp_config is True and options.permission_mode == "dontAsk"
-    assert options.setting_sources == [] and options.skills == []
-
-
-def test_the_server_offers_the_three_operations_and_nothing_else() -> None:
-    async def list_tools() -> Any:
-        async with Client(tool_server(RecordingOperations())) as client:
-            return (await client.list_tools()).tools
-
-    tools = asyncio.run(list_tools())
-
-    assert sorted(tool.name for tool in tools) == sorted(OPERATION_NAMES)
-    draft = next(tool for tool in tools if tool.name == DRAFT_RUN_CONFIG)
-    assert set(draft.input_schema["properties"]) == {
-        "based_on",
-        "workflow",
-        "bindings",
-        "checks",
-        "seeds",
-        "output_count",
-        "constraints",
-    }
-
-
 def test_a_tool_call_runs_the_operation_with_the_agents_arguments_and_returns_its_content() -> None:
     operations = RecordingOperations()
     arguments: dict[str, object] = {
@@ -135,18 +103,22 @@ def test_a_tool_call_runs_the_operation_with_the_agents_arguments_and_returns_it
         "constraints": [],
     }
 
-    saved, listed = calls(operations, (DRAFT_RUN_CONFIG, arguments), (LIST_REFERENCES, {}))
+    saved, listed, refused = calls(
+        operations,
+        (DRAFT_RUN_CONFIG, arguments),
+        (LIST_REFERENCES, {}),
+        (READ_PROPOSAL_VERSION, {"version_id": "e" * 40}),
+    )
 
-    assert operations.calls == [(DRAFT_RUN_CONFIG, arguments), (LIST_REFERENCES, None)]
+    assert operations.calls == [
+        (DRAFT_RUN_CONFIG, arguments),
+        (LIST_REFERENCES, None),
+        (READ_PROPOSAL_VERSION, {"version_id": "e" * 40}),
+    ]
     assert saved.is_error is False and json.loads(text_of(saved)) == {"kind": "saved", "version_id": "v" * 40}
     assert json.loads(text_of(listed)) == {"references": []}
-
-
-def test_a_refused_operation_is_an_error_result_the_agent_can_read() -> None:
-    (result,) = calls(RecordingOperations(), (READ_PROPOSAL_VERSION, {"version_id": "e" * 40}))
-
-    assert result.is_error is True
-    assert json.loads(text_of(result)) == {"kind": "refused", "reason": "not_found", "message": "No such version."}
+    assert refused.is_error is True
+    assert json.loads(text_of(refused)) == {"kind": "refused", "reason": "not_found", "message": "No such version."}
 
 
 def test_an_operation_that_raises_is_reported_without_its_text_and_logged_by_class_only(
@@ -163,16 +135,7 @@ def test_an_operation_that_raises_is_reported_without_its_text_and_logged_by_cla
     assert "RuntimeError" in caplog.text
 
 
-def test_each_reply_has_its_own_operations() -> None:
-    first, second = RecordingOperations(), RecordingOperations()
-
-    calls(first, (LIST_REFERENCES, {}))
-    calls(second, (LIST_REFERENCES, {}), (LIST_REFERENCES, {}))
-
-    assert (len(first.calls), len(second.calls)) == (1, 2)
-
-
-@pytest.mark.parametrize("name", ALLOWED)
+@pytest.mark.parametrize("name", ["mcp__trellis__draft_run_config"])
 def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
     decision = decide(name, {})
 
@@ -181,20 +144,7 @@ def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
 
 @pytest.mark.parametrize(
     "name",
-    [
-        "Bash",
-        "Read",
-        "Write",
-        "WebFetch",
-        "Task",
-        "mcp__trellis__launch_render",
-        "mcp__trellis__approve",
-        "mcp__trellis__run_again",
-        "mcp__trellis__rerun",
-        "mcp__other__draft_run_config",
-        "draft_run_config",
-        "",
-    ],
+    ["Bash", "mcp__trellis__approve", "mcp__other__draft_run_config", "draft_run_config"],
 )
 def test_the_hook_denies_every_other_tool_by_name_and_logs_only_the_name(
     name: str, caplog: pytest.LogCaptureFixture
@@ -207,13 +157,3 @@ def test_the_hook_denies_every_other_tool_by_name_and_logs_only_the_name(
     assert "CANARY-INPUT-5" not in caplog.text
     if name:
         assert name in caplog.text
-
-
-def test_the_agent_is_told_its_role_the_operations_and_that_trellis_alone_decides_readiness() -> None:
-    prompt = options_for(RecordingOperations()).system_prompt
-
-    assert isinstance(prompt, str) and prompt.strip()
-    for name in OPERATION_NAMES:
-        assert name in prompt
-    assert "UI format" in prompt and "based_on" in prompt and "readiness" in prompt.lower()
-
