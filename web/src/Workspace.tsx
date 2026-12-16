@@ -12,6 +12,7 @@ import { type ListedFork, useFork, useForkList } from "./forkQueries";
 import { Proposal } from "./Proposal";
 import { useProjectEvents } from "./projectEvents";
 import { References } from "./References";
+import { TrustedValues } from "./TrustedValues";
 import { RevisionPanel, useRevision } from "./MainRevision";
 import { ResultView } from "./ResultView";
 import type { MainSummary, ProjectView } from "./studio";
@@ -361,6 +362,7 @@ function Main({
         ) : resultId === null ? (
           <>
             <References />
+            {integration && <TrustedValues />}
             <Proposal selected={selected} onSelect={onSelect} />
           </>
         ) : (

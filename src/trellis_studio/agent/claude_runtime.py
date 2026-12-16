@@ -34,10 +34,29 @@ from trellis_studio.agent.tools import ALLOWED_TOOLS, SERVER, allow_only_trellis
 
 logger = logging.getLogger(__name__)
 
+SDK_LOGGER = "claude_agent_sdk"
 INTERRUPTED_REASON = "aborted_streaming"
 UNAUTHENTICATED_STATUSES = frozenset({401, 403})
 TRANSCRIPT_RETENTION_DAYS = 36500
 """Passed as `cleanupPeriodDays` so the SDK transcript Trellis resumes from is not pruned."""
+
+
+class _SuppressRecords(logging.Filter):
+    """Drops every record of the logger it is installed on: the SDK logs a reader's exception text, which can echo
+    a line a runner printed."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return False
+
+
+def _sdk_loggers() -> list[logging.Logger]:
+    """The SDK's logger and every logger below it. A filter on a parent logger does not see a child's records."""
+    below = [
+        logger
+        for name, logger in list(logging.root.manager.loggerDict.items())
+        if isinstance(logger, logging.Logger) and name.startswith(SDK_LOGGER + ".")
+    ]
+    return [logging.getLogger(SDK_LOGGER), *below]
 
 
 def build_options(request: ReplyRequest, stderr: Callable[[str], None]) -> ClaudeAgentOptions:
@@ -123,6 +142,10 @@ class ClaudeReply:
         started = time.monotonic()
         outcome: ReplyEvent | None = None
         client = ClaudeSDKClient(build_options(self._request, self._count_stderr))
+        sdk_logs = _sdk_loggers()
+        suppress = _SuppressRecords()
+        for sdk_log in sdk_logs:
+            sdk_log.addFilter(suppress)
         try:
             await client.connect()
             self._client = client
@@ -146,7 +169,11 @@ class ClaudeReply:
             yield outcome
         finally:
             self._client = None
-            await client.disconnect()
+            try:
+                await client.disconnect()
+            finally:
+                for sdk_log in sdk_logs:
+                    sdk_log.removeFilter(suppress)
             logger.info(
                 "agent reply session=%s outcome=%s stderr_lines=%d duration=%.2fs",
                 self._request.session_id,

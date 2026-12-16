@@ -200,4 +200,7 @@ def test_approval_and_run_again_are_the_only_operations_that_can_start_a_render(
         ("post", "/api/project/forks/{fork_id}/replies/{reply_id}/stop"),
         # Renaming rewrites the title in a fork's own record and nothing else; it has no engine adapter to reach (#198).
         ("put", "/api/project/forks/{fork_id}/title"),
+        # Registering or deleting a trusted value touches only the credential store and its handle record.
+        ("put", "/api/project/trusted/{handle}"),
+        ("delete", "/api/project/trusted/{handle}"),
     }

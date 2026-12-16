@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
+import keyring
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
     from fake_agent import FakeAgent
     from studio_server import Studio
     from trellis_studio.node_types import NodeTypeSource
+    from trusted_support import MemoryKeyring
 
 LOOPBACK_BASE_URL = "http://127.0.0.1:8000"
 
@@ -43,6 +45,18 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         no_comfyui = f"http://127.0.0.1:{closed.getsockname()[1]}"
     monkeypatch.setenv("TRELLIS_COMFYUI_URL", no_comfyui)
     return home
+
+
+@pytest.fixture(autouse=True)
+def credential_store() -> Iterator["MemoryKeyring"]:
+    """An in-memory credential store for every test, so none can read or write the developer's real one."""
+    from trusted_support import MemoryKeyring
+
+    store = MemoryKeyring()
+    previous = keyring.get_keyring()
+    keyring.set_keyring(store)
+    yield store
+    keyring.set_keyring(previous)
 
 
 @pytest.fixture
@@ -166,9 +180,12 @@ def start_server(home: Path) -> Iterator[Callable[..., "Studio"]]:
     started: list[Studio] = []
 
     def start(
-        project: Path | None, agent: "FakeAgent | None" = None, node_types: "NodeTypeSource | None" = None
+        project: Path | None,
+        agent: "FakeAgent | None" = None,
+        node_types: "NodeTypeSource | None" = None,
+        resources: object | None = None,
     ) -> Studio:
-        studio = Studio(project, agent, node_types)
+        studio = Studio(project, agent, node_types, resources)
         started.append(studio)
         return studio
 

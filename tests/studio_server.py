@@ -53,12 +53,19 @@ class EventStream:
 class Studio:
     """One studio over `project`, using `agent` as its Studio Agent runtime and `node_types` as its node type source."""
 
-    def __init__(self, project: Path | None, agent: FakeAgent | None, node_types: NodeTypeSource | None = None) -> None:
+    def __init__(
+        self,
+        project: Path | None,
+        agent: FakeAgent | None,
+        node_types: NodeTypeSource | None = None,
+        resources: object | None = None,
+    ) -> None:
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = int(probe.getsockname()[1])
         self.agent = agent
-        app = create_app(project_path=project, agent=agent, node_types=node_types)
+        seam: dict[str, object] = {} if resources is None else {"resources": resources}
+        app = create_app(project_path=project, agent=agent, node_types=node_types, **seam)  # type: ignore[arg-type]
         self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
         self._thread = threading.Thread(target=self.server.run, daemon=True)
         self._thread.start()

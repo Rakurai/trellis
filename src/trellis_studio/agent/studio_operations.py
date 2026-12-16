@@ -15,18 +15,38 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from trellis_studio.agent import workflow_repair
-from trellis_studio.agent.arguments import DraftArguments, ReadArguments, describe_problems
+from trellis_studio.agent.arguments import (
+    DraftArguments,
+    InstalledResourcesArguments,
+    ReadArguments,
+    ReadResultArguments,
+    describe_problems,
+)
+from trellis_studio.agent.evidence import UNREADABLE, EvidenceReader
+from trellis_studio.agent.installed_resources import (
+    ResourceSource,
+    models_section,
+    node_types_section,
+    version_of,
+)
 from trellis_studio.agent.operations import (
     DRAFT_RUN_CONFIG,
+    LIST_FORKS,
+    LIST_INSTALLED_RESOURCES,
+    LIST_MAIN_REVISIONS,
     LIST_REFERENCES,
+    LIST_TRUSTED_HANDLES,
     READ_PROPOSAL_VERSION,
+    READ_RESULT,
     OperationResult,
     Refusal,
 )
+from trellis_studio.agent.projections import BindingListing, ReferenceListing
 from trellis_studio.agent.workflow_summary import summarize
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.proposal import BindingRequest, ProposalStore, Revising, SaveRequest, StaleBasis
 from trellis_studio.references import ReferenceStore
+from trellis_studio.trusted import TrustedStore
 
 logger = logging.getLogger("trellis_studio")
 
@@ -34,7 +54,20 @@ _FAILED = (
     "Trellis could not complete this operation because of an internal error. Read the proposal again to see "
     "whether anything changed before you continue."
 )
+_NO_ATTEMPT = "There is no attempt with that identifier. Ask the operator which result they mean."
+_BAD_KIND = (
+    'The arguments are not valid. Pass exactly one field, kind, as "node_types", "models" or null for both. '
+    "Correct them and call again."
+)
 _ENDED = "This reply has ended, so the operation did nothing."
+_WITHHELD = (
+    "This result contained a trusted value, so Trellis withheld all of it. Trusted values are never shown to you; "
+    "refer to one by its handle."
+)
+_UNCHECKED = (
+    "Trellis could not check this result against the trusted values because the credential store could not be "
+    "read, so it withheld the result."
+)
 
 
 @dataclass(frozen=True)
@@ -62,6 +95,16 @@ class ReplyOperations(Protocol):
 
     async def draft_run_config(self, arguments: object) -> OperationResult: ...
 
+    async def list_trusted_handles(self) -> OperationResult: ...
+
+    async def read_result(self, arguments: object) -> OperationResult: ...
+
+    async def list_main_revisions(self) -> OperationResult: ...
+
+    async def list_forks(self) -> OperationResult: ...
+
+    async def list_installed_resources(self, arguments: object) -> OperationResult: ...
+
     def end(self) -> None:
         """Refuse every call from now on."""
 
@@ -85,6 +128,21 @@ class NoOperations:
     async def draft_run_config(self, arguments: object) -> OperationResult:
         return refused(Refusal.UNAVAILABLE, _ENDED)
 
+    async def list_trusted_handles(self) -> OperationResult:
+        return refused(Refusal.UNAVAILABLE, _ENDED)
+
+    async def read_result(self, arguments: object) -> OperationResult:
+        return refused(Refusal.UNAVAILABLE, _ENDED)
+
+    async def list_main_revisions(self) -> OperationResult:
+        return refused(Refusal.UNAVAILABLE, _ENDED)
+
+    async def list_forks(self) -> OperationResult:
+        return refused(Refusal.UNAVAILABLE, _ENDED)
+
+    async def list_installed_resources(self, arguments: object) -> OperationResult:
+        return refused(Refusal.UNAVAILABLE, _ENDED)
+
     def end(self) -> None:
         return None
 
@@ -97,6 +155,13 @@ class _Done:
     result: OperationResult
     summary: str
     """Outcome and counts for the log. Never arguments, results or text from either."""
+
+
+def _unreadable(what: str, error: Exception) -> _Done:
+    """A record the operation needs cannot be read: fixed words, and the class of the failure only in the log."""
+    logger.warning("Agent operation could not read %s: %s", what, type(error).__name__)
+    message = f"Trellis could not read {what} just now, so it cannot say what it holds. Tell the operator and go on."
+    return _Done(refused(Refusal.UNAVAILABLE, message), "refused (unavailable)")
 
 
 def _short(version_id: str) -> str:
@@ -113,10 +178,21 @@ def _changed(newest: str | None) -> str:
 
 
 class StudioOperations:
-    def __init__(self, references: ReferenceStore, proposal: ProposalStore, record: DraftRecorder) -> None:
+    def __init__(
+        self,
+        references: ReferenceStore,
+        proposal: ProposalStore,
+        record: DraftRecorder,
+        trusted: TrustedStore,
+        evidence: EvidenceReader,
+        resources: ResourceSource,
+    ) -> None:
         self._references = references
         self._proposal = proposal
         self._record = record
+        self._trusted = trusted
+        self._evidence = evidence
+        self._resources = resources
         self._ended = False
         self._running: set[asyncio.Task[OperationResult]] = set()
 
@@ -136,6 +212,21 @@ class StudioOperations:
 
     async def draft_run_config(self, arguments: object) -> OperationResult:
         return await self._run(DRAFT_RUN_CONFIG, lambda: self._draft(arguments))
+
+    async def list_trusted_handles(self) -> OperationResult:
+        return await self._run(LIST_TRUSTED_HANDLES, self._handles)
+
+    async def read_result(self, arguments: object) -> OperationResult:
+        return await self._run(READ_RESULT, lambda: self._result(arguments))
+
+    async def list_main_revisions(self) -> OperationResult:
+        return await self._run(LIST_MAIN_REVISIONS, self._main_revisions)
+
+    async def list_forks(self) -> OperationResult:
+        return await self._run(LIST_FORKS, self._forks)
+
+    async def list_installed_resources(self, arguments: object) -> OperationResult:
+        return await self._run(LIST_INSTALLED_RESOURCES, lambda: self._installed(arguments))
 
     async def _run(self, name: str, body: Callable[[], Awaitable[_Done]]) -> OperationResult:
         if self._ended:
@@ -161,7 +252,22 @@ class StudioOperations:
                 await self._record_quietly(DraftRefusedOutcome(_FAILED))
             return refused(Refusal.UNAVAILABLE, _FAILED)
         logger.info("Agent operation %s: %s after %.3fs", name, done.summary, time.monotonic() - started)
-        return done.result
+        return await self._screened(name, done.result)
+
+    async def _screened(self, name: str, result: OperationResult) -> OperationResult:
+        """The one place a result leaves: a result holding a registered value is replaced by a refusal."""
+        try:
+            values = await self._trusted.values()
+        except StudioError:
+            logger.warning("Agent operation %s: result withheld (trusted store unavailable)", name)
+            return refused(Refusal.TRUSTED_VALUE_WITHHELD, _UNCHECKED)
+        if not values:
+            return result
+        serialized = json.dumps(result.content)
+        if any(value in serialized or json.dumps(value)[1:-1] in serialized for value in values):
+            logger.info("Agent operation %s: result withheld (trusted value)", name)
+            return refused(Refusal.TRUSTED_VALUE_WITHHELD, _WITHHELD)
+        return result
 
     async def _record_quietly(self, outcome: DraftOutcome) -> None:
         try:
@@ -171,19 +277,65 @@ class StudioOperations:
 
     async def _list(self) -> _Done:
         attached = await self._references.attached()
-        content: dict[str, object] = {
-            "references": [
-                {
-                    "id": reference.id,
-                    "purpose": reference.purpose,
-                    "filename": reference.filename,
-                    "media_type": reference.media_type,
-                    "size_bytes": reference.size_bytes,
-                }
-                for reference in attached
-            ]
-        }
+        listing = [ReferenceListing.of(reference).model_dump(mode="json") for reference in attached]
+        content: dict[str, object] = {"references": listing}
         return _Done(OperationResult(refused=False, content=content), f"{len(attached)} references")
+
+    async def _handles(self) -> _Done:
+        listing = await self._trusted.listing()
+        names = sorted(item.handle for item in listing.handles)
+        content: dict[str, object] = {"handles": names}
+        return _Done(OperationResult(refused=False, content=content), f"{len(names)} handles")
+
+    async def _result(self, arguments: object) -> _Done:
+        try:
+            attempt_id = ReadResultArguments.model_validate(arguments).attempt_id
+        except ValidationError as error:
+            return _Done(refused(Refusal.INVALID_INPUT, describe_problems(error)), "refused (invalid_input)")
+        try:
+            reading = await self._evidence.result(attempt_id)
+        except UNREADABLE as error:
+            return _unreadable("the attempt record", error)
+        if reading is None:
+            return _Done(refused(Refusal.NOT_FOUND, _NO_ATTEMPT), "refused (not_found)")
+        content: dict[str, object] = reading.model_dump(mode="json")
+        return _Done(OperationResult(refused=False, content=content), f"read ({reading.state.value})")
+
+    async def _main_revisions(self) -> _Done:
+        try:
+            revisions = await self._evidence.main_revisions()
+        except UNREADABLE as error:
+            return _unreadable("Main", error)
+        content: dict[str, object] = {"revisions": [revision.model_dump(mode="json") for revision in revisions]}
+        return _Done(OperationResult(refused=False, content=content), f"{len(revisions)} revisions")
+
+    async def _forks(self) -> _Done:
+        try:
+            forks = await self._evidence.forks()
+        except UNREADABLE as error:
+            return _unreadable("the forks", error)
+        content: dict[str, object] = {"forks": [fork.model_dump(mode="json") for fork in forks]}
+        return _Done(OperationResult(refused=False, content=content), f"{len(forks)} forks")
+
+    async def _installed(self, arguments: object) -> _Done:
+        try:
+            kind = InstalledResourcesArguments.model_validate(arguments).kind
+        except ValidationError:
+            return _Done(refused(Refusal.INVALID_INPUT, _BAD_KIND), "refused (invalid_input)")
+        content: dict[str, object] = {
+            "kind": "installed_resources",
+            "comfyui_version": version_of(await self._resources.reported_version()),
+        }
+        counts: list[str] = []
+        if kind in (None, "node_types"):
+            nodes = node_types_section(await self._resources.node_type_keys())
+            content["node_types"] = nodes.content
+            counts.append(f"node types {nodes.content['state']} {nodes.listed} unlisted {nodes.unlisted}")
+        if kind in (None, "models"):
+            models = models_section(await self._resources.model_files())
+            content["models"] = models.content
+            counts.append(f"models {models.content['state']} {models.listed} unlisted {models.unlisted}")
+        return _Done(OperationResult(refused=False, content=content), "read (" + ", ".join(counts) + ")")
 
     async def _read(self, arguments: object) -> _Done:
         try:
@@ -202,12 +354,17 @@ class StudioOperations:
             return _Done(refused(Refusal.NOT_FOUND, message), "refused (not_found)")
         text = await self._proposal.workflow_text(version_id) if version.graph is not None else None
         workflow = summarize(version.graph, _parsed(text)) if version.graph is not None else None
+        run_config = version.run_config.model_dump(mode="json") if version.run_config is not None else None
+        if run_config is not None and version.run_config is not None:
+            run_config["bindings"] = [
+                BindingListing.of(binding).model_dump(mode="json") for binding in version.run_config.bindings
+            ]
         content: dict[str, object] = {
             "kind": "version",
             "id": version.id,
             "source": version.source,
             "readiness": version.readiness.model_dump(mode="json"),
-            "run_config": version.run_config.model_dump(mode="json") if version.run_config is not None else None,
+            "run_config": run_config,
             "workflow": workflow,
         }
         nodes = len(version.graph.nodes) if version.graph is not None else 0

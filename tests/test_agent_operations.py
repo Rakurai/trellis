@@ -55,7 +55,7 @@ def view(session: Session, version_id: str) -> dict[str, object]:
     return body
 
 
-def test_the_agent_lists_references_by_identity_purpose_and_metadata_and_never_their_pixels(
+def test_the_agent_lists_references_by_identifier_and_media_type_only(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     session = start_session(start_server, tmp_path, FakeNodeTypes())
@@ -64,17 +64,7 @@ def test_the_agent_lists_references_by_identity_purpose_and_metadata_and_never_t
     result = session.reply.call("list_references")
 
     assert result.refused is False
-    assert result.content == {
-        "references": [
-            {
-                "id": attached["id"],
-                "purpose": "structure",
-                "filename": "pose.png",
-                "media_type": "image/png",
-                "size_bytes": len(PNG),
-            }
-        ]
-    }
+    assert result.content == {"references": [{"id": attached["id"], "media_type": "image/png"}]}
     assert PNG[8:].decode() not in json.dumps(result.content)
 
 
@@ -281,6 +271,11 @@ def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_re
         "list_references": (None, False),
         "read_proposal_version": ({"version_id": identifier(first)}, False),
         "draft_run_config": (complete_draft(reference, based_on=identifier(first)), True),
+        "list_trusted_handles": (None, False),
+        "read_result": ({"attempt_id": "0" * 32}, False),
+        "list_main_revisions": (None, False),
+        "list_forks": (None, False),
+        "list_installed_resources": ({"kind": None}, False),
     }
     assert set(calls) == set(OPERATION_NAMES)
     unchanged = repository_state(session.project)
@@ -290,7 +285,7 @@ def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_re
         before = refs(session.project)
         result = session.reply.call(name, arguments)
 
-        assert result.refused is False, name
+        assert result.refused is (name == "read_result"), name  # no attempt exists here, which is refused in words
         after = refs(session.project)
         assert {ref for ref in after if after[ref] != before.get(ref)} == ({PROPOSAL_REF} if writes else set()), name
         assert repository_state(session.project) == unchanged, name
@@ -327,6 +322,11 @@ def test_nothing_the_agent_sends_or_reads_is_logged_beyond_operation_names_and_c
     draft["checks"][0]["label"] = "CANARY-LABEL-77"  # type: ignore[index]
 
     session.reply.call("list_references")
+    session.reply.call("list_trusted_handles")
+    session.reply.call("read_result", {"attempt_id": "CANARY-ATTEMPT-77"})
+    session.reply.call("list_main_revisions")
+    session.reply.call("list_forks")
+    session.reply.call("list_installed_resources", {"kind": None})
     saved_draft = session.reply.call("draft_run_config", draft)
     session.reply.call("read_proposal_version", {"version_id": None})
     malformed = draft_input(based_on=str(saved_draft.content["version_id"])) | {"seeds": "CANARY-BAD-77"}

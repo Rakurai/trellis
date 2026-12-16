@@ -47,6 +47,7 @@ from studio_server import Studio
 from substitute_engine import fake_png
 from thread_support import THREAD, attach, entries, stop
 from trellis_studio.agent.operations import OPERATION_NAMES
+from trusted_support import register, unregister
 
 ACCEPT_ROUTE = ("post", "/api/project/attempts/{attempt_id}/acceptance")
 REVISIONS = "/api/project/main/revisions"
@@ -99,10 +100,16 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
             "list_references": None,
             "read_proposal_version": {"version_id": newest["id"]},
             "draft_run_config": complete_draft(reference, based_on=str(newest["id"])),
+            "list_trusted_handles": None,
+            "read_result": {"attempt_id": "0" * 32},
+            "list_main_revisions": None,
+            "list_forks": None,
+            "list_installed_resources": {"kind": None},
         }
         assert set(arguments) == set(OPERATION_NAMES)
         for name in OPERATION_NAMES:
-            assert reply.call(name, arguments[name]).refused is False, name
+            refused = reply.call(name, arguments[name]).refused
+            assert refused is (name == "read_result"), name  # no attempt exists yet, and that is refused in words
         reply.complete()
         wait_until(lambda: entries(http)[-1]["state"] == "completed", "the reply to complete")
         assert studio.post(f"{THREAD}/messages", json={"text": "Keep going"}).status_code == 202
@@ -144,6 +151,10 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
         assert fork_send(studio, fork_id, "Try another direction").status_code == 202
         agent.reply(4)
         fork_stop(studio, fork_id, fork_entries(studio, fork_id)[-1]["id"])
+
+        # Registering and deleting a trusted value touches only the credential store and its handle record.
+        assert register(http, "drive-handle", "a distinctive drive value").status_code == 200
+        assert unregister(http, "drive-handle").status_code == 200
 
         assert engine.launch_count() == 2
         assert mutating_routes(studio) - driven == {ACCEPT_ROUTE}, "a mutating route the drive does not reach"

@@ -47,6 +47,9 @@ MUTATING = {
     # Accepting only reads the retained attempt, the proposal blobs and Main; it never reaches the engine (#169).
     ("POST", "/api/project/attempts/{attempt_id}/acceptance"),
     ("PUT", "/api/project/forks/{fork_id}/title"),
+    # Registering and deleting a trusted value only touches the credential store and its handle record.
+    ("PUT", "/api/project/trusted/{handle}"),
+    ("DELETE", "/api/project/trusted/{handle}"),
 }
 
 
