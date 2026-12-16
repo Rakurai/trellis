@@ -122,10 +122,10 @@ def test_something_that_is_not_a_recorded_attempt_is_refused_in_words_and_change
 def test_a_fork_holds_the_attempts_own_version_slot_handles_and_references_never_the_current_tip_or_any_bytes(
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    allow_outputs(3, monkeypatch)
+    allow_outputs(3, monkeypatch, engine)
     config = batch_config(check("floor", "aesthetic", at_least(0.5)))
     version = baseline.commit(config)
-    engine.report(outputs=[{"scores": {"aesthetic": 0.9}}, {"scores": {"aesthetic": 0.9}}, {"status": "absent"}])
+    engine.report(outputs=[{"scores": {"aesthetic": 0.9}}, {"scores": {"aesthetic": 0.9}}, {"status": "missing"}])
     with open_studio(baseline.path, engine) as studio:
         attempt_id = finish_attempt(studio, engine, version)
         newer = baseline.commit(batch_config(check("ceiling", "aesthetic", at_least(0.1)), seeds=(5, 6, 7)))

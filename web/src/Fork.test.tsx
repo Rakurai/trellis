@@ -38,9 +38,11 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
   link: "/results/a1",
   failed: false,
   can_fork: true,
+  explanation: null,
   conversation_position: { kind: "at_revision", revision: 2 },
   result: {
     evaluation_version: "ev-1",
+    evidence: { kind: "unrecorded" },
     conversation_position: { kind: "at_revision", revision: 2 },
     slots: [{ slot_id: "output-1", index: 1, status: "scored", scores: { aesthetic: 0.5 }, image: { kind: "available", url: "/api/project/attempts/a1/outputs/output-1/image" } }],
     verdicts: [],

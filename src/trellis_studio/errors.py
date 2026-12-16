@@ -21,6 +21,7 @@ class ErrorKind(StrEnum):
     RUN_CONFIG_INVALID = "run_config_invalid"
     RUN_CONFIG_INCOMPLETE = "run_config_incomplete"
     OUTPUT_CAPACITY_EXCEEDED = "output_capacity_exceeded"
+    REAL_RENDER_NOT_CONFIRMED = "real_render_not_confirmed"
     VERSION_NOT_CURRENT = "version_not_current"
     FORK_IS_IDLE = "fork_is_idle"
     BRANCH_HAS_ACTIVE_ATTEMPT = "branch_has_active_attempt"

@@ -1,0 +1,30 @@
+{
+  "layout_version": 1,
+  "run_id": "attempt-0001",
+  "state": "failed",
+  "graph_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "evaluator": {"version": "stub-1", "kind": "stub"},
+  "replicas": [
+    {
+      "replica_index": 0,
+      "seeds": {"3.seed": 156680625},
+      "outputs": [
+        {
+          "identity": {"run_id": "attempt-0001", "replica_index": 0, "node_id": "9", "output_index": 0},
+          "status": "missing",
+          "file": null,
+          "sha256": null,
+          "decoded": false,
+          "width": null,
+          "height": null,
+          "scores": null,
+          "checks": []
+        }
+      ]
+    }
+  ],
+  "aggregates": {},
+  "references": [],
+  "failure": {"phase": "submit", "code": "comfy_rejected"},
+  "prose": {"failure": "free text the adapter never reads"}
+}

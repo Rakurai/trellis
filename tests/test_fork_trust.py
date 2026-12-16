@@ -58,8 +58,8 @@ def test_no_trusted_value_reaches_a_forks_records_responses_requests_tool_result
         attempt = str(approve(studio, version).json()["attempt_id"])
         (launch,) = engine.await_launches(1)
         engine.release_render()
-        await_status(launch.run_dir, state="succeeded")
-        taint(launch.run_dir, "manifest.json", "status.json")
+        await_status(launch.evaluation_dir, state="complete")
+        taint(launch.evaluation_dir, "manifest.json", "status.json")
         wait_until(lambda: studio.get(f"/api/project/attempts/{attempt}").json()["state"] == "complete", "the attempt")
         bodies: list[str] = []
 
@@ -115,8 +115,8 @@ def test_no_trusted_value_reaches_the_listing_a_rename_or_a_damaged_forks_words_
         attempt = str(approve(studio, version).json()["attempt_id"])
         (launch,) = engine.await_launches(1)
         engine.release_render()
-        await_status(launch.run_dir, state="succeeded")
-        taint(launch.run_dir, "manifest.json", "status.json")
+        await_status(launch.evaluation_dir, state="complete")
+        taint(launch.evaluation_dir, "manifest.json", "status.json")
         wait_until(lambda: studio.get(f"/api/project/attempts/{attempt}").json()["state"] == "complete", "the attempt")
         bodies: list[str] = []
 

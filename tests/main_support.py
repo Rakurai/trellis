@@ -63,7 +63,13 @@ from typing import Any
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from baseline_support import WORKFLOW_BYTES, BaselineProject, SubstituteEngine, plumb
+from baseline_support import (
+    WORKFLOW_BYTES,
+    BaselineProject,
+    SubstituteEngine,
+    as_retained_before_evaluator_kinds,
+    plumb,
+)
 from conftest import git
 from studio_server import EventStream
 from substitute_engine import fake_png
@@ -104,6 +110,8 @@ def finished_result(
     engine.await_launches(launched + 1)
     engine.release_render()
     await_complete(studio, attempt_id)
+    # The substitute reports only the placeholder scorer, which is never judged; acceptance needs a judged result.
+    as_retained_before_evaluator_kinds(baseline.path, attempt_id)
     return version, attempt_id
 
 

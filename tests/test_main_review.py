@@ -67,7 +67,7 @@ def test_a_qualifying_result_reviews_as_acceptable_with_what_accepting_would_pub
             }
         ]
         assert [slot["status"] for slot in evidence["slots"]] == ["scored"]
-        assert evidence["slots"][0]["scores"] == {"aesthetic": 0.8125, "adherence": 0.5}
+        assert evidence["slots"][0]["scores"] == {"aesthetic": 0.8125}
         assert evidence["slots"][0]["image"]["kind"] == "available"
         assert evidence["missed_optional_targets"] == []
         assert isinstance(evidence["review_token"], str) and evidence["review_token"]

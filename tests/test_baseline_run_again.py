@@ -43,14 +43,13 @@ from baseline_support import (
     open_studio,
 )
 from conftest import git
-from substitute_engine import fake_png
 from test_baseline_approval import approve, await_complete
 from test_baseline_qualification import at_least, check, config_with
-from test_baseline_restart import RUN_CONFIG, await_state, await_status, record_of, started_attempt, view
+from test_baseline_restart import RUN_CONFIG, await_state, record_of, started_attempt, view
 
 
 def run_again(studio: TestClient, attempt_id: str) -> Response:
-    return studio.post(f"/api/project/attempts/{attempt_id}/run-again")
+    return studio.post(f"/api/project/attempts/{attempt_id}/run-again", json={"confirmed_real_render": True})
 
 
 def error_kind(response: Response) -> str:
@@ -106,7 +105,7 @@ def test_run_again_on_a_failed_attempt_records_a_new_attempt_and_leaves_the_earl
         launches = {launch.run_id: launch for launch in engine.await_launches(2)}
         assert set(launches) == {first_id, second["attempt_id"]}
         assert launches[second["attempt_id"]].workflow == WORKFLOW_BYTES
-        assert launches[second["attempt_id"]].seeds == [1234]
+        assert launches[second["attempt_id"]].seed == 1234
         finished = await_complete(studio, second["attempt_id"])
         assert [slot["status"] for slot in finished["result"]["slots"]] == ["scored"]
         assert finished["failed"] is False
@@ -121,7 +120,7 @@ def test_an_attempt_whose_only_output_failed_evaluation_with_an_image_is_failed_
     """A16, confirmed by the lead: an output that kept its image but was never scored is not a scored slot, so a
     complete attempt with no other output is failed and Run again is offered and allowed."""
     version = baseline.commit()
-    engine.report(outputs=[{"status": "evaluation_failed_with_image"}])
+    engine.report(outputs=[{"status": "evaluator_failed_with_image"}])
     with open_studio(baseline.path, engine) as studio:
         first_id = str(approve(studio, version).json()["attempt_id"])
         engine.await_launches(1)
@@ -141,20 +140,18 @@ def test_an_attempt_whose_only_output_failed_evaluation_with_an_image_is_failed_
     assert response.json()["state"] == "running"
 
 
-def test_run_again_on_an_interrupted_attempt_keeps_its_outputs_and_record_as_they_were(
+def test_run_again_on_an_interrupted_attempt_keeps_its_result_and_record_as_they_were(
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    allow_outputs(3, monkeypatch)
-    engine.report(crash_after=2)
+    allow_outputs(3, monkeypatch, engine)
+    engine.report(ending="crash")
     version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5))))
     with open_studio(baseline.path, engine) as studio:
-        first_id, run_dir, run_id = started_attempt(studio, engine, version)
+        first_id, _, run_id = started_attempt(studio, engine, version)
         engine.release_render()
-        await_status(run_dir, state="running", completed=2)
         engine.release_exit()
         assert engine.await_exit(run_id) == 1
         interrupted = await_state(studio, first_id, "interrupted")
-        kept = [studio.get(slot["image"]["url"]).content for slot in interrupted["result"]["slots"][:2]]
         record = record_of(baseline, first_id).read_bytes()
         shown = studio.get(RUN_CONFIG).json()
 
@@ -170,8 +167,7 @@ def test_run_again_on_an_interrupted_attempt_keeps_its_outputs_and_record_as_the
         assert [slot["status"] for slot in finished["result"]["slots"]] == ["scored"] * 3
         assert all(second_id in slot["image"]["url"] for slot in finished["result"]["slots"])
         assert view(studio, first_id) == interrupted
-        assert [studio.get(slot["image"]["url"]).content for slot in interrupted["result"]["slots"][:2]] == kept
-        assert kept == [fake_png(11), fake_png(22)]
+        assert [slot["status"] for slot in interrupted["result"]["slots"]] == ["missing"] * 3
         assert record_of(baseline, first_id).read_bytes() == record
     assert engine.launch_count() == 2
 
@@ -183,9 +179,9 @@ def test_run_again_is_refused_for_an_attempt_that_finished_successfully_even_whe
     if case == "does not qualify":
         config = config_with(check("floor", "aesthetic", at_least(0.99)))
     else:
-        allow_outputs(3, monkeypatch)
+        allow_outputs(3, monkeypatch, engine)
         config = batch_config(check("floor", "aesthetic", at_least(0.5)))
-        engine.report(outputs=[{}, {"status": "render_failed"}, {"status": "absent"}])
+        engine.report(outputs=[{}, {"status": "render_failed"}, {"status": "missing"}])
     version = baseline.commit(config)
     with open_studio(baseline.path, engine) as studio:
         first_id = str(approve(studio, version).json()["attempt_id"])

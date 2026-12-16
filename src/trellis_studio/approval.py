@@ -28,6 +28,7 @@ from trellis_studio.attempt_store import (
 from trellis_studio.completeness import ProblemCode
 from trellis_studio.conversation_position import ConversationPosition, RecordCounted, conversation_position
 from trellis_studio.engine_adapter import (
+    PLACEHOLDER_EVALUATOR_KIND,
     Check,
     EndedWithoutOutput,
     EngineAdapter,
@@ -47,6 +48,7 @@ from trellis_studio.engine_adapter import (
     SlotBinding,
 )
 from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.explanations import Explanation, explanation_text
 from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject
 from trellis_studio.proposal import Incomplete, ProposalStore, Ready, Unreadable, VersionView
 from trellis_studio.qualification import Cause, MissingSlot, PresentSlot, Verdict, qualify
@@ -139,12 +141,29 @@ class QualificationView(BaseModel):
     reasons: list[ReasonView]
 
 
+class PlaceholderEvidence(BaseModel):
+    kind: Literal["placeholder"] = "placeholder"
+
+
+class UnrecordedEvidence(BaseModel):
+    kind: Literal["unrecorded"] = "unrecorded"
+
+
+Evidence = Annotated[PlaceholderEvidence | UnrecordedEvidence, Field(discriminator="kind")]
+
+
 class ResultView(BaseModel):
     evaluation_version: str
+    evidence: Evidence
     slots: list[ResultSlot]
     verdicts: list[CheckVerdictView]
     qualification: QualificationView
     conversation_position: ConversationPosition
+
+
+class ExplanationView(BaseModel):
+    code: Explanation
+    text: str
 
 
 class AttemptView(BaseModel):
@@ -160,6 +179,7 @@ class AttemptView(BaseModel):
     failed: bool
     conversation_position: ConversationPosition
     can_fork: bool
+    explanation: ExplanationView | None
 
 
 @dataclass(frozen=True)
@@ -217,11 +237,11 @@ class ApprovalService:
             can_run_again=can_run_again,
         )
 
-    async def approve(self, version: str) -> AttemptView:
+    async def approve(self, version: str, *, confirmed: bool) -> AttemptView:
         started = time.monotonic()
         logger.info("approval started version=%s", version)
         try:
-            attempt = await self._approve(version, await self._position())
+            attempt = await self._approve(version, await self._position(), confirmed)
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning("approval failed version=%s kind=%s duration=%.3fs", version, error.kind.value, elapsed)
@@ -238,12 +258,12 @@ class ApprovalService:
         )
         return await self._attempt_view(attempt)
 
-    async def run_again(self, attempt_id: str) -> AttemptView:
+    async def run_again(self, attempt_id: str, *, confirmed: bool) -> AttemptView:
         """Record and launch one new attempt after a failed or interrupted one, or answer the one already recorded."""
         started = time.monotonic()
         logger.info("run again started attempt=%s", attempt_id)
         try:
-            attempt = await self._run_again(attempt_id, await self._position())
+            attempt = await self._run_again(attempt_id, await self._position(), confirmed)
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning(
@@ -308,15 +328,16 @@ class ApprovalService:
                 "That version belongs to a fork, which is idle and cannot run. Approve a version on the main line.",
             )
 
-    async def _approve(self, version: str, position: "_Position") -> Attempt:
+    async def _approve(self, version: str, position: "_Position", confirmed: bool) -> Attempt:
         await self._refuse_fork_only(version)
         existing = await asyncio.to_thread(self._store.for_version, version)
         if existing:
             return existing[0]
+        _require_confirmation(confirmed)
         newest = await self._newest(version)
         return await self._judge_and_launch(newest, position, rerun_of=None)
 
-    async def _run_again(self, attempt_id: str, position: "_Position") -> Attempt:
+    async def _run_again(self, attempt_id: str, position: "_Position", confirmed: bool) -> Attempt:
         found = await asyncio.to_thread(self._store.read, attempt_id)
         if found is None:
             raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
@@ -328,6 +349,7 @@ class ApprovalService:
         successor = await asyncio.to_thread(self._store.successor, attempt_id)
         if successor is not None:
             return successor
+        _require_confirmation(confirmed)
         newest = await self._newest(attempt.run_config_version)
         if attempt.state is AttemptState.RUNNING:
             raise StudioError(
@@ -392,7 +414,7 @@ class ApprovalService:
         slot_bindings = []
         for binding in bindings:
             file = await asyncio.to_thread(self._references.media_file, binding.reference)
-            slot_bindings.append(SlotBinding(binding.slot, file))
+            slot_bindings.append(SlotBinding(binding.slot, file, binding.purpose))
         loop = asyncio.get_running_loop()
         # A finished engine releases the branch only once its result is retained, so retain it before deciding.
         await self._reconcile_running()
@@ -400,11 +422,10 @@ class ApprovalService:
         def launch(attempt_id: str) -> EngineRun:
             request = LaunchRequest(
                 run_id=attempt_id,
+                target_dir=self._store.target_directory(attempt_id),
                 run_dir=self._store.run_directory(attempt_id),
                 workflow=workflow,
-                evaluation_version=evaluation.version,
-                seeds=tuple(seeds),
-                output_count=output_count,
+                seed=seeds[0],  # the adapter's capacity is one output
                 bindings=tuple(slot_bindings),
                 checks=tuple(Check(check.id, check.measure) for check in evaluation.checks),
             )
@@ -472,7 +493,7 @@ class ApprovalService:
                 ProcessIdentity(attempt.engine.process_id, attempt.engine.process_started_at),
             )
             try:
-                report = await self._adapter.read(run)
+                report = await self._adapter.read(run, attempt.output_count)
                 if isinstance(report, Finished | EndedWithoutOutput | Interrupted):
                     declared = await self._declared_evaluation_version(attempt)
                     attempt = await asyncio.to_thread(self._retain, attempt, report, declared)
@@ -498,6 +519,7 @@ class ApprovalService:
             failed=attempt_failed(attempt),
             conversation_position=attempt.conversation_position,
             can_fork=attempt.result is not None,
+            explanation=_explanation_view(attempt),
         )
 
     async def _result_view(self, attempt: Attempt) -> ResultView | None:
@@ -523,20 +545,21 @@ class ApprovalService:
         self, attempt: Attempt, report: Finished | EndedWithoutOutput | Interrupted, declared_version: str
     ) -> Attempt:
         """Retain one slot per declared output: the listed outputs by their status, every other index as missing. A run
-        that ended without usable output has every slot missing and the evaluation version its run config declared. An
-        interrupted run keeps the outputs it finished, under the declared version, with no aggregates."""
+        that ended without usable output, and an interrupted one, has every slot missing under the evaluation version
+        its run config declared."""
         count = attempt.output_count
         listed: dict[int, Output] = {}
         evaluation_version = declared_version
         aggregates = None
+        evaluator_kind = None
+        explanation = report.explanation
         if isinstance(report, Finished):
-            evaluation_version, aggregates = report.evaluation_version, report.aggregates
-        if isinstance(report, Finished | Interrupted):
-            source = "manifest.json" if isinstance(report, Finished) else "status.json"
+            aggregates = report.aggregates
+            evaluator_kind = report.evaluator_kind
             for output in report.outputs:
-                if not 0 <= output.replica_index < count or output.replica_index in listed:
-                    raise MalformedReport(source)
-                listed[output.replica_index] = output
+                if not 0 <= output.slot < count or output.slot in listed:
+                    raise MalformedReport("manifest.json")
+                listed[output.slot] = output
         outputs: list[OutputToRetain | UnscoredOutputToRetain] = []
         for position in range(count):
             slot_id, index = f"output-{position + 1}", position + 1
@@ -559,13 +582,34 @@ class ApprovalService:
                 case _:
                     outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.MISSING))
         if isinstance(report, Interrupted):
-            retained = self._store.interrupt(attempt.attempt_id, evaluation_version, outputs)
+            retained = self._store.interrupt(
+                attempt.attempt_id, evaluation_version, outputs, explanation=explanation, evaluator_kind=evaluator_kind
+            )
             logger.warning("attempt interrupted attempt=%s kept_outputs=%d", attempt.attempt_id, len(listed))
             return retained
-        return self._store.retain(attempt.attempt_id, evaluation_version, outputs, aggregates)
+        return self._store.retain(
+            attempt.attempt_id, evaluation_version, outputs, aggregates, explanation, evaluator_kind
+        )
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
         return (await self._proposal.run_config(attempt.run_config_version)).evaluation.version
+
+
+def _require_confirmation(confirmed: bool) -> None:
+    """A request that would start a render needs the operator's confirmation, judged before anything else."""
+    if not confirmed:
+        raise StudioError(
+            ErrorKind.REAL_RENDER_NOT_CONFIRMED,
+            "This run makes one real render through comfy-opt and ComfyUI, "
+            "so it needs your confirmation before it starts.",
+        )
+
+
+def _explanation_view(attempt: Attempt) -> ExplanationView | None:
+    """The explanation retained with the result, in the fixed words for its code; None when the result has none."""
+    if attempt.result is None or attempt.result.explanation is None:
+        return None
+    return ExplanationView(code=attempt.result.explanation, text=explanation_text(attempt.result.explanation))
 
 
 def slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:
@@ -594,20 +638,23 @@ def result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[s
     result = attempt.result
     if result is None:
         raise AssertionError("Only a complete attempt has a result.")
+    placeholder = result.evaluator_kind == PLACEHOLDER_EVALUATOR_KIND
     slots = [
         PresentSlot(
             output.slot_id,
             output.scores,
             None if output.detections is None else frozenset(d.element for d in output.detections),
         )
-        if output.status is SlotStatus.SCORED and output.scores is not None
+        if output.status is SlotStatus.SCORED and output.scores is not None and not placeholder
         else MissingSlot(output.slot_id)
         for output in result.outputs
     ]
-    qualification = qualify(checks, slots, result.aggregates)
+    # Placeholder scores are not a judgment of the image: feed qualification no evidence, so every check is unverified.
+    qualification = qualify(checks, slots, None if placeholder else result.aggregates)
     by_id = {check.id: check for check in checks}
     return ResultView(
         evaluation_version=result.evaluation_version,
+        evidence=PlaceholderEvidence() if placeholder else UnrecordedEvidence(),
         slots=[slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
         verdicts=[
             CheckVerdictView(

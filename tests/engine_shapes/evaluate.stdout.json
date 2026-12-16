@@ -1,0 +1,10 @@
+{
+  "aggregate_metrics": {"placeholder_axis": 0.0, "weighted_blend": 0.0},
+  "evaluator_version": "stub-1",
+  "details": {
+    "run_id": "attempt-0001",
+    "run_dir": "/abs/path/to/run/evaluations/attempt-0001",
+    "evaluator": {"version": "stub-1", "kind": "stub"},
+    "outputs": {"replica-0/9-0": "scored"}
+  }
+}

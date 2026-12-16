@@ -31,6 +31,7 @@ const attempt = {
   conversation_position: { kind: "at_revision", revision: 4 },
   result: {
     evaluation_version: "ev-1",
+    evidence: { kind: "unrecorded" },
     slots: [
       {
         slot_id: "output-1",

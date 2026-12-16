@@ -22,6 +22,7 @@ from baseline_support import (
     PROPOSAL_REF,
     BaselineProject,
     SubstituteEngine,
+    as_retained_before_evaluator_kinds,
     open_studio,
     wait_until,
 )
@@ -43,7 +44,7 @@ from main_support import (
 from position_support import converse
 from proposal_support import complete_body, saved
 from studio_server import Studio
-from substitute_engine import SCORES, fake_png
+from substitute_engine import fake_png
 from test_baseline_approval import approve, await_complete
 from test_baseline_run_again import run_again
 from thread_support import attach, entries, stop
@@ -122,6 +123,7 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
         engine.report()
         attempt_id = str(run_again(studio, failed).json()["attempt_id"])
         await_complete(studio, attempt_id)
+        as_retained_before_evaluator_kinds(baseline.path, attempt_id)
 
         # Viewing: the result, its image (R7: it needs no acceptance), the review, a revision that does not exist,
         # the recorded locations, the project, and the two project routes that refuse while a project is open.
@@ -186,7 +188,7 @@ def test_a_qualifying_result_is_accepted_after_the_engines_run_directory_is_gone
         ("aesthetic-floor", "passed")
     ]
     (output,) = revision["outputs"]
-    assert output["scores"] == SCORES and output["image"]["kind"] == "available"
+    assert output["scores"] == {"aesthetic": 0.8125} and output["image"]["kind"] == "available"
     tip = git(baseline.path, "rev-parse", "refs/heads/main")
     assert blob(baseline.path, tip, "run-config.json") == blob(baseline.path, version, "run-config.json")
     evidence = json.loads(blob(baseline.path, tip, EVIDENCE_RECORD))
@@ -211,7 +213,7 @@ def test_a_removed_retained_image_reads_as_unavailable_with_its_evidence_and_dig
     assert gone.status_code == 200
     (output,) = gone.json()["outputs"]
     assert output["image"] == {"kind": "unavailable"}
-    assert output["scores"] == SCORES and output["status"] == "scored"
+    assert output["scores"] == {"aesthetic": 0.8125} and output["status"] == "scored"
     assert {key: gone.json()[key] for key in ("verdicts", "workflow", "source")} == {
         key: shown[key] for key in ("verdicts", "workflow", "source")
     }
