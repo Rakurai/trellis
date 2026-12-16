@@ -22,6 +22,7 @@ import asyncio
 import json
 import os
 import signal
+import sys
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,7 @@ from trellis_studio.engine_adapter import (
     EngineReport,
     LaunchedRun,
     MalformedReport,
+    NotYetReported,
 )
 
 
@@ -80,5 +82,19 @@ def test_a_malformed_record_of_finished_outputs_is_a_typed_failure_while_the_eng
                 await adapter.read(run)
         finally:
             os.kill(run.process.pid, signal.SIGKILL)
+
+    asyncio.run(scenario())
+
+
+def test_a_process_that_is_gone_with_nothing_reported_is_interrupted_with_no_outputs(tmp_path: Path) -> None:
+    from trellis_studio.engine_adapter import Interrupted
+
+    adapter = EngineAdapter([sys.executable, "-c", "import time; time.sleep(60)"])
+
+    async def scenario() -> None:
+        run = await adapter.launch(request(tmp_path / "run"))
+        assert await adapter.read(run) == NotYetReported()
+        os.kill(run.process.pid, signal.SIGKILL)
+        assert await reported(adapter, run, Interrupted) == Interrupted(outputs=())
 
     asyncio.run(scenario())

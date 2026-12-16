@@ -42,6 +42,7 @@ from baseline_support import (
     SubstituteEngine,
     allow_outputs,
     batch_config,
+    complete_run_config,
     open_studio,
     wait_until,
 )
@@ -346,3 +347,37 @@ def test_a_record_less_attempt_directory_is_reported_once_by_name_and_ignored_an
         if stray.poll() is None:
             stray.kill()
             stray.wait(timeout=10)
+
+
+
+def test_an_interrupted_attempt_does_not_hold_the_branch_and_recovery_signals_no_other_process(
+    baseline: BaselineProject, engine: SubstituteEngine, tmp_path: Path
+) -> None:
+    first_version = baseline.commit()
+    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    stray = engine.launch_stray(tmp_path / "another-run", "another-run")
+    try:
+        engine.await_launches(1)
+        with open_studio(baseline.path, engine) as studio:
+            attempt_id, run_dir, run_id = started_attempt(studio, engine, first_version)
+            engine.kill(run_id)
+            interrupted = await_state(studio, attempt_id, "interrupted")
+            second_version = baseline.commit(complete_run_config(budget={"seeds": [99], "output_count": 1}))
+
+            later = approve(studio, second_version)
+
+            assert later.status_code == 200
+            assert later.json()["attempt_id"] != attempt_id
+            assert approve(studio, first_version).json() == interrupted
+        assert bystander.poll() is None
+        assert stray.poll() is None
+        engine.release_render()
+        assert stray.wait(timeout=30) == 0  # it finished by itself, so nothing signalled it
+        assert run_dir.exists()
+    finally:
+        bystander.kill()
+        bystander.wait(timeout=10)
+        if stray.poll() is None:
+            stray.kill()
+            stray.wait(timeout=10)
+
