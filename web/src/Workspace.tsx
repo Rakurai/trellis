@@ -5,11 +5,14 @@ import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import { ApprovalPanel } from "./ApprovalPanel";
+import { useAttempt } from "./attempts";
 import { ConversationThread } from "./Conversation";
 import { Proposal } from "./Proposal";
 import { useProjectEvents } from "./projectEvents";
 import { References } from "./References";
-import type { ProjectView } from "./studio";
+import { RevisionPanel, useRevision } from "./MainRevision";
+import { ResultView } from "./ResultView";
+import type { MainSummary, ProjectView } from "./studio";
 
 const sectionLabel = {
   fontSize: 11,
@@ -43,6 +46,20 @@ export function Workspace({ project, location }: { project: ProjectView; locatio
 }
 
 const COLLAPSED = 48;
+const RESULT_PREFIX = "results/";
+const REVISION_PREFIX = "main/revisions/";
+
+/** How Main reads in the sidebar and header: its latest revision, or empty. An unreadable Main shows the studio's message. */
+function mainWords(main: MainSummary): string {
+  switch (main.kind) {
+    case "empty":
+      return "Main · empty";
+    case "revisions":
+      return `Main · revision ${main.latest_revision}`;
+    case "unreadable":
+      return main.message;
+  }
+}
 
 /** A chevron that points toward the edge the panel collapses to (or opens from). */
 function Chevron({ direction }: { direction: "left" | "right" }) {
@@ -116,6 +133,32 @@ function Sidebar({ project, location, open, onToggle }: { project: ProjectView; 
             >
               Integration
             </Link>
+            <Typography sx={{ ...sectionLabel, p: "10px 10px 6px" }}>Main</Typography>
+            {project.main.kind === "revisions" ? (
+              <Link
+                component={RouterLink}
+                to={`/main/revisions/${project.main.latest_revision}`}
+                aria-current={location === `${REVISION_PREFIX}${project.main.latest_revision}` ? "page" : undefined}
+                underline="none"
+                sx={{
+                  p: "7px 10px",
+                  borderRadius: "7px",
+                  bgcolor: location === `${REVISION_PREFIX}${project.main.latest_revision}` ? "#22262D" : "transparent",
+                  color: "text.primary",
+                  fontSize: 13,
+                  fontWeight: 600,
+                }}
+              >
+                {mainWords(project.main)}
+              </Link>
+            ) : (
+              <Typography
+                role={project.main.kind === "unreadable" ? "alert" : undefined}
+                sx={{ p: "7px 10px", fontSize: 13, color: project.main.kind === "unreadable" ? "error.main" : "text.secondary" }}
+              >
+                {mainWords(project.main)}
+              </Typography>
+            )}
           </Box>
         </>
       )}
@@ -164,7 +207,14 @@ function Main({
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
-  const report = useReportLocation(location);
+  const resultId = location?.startsWith(RESULT_PREFIX) ? location.slice(RESULT_PREFIX.length) : null;
+  // A result is a place only once its attempt reads; a link naming no attempt is explained, not recorded.
+  const attempt = useAttempt(resultId);
+  const revisionNumber = location?.startsWith(REVISION_PREFIX) ? location.slice(REVISION_PREFIX.length) : null;
+  const revision = useRevision(revisionNumber);
+  const readable = resultId !== null ? attempt.isSuccess : revisionNumber !== null ? revision.isSuccess : true;
+  const report = useReportLocation(readable ? location : null);
+  const integration = resultId === null && revisionNumber === null;
   if (!location) {
     return (
       <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, p: 3, bgcolor: "#16181C" }}>
@@ -205,7 +255,7 @@ function Main({
           {project.name}
         </Typography>
         <Chip
-          label="Main · empty"
+          label={mainWords(project.main)}
           size="small"
           sx={{
             height: 22,
@@ -217,15 +267,23 @@ function Main({
           }}
         />
       </Box>
-      <ApprovalPanel />
+      {integration && <ApprovalPanel />}
       {report.isError && (
         <Alert severity="error" sx={{ m: 2 }}>
           {report.error.message}
         </Alert>
       )}
       <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-        <References />
-        <Proposal selected={selected} onSelect={onSelect} />
+        {revisionNumber !== null ? (
+          <RevisionPanel revision={revision} />
+        ) : resultId === null ? (
+          <>
+            <References />
+            <Proposal selected={selected} onSelect={onSelect} />
+          </>
+        ) : (
+          <ResultView />
+        )}
       </Box>
     </Box>
   );
