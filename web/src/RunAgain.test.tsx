@@ -38,6 +38,7 @@ const attempt = (id: string, over: object = {}) => ({
 });
 
 const running = (id: string) => attempt(id, { state: "running", failed: false, progress: { completed: 0, total: 1 }, result: null });
+const interrupted = (id: string) => attempt(id, { state: "interrupted", failed: false });
 
 interface State {
   attempts: Record<string, object>;
@@ -107,6 +108,15 @@ test("a failed latest attempt says Failed and offers Run again beside it, and no
   expect(run.getByRole("button", { name: "Run again" })).toBeEnabled();
   expect(run.getAllByRole("button")).toHaveLength(1);
   expect(run.getByRole("link", { name: "Open result" })).toHaveAttribute("href", "/results/a1");
+});
+
+test("an interrupted latest attempt says Interrupted and offers Run again", async () => {
+  visit("/integration");
+  render(<App api={studio({ attempts: { a1: interrupted("a1") }, order: ["a1"], canRunAgain: true }).api} />);
+
+  const run = await card();
+  expect(await run.findByText("Interrupted")).toBeVisible();
+  expect(run.getByRole("button", { name: "Run again" })).toBeEnabled();
 });
 
 test("choosing Run again asks for the attempt shown, then shows the new running attempt and its link without the button", async () => {
