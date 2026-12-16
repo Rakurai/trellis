@@ -300,7 +300,9 @@ class EngineAdapter:
         # JSON is valid YAML, so the engine reads these files without Trellis taking a YAML dependency.
         goal = {
             "task_type": "text_to_image",
-            "axes": [{"name": measure, "weight": 1} for measure in _measures(request.checks)],
+            "axes": [
+                {"name": measure, "description": measure, "weight": 1} for measure in _measures(request.checks)
+            ],
             "pinned_inputs": pinned,
             "input_slots": [{"name": binding.slot, "node_id": slots[binding.slot]} for binding in request.bindings],
         }

@@ -151,6 +151,8 @@ def run_evaluate(target: Path) -> None:
     bindings = json.loads((target / "bindings.yaml").read_text())["bindings"]
     root = Path(json.loads((target / "clo" / "manifest.json").read_text())["platform_config"]["output_root"])
     template = json.loads((target / "template.json").read_text())
+    if any(not axis.get("description") for axis in goal["axes"]):  # comfy-opt's loader raises invalid_goal
+        raise SystemExit(1)
     axes = [axis["name"] for axis in goal["axes"]]
     pinned = goal.get("pinned_inputs", [])
     seed = pinned[0]["value"] if pinned else 0

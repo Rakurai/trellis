@@ -2,6 +2,7 @@
 task_type: text_to_image
 axes:
   - name: placeholder_axis
+    description: placeholder_axis
     weight: 1
 pinned_inputs:
   - node_id: "3"

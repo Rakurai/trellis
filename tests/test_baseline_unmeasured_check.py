@@ -35,7 +35,7 @@ def test_an_optional_check_with_no_measure_is_not_sent_to_the_engine_and_is_unve
 
     sent = json.loads((launch.target / "goal.yaml").read_text())["axes"]
     assert shown["complete"] is True
-    assert sent == [{"name": "aesthetic", "weight": 1}]
+    assert sent == [{"name": "aesthetic", "description": "aesthetic", "weight": 1}]
     verdicts = {v["check_id"]: v["verdict"] for v in result["verdicts"]}
     assert verdicts == {"floor": "passed", "nice-to-have": "unverified"}
     assert result["qualification"] == {"qualifies": True, "reasons": []}

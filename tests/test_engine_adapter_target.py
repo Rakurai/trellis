@@ -97,7 +97,10 @@ def test_launch_imports_the_approved_workflow_into_a_new_target_and_writes_the_g
     assert (target / "source.json").read_bytes() == WORKFLOW
     assert json.loads((target / "goal.yaml").read_text()) == {
         "task_type": "text_to_image",
-        "axes": [{"name": "aesthetic", "weight": 1}, {"name": "adherence", "weight": 1}],
+        "axes": [
+            {"name": "aesthetic", "description": "aesthetic", "weight": 1},
+            {"name": "adherence", "description": "adherence", "weight": 1},
+        ],
         "pinned_inputs": [
             {"node_id": "3", "key": "seed", "value": 1234},
             {"node_id": "4", "key": "noise_seed", "value": 1234},
