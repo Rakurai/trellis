@@ -1,6 +1,6 @@
 # Main acceptance plan
 
-As of 2026-12-15 · branch `feature/main-acceptance/main` at `43e4ba4` · spec `plans/main-acceptance/spec.md`
+As of 2026-12-15 · branch `feature/main-acceptance/main` at `364e55f` · spec `plans/main-acceptance/spec.md`
 
 ## Outcome
 
@@ -8,21 +8,20 @@ The operator reviews a qualifying baseline result, accepts it as Main revision 1
 
 ## Route
 
-### Open the result inside the workspace layout · Proposed next
+### Open the result inside the workspace layout · Accepted
 
-The result opens in the workspace region beside the sidebar and conversation, keeps its `/results/:attemptId` link, and is recorded as a viewed location the project root can return to. No acceptance behavior yet. Moving it first gives the later slices their home and makes the layout change reviewable alone.
+The result opens in the workspace region beside the sidebar and conversation, keeps its `/results/:attemptId` link, and is recorded as a viewed location the project root can return to. Issue #165 (tasks #166, #167), PR #168, merged into the feature branch after independent review. The only observations left open are that moving between `/integration` and a result remounts the workspace, resetting panel collapse state, and that scroll position is checked indirectly.
 
-- **Requires** the existing result view and location store only. Rebase onto `feature/live-baseline/main` if it has merged, since both change the result view.
-
-### Accept a qualifying result as Main revision 1 · Tentative
+### Accept a qualifying result as Main revision 1 · Authorized
 
 The acceptance read, the accept command, the revision commit on `main`, idempotent and interleaved retries, the refusal reasons, the revision view at `/main/revisions/:number` and Main's entry in the sidebar and header. Proven against the substitute engine shaped to qualify.
 
-- **Requires** the layout slice.
+- Issue #169.
+- **Requires** the layout slice, now merged. Check `origin/main` before design and rebase if the live baseline feature has merged.
 
 ### Authority, retention and trust proof · Tentative
 
-The cross-cutting evidence: no other operation advances Main or starts a render, the revision survives removal of the engine's working files and shows a missing image as unavailable, and a planted trusted value appears nowhere. Folded into the acceptance slice if it stays small, and kept separate if the acceptance slice grows.
+The cross-cutting evidence for criteria 5, 6, 9 and 10: no other operation advances Main or starts a render, including every agent tool and the full approve, run and run-again flow; the revision survives removal of the engine's run directory; and a planted trusted value appears in no revision blob, response, error or log. The revision view's unavailable-image display belongs to the acceptance slice. This slice adds the proof and fixes any gap it finds.
 
 - **Requires** the acceptance slice.
 
