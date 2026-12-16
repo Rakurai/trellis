@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect } from "react";
 import { EventsContext } from "./api/events";
 import { threadKey } from "./conversationQueries";
+import { forksKey, forkThreadsKey } from "./forkQueries";
 import { versionsKey } from "./proposalQueries";
 
 /**
@@ -16,12 +17,19 @@ export function useProjectEvents() {
     const stream = openStream("/api/project/events");
     const thread = () => void queries.invalidateQueries({ queryKey: threadKey });
     const versions = () => void queries.invalidateQueries({ queryKey: versionsKey });
+    // A fork's address is stable, so its views and thread refetch whenever the stream returns or announces a fork.
+    const forks = () => {
+      void queries.invalidateQueries({ queryKey: forksKey });
+      void queries.invalidateQueries({ queryKey: forkThreadsKey });
+    };
     stream.addEventListener("ready", () => {
       thread();
       versions();
+      forks();
     });
     stream.addEventListener("thread", thread);
     stream.addEventListener("proposal", versions);
+    stream.addEventListener("fork", forks);
     return () => stream.close();
   }, [openStream, queries]);
 }
