@@ -5,8 +5,8 @@ import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
 import { revisionKey } from "./MainRevision";
-import { scopeLabel, VERDICT_WORDS } from "./ResultView";
 import { studioKey } from "./studio";
+import { VerdictList } from "./VerdictList";
 
 export type AcceptanceReview = components["schemas"]["AcceptanceReview"];
 
@@ -77,18 +77,7 @@ export function AcceptanceRegion({ attemptId, state }: { attemptId: string; stat
             </Box>
           </Box>
           <Typography sx={{ fontSize: 13, mt: 1 }}>Evaluation version {evidence.evaluation_version}</Typography>
-          <Box component="ul" sx={{ m: 0, pl: 2 }}>
-            {evidence.verdicts.map((check) => (
-              <Typography component="li" key={`${check.check_id}/${check.slot_id}`} sx={{ fontSize: 13 }}>
-                {check.label}, {check.kind}, {scopeLabel(check.slot_id)}: {VERDICT_WORDS[check.verdict]}
-              </Typography>
-            ))}
-            {evidence.missed_optional_targets.map((miss) => (
-              <Typography component="li" key={`missed/${miss.check_id}/${miss.slot_id}`} sx={{ fontSize: 13 }}>
-                Missed optional target: {miss.label}, {scopeLabel(miss.slot_id)}: {miss.cause === "failed" ? "failed" : "missing evidence"}
-              </Typography>
-            ))}
-          </Box>
+          <VerdictList verdicts={evidence.verdicts} missed={evidence.missed_optional_targets} />
         </>
       )}
       {data?.offer.kind === "refused" && (

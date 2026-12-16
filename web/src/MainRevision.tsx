@@ -4,7 +4,8 @@ import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
-import { positionWords, scopeLabel, VERDICT_WORDS } from "./ResultView";
+import { positionWords } from "./ResultView";
+import { VerdictList } from "./VerdictList";
 
 export type RevisionView = components["schemas"]["RevisionView"];
 
@@ -73,18 +74,7 @@ function Revision({ revision }: { revision: RevisionView }) {
         <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
           Checks
         </Typography>
-        <Box component="ul" sx={{ m: 0, pl: 2 }}>
-          {revision.verdicts.map((check) => (
-            <Typography component="li" key={`${check.check_id}/${check.slot_id}`} sx={{ fontSize: 13 }}>
-              {check.label}, {check.kind}, {scopeLabel(check.slot_id)}: {VERDICT_WORDS[check.verdict]}
-            </Typography>
-          ))}
-          {revision.missed_optional_targets.map((miss) => (
-            <Typography component="li" key={`missed/${miss.check_id}/${miss.slot_id}`} sx={{ fontSize: 13 }}>
-              Missed optional target: {miss.label}, {scopeLabel(miss.slot_id)}: {miss.cause === "failed" ? "failed" : "missing evidence"}
-            </Typography>
-          ))}
-        </Box>
+        <VerdictList verdicts={revision.verdicts} missed={revision.missed_optional_targets} />
       </Box>
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mt: 2 }}>
         {revision.outputs.map((slot) => (
