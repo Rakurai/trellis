@@ -8,10 +8,13 @@ _IDENTITY = ("-c", "user.name=Trellis", "-c", "user.email=trellis@localhost")
 
 
 def git_environment() -> dict[str, str]:
-    """The process environment minus every Git variable, so user configuration cannot reach Git."""
+    """The process environment minus every Git variable, so user configuration and locale cannot reach Git."""
     environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     environment["GIT_CONFIG_GLOBAL"] = os.devnull
     environment["GIT_CONFIG_NOSYSTEM"] = "1"
+    # The studio reads some Git messages, so Git speaks C whatever the operator's locale (LC_ALL outranks the rest).
+    environment["LC_ALL"] = "C"
+    environment.pop("LANGUAGE", None)
     return environment
 
 

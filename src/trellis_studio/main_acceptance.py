@@ -8,6 +8,7 @@ engine or an attempt launch, and no Git or engine text reaches a response or a l
 
 import asyncio
 import hashlib
+import json
 import logging
 import re
 import subprocess
@@ -39,6 +40,7 @@ from trellis_studio.main_store import (
     MainChanged,
     MainStore,
     MainUnreadable,
+    Revision,
     RevisionRecord,
 )
 from trellis_studio.proposal import RUN_CONFIG_FILE, ProposalStore, WorkflowGraph, workflow_graph
@@ -267,7 +269,7 @@ class AcceptanceService:
             raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
         return found
 
-    async def _revisions(self) -> list:  # type: ignore[type-arg]
+    async def _revisions(self) -> list[Revision]:
         try:
             return await asyncio.to_thread(self._main.revisions)
         except MainUnreadable:
@@ -277,8 +279,6 @@ class AcceptanceService:
         return await asyncio.to_thread(read_revision, self._main, self._attempts, number)
 
     async def _workflow(self, attempt: Attempt) -> WorkflowGraph:
-        import json
-
         stored = await self._proposal.workflow_bytes(attempt.run_config_version)
         graph = None
         if stored is not None:
