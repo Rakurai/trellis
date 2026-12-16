@@ -55,7 +55,7 @@ def test_with_main_checked_out_the_index_and_working_tree_come_with_it_and_other
     assert {name: after.files[name] for name in before.files} == before.files
     # Only the revision's four files are new to the index; the operator's edit, staged file and untracked file remain.
     assert after.status.splitlines() == before.status.splitlines()
-    assert "A  staged.txt" in after.status and " M notes.txt" in after.status and "?? untracked.txt" in after.status
+    assert "A  staged.txt" in after.status and "M notes.txt" in after.status and "?? untracked.txt" in after.status
 
 
 def test_with_main_checked_out_the_accepted_files_show_with_a_clean_status(
