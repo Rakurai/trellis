@@ -8,14 +8,16 @@ From a recorded result, including a baseline that was never accepted, the operat
 
 ## Route
 
-### Fork a recorded result into an idle workspace · Proposed next
+### Fork a recorded result into an idle workspace · Accepted
+
+Issue #170, children #177 to #180, PR #183 merged at `63806ae`. Independent review found it supported with no blocking findings. Three minor observations carry forward: a corrupt `fork.json` reads as no record without a log line, and a retry would rewrite it without the same-request, different-source check (slice 3 closes this under failure); the fork workspace shows a fixed Idle chip instead of the server's `status` (slice 3); and slot availability is derived in the fork service and in the result view, which is worth unifying if a third consumer appears. No fork browser spec exists, so fork behavior rests on web tests over a fake studio and backend tests over real routes and Git.
 
 **Branch from here** on a result opens `/forks/:forkId`. The workspace shows its linked origin, the inherited proposal version, the output slots with unavailable ones marked, the copied conversation prefix and the fork divider, and the unknown-position notice. Retrying one request returns one workspace and two requests make two. Messaging is not yet offered. This slice proves the storage decisions: the copied prefix, the fork's own proposal line and the record-last creation.
 
 - **Covers** story criteria 1, 2, 3, 6, 8 and the stable-link part of 7, and the failure explanations.
 - **Requires** only the existing results, attempt records and proposal store. The thread and proposal store now name Integration alone, so this slice generalizes them to a thread and a line each fork owns, and the Integration behavior stays unchanged. Rebase onto `feature/live-baseline/main` if it merged, since both change the result view.
 
-### Continue the conversation in the fork · Tentative
+### Continue the conversation in the fork · Proposed next
 
 The fork's first message starts a fresh agent session carrying the rendered prefix, later messages resume it, and an instruction saves a version on the fork's line only. Parent and fork never share a later message. A fork cannot approve or run.
 
@@ -26,7 +28,7 @@ The fork's first message starts a fresh agent session carrying the rendered pref
 
 The sidebar lists each fork with its title, origin and status. The operator can rename the fork, and the fork and its origin reopen after a rename and a restart. The cross-cutting proof lands here: failure causes in words, the planted trusted value appearing nowhere, and the exact set of routes that can start a render unchanged.
 
-- **Covers** story criteria 7 and 10.
+- **Covers** story criteria 7 and 10, and the slice 1 observations above.
 - **Requires** the first slice and the sidebar and workspace layout slice of `feature/main-acceptance/main`. If that layout has not merged when this slice is next, the lead decides whether to wait or to list forks in the current page.
 
 ## Decisions settled by the lead on 2026-12-15
