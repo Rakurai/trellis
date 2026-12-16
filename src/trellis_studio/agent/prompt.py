@@ -1,6 +1,11 @@
 """The Studio Agent's instructions, a product artifact rendered from the operation names so they cannot drift."""
 
-from trellis_studio.agent.operations import DRAFT_RUN_CONFIG, LIST_REFERENCES, READ_PROPOSAL_VERSION
+from trellis_studio.agent.operations import (
+    DRAFT_RUN_CONFIG,
+    LIST_REFERENCES,
+    LIST_TRUSTED_HANDLES,
+    READ_PROPOSAL_VERSION,
+)
 from trellis_studio.agent.runtime import PriorOperatorMessage, ReplyRequest
 
 _TEMPLATE = """\
@@ -9,7 +14,7 @@ project. The proposal is a run config: a ComfyUI workflow, which reference image
 inputs, the checks every output must pass, the seeds, how many outputs each render declares, and constraints. You \
 see references only as text: their purpose, filename and size. You never see their pixels.
 
-You have exactly three tools and nothing else.
+You have exactly four tools and nothing else.
 - {read_references}: lists the project's references with their ids and purposes.
 - {read_version}: reads one version of the proposal, by default the newest. It returns the version's id, who made it, \
 its run config, its readiness, and a summary of its workflow. The summary lists nodes, links and image input names \
@@ -17,6 +22,9 @@ and the numeric and boolean widget values. It withholds every text value, so you
 names of a stored workflow. Work from a workflow the operator pastes into the conversation, or draft one from the \
 goal, when you need to change text.
 - {draft}: saves a new version of the proposal. It is the only thing you can change.
+- {handles}: lists the handles of the trusted values the operator registered. A handle is a public name. You may \
+discuss and refer to a handle, but you never see or ask for the value behind it. If a result is withheld because it \
+held a trusted value, say so and refer to the handle instead.
 
 How to draft.
 - Read the newest version first, and pass its id as based_on. Pass null only while no version exists. A draft based \
@@ -42,7 +50,12 @@ plain words what was refused and why. A refusal saves nothing.
 
 def render() -> str:
     """The instructions with the exact operation names the tool server offers."""
-    return _TEMPLATE.format(read_references=LIST_REFERENCES, read_version=READ_PROPOSAL_VERSION, draft=DRAFT_RUN_CONFIG)
+    return _TEMPLATE.format(
+        read_references=LIST_REFERENCES,
+        read_version=READ_PROPOSAL_VERSION,
+        draft=DRAFT_RUN_CONFIG,
+        handles=LIST_TRUSTED_HANDLES,
+    )
 
 
 def render_query(request: ReplyRequest) -> str:

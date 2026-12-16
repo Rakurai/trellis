@@ -1,4 +1,4 @@
-"""The agent's three operations as an in-process tool server. SDK types stay in the agent module."""
+"""The agent's four operations as an in-process tool server. SDK types stay in the agent module."""
 
 import json
 import logging
@@ -12,6 +12,7 @@ from trellis_studio.agent.arguments import DraftArguments, ReadArguments
 from trellis_studio.agent.operations import (
     DRAFT_RUN_CONFIG,
     LIST_REFERENCES,
+    LIST_TRUSTED_HANDLES,
     OPERATION_NAMES,
     READ_PROPOSAL_VERSION,
     AgentOperations,
@@ -44,6 +45,10 @@ _DRAFT_DESCRIPTION = (
     "Returns {kind: 'saved', created, version_id, readiness}, where readiness lists every missing piece, or a "
     "refusal with a reason and a message saying what to change. A refusal saves nothing."
 )
+_HANDLES_DESCRIPTION = (
+    "List the handles of the trusted values the operator registered. Returns {handles: [name]}. A handle is a public "
+    "name you may discuss and refer to; the value behind it is never available to you."
+)
 
 
 def _schema(model: type[Any]) -> dict[str, Any]:
@@ -72,10 +77,13 @@ def _handler(
 
 
 def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
-    """One server exposing exactly the reply's three operations."""
+    """One server exposing exactly the reply's four operations."""
 
     async def list_references(_: Any) -> OperationResult:
         return await operations.list_references()
+
+    async def list_trusted_handles(_: Any) -> OperationResult:
+        return await operations.list_trusted_handles()
 
     tools: list[SdkMcpTool[Any]] = [
         tool(LIST_REFERENCES, _LIST_DESCRIPTION, {"type": "object", "properties": {}})(
@@ -87,6 +95,9 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
         tool(DRAFT_RUN_CONFIG, _DRAFT_DESCRIPTION, _schema(DraftArguments))(
             _handler(DRAFT_RUN_CONFIG, operations.draft_run_config)
         ),
+        tool(LIST_TRUSTED_HANDLES, _HANDLES_DESCRIPTION, {"type": "object", "properties": {}})(
+            _handler(LIST_TRUSTED_HANDLES, list_trusted_handles)
+        ),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)
 
@@ -97,7 +108,7 @@ def _loggable(name: object) -> str:
 
 
 async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _context: HookContext) -> Any:
-    """Let the three operations through and deny every other tool by name, logging the name only."""
+    """Let the four operations through and deny every other tool by name, logging the name only."""
     name = hook_input.get("tool_name")
     if name in ALLOWED_TOOLS:
         return {}
@@ -106,6 +117,6 @@ async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _c
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": "The Studio Agent can call only its three Trellis operations.",
+            "permissionDecisionReason": "The Studio Agent can call only its four Trellis operations.",
         }
     }

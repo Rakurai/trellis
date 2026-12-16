@@ -63,6 +63,7 @@ from trellis_studio.thread import (
     prefix_view,
     read_prefix,
 )
+from trellis_studio.trusted import TrustedStore
 
 logger = logging.getLogger("trellis_studio")
 
@@ -245,8 +246,10 @@ class ForkService:
         attempts: AttemptStore,
         references: ReferenceStore,
         node_types: NodeTypeSource,
+        trusted: TrustedStore,
         agent: AgentRuntime | None = None,
     ) -> None:
+        self._trusted = trusted
         self._agent = agent
         self._changes: set[asyncio.Queue[tuple[str, int]]] = set()
         self._project = project
@@ -435,11 +438,12 @@ class ForkService:
                 directory,
                 directory / "agent",
                 self._agent,
-                lambda drafts: StudioOperations(self._references, line, drafts),
+                lambda drafts: StudioOperations(self._references, line, drafts, self._trusted),
                 thread_id=fork_id,
                 title=title,
                 rebuilds_session=True,
                 on_change=self._thread_changed,
+                trusted=self._trusted,
             )
         return self._threads[fork_id]
 
