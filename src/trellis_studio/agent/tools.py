@@ -41,9 +41,11 @@ _NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.\-]")
 _MAX_NAME = 80
 
 _LIST_DESCRIPTION = (
-    "List the project's references. Returns {references: [{id, media_type}]} in the order they were attached. "
-    "A reference has no purpose, filename or size here, and you cannot tell references apart beyond their ids, so "
-    "ask the operator which reference is for what. Never returns image content."
+    "List the project's references. Returns {references: [{id, media_type, role}]} in the order they were attached. "
+    "The role is what the operator said the reference is for: subject, structure, pose, palette, style, texture or "
+    "other, or unassigned for a reference attached before roles existed. The role tells references apart. A reference "
+    "has no purpose, filename or size here. When the roles do not settle which reference to use, ask the operator. "
+    "Never returns image content."
 )
 _READ_DESCRIPTION = (
     "Read one version of the proposal. Returns {kind: 'version', id, source ('agent' or 'operator'), readiness, "
