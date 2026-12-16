@@ -1,15 +1,16 @@
 import { Alert, Box, Button, CircularProgress, Link, Typography } from "@mui/material";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
+import { AcceptanceRegion } from "./AcceptanceRegion";
 import { type AttemptView, useAttempt } from "./attempts";
 import { useMakeFork } from "./forkQueries";
 
-/** The retained result of one attempt, reopened from its stable /results/:attemptId address. */
+/** The retained result of one attempt, reopened from its stable /results/:attemptId address, hosted in the workspace region. */
 export function ResultView() {
   const { attemptId = null } = useParams();
   const attempt = useAttempt(attemptId);
 
   return (
-    <Box component="main" sx={{ minHeight: "100vh", bgcolor: "#101114", p: 3 }}>
+    <Box sx={{ p: 3 }}>
       <Link component={RouterLink} to="/integration" sx={{ fontSize: 13 }}>
         Back to Integration
       </Link>
@@ -24,10 +25,10 @@ export function ResultView() {
   );
 }
 
-const VERDICT_WORDS = { passed: "Passed", failed: "Failed", unverified: "Unverified" } as const;
+export const VERDICT_WORDS = { passed: "Passed", failed: "Failed", unverified: "Unverified" } as const;
 
 /** "Output 2" for a per-output slot id such as output-2, "All outputs" for an aggregate check. */
-function scopeLabel(slotId: string | null): string {
+export function scopeLabel(slotId: string | null): string {
   return slotId === null ? "All outputs" : `Output ${slotId.replace(/^output-/, "")}`;
 }
 
@@ -52,7 +53,7 @@ function explainSlot(slot: ResultView["slots"][number], verdicts: ResultView["ve
 }
 
 /** Where in the Integration conversation the attempt came from, in words. */
-function positionWords(position: AttemptView["conversation_position"]): string {
+export function positionWords(position: AttemptView["conversation_position"]): string {
   switch (position.kind) {
     case "at_revision":
       return `Conversation position: after ${position.revision} ${position.revision === 1 ? "record" : "records"} of the Integration conversation`;
@@ -177,6 +178,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
           </Box>
         </>
       )}
+      <AcceptanceRegion attemptId={attempt.attempt_id} state={attempt.state} />
     </Box>
   );
 }

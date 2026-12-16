@@ -6,7 +6,7 @@ substitute process whose launches are counted and a node type source that counts
 - A version that exists only on a fork's line is refused by approve and by Run again, in words, with the reason
   `fork_is_idle` (409), before any currency or completeness check. Nothing launches.
 - The studio's exact set of mutating routes grows by the fork command and, in slice #184, the fork's message and stop
-  routes, and nothing else, so no new route can start a render.
+  routes, and Main acceptance's accept route (#169), and nothing else, so no new route can start a render.
 """
 
 from pathlib import Path
@@ -44,6 +44,8 @@ MUTATING = {
     ("POST", "/api/project/forks"),
     ("POST", "/api/project/forks/{fork_id}/messages"),
     ("POST", "/api/project/forks/{fork_id}/replies/{reply_id}/stop"),
+    # Accepting only reads the retained attempt, the proposal blobs and Main; it never reaches the engine (#169).
+    ("POST", "/api/project/attempts/{attempt_id}/acceptance"),
 }
 
 

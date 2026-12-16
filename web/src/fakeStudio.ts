@@ -46,12 +46,14 @@ interface Options {
   project?: { name: string; path: string };
   /** What the studio reports about the recorded or given project that failed to open. */
   openFailure?: Failure;
-  /** The location the studio last recorded. The root address returns to it. */
+  /** Retained attempts the studio holds, by attempt id, or as a list. Each is a location, `results/<id>`, while it is held. */
+  attempts?: Record<string, object> | AttemptView[];
+  /** The location the studio has recorded for the project; integration when unset. The root address returns to it. */
   location?: string;
-  /** Attempts the studio already records, as the attempt route reports them. */
-  attempts?: AttemptView[];
   /** Fork workspaces the studio already stores, as after reopening the project. */
   forks?: FakeForkSeed[];
+  /** What Main holds and how accepting answers. Without it Main is empty and no result has an acceptance review. */
+  main?: FakeMain;
 }
 
 /** A fork workspace the studio already stores. */
@@ -86,6 +88,29 @@ interface StoredFork extends FakeForkSeed {
 const forkRoutes = /^\/api\/project\/forks\/([^/]+)(\/.*)?$/;
 const refusal = (kind: Schemas["ErrorKind"], message: string, status: number) =>
   Response.json({ error: { kind, message } } satisfies Schemas["ErrorResponse"], { status });
+
+/**
+ * Main acceptance/**
+ * Main acceptance (slice #169), faked at the network boundary. The bodies are written loosely here and are the wire
+ * contract in `tests/main_support.py`; tighten them to the generated schema once the studio's models exist.
+ */
+interface FakeMain {
+  /** Revision views Main holds, by number. Each is a location, `main/revisions/<n>`, while it is held. */
+  revisions?: Record<number, object>;
+  /** The acceptance review of each result, by attempt id. A result without one is answered as `attempt_not_found`. */
+  reviews?: Record<string, object>;
+  /** The revision accepting creates. */
+  creates?: object;
+  /** Accepting answers this refusal instead of creating the revision. It stays until the test clears it. */
+  refuses?: { status: number; kind: string; message: string };
+  /** The studio reads Main but a revision record cannot be read. */
+  unreadable?: string;
+}
+
+type FakeMainSummary =
+  | { kind: "empty"; revision_count: 0 }
+  | { kind: "revisions"; revision_count: number; latest_revision: number }
+  | { kind: "unreadable"; message: string };
 
 /** A project event stream the test controls: it can push events, drop and come back as a browser's does. */
 function fakeEventStream() {
@@ -123,17 +148,34 @@ function fakeEventStream() {
 
 /** Fakes only the network boundary: one studio, at most one open project, and the locations a project has. */
 export function fakeStudio(options: Options = {}) {
-  let project: { name: string; path: string; main: { kind: "empty"; revision_count: 0 } } | null = options.project
-    ? { ...options.project, main: { kind: "empty", revision_count: 0 } }
-    : null;
+  const revisions: Record<number, object> = { ...options.main?.revisions };
+  const acceptRefusal = { current: options.main?.refuses };
+  const mainSummary = (): FakeMainSummary => {
+    const numbers = Object.keys(revisions).map(Number);
+    if (options.main?.unreadable) return { kind: "unreadable", message: options.main.unreadable };
+    return numbers.length === 0
+      ? { kind: "empty", revision_count: 0 }
+      : { kind: "revisions", revision_count: numbers.length, latest_revision: Math.max(...numbers) };
+  };
+  let project: { name: string; path: string } | null = options.project ? { ...options.project } : null;
+  const withMain = () => (project ? { ...project, main: mainSummary() } : null);
+  const reviewed: string[] = [];
+  const accepted: { attempt: string; token: unknown }[] = [];
   let openFailure: Failure | null = options.openFailure ?? null;
   const viewed: string[] = [];
+  const attempts: Record<string, object> = Array.isArray(options.attempts)
+    ? Object.fromEntries(options.attempts.map((attempt) => [attempt.attempt_id, attempt]))
+    : (options.attempts ?? {});
+  const knownLocation = (location: string) =>
+    location === "integration" ||
+    (location.startsWith("results/") && location.slice("results/".length) in attempts) ||
+    (location.startsWith("main/revisions/") && Number(location.slice("main/revisions/".length)) in revisions) ||
+    (location.startsWith("forks/") && forks.has(location.slice("forks/".length)));
   const entries: FakeEntry[] = [...(options.entries ?? [])];
   const references: FakeReference[] = [...(options.references ?? [])];
   const stops: string[] = [];
   const proposal = fakeProposal(references, options.proposal);
   const events = fakeEventStream();
-  const attempts: AttemptView[] = [...(options.attempts ?? [])];
   const forks = new Map<string, StoredFork>();
   const forkPosts: { request_id: string; attempt_id: string }[] = [];
   let forkFailure: Failure | null = null;
@@ -193,7 +235,7 @@ export function fakeStudio(options: Options = {}) {
         forkFailure = null;
         return Response.json({ error: { kind, message } }, { status: 500 });
       }
-      const source = attempts.find((attempt) => attempt.attempt_id === body.attempt_id);
+      const source = attempts[body.attempt_id] as AttemptView | undefined;
       if (!source) return refusal("attempt_not_found", "That result is not recorded.", 404);
       if (source.state === "running") return refusal("fork_source_running", "That attempt is still running, so it has no result to branch from.", 409);
       const existing = [...forks.values()].find((fork) => fork.requestId === body.request_id);
@@ -251,28 +293,71 @@ export function fakeStudio(options: Options = {}) {
     const path = new URL(request.url).pathname;
     if (path === "/api/studio")
       return Response.json({
-        project,
+        project: withMain(),
         location: project ? recordedLocation : null,
         open_failure: openFailure,
         suggested_directory: "/home/me/trellis-projects/my-project",
       });
     if (path === "/api/projects/open") {
       const { directory } = (await request.json()) as { directory: string };
-      project = { name: directory.split("/").pop() ?? directory, path: directory, main: { kind: "empty", revision_count: 0 } };
+      project = { name: directory.split("/").pop() ?? directory, path: directory };
       openFailure = null;
-      return Response.json(project);
+      return Response.json(withMain());
     }
     if (path === "/api/project/location" && request.method === "PUT") {
       const { location } = (await request.json()) as { location: string };
       viewed.push(location);
-      const known = location === "integration" || (location.startsWith("forks/") && forks.has(location.slice("forks/".length)));
-      if (!known)
+      if (!knownLocation(location))
         return Response.json(
           { error: { kind: "location_not_found", message: `This project has no location called ${location}.` } },
           { status: 404 },
         );
       return Response.json({ location });
     }
+    const acceptance = path.match(/^\/api\/project\/attempts\/([^/]+)\/acceptance$/);
+    if (acceptance) {
+      const id = acceptance[1] ?? "";
+      const review = options.main?.reviews?.[id];
+      if (!review)
+        return Response.json(
+          { error: { kind: "attempt_not_found", message: "There is no attempt with that identifier." } },
+          { status: 404 },
+        );
+      if (request.method === "GET") {
+        reviewed.push(id);
+        return Response.json(review);
+      }
+      accepted.push({ attempt: id, token: ((await request.json()) as { review_token: unknown }).review_token });
+      if (acceptRefusal.current)
+        return Response.json(
+          { error: { kind: acceptRefusal.current.kind, message: acceptRefusal.current.message } },
+          { status: acceptRefusal.current.status },
+        );
+      const created = options.main?.creates ?? {};
+      revisions[1] = created;
+      events.emit("main", { revision_count: 1, latest_revision: 1 });
+      return Response.json(created);
+    }
+    const revisionPath = path.match(/^\/api\/project\/main\/revisions\/([^/]+)$/);
+    if (revisionPath) {
+      if (options.main?.unreadable)
+        return Response.json({ error: { kind: "main_unreadable", message: options.main.unreadable } }, { status: 500 });
+      const found = revisions[Number(revisionPath[1])];
+      return found
+        ? Response.json(found)
+        : Response.json(
+            { error: { kind: "revision_not_found", message: `Main has no revision ${revisionPath[1] ?? ""}.` } },
+            { status: 404 },
+          );
+    }
+    const attempt = path.match(/^\/api\/project\/attempts\/([^/]+)$/);
+    if (attempt)
+      return (attempt[1] ?? "") in attempts
+        ? Response.json(attempts[attempt[1] ?? ""])
+        : Response.json(
+            { error: { kind: "attempt_not_found", message: "There is no attempt with that identifier." } },
+            { status: 404 },
+          );
     if (path === "/api/project/conversations/integration")
       return Response.json({
         id: "integration",
@@ -301,11 +386,6 @@ export function fakeStudio(options: Options = {}) {
         announce();
       }
       return Response.json({ reply_id: stop[1] ?? "", state: "stopping" }, { status: 202 });
-    }
-    const attempt = path.match(/^\/api\/project\/attempts\/([^/]+)$/);
-    if (attempt) {
-      const found = attempts.find((candidate) => candidate.attempt_id === attempt[1]);
-      return found ? Response.json(found) : refusal("attempt_not_found", "That result is not recorded.", 404);
     }
     const forked = await forkResponse(path, request);
     if (forked) return forked;
@@ -446,5 +526,19 @@ export function fakeStudio(options: Options = {}) {
       events.emit("fork", { fork_id: forkId });
     },
   };
-  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events, forks: forkControl };
+  const main = {
+    /** Results whose acceptance review the studio answered, in order. */
+    reviewed,
+    /** Each acceptance the studio received: the result and the review token the operator's action sent. */
+    accepted,
+    /** Main gains a revision while no client is listening: stored state advances and nothing is announced. */
+    addRevisionQuietly(number: number, view: object) {
+      revisions[number] = view;
+    },
+    /** Accepting stops being refused, as when the cause is gone. */
+    clearRefusal() {
+      acceptRefusal.current = undefined;
+    },
+  };
+  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events, forks: forkControl, main };
 }

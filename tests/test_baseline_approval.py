@@ -207,6 +207,8 @@ def test_approval_and_run_again_are_the_only_operations_that_can_start_a_render(
         ("put", "/api/project/location"),
         ("post", "/api/project/approvals"),
         ("post", "/api/project/attempts/{attempt_id}/run-again"),
+        # Accepting only reads the retained attempt, the proposal blobs and Main; it never reaches the engine (#169).
+        ("post", "/api/project/attempts/{attempt_id}/acceptance"),
         # None of these can start a render: they store a reference, a proposal version or a fork workspace, which has
         # no engine adapter in its dependencies, or they talk to the agent.
         ("post", "/api/project/forks"),

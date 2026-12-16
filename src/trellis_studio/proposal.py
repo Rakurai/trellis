@@ -31,8 +31,8 @@ from trellis_studio.completeness import (
     is_ui_workflow,
 )
 from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.git_support import run_git
 from trellis_studio.node_types import NodeTypeSource
-from trellis_studio.project_store import run_git
 from trellis_studio.references import ReferenceStore
 from trellis_studio.run_config import (
     BaselineOnly,
@@ -211,7 +211,7 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _graph(document: object) -> WorkflowGraph | None:
+def workflow_graph(document: object) -> WorkflowGraph | None:
     if not isinstance(document, dict) or not is_ui_workflow(document):
         return None
     nodes = [node for node in document["nodes"] if isinstance(node, dict)]
@@ -364,7 +364,7 @@ class ProposalStore:
         if stored is None:
             return None
         try:
-            return _graph(json.loads(stored))
+            return workflow_graph(json.loads(stored))
         except ValueError:
             return None
 

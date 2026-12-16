@@ -1,9 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect } from "react";
 import { EventsContext } from "./api/events";
+import { acceptanceKey } from "./AcceptanceRegion";
 import { threadKey } from "./conversationQueries";
 import { forksKey, forkThreadKey, forkThreadsKey } from "./forkQueries";
+import { revisionKey } from "./MainRevision";
 import { versionsKey } from "./proposalQueries";
+import { studioKey } from "./studio";
 
 const INTEGRATION = "integration";
 
@@ -37,11 +40,18 @@ export function useProjectEvents() {
       void queries.invalidateQueries({ queryKey: forksKey });
       void queries.invalidateQueries({ queryKey: forkThreadsKey });
     };
+    const main = () => {
+      void queries.invalidateQueries({ queryKey: studioKey });
+      void queries.invalidateQueries({ queryKey: revisionKey });
+      void queries.invalidateQueries({ queryKey: acceptanceKey });
+    };
     stream.addEventListener("ready", () => {
       thread();
       versions();
       forks();
+      main();
     });
+    stream.addEventListener("main", main);
     stream.addEventListener("thread", (event) => {
       const named = threadNamed(event.data);
       if (named === undefined || named === INTEGRATION) return thread();

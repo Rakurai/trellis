@@ -19,3 +19,5 @@ export function useStudio() {
     },
   });
 }
+
+export type MainSummary = ProjectView["main"];

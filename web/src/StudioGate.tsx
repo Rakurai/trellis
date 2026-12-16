@@ -1,7 +1,6 @@
 import { Alert, Box, CircularProgress } from "@mui/material";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { ProjectChooser } from "./ProjectChooser";
-import { ResultView } from "./ResultView";
 import { type ProjectView, useStudio } from "./studio";
 import { Workspace } from "./Workspace";
 
@@ -23,7 +22,8 @@ export function StudioGate() {
       <Route path="/" element={<Navigate to={`/${location ?? "integration"}`} replace />} />
       <Route path="/integration" element={<Workspace project={project} location="integration" />} />
       <Route path="/forks/:forkId" element={<ForkRoute project={project} />} />
-      <Route path="/results/:attemptId" element={<ResultView />} />
+      <Route path="/results/:attemptId" element={<ResultWorkspace project={project} />} />
+      <Route path="/main/revisions/:number" element={<RevisionWorkspace project={project} />} />
       <Route path="*" element={<Workspace project={project} location={null} />} />
     </Routes>
   );
@@ -32,4 +32,14 @@ export function StudioGate() {
 function ForkRoute({ project }: { project: ProjectView }) {
   const { forkId = "" } = useParams();
   return <Workspace key={forkId} project={project} location={null} forkId={forkId} />;
+}
+
+function ResultWorkspace({ project }: { project: ProjectView }) {
+  const { attemptId = "" } = useParams();
+  return <Workspace project={project} location={`results/${attemptId}`} />;
+}
+
+function RevisionWorkspace({ project }: { project: ProjectView }) {
+  const { number = "" } = useParams();
+  return <Workspace project={project} location={`main/revisions/${number}`} />;
 }

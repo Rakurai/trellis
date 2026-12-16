@@ -27,13 +27,15 @@ from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioErr
 from trellis_studio.fork import REQUEST_ID_PATTERN, ForkService, ForkView
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
+from trellis_studio.main_acceptance import AcceptanceRequest, AcceptanceReview, AcceptanceService
+from trellis_studio.main_revision import RevisionView, read_revision
+from trellis_studio.main_store import MainChanged, MainStore
 from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.project_store import (
-    FORK_LOCATION,
-    LOCATIONS,
     HeldProject,
     ProjectView,
     create_project,
+    current_location,
     open_project,
     record_location,
     state_directory,
@@ -90,6 +92,14 @@ _STATUS = {
     ErrorKind.FORK_WRITE_FAILED: 500,
     ErrorKind.FORK_REQUEST_CONFLICT: 409,
     ErrorKind.FORK_NOT_FOUND: 404,
+    ErrorKind.REVISION_NOT_FOUND: 404,
+    ErrorKind.MAIN_UNREADABLE: 500,
+    ErrorKind.ACCEPTANCE_REFUSED: 409,
+    ErrorKind.ACCEPTANCE_SOURCE_CHANGED: 409,
+    ErrorKind.ACCEPTANCE_OUTPUT_UNAVAILABLE: 409,
+    ErrorKind.MAIN_CHANGED: 409,
+    ErrorKind.WORKING_TREE_CONFLICT: 409,
+    ErrorKind.MAIN_WRITE_FAILED: 500,
 }
 
 DEFAULT_ENGINE_COMMAND = ("clo",)
@@ -164,6 +174,13 @@ class ProposalChangedEvent(BaseModel):
     newest: str
 
 
+class MainChangedEvent(BaseModel):
+    """Main advanced. It carries the revision count and the newest revision's number and no content."""
+
+    revision_count: int
+    latest_revision: int
+
+
 def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
     return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
 
@@ -193,6 +210,8 @@ def create_app(
     opening = asyncio.Lock()
     approvals: ApprovalService | None = None
     forks: ForkService | None = None
+    main: MainStore | None = None
+    acceptances: AcceptanceService | None = None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -218,7 +237,7 @@ def create_app(
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
-        nonlocal held, references, proposal, thread, forks, open_failure
+        nonlocal held, references, proposal, main, thread, forks, open_failure
         started = time.monotonic()
         logger.info("%s project started: %s", operation, directory)
         try:
@@ -229,6 +248,7 @@ def create_app(
                 state = state_directory(Path(held.view.path))
                 references = ReferenceStore(state / "references")
                 proposal = ProposalStore(Path(held.view.path), references, node_source)
+                main = MainStore(Path(held.view.path))
                 thread = Thread(
                     state / "threads" / THREAD_ID,
                     state / "agent",
@@ -249,7 +269,7 @@ def create_app(
         open_failure = None
         await asyncio.to_thread(write_last_project, home, held.view.path)
         logger.info("%s project completed: %s after %.3fs", operation, held.view.path, time.monotonic() - started)
-        return held.view
+        return held.view.model_copy(update={"main": await asyncio.to_thread(main.summary)})
 
     def approval_service() -> ApprovalService:
         nonlocal approvals
@@ -268,8 +288,8 @@ def create_app(
     @app.get("/api/studio")
     def studio() -> StudioView:
         return StudioView(
-            project=held.view if held else None,
-            location=held.location if held else None,
+            project=held.view.model_copy(update={"main": main.summary()}) if held and main else None,
+            location=current_location(held) if held else None,
             open_failure=open_failure,
             suggested_directory=suggested_directory,
         )
@@ -346,6 +366,11 @@ def create_app(
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return forks
 
+    def open_main() -> MainStore:
+        if main is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return main
+
     @app.get(
         "/api/project/events",
         response_class=EventSourceResponse,
@@ -355,10 +380,17 @@ def create_app(
         watched: Annotated[Thread, Depends(open_thread)],
         versions: Annotated[ProposalStore, Depends(open_proposal)],
         made: Annotated[ForkService, Depends(open_forks)],
+        mains: Annotated[MainStore, Depends(open_main)],
     ) -> AsyncIterator[ServerSentEvent]:
         """`ready` with each thread's revision, then `thread` after each change of Integration's or a fork's
-        conversation, `proposal` after each new version and `fork` once when a fork becomes visible."""
-        with versions.announcements() as created, made.announcements() as forked, made.thread_changes() as fork_threads:
+        conversation, `proposal` after each new version, `fork` once when a fork becomes visible and `main` after
+        each advance of Main."""
+        with (
+            versions.announcements() as created,
+            made.announcements() as forked,
+            made.thread_changes() as fork_threads,
+            mains.announcements() as advanced,
+        ):
             changes = watched.watch()
             try:
                 yield ServerSentEvent(event="ready", data=ReadyEvent(threads={THREAD_ID: await anext(changes)}))
@@ -366,12 +398,22 @@ def create_app(
                 next_version = asyncio.ensure_future(created.get())
                 next_fork = asyncio.ensure_future(forked.get())
                 next_fork_thread = asyncio.ensure_future(fork_threads.get())
+                next_advance = asyncio.ensure_future(advanced.get())
                 try:
                     while True:
                         await asyncio.wait(
-                            {next_change, next_version, next_fork, next_fork_thread},
+                            {next_change, next_version, next_fork, next_fork_thread, next_advance},
                             return_when=asyncio.FIRST_COMPLETED,
                         )
+                        if next_advance.done():
+                            changed: MainChanged = next_advance.result()
+                            yield ServerSentEvent(
+                                event="main",
+                                data=MainChangedEvent(
+                                    revision_count=changed.revision_count, latest_revision=changed.latest_revision
+                                ),
+                            )
+                            next_advance = asyncio.ensure_future(advanced.get())
                         if next_fork_thread.done():
                             thread_id, fork_revision = next_fork_thread.result()
                             yield ServerSentEvent(
@@ -397,8 +439,9 @@ def create_app(
                     next_version.cancel()
                     next_fork.cancel()
                     next_fork_thread.cancel()
+                    next_advance.cancel()
                     await asyncio.gather(
-                        next_change, next_version, next_fork, next_fork_thread, return_exceptions=True
+                        next_change, next_version, next_fork, next_fork_thread, next_advance, return_exceptions=True
                     )
             finally:
                 await changes.aclose()
@@ -554,6 +597,57 @@ def create_app(
     async def fork_proposal_version(fork_id: str, version_id: str) -> VersionView:
         return await (await open_forks().proposal_line(fork_id)).version(version_id)
 
+    @app.get(
+        "/api/project/main/revisions/{number}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.REVISION_NOT_FOUND, ErrorKind.MAIN_UNREADABLE
+        ),
+    )
+    async def main_revision(number: str) -> RevisionView:
+        store = open_main()
+        attempts = AttemptStore(Path(store.project) / ".git")
+        return await asyncio.to_thread(read_revision, store, attempts, number)
+
+    def acceptance_service() -> AcceptanceService:
+        nonlocal acceptances
+        if main is None or proposal is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        if acceptances is None:
+            acceptances = AcceptanceService(main, proposal)
+        return acceptances
+
+    @app.get(
+        "/api/project/attempts/{attempt_id}/acceptance",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.MAIN_UNREADABLE,
+        ),
+    )
+    async def review_acceptance(attempt_id: str) -> AcceptanceReview:
+        return await acceptance_service().review(attempt_id)
+
+    @app.post(
+        "/api/project/attempts/{attempt_id}/acceptance",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.MAIN_UNREADABLE,
+            ErrorKind.ACCEPTANCE_REFUSED,
+            ErrorKind.ACCEPTANCE_SOURCE_CHANGED,
+            ErrorKind.ACCEPTANCE_OUTPUT_UNAVAILABLE,
+            ErrorKind.MAIN_CHANGED,
+            ErrorKind.WORKING_TREE_CONFLICT,
+            ErrorKind.MAIN_WRITE_FAILED,
+        ),
+    )
+    async def accept_result(attempt_id: str, request: AcceptanceRequest) -> RevisionView:
+        return await acceptance_service().accept(attempt_id, request.review_token)
+
     @app.put(
         "/api/project/location",
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.LOCATION_NOT_FOUND),
@@ -561,10 +655,6 @@ def create_app(
     async def view_location(request: LocationRequest) -> LocationView:
         if held is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
-        fork = FORK_LOCATION.fullmatch(request.location)
-        known = request.location in LOCATIONS or (fork is not None and await open_forks().exists(fork.group(1)))
-        if not known:
-            raise StudioError(ErrorKind.LOCATION_NOT_FOUND, f"There is no location named {request.location}.")
         await record_location(held, request.location)
         return LocationView(location=request.location)
 
