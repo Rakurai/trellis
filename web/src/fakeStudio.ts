@@ -78,6 +78,9 @@ interface StoredFork extends FakeForkSeed {
   proposal: ReturnType<typeof fakeProposal>;
   versionId: string;
   requestId?: string;
+  /** What the operator sent in this fork, and the replies they asked to stop, as the fork's routes received them. */
+  messages: string[];
+  stops: string[];
 }
 
 const forkRoutes = /^\/api\/project\/forks\/([^/]+)(\/.*)?$/;
@@ -150,6 +153,8 @@ export function fakeStudio(options: Options = {}) {
       proposal,
       versionId: "1".repeat(40),
       requestId,
+      messages: [],
+      stops: [],
     };
     if (!stored.entries.some((entry) => entry.kind === "fork_divider"))
       stored.entries.push({
@@ -173,6 +178,11 @@ export function fakeStudio(options: Options = {}) {
     references: fork.references,
     prefix: fork.prefix,
   });
+  type ForkAgentEntry = Extract<ForkEntry, { kind: "agent" }>;
+  const forkStreaming = (fork: StoredFork) =>
+    fork.entries.find((entry): entry is ForkAgentEntry => entry.kind === "agent" && (entry.state === "streaming" || entry.state === "stopping"));
+  /** The studio announces a change to a fork's thread under the fork's own identifier, as its event stream does. */
+  const announceFork = (fork: StoredFork) => events.emit("thread", { thread: fork.fork_id, revision: fork.entries.length });
   const forkNotFound = () => refusal("fork_not_found", "This project has no fork at that address.", 404);
   const forkResponse = async (path: string, request: Request): Promise<Response | null> => {
     if (path === "/api/project/forks" && request.method === "POST") {
@@ -210,6 +220,27 @@ export function fakeStudio(options: Options = {}) {
     if (rest === "") return Response.json(forkView(fork));
     if (rest === "/conversation")
       return Response.json({ id: fork.fork_id, title: fork.title, revision: fork.entries.length, entries: fork.entries } satisfies Schemas["ForkThreadView"]);
+    if (rest === "/messages" && request.method === "POST") {
+      if (forkStreaming(fork))
+        return refusal("reply_in_progress", "The Studio Agent is still replying. Wait for it or stop the reply.", 409);
+      const { text } = (await request.json()) as { text: string };
+      const number = fork.messages.length + 1;
+      fork.messages.push(text);
+      fork.entries.push({ kind: "operator", id: `fork-message-${number}`, text, subject: { kind: "integration" }, sent_at: "2026-12-15T12:00:00Z" });
+      fork.entries.push({ kind: "agent", id: `fork-reply-${number}`, message_id: `fork-message-${number}`, text: "", state: "streaming", failure: null, notes: [] });
+      announceFork(fork);
+      return Response.json({ message_id: `fork-message-${number}`, reply_id: `fork-reply-${number}` } satisfies Schemas["MessageAccepted"], { status: 202 });
+    }
+    const forkStop = rest.match(/^\/replies\/([^/]+)\/stop$/);
+    if (forkStop && request.method === "POST") {
+      fork.stops.push(forkStop[1] ?? "");
+      const reply = forkStreaming(fork);
+      if (reply) {
+        reply.state = "stopping";
+        announceFork(fork);
+      }
+      return Response.json({ reply_id: forkStop[1] ?? "", state: "stopping" } satisfies Schemas["StopAccepted"], { status: 202 });
+    }
     return fork.proposal.handle(path, request);
   };
   let revision = entries.length;
@@ -378,6 +409,37 @@ export function fakeStudio(options: Options = {}) {
       const fork = forks.get(forkId);
       if (!fork) throw new Error(`no fork ${forkId}`);
       fork.entries.push(entry);
+    },
+    /** What a fork's thread received and how the agent answers there, as the studio stores and announces it. */
+    thread(forkId: string) {
+      const fork = forks.get(forkId);
+      if (!fork) throw new Error(`no fork ${forkId}`);
+      const reply = () => {
+        const found = forkStreaming(fork);
+        if (!found) throw new Error("no reply is streaming in the fork");
+        return found;
+      };
+      return {
+        messages: fork.messages,
+        stops: fork.stops,
+        stream(text: string) {
+          reply().text += text;
+          announceFork(fork);
+        },
+        end(state: "completed" | "stopped" | "failed", failure?: ForkAgentEntry["failure"]) {
+          const found = reply();
+          found.state = state;
+          found.failure = failure ?? null;
+          announceFork(fork);
+        },
+        /** The agent saves a version on the fork's line, so it is the fork's newest, and the reply notes it. */
+        draft(seed: FakeVersionSeed = {}) {
+          const version = fork.proposal.draft(seed);
+          reply().notes.push({ kind: "draft_saved", version_id: version.id, created: true });
+          announceFork(fork);
+          return version;
+        },
+      };
     },
     /** The studio announces a change to a fork. */
     announce(forkId: string) {

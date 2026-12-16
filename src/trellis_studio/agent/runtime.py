@@ -17,6 +17,27 @@ class FailureKind(StrEnum):
 
 
 @dataclass(frozen=True)
+class PriorOperatorMessage:
+    """An operator message from earlier in the conversation."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class PriorAgentReply:
+    """An agent reply from earlier in the conversation."""
+
+    text: str
+    cut_off: bool
+    """True when the reply did not complete."""
+    saved_versions: tuple[str, ...]
+    """The ids of the versions the reply's drafts created."""
+
+
+PriorTurn = PriorOperatorMessage | PriorAgentReply
+
+
+@dataclass(frozen=True)
 class ReplyRequest:
     """One operator message to answer inside the thread's agent session."""
 
@@ -29,6 +50,8 @@ class ReplyRequest:
     """The project's agent state directory inside `.git/trellis-studio/`."""
     operations: AgentOperations
     """What the agent can call during this reply. They refuse once the reply has ended."""
+    history: tuple[PriorTurn, ...] = ()
+    """The conversation's earlier turns, given only when the session is rebuilt rather than resumed."""
 
 
 @dataclass(frozen=True)

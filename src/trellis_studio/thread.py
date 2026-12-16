@@ -24,6 +24,9 @@ from trellis_studio.agent.runtime import (
     Failed,
     FailureKind,
     Interrupted,
+    PriorAgentReply,
+    PriorOperatorMessage,
+    PriorTurn,
     ReplyRequest,
     SessionStarted,
     TextDelta,
@@ -480,7 +483,11 @@ class Thread:
         *,
         thread_id: str = THREAD_ID,
         title: str = INTEGRATION_TITLE,
+        rebuilds_session: bool = False,
+        on_change: Callable[[str, int], None] | None = None,
     ) -> None:
+        self._rebuilds = rebuilds_session
+        self._on_change = on_change
         self._thread_id = thread_id
         self._title = title
         self._directory = directory
@@ -537,6 +544,7 @@ class Thread:
                     ErrorKind.REPLY_IN_PROGRESS, "The Studio Agent is still replying. Wait for it or stop the reply."
                 )
             session = await self._session()
+            history = self._history() if self._rebuilds and not session.session_established else ()
             message_id, reply_id = uuid.uuid4().hex, uuid.uuid4().hex
             now = datetime.now(UTC)
             await self._write(OperatorMessage(id=message_id, text=text, sent_at=now), durable=True)
@@ -548,6 +556,7 @@ class Thread:
                 resume=session.session_established,
                 state_dir=self._agent_directory,
                 operations=operations,
+                history=history,
             )
             live = _LiveReply(operations)
             live.task = asyncio.create_task(self._run(reply_id, request, live))
@@ -610,6 +619,20 @@ class Thread:
     def _changed(self) -> None:
         for subscriber in self._subscribers:
             subscriber.set()
+        if self._on_change is not None and self._records is not None:
+            self._on_change(self._thread_id, len(self._records))
+
+    def _history(self) -> tuple[PriorTurn, ...]:
+        assert self._records is not None
+        turns: list[PriorTurn] = []
+        for entry in _entries(self._records, set()):
+            if isinstance(entry, OperatorEntry):
+                turns.append(PriorOperatorMessage(entry.text))
+            elif isinstance(entry, AgentEntry):
+                saved = tuple(n.version_id for n in entry.notes if isinstance(n, DraftSavedNote) and n.created)
+                if entry.text or saved:
+                    turns.append(PriorAgentReply(entry.text, entry.state is not ReplyState.COMPLETED, saved))
+        return tuple(turns)
 
     async def _loaded(self) -> list[Record]:
         if self._records is None:

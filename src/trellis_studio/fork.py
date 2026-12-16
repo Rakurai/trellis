@@ -19,6 +19,8 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ValidationError
 
+from trellis_studio.agent.runtime import AgentRuntime
+from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
 from trellis_studio.attempt_store import (
     Attempt,
@@ -51,8 +53,10 @@ from trellis_studio.thread import (
     ForkPrefixUnknownPosition,
     ForkPrefixView,
     ForkThreadView,
+    MessageAccepted,
     PrefixShort,
     PrefixUnreadable,
+    StopAccepted,
     Thread,
     prefix_view,
     read_prefix,
@@ -158,8 +162,15 @@ class ForkService:
     """The forks of one open project."""
 
     def __init__(
-        self, project: Path, attempts: AttemptStore, references: ReferenceStore, node_types: NodeTypeSource
+        self,
+        project: Path,
+        attempts: AttemptStore,
+        references: ReferenceStore,
+        node_types: NodeTypeSource,
+        agent: AgentRuntime | None = None,
     ) -> None:
+        self._agent = agent
+        self._changes: set[asyncio.Queue[tuple[str, int]]] = set()
         self._project = project
         self._threads_directory = state_directory(project) / "threads"
         self._attempts = attempts
@@ -231,6 +242,30 @@ class ForkService:
         await self._scan_once()
         return await self._thread(fork_id, await self._record(fork_id)).fork_view()
 
+    def _thread_changed(self, thread_id: str, revision: int) -> None:
+        for queue in self._changes:
+            queue.put_nowait((thread_id, revision))
+
+    @contextmanager
+    def thread_changes(self) -> Iterator[asyncio.Queue[tuple[str, int]]]:
+        """Each fork thread change as (fork id, record count) while the caller holds this. Released on every exit."""
+        queue: asyncio.Queue[tuple[str, int]] = asyncio.Queue()
+        self._changes.add(queue)
+        try:
+            yield queue
+        finally:
+            self._changes.discard(queue)
+
+    async def send(self, fork_id: str, text: str) -> MessageAccepted:
+        """Send the operator's message to the fork's thread, which answers from its own rebuilt session."""
+        await self._scan_once()
+        return await self._thread(fork_id, await self._record(fork_id)).send(text)
+
+    async def stop(self, fork_id: str, reply_id: str) -> StopAccepted:
+        """Stop one reply of the fork's thread."""
+        await self._scan_once()
+        return await self._thread(fork_id, await self._record(fork_id)).stop(reply_id)
+
     async def proposal_line(self, fork_id: str) -> ProposalStore:
         """The fork's own proposal line, which is the only line its versions are read from."""
         await self._scan_once()
@@ -253,7 +288,17 @@ class ForkService:
         if fork_id not in self._threads:
             directory = self._threads_directory / fork_id
             title = record.title or _default_title(record.origin.attempt_id)
-            self._threads[fork_id] = Thread(directory, directory / "agent", None, thread_id=fork_id, title=title)
+            line = self._line(fork_id)
+            self._threads[fork_id] = Thread(
+                directory,
+                directory / "agent",
+                self._agent,
+                lambda drafts: StudioOperations(self._references, line, drafts),
+                thread_id=fork_id,
+                title=title,
+                rebuilds_session=True,
+                on_change=self._thread_changed,
+            )
         return self._threads[fork_id]
 
     async def _record(self, fork_id: str) -> ForkRecord:

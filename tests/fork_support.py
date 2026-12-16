@@ -34,6 +34,23 @@ The fork wire contract the tests share is stated once here and is independent of
 - The divider's stored record is `{"kind": "fork_divider", "origin_attempt_id", "position", "prefix"}` where `prefix` is
   `{"kind": "copied", "records": N}`, `{"kind": "empty"}`, `{"kind": "unknown_position"}` or
   `{"kind": "beyond_log", "recorded": N, "held": M}`.
+
+Slice #184 adds the fork's conversation to the contract.
+
+- `POST /api/project/forks/{fork_id}/messages` takes `{"text": str}` and answers 202 `{"message_id", "reply_id"}`, and
+  `POST /api/project/forks/{fork_id}/replies/{reply_id}/stop` answers 202 `{"reply_id", "state": "stopping"}`. Both
+  behave as the Integration routes do, with the same error kinds: `reply_in_progress` 409, `reply_not_found` 404,
+  `reply_not_active` 409, `thread_unreadable` 500, and `fork_not_found` 404 for an address naming no fork. A reply
+  ends as Integration's does and is worded identically, and `thread` events name the fork: after each change of a fork's
+  thread the project event stream sends `thread` with `{"thread": <fork_id>, "revision": <the fork's record count>}`.
+- A fork's thread appends to its own log. The agent runtime receives a `ReplyRequest` for it whose `session_id` is the
+  fork's own and whose `history` is empty when the fork's session is established or its thread holds nothing before the
+  message, and otherwise holds the fork's earlier turns in order. `history_of` below reads a turn as it is stated here,
+  so a test never imports the studio's own classes for it: an operator turn has `text`; an agent turn has `text`,
+  `cut_off` (true for any reply that did not complete) and `saved_versions` (the ids of the versions its drafts
+  created). A reply with no text and no saved version is not a turn. Divider records are never turns.
+- The agent's operations in a fork address the fork's line: `read_proposal_version` with no id reads the fork's newest
+  version and `draft_run_config` saves on the fork's ref with the same compare-and-swap as Integration.
 """
 
 import hashlib
@@ -48,8 +65,9 @@ from typing import Any
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from baseline_support import BaselineProject, SubstituteEngine
-from position_support import THREAD
+from baseline_support import BaselineProject, SubstituteEngine, wait_until
+from fake_agent import FakeAgent
+from position_support import THREAD, converse
 from proposal_support import FakeNodeTypes
 from test_baseline_approval import approve, await_complete
 from test_baseline_restart import await_state, record_of
@@ -170,3 +188,81 @@ class CountingNodeTypes(FakeNodeTypes):
     async def installed_node_types(self) -> NodeTypeAvailability:
         self.calls += 1
         return await super().installed_node_types()
+
+
+def parent_send(studio: TestClient, text: str) -> Response:
+    return studio.post(f"{THREAD}/messages", json={"text": text})
+
+
+def parent_stop(studio: TestClient, reply_id: object) -> Response:
+    return studio.post(f"{THREAD}/replies/{reply_id}/stop")
+
+
+def fork_send(studio: TestClient, fork_id: str, text: str) -> Response:
+    return studio.post(f"{FORKS}/{fork_id}/messages", json={"text": text})
+
+
+def fork_stop(studio: TestClient, fork_id: str, reply_id: object) -> Response:
+    return studio.post(f"{FORKS}/{fork_id}/replies/{reply_id}/stop")
+
+
+def fork_versions(studio: TestClient, fork_id: str) -> list[str]:
+    """The ids of the fork line's versions, newest first."""
+    return [version["id"] for version in studio.get(f"{FORKS}/{fork_id}/proposal/versions").json()["versions"]]
+
+
+def integration_versions(studio: TestClient) -> list[str]:
+    return [version["id"] for version in studio.get("/api/project/proposal/versions").json()["versions"]]
+
+
+def last_reply(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    assert entries[-1]["kind"] == "agent", "the conversation does not end in a reply"
+    return entries[-1]
+
+
+def fork_converse(
+    studio: TestClient, agent: FakeAgent, fork_id: str, number: int, text: str, answer: str = "Understood."
+) -> None:
+    """Send the `number`th agent request (counting every thread's) in the fork and let its reply stream one chunk and
+    complete."""
+    assert fork_send(studio, fork_id, text).status_code == 202
+    reply = agent.reply(number)
+    reply.emit(answer)
+    reply.complete()
+    wait_until(lambda: last_reply(fork_entries(studio, fork_id))["state"] == "completed", "the fork's reply")
+
+
+def history_of(request: Any) -> list[tuple[Any, ...]]:
+    """The turns a request carries as tuples: `("operator", text)` or `("agent", text, cut_off, saved_versions)`."""
+    turns: list[tuple[Any, ...]] = []
+    for turn in request.history:
+        if hasattr(turn, "cut_off"):
+            turns.append(("agent", turn.text, turn.cut_off, tuple(turn.saved_versions)))
+        else:
+            turns.append(("operator", turn.text))
+    return turns
+
+
+def session_of(project: Path, thread_id: str) -> dict[str, Any]:
+    """The stored thread record of a thread, as plain JSON."""
+    stored: dict[str, Any] = json.loads((state_dir(project) / "threads" / thread_id / "thread.json").read_text())
+    return stored
+
+
+def session_id_of(project: Path, thread_id: str) -> str | None:
+    """The session id a thread stored, or None while it has stored no thread record."""
+    path = state_dir(project) / "threads" / thread_id / "thread.json"
+    return str(json.loads(path.read_text())["session_id"]) if path.exists() else None
+
+
+def forked_after_one_exchange(
+    baseline: BaselineProject, engine: SubstituteEngine, studio: TestClient, agent: FakeAgent
+) -> tuple[str, str, str]:
+    """A parent conversation of one exchange, a recorded result at record 4, a parent exchange after it, and a fork of
+    that result. Returns the fork id, the attempt id and the version the attempt ran. Uses agent requests 1 and 2."""
+    version = baseline.commit()
+    converse(studio, agent, 1, "Make it brighter", "Brighter it is.")
+    attempt_id = finish_attempt(studio, engine, version)
+    converse(studio, agent, 2, "Later in the parent", "Noted.")
+    fork_id = str(post_fork(studio, "request-0001", attempt_id).json()["fork_id"])
+    return fork_id, attempt_id, version

@@ -2,8 +2,23 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect } from "react";
 import { EventsContext } from "./api/events";
 import { threadKey } from "./conversationQueries";
-import { forksKey, forkThreadsKey } from "./forkQueries";
+import { forksKey, forkThreadKey, forkThreadsKey } from "./forkQueries";
 import { versionsKey } from "./proposalQueries";
+
+const INTEGRATION = "integration";
+
+/** The thread a `thread` event names, narrowed once from the untyped payload. Undefined when the payload names none. */
+function threadNamed(data: unknown): string | undefined {
+  if (typeof data !== "string") return undefined;
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(data);
+  } catch {
+    return undefined;
+  }
+  if (typeof decoded !== "object" || decoded === null || !("thread" in decoded)) return undefined;
+  return typeof decoded.thread === "string" ? decoded.thread : undefined;
+}
 
 /**
  * Opens the project event stream once for the workspace and makes the stored state current when it reports a change.
@@ -27,7 +42,12 @@ export function useProjectEvents() {
       versions();
       forks();
     });
-    stream.addEventListener("thread", thread);
+    stream.addEventListener("thread", (event) => {
+      const named = threadNamed(event.data);
+      if (named === undefined || named === INTEGRATION) return thread();
+      void queries.invalidateQueries({ queryKey: forkThreadKey(named) });
+      versions();
+    });
     stream.addEventListener("proposal", versions);
     stream.addEventListener("fork", forks);
     return () => stream.close();

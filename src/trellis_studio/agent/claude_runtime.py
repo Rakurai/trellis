@@ -17,6 +17,7 @@ from claude_agent_sdk import (
 )
 
 from trellis_studio.agent.prompt import render as render_prompt
+from trellis_studio.agent.prompt import render_query
 from trellis_studio.agent.runtime import (
     AgentReply,
     AgentRuntime,
@@ -125,7 +126,7 @@ class ClaudeReply:
         try:
             await client.connect()
             self._client = client
-            await client.query(self._request.text)
+            await client.query(render_query(self._request))
             if self._interrupt_requested:
                 await client.interrupt()
             async for message in client.receive_response():
