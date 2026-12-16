@@ -28,15 +28,15 @@ The fork's first message starts a fresh agent session carrying the rendered pref
 The sidebar lists each fork with its title, origin and status. The operator can rename the fork, and the fork and its origin reopen after a rename and a restart. The cross-cutting proof lands here: failure causes in words, the planted trusted value appearing nowhere, and the exact set of routes that can start a render unchanged.
 
 - **Covers** story criteria 7 and 10, and the slice 1 and slice 2 observations above.
-- **Requires** the first two slices. The project sidebar already exists with an Integration entry, so forks are listed there. The Main acceptance layout slice had not merged when this slice came next, and waiting on another feature would hold this one indefinitely. The lead's earlier decision left the choice open in exactly this case, so this plan lists forks in the existing sidebar and records the choice for the lead to veto at the feature PR. Whichever feature merges second rebases onto the first, and Main acceptance adds its own Main entry beside the fork list.
+- **Requires** the first two slices and the sidebar from Main acceptance. Main acceptance merged to `main` while slice 3 was in design, so the feature branch absorbed it (merge at `94938ac`) before slice 3 was dispatched. Forks are listed in the sidebar after the Integration and Main entries. The merge needed one test extension: Main acceptance's whole-studio authority test requires its drive to reach every mutating route but accept, so it now also forks a result, messages the fork and stops its reply.
 
 ## Decisions settled by the lead on 2026-12-15
 
-All accepted as proposed. The sidebar slice's layout dependency is open to the lead only if the layout has not merged when that slice is next.
+All accepted as proposed.
 
 - **Copy the prefix into the fork's own log.** Proposed in the spec, with the alternative of referencing the parent's log and why it is worse.
 - **Rebuild the agent's session from the log.** Proposed in the spec. The recorded position is a count of Trellis records, and no mapping to an SDK transcript entry exists to continue from.
 - **A position beyond the source's log forks from the start with a notice**, as an unknown position does. The alternative is to refuse the fork.
 - **A running attempt is not forkable.** The story says recorded result.
 - **One rename command is in scope**, because criterion 7 names a rename and nothing else manages forks.
-- **The sidebar slice waits for the Main acceptance layout.** Superseded on 2026-12-15 by the implementor, within the fallback this decision left open: that layout had not merged, so slice 3 lists forks in the existing sidebar. For the lead to confirm or veto at the feature PR.
+- **The sidebar slice waits for the Main acceptance layout.** It did not need to wait long: Main acceptance merged while slice 3 was in design, and the feature branch absorbed it first.
