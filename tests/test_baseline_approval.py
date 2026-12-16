@@ -214,4 +214,7 @@ def test_approval_and_run_again_are_the_only_operations_that_can_start_a_render(
         ("post", "/api/project/proposal/versions"),
         ("post", "/api/project/conversations/integration/messages"),
         ("post", "/api/project/conversations/integration/replies/{reply_id}/stop"),
+        # A fork's thread is the same agent conversation with the same tool allow-list, which has no launch tool.
+        ("post", "/api/project/forks/{fork_id}/messages"),
+        ("post", "/api/project/forks/{fork_id}/replies/{reply_id}/stop"),
     }
