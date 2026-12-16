@@ -24,6 +24,7 @@ from trellis_studio.agent.operations import (
     OperationResult,
     Refusal,
 )
+from trellis_studio.agent.projections import BindingListing, ReferenceListing
 from trellis_studio.agent.workflow_summary import summarize
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.proposal import BindingRequest, ProposalStore, Revising, SaveRequest, StaleBasis
@@ -207,18 +208,8 @@ class StudioOperations:
 
     async def _list(self) -> _Done:
         attached = await self._references.attached()
-        content: dict[str, object] = {
-            "references": [
-                {
-                    "id": reference.id,
-                    "purpose": reference.purpose,
-                    "filename": reference.filename,
-                    "media_type": reference.media_type,
-                    "size_bytes": reference.size_bytes,
-                }
-                for reference in attached
-            ]
-        }
+        listing = [ReferenceListing.of(reference).model_dump(mode="json") for reference in attached]
+        content: dict[str, object] = {"references": listing}
         return _Done(OperationResult(refused=False, content=content), f"{len(attached)} references")
 
     async def _handles(self) -> _Done:
@@ -244,12 +235,17 @@ class StudioOperations:
             return _Done(refused(Refusal.NOT_FOUND, message), "refused (not_found)")
         text = await self._proposal.workflow_text(version_id) if version.graph is not None else None
         workflow = summarize(version.graph, _parsed(text)) if version.graph is not None else None
+        run_config = version.run_config.model_dump(mode="json") if version.run_config is not None else None
+        if run_config is not None and version.run_config is not None:
+            run_config["bindings"] = [
+                BindingListing.of(binding).model_dump(mode="json") for binding in version.run_config.bindings
+            ]
         content: dict[str, object] = {
             "kind": "version",
             "id": version.id,
             "source": version.source,
             "readiness": version.readiness.model_dump(mode="json"),
-            "run_config": version.run_config.model_dump(mode="json") if version.run_config is not None else None,
+            "run_config": run_config,
             "workflow": workflow,
         }
         nodes = len(version.graph.nodes) if version.graph is not None else 0
