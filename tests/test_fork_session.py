@@ -43,7 +43,8 @@ from fork_support import (
     snapshot,
     state_dir,
 )
-from position_support import THREAD, at_revision, converse, thread_revision
+from position_support import at_revision, converse, thread_revision
+from thread_support import THREAD
 
 
 def test_the_first_fork_message_starts_a_new_session_with_the_prefix_and_later_messages_resume_it_by_id(

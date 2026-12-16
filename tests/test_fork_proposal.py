@@ -13,6 +13,7 @@ import json
 from typing import Any
 
 from agent_support import draft_input
+from attempt_support import approve, record_of
 from baseline_support import (
     REFERENCE,
     SLOT,
@@ -40,8 +41,6 @@ from fork_support import (
     state_dir,
 )
 from position_support import converse
-from test_baseline_approval import approve
-from test_baseline_restart import record_of
 from thread_support import repository_state
 from trellis_studio.agent.claude_runtime import build_options
 

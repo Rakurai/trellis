@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from attempt_support import record_of
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from fake_agent import FakeAgent
 from fork_support import (
@@ -40,7 +41,6 @@ from fork_support import (
     stored_record,
 )
 from studio_server import Studio
-from test_baseline_restart import record_of
 
 StartServer = Callable[..., Studio]
 RAW = ("Errno", "fatal:", "ValidationError", "validation error", "Traceback")

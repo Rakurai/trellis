@@ -16,6 +16,7 @@ import logging
 import pytest
 from httpx2 import Response
 
+from attempt_support import approve, await_status
 from baseline_support import (
     PNG,
     REFERENCE,
@@ -40,9 +41,7 @@ from fork_support import (
     put_title,
     record_path,
 )
-from test_baseline_approval import approve
-from test_baseline_restart import await_status
-from test_baseline_trust import PREFIX, marked_workflow, marker, taint
+from trust_support import PREFIX, marked_workflow, marker, taint
 
 
 def test_no_trusted_value_reaches_a_forks_records_responses_requests_tool_results_or_logs(

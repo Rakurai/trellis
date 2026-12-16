@@ -8,6 +8,7 @@ Git, with the engine a substitute process.
   working tree, the index or the checked-out branch moves, and the source attempt record is byte-identical.
 """
 
+from attempt_support import record_of
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from conftest import git
 from fake_agent import FakeAgent
@@ -25,7 +26,6 @@ from fork_support import (
     stored_lines,
 )
 from position_support import converse, thread_revision
-from test_baseline_restart import record_of
 from thread_support import repository_state
 
 TORN = b'{"kind": "operator_message", "id": "torn-by-a-cra'

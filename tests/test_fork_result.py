@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from attempt_support import approve, check
 from baseline_support import (
     EVALUATION_VERSION,
     REFERENCE,
@@ -49,10 +50,10 @@ from fork_support import (
     state_dir,
     stored_lines,
 )
-from position_support import EMPTY, THREAD, at_revision, converse, thread_revision
+from position_support import EMPTY, at_revision, converse, thread_revision
+from qualification_support import at_least
 from substitute_engine import fake_png
-from test_baseline_approval import approve
-from test_baseline_qualification import at_least, check
+from thread_support import THREAD
 
 ATTEMPT = "/api/project/attempts"
 

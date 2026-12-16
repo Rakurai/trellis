@@ -86,13 +86,12 @@ from typing import Any
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
+from attempt_support import approve, await_complete, await_state, fail_attempt, record_of
 from baseline_support import BaselineProject, SubstituteEngine, wait_until
 from fake_agent import FakeAgent
-from position_support import THREAD, converse
+from position_support import converse
 from proposal_support import FakeNodeTypes
-from test_baseline_approval import approve, await_complete
-from test_baseline_restart import await_state, record_of
-from test_baseline_run_again import fail_attempt
+from thread_support import THREAD
 from trellis_studio.completeness import NodeTypeAvailability
 
 FORKS = "/api/project/forks"

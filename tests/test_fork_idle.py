@@ -14,6 +14,7 @@ from pathlib import Path
 
 from fastapi.routing import APIRoute
 
+from attempt_support import approve, run_again
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from conftest import git
 from fake_agent import FakeAgent
@@ -28,8 +29,6 @@ from fork_support import (
     get_fork,
     post_fork,
 )
-from test_baseline_approval import approve
-from test_baseline_run_again import run_again
 from trellis_studio.app import create_app
 
 MUTATING = {

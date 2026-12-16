@@ -8,6 +8,7 @@ exact set of mutating routes that can start a render is asserted in `test_baseli
 list the title route in this slice.
 """
 
+from attempt_support import approve
 from baseline_support import BaselineProject, SubstituteEngine, open_studio, wait_until
 from fake_agent import FakeAgent
 from fork_support import (
@@ -24,7 +25,6 @@ from fork_support import (
     put_title,
 )
 from position_support import converse
-from test_baseline_approval import approve
 from test_fork_proposal import revision
 
 

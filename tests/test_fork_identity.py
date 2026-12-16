@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from attempt_support import approve, await_complete, record_of
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from conftest import git
 from fork_support import (
@@ -34,8 +35,6 @@ from fork_support import (
     snapshot,
     state_dir,
 )
-from test_baseline_approval import approve, await_complete
-from test_baseline_restart import record_of
 
 
 def fork_directories(project: Path) -> list[str]:

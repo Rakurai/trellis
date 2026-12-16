@@ -37,8 +37,9 @@ from fork_support import (
     snapshot,
     state_dir,
 )
-from position_support import THREAD, converse
+from position_support import converse
 from studio_server import Studio
+from thread_support import THREAD
 
 StartServer = Callable[..., Studio]
 UNAVAILABLE = "The Studio Agent is not available, so this message was not answered."
