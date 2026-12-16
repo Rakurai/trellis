@@ -22,54 +22,23 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from attempt_support import ATTEMPT, approve, check, config_with
 from baseline_support import (
     EVALUATION_VERSION,
     BaselineProject,
     SubstituteEngine,
     as_retained_before_evaluator_kinds,
-    complete_run_config,
     open_studio,
     wait_until,
 )
-from test_baseline_approval import approve
-
-ATTEMPT = "/api/project/attempts"
-
-
-def check(
-    id_: str, measure: str, threshold: dict[str, object], *, kind: str = "required", scope: str = "per_output"
-) -> dict[str, object]:
-    label = id_.capitalize()
-    kind = "optional_target" if kind == "optional" else kind
-    evidence = "detection" if threshold["kind"] == "detection" else "axis_score"
-    return {
-        "id": id_,
-        "label": label,
-        "kind": kind,
-        "scope": scope,
-        "measure": measure,
-        "threshold": threshold,
-        "evidence": evidence,
-    }
-
-
-def config_with(*checks: dict[str, object]) -> dict[str, object]:
-    return complete_run_config(evaluation={"version": EVALUATION_VERSION, "checks": list(checks)})
-
-
-def at_least(value: float) -> dict[str, object]:
-    return {"kind": "score", "direction": "at_least", "value": value}
-
-
-def at_most(value: float) -> dict[str, object]:
-    return {"kind": "score", "direction": "at_most", "value": value}
+from qualification_support import at_least, at_most
 
 
 def run_to_result(
     studio: TestClient, engine: SubstituteEngine, version: str, baseline: BaselineProject
 ) -> dict[str, Any]:
     """Approve, let the run finish and read its result judged against the thresholds, as the result of a record written
-    before the evaluator kind was retained is; the placeholder scorer's own result is in `test_baseline_placeholder`."""
+    before the evaluator kind was retained is; the placeholder scorer's own result is in `test_placeholder`."""
     attempt_id = approve(studio, version).json()["attempt_id"]
     engine.await_launches(1)
     engine.release_render()

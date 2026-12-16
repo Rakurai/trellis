@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import MARKER_FILE, git, make_project
-from test_open_project import snapshot
+from project_support import snapshot
 
 
 def working_files(root: Path) -> dict[str, tuple[bytes | None, int]]:

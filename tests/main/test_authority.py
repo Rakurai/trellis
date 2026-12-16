@@ -18,8 +18,8 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from agent_support import complete_draft, refs
+from attempt_support import approve, await_complete, run_again
 from baseline_support import (
-    PROPOSAL_REF,
     BaselineProject,
     SubstituteEngine,
     as_retained_before_evaluator_kinds,
@@ -42,17 +42,14 @@ from main_support import (
     sha256,
 )
 from position_support import converse
-from proposal_support import complete_body, saved
+from proposal_support import PROPOSAL_REF, complete_body, saved
 from studio_server import Studio
 from substitute_engine import fake_png
-from test_baseline_approval import approve, await_complete
-from test_baseline_run_again import run_again
-from thread_support import attach, entries, stop
+from thread_support import THREAD, attach, entries, stop
 from trellis_studio.agent.operations import OPERATION_NAMES
 
 ACCEPT_ROUTE = ("post", "/api/project/attempts/{attempt_id}/acceptance")
 REVISIONS = "/api/project/main/revisions"
-THREAD = "/api/project/conversations/integration"
 
 
 def mutating_routes(studio: TestClient) -> set[tuple[str, str]]:

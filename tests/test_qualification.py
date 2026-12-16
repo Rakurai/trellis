@@ -16,42 +16,8 @@ from typing import Any
 
 import pytest
 
+from qualification_support import at_least, at_most, check, reasons, scored, verdicts
 from trellis_studio.qualification import MissingSlot, PresentSlot, qualify
-from trellis_studio.run_config import Check
-
-
-def check(
-    id_: str,
-    measure: str,
-    threshold: dict[str, Any],
-    *,
-    kind: str = "required",
-    scope: str = "per_output",
-) -> Check:
-    kind = "optional_target" if kind == "optional" else kind
-    return Check.model_validate(
-        {"id": id_, "label": id_, "kind": kind, "scope": scope, "measure": measure, "threshold": threshold}
-    )
-
-
-def at_least(value: float) -> dict[str, Any]:
-    return {"kind": "score", "direction": "at_least", "value": value}
-
-
-def at_most(value: float) -> dict[str, Any]:
-    return {"kind": "score", "direction": "at_most", "value": value}
-
-
-def scored(slot_id: str, **scores: float) -> PresentSlot:
-    return PresentSlot(slot_id, scores=scores, detections=None)
-
-
-def verdicts(result: Any) -> dict[tuple[str, str | None], str]:
-    return {(v.check_id, v.slot_id): str(v.verdict) for v in result.verdicts}
-
-
-def reasons(result: Any) -> list[tuple[str, str | None, str]]:
-    return [(r.check_id, r.slot_id, str(r.cause)) for r in result.reasons]
 
 
 def test_a_passing_aggregate_does_not_hide_one_output_that_fails_its_per_output_check() -> None:

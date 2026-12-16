@@ -15,9 +15,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from attempt_support import approve, await_complete
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from conftest import git
-from test_baseline_approval import approve, await_complete
 
 LOCATION = "/api/project/location"
 STORED = Path(".git") / "trellis-studio" / "location.json"

@@ -22,29 +22,30 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from attempt_support import (
+    ATTEMPT,
+    RUN_CONFIG,
+    approve,
+    await_complete,
+    await_state,
+    engine_text_anywhere_trellis_wrote,
+    error_kind,
+    record_of,
+    run_again,
+    view,
+)
 from baseline_support import BaselineProject, SubstituteEngine, open_studio, wait_until
-from test_baseline_approval import approve, await_complete
-from test_baseline_partial import engine_text_anywhere_trellis_wrote
-from test_baseline_restart import RUN_CONFIG, await_state, record_of, view
-from test_baseline_run_again import error_kind, run_again
-from test_baseline_trust import ATTEMPT, Surfaces
+from trust_support import Surfaces
 
 DIAGNOSTIC_MARKER = "ENGINE-FREE-TEXT"
 
+# The adapter's contract test owns the table from phase and code to explanation; these are the two ways a run can end
+# in failure, one for each file the engine writes.
 FAILURES = [
-    ("unreachable", "comfy_unreachable", "comfyui_unreachable"),
-    ("submit", "comfy_rejected", "workflow_rejected"),
-    ("runtime", "ValueError", "render_failed"),
-    ("runtime", None, "render_failed"),
-    ("decode", None, "output_unreadable"),
-    ("mcp", "comfy_response_unrecognized", "comfyui_exchange_failed"),
-    ("mcp", "run_timeout", "render_timed_out"),
-    (None, "invalid_goal", "engine_setup_failed"),
-    (None, "evaluator_failed", "scoring_failed"),
-    ("a-phase-from-a-later-engine", "anything", "result_unrecognized"),
+    pytest.param("failed", "unreachable", "comfy_unreachable", "comfyui_unreachable", id="a failed status"),
+    pytest.param("manifest_failed", "submit", "comfy_rejected", "workflow_rejected", id="a failed manifest"),
 ]
 UNRECOGNIZED: dict[str, dict[str, Any]] = {
-    "an evaluator that is not the placeholder scorer": {"evaluator_kind": "clip-aesthetic"},
     "an output status the adapter does not know": {"outputs": [{"status": "scored_partially"}]},
     "a manifest with fewer outputs than the attempt approved": {"outputs": [{"status": "absent"}]},
 }
@@ -65,8 +66,7 @@ def fail_with(
     return await_complete(studio, attempt_id)
 
 
-@pytest.mark.parametrize("ending", ["failed", "manifest_failed"])
-@pytest.mark.parametrize(("phase", "code", "expected"), FAILURES)
+@pytest.mark.parametrize(("ending", "phase", "code", "expected"), FAILURES)
 def test_a_failed_run_is_complete_with_the_fixed_explanation_its_phase_and_code_choose_and_can_run_again(
     baseline: BaselineProject,
     engine: SubstituteEngine,

@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from attempt_support import approve, await_state, check, config_with, started_attempt
 from baseline_support import SLOT, BaselineProject, SubstituteEngine, open_studio
 from conftest import git
 from main_support import (
@@ -20,10 +21,8 @@ from main_support import (
     review_of,
     sha256,
 )
+from qualification_support import at_least
 from substitute_engine import fake_png
-from test_baseline_approval import approve
-from test_baseline_qualification import at_least, check, config_with
-from test_baseline_restart import await_state, started_attempt
 
 
 def kinds(review: dict[str, Any]) -> list[str]:
