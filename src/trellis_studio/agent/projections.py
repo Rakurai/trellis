@@ -6,7 +6,7 @@ reaches the agent only when it is added here on purpose.
 
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints, TypeAdapter, ValidationError
 
 from trellis_studio.attempt_store import AttemptState, SlotStatus
 from trellis_studio.explanations import Explanation
@@ -43,6 +43,21 @@ class BindingListing(_Projection):
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$", max_length=128)]
 """A name the studio generated or validated as an identifier. A value that is not one cannot be projected."""
+
+_IDENTIFIER = TypeAdapter(Identifier)
+
+
+def _conforms(value: str) -> bool:
+    try:
+        _IDENTIFIER.validate_python(value)
+    except ValidationError:
+        return False
+    return True
+
+
+def identifier_or(value: str, placeholder: str) -> str:
+    """The value when it is an identifier, otherwise the positional placeholder, so nothing of it reaches the agent."""
+    return value if _conforms(value) else placeholder
 
 
 class ResultOutput(_Projection):

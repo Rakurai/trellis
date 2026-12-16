@@ -3,6 +3,7 @@ R1 to R7), through real routes and real Git, with the engine a substitute proces
 the credential store in memory. No real agent call. The operations' wire contract is in `evidence_support`.
 """
 
+import asyncio
 import json
 import logging
 from datetime import datetime
@@ -17,6 +18,7 @@ from baseline_support import (
     SLOT,
     BaselineProject,
     SubstituteEngine,
+    complete_run_config,
     open_studio,
 )
 from evidence_support import (
@@ -38,6 +40,7 @@ from main_support import plumb_revision
 from proposal_support import VERSIONS, FakeNodeTypes
 from substitute_engine import DIAGNOSTIC
 from thread_support import THREAD, attach
+from trellis_studio.agent.evidence import DamagedForkRecord, EvidenceReader, ReadyForkRecord
 from trellis_studio.agent.operations import OPERATION_NAMES
 from trellis_studio.agent.prompt import render
 from trusted_support import CANARY, HANDLE, register
@@ -286,6 +289,69 @@ def test_a_damaged_fork_is_named_as_damaged_by_identifier_with_no_raw_error_text
     assert [(fork["state"], fork["fork_id"]) for fork in forks] == [("ready", healthy), ("damaged", damaged)]
     assert forks[1] == {"state": "damaged", "fork_id": damaged}
     assert RAW_RECORD not in json.dumps(listed.content) + caplog.text
+
+
+def test_a_fork_directory_whose_name_is_not_an_identifier_does_not_fail_the_list_and_its_name_never_reaches_the_agent(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    agent = FakeAgent()
+    odd = "odd name \u00e9 " + "x" * 20
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = reply_in(studio, agent)
+        _, attempt_id = judged_attempt(studio, baseline, engine)
+        healthy = retitled_fork(studio, attempt_id)
+        (fork_directory(baseline.path, odd)).mkdir(parents=True)
+        (fork_directory(baseline.path, odd) / "fork.json").write_text("{" + RAW_RECORD)
+
+        listed = reply.call("list_forks")
+
+    assert listed.refused is False
+    forks = listed.content["forks"]
+    assert isinstance(forks, list)
+    assert [fork["fork_id"] for fork in forks] == [healthy]
+    assert "odd name" not in json.dumps(listed.content)
+
+
+def test_the_reader_projects_a_fork_record_whose_name_is_not_an_identifier_as_damaged_under_a_placeholder() -> None:
+    class Records:
+        async def fork_records(self) -> list[ReadyForkRecord | DamagedForkRecord]:
+            return [
+                ReadyForkRecord(
+                    "odd ready \u00e9", "ab" * 16, "cd" * 16, datetime.fromisoformat("2026-01-01T00:00:00+00:00")
+                ),
+                DamagedForkRecord("odd damaged " + "z" * 130),
+                DamagedForkRecord("f" + "0" * 24),
+            ]
+
+    reader = EvidenceReader(None, None, None, lambda: Records())  # type: ignore[arg-type]
+
+    listed = [fork.model_dump(mode="json") for fork in asyncio.run(reader.forks())]
+
+    assert listed == [
+        {"state": "damaged", "fork_id": "fork-1"},
+        {"state": "damaged", "fork_id": "fork-2"},
+        {"state": "damaged", "fork_id": "f" + "0" * 24},
+    ]
+
+
+def test_a_check_id_the_run_config_allows_but_that_is_not_an_identifier_leaves_the_result_readable_under_a_placeholder(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    agent = FakeAgent()
+    odd = "caf\u00e9 floor " + "y" * 130
+    config = complete_run_config()
+    config["evaluation"]["checks"][0]["id"] = odd  # type: ignore[index]
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = reply_in(studio, agent)
+        _, attempt_id = judged_attempt(studio, baseline, engine, config)
+
+        result = reply.call("read_result", {"attempt_id": attempt_id})
+
+    assert result.refused is False
+    body: Any = result.content["result"]
+    assert [verdict["check_id"] for verdict in body["verdicts"]] == ["check-1"]
+    assert body["verdicts"][0]["verdict"] == "passed"
+    assert "floor" not in json.dumps(result.content)
 
 
 def test_a_failure_to_read_what_a_projection_needs_is_a_refusal_in_words_logged_by_class_and_the_project_carries_on(

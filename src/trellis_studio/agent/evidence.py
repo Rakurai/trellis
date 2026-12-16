@@ -22,6 +22,7 @@ from trellis_studio.agent.projections import (
     ResultOutput,
     ResultReading,
     ResultVerdict,
+    identifier_or,
 )
 from trellis_studio.approval import ScoredSlot, result_view
 from trellis_studio.attempt_store import Attempt, AttemptRecordInvalid, AttemptStore
@@ -100,10 +101,12 @@ class EvidenceReader:
 
     async def forks(self) -> list[ForkListing]:
         listing: list[ForkListing] = []
-        for record in await self._forks().fork_records():
+        for position, record in enumerate(await self._forks().fork_records(), start=1):
+            placeholder = f"fork-{position}"
             if isinstance(record, DamagedForkRecord):
-                listing.append(DamagedForkListing(fork_id=record.fork_id))
-            else:
+                listing.append(DamagedForkListing(fork_id=identifier_or(record.fork_id, placeholder)))
+                continue
+            try:
                 listing.append(
                     ReadyForkListing(
                         fork_id=record.fork_id,
@@ -112,6 +115,8 @@ class EvidenceReader:
                         created_at=record.created_at,
                     )
                 )
+            except ValidationError:
+                listing.append(DamagedForkListing(fork_id=placeholder))
         return listing
 
 
@@ -123,6 +128,7 @@ def _body(attempt: Attempt, checks: list[Check]) -> ResultBody:
     by_id = {check.id: check for check in checks}
     placeholder = view.evidence.kind == "placeholder"
     scored = {slot.slot_id: slot.scores for slot in view.slots if isinstance(slot, ScoredSlot)}
+    positions = {check.id: position for position, check in enumerate(checks, start=1)}
     verdicts = []
     for judged in view.verdicts:
         check = by_id[judged.check_id]
@@ -133,7 +139,12 @@ def _body(attempt: Attempt, checks: list[Check]) -> ResultBody:
             else:
                 score = scored.get(judged.slot_id or "", {}).get(check.measure)
         verdicts.append(
-            ResultVerdict(check_id=judged.check_id, slot_id=judged.slot_id, verdict=judged.verdict, score=score)
+            ResultVerdict(
+                check_id=identifier_or(judged.check_id, f"check-{positions[judged.check_id]}"),
+                slot_id=judged.slot_id,
+                verdict=judged.verdict,
+                score=score,
+            )
         )
     return ResultBody(
         evidence=view.evidence.kind,
