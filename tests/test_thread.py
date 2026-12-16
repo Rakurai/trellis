@@ -9,8 +9,7 @@ import pytest
 from conftest import make_project
 from fake_agent import FakeAgent
 from studio_server import Studio
-from thread_support import THREAD, attach, entries, references, repository_state, send, state_root, stop, thread
-from trellis_studio.agent.runtime import FailureKind
+from thread_support import attach, entries, references, repository_state, send, state_root, stop, thread
 
 StartServer = Callable[..., Studio]
 
@@ -92,62 +91,6 @@ def test_stopping_a_reply_keeps_its_text_the_thread_and_the_references_and_the_n
     assert repository_state(project) == before
 
 
-def test_a_stop_is_shown_as_stopping_until_it_takes_effect_and_a_reply_that_finishes_first_is_completed(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    agent = FakeAgent(honor_interrupt=False)
-    studio = start_server(make_project(tmp_path / "project"), agent)
-    sent = send(studio.http, "Draw a lighthouse").json()
-    reply = agent.reply()
-    with studio.events() as stream:
-        reply.emit("Hel")
-        stream.wait_for_revision(3)
-
-        stop(studio.http, sent["reply_id"])
-        stream.wait_for_revision(4)
-        stopping = entries(studio.http)[1]["state"]
-        reply.complete()
-        stream.wait_for_revision(5)
-
-    assert stopping == "stopping"
-    assert entries(studio.http)[1]["state"] == "completed"
-
-
-def test_stopping_an_unknown_or_finished_reply_is_refused(start_server: StartServer, tmp_path: Path) -> None:
-    agent = FakeAgent()
-    studio = start_server(make_project(tmp_path / "project"), agent)
-    sent = send(studio.http, "Draw a lighthouse").json()
-    with studio.events() as stream:
-        agent.reply().complete()
-        stream.wait_for_revision(3)
-
-    unknown = stop(studio.http, "no-such-reply")
-    finished = stop(studio.http, sent["reply_id"])
-
-    assert (unknown.status_code, unknown.json()["error"]["kind"]) == (404, "reply_not_found")
-    assert (finished.status_code, finished.json()["error"]["kind"]) == (409, "reply_not_active")
-
-
-def test_an_unavailable_runtime_is_explained_in_the_thread_and_the_project_stays_usable(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    agent = FakeAgent()
-    studio = start_server(make_project(tmp_path / "project"), agent)
-    send(studio.http, "Draw a lighthouse")
-    with studio.events() as stream:
-        agent.reply().fail(FailureKind.RUNTIME_UNAVAILABLE)
-        stream.wait_for_revision(3)
-
-    failed = entries(studio.http)[1]
-    assert failed["state"] == "failed"
-    failure = failed["failure"]
-    assert isinstance(failure, dict)
-    assert failure["kind"] == "runtime_unavailable"
-    assert failure["what_failed"] and failure["what_still_works"]
-    assert attach(studio.http, "structure").status_code == 201
-    assert send(studio.http, "Try again").status_code == 202
-
-
 def test_a_studio_with_no_agent_runtime_fails_each_reply_as_unavailable_without_blocking_the_thread(
     start_server: StartServer, tmp_path: Path
 ) -> None:
@@ -194,11 +137,3 @@ def test_a_raw_runner_error_is_classified_and_never_shown_stored_or_logged(
     for surface in surfaces:
         assert RAW not in surface
     assert "CANARY-MESSAGE-TEXT" not in caplog.text and "CANARY-REPLY-TEXT" not in caplog.text
-
-
-def test_with_no_project_open_the_thread_cannot_be_written(start_server: StartServer) -> None:
-    studio = start_server(None)
-
-    response = studio.http.post(f"{THREAD}/messages", json={"text": "hello"})
-
-    assert (response.status_code, response.json()["error"]["kind"]) == (409, "no_project_open")

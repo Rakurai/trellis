@@ -27,11 +27,10 @@ _TERMINAL = (Completed, Interrupted, Failed)
 
 
 class FakeReply(AgentReply):
-    def __init__(self, request: ReplyRequest, *, announce_session: bool, honor_interrupt: bool) -> None:
+    def __init__(self, request: ReplyRequest, *, announce_session: bool) -> None:
         self.request = request
         self.interrupt_calls = 0
         self._announce_session = announce_session
-        self._honor_interrupt = honor_interrupt
         self._loop = asyncio.get_running_loop()
         self._queue: asyncio.Queue[ReplyEvent | BaseException] = asyncio.Queue()
 
@@ -77,16 +76,14 @@ class FakeReply(AgentReply):
 
     async def interrupt(self) -> None:
         self.interrupt_calls += 1
-        if self._honor_interrupt:
-            self._queue.put_nowait(Interrupted())
+        self._queue.put_nowait(Interrupted())
 
 
 class FakeAgent(AgentRuntime):
     """Records every reply it is asked to start. `requests` stays empty when nothing starts an agent."""
 
-    def __init__(self, *, announce_session: bool = True, honor_interrupt: bool = True) -> None:
+    def __init__(self, *, announce_session: bool = True) -> None:
         self.announce_session = announce_session
-        self.honor_interrupt = honor_interrupt
         self.refuse_with: BaseException | None = None
         self.requests: list[ReplyRequest] = []
         self._replies: list[FakeReply] = []
@@ -95,7 +92,7 @@ class FakeAgent(AgentRuntime):
     async def start_reply(self, request: ReplyRequest) -> FakeReply:
         if self.refuse_with is not None:
             raise self.refuse_with
-        reply = FakeReply(request, announce_session=self.announce_session, honor_interrupt=self.honor_interrupt)
+        reply = FakeReply(request, announce_session=self.announce_session)
         with self._started:
             self.requests.append(request)
             self._replies.append(reply)

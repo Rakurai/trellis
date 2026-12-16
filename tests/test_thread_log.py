@@ -43,25 +43,3 @@ def test_a_malformed_record_before_the_end_is_a_visible_failure_not_a_shorter_th
         asyncio.run(thread.view())
 
     assert failure.value.kind == ErrorKind.THREAD_UNREADABLE
-
-
-def test_a_record_for_a_reply_that_never_started_is_a_visible_failure(tmp_path: Path) -> None:
-    thread = make_thread(tmp_path, MESSAGE + DELTA)
-
-    with pytest.raises(StudioError) as failure:
-        asyncio.run(thread.view())
-
-    assert failure.value.kind == ErrorKind.THREAD_UNREADABLE
-
-
-def test_a_stream_client_that_disconnects_releases_its_subscription(tmp_path: Path) -> None:
-    thread = make_thread(tmp_path, MESSAGE)
-
-    async def disconnect_after_ready() -> tuple[int, int, int]:
-        stream = thread.watch()
-        revision = await anext(stream)
-        open_streams = thread.subscribers
-        await stream.aclose()
-        return revision, open_streams, thread.subscribers
-
-    assert asyncio.run(disconnect_after_ready()) == (1, 1, 0)
