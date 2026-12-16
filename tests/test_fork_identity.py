@@ -206,7 +206,8 @@ def test_a_directory_with_no_record_is_ignored_and_logged_once_by_name(
         post_fork(studio, "request-0002", attempt_id).raise_for_status()
 
         assert error_of(get_fork(studio, "left-behind"))[:2] == (404, "fork_not_found")
-        assert sum("left-behind" in message for message in caplog.messages) == 1
+        studio_records = [record for record in caplog.records if record.name == "trellis_studio"]
+        assert sum("left-behind" in record.getMessage() for record in studio_records) == 1
     assert sorted(path.name for path in orphan.iterdir()) == ["turns.jsonl"]
 
 
