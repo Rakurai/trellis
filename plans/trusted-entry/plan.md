@@ -1,6 +1,6 @@
 # Trusted entry: slice plan
 
-As of 2026-12-16 · branch `feature/trusted-entry/main` at `271920c` · spec `plans/trusted-entry/spec.md` · archive destination `docs/stories/trusted-entry/`
+As of 2026-12-16 · branch `feature/trusted-entry/main` at `4da8d22` · spec `plans/trusted-entry/spec.md` · archive destination `docs/stories/trusted-entry/`
 
 ## Outcome
 
@@ -14,14 +14,14 @@ Capability: the Studio form and loopback endpoint, credential-store storage with
 
 Issue: #205 (children #206, #207, #208), PR #209, merged 2026-12-16. Independent review supported it with no blocking findings.
 
-### Expose recorded evidence safely · Authorized
+### Expose recorded evidence safely · Accepted
 
 Capability: tighten `list_references`, and add safe read operations for recorded results, Main revisions and forks. Covers criterion 6 for those.
 
-Issue: #210. Requires: slice 1, accepted.
+Issue: #210 (children #211, #212, #213), PR #214, merged 2026-12-16. Review found one defect, fixed, and a confirmation review was clean. Open decisions carried to the feature PR: references carry no purpose, and some workflow text stays visible. Requires: slice 1, accepted.
 
-### List installed resources · Tentative
+### List installed resources · Authorized
 
 Capability: installed node types and models from ComfyUI as names and versions. Media listing moved into slice 2's reference projection.
 
-Requires: slice 2 for the projection pattern. ComfyUI reachability is needed to verify discovery.
+Issue: #215. Requires: slice 2, accepted. ComfyUI reachability is needed to verify discovery.
