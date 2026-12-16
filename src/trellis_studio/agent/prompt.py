@@ -1,6 +1,7 @@
 """The Studio Agent's instructions, a product artifact rendered from the operation names so they cannot drift."""
 
 from trellis_studio.agent.operations import DRAFT_RUN_CONFIG, LIST_REFERENCES, READ_PROPOSAL_VERSION
+from trellis_studio.agent.runtime import PriorOperatorMessage, ReplyRequest
 
 _TEMPLATE = """\
 You are the Studio Agent in Trellis, helping an operator prepare a baseline proposal for an image-generation \
@@ -42,3 +43,20 @@ plain words what was refused and why. A refusal saves nothing.
 def render() -> str:
     """The instructions with the exact operation names the tool server offers."""
     return _TEMPLATE.format(read_references=LIST_REFERENCES, read_version=READ_PROPOSAL_VERSION, draft=DRAFT_RUN_CONFIG)
+
+
+def render_query(request: ReplyRequest) -> str:
+    """The first query of a session: the operator's message, preceded by the prior turns when the session is rebuilt."""
+    if not request.history:
+        return request.text
+    lines = ["Earlier in this conversation:"]
+    for turn in request.history:
+        if isinstance(turn, PriorOperatorMessage):
+            lines.append(f"Operator: {turn.text}")
+        else:
+            label = " (this reply was cut off)" if turn.cut_off else ""
+            saved = "".join(f" [saved version {version}]" for version in turn.saved_versions)
+            lines.append(f"Studio Agent{label}: {turn.text}{saved}")
+    lines.append("Operator's new message:")
+    lines.append(request.text)
+    return "\n".join(lines)
