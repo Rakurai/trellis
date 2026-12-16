@@ -8,7 +8,7 @@ import { ApprovalPanel } from "./ApprovalPanel";
 import { useAttempt } from "./attempts";
 import { ConversationThread } from "./Conversation";
 import { ForkMain } from "./ForkWorkspace";
-import { useFork } from "./forkQueries";
+import { type ListedFork, useFork, useForkList } from "./forkQueries";
 import { Proposal } from "./Proposal";
 import { useProjectEvents } from "./projectEvents";
 import { References } from "./References";
@@ -43,7 +43,7 @@ export function Workspace({ project, location, forkId }: { project: ProjectView;
         bgcolor: "#101114",
       }}
     >
-      <Sidebar project={project} location={location} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
+      <Sidebar project={project} location={location} forkId={forkId} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
       <Main project={project} location={viewed} forkId={forkId} selected={selected} onSelect={setSelected} />
       {(forkId === undefined || fork.data) && (
         <Conversation
@@ -61,6 +61,7 @@ export function Workspace({ project, location, forkId }: { project: ProjectView;
 const COLLAPSED = 48;
 const RESULT_PREFIX = "results/";
 const REVISION_PREFIX = "main/revisions/";
+const ORIGIN_ID_LENGTH = 8;
 
 /** How Main reads in the sidebar and header: its latest revision, or empty. An unreadable Main shows the studio's message. */
 function mainWords(main: MainSummary): string {
@@ -91,7 +92,60 @@ function PanelToggle({ label, expanded, direction, onToggle }: { label: string; 
   );
 }
 
-function Sidebar({ project, location, open, onToggle }: { project: ProjectView; location: string | null; open: boolean; onToggle: () => void }) {
+/** The project's forks, in the studio's order, each marked while open. A damaged one is the studio's words and no link. */
+function ForkList({ openId }: { openId: string | undefined }) {
+  const forks = useForkList();
+  if (forks.isError) return <Typography role="alert" sx={{ p: "7px 10px", fontSize: 13, color: "error.main" }}>{forks.error.message}</Typography>;
+  if (!forks.data || forks.data.length === 0) return null;
+  return (
+    <>
+      <Typography sx={{ ...sectionLabel, p: "10px 10px 6px" }}>Forks</Typography>
+      <Box component="ul" aria-label="Forks" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "2px" }}>
+        {forks.data.map((fork) => (
+          <ForkItem key={fork.fork_id} fork={fork} open={fork.fork_id === openId} />
+        ))}
+      </Box>
+    </>
+  );
+}
+
+function ForkItem({ fork, open }: { fork: ListedFork; open: boolean }) {
+  if (fork.state === "damaged")
+    return (
+      <Box component="li">
+        <Typography sx={{ p: "7px 10px", fontSize: 12.5, color: "error.main" }}>{fork.words}</Typography>
+      </Box>
+    );
+  return (
+    <Box component="li">
+      <Link
+        component={RouterLink}
+        to={fork.link}
+        aria-current={open ? "page" : undefined}
+        underline="none"
+        sx={{ p: "7px 10px", borderRadius: "7px", display: "flex", flexDirection: "column", bgcolor: open ? "#22262D" : "transparent", color: "text.primary" }}
+      >
+        <Typography noWrap sx={{ fontSize: 13, fontWeight: 600 }}>{fork.title}</Typography>
+        <Typography noWrap sx={{ fontSize: 11.5, color: "text.secondary" }}>{`From result ${fork.origin.attempt_id.slice(0, ORIGIN_ID_LENGTH)}`}</Typography>
+        <Typography sx={{ fontSize: 11.5, color: "text.secondary" }}>{fork.status_words}</Typography>
+      </Link>
+    </Box>
+  );
+}
+
+function Sidebar({
+  project,
+  location,
+  forkId,
+  open,
+  onToggle,
+}: {
+  project: ProjectView;
+  location: string | null;
+  forkId: string | undefined;
+  open: boolean;
+  onToggle: () => void;
+}) {
   return (
     <Box
       component="nav"
@@ -172,6 +226,7 @@ function Sidebar({ project, location, open, onToggle }: { project: ProjectView; 
                 {mainWords(project.main)}
               </Typography>
             )}
+            <ForkList openId={forkId} />
           </Box>
         </>
       )}

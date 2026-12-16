@@ -76,11 +76,7 @@ export interface FakeForkSeed {
   damaged?: string;
 }
 
-/** The slice #198 additions to the fork wire shapes, until the generated schema carries them. */
-type StatusWords = { status_words: string };
-type ListedFork =
-  | (StatusWords & Pick<ForkView, "fork_id" | "title" | "link" | "status" | "origin"> & { state: "ready" })
-  | { state: "damaged"; fork_id: string; words: string };
+type ListedFork = Schemas["ForkList"]["forks"][number];
 
 interface StoredFork extends FakeForkSeed {
   title: string;
@@ -226,7 +222,7 @@ export function fakeStudio(options: Options = {}) {
     return stored;
   };
   for (const seed of options.forks ?? []) storeFork(seed);
-  const forkView = (fork: StoredFork): ForkView & StatusWords => ({
+  const forkView = (fork: StoredFork): ForkView => ({
     status_words: fork.status_words,
     fork_id: fork.fork_id,
     title: fork.title,
@@ -285,12 +281,12 @@ export function fakeStudio(options: Options = {}) {
     if (!route) return null;
     const fork = forks.get(route[1] ?? "");
     if (!fork) return forkNotFound();
-    if (fork.damaged !== undefined) return refusal("fork_damaged" as Schemas["ErrorKind"], fork.damaged, 500);
+    if (fork.damaged !== undefined) return refusal("fork_damaged", fork.damaged, 500);
     const rest = route[2] ?? "";
     if (rest === "/title" && request.method === "PUT") {
       const { title } = (await request.json()) as { title: string };
       const trimmed = title.trim();
-      if (trimmed === "") return refusal("fork_title_invalid" as Schemas["ErrorKind"], "A fork needs a title with at least one character.", 422);
+      if (trimmed === "") return refusal("fork_title_invalid", "A fork needs a title with at least one character.", 422);
       fork.title = trimmed;
       events.emit("fork", { fork_id: fork.fork_id });
       return Response.json(forkView(fork));

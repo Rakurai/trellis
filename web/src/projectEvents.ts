@@ -55,8 +55,9 @@ export function useProjectEvents() {
     stream.addEventListener("thread", (event) => {
       const named = threadNamed(event.data);
       if (named === undefined || named === INTEGRATION) return thread();
+      // A fork's thread event is that fork's alone: its conversation and its own version list, nothing of Integration's.
       void queries.invalidateQueries({ queryKey: forkThreadKey(named) });
-      versions();
+      void queries.invalidateQueries({ queryKey: [...versionsKey, named] });
     });
     stream.addEventListener("proposal", versions);
     stream.addEventListener("fork", forks);

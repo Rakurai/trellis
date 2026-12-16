@@ -1,6 +1,7 @@
-import { Alert, Box, Chip, CircularProgress, Link, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, CircularProgress, Link, TextField, Typography } from "@mui/material";
+import { type FormEvent, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { type ForkView, useFork } from "./forkQueries";
+import { type ForkView, useFork, useRenameFork } from "./forkQueries";
 import { Readiness, Summary } from "./ProposalSummary";
 import { shortId, useVersion, useVersionList } from "./proposalQueries";
 
@@ -27,12 +28,15 @@ function OutputSlot({ output }: { output: Output }) {
 /** The inherited version, read through the fork's own proposal routes. It is shown and never edited here. */
 function InheritedVersion({ forkId, versionId }: { forkId: string; versionId: string }) {
   const list = useVersionList(forkId);
-  const version = useVersion(list.data?.[0]?.id ?? versionId, forkId);
+  // The fork's own newest version, and nothing until its list has loaded, so the inherited version never flashes.
+  const newest = list.isSuccess ? (list.data[0]?.id ?? versionId) : undefined;
+  const version = useVersion(newest, forkId);
   return (
     <Box component="section" aria-labelledby="fork-version-heading">
       <Typography id="fork-version-heading" component="h2" sx={heading}>
         Proposal
       </Typography>
+      {list.isError && <Alert severity="error">{list.error.message}</Alert>}
       {version.isError && <Alert severity="error">{version.error.message}</Alert>}
       {version.data && (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
@@ -84,6 +88,62 @@ function Content({ fork }: { fork: ForkView }) {
   );
 }
 
+/** The title as a heading with a way to change it. The studio trims and judges the title; a refusal keeps the form open. */
+function ForkTitle({ fork }: { fork: ForkView }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(fork.title);
+  const rename = useRenameFork(fork.fork_id, () => setEditing(false));
+  const open = () => {
+    rename.reset();
+    setText(fork.title);
+    setEditing(true);
+  };
+  const cancel = () => {
+    rename.reset();
+    setEditing(false);
+  };
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    rename.mutate(text);
+  };
+  return (
+    <>
+      <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em" }}>
+        {fork.title}
+      </Typography>
+      <Chip label={fork.status_words} size="small" sx={{ height: 22, fontSize: 11.5, fontWeight: 500 }} />
+      {!editing && (
+        <Button size="small" onClick={open}>
+          Rename fork
+        </Button>
+      )}
+      {editing && (
+        <Box component="form" onSubmit={save} sx={{ display: "flex", alignItems: "flex-start", gap: 1, flex: 1, minWidth: 0 }}>
+          <TextField
+            size="small"
+            label="Fork title"
+            value={text}
+            autoFocus
+            error={rename.isError}
+            helperText={rename.isError ? rename.error.message : undefined}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") cancel();
+            }}
+            sx={{ flex: 1, minWidth: 0 }}
+          />
+          <Button type="submit" size="small" variant="contained" disabled={rename.isPending}>
+            Save title
+          </Button>
+          <Button size="small" onClick={cancel}>
+            Cancel
+          </Button>
+        </Box>
+      )}
+    </>
+  );
+}
+
 /** The idle fork workspace: its title and status, the origin, and what it inherited. It offers nothing that runs. */
 export function ForkMain({ forkId, projectName }: { forkId: string; projectName: string }) {
   const fork = useFork(forkId);
@@ -104,10 +164,7 @@ export function ForkMain({ forkId, projectName }: { forkId: string; projectName:
       {fork.data && (
         <>
           <Box sx={{ flex: "none", minHeight: 56, px: 3, py: "10px", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid #23262C" }}>
-            <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em" }}>
-              {fork.data.title}
-            </Typography>
-            <Chip label="Idle" size="small" sx={{ height: 22, fontSize: 11.5, fontWeight: 500 }} />
+            <ForkTitle fork={fork.data} />
           </Box>
           <Content fork={fork.data} />
         </>

@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
@@ -6,9 +6,12 @@ import type { components } from "./api/schema";
 
 export type ForkView = components["schemas"]["ForkView"];
 export type ForkPrefix = ForkView["prefix"];
+export type ListedFork = components["schemas"]["ForkList"]["forks"][number];
 
 /** Every query about forks starts with this, so one invalidation makes all of them current. */
 export const forksKey = ["fork"] as const;
+/** The project's fork list. It sits under `forksKey`, so the `fork` event, a reconnect and a rename all refetch it. */
+export const forkListKey = [...forksKey, "list"] as const;
 export const forkKey = (forkId: string) => [...forksKey, forkId] as const;
 /** The fork's thread, under the same root as the Integration thread so a reconnect refetches both. */
 export const forkThreadsKey = ["conversation", "fork"] as const;
@@ -45,6 +48,43 @@ export function useMakeFork(attemptId: string, onMade: (fork: ForkView) => void)
     onSuccess: (fork) => {
       requestId.current = null;
       onMade(fork);
+    },
+  });
+}
+
+/** The project's forks in the order the studio decides: ready ones, then damaged ones named in the studio's words. */
+export function useForkList() {
+  const api = useApi();
+  return useQuery({
+    queryKey: forkListKey,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/project/forks");
+      if (error || !data) throw new Error(failureMessage(error, "The forks did not load."));
+      return data.forks;
+    },
+  });
+}
+
+/**
+ * Renames the fork with the title as typed; the studio trims and judges it. Success makes the fork, the list and the
+ * fork's conversation current, so the title changes in the sidebar, the header and the conversation heading together.
+ */
+export function useRenameFork(forkId: string, onRenamed: () => void) {
+  const api = useApi();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: async (title: string) => {
+      const { data, error } = await api.PUT("/api/project/forks/{fork_id}/title", { params: { path: { fork_id: forkId } }, body: { title } });
+      if (error || !data) throw new Error(failureMessage(error, "The studio did not rename the fork."));
+      return data;
+    },
+    onSuccess: async (fork) => {
+      queries.setQueryData(forkKey(forkId), fork);
+      onRenamed();
+      await Promise.all([
+        queries.invalidateQueries({ queryKey: forkListKey }),
+        queries.invalidateQueries({ queryKey: forkThreadKey(forkId) }),
+      ]);
     },
   });
 }
