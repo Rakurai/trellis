@@ -236,7 +236,7 @@ def create_app(
                     lambda record: StudioOperations(references, proposal, record),
                 )
                 forks = ForkService(
-                    Path(held.view.path), AttemptStore(Path(held.view.path) / ".git"), references, node_source
+                    Path(held.view.path), AttemptStore(Path(held.view.path) / ".git"), references, node_source, agent
                 )
         except StudioError as error:
             elapsed = time.monotonic() - started
@@ -356,18 +356,28 @@ def create_app(
         versions: Annotated[ProposalStore, Depends(open_proposal)],
         made: Annotated[ForkService, Depends(open_forks)],
     ) -> AsyncIterator[ServerSentEvent]:
-        """`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version
-        and `fork` once when a fork becomes visible."""
-        with versions.announcements() as created, made.announcements() as forked:
+        """`ready` with each thread's revision, then `thread` after each change of Integration's or a fork's
+        conversation, `proposal` after each new version and `fork` once when a fork becomes visible."""
+        with versions.announcements() as created, made.announcements() as forked, made.thread_changes() as fork_threads:
             changes = watched.watch()
             try:
                 yield ServerSentEvent(event="ready", data=ReadyEvent(threads={THREAD_ID: await anext(changes)}))
                 next_change = asyncio.ensure_future(anext(changes))
                 next_version = asyncio.ensure_future(created.get())
                 next_fork = asyncio.ensure_future(forked.get())
+                next_fork_thread = asyncio.ensure_future(fork_threads.get())
                 try:
                     while True:
-                        await asyncio.wait({next_change, next_version, next_fork}, return_when=asyncio.FIRST_COMPLETED)
+                        await asyncio.wait(
+                            {next_change, next_version, next_fork, next_fork_thread},
+                            return_when=asyncio.FIRST_COMPLETED,
+                        )
+                        if next_fork_thread.done():
+                            thread_id, fork_revision = next_fork_thread.result()
+                            yield ServerSentEvent(
+                                event="thread", data=ThreadChangedEvent(thread=thread_id, revision=fork_revision)
+                            )
+                            next_fork_thread = asyncio.ensure_future(fork_threads.get())
                         if next_version.done():
                             newest = next_version.result()
                             yield ServerSentEvent(event="proposal", data=ProposalChangedEvent(newest=newest))
@@ -386,7 +396,10 @@ def create_app(
                     next_change.cancel()
                     next_version.cancel()
                     next_fork.cancel()
-                    await asyncio.gather(next_change, next_version, next_fork, return_exceptions=True)
+                    next_fork_thread.cancel()
+                    await asyncio.gather(
+                        next_change, next_version, next_fork, next_fork_thread, return_exceptions=True
+                    )
             finally:
                 await changes.aclose()
 
@@ -492,6 +505,33 @@ def create_app(
     )
     async def fork_conversation(fork_id: str) -> ForkThreadView:
         return await open_forks().conversation(fork_id)
+
+    @app.post(
+        "/api/project/forks/{fork_id}/messages",
+        status_code=202,
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.FORK_NOT_FOUND,
+            ErrorKind.REPLY_IN_PROGRESS,
+            ErrorKind.THREAD_UNREADABLE,
+        ),
+    )
+    async def send_fork_message(fork_id: str, request: SendRequest) -> MessageAccepted:
+        return await open_forks().send(fork_id, request.text)
+
+    @app.post(
+        "/api/project/forks/{fork_id}/replies/{reply_id}/stop",
+        status_code=202,
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.FORK_NOT_FOUND,
+            ErrorKind.REPLY_NOT_FOUND,
+            ErrorKind.REPLY_NOT_ACTIVE,
+            ErrorKind.THREAD_UNREADABLE,
+        ),
+    )
+    async def stop_fork_reply(fork_id: str, reply_id: str) -> StopAccepted:
+        return await open_forks().stop(fork_id, reply_id)
 
     @app.get(
         "/api/project/forks/{fork_id}/proposal/versions",
