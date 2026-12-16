@@ -27,10 +27,10 @@ from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.project_store import (
-    LOCATIONS,
     HeldProject,
     ProjectView,
     create_project,
+    current_location,
     open_project,
     record_location,
     state_directory,
@@ -240,7 +240,7 @@ def create_app(
     def studio() -> StudioView:
         return StudioView(
             project=held.view if held else None,
-            location=held.location if held else None,
+            location=current_location(held) if held else None,
             open_failure=open_failure,
             suggested_directory=suggested_directory,
         )
@@ -422,8 +422,6 @@ def create_app(
     async def view_location(request: LocationRequest) -> LocationView:
         if held is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
-        if request.location not in LOCATIONS:
-            raise StudioError(ErrorKind.LOCATION_NOT_FOUND, f"There is no location named {request.location}.")
         await record_location(held, request.location)
         return LocationView(location=request.location)
 

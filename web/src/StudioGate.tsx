@@ -1,8 +1,7 @@
 import { Alert, Box, CircularProgress } from "@mui/material";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { ProjectChooser } from "./ProjectChooser";
-import { ResultView } from "./ResultView";
-import { useStudio } from "./studio";
+import { type ProjectView, useStudio } from "./studio";
 import { Workspace } from "./Workspace";
 
 /** Shows the create-or-open chooser while no project is open, and the workspace at the address's location once one is. */
@@ -22,8 +21,13 @@ export function StudioGate() {
     <Routes>
       <Route path="/" element={<Navigate to={`/${location ?? "integration"}`} replace />} />
       <Route path="/integration" element={<Workspace project={project} location="integration" />} />
-      <Route path="/results/:attemptId" element={<ResultView />} />
+      <Route path="/results/:attemptId" element={<ResultWorkspace project={project} />} />
       <Route path="*" element={<Workspace project={project} location={null} />} />
     </Routes>
   );
+}
+
+function ResultWorkspace({ project }: { project: ProjectView }) {
+  const { attemptId = "" } = useParams();
+  return <Workspace project={project} location={`results/${attemptId}`} />;
 }

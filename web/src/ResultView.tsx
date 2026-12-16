@@ -2,13 +2,13 @@ import { Alert, Box, CircularProgress, Link, Typography } from "@mui/material";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { type AttemptView, useAttempt } from "./attempts";
 
-/** The retained result of one attempt, reopened from its stable /results/:attemptId address. */
+/** The retained result of one attempt, reopened from its stable /results/:attemptId address, hosted in the workspace region. */
 export function ResultView() {
   const { attemptId = null } = useParams();
   const attempt = useAttempt(attemptId);
 
   return (
-    <Box component="main" sx={{ minHeight: "100vh", bgcolor: "#101114", p: 3 }}>
+    <Box sx={{ p: 3 }}>
       <Link component={RouterLink} to="/integration" sx={{ fontSize: 13 }}>
         Back to Integration
       </Link>
