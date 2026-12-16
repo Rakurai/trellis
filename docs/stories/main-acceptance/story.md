@@ -40,4 +40,4 @@ The operator reviews a recorded baseline result and, if it qualifies, accepts it
 
 ## Open questions
 
-None for this feature. `plans/main-acceptance/spec.md` settles how Main's revisions are stored in the project repository and how Main appears in the sidebar. The persistent image collection decision is open in the roadmap and does not block this feature.
+None for this feature. `docs/architecture.md` ("Storage and recovery") records how Main's revisions are stored in the project repository, and the sidebar shows Main as `Main · revision N` or `Main · empty`. The persistent image collection decision is open in the roadmap and does not block this feature.
