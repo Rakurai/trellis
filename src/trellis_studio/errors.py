@@ -43,6 +43,12 @@ class ErrorKind(StrEnum):
     PROPOSAL_UNREADABLE = "proposal_unreadable"
     REVISION_NOT_FOUND = "revision_not_found"
     MAIN_UNREADABLE = "main_unreadable"
+    ACCEPTANCE_REFUSED = "acceptance_refused"
+    ACCEPTANCE_SOURCE_CHANGED = "acceptance_source_changed"
+    ACCEPTANCE_OUTPUT_UNAVAILABLE = "acceptance_output_unavailable"
+    MAIN_CHANGED = "main_changed"
+    WORKING_TREE_CONFLICT = "working_tree_conflict"
+    MAIN_WRITE_FAILED = "main_write_failed"
 
 
 class ErrorBody(BaseModel):
