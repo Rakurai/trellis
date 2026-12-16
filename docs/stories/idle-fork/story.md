@@ -34,7 +34,3 @@ The operator opens a new workspace from a recorded result, or from a Main revisi
 - Excludes running attempts in a fork. That is the exploration feature, which also waits on Optimus concurrent-run isolation.
 - Excludes accepting from a fork and integrating a finding.
 - Excludes Main revisions as a source until Main acceptance has merged. Until then only recorded results are forkable.
-
-## Open questions
-
-Intake settles how the conversation prefix is stored for a fork and whether the Studio Agent's session is continued from the position or rebuilt. The project shell and proposal features' spike findings on session recovery bear on this.
