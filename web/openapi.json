@@ -2101,6 +2101,7 @@
           "run_config_incomplete",
           "output_capacity_exceeded",
           "version_not_current",
+          "fork_is_idle",
           "branch_has_active_attempt",
           "attempt_not_found",
           "attempt_not_failed",

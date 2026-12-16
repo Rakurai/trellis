@@ -300,7 +300,16 @@ class ApprovalService:
             raise AssertionError("Readiness is ready, incomplete or unreadable.")
         return _Current(version.id, version.run_config, problems)
 
+    async def _refuse_fork_only(self, version: str) -> None:
+        """Refuse a version that exists only on a fork's line: a fork is idle and has no execution path."""
+        if await self._proposal.only_on_a_fork_line(version):
+            raise StudioError(
+                ErrorKind.FORK_IS_IDLE,
+                "That version belongs to a fork, which is idle and cannot run. Approve a version on the main line.",
+            )
+
     async def _approve(self, version: str, position: "_Position") -> Attempt:
+        await self._refuse_fork_only(version)
         existing = await asyncio.to_thread(self._store.for_version, version)
         if existing:
             return existing[0]
@@ -315,6 +324,7 @@ class ApprovalService:
         attempt = await asyncio.to_thread(self._store.read, attempt_id)
         if attempt is None:
             raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
+        await self._refuse_fork_only(attempt.run_config_version)
         successor = await asyncio.to_thread(self._store.successor, attempt_id)
         if successor is not None:
             return successor
@@ -371,6 +381,7 @@ class ApprovalService:
             await self._attempt_view(running)
 
     async def _launch(self, current: "_Current", position: ConversationPosition, rerun_of: str | None) -> Attempt:
+        await self._refuse_fork_only(current.version)
         config = current.config
         evaluation, budget = config.evaluation, config.budget
         workflow = await self._proposal.workflow_bytes(current.version)

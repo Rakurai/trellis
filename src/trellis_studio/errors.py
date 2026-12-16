@@ -22,6 +22,7 @@ class ErrorKind(StrEnum):
     RUN_CONFIG_INCOMPLETE = "run_config_incomplete"
     OUTPUT_CAPACITY_EXCEEDED = "output_capacity_exceeded"
     VERSION_NOT_CURRENT = "version_not_current"
+    FORK_IS_IDLE = "fork_is_idle"
     BRANCH_HAS_ACTIVE_ATTEMPT = "branch_has_active_attempt"
     ATTEMPT_NOT_FOUND = "attempt_not_found"
     ATTEMPT_NOT_FAILED = "attempt_not_failed"
