@@ -29,7 +29,7 @@ APPROVALS = "/api/project/approvals"
 
 
 def approve(studio: TestClient, version: str) -> Response:
-    return studio.post(APPROVALS, json={"version": version})
+    return studio.post(APPROVALS, json={"version": version, "confirmed_real_render": True})
 
 
 def attempt_state(studio: TestClient, attempt_id: str) -> str:

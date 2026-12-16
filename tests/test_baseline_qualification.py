@@ -26,10 +26,12 @@ from baseline_support import (
     EVALUATION_VERSION,
     BaselineProject,
     SubstituteEngine,
+    as_retained_before_evaluator_kinds,
     complete_run_config,
     open_studio,
     wait_until,
 )
+from test_baseline_approval import approve
 
 ATTEMPT = "/api/project/attempts"
 
@@ -64,12 +66,15 @@ def at_most(value: float) -> dict[str, object]:
 
 
 def run_to_result(
-    studio: TestClient, engine: SubstituteEngine, version: str
+    studio: TestClient, engine: SubstituteEngine, version: str, baseline: BaselineProject
 ) -> dict[str, Any]:
-    attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
+    """Approve, let the run finish and read its result judged against the thresholds, as the result of a record written
+    before the evaluator kind was retained is; the placeholder scorer's own result is in `test_baseline_placeholder`."""
+    attempt_id = approve(studio, version).json()["attempt_id"]
     engine.await_launches(1)
     engine.release_render()
     wait_until(lambda: studio.get(f"{ATTEMPT}/{attempt_id}").json()["state"] == "complete", "the attempt to complete")
+    as_retained_before_evaluator_kinds(baseline.path, attempt_id)
     body: dict[str, Any] = studio.get(f"{ATTEMPT}/{attempt_id}").json()["result"]
     return body
 
@@ -90,7 +95,7 @@ def test_each_check_shows_its_verdict_for_its_slot_or_for_the_aggregate_and_a_re
         )
     )
     with open_studio(baseline.path, engine) as studio:
-        result = run_to_result(studio, engine, version)
+        result = run_to_result(studio, engine, version, baseline)
 
     assert result["evaluation_version"] == EVALUATION_VERSION
     assert result["verdicts"] == [
@@ -126,7 +131,7 @@ def test_trellis_judges_the_threshold_itself_and_never_the_engines_own_pass_or_f
     engine.report(outputs=[{"check_results": {"floor": claim}}])
     version = baseline.commit(config_with(check("floor", "aesthetic", threshold)))
     with open_studio(baseline.path, engine) as studio:
-        result = run_to_result(studio, engine, version)
+        result = run_to_result(studio, engine, version, baseline)
 
     assert verdict_of(result, "floor") == ("output-1", expected)
     assert result["qualification"]["qualifies"] is (expected == "passed")
@@ -143,7 +148,7 @@ def test_an_aggregate_never_stands_in_for_a_per_output_check_nor_the_per_output_
         )
     )
     with open_studio(baseline.path, engine) as studio:
-        result = run_to_result(studio, engine, version)
+        result = run_to_result(studio, engine, version, baseline)
 
     assert verdict_of(result, "each-sharp") == ("output-1", "unverified")
     assert verdict_of(result, "overall-aesthetic") == (None, "unverified")
@@ -159,7 +164,7 @@ def test_a_check_on_a_detection_is_unverified_because_the_engine_reports_no_dete
     version = baseline.commit(config_with(check("no-watermark", "watermark", absent)))
     with open_studio(baseline.path, engine) as studio:
         assert studio.get("/api/project/run-config").json()["problems"] == []
-        result = run_to_result(studio, engine, version)
+        result = run_to_result(studio, engine, version, baseline)
 
     assert verdict_of(result, "no-watermark") == ("output-1", "unverified")
     assert result["qualification"]["qualifies"] is False
@@ -177,12 +182,13 @@ def test_verdicts_are_the_approved_checks_applied_to_retained_evidence_after_the
         )
     )
     with open_studio(baseline.path, engine) as studio:
-        attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
+        attempt_id = approve(studio, version).json()["attempt_id"]
         (launch,) = engine.await_launches(1)
         engine.release_render()
         wait_until(
             lambda: studio.get(f"{ATTEMPT}/{attempt_id}").json()["state"] == "complete", "the attempt to complete"
         )
+        as_retained_before_evaluator_kinds(baseline.path, attempt_id)
         before = studio.get(f"{ATTEMPT}/{attempt_id}").json()["result"]
         shutil.rmtree(launch.run_dir)
         # A later, more lenient version of the run config must not change what the approved one concluded.

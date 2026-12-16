@@ -20,7 +20,7 @@ def test_an_unavailable_engine_command_is_a_clear_failure_that_leaves_no_active_
     commands = EngineCommands(missing, missing)
     app = create_app(project_path=baseline.path, engine_commands=commands, node_types=FakeNodeTypes())
     with TestClient(app, base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)) as broken:
-        refused = broken.post("/api/project/approvals", json={"version": version})
+        refused = broken.post("/api/project/approvals", json={"version": version, "confirmed_real_render": True})
         shown = broken.get("/api/project/run-config").json()
 
     assert refused.status_code == 502
@@ -30,7 +30,7 @@ def test_an_unavailable_engine_command_is_a_clear_failure_that_leaves_no_active_
     assert shown["can_approve"] is True
 
     with open_studio(baseline.path, engine) as repaired:
-        approved = repaired.post("/api/project/approvals", json={"version": version})
+        approved = repaired.post("/api/project/approvals", json={"version": version, "confirmed_real_render": True})
     assert approved.status_code == 200
     assert approved.json()["state"] == "running"
     assert len(engine.await_launches(1)) == 1

@@ -304,6 +304,18 @@ class SubstituteEngine:
         return self.invocations()
 
 
+def as_retained_before_evaluator_kinds(project: Path, attempt_id: str) -> None:
+    """Rewrite a complete attempt's record as one written before the engine's evaluator kind was retained, the one
+    way a routine test reaches a result that is judged against its thresholds: the substitute engine only reports the
+    placeholder scorer's kind, and any other kind is unrecognized. The retained kind is the record's
+    `result.evaluator_kind`; a record that holds none is left as it is."""
+    record = project / ".git" / "trellis-studio" / "attempts" / attempt_id / "attempt.json"
+    body = json.loads(record.read_text())
+    if body.get("result") is not None:
+        body["result"].pop("evaluator_kind", None)
+    record.write_text(json.dumps(body))
+
+
 def live_identity() -> ProcessIdentity:
     """The identity of a process that is running, the test process itself, as the adapter observes it."""
     return ProcessIdentity(os.getpid(), datetime.fromtimestamp(psutil.Process().create_time(), UTC))

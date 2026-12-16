@@ -8,6 +8,7 @@ import json
 import httpx
 
 from baseline_support import PNG, REFERENCE, BaselineProject, SubstituteEngine, complete_run_config, open_studio
+from test_baseline_approval import approve
 from trellis_studio.comfyui import ComfyUIInspector
 
 MASK_REFERENCE = "cd" * 16
@@ -47,7 +48,7 @@ def test_a_mask_input_without_a_title_is_a_slot_named_by_its_type_and_id_and_the
     version = baseline.commit(config, document)
     with open_studio(baseline.path, engine, comfyui()) as studio:
         shown = studio.get("/api/project/run-config").json()
-        started = studio.post("/api/project/approvals", json={"version": version}).json()
+        started = approve(studio, version).json()
         (launch,) = engine.await_launches(1)
 
     assert (shown["complete"], shown["problems"]) == (True, [])
@@ -66,7 +67,7 @@ def test_a_workflow_whose_only_output_is_not_a_save_image_node_is_incomplete_and
     version = baseline.commit(complete_run_config(bindings=bound((REFERENCE, "Pose"))), document)
     with open_studio(baseline.path, engine, comfyui()) as studio:
         shown = studio.get("/api/project/run-config").json()
-        refused = studio.post("/api/project/approvals", json={"version": version})
+        refused = approve(studio, version)
 
     assert shown["can_approve"] is False
     assert [problem["kind"] for problem in shown["problems"]] == ["no_output_node"]

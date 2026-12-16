@@ -14,6 +14,7 @@ from baseline_support import (
 )
 from conftest import git
 from substitute_engine import SCORES, fake_png
+from test_baseline_approval import approve
 
 ATTEMPT = "/api/project/attempts"
 
@@ -29,7 +30,7 @@ def test_the_result_has_a_slot_per_declared_output_and_keeps_its_images_after_th
 ) -> None:
     version = baseline.commit()
     with open_studio(baseline.path, engine) as studio:
-        attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
+        attempt_id = approve(studio, version).json()["attempt_id"]
         (launch,) = engine.await_launches(1)
         engine.release_render()
         before = finished_attempt(studio, attempt_id)
