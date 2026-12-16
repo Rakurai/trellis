@@ -1,46 +1,18 @@
 """The attempt store: idempotent create-or-get, one active attempt per branch, durable records, retained images."""
 
 import threading
-from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
+from attempt_store_support import create
 from trellis_studio.attempt_store import (
     Attempt,
     AttemptRecordInvalid,
     AttemptState,
     AttemptStore,
-    Binding,
-    EngineRun,
     OutputToRetain,
 )
-
-STARTED = datetime(2026, 1, 1, 12, 30, tzinfo=UTC)
-BINDINGS = [Binding(slot="face", reference="ref-1", purpose="identity")]
-
-
-def launch(attempt_id: str) -> EngineRun:
-    return EngineRun(
-        run_id=f"run-{attempt_id}", run_directory="/runs/x", process_id=4242, process_started_at=STARTED
-    )
-
-
-def create(
-    store: AttemptStore,
-    version: str,
-    branch: str = "integration",
-    launcher: Callable[[str], EngineRun] = launch,
-) -> tuple[Attempt, bool]:
-    return store.create_or_get(
-        branch=branch,
-        run_config_version=version,
-        seeds=[1, 2],
-        output_count=2,
-        bindings=BINDINGS,
-        launch=launcher,
-    )
 
 
 @pytest.fixture
@@ -52,7 +24,6 @@ def test_a_running_attempt_on_another_branch_does_not_block(store: AttemptStore)
     create(store, "v1", branch="integration")
     _, created = create(store, "v2", branch="other")
     assert created
-
 
 
 def test_an_unknown_attempt_is_absent(store: AttemptStore) -> None:

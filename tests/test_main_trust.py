@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from attempt_support import await_status
 from baseline_support import (
     BaselineProject,
     SubstituteEngine,
@@ -35,8 +36,7 @@ from main_support import (
     commit_on_main,
 )
 from substitute_engine import fake_png
-from test_baseline_restart import await_status
-from test_baseline_trust import PREFIX, Surfaces, assert_trusted_values_absent, marked_project, taint
+from trust_support import PREFIX, Surfaces, assert_trusted_values_absent, marked_project, taint
 
 REVISIONS = "/api/project/main/revisions"
 PROPOSAL_BLOBS = ("workflow.json", "run-config.json")

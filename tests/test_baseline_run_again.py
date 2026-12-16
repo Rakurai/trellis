@@ -30,9 +30,22 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 from httpx2 import Response
 
+from attempt_support import (
+    RUN_CONFIG,
+    approve,
+    await_complete,
+    await_state,
+    check,
+    config_with,
+    error_kind,
+    fail_attempt,
+    record_of,
+    run_again,
+    started_attempt,
+    view,
+)
 from baseline_support import (
     WORKFLOW_BYTES,
     BaselineProject,
@@ -43,27 +56,7 @@ from baseline_support import (
     open_studio,
 )
 from conftest import git
-from test_baseline_approval import approve, await_complete
-from test_baseline_qualification import at_least, check, config_with
-from test_baseline_restart import RUN_CONFIG, await_state, record_of, started_attempt, view
-
-
-def run_again(studio: TestClient, attempt_id: str) -> Response:
-    return studio.post(f"/api/project/attempts/{attempt_id}/run-again", json={"confirmed_real_render": True})
-
-
-def error_kind(response: Response) -> str:
-    return str(response.json()["error"]["kind"])
-
-
-def fail_attempt(studio: TestClient, engine: SubstituteEngine, version: str) -> str:
-    """Approve and let the engine end without usable output; the attempt is complete and failed."""
-    engine.report(ending="failed")
-    attempt_id = str(approve(studio, version).json()["attempt_id"])
-    engine.await_launches(1)
-    engine.release_render()
-    await_complete(studio, attempt_id)
-    return attempt_id
+from qualification_support import at_least
 
 
 def links(config: dict[str, Any]) -> list[tuple[str, str]]:

@@ -32,8 +32,18 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 
+from attempt_support import (
+    ATTEMPT,
+    RUN_CONFIG,
+    approve,
+    await_state,
+    await_status,
+    check,
+    record_of,
+    started_attempt,
+    view,
+)
 from baseline_support import (
     EVALUATION_VERSION,
     BaselineProject,
@@ -45,50 +55,8 @@ from baseline_support import (
     open_studio,
     wait_until,
 )
+from qualification_support import at_least
 from substitute_engine import SCORES, fake_png
-from test_baseline_approval import approve
-from test_baseline_qualification import at_least, check
-
-ATTEMPT = "/api/project/attempts"
-RUN_CONFIG = "/api/project/run-config"
-
-
-def view(studio: TestClient, attempt_id: str) -> dict[str, Any]:
-    body: dict[str, Any] = studio.get(f"{ATTEMPT}/{attempt_id}").json()
-    return body
-
-
-def await_state(studio: TestClient, attempt_id: str, state: str) -> dict[str, Any]:
-    wait_until(lambda: view(studio, attempt_id)["state"] == state, f"the attempt to be {state}")
-    return view(studio, attempt_id)
-
-
-def await_status(run_dir: Path, **fields: object) -> None:
-    def written() -> bool:
-        try:
-            status = json.loads((run_dir / "status.json").read_text())
-        except (FileNotFoundError, ValueError):
-            return False
-        return all(status.get(key) == value for key, value in fields.items())
-
-    wait_until(written, f"the engine's status {fields}")
-
-
-def started_attempt(studio: TestClient, engine: SubstituteEngine, version: str) -> tuple[str, Path, str]:
-    """Approve, and return the attempt id, the engine's evaluation directory for the run and its run id once it
-    reports running."""
-    attempt_id = approve(studio, version).json()["attempt_id"]
-    wait_until(
-        lambda: engine.launch_count() > 0 and any(i.run_id == attempt_id for i in engine.invocations()),
-        "the attempt's engine launch",
-    )
-    run_dir = next(i.evaluation_dir for i in engine.invocations() if i.run_id == attempt_id)
-    await_status(run_dir, state="running")
-    return attempt_id, run_dir, attempt_id
-
-
-def record_of(baseline: BaselineProject, attempt_id: str) -> Path:
-    return baseline.path / ".git" / "trellis-studio" / "attempts" / attempt_id / "attempt.json"
 
 
 def reasons(attempt: dict[str, Any]) -> list[tuple[str, str | None, str]]:
@@ -317,7 +285,6 @@ def test_a_record_less_attempt_directory_is_reported_once_by_name_and_ignored_an
         if stray.poll() is None:
             stray.kill()
             stray.wait(timeout=10)
-
 
 
 def test_an_interrupted_attempt_does_not_hold_the_branch_and_recovery_signals_no_other_process(

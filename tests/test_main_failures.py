@@ -11,6 +11,7 @@ from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from conftest import git
 from main_support import (
     accept,
+    assert_in_words,
     attempt_image,
     capture,
     commit_on_main,
@@ -22,13 +23,6 @@ from main_support import (
     revision_commits,
 )
 from substitute_engine import fake_png
-
-RAW_GIT = ("fatal", "error:", "refs/heads", ".lock", "update-ref", "read-tree", "hash-object", "Traceback")
-
-
-def assert_in_words(message: str) -> None:
-    assert message.endswith(".") and " " in message
-    assert not any(raw in message for raw in RAW_GIT)
 
 
 @pytest.mark.parametrize("checked_out", [True, False])

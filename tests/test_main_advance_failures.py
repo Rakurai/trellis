@@ -16,6 +16,7 @@ from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from conftest import git
 from main_support import (
     accept,
+    assert_in_words,
     capture,
     commit_on_main,
     error_of,
@@ -25,7 +26,6 @@ from main_support import (
     reviewed_token,
     revision_commits,
 )
-from test_main_failures import assert_in_words
 from trellis_studio.proposal import ProposalStore
 
 

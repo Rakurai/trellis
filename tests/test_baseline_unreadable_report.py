@@ -16,9 +16,9 @@ from collections.abc import Callable
 
 import pytest
 
+from attempt_support import ATTEMPT, RUN_CONFIG, await_status
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
-from test_baseline_restart import RUN_CONFIG, await_status
-from test_baseline_trust import ATTEMPT, Surfaces, assert_trusted_values_absent, marker
+from trust_support import Surfaces, assert_trusted_values_absent, marker
 
 GARBAGE = f'{{"state": "{marker("engine-garbage")}", "outputs": [ {marker("x")}'
 

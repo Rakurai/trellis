@@ -21,12 +21,12 @@ The substitute engine supports the batches below because the tests lift the adap
 
 import json
 import shutil
-from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from attempt_support import ATTEMPT, approve, check, engine_text_anywhere_trellis_wrote
 from baseline_support import (
     EVALUATION_VERSION,
     BaselineProject,
@@ -37,11 +37,9 @@ from baseline_support import (
     open_studio,
     wait_until,
 )
+from qualification_support import at_least
 from substitute_engine import DIAGNOSTIC, fake_png
-from test_baseline_approval import approve
-from test_baseline_qualification import at_least, check
 
-ATTEMPT = "/api/project/attempts"
 SEEDS = (11, 22, 33)
 
 
@@ -153,18 +151,6 @@ def test_a_run_that_ends_without_usable_outputs_shows_every_declared_slot_as_mis
     assert verdicts_of(result, "floor") == {"output-1": "unverified", "output-2": "unverified"}
     assert result["qualification"]["qualifies"] is False
     assert reasons_of(result) == [("floor", "output-1", "missing_evidence"), ("floor", "output-2", "missing_evidence")]
-
-
-def engine_text_anywhere_trellis_wrote(project: Path, attempt_id: str) -> list[str]:
-    """Everything Trellis wrote for the attempt, outside what it gave the engine (the approved workflow and the import
-    target, with its copied references) and what the engine wrote (the run directory)."""
-    root = project / ".git" / "trellis-studio" / "attempts" / attempt_id
-    engine_side = {"run", "target", "workflow.json"}
-    return [
-        path.read_bytes().decode("latin-1")
-        for path in root.rglob("*")
-        if path.is_file() and path.relative_to(root).parts[0] not in engine_side
-    ]
 
 
 @pytest.mark.parametrize(

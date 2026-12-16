@@ -25,14 +25,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import LOOPBACK_BASE_URL, make_project
-from proposal_support import FakeNodeTypes
+from proposal_support import PROPOSAL_REF, RUN_CONFIG_FILE, FakeNodeTypes
 from substitute_engine import SCORES
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.engine_adapter import EngineCommands, ProcessIdentity
 from trellis_studio.node_types import NodeTypeSource
 
-PROPOSAL_REF = "refs/trellis/proposal/integration"
-RUN_CONFIG_FILE = "run-config.json"
 PROPOSED_WORKFLOW = "workflows/baseline.json"
 ENGINE_WORKFLOW_FILE = "workflow.json"
 REFERENCES = Path(".git") / "trellis-studio" / "references"

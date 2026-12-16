@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from attempt_support import ATTEMPT, approve, check
 from baseline_support import (
     BaselineProject,
     SubstituteEngine,
@@ -21,11 +22,8 @@ from baseline_support import (
     open_studio,
     wait_until,
 )
+from qualification_support import at_least
 from substitute_engine import fake_png
-from test_baseline_approval import approve
-from test_baseline_qualification import at_least, check
-
-ATTEMPT = "/api/project/attempts"
 
 
 def retained_image(project: Path, attempt_id: str, slot_id: str) -> Path:

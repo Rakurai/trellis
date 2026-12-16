@@ -63,6 +63,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
+from attempt_support import approve, await_complete
 from baseline_support import (
     WORKFLOW_BYTES,
     BaselineProject,
@@ -73,7 +74,6 @@ from baseline_support import (
 from conftest import git
 from studio_server import EventStream
 from substitute_engine import fake_png
-from test_baseline_approval import approve, await_complete
 
 MARKER_COMMIT_MESSAGE = "Create Trellis project"
 REVISION_RECORD = "main-revision.json"
@@ -221,7 +221,6 @@ def revision_files(project: Path, ref: str = "refs/heads/main") -> Iterator[tupl
         yield name, blob(project, ref, name)
 
 
-
 def evidence_document(attempt_id: str, image: bytes | None = None) -> dict[str, object]:
     """The evidence a revision of the default qualifying result holds, written out here, not derived from the studio."""
     seed_one_image = fake_png(1234) if image is None else image
@@ -296,3 +295,11 @@ def plumb_revision(
     if git(project, "symbolic-ref", "-q", "HEAD") == "refs/heads/main":
         plumb(project, "read-tree", "-m", "-u", parent, commit)
     return commit
+
+
+RAW_GIT = ("fatal", "error:", "refs/heads", ".lock", "update-ref", "read-tree", "hash-object", "Traceback")
+
+
+def assert_in_words(message: str) -> None:
+    assert message.endswith(".") and " " in message
+    assert not any(raw in message for raw in RAW_GIT)

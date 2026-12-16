@@ -7,6 +7,7 @@ engine adapter's launch, and these tests are the only others that know it."""
 import json
 from typing import Any
 
+from attempt_support import approve, check
 from baseline_support import (
     EVALUATION_VERSION,
     BaselineProject,
@@ -16,8 +17,7 @@ from baseline_support import (
     open_studio,
     wait_until,
 )
-from test_baseline_approval import approve
-from test_baseline_qualification import at_least, check
+from qualification_support import at_least
 
 
 def test_an_optional_check_with_no_measure_is_not_sent_to_the_engine_and_is_unverified_without_disqualifying(

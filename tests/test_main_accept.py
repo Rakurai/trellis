@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from attempt_support import check, config_with
 from baseline_support import (
     WORKFLOW_BYTES,
     BaselineProject,
@@ -40,6 +41,7 @@ from main_support import (
 )
 from position_support import converse
 from proposal_support import FakeNodeTypes
+from qualification_support import at_least
 from substitute_engine import DIAGNOSTIC, fake_png
 
 REVISIONS = "/api/project/main/revisions"
@@ -230,8 +232,6 @@ def test_two_interleaved_accepts_of_different_results_produce_one_revision_and_t
 def test_a_result_that_cannot_be_accepted_is_refused_in_words_and_main_is_left_alone(
     baseline: BaselineProject, engine: SubstituteEngine, situation: str
 ) -> None:
-    from test_baseline_qualification import at_least, check, config_with
-
     expected: tuple[str, ...]
     with open_studio(baseline.path, engine) as studio:
         if situation == "unqualified":

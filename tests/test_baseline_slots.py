@@ -7,8 +7,8 @@ import json
 
 import httpx
 
+from attempt_support import approve
 from baseline_support import PNG, REFERENCE, BaselineProject, SubstituteEngine, complete_run_config, open_studio
-from test_baseline_approval import approve
 from trellis_studio.comfyui import ComfyUIInspector
 
 MASK_REFERENCE = "cd" * 16
