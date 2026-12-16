@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
-from pydantic import AfterValidator, BaseModel
+from pydantic import AfterValidator, BaseModel, Field
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
@@ -24,6 +24,7 @@ from trellis_studio.attempt_store import AttemptStore
 from trellis_studio.comfyui import ComfyUIInspector, address_from_environment
 from trellis_studio.engine_adapter import EngineAdapter, EngineCommands
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
+from trellis_studio.fork import REQUEST_ID_PATTERN, ForkList, ForkService, ForkView
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.main_acceptance import AcceptanceRequest, AcceptanceReview, AcceptanceService
@@ -31,6 +32,7 @@ from trellis_studio.main_revision import RevisionView, read_revision
 from trellis_studio.main_store import MainChanged, MainStore
 from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.project_store import (
+    FORK_LOCATION,
     HeldProject,
     ProjectView,
     create_project,
@@ -42,7 +44,7 @@ from trellis_studio.project_store import (
 from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, VersionList, VersionView
 from trellis_studio.references import MAX_BYTES, ReferenceStore, ReferenceView
 from trellis_studio.run_config_view import RunConfigView
-from trellis_studio.thread import THREAD_ID, IntegrationThread, MessageAccepted, StopAccepted, ThreadView
+from trellis_studio.thread import THREAD_ID, ForkThreadView, MessageAccepted, StopAccepted, Thread, ThreadView
 
 logger = logging.getLogger("trellis_studio")
 
@@ -66,6 +68,7 @@ _STATUS = {
     ErrorKind.REAL_RENDER_NOT_CONFIRMED: 422,
     ErrorKind.OUTPUT_CAPACITY_EXCEEDED: 422,
     ErrorKind.VERSION_NOT_CURRENT: 409,
+    ErrorKind.FORK_IS_IDLE: 409,
     ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT: 409,
     ErrorKind.ATTEMPT_NOT_FOUND: 404,
     ErrorKind.ATTEMPT_NOT_FAILED: 409,
@@ -85,6 +88,14 @@ _STATUS = {
     ErrorKind.PROPOSAL_INVALID: 422,
     ErrorKind.PROPOSAL_VERSION_NOT_FOUND: 404,
     ErrorKind.PROPOSAL_UNREADABLE: 500,
+    ErrorKind.FORK_SOURCE_RUNNING: 409,
+    ErrorKind.FORK_RUN_CONFIG_UNREADABLE: 422,
+    ErrorKind.FORK_SOURCE_LOG_UNREADABLE: 500,
+    ErrorKind.FORK_WRITE_FAILED: 500,
+    ErrorKind.FORK_REQUEST_CONFLICT: 409,
+    ErrorKind.FORK_NOT_FOUND: 404,
+    ErrorKind.FORK_DAMAGED: 500,
+    ErrorKind.FORK_TITLE_INVALID: 422,
     ErrorKind.REVISION_NOT_FOUND: 404,
     ErrorKind.MAIN_UNREADABLE: 500,
     ErrorKind.ACCEPTANCE_REFUSED: 409,
@@ -144,6 +155,25 @@ class SendRequest(BaseModel):
     text: Annotated[str, AfterValidator(_not_blank)]
 
 
+class ForkRequest(BaseModel):
+    """`request_id` is chosen by the client when the operator acts, so a retry of one action repeats it."""
+
+    request_id: Annotated[str, Field(pattern=REQUEST_ID_PATTERN)]
+    attempt_id: str
+
+
+class TitleRequest(BaseModel):
+    """The title as typed. The fork service trims and checks it, so a refusal is the studio's own error body."""
+
+    title: str
+
+
+class ForkEvent(BaseModel):
+    """A fork became visible. It carries only the fork's identifier; the client reads the fork itself."""
+
+    fork_id: str
+
+
 class ReadyEvent(BaseModel):
     threads: dict[str, int]
 
@@ -191,11 +221,12 @@ def create_app(
     held: HeldProject | None = None
     references: ReferenceStore | None = None
     proposal: ProposalStore | None = None
-    main: MainStore | None = None
-    thread: IntegrationThread | None = None
+    thread: Thread | None = None
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
     approvals: ApprovalService | None = None
+    forks: ForkService | None = None
+    main: MainStore | None = None
     acceptances: AcceptanceService | None = None
 
     @asynccontextmanager
@@ -212,6 +243,8 @@ def create_app(
         finally:
             if thread is not None:
                 await thread.close()
+            if forks is not None:
+                await forks.close()
             if held is not None:
                 held.release()
 
@@ -220,7 +253,7 @@ def create_app(
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
-        nonlocal held, references, proposal, main, thread, open_failure
+        nonlocal held, references, proposal, main, thread, forks, open_failure
         started = time.monotonic()
         logger.info("%s project started: %s", operation, directory)
         try:
@@ -232,11 +265,14 @@ def create_app(
                 references = ReferenceStore(state / "references")
                 proposal = ProposalStore(Path(held.view.path), references, node_source)
                 main = MainStore(Path(held.view.path))
-                thread = IntegrationThread(
+                thread = Thread(
                     state / "threads" / THREAD_ID,
                     state / "agent",
                     agent,
                     lambda record: StudioOperations(references, proposal, record),
+                )
+                forks = ForkService(
+                    Path(held.view.path), AttemptStore(Path(held.view.path) / ".git"), references, node_source, agent
                 )
         except StudioError as error:
             elapsed = time.monotonic() - started
@@ -301,7 +337,7 @@ def create_app(
     async def open_existing(request: OpenProjectRequest) -> ProjectView:
         return await hold("Open", request.directory, open_project)
 
-    def open_thread() -> IntegrationThread:
+    def open_thread() -> Thread:
         if thread is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return thread
@@ -341,6 +377,11 @@ def create_app(
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return proposal
 
+    def open_forks() -> ForkService:
+        if forks is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return forks
+
     def open_main() -> MainStore:
         if main is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
@@ -352,23 +393,33 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN),
     )
     async def events(
-        watched: Annotated[IntegrationThread, Depends(open_thread)],
+        watched: Annotated[Thread, Depends(open_thread)],
         versions: Annotated[ProposalStore, Depends(open_proposal)],
+        made: Annotated[ForkService, Depends(open_forks)],
         mains: Annotated[MainStore, Depends(open_main)],
     ) -> AsyncIterator[ServerSentEvent]:
-        """`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version
-        and `main` after each advance of Main."""
-        with versions.announcements() as created, mains.announcements() as advanced:
+        """`ready` with each thread's revision, then `thread` after each change of Integration's or a fork's
+        conversation, `proposal` after each new version, `fork` once when a fork becomes visible and `main` after
+        each advance of Main."""
+        with (
+            versions.announcements() as created,
+            made.announcements() as forked,
+            made.thread_changes() as fork_threads,
+            mains.announcements() as advanced,
+        ):
             changes = watched.watch()
             try:
                 yield ServerSentEvent(event="ready", data=ReadyEvent(threads={THREAD_ID: await anext(changes)}))
                 next_change = asyncio.ensure_future(anext(changes))
                 next_version = asyncio.ensure_future(created.get())
+                next_fork = asyncio.ensure_future(forked.get())
+                next_fork_thread = asyncio.ensure_future(fork_threads.get())
                 next_advance = asyncio.ensure_future(advanced.get())
                 try:
                     while True:
                         await asyncio.wait(
-                            {next_change, next_version, next_advance}, return_when=asyncio.FIRST_COMPLETED
+                            {next_change, next_version, next_fork, next_fork_thread, next_advance},
+                            return_when=asyncio.FIRST_COMPLETED,
                         )
                         if next_advance.done():
                             changed: MainChanged = next_advance.result()
@@ -379,10 +430,20 @@ def create_app(
                                 ),
                             )
                             next_advance = asyncio.ensure_future(advanced.get())
+                        if next_fork_thread.done():
+                            thread_id, fork_revision = next_fork_thread.result()
+                            yield ServerSentEvent(
+                                event="thread", data=ThreadChangedEvent(thread=thread_id, revision=fork_revision)
+                            )
+                            next_fork_thread = asyncio.ensure_future(fork_threads.get())
                         if next_version.done():
                             newest = next_version.result()
                             yield ServerSentEvent(event="proposal", data=ProposalChangedEvent(newest=newest))
                             next_version = asyncio.ensure_future(created.get())
+                        if next_fork.done():
+                            fork_id = next_fork.result()
+                            yield ServerSentEvent(event="fork", data=ForkEvent(fork_id=fork_id))
+                            next_fork = asyncio.ensure_future(forked.get())
                         if next_change.done():
                             revision = next_change.result()
                             yield ServerSentEvent(
@@ -392,8 +453,12 @@ def create_app(
                 finally:
                     next_change.cancel()
                     next_version.cancel()
+                    next_fork.cancel()
+                    next_fork_thread.cancel()
                     next_advance.cancel()
-                    await asyncio.gather(next_change, next_version, next_advance, return_exceptions=True)
+                    await asyncio.gather(
+                        next_change, next_version, next_fork, next_fork_thread, next_advance, return_exceptions=True
+                    )
             finally:
                 await changes.aclose()
 
@@ -464,6 +529,117 @@ def create_app(
     async def proposal_version(version_id: str) -> VersionView:
         return await open_proposal().version(version_id)
 
+    @app.post(
+        "/api/project/forks",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.FORK_SOURCE_RUNNING,
+            ErrorKind.FORK_RUN_CONFIG_UNREADABLE,
+            ErrorKind.FORK_SOURCE_LOG_UNREADABLE,
+            ErrorKind.FORK_WRITE_FAILED,
+            ErrorKind.FORK_REQUEST_CONFLICT,
+            ErrorKind.FORK_DAMAGED,
+        ),
+    )
+    async def make_fork(request: ForkRequest) -> ForkView:
+        return await open_forks().create(request.request_id, request.attempt_id)
+
+    @app.get(
+        "/api/project/forks",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN),
+    )
+    async def list_forks() -> ForkList:
+        return await open_forks().listing()
+
+    @app.put(
+        "/api/project/forks/{fork_id}/title",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.FORK_NOT_FOUND,
+            ErrorKind.FORK_DAMAGED,
+            ErrorKind.FORK_TITLE_INVALID,
+            ErrorKind.FORK_WRITE_FAILED,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.FORK_RUN_CONFIG_UNREADABLE,
+        ),
+    )
+    async def rename_fork(fork_id: str, request: TitleRequest) -> ForkView:
+        return await open_forks().rename(fork_id, request.title)
+
+    @app.get(
+        "/api/project/forks/{fork_id}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.FORK_NOT_FOUND,
+            ErrorKind.FORK_DAMAGED,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.FORK_RUN_CONFIG_UNREADABLE,
+        ),
+    )
+    async def fork(fork_id: str) -> ForkView:
+        return await open_forks().view(fork_id)
+
+    @app.get(
+        "/api/project/forks/{fork_id}/conversation",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.FORK_DAMAGED, ErrorKind.THREAD_UNREADABLE
+        ),
+    )
+    async def fork_conversation(fork_id: str) -> ForkThreadView:
+        return await open_forks().conversation(fork_id)
+
+    @app.post(
+        "/api/project/forks/{fork_id}/messages",
+        status_code=202,
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.FORK_NOT_FOUND,
+            ErrorKind.FORK_DAMAGED,
+            ErrorKind.REPLY_IN_PROGRESS,
+            ErrorKind.THREAD_UNREADABLE,
+        ),
+    )
+    async def send_fork_message(fork_id: str, request: SendRequest) -> MessageAccepted:
+        return await open_forks().send(fork_id, request.text)
+
+    @app.post(
+        "/api/project/forks/{fork_id}/replies/{reply_id}/stop",
+        status_code=202,
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.FORK_NOT_FOUND,
+            ErrorKind.FORK_DAMAGED,
+            ErrorKind.REPLY_NOT_FOUND,
+            ErrorKind.REPLY_NOT_ACTIVE,
+            ErrorKind.THREAD_UNREADABLE,
+        ),
+    )
+    async def stop_fork_reply(fork_id: str, reply_id: str) -> StopAccepted:
+        return await open_forks().stop(fork_id, reply_id)
+
+    @app.get(
+        "/api/project/forks/{fork_id}/proposal/versions",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.FORK_DAMAGED, ErrorKind.PROPOSAL_UNREADABLE
+        ),
+    )
+    async def fork_proposal_versions(fork_id: str) -> VersionList:
+        return VersionList(versions=await (await open_forks().proposal_line(fork_id)).versions())
+
+    @app.get(
+        "/api/project/forks/{fork_id}/proposal/versions/{version_id}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.FORK_NOT_FOUND,
+            ErrorKind.FORK_DAMAGED,
+            ErrorKind.PROPOSAL_VERSION_NOT_FOUND,
+            ErrorKind.PROPOSAL_UNREADABLE,
+        ),
+    )
+    async def fork_proposal_version(fork_id: str, version_id: str) -> VersionView:
+        return await (await open_forks().proposal_line(fork_id)).version(version_id)
+
     @app.get(
         "/api/project/main/revisions/{number}",
         responses=_declared_failures(
@@ -517,11 +693,14 @@ def create_app(
 
     @app.put(
         "/api/project/location",
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.LOCATION_NOT_FOUND),
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.LOCATION_NOT_FOUND, ErrorKind.FORK_DAMAGED),
     )
     async def view_location(request: LocationRequest) -> LocationView:
         if held is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        fork_location = FORK_LOCATION.fullmatch(request.location)
+        if fork_location is not None:
+            await open_forks().exists(fork_location.group(1))
         await record_location(held, request.location)
         return LocationView(location=request.location)
 
@@ -547,6 +726,7 @@ def create_app(
             ErrorKind.OUTPUT_CAPACITY_EXCEEDED,
             ErrorKind.REAL_RENDER_NOT_CONFIRMED,
             ErrorKind.VERSION_NOT_CURRENT,
+            ErrorKind.FORK_IS_IDLE,
             ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
             ErrorKind.ENGINE_UNAVAILABLE,
             ErrorKind.COMFYUI_UNREACHABLE,
@@ -564,6 +744,7 @@ def create_app(
             ErrorKind.ATTEMPT_NOT_FOUND,
             ErrorKind.REAL_RENDER_NOT_CONFIRMED,
             ErrorKind.VERSION_NOT_CURRENT,
+            ErrorKind.FORK_IS_IDLE,
             ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
             ErrorKind.ATTEMPT_NOT_FAILED,
             ErrorKind.RUN_CONFIG_MISSING,

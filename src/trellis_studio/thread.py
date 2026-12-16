@@ -1,4 +1,7 @@
-"""The Integration thread: its stored record, its append-only turn log, its replies and its change notification."""
+"""A conversation thread: its stored record, its append-only turn log, its replies and its change notification.
+
+The Integration thread and each fork's thread are the same object over their own directory. This module also owns the
+write-free read of the first records of a thread's log, which is how a fork copies its source."""
 
 import asyncio
 import logging
@@ -21,6 +24,9 @@ from trellis_studio.agent.runtime import (
     Failed,
     FailureKind,
     Interrupted,
+    PriorAgentReply,
+    PriorOperatorMessage,
+    PriorTurn,
     ReplyRequest,
     SessionStarted,
     TextDelta,
@@ -33,11 +39,13 @@ from trellis_studio.agent.studio_operations import (
     ReplyOperations,
 )
 from trellis_studio.atomic_file import write_json_atomically
+from trellis_studio.conversation_position import ConversationPosition
 from trellis_studio.errors import ErrorKind, StudioError
 
 logger = logging.getLogger("trellis_studio")
 
-THREAD_ID: Literal["integration"] = "integration"
+THREAD_ID = "integration"
+INTEGRATION_TITLE = "Integration"
 _THREAD_FILE = "thread.json"
 _LOG_FILE = "turns.jsonl"
 
@@ -110,7 +118,95 @@ class AgentEntry(BaseModel):
     notes: list[Note]
 
 
+class ForkPrefixCopied(BaseModel):
+    kind: Literal["copied"] = "copied"
+    records: int
+
+
+class ForkPrefixEmpty(BaseModel):
+    kind: Literal["empty"] = "empty"
+
+
+class ForkPrefixUnknownPosition(BaseModel):
+    kind: Literal["unknown_position"] = "unknown_position"
+
+
+class ForkPrefixBeyondLog(BaseModel):
+    """The recorded position is larger than the source log holds, so records were lost."""
+
+    kind: Literal["beyond_log"] = "beyond_log"
+    recorded: int
+    held: int
+
+
+ForkPrefix = Annotated[
+    ForkPrefixCopied | ForkPrefixEmpty | ForkPrefixUnknownPosition | ForkPrefixBeyondLog, Field(discriminator="kind")
+]
+"""What a fork did with its source's recorded position. The stored shape: the sentence is derived, never stored."""
+
+
+class ForkPrefixCopiedView(ForkPrefixCopied):
+    words: str
+
+
+class ForkPrefixEmptyView(ForkPrefixEmpty):
+    words: str
+
+
+class ForkPrefixUnknownPositionView(ForkPrefixUnknownPosition):
+    words: str
+
+
+class ForkPrefixBeyondLogView(ForkPrefixBeyondLog):
+    words: str
+
+
+ForkPrefixView = Annotated[
+    ForkPrefixCopiedView | ForkPrefixEmptyView | ForkPrefixUnknownPositionView | ForkPrefixBeyondLogView,
+    Field(discriminator="kind"),
+]
+
+
+def prefix_view(prefix: ForkPrefix) -> ForkPrefixView:
+    """The prefix decision with the sentence the operator reads."""
+    match prefix:
+        case ForkPrefixCopied(records=records):
+            noun = "record" if records == 1 else "records"
+            words = f"This workspace starts with the first {records} {noun} of the conversation as it stood then."
+            return ForkPrefixCopiedView(records=records, words=words)
+        case ForkPrefixEmpty():
+            words = "The conversation was empty when the result was approved, so this workspace starts afresh."
+            return ForkPrefixEmptyView(words=words)
+        case ForkPrefixUnknownPosition():
+            words = (
+                "Where the conversation stood when the result was approved is unknown, "
+                "so this workspace starts afresh."
+            )
+            return ForkPrefixUnknownPositionView(words=words)
+        case ForkPrefixBeyondLog(recorded=recorded, held=held):
+            words = (
+                f"The result was approved at record {recorded} of the conversation, but the conversation now holds "
+                f"only {held}, so this workspace starts afresh."
+            )
+            return ForkPrefixBeyondLogView(recorded=recorded, held=held, words=words)
+
+
+class ForkOrigin(BaseModel):
+    attempt_id: str
+    link: str
+
+
+class ForkDividerEntry(BaseModel):
+    """Where a fork's own conversation begins, and the result and position it came from."""
+
+    kind: Literal["fork_divider"] = "fork_divider"
+    origin: ForkOrigin
+    position: ConversationPosition
+    prefix: ForkPrefixView
+
+
 Entry = Annotated[OperatorEntry | AgentEntry, Field(discriminator="kind")]
+ForkEntry = Annotated[OperatorEntry | AgentEntry | ForkDividerEntry, Field(discriminator="kind")]
 
 
 class ThreadView(BaseModel):
@@ -118,6 +214,15 @@ class ThreadView(BaseModel):
     title: str
     revision: int
     entries: list[Entry]
+
+
+class ForkThreadView(BaseModel):
+    """A fork's thread: the copied entries, then the divider where its own conversation begins."""
+
+    id: str
+    title: str
+    revision: int
+    entries: list[ForkEntry]
 
 
 class MessageAccepted(BaseModel):
@@ -134,7 +239,7 @@ class ThreadRecord(BaseModel):
     """The stored identity of the thread's agent session."""
 
     format: Literal[1]
-    thread_id: Literal["integration"]
+    thread_id: str
     session_id: str
     session_established: bool
 
@@ -188,9 +293,19 @@ class DraftRefusedRecorded(DraftRefusedNote):
     reply_id: str
 
 
+class ForkDivider(BaseModel):
+    """Stored at the start of a fork's own records. It belongs to no reply."""
+
+    kind: Literal["fork_divider"] = "fork_divider"
+    origin_attempt_id: str
+    position: ConversationPosition
+    prefix: ForkPrefix
+
+
 ReplyEnd = ReplyCompleted | ReplyInterrupted | ReplyFailed
 Record = Annotated[
-    OperatorMessage
+    ForkDivider
+    | OperatorMessage
     | ReplyStarted
     | TextRecorded
     | StopRequested
@@ -223,20 +338,24 @@ class _ReplyBuilder:
     end: ReplyEnd | None = None
 
 
-def _unreadable(what: str) -> StudioError:
+class _LogMalformed(Exception):
+    """The records do not fold as a log. The reason is a fixed phrase of ours, never a parser's text."""
+
+
+def _unreadable(title: str, thread_id: str, what: str) -> StudioError:
     return StudioError(
         ErrorKind.THREAD_UNREADABLE,
-        f"The Integration conversation cannot be read because {what}. Its files in the project's "
-        ".git/trellis-studio/threads/integration directory need to be restored or removed.",
+        f"The {title} conversation cannot be read because {what}. Its files in the project's "
+        f".git/trellis-studio/threads/{thread_id} directory need to be restored or removed.",
     )
 
 
-def _entries(records: list[Record], live: set[str]) -> list[Entry]:
+def _entries(records: list[Record], live: set[str]) -> list[Entry | ForkDividerEntry]:
     """Fold the turn log into entries; a record that fits no reply is a malformed log."""
-    order: list[OperatorMessage | str] = []
+    order: list[OperatorMessage | ForkDivider | str] = []
     replies: dict[str, _ReplyBuilder] = {}
     for record in records:
-        if isinstance(record, OperatorMessage):
+        if isinstance(record, OperatorMessage | ForkDivider):
             order.append(record)
         elif isinstance(record, ReplyStarted):
             replies[record.reply_id] = _ReplyBuilder(record.message_id)
@@ -244,7 +363,7 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry]:
         else:
             reply = replies.get(record.reply_id)
             if reply is None or reply.end is not None:
-                raise _unreadable("a record does not belong to a reply in progress")
+                raise _LogMalformed("a record does not belong to a reply in progress")
             if isinstance(record, TextRecorded):
                 reply.text.append(record.text)
             elif isinstance(record, DraftSavedRecorded):
@@ -255,9 +374,17 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry]:
                 reply.stop_requested = True
             else:
                 reply.end = record
-    entries: list[Entry] = []
+    entries: list[Entry | ForkDividerEntry] = []
     for item in order:
-        if isinstance(item, OperatorMessage):
+        if isinstance(item, ForkDivider):
+            entries.append(
+                ForkDividerEntry(
+                    origin=ForkOrigin(attempt_id=item.origin_attempt_id, link=f"/results/{item.origin_attempt_id}"),
+                    position=item.position,
+                    prefix=prefix_view(item.prefix),
+                )
+            )
+        elif isinstance(item, OperatorMessage):
             entries.append(
                 OperatorEntry(id=item.id, text=item.text, subject=IntegrationSubject(), sent_at=item.sent_at)
             )
@@ -291,8 +418,56 @@ def _state(reply_id: str, reply: _ReplyBuilder, live: set[str]) -> tuple[ReplySt
     return (ReplyState.STOPPING if reply.stop_requested else ReplyState.STREAMING), None
 
 
-class IntegrationThread:
-    """The Integration thread of one open project.
+@dataclass(frozen=True)
+class PrefixHeld:
+    """The first records of a log: each complete line verbatim, and the same lines parsed."""
+
+    lines: list[bytes]
+    records: list[Record]
+
+
+@dataclass(frozen=True)
+class PrefixShort:
+    """The log holds fewer complete records than were asked for."""
+
+    held: int
+
+
+class PrefixUnreadable(Exception):
+    """A record inside the prefix is malformed, the prefix does not fold as a log, or the log cannot be read.
+
+    Carries no text of the cause: a parser's or the filesystem's own words are never shown or logged."""
+
+
+def read_prefix(directory: Path, count: int) -> PrefixHeld | PrefixShort:
+    """The first `count` complete records of the turn log in `directory`, without writing anything.
+
+    The file is opened read-only and at most `count` lines are read; a final line with no newline is a torn record, is
+    not counted and is left in place. Only the lines read are validated, so damage after the prefix is not a cause.
+    Never repairs the log, which the thread's own first load does. Raises `PrefixUnreadable`.
+    """
+    lines: list[bytes] = []
+    if count > 0:
+        try:
+            with (directory / _LOG_FILE).open("rb") as log:
+                while len(lines) < count and (line := log.readline()).endswith(b"\n"):
+                    lines.append(line)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            raise PrefixUnreadable from None
+    try:
+        records = [_RECORD.validate_json(line) for line in lines]
+        _entries(records, set())
+    except (ValidationError, _LogMalformed):
+        raise PrefixUnreadable from None
+    if len(lines) < count:
+        return PrefixShort(held=len(lines))
+    return PrefixHeld(lines, records)
+
+
+class Thread:
+    """One conversation thread of an open project: the Integration thread or a fork's.
 
     The turn log is the authority and this object holds its records in step: every record is on disk before it
     is visible here. Replies are tasks of this object, cancelled by `close` without an end record, so a reply
@@ -305,7 +480,16 @@ class IntegrationThread:
         agent_directory: Path,
         agent: AgentRuntime | None,
         operations: Callable[[DraftRecorder], ReplyOperations] | None = None,
+        *,
+        thread_id: str = THREAD_ID,
+        title: str = INTEGRATION_TITLE,
+        rebuilds_session: bool = False,
+        on_change: Callable[[str, int], None] | None = None,
     ) -> None:
+        self._rebuilds = rebuilds_session
+        self._on_change = on_change
+        self._thread_id = thread_id
+        self._title = title
         self._directory = directory
         self._agent_directory = agent_directory
         self._agent = agent
@@ -323,10 +507,21 @@ class IntegrationThread:
         return len(self._subscribers)
 
     async def view(self) -> ThreadView:
+        """The thread as a conversation with no fork divider, which is how the Integration thread reads."""
         records = await self._loaded()
-        return ThreadView(
-            id=THREAD_ID,
-            title="Integration",
+        entries: list[Entry] = []
+        for entry in _entries(records, set(self._live)):
+            if isinstance(entry, ForkDividerEntry):
+                raise self._unreadable("it holds a fork divider, which belongs only to a fork's conversation")
+            entries.append(entry)
+        return ThreadView(id=self._thread_id, title=self._title, revision=len(records), entries=entries)
+
+    async def fork_view(self) -> ForkThreadView:
+        """The thread of a fork, whose entries may include its divider."""
+        records = await self._loaded()
+        return ForkThreadView(
+            id=self._thread_id,
+            title=self._title,
             revision=len(records),
             entries=_entries(records, set(self._live)),
         )
@@ -349,6 +544,7 @@ class IntegrationThread:
                     ErrorKind.REPLY_IN_PROGRESS, "The Studio Agent is still replying. Wait for it or stop the reply."
                 )
             session = await self._session()
+            history = self._history() if self._rebuilds and not session.session_established else ()
             message_id, reply_id = uuid.uuid4().hex, uuid.uuid4().hex
             now = datetime.now(UTC)
             await self._write(OperatorMessage(id=message_id, text=text, sent_at=now), durable=True)
@@ -360,13 +556,14 @@ class IntegrationThread:
                 resume=session.session_established,
                 state_dir=self._agent_directory,
                 operations=operations,
+                history=history,
             )
             live = _LiveReply(operations)
             live.task = asyncio.create_task(self._run(reply_id, request, live))
             live.task.add_done_callback(lambda task: self._released(reply_id, task))
             self._live[reply_id] = live
         self._changed()
-        logger.info("Message accepted: thread %s, message %s, reply %s", THREAD_ID, message_id, reply_id)
+        logger.info("Message accepted: thread %s, message %s, reply %s", self._thread_id, message_id, reply_id)
         return MessageAccepted(message_id=message_id, reply_id=reply_id)
 
     async def stop(self, reply_id: str) -> StopAccepted:
@@ -407,6 +604,10 @@ class IntegrationThread:
         finally:
             self._subscribers.discard(changed)
 
+    def rename(self, title: str) -> None:
+        """Show the new title in this thread's views. Nothing stored by the thread changes."""
+        self._title = title
+
     async def close(self) -> None:
         """Cancel every running reply without ending it, and close the log."""
         lives = list(self._live.values())
@@ -422,15 +623,38 @@ class IntegrationThread:
     def _changed(self) -> None:
         for subscriber in self._subscribers:
             subscriber.set()
+        if self._on_change is not None and self._records is not None:
+            self._on_change(self._thread_id, len(self._records))
+
+    def _history(self) -> tuple[PriorTurn, ...]:
+        assert self._records is not None
+        turns: list[PriorTurn] = []
+        for entry in _entries(self._records, set()):
+            if isinstance(entry, OperatorEntry):
+                turns.append(PriorOperatorMessage(entry.text))
+            elif isinstance(entry, AgentEntry):
+                saved = tuple(n.version_id for n in entry.notes if isinstance(n, DraftSavedNote) and n.created)
+                if entry.text or saved:
+                    turns.append(PriorAgentReply(entry.text, entry.state is not ReplyState.COMPLETED, saved))
+        return tuple(turns)
 
     async def _loaded(self) -> list[Record]:
         if self._records is None:
             async with self._lock:
                 if self._records is None:
                     self._thread_record, records = await asyncio.to_thread(self._read)
-                    _entries(records, set())
+                    self._check(records)
                     self._records = records
         return self._records
+
+    def _check(self, records: list[Record]) -> None:
+        try:
+            _entries(records, set())
+        except _LogMalformed as error:
+            raise self._unreadable(str(error)) from None
+
+    def _unreadable(self, what: str) -> StudioError:
+        return _unreadable(self._title, self._thread_id, what)
 
     def _read(self) -> tuple[ThreadRecord | None, list[Record]]:
         try:
@@ -438,14 +662,16 @@ class IntegrationThread:
         except FileNotFoundError:
             thread_record = None
         except (OSError, ValidationError) as error:
-            raise _unreadable("its thread record is unusable") from error
+            raise self._unreadable("its thread record is unusable") from error
+        if thread_record is not None and thread_record.thread_id != self._thread_id:
+            raise self._unreadable("its thread record belongs to another thread")
         log = self._directory / _LOG_FILE
         try:
             data = log.read_bytes()
         except FileNotFoundError:
             return thread_record, []
         except OSError as error:
-            raise _unreadable("its turn log cannot be read") from error
+            raise self._unreadable("its turn log cannot be read") from error
         if data and not data.endswith(b"\n"):
             kept = data[: data.rfind(b"\n") + 1]
             logger.warning("Ignoring a torn final record in %s (%d bytes)", log, len(data) - len(kept))
@@ -455,14 +681,14 @@ class IntegrationThread:
         try:
             records = [_RECORD.validate_json(line) for line in data.split(b"\n")[:-1]]
         except ValidationError as error:
-            raise _unreadable("a record in its turn log is malformed") from error
+            raise self._unreadable("a record in its turn log is malformed") from error
         return thread_record, records
 
     async def _session(self) -> ThreadRecord:
         """The thread record, created with a new session id the first time a message needs it. Hold the lock."""
         if self._thread_record is None:
             created = ThreadRecord(
-                format=1, thread_id=THREAD_ID, session_id=str(uuid.uuid4()), session_established=False
+                format=1, thread_id=self._thread_id, session_id=str(uuid.uuid4()), session_established=False
             )
             await asyncio.to_thread(self._store_thread_record, created)
             self._thread_record = created
@@ -512,7 +738,7 @@ class IntegrationThread:
 
     async def _run(self, reply_id: str, request: ReplyRequest, live: _LiveReply) -> None:
         started = time.monotonic()
-        logger.info("Reply started: thread %s, reply %s", THREAD_ID, reply_id)
+        logger.info("Reply started: thread %s, reply %s", self._thread_id, reply_id)
         try:
             end = await self._stream(reply_id, request, live)
         except asyncio.CancelledError:

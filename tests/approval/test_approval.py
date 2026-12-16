@@ -188,9 +188,16 @@ def test_approval_and_run_again_are_the_only_operations_that_can_start_a_render(
         ("post", "/api/project/attempts/{attempt_id}/run-again"),
         # Accepting only reads the retained attempt, the proposal blobs and Main; it never reaches the engine (#169).
         ("post", "/api/project/attempts/{attempt_id}/acceptance"),
-        # None of these can start a render: they store a reference or a proposal version, or talk to the agent.
+        # None of these can start a render: they store a reference, a proposal version or a fork workspace, which has
+        # no engine adapter in its dependencies, or they talk to the agent.
+        ("post", "/api/project/forks"),
         ("post", "/api/project/references"),
         ("post", "/api/project/proposal/versions"),
         ("post", "/api/project/conversations/integration/messages"),
         ("post", "/api/project/conversations/integration/replies/{reply_id}/stop"),
+        # A fork's thread is the same agent conversation with the same tool allow-list, which has no launch tool.
+        ("post", "/api/project/forks/{fork_id}/messages"),
+        ("post", "/api/project/forks/{fork_id}/replies/{reply_id}/stop"),
+        # Renaming rewrites the title in a fork's own record and nothing else; it has no engine adapter to reach (#198).
+        ("put", "/api/project/forks/{fork_id}/title"),
     }

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -22,6 +23,8 @@ logger = logging.getLogger("trellis_studio")
 MARKER_FILE = "trellis-project.json"
 LOCK_FILE = "trellis-studio.lock"
 DEFAULT_LOCATION = "integration"
+FORK_LOCATION = re.compile(r"forks/(f[0-9a-f]{24})")
+"""A fork workspace's location. It exists only while the fork has its record."""
 RESULT_PREFIX = "results/"
 REVISION_PREFIX = "main/revisions/"
 
@@ -201,13 +204,16 @@ def _read_location(path: Path) -> str:
 
 
 def location_exists(project: Path, location: str) -> bool:
-    """The one decision point: Integration, a result whose attempt exists, or a Main revision that resolves."""
+    """The one decision point: Integration, a result, a Main revision or a fork, each only while it resolves."""
     if location == DEFAULT_LOCATION:
         return True
     if location.startswith(RESULT_PREFIX):
         return AttemptStore(project / ".git").exists(location.removeprefix(RESULT_PREFIX))
     if location.startswith(REVISION_PREFIX):
         return MainStore(project).revision_exists(location.removeprefix(REVISION_PREFIX))
+    fork = FORK_LOCATION.fullmatch(location)
+    if fork is not None:
+        return (state_directory(project) / "threads" / fork.group(1) / "fork.json").exists()
     return False
 
 

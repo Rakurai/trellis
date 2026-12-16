@@ -7,6 +7,8 @@ import { failureMessage } from "./api/failureMessage";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { useAttempt } from "./attempts";
 import { ConversationThread } from "./Conversation";
+import { ForkMain } from "./ForkWorkspace";
+import { type ListedFork, useFork, useForkList } from "./forkQueries";
 import { Proposal } from "./Proposal";
 import { useProjectEvents } from "./projectEvents";
 import { References } from "./References";
@@ -23,12 +25,15 @@ const sectionLabel = {
 } as const;
 
 /** The Round 2 laptop layout: project sidebar, workspace and conversation side by side. */
-export function Workspace({ project, location }: { project: ProjectView; location: string | null }) {
+export function Workspace({ project, location, forkId }: { project: ProjectView; location: string | null; forkId?: string }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
   useProjectEvents();
   // The displayed version is the workspace's to hold: the proposal region shows it and the conversation can open one into it.
   const [selected, setSelected] = useState<string | null>(null);
+  // A fork's location is recorded only once the studio has shown that the fork exists.
+  const fork = useFork(forkId ?? null);
+  const viewed = forkId === undefined ? location : fork.data ? `forks/${forkId}` : null;
   return (
     <Box
       sx={{
@@ -38,9 +43,17 @@ export function Workspace({ project, location }: { project: ProjectView; locatio
         bgcolor: "#101114",
       }}
     >
-      <Sidebar project={project} location={location} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
-      <Main project={project} location={location} selected={selected} onSelect={setSelected} />
-      <Conversation open={conversationOpen} onToggle={() => setConversationOpen((v) => !v)} onOpenVersion={setSelected} />
+      <Sidebar project={project} location={location} forkId={forkId} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
+      <Main project={project} location={viewed} forkId={forkId} selected={selected} onSelect={setSelected} />
+      {(forkId === undefined || fork.data) && (
+        <Conversation
+          open={conversationOpen}
+          onToggle={() => setConversationOpen((v) => !v)}
+          onOpenVersion={setSelected}
+          forkId={forkId}
+          title={fork.data?.title ?? "Integration"}
+        />
+      )}
     </Box>
   );
 }
@@ -48,6 +61,7 @@ export function Workspace({ project, location }: { project: ProjectView; locatio
 const COLLAPSED = 48;
 const RESULT_PREFIX = "results/";
 const REVISION_PREFIX = "main/revisions/";
+const ORIGIN_ID_LENGTH = 8;
 
 /** How Main reads in the sidebar and header: its latest revision, or empty. An unreadable Main shows the studio's message. */
 function mainWords(main: MainSummary): string {
@@ -78,7 +92,60 @@ function PanelToggle({ label, expanded, direction, onToggle }: { label: string; 
   );
 }
 
-function Sidebar({ project, location, open, onToggle }: { project: ProjectView; location: string | null; open: boolean; onToggle: () => void }) {
+/** The project's forks, in the studio's order, each marked while open. A damaged one is the studio's words and no link. */
+function ForkList({ openId }: { openId: string | undefined }) {
+  const forks = useForkList();
+  if (forks.isError) return <Typography role="alert" sx={{ p: "7px 10px", fontSize: 13, color: "error.main" }}>{forks.error.message}</Typography>;
+  if (!forks.data || forks.data.length === 0) return null;
+  return (
+    <>
+      <Typography sx={{ ...sectionLabel, p: "10px 10px 6px" }}>Forks</Typography>
+      <Box component="ul" aria-label="Forks" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "2px" }}>
+        {forks.data.map((fork) => (
+          <ForkItem key={fork.fork_id} fork={fork} open={fork.fork_id === openId} />
+        ))}
+      </Box>
+    </>
+  );
+}
+
+function ForkItem({ fork, open }: { fork: ListedFork; open: boolean }) {
+  if (fork.state === "damaged")
+    return (
+      <Box component="li">
+        <Typography sx={{ p: "7px 10px", fontSize: 12.5, color: "error.main" }}>{fork.words}</Typography>
+      </Box>
+    );
+  return (
+    <Box component="li">
+      <Link
+        component={RouterLink}
+        to={fork.link}
+        aria-current={open ? "page" : undefined}
+        underline="none"
+        sx={{ p: "7px 10px", borderRadius: "7px", display: "flex", flexDirection: "column", bgcolor: open ? "#22262D" : "transparent", color: "text.primary" }}
+      >
+        <Typography noWrap sx={{ fontSize: 13, fontWeight: 600 }}>{fork.title}</Typography>
+        <Typography noWrap sx={{ fontSize: 11.5, color: "text.secondary" }}>{`From result ${fork.origin.attempt_id.slice(0, ORIGIN_ID_LENGTH)}`}</Typography>
+        <Typography sx={{ fontSize: 11.5, color: "text.secondary" }}>{fork.status_words}</Typography>
+      </Link>
+    </Box>
+  );
+}
+
+function Sidebar({
+  project,
+  location,
+  forkId,
+  open,
+  onToggle,
+}: {
+  project: ProjectView;
+  location: string | null;
+  forkId: string | undefined;
+  open: boolean;
+  onToggle: () => void;
+}) {
   return (
     <Box
       component="nav"
@@ -159,6 +226,7 @@ function Sidebar({ project, location, open, onToggle }: { project: ProjectView; 
                 {mainWords(project.main)}
               </Typography>
             )}
+            <ForkList openId={forkId} />
           </Box>
         </>
       )}
@@ -199,11 +267,13 @@ function useReportLocation(location: string | null) {
 function Main({
   project,
   location,
+  forkId,
   selected,
   onSelect,
 }: {
   project: ProjectView;
   location: string | null;
+  forkId: string | undefined;
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -215,6 +285,18 @@ function Main({
   const readable = resultId !== null ? attempt.isSuccess : revisionNumber !== null ? revision.isSuccess : true;
   const report = useReportLocation(readable ? location : null);
   const integration = resultId === null && revisionNumber === null;
+  if (forkId !== undefined) {
+    return (
+      <>
+        {report.isError && (
+          <Alert severity="error" sx={{ m: 2 }}>
+            {report.error.message}
+          </Alert>
+        )}
+        <ForkMain forkId={forkId} projectName={project.name} />
+      </>
+    );
+  }
   if (!location) {
     return (
       <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, p: 3, bgcolor: "#16181C" }}>
@@ -289,7 +371,19 @@ function Main({
   );
 }
 
-function Conversation({ open, onToggle, onOpenVersion }: { open: boolean; onToggle: () => void; onOpenVersion: (id: string) => void }) {
+function Conversation({
+  open,
+  onToggle,
+  onOpenVersion,
+  forkId,
+  title,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  onOpenVersion: (id: string) => void;
+  forkId: string | undefined;
+  title: string;
+}) {
   return (
     <Box
       component="aside"
@@ -317,12 +411,12 @@ function Conversation({ open, onToggle, onOpenVersion }: { open: boolean; onTogg
       >
         {open && (
           <Typography component="h2" sx={{ fontWeight: 600, fontSize: 13.5 }}>
-            Integration
+            {title}
           </Typography>
         )}
         <PanelToggle label={open ? "Hide conversation" : "Show conversation"} expanded={open} direction={open ? "right" : "left"} onToggle={onToggle} />
       </Box>
-      {open && <ConversationThread onOpenVersion={onOpenVersion} />}
+      {open && <ConversationThread onOpenVersion={onOpenVersion} forkId={forkId} />}
     </Box>
   );
 }

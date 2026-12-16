@@ -1,13 +1,16 @@
-import { Alert, Box, Button, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Link, TextField, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
 import { threadKey } from "./conversationQueries";
+import { forkThreadKey } from "./forkQueries";
 import { readinessWord, shortId, useVersionList } from "./proposalQueries";
 
-type Entry = components["schemas"]["ThreadView"]["entries"][number];
+type Entry = components["schemas"]["ThreadView"]["entries"][number] | components["schemas"]["ForkThreadView"]["entries"][number];
+type DividerEntry = components["schemas"]["ForkDividerEntry"];
 type AgentEntry = components["schemas"]["AgentEntry"];
 type Note = AgentEntry["notes"][number];
 
@@ -22,18 +25,22 @@ const inFlight = (entry: Entry): entry is AgentEntry =>
   entry.kind === "agent" && (entry.state === "streaming" || entry.state === "stopping");
 
 /**
- * The Integration thread as the studio stores it, with a composer. The workspace's project event stream refetches the
- * stored thread when it reports a new revision, so a dropped stream converges on reconnect.
+ * The Integration thread as the studio stores it, with a composer, or the thread of the fork `forkId` names, which has
+ * the same composer and no approve or run control. The workspace's project event stream refetches the stored thread
+ * when it reports a new revision, so a dropped stream converges on reconnect.
  */
-export function ConversationThread({ onOpenVersion }: { onOpenVersion: (versionId: string) => void }) {
+export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (versionId: string) => void; forkId?: string }) {
   const api = useApi();
   const queries = useQueryClient();
   const [draft, setDraft] = useState("");
 
   const thread = useQuery({
-    queryKey: threadKey,
+    queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId),
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/project/conversations/integration");
+      const { data, error } =
+        forkId === undefined
+          ? await api.GET("/api/project/conversations/integration")
+          : await api.GET("/api/project/forks/{fork_id}/conversation", { params: { path: { fork_id: forkId } } });
       if (error || !data) throw new Error(failureMessage(error, "The conversation did not load."));
       return data;
     },
@@ -41,26 +48,34 @@ export function ConversationThread({ onOpenVersion }: { onOpenVersion: (versionI
 
   const send = useMutation({
     mutationFn: async (text: string) => {
-      const { error } = await api.POST("/api/project/conversations/integration/messages", { body: { text } });
+      const { error } =
+        forkId === undefined
+          ? await api.POST("/api/project/conversations/integration/messages", { body: { text } })
+          : await api.POST("/api/project/forks/{fork_id}/messages", { params: { path: { fork_id: forkId } }, body: { text } });
       if (error) throw new Error(failureMessage(error, "The studio did not accept the message."));
     },
     onSuccess: async () => {
       setDraft("");
-      await queries.invalidateQueries({ queryKey: threadKey });
+      await queries.invalidateQueries({ queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId) });
     },
   });
 
   const stop = useMutation({
     mutationFn: async (replyId: string) => {
-      const { error } = await api.POST("/api/project/conversations/integration/replies/{reply_id}/stop", {
-        params: { path: { reply_id: replyId } },
-      });
+      const { error } =
+        forkId === undefined
+          ? await api.POST("/api/project/conversations/integration/replies/{reply_id}/stop", {
+              params: { path: { reply_id: replyId } },
+            })
+          : await api.POST("/api/project/forks/{fork_id}/replies/{reply_id}/stop", {
+              params: { path: { fork_id: forkId, reply_id: replyId } },
+            });
       if (error) throw new Error(failureMessage(error, "The studio did not stop the reply."));
     },
-    onSuccess: () => queries.invalidateQueries({ queryKey: threadKey }),
+    onSuccess: () => queries.invalidateQueries({ queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId) }),
   });
 
-  const entries = thread.data?.entries ?? [];
+  const entries: Entry[] = thread.data?.entries ?? [];
   const replying = entries.some(inFlight);
   const streaming = entries.find((entry): entry is AgentEntry => entry.kind === "agent" && entry.state === "streaming");
   const [refusal, setRefusal] = useState(false);
@@ -97,7 +112,11 @@ export function ConversationThread({ onOpenVersion }: { onOpenVersion: (versionI
         <Box sx={{ mt: "auto" }} />
         {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
         {thread.data && entries.length === 0 && <Typography sx={muted}>No messages yet</Typography>}
-        {entries.map((entry) => (entry.kind === "operator" ? <OperatorTurn key={entry.id} text={entry.text} /> : <AgentTurn key={entry.id} entry={entry} onOpenVersion={onOpenVersion} />))}
+        {entries.map((entry) => {
+          if (entry.kind === "operator") return <OperatorTurn key={entry.id} text={entry.text} />;
+          if (entry.kind === "fork_divider") return <ForkDivider key="fork-divider" entry={entry} />;
+          return <AgentTurn key={entry.id} entry={entry} onOpenVersion={onOpenVersion} forkId={forkId} />;
+        })}
       </Box>
       <Box
         component="form"
@@ -139,6 +158,18 @@ export function ConversationThread({ onOpenVersion }: { onOpenVersion: (versionI
   );
 }
 
+/** Where the fork's own conversation begins: the result it came from, and the studio's words for what the fork did with the position. */
+function ForkDivider({ entry }: { entry: DividerEntry }) {
+  return (
+    <Box role="group" aria-label="Fork divider" sx={{ borderTop: "1px solid #3A3F47", pt: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
+      <Link component={RouterLink} to={entry.origin.link} sx={{ fontSize: 12.5 }}>
+        {`Forked from ${entry.origin.attempt_id}`}
+      </Link>
+      <Typography sx={muted}>{entry.prefix.words}</Typography>
+    </Box>
+  );
+}
+
 function OperatorTurn({ text }: { text: string }) {
   return (
     <Typography sx={{ fontSize: 13, alignSelf: "flex-end", maxWidth: "88%", p: "6px 10px", borderRadius: 2, bgcolor: "#22262D", whiteSpace: "pre-wrap" }}>
@@ -148,8 +179,8 @@ function OperatorTurn({ text }: { text: string }) {
 }
 
 /** What Trellis recorded about a draft, in its own words. Readiness comes from the proposal's versions, never from the agent's text. */
-function DraftNote({ note, onOpenVersion }: { note: Note; onOpenVersion: (versionId: string) => void }) {
-  const versions = useVersionList();
+function DraftNote({ note, onOpenVersion, forkId }: { note: Note; onOpenVersion: (versionId: string) => void; forkId?: string }) {
+  const versions = useVersionList(forkId);
   if (note.kind === "draft_refused")
     return (
       <Alert severity="warning" role="group" aria-label="Draft not saved" sx={{ fontSize: 12.5 }}>
@@ -175,13 +206,13 @@ function DraftNote({ note, onOpenVersion }: { note: Note; onOpenVersion: (versio
   );
 }
 
-function AgentTurn({ entry, onOpenVersion }: { entry: AgentEntry; onOpenVersion: (versionId: string) => void }) {
+function AgentTurn({ entry, onOpenVersion, forkId }: { entry: AgentEntry; onOpenVersion: (versionId: string) => void; forkId?: string }) {
   const label = stateWords[entry.state];
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, maxWidth: "92%" }}>
       {entry.text && <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{entry.text}</Typography>}
       {entry.notes.map((note, index) => (
-        <DraftNote key={index} note={note} onOpenVersion={onOpenVersion} />
+        <DraftNote key={index} note={note} onOpenVersion={onOpenVersion} forkId={forkId} />
       ))}
       {label && <Typography sx={muted}>{label}</Typography>}
       {entry.failure && (

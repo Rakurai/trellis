@@ -28,6 +28,7 @@ from baseline_support import (
 )
 from conftest import git
 from fake_agent import FakeAgent
+from fork_support import fork_entries, fork_id_for, fork_ref, fork_send, fork_stop, get_fork, post_fork, put_title
 from main_support import (
     EVIDENCE_RECORD,
     accept,
@@ -134,6 +135,16 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
         assert studio.post("/api/projects", json={"directory": str(tmp_path / "other")}).status_code == 409
         assert studio.post("/api/projects/open", json={"directory": str(baseline.path)}).status_code == 409
 
+        # Forking the result, messaging the fork and stopping its reply: a fork has its own thread and proposal line
+        # and no way to launch or to move Main.
+        fork_id = fork_id_for("drive-fork")
+        assert post_fork(studio, "drive-fork", attempt_id).status_code == 200
+        assert get_fork(studio, fork_id).status_code == 200
+        assert put_title(studio, fork_id, "Another direction").status_code == 200
+        assert fork_send(studio, fork_id, "Try another direction").status_code == 202
+        agent.reply(4)
+        fork_stop(studio, fork_id, fork_entries(studio, fork_id)[-1]["id"])
+
         assert engine.launch_count() == 2
         assert mutating_routes(studio) - driven == {ACCEPT_ROUTE}, "a mutating route the drive does not reach"
 
@@ -142,7 +153,7 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
     assert revision_commits(baseline.path) == []
     assert capture(baseline.path) == before
     refs_after = refs(baseline.path)
-    assert {ref for ref in refs_after if refs_after[ref] != refs_before.get(ref)} == {PROPOSAL_REF}
+    assert {ref for ref in refs_after if refs_after[ref] != refs_before.get(ref)} == {PROPOSAL_REF, fork_ref(fork_id)}
 
     # An event-stream reconnect and a restart converge on the same empty Main.
     served = start_server(baseline.path, None, None)

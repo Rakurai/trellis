@@ -47,6 +47,7 @@ from trellis_studio.run_config import (
 logger = logging.getLogger("trellis_studio")
 
 PROPOSAL_REF = "refs/trellis/proposal/integration"
+PROPOSAL_REF_PREFIX = "refs/trellis/proposal/"
 RUN_CONFIG_FILE = "run-config.json"
 WORKFLOW_FILE = "workflows/baseline.json"
 _ID = re.compile(r"[0-9a-f]{40}")
@@ -74,6 +75,10 @@ class StaleBasis(Exception):
     def __init__(self, newest: str | None) -> None:
         super().__init__("The version this save revised is not the newest.")
         self.newest = newest
+
+
+class CommitUnusable(Exception):
+    """A commit a new line would start at is unreadable or holds no readable run config. Nothing was written."""
 
 
 class BindingRequest(BaseModel):
@@ -220,9 +225,13 @@ def workflow_graph(document: object) -> WorkflowGraph | None:
 
 
 class ProposalStore:
-    """The proposal versions of one open project. Saves are serialized and move the ref only from what they read."""
+    """The proposal versions of one line of one open project. Saves are serialized and move the ref only from what
+    they read. `ref` is the line: Integration's by default, or a fork's own."""
 
-    def __init__(self, project: Path, references: ReferenceStore, node_types: NodeTypeSource) -> None:
+    def __init__(
+        self, project: Path, references: ReferenceStore, node_types: NodeTypeSource, ref: str = PROPOSAL_REF
+    ) -> None:
+        self._ref = ref
         self._project = project
         self._references = references
         self._node_types = node_types
@@ -283,6 +292,19 @@ class ProposalStore:
             readiness = await self._readiness(version_id, config, environment)
             summaries.append(VersionSummary(id=version_id, saved_at=saved_at, source=source, readiness=readiness))
         return summaries
+
+    async def create_line_at(self, commit: str) -> None:
+        """Point this line's ref at an existing commit, replacing whatever an interrupted request left there.
+
+        Refused with `CommitUnusable` when the commit is unreadable or holds no readable run config. Moves no other
+        ref and touches neither the working tree, the index nor the checked-out branch.
+        """
+        async with self._saving:
+            await asyncio.to_thread(self._create_line_at, commit)
+
+    async def only_on_a_fork_line(self, version_id: str) -> bool:
+        """Whether the version is reachable from a fork's line and not from the Integration line."""
+        return await asyncio.to_thread(self._only_on_a_fork_line, version_id)
 
     async def newest(self) -> str | None:
         """The newest version's identifier, or None while no version exists."""
@@ -363,13 +385,36 @@ class ProposalStore:
 
     def _head(self) -> str | None:
         """The newest version's commit id, or None when no version exists yet."""
-        result = self._git("rev-parse", "--verify", "--quiet", f"{PROPOSAL_REF}^{{commit}}")
+        result = self._git("rev-parse", "--verify", "--quiet", f"{self._ref}^{{commit}}")
         if result.returncode == 1:
             return None
         if result.returncode != 0:
             logger.error("Git rev-parse failed with status %d", result.returncode)
             raise _unreadable("The project's Git repository could not be read for the proposal versions.")
         return result.stdout.decode().strip()
+
+    def _create_line_at(self, commit: str) -> None:
+        if not _ID.fullmatch(commit) or self._read_config(commit) is None:
+            raise CommitUnusable
+        self._git_ok("update-ref", self._ref, commit)
+
+    def _is_ancestor(self, commit: str, ref: str) -> bool:
+        """Whether `ref` exists and reaches `commit`."""
+        if self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").returncode != 0:
+            return False
+        result = self._git("merge-base", "--is-ancestor", commit, ref)
+        if result.returncode not in (0, 1):
+            logger.error("Git merge-base failed with status %d", result.returncode)
+            raise _unreadable("The project's Git repository could not be read for the proposal versions.")
+        return result.returncode == 0
+
+    def _only_on_a_fork_line(self, version_id: str) -> bool:
+        if not _ID.fullmatch(version_id) or self._git("cat-file", "-e", f"{version_id}^{{commit}}").returncode != 0:
+            return False
+        if self._is_ancestor(version_id, PROPOSAL_REF):
+            return False
+        names = self._git_ok("for-each-ref", "--format=%(refname)", PROPOSAL_REF_PREFIX).decode().splitlines()
+        return any(self._is_ancestor(version_id, name) for name in names if name != PROPOSAL_REF)
 
     def _log(self) -> list[tuple[str, datetime, Source]]:
         head = self._head()
@@ -464,7 +509,7 @@ class ProposalStore:
         author = AGENT_AUTHOR if source == "agent" else None
         written = self._git_ok("commit-tree", tree, *parents, "-m", "Save proposal version", author=author)
         commit = written.decode().strip()
-        moved = self._git("update-ref", PROPOSAL_REF, commit, parent or "")
+        moved = self._git("update-ref", self._ref, commit, parent or "")
         if moved.returncode != 0:
             raise _invalid("The proposal changed while it was being saved. Save again.")
         return commit

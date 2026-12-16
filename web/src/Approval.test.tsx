@@ -194,6 +194,7 @@ function studioWhereRunConfigFails(status: number, kind: string, message: string
       return Response.json({ id: "integration", title: "Integration", messages: [] });
     if (path === "/api/project/proposal/versions") return Response.json({ versions: [] });
     if (path === "/api/project/references") return Response.json({ references: [] });
+    if (path === "/api/project/forks") return Response.json({ forks: [] });
     if (path === "/api/project/run-config") return Response.json({ error: { kind, message } }, { status });
     return new Response(null, { status: 404 });
   };

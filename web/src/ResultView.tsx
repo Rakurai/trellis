@@ -1,7 +1,8 @@
-import { Alert, Box, CircularProgress, Link, Typography } from "@mui/material";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Alert, Box, Button, CircularProgress, Link, Typography } from "@mui/material";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { AcceptanceRegion } from "./AcceptanceRegion";
 import { type AttemptView, useAttempt } from "./attempts";
+import { useMakeFork } from "./forkQueries";
 
 /** The retained result of one attempt, reopened from its stable /results/:attemptId address, hosted in the workspace region. */
 export function ResultView() {
@@ -76,6 +77,24 @@ export function positionWords(position: AttemptView["conversation_position"]): s
   }
 }
 
+/** Branch from here, offered only when the studio says the result can be forked. A failure is shown in its words and the same action can be retried. */
+function BranchFromHere({ attemptId }: { attemptId: string }) {
+  const navigate = useNavigate();
+  const fork = useMakeFork(attemptId, (made) => void navigate(made.link));
+  return (
+    <Box sx={{ mb: 2 }}>
+      <Button variant="outlined" disabled={fork.isPending || fork.isSuccess} onClick={() => fork.mutate()}>
+        Branch from here
+      </Button>
+      {fork.isError && (
+        <Alert severity="error" sx={{ mt: 1 }}>
+          {fork.error.message}
+        </Alert>
+      )}
+    </Box>
+  );
+}
+
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result, progress } = attempt;
   const placeholder = result !== null && isPlaceholder(result.evidence);
@@ -85,6 +104,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
         Result
       </Typography>
       <Typography sx={{ fontSize: 13, mb: 1 }}>{positionWords(attempt.conversation_position)}</Typography>
+      {attempt.can_fork && <BranchFromHere attemptId={attempt.attempt_id} />}
       {attempt.state === "running" && <Typography sx={{ fontSize: 13 }}>Running</Typography>}
       {attempt.state === "interrupted" && (
         <Box sx={{ mb: 2 }}>
