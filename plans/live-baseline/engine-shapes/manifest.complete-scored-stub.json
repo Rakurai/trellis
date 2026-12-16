@@ -1,0 +1,30 @@
+{
+  "layout_version": 1,
+  "run_id": "attempt-0001",
+  "state": "complete",
+  "graph_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "evaluator": {"version": "stub-1", "kind": "stub"},
+  "replicas": [
+    {
+      "replica_index": 0,
+      "seeds": {"3.seed": 156680625},
+      "outputs": [
+        {
+          "identity": {"run_id": "attempt-0001", "replica_index": 0, "node_id": "9", "output_index": 0},
+          "status": "scored",
+          "file": "outputs/replica-0/9-0/ComfyUI_00001_.png",
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "decoded": true,
+          "width": 512,
+          "height": 512,
+          "scores": {"placeholder_axis": 0.0},
+          "checks": []
+        }
+      ]
+    }
+  ],
+  "aggregates": {"placeholder_axis": 0.0, "weighted_blend": 0.0},
+  "references": [],
+  "failure": null,
+  "prose": {}
+}
