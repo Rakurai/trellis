@@ -139,7 +139,7 @@ test("with no revision Main reads as empty in the sidebar, which has nothing to 
 test("the revision's sidebar entry is marked as current and the way back to Integration works", async () => {
   openRevision();
   const user = userEvent.setup();
-  const sidebar = screen.getByRole("navigation", { name: "Project sidebar" });
+  const sidebar = await screen.findByRole("navigation", { name: "Project sidebar" });
 
   expect(await within(sidebar).findByRole("link", { name: "Main · revision 1" })).toHaveAttribute("aria-current", "page");
   await user.click(within(sidebar).getByRole("link", { name: "Integration" }));
