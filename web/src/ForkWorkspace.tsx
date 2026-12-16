@@ -2,7 +2,7 @@ import { Alert, Box, Chip, CircularProgress, Link, Typography } from "@mui/mater
 import { Link as RouterLink } from "react-router-dom";
 import { type ForkView, useFork } from "./forkQueries";
 import { Readiness, Summary } from "./ProposalSummary";
-import { shortId, useVersion } from "./proposalQueries";
+import { shortId, useVersion, useVersionList } from "./proposalQueries";
 
 const heading = { fontSize: 14, fontWeight: 600, mb: 1 } as const;
 const note = { fontSize: 13 } as const;
@@ -26,7 +26,8 @@ function OutputSlot({ output }: { output: Output }) {
 
 /** The inherited version, read through the fork's own proposal routes. It is shown and never edited here. */
 function InheritedVersion({ forkId, versionId }: { forkId: string; versionId: string }) {
-  const version = useVersion(versionId, forkId);
+  const list = useVersionList(forkId);
+  const version = useVersion(list.data?.[0]?.id ?? versionId, forkId);
   return (
     <Box component="section" aria-labelledby="fork-version-heading">
       <Typography id="fork-version-heading" component="h2" sx={heading}>

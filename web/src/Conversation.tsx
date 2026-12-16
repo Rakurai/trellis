@@ -26,8 +26,8 @@ const inFlight = (entry: Entry): entry is AgentEntry =>
 
 /**
  * The Integration thread as the studio stores it, with a composer, or the thread of the fork `forkId` names, which has
- * none in this slice. The workspace's project event stream refetches the stored thread when it reports a new revision,
- * so a dropped stream converges on reconnect.
+ * the same composer and no approve or run control. The workspace's project event stream refetches the stored thread
+ * when it reports a new revision, so a dropped stream converges on reconnect.
  */
 export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (versionId: string) => void; forkId?: string }) {
   const api = useApi();
@@ -48,23 +48,31 @@ export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (
 
   const send = useMutation({
     mutationFn: async (text: string) => {
-      const { error } = await api.POST("/api/project/conversations/integration/messages", { body: { text } });
+      const { error } =
+        forkId === undefined
+          ? await api.POST("/api/project/conversations/integration/messages", { body: { text } })
+          : await api.POST("/api/project/forks/{fork_id}/messages", { params: { path: { fork_id: forkId } }, body: { text } });
       if (error) throw new Error(failureMessage(error, "The studio did not accept the message."));
     },
     onSuccess: async () => {
       setDraft("");
-      await queries.invalidateQueries({ queryKey: threadKey });
+      await queries.invalidateQueries({ queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId) });
     },
   });
 
   const stop = useMutation({
     mutationFn: async (replyId: string) => {
-      const { error } = await api.POST("/api/project/conversations/integration/replies/{reply_id}/stop", {
-        params: { path: { reply_id: replyId } },
-      });
+      const { error } =
+        forkId === undefined
+          ? await api.POST("/api/project/conversations/integration/replies/{reply_id}/stop", {
+              params: { path: { reply_id: replyId } },
+            })
+          : await api.POST("/api/project/forks/{fork_id}/replies/{reply_id}/stop", {
+              params: { path: { fork_id: forkId, reply_id: replyId } },
+            });
       if (error) throw new Error(failureMessage(error, "The studio did not stop the reply."));
     },
-    onSuccess: () => queries.invalidateQueries({ queryKey: threadKey }),
+    onSuccess: () => queries.invalidateQueries({ queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId) }),
   });
 
   const entries: Entry[] = thread.data?.entries ?? [];
@@ -107,14 +115,9 @@ export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (
         {entries.map((entry) => {
           if (entry.kind === "operator") return <OperatorTurn key={entry.id} text={entry.text} />;
           if (entry.kind === "fork_divider") return <ForkDivider key="fork-divider" entry={entry} />;
-          return <AgentTurn key={entry.id} entry={entry} onOpenVersion={onOpenVersion} />;
+          return <AgentTurn key={entry.id} entry={entry} onOpenVersion={onOpenVersion} forkId={forkId} />;
         })}
       </Box>
-      {forkId !== undefined ? (
-        <Box sx={{ flex: "none", p: 2, borderTop: "1px solid #23262C" }}>
-          <Typography sx={muted}>Messaging in a fork arrives later. This fork keeps the conversation it was made with.</Typography>
-        </Box>
-      ) : (
       <Box
         component="form"
         onSubmit={(event) => {
@@ -151,7 +154,6 @@ export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (
           </Button>
         </Box>
       </Box>
-      )}
     </>
   );
 }
@@ -177,8 +179,8 @@ function OperatorTurn({ text }: { text: string }) {
 }
 
 /** What Trellis recorded about a draft, in its own words. Readiness comes from the proposal's versions, never from the agent's text. */
-function DraftNote({ note, onOpenVersion }: { note: Note; onOpenVersion: (versionId: string) => void }) {
-  const versions = useVersionList();
+function DraftNote({ note, onOpenVersion, forkId }: { note: Note; onOpenVersion: (versionId: string) => void; forkId?: string }) {
+  const versions = useVersionList(forkId);
   if (note.kind === "draft_refused")
     return (
       <Alert severity="warning" role="group" aria-label="Draft not saved" sx={{ fontSize: 12.5 }}>
@@ -204,13 +206,13 @@ function DraftNote({ note, onOpenVersion }: { note: Note; onOpenVersion: (versio
   );
 }
 
-function AgentTurn({ entry, onOpenVersion }: { entry: AgentEntry; onOpenVersion: (versionId: string) => void }) {
+function AgentTurn({ entry, onOpenVersion, forkId }: { entry: AgentEntry; onOpenVersion: (versionId: string) => void; forkId?: string }) {
   const label = stateWords[entry.state];
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, maxWidth: "92%" }}>
       {entry.text && <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{entry.text}</Typography>}
       {entry.notes.map((note, index) => (
-        <DraftNote key={index} note={note} onOpenVersion={onOpenVersion} />
+        <DraftNote key={index} note={note} onOpenVersion={onOpenVersion} forkId={forkId} />
       ))}
       {label && <Typography sx={muted}>{label}</Typography>}
       {entry.failure && (
