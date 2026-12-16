@@ -159,6 +159,7 @@ class AttemptView(BaseModel):
     result: ResultView | None
     failed: bool
     conversation_position: ConversationPosition
+    can_fork: bool
 
 
 @dataclass(frozen=True)
@@ -485,6 +486,7 @@ class ApprovalService:
             result=await self._result_view(attempt),
             failed=attempt_failed(attempt),
             conversation_position=attempt.conversation_position,
+            can_fork=attempt.result is not None,
         )
 
     async def _result_view(self, attempt: Attempt) -> ResultView | None:

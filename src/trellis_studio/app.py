@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
-from pydantic import AfterValidator, BaseModel
+from pydantic import AfterValidator, BaseModel, Field
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
@@ -20,13 +20,16 @@ from starlette.types import Scope
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.approval import ApprovalService, AttemptView
+from trellis_studio.attempt_store import AttemptStore
 from trellis_studio.comfyui import ComfyUIInspector, address_from_environment
 from trellis_studio.engine_adapter import EngineAdapter
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
+from trellis_studio.fork import REQUEST_ID_PATTERN, ForkService, ForkView
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.project_store import (
+    FORK_LOCATION,
     LOCATIONS,
     HeldProject,
     ProjectView,
@@ -38,7 +41,7 @@ from trellis_studio.project_store import (
 from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, VersionList, VersionView
 from trellis_studio.references import MAX_BYTES, ReferenceStore, ReferenceView
 from trellis_studio.run_config_view import RunConfigView
-from trellis_studio.thread import THREAD_ID, MessageAccepted, StopAccepted, Thread, ThreadView
+from trellis_studio.thread import THREAD_ID, ForkThreadView, MessageAccepted, StopAccepted, Thread, ThreadView
 
 logger = logging.getLogger("trellis_studio")
 
@@ -80,6 +83,12 @@ _STATUS = {
     ErrorKind.PROPOSAL_INVALID: 422,
     ErrorKind.PROPOSAL_VERSION_NOT_FOUND: 404,
     ErrorKind.PROPOSAL_UNREADABLE: 500,
+    ErrorKind.FORK_SOURCE_RUNNING: 409,
+    ErrorKind.FORK_RUN_CONFIG_UNREADABLE: 422,
+    ErrorKind.FORK_SOURCE_LOG_UNREADABLE: 500,
+    ErrorKind.FORK_WRITE_FAILED: 500,
+    ErrorKind.FORK_REQUEST_CONFLICT: 409,
+    ErrorKind.FORK_NOT_FOUND: 404,
 }
 
 DEFAULT_ENGINE_COMMAND = ("clo",)
@@ -126,6 +135,19 @@ class SendRequest(BaseModel):
     text: Annotated[str, AfterValidator(_not_blank)]
 
 
+class ForkRequest(BaseModel):
+    """`request_id` is chosen by the client when the operator acts, so a retry of one action repeats it."""
+
+    request_id: Annotated[str, Field(pattern=REQUEST_ID_PATTERN)]
+    attempt_id: str
+
+
+class ForkEvent(BaseModel):
+    """A fork became visible. It carries only the fork's identifier; the client reads the fork itself."""
+
+    fork_id: str
+
+
 class ReadyEvent(BaseModel):
     threads: dict[str, int]
 
@@ -169,6 +191,7 @@ def create_app(
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
     approvals: ApprovalService | None = None
+    forks: ForkService | None = None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -184,6 +207,8 @@ def create_app(
         finally:
             if thread is not None:
                 await thread.close()
+            if forks is not None:
+                await forks.close()
             if held is not None:
                 held.release()
 
@@ -192,7 +217,7 @@ def create_app(
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
-        nonlocal held, references, proposal, thread, open_failure
+        nonlocal held, references, proposal, thread, forks, open_failure
         started = time.monotonic()
         logger.info("%s project started: %s", operation, directory)
         try:
@@ -208,6 +233,9 @@ def create_app(
                     state / "agent",
                     agent,
                     lambda record: StudioOperations(references, proposal, record),
+                )
+                forks = ForkService(
+                    Path(held.view.path), AttemptStore(Path(held.view.path) / ".git"), references, node_source
                 )
         except StudioError as error:
             elapsed = time.monotonic() - started
@@ -312,6 +340,11 @@ def create_app(
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return proposal
 
+    def open_forks() -> ForkService:
+        if forks is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return forks
+
     @app.get(
         "/api/project/events",
         response_class=EventSourceResponse,
@@ -320,21 +353,28 @@ def create_app(
     async def events(
         watched: Annotated[Thread, Depends(open_thread)],
         versions: Annotated[ProposalStore, Depends(open_proposal)],
+        made: Annotated[ForkService, Depends(open_forks)],
     ) -> AsyncIterator[ServerSentEvent]:
-        """`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version."""
-        with versions.announcements() as created:
+        """`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version
+        and `fork` once when a fork becomes visible."""
+        with versions.announcements() as created, made.announcements() as forked:
             changes = watched.watch()
             try:
                 yield ServerSentEvent(event="ready", data=ReadyEvent(threads={THREAD_ID: await anext(changes)}))
                 next_change = asyncio.ensure_future(anext(changes))
                 next_version = asyncio.ensure_future(created.get())
+                next_fork = asyncio.ensure_future(forked.get())
                 try:
                     while True:
-                        await asyncio.wait({next_change, next_version}, return_when=asyncio.FIRST_COMPLETED)
+                        await asyncio.wait({next_change, next_version, next_fork}, return_when=asyncio.FIRST_COMPLETED)
                         if next_version.done():
                             newest = next_version.result()
                             yield ServerSentEvent(event="proposal", data=ProposalChangedEvent(newest=newest))
                             next_version = asyncio.ensure_future(created.get())
+                        if next_fork.done():
+                            fork_id = next_fork.result()
+                            yield ServerSentEvent(event="fork", data=ForkEvent(fork_id=fork_id))
+                            next_fork = asyncio.ensure_future(forked.get())
                         if next_change.done():
                             revision = next_change.result()
                             yield ServerSentEvent(
@@ -344,7 +384,8 @@ def create_app(
                 finally:
                     next_change.cancel()
                     next_version.cancel()
-                    await asyncio.gather(next_change, next_version, return_exceptions=True)
+                    next_fork.cancel()
+                    await asyncio.gather(next_change, next_version, next_fork, return_exceptions=True)
             finally:
                 await changes.aclose()
 
@@ -415,6 +456,63 @@ def create_app(
     async def proposal_version(version_id: str) -> VersionView:
         return await open_proposal().version(version_id)
 
+    @app.post(
+        "/api/project/forks",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.FORK_SOURCE_RUNNING,
+            ErrorKind.FORK_RUN_CONFIG_UNREADABLE,
+            ErrorKind.FORK_SOURCE_LOG_UNREADABLE,
+            ErrorKind.FORK_WRITE_FAILED,
+            ErrorKind.FORK_REQUEST_CONFLICT,
+        ),
+    )
+    async def make_fork(request: ForkRequest) -> ForkView:
+        return await open_forks().create(request.request_id, request.attempt_id)
+
+    @app.get(
+        "/api/project/forks/{fork_id}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.FORK_NOT_FOUND,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.FORK_RUN_CONFIG_UNREADABLE,
+        ),
+    )
+    async def fork(fork_id: str) -> ForkView:
+        return await open_forks().view(fork_id)
+
+    @app.get(
+        "/api/project/forks/{fork_id}/conversation",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.THREAD_UNREADABLE
+        ),
+    )
+    async def fork_conversation(fork_id: str) -> ForkThreadView:
+        return await open_forks().conversation(fork_id)
+
+    @app.get(
+        "/api/project/forks/{fork_id}/proposal/versions",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.PROPOSAL_UNREADABLE
+        ),
+    )
+    async def fork_proposal_versions(fork_id: str) -> VersionList:
+        return VersionList(versions=await (await open_forks().proposal_line(fork_id)).versions())
+
+    @app.get(
+        "/api/project/forks/{fork_id}/proposal/versions/{version_id}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.FORK_NOT_FOUND,
+            ErrorKind.PROPOSAL_VERSION_NOT_FOUND,
+            ErrorKind.PROPOSAL_UNREADABLE,
+        ),
+    )
+    async def fork_proposal_version(fork_id: str, version_id: str) -> VersionView:
+        return await (await open_forks().proposal_line(fork_id)).version(version_id)
+
     @app.put(
         "/api/project/location",
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.LOCATION_NOT_FOUND),
@@ -422,7 +520,9 @@ def create_app(
     async def view_location(request: LocationRequest) -> LocationView:
         if held is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
-        if request.location not in LOCATIONS:
+        fork = FORK_LOCATION.fullmatch(request.location)
+        known = request.location in LOCATIONS or (fork is not None and await open_forks().exists(fork.group(1)))
+        if not known:
             raise StudioError(ErrorKind.LOCATION_NOT_FOUND, f"There is no location named {request.location}.")
         await record_location(held, request.location)
         return LocationView(location=request.location)
