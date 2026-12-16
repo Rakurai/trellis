@@ -26,7 +26,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from trellis_studio.explanations import Explanation
 
 from baseline_support import live_identity
 from trellis_studio.engine_adapter import (
@@ -44,6 +43,7 @@ from trellis_studio.engine_adapter import (
     ProcessIdentity,
     Running,
 )
+from trellis_studio.explanations import Explanation
 
 SHAPES = Path(__file__).with_name("engine_shapes")
 RUN_ID = "attempt-0001"

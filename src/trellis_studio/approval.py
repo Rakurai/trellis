@@ -380,7 +380,7 @@ class ApprovalService:
         slot_bindings = []
         for binding in bindings:
             file = await asyncio.to_thread(self._references.media_file, binding.reference)
-            slot_bindings.append(SlotBinding(binding.slot, file))
+            slot_bindings.append(SlotBinding(binding.slot, file, binding.purpose))
         loop = asyncio.get_running_loop()
         # A finished engine releases the branch only once its result is retained, so retain it before deciding.
         await self._reconcile_running()
@@ -388,11 +388,10 @@ class ApprovalService:
         def launch(attempt_id: str) -> EngineRun:
             request = LaunchRequest(
                 run_id=attempt_id,
+                target_dir=self._store.target_directory(attempt_id),
                 run_dir=self._store.run_directory(attempt_id),
                 workflow=workflow,
-                evaluation_version=evaluation.version,
-                seeds=tuple(seeds),
-                output_count=output_count,
+                seed=seeds[0],  # the adapter's capacity is one output
                 bindings=tuple(slot_bindings),
                 checks=tuple(Check(check.id, check.measure) for check in evaluation.checks),
             )
@@ -460,7 +459,7 @@ class ApprovalService:
                 ProcessIdentity(attempt.engine.process_id, attempt.engine.process_started_at),
             )
             try:
-                report = await self._adapter.read(run)
+                report = await self._adapter.read(run, attempt.output_count)
                 if isinstance(report, Finished | EndedWithoutOutput | Interrupted):
                     declared = await self._declared_evaluation_version(attempt)
                     attempt = await asyncio.to_thread(self._retain, attempt, report, declared)
@@ -510,20 +509,18 @@ class ApprovalService:
         self, attempt: Attempt, report: Finished | EndedWithoutOutput | Interrupted, declared_version: str
     ) -> Attempt:
         """Retain one slot per declared output: the listed outputs by their status, every other index as missing. A run
-        that ended without usable output has every slot missing and the evaluation version its run config declared. An
-        interrupted run keeps the outputs it finished, under the declared version, with no aggregates."""
+        that ended without usable output, and an interrupted one, has every slot missing under the evaluation version
+        its run config declared."""
         count = attempt.output_count
         listed: dict[int, Output] = {}
         evaluation_version = declared_version
         aggregates = None
         if isinstance(report, Finished):
-            evaluation_version, aggregates = report.evaluation_version, report.aggregates
-        if isinstance(report, Finished | Interrupted):
-            source = "manifest.json" if isinstance(report, Finished) else "status.json"
+            aggregates = report.aggregates
             for output in report.outputs:
-                if not 0 <= output.replica_index < count or output.replica_index in listed:
-                    raise MalformedReport(source)
-                listed[output.replica_index] = output
+                if not 0 <= output.slot < count or output.slot in listed:
+                    raise MalformedReport("manifest.json")
+                listed[output.slot] = output
         outputs: list[OutputToRetain | UnscoredOutputToRetain] = []
         for position in range(count):
             slot_id, index = f"output-{position + 1}", position + 1

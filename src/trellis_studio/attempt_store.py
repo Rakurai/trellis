@@ -311,6 +311,10 @@ class AttemptStore:
         """Where the engine runs an attempt, inside the attempt's own directory."""
         return self._root / attempt_id / "run"
 
+    def target_directory(self, attempt_id: str) -> Path:
+        """Where the engine's import target for an attempt is created; it does not exist until the import makes it."""
+        return self._root / attempt_id / "target"
+
     def retain(
         self,
         attempt_id: str,
