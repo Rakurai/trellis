@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Link, Typography } from "@mui/material";
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Link, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
@@ -13,6 +13,7 @@ export function ApprovalPanel() {
   const api = useApi();
   const queries = useQueryClient();
   const [approved, setApproved] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<"approve" | "run-again" | null>(null);
 
   const runConfig = useQuery({
     queryKey: runConfigKey,
@@ -26,7 +27,7 @@ export function ApprovalPanel() {
 
   const approve = useMutation({
     mutationFn: async (version: string) => {
-      const { data, error } = await api.POST("/api/project/approvals", { body: { version } });
+      const { data, error } = await api.POST("/api/project/approvals", { body: { version, confirmed_real_render: true } });
       if (error || !data) throw new Error(failureMessage(error, "The approval was not accepted."));
       return data;
     },
@@ -41,6 +42,7 @@ export function ApprovalPanel() {
     mutationFn: async (fromAttempt: string) => {
       const { data, error } = await api.POST("/api/project/attempts/{attempt_id}/run-again", {
         params: { path: { attempt_id: fromAttempt } },
+        body: { confirmed_real_render: true },
       });
       if (error || !data) throw new Error(failureMessage(error, "Run again was not accepted."));
       return data;
@@ -113,16 +115,49 @@ export function ApprovalPanel() {
           attempts={view.attempts}
           canRunAgain={view.can_run_again}
           running={runAgain.isPending}
-          onRunAgain={() => runAgain.mutate(attemptId)}
+          onRunAgain={() => setConfirming("run-again")}
         />
       ) : (
         view.can_approve && (
-          <Button variant="contained" disabled={approve.isPending} onClick={() => approve.mutate(view.version)}>
+          <Button variant="contained" disabled={approve.isPending} onClick={() => setConfirming("approve")}>
             Approve and go
           </Button>
         )
       )}
+      <RealRenderConfirmation
+        open={confirming !== null}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => {
+          if (approve.isPending || runAgain.isPending) return;
+          if (confirming === "approve") approve.mutate(view.version);
+          else if (confirming === "run-again" && attemptId !== null) runAgain.mutate(attemptId);
+          setConfirming(null);
+        }}
+      />
     </Box>
+  );
+}
+
+interface RealRenderConfirmationProps {
+  open: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function RealRenderConfirmation({ open, onCancel, onConfirm }: RealRenderConfirmationProps) {
+  return (
+    <Dialog open={open} onClose={onCancel} aria-labelledby="real-render-title" transitionDuration={0}>
+      <DialogTitle id="real-render-title">Start a real render?</DialogTitle>
+      <DialogContent>
+        <DialogContentText>This run makes one real render through comfy-opt and ComfyUI.</DialogContentText>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button variant="contained" onClick={onConfirm}>
+          Start the render
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
