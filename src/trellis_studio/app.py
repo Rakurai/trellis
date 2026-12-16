@@ -26,6 +26,7 @@ from trellis_studio.engine_adapter import EngineAdapter
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
+from trellis_studio.main_acceptance import AcceptanceRequest, AcceptanceReview, AcceptanceService
 from trellis_studio.main_revision import RevisionView, read_revision
 from trellis_studio.main_store import MainChanged, MainStore
 from trellis_studio.node_types import NodeTypeSource
@@ -85,6 +86,12 @@ _STATUS = {
     ErrorKind.PROPOSAL_UNREADABLE: 500,
     ErrorKind.REVISION_NOT_FOUND: 404,
     ErrorKind.MAIN_UNREADABLE: 500,
+    ErrorKind.ACCEPTANCE_REFUSED: 409,
+    ErrorKind.ACCEPTANCE_SOURCE_CHANGED: 409,
+    ErrorKind.ACCEPTANCE_OUTPUT_UNAVAILABLE: 409,
+    ErrorKind.MAIN_CHANGED: 409,
+    ErrorKind.WORKING_TREE_CONFLICT: 409,
+    ErrorKind.MAIN_WRITE_FAILED: 500,
 }
 
 DEFAULT_ENGINE_COMMAND = ("clo",)
@@ -182,6 +189,7 @@ def create_app(
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
     approvals: ApprovalService | None = None
+    acceptances: AcceptanceService | None = None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -459,6 +467,46 @@ def create_app(
         store = open_main()
         attempts = AttemptStore(Path(store.project) / ".git")
         return await asyncio.to_thread(read_revision, store, attempts, number)
+
+    def acceptance_service() -> AcceptanceService:
+        nonlocal acceptances
+        if main is None or proposal is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        if acceptances is None:
+            acceptances = AcceptanceService(main, proposal)
+        return acceptances
+
+    @app.get(
+        "/api/project/attempts/{attempt_id}/acceptance",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.MAIN_UNREADABLE,
+        ),
+    )
+    async def review_acceptance(attempt_id: str) -> AcceptanceReview:
+        return await acceptance_service().review(attempt_id)
+
+    @app.post(
+        "/api/project/attempts/{attempt_id}/acceptance",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.RUN_CONFIG_MISSING,
+            ErrorKind.RUN_CONFIG_INVALID,
+            ErrorKind.MAIN_UNREADABLE,
+            ErrorKind.ACCEPTANCE_REFUSED,
+            ErrorKind.ACCEPTANCE_SOURCE_CHANGED,
+            ErrorKind.ACCEPTANCE_OUTPUT_UNAVAILABLE,
+            ErrorKind.MAIN_CHANGED,
+            ErrorKind.WORKING_TREE_CONFLICT,
+            ErrorKind.MAIN_WRITE_FAILED,
+        ),
+    )
+    async def accept_result(attempt_id: str, request: AcceptanceRequest) -> RevisionView:
+        return await acceptance_service().accept(attempt_id, request.review_token)
 
     @app.put(
         "/api/project/location",

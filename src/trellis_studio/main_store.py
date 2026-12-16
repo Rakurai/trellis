@@ -92,6 +92,7 @@ class MainStore:
     def __init__(self, project: Path) -> None:
         self.project = project
         self._announced: set[asyncio.Queue[MainChanged]] = set()
+        self.writer = asyncio.Lock()  # the one Main writer; Git's compare-and-swap guards other processes
 
     @contextmanager
     def announcements(self) -> Iterator[asyncio.Queue[MainChanged]]:
@@ -148,6 +149,14 @@ class MainStore:
         except OSError as error:
             logger.error("Main could not be read: Git could not be run")
             raise MainUnreadable from error
+
+    def tip(self) -> str:
+        """The commit `main` points at. An unreadable Main raises `MainUnreadable`."""
+        result = self._git("rev-parse", "--verify", "--quiet", f"{MAIN_REF}^{{commit}}")
+        if result.returncode != 0:
+            logger.error("Main could not be read: it has no tip")
+            raise MainUnreadable
+        return result.stdout.decode().strip()
 
     def blob(self, commit: str, name: str) -> bytes | None:
         """A file of a revision commit, or None when the commit has no such file."""

@@ -65,6 +65,20 @@ class RevisionView(BaseModel):
     outputs: list[ResultSlot]
 
 
+def missed_optional_targets(verdicts: list[CheckVerdictView]) -> list[ReasonView]:
+    """The optional checks that did not pass, with the cause: failed, or unverified for want of evidence."""
+    return [
+        ReasonView(
+            check_id=v.check_id,
+            label=v.label,
+            slot_id=v.slot_id,
+            cause=Cause.FAILED if v.verdict is Verdict.FAILED else Cause.MISSING_EVIDENCE,
+        )
+        for v in verdicts
+        if v.kind == "optional" and v.verdict is not Verdict.PASSED
+    ]
+
+
 def _unreadable(why: str) -> StudioError:
     logger.error("Main revision could not be read: %s", why)
     return StudioError(ErrorKind.MAIN_UNREADABLE, UNREADABLE_MESSAGE)
@@ -111,16 +125,7 @@ def _view(main: MainStore, attempts: AttemptStore, revision: Revision) -> Revisi
         evaluation_version=record.evaluation_version,
         workflow=graph,
         verdicts=evidence.verdicts,
-        missed_optional_targets=[
-            ReasonView(
-                check_id=v.check_id,
-                label=v.label,
-                slot_id=v.slot_id,
-                cause=Cause.FAILED if v.verdict is Verdict.FAILED else Cause.MISSING_EVIDENCE,
-            )
-            for v in evidence.verdicts
-            if v.kind == "optional" and v.verdict is not Verdict.PASSED
-        ],
+        missed_optional_targets=missed_optional_targets(evidence.verdicts),
         source=RevisionSource(
             attempt_id=record.source_attempt,
             link=f"/results/{record.source_attempt}",
