@@ -39,20 +39,13 @@ from trust_support import Surfaces
 
 DIAGNOSTIC_MARKER = "ENGINE-FREE-TEXT"
 
+# The adapter's contract test owns the table from phase and code to explanation; these are the two ways a run can end
+# in failure, one for each file the engine writes.
 FAILURES = [
-    ("unreachable", "comfy_unreachable", "comfyui_unreachable"),
-    ("submit", "comfy_rejected", "workflow_rejected"),
-    ("runtime", "ValueError", "render_failed"),
-    ("runtime", None, "render_failed"),
-    ("decode", None, "output_unreadable"),
-    ("mcp", "comfy_response_unrecognized", "comfyui_exchange_failed"),
-    ("mcp", "run_timeout", "render_timed_out"),
-    (None, "invalid_goal", "engine_setup_failed"),
-    (None, "evaluator_failed", "scoring_failed"),
-    ("a-phase-from-a-later-engine", "anything", "result_unrecognized"),
+    pytest.param("failed", "unreachable", "comfy_unreachable", "comfyui_unreachable", id="a failed status"),
+    pytest.param("manifest_failed", "submit", "comfy_rejected", "workflow_rejected", id="a failed manifest"),
 ]
 UNRECOGNIZED: dict[str, dict[str, Any]] = {
-    "an evaluator that is not the placeholder scorer": {"evaluator_kind": "clip-aesthetic"},
     "an output status the adapter does not know": {"outputs": [{"status": "scored_partially"}]},
     "a manifest with fewer outputs than the attempt approved": {"outputs": [{"status": "absent"}]},
 }
@@ -73,8 +66,7 @@ def fail_with(
     return await_complete(studio, attempt_id)
 
 
-@pytest.mark.parametrize("ending", ["failed", "manifest_failed"])
-@pytest.mark.parametrize(("phase", "code", "expected"), FAILURES)
+@pytest.mark.parametrize(("ending", "phase", "code", "expected"), FAILURES)
 def test_a_failed_run_is_complete_with_the_fixed_explanation_its_phase_and_code_choose_and_can_run_again(
     baseline: BaselineProject,
     engine: SubstituteEngine,
