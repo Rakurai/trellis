@@ -11,7 +11,7 @@ The operator reviews a recorded baseline result and, if it qualifies, accepts it
 - Main begins with zero revisions. This feature creates revision 1 only. Later revisions arrive through integration.
 - Revision 1 records the accepted workflow and its commit, the approved evaluation version, the qualifying evidence, the source result and the conversation position that result came from.
 - Retrying the same acceptance, including after a failure or a restart, returns the same revision and never advances Main twice. Two interleaved acceptances produce one revision.
-- Accepting leaves the other outputs and results of the attempt in the project. Declining to accept changes nothing. The operator can still download an output or open the workflow in ComfyUI without accepting.
+- Accepting leaves the other outputs and results of the attempt in the project. Declining to accept changes nothing. Downloading an output and opening the workflow in ComfyUI belong to their own feature.
 - A Main revision has a stable link that reopens the same view after rename, restart and reopen. It shows the revision, its evidence and its source result, and links back to that result.
 - The result and revision views open inside the workspace layout that `docs/intent.md` describes: the project sidebar, the workspace and the conversation panel. Main appears in the sidebar with its revision. The result keeps its stable link. Viewing a result or a revision makes it the project's last location.
 - An interrupted attempt cannot be accepted, because the engine never reported an end, and the reason is given in words.

@@ -15,7 +15,7 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-15">15 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119) and baseline execution (PR #142) are merged. The operator can draft, approve, run and reopen a scored baseline against a test substitute at the comfy-opt boundary. No real render has run, and reading the sibling sources showed why: the adapter launches <code>clo evaluate</code> with flags it does not accept and reads a result shape comfy-opt does not write. comfy-opt's walking skeleton has merged with a stub scorer that rates every axis 0.0. The test suite has been revised to its protective core (PR #160). The live baseline run, Main acceptance and the idle fork can now be planned in parallel.</dd></div>
+    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119) baseline execution (PR #142) and Main acceptance (PR #195) are merged. The operator can draft, approve, run and reopen a scored baseline against a test substitute at the comfy-opt boundary. No real render has run, and reading the sibling sources showed why: the adapter launches <code>clo evaluate</code> with flags it does not accept and reads a result shape comfy-opt does not write. comfy-opt's walking skeleton has merged with a stub scorer that rates every axis 0.0. The test suite has been revised to its protective core (PR #160). The live baseline run and the idle fork are in planning, and exporting outputs and workflows is a new small item.</dd></div>
   </dl>
 </header>
 
@@ -86,12 +86,21 @@
           </aside>
         </li>
 
-        <li class="slice" id="s-main" data-state="proposed" data-next>
+        <li class="slice" id="s-main" data-state="delivered">
           <h3><a href="../docs/stories/main-acceptance/story.md">Accept a qualifying baseline as Main revision 1</a></h3>
-          <p>The operator accepts a qualifying baseline as Main revision 1, with any missed optional target still visible. They can instead download an output without advancing Main. Branching belongs to <a href="#s-branches">its own feature</a>. The result opens inside the workspace layout of sidebar, workspace and conversation panel that <code>docs/intent.md</code> describes. Baseline execution left it as a full page.</p>
+          <p>The operator accepts a qualifying baseline as Main revision 1, with any missed optional target still visible. Branching belongs to <a href="#s-branches">its own feature</a>. The result opens inside the workspace layout of sidebar, workspace and conversation panel that <code>docs/intent.md</code> describes. Baseline execution left it as a full page.</p>
+          <p class="enables">Merged into <code>main</code> in PR #195. Main lives on the project's <code>main</code> branch, one commit per revision. A placeholder-scored baseline cannot be accepted, and the flow is proven against a test substitute.</p>
           <aside>
             <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a qualifying baseline to accept.</p>
             <p class="awaits"><a href="#l-scoring">Meaningful visual scoring</a> — a result scored by a placeholder does not qualify, so a real baseline cannot be accepted until real scoring exists. The test-backed flow is unaffected.</p>
+          </aside>
+        </li>
+
+        <li class="slice" id="s-export" data-state="proposed" data-next>
+          <h3>Download outputs and open a workflow in ComfyUI</h3>
+          <p>The operator downloads an individual output and exports or opens a selected workflow in ComfyUI, from any recorded result and without accepting anything. Main acceptance delivered without these although <code>docs/intent.md</code> promises them.</p>
+          <aside>
+            <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a recorded result with retained outputs and its workflow.</p>
           </aside>
         </li>
 
