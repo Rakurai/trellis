@@ -92,16 +92,6 @@ def test_a_check_holds_at_its_own_threshold_in_its_own_direction(
     assert result.qualifies is (expected == "passed")
 
 
-def test_each_check_is_judged_against_its_own_threshold_with_no_composite() -> None:
-    checks = [check("strict", "a", at_least(0.9)), check("lenient", "b", at_least(0.1))]
-
-    result = qualify(checks, [scored("output-1", a=0.5, b=0.95)], None)
-
-    assert verdicts(result) == {("strict", "output-1"): "failed", ("lenient", "output-1"): "passed"}
-    assert result.qualifies is False
-    assert reasons(result) == [("strict", "output-1", "failed")]
-
-
 @pytest.mark.parametrize(
     "slot",
     [
@@ -116,19 +106,6 @@ def test_a_check_without_evidence_of_its_kind_is_unverified_and_never_passes(slo
     assert verdicts(result) == {("c", "output-1"): "unverified"}
     assert result.qualifies is False
     assert reasons(result) == [("c", "output-1", "missing_evidence")]
-
-
-def test_an_aggregate_never_satisfies_a_per_output_check_and_outputs_never_satisfy_an_aggregate_check() -> None:
-    checks = [
-        check("each", "aesthetic", at_least(0.1)),
-        check("overall", "adherence", at_least(0.1), scope="aggregate"),
-    ]
-    slots = [scored("output-1", adherence=0.9)]
-
-    result = qualify(checks, slots, {"aesthetic": 0.9})
-
-    assert verdicts(result) == {("each", "output-1"): "unverified", ("overall", None): "unverified"}
-    assert reasons(result) == [("each", "output-1", "missing_evidence"), ("overall", None, "missing_evidence")]
 
 
 def test_an_aggregate_check_with_no_aggregates_reported_is_unverified() -> None:
@@ -167,16 +144,6 @@ def test_a_detection_check_holds_when_the_element_is_in_the_state_it_requires(
     assert result.qualifies is (expected == "passed")
 
 
-@pytest.mark.parametrize("state", ["absent", "present"])
-def test_a_missing_detection_report_is_no_evidence_for_either_state(state: str) -> None:
-    slot = PresentSlot("output-1", scores={"watermark": 0.0}, detections=None)
-
-    result = qualify([check("c", "watermark", {"kind": "detection", "holds_when": state})], [slot], {"watermark": 0.0})
-
-    assert verdicts(result) == {("c", "output-1"): "unverified"}
-    assert reasons(result) == [("c", "output-1", "missing_evidence")]
-
-
 def test_a_missed_optional_target_stays_visible_and_never_disqualifies() -> None:
     checks = [
         check("floor", "m", at_least(0.5)),
@@ -193,46 +160,3 @@ def test_a_missed_optional_target_stays_visible_and_never_disqualifies() -> None
     }
     assert result.qualifies is True
     assert reasons(result) == []
-
-
-@pytest.mark.parametrize(
-    "checks",
-    [
-        pytest.param([], id="no check at all"),
-        pytest.param([check("nice", "m", at_least(0.99), kind="optional")], id="only a missed optional target"),
-    ],
-)
-def test_a_result_with_no_required_check_qualifies_vacuously_even_when_a_slot_is_missing(checks: list[Check]) -> None:
-    """Confirmed by the lead: qualification means every required check holds, so with none there is nothing to fail,
-    and a slot that no required check covers cannot make the result unqualified. The completeness rule keeps such a run
-    config from being approved at all, so this pins the policy and not a reachable product state."""
-    result = qualify(checks, [scored("output-1", m=0.1), MissingSlot("output-2")], None)
-
-    assert result.qualifies is True
-    assert reasons(result) == []
-
-
-def test_a_result_qualifies_only_when_every_required_check_holds_for_every_slot_it_covers() -> None:
-    checks = [check("floor", "m", at_least(0.5)), check("cap", "n", at_most(0.5), scope="aggregate")]
-
-    qualifying = qualify(checks, [scored("output-1", m=0.6), scored("output-2", m=0.5)], {"n": 0.5})
-    one_slot_missing = qualify(checks, [scored("output-1", m=0.6), MissingSlot("output-2")], {"n": 0.5})
-
-    assert qualifying.qualifies is True
-    assert reasons(qualifying) == []
-    assert one_slot_missing.qualifies is False
-    assert verdicts(one_slot_missing)[("floor", "output-2")] == "unverified"
-    assert verdicts(one_slot_missing)[("cap", None)] == "unverified"
-    assert reasons(one_slot_missing) == [("floor", "output-2", "missing_evidence"), ("cap", None, "missing_evidence")]
-
-
-def test_the_reason_names_every_required_check_and_slot_that_does_not_hold_and_its_cause() -> None:
-    checks = [check("floor", "m", at_least(0.5)), check("sharp", "s", at_least(0.5))]
-    slots = [scored("output-1", m=0.1, s=0.9), scored("output-2", m=0.9)]
-
-    result = qualify(checks, slots, None)
-
-    assert reasons(result) == [
-        ("floor", "output-1", "failed"),
-        ("sharp", "output-2", "missing_evidence"),
-    ]

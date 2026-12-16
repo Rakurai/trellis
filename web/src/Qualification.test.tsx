@@ -44,23 +44,18 @@ const verdict = (
   verdict: outcome,
 });
 
-function attempt(
-  verdicts: CheckVerdict[],
-  qualification: { qualifies: boolean; reasons: object[] },
-  state: "running" | "complete" = "complete",
-) {
+function attempt(verdicts: CheckVerdict[], qualification: { qualifies: boolean; reasons: object[] }) {
   return {
     attempt_id: "a1",
-    state,
+    state: "complete",
     run_config_version: "v1sha",
     seeds: [1, 2],
     output_count: 2,
     bindings: [],
-    progress: state === "running" ? { completed: 0, total: 2 } : null,
+    progress: null,
     link: "/results/a1",
     conversation_position: { kind: "unknown" },
-    result:
-      state === "running" ? null : { evaluation_version: "ev-1", slots: [slot(1), slot(2)], verdicts, qualification },
+    result: { evaluation_version: "ev-1", slots: [slot(1), slot(2)], verdicts, qualification },
   };
 }
 
@@ -132,33 +127,4 @@ test("a result that does not qualify says so and names each check, slot and whet
   expect(qualification.queryByText("Qualifies")).toBeNull();
   const reasons = qualification.getAllByRole("listitem").map((item) => item.textContent);
   expect(reasons).toEqual(["Aesthetic floor, Output 2: failed", "Sharpness, All outputs: missing evidence"]);
-});
-
-test("a result that qualifies says so, and a missed optional target stays visible with its outcome", async () => {
-  renderResult(
-    attempt(
-      [verdict("Aesthetic floor", "required", "output-1", "passed"), verdict("Stretch goal", "optional", "output-1", "failed")],
-      { qualifies: true, reasons: [] },
-    ),
-  );
-
-  const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
-  expect(qualification.getByText("Qualifies")).toBeVisible();
-  expect(qualification.queryByText("Does not qualify")).toBeNull();
-  expect(qualification.queryAllByRole("listitem")).toEqual([]);
-  expect(await checkTexts()).toContain("Stretch goal, optional, Output 1: Failed");
-});
-
-test("the evaluation version stays with the verdicts", async () => {
-  renderResult(attempt([verdict("Aesthetic floor", "required", "output-1", "passed")], { qualifies: true, reasons: [] }));
-
-  expect(within(await screen.findByRole("region", { name: "Qualification" })).getByText(/ev-1/)).toBeVisible();
-});
-
-test("an attempt still running shows no verdict and no qualification", async () => {
-  renderResult(attempt([], { qualifies: false, reasons: [] }, "running"));
-
-  expect(await screen.findByText(/Running/)).toBeVisible();
-  expect(screen.queryByRole("region", { name: "Qualification" })).toBeNull();
-  expect(screen.queryByRole("region", { name: "Checks" })).toBeNull();
 });

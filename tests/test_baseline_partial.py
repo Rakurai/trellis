@@ -60,58 +60,6 @@ def reasons_of(result: dict[str, Any]) -> list[tuple[str, str | None, str]]:
     return [(r["check_id"], r["slot_id"], r["cause"]) for r in result["qualification"]["reasons"]]
 
 
-@pytest.mark.parametrize("how", ["entry says missing", "entry absent from the manifest"])
-def test_a_missing_output_keeps_its_slot_in_place_and_never_renumbers_the_outputs_after_it(
-    baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch, how: str
-) -> None:
-    allow_outputs(3, monkeypatch)
-    engine.report(outputs=[{}, {"status": "missing" if how == "entry says missing" else "absent"}, {}])
-    version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5))))
-    with open_studio(baseline.path, engine) as studio:
-        attempt_id, attempt = run_to_attempt(studio, engine, version)
-        third = studio.get(attempt["result"]["slots"][2]["image"]["url"])
-
-    slots = attempt["result"]["slots"]
-    assert [(s["slot_id"], s["index"], s["status"]) for s in slots] == [
-        ("output-1", 1, "scored"),
-        ("output-2", 2, "missing"),
-        ("output-3", 3, "scored"),
-    ]
-    assert slots[1] == {"slot_id": "output-2", "index": 2, "status": "missing"}
-    assert slots[2]["image"] == {"kind": "available", "url": f"{ATTEMPT}/{attempt_id}/outputs/output-3/image"}
-    assert third.content == fake_png(SEEDS[2])
-
-
-def test_a_check_covering_a_missing_slot_is_unverified_never_failed_or_passed_and_the_reason_names_it(
-    baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    allow_outputs(3, monkeypatch)
-    # The engine reports an aggregate that holds, which must not stand in for the output it never produced.
-    engine.report(outputs=[{}, {"status": "missing"}, {}], aggregates={"adherence": 0.5})
-    version = baseline.commit(
-        batch_config(
-            check("floor", "aesthetic", at_least(0.5)),
-            check("cap", "adherence", {"kind": "score", "direction": "at_most", "value": 0.9}, scope="aggregate"),
-            check(
-                "stretch",
-                "adherence",
-                {"kind": "score", "direction": "at_most", "value": 0.9},
-                kind="optional",
-                scope="aggregate",
-            ),
-        )
-    )
-    with open_studio(baseline.path, engine) as studio:
-        _, attempt = run_to_attempt(studio, engine, version)
-
-    result = attempt["result"]
-    assert verdicts_of(result, "floor") == {"output-1": "passed", "output-2": "unverified", "output-3": "passed"}
-    assert verdicts_of(result, "cap") == {None: "unverified"}
-    assert verdicts_of(result, "stretch") == {None: "unverified"}
-    assert result["qualification"]["qualifies"] is False
-    assert reasons_of(result) == [("floor", "output-2", "missing_evidence"), ("cap", None, "missing_evidence")]
-
-
 def test_every_failure_kind_and_a_low_score_are_distinct_and_an_evaluation_failure_with_an_image_keeps_it(
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:

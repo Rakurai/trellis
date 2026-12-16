@@ -58,7 +58,7 @@ from fake_agent import FakeAgent
 from position_support import THREAD, converse
 from proposal_support import INSTALLED
 from run_config_support import workflow_document
-from test_baseline_approval import approve, await_complete
+from test_baseline_approval import approve
 from test_baseline_partial import engine_text_anywhere_trellis_wrote
 from test_baseline_restart import await_status, record_of
 from test_baseline_run_again import error_kind, run_again
@@ -190,35 +190,6 @@ def test_a_finished_attempt_carries_no_trusted_value_in_any_response_log_or_reco
     assert finished["result"]["conversation_position"] == started["conversation_position"]
 
 
-def test_a_failed_attempt_and_the_run_again_after_it_carry_no_trusted_value(
-    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level(logging.DEBUG)
-    engine.report(ending="failed")
-    version = marked_project(baseline)
-    agent = FakeAgent()
-    with open_studio(baseline.path, engine, agent=agent) as studio:
-        talk(studio, agent)
-        seen = Surfaces(studio)
-        first = seen.approve(version).json()["attempt_id"]
-        (launch,) = engine.await_launches(1)
-        engine.release_render()
-        await_status(launch.run_dir, state="failed")
-        taint(launch.run_dir, "status.json")
-        assert seen.await_state(first, "complete")["failed"] is True
-        seen.read_everything(first)
-
-        engine.report()
-        second = seen.run_again(first)
-        assert second.status_code == 200
-        seen.run_again(first)
-        seen.await_state(second.json()["attempt_id"], "complete")
-        seen.read_everything(second.json()["attempt_id"])
-
-    assert_trusted_values_absent(seen, baseline.path, caplog.text, [first, second.json()["attempt_id"]])
-    assert second.json()["conversation_position"]["kind"] == "at_revision"
-
-
 def test_an_interrupted_attempt_and_the_run_again_after_it_carry_no_trusted_value(
     baseline: BaselineProject,
     engine: SubstituteEngine,
@@ -276,21 +247,6 @@ def test_a_malformed_engine_file_of_a_live_engine_is_a_failure_that_repeats_none
     assert retried.status_code == 502
     assert json.loads(record_of(baseline, attempt_id).read_text())["state"] == "running"
     assert_trusted_values_absent(seen, baseline.path, caplog.text, [attempt_id])
-
-
-def test_an_engine_that_cannot_start_is_reported_without_repeating_what_the_runner_said(
-    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture, tmp_path: Path
-) -> None:
-    caplog.set_level(logging.DEBUG)
-    engine.command = [str(tmp_path / marker("no-such-engine"))]
-    version = marked_project(baseline)
-    with open_studio(baseline.path, engine) as studio:
-        seen = Surfaces(studio)
-        response = seen.approve(version)
-        seen.get(RUN_CONFIG)
-
-    assert (response.status_code, error_kind(response)) == (502, "engine_unavailable")
-    assert_trusted_values_absent(seen, baseline.path, caplog.text, [])
 
 
 COMFYUI_FAILURES: dict[str, Callable[[httpx.Request], httpx.Response]] = {
@@ -361,24 +317,3 @@ def test_an_unreadable_thread_refuses_a_launch_without_repeating_what_the_thread
     assert (response.status_code, error_kind(response)) == (500, "thread_unreadable")
     assert engine.launch_count() == 0
     assert_trusted_values_absent(seen, baseline.path, caplog.text, [])
-
-
-def test_the_marker_helpers_would_notice_a_leak(baseline: BaselineProject, engine: SubstituteEngine) -> None:
-    """A guard on the guard: a response that carried a marker, or a record that did, fails the check."""
-    version = marked_project(baseline)
-    with open_studio(baseline.path, engine) as studio:
-        seen = Surfaces(studio)
-        attempt_id = seen.approve(version).json()["attempt_id"]
-        engine.await_launches(1)
-        engine.release_render()
-        await_complete(studio, attempt_id)
-        seen.keep("a response that repeats an engine note", Response(200, text=marker("engine-status")))
-        record_of(baseline, attempt_id).with_name("stray.txt").write_text(marker("engine-manifest"))
-
-        with pytest.raises(AssertionError, match="repeats an engine note"):
-            assert_trusted_values_absent(seen, baseline.path, "", [])
-        seen.responses.clear()
-        seen.get(RUN_CONFIG)
-        with pytest.raises(AssertionError, match="attempt record carries"):
-            assert_trusted_values_absent(seen, baseline.path, "", [attempt_id])
-

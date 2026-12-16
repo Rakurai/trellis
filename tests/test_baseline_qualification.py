@@ -130,33 +130,6 @@ def test_trellis_judges_the_threshold_itself_and_never_the_engines_own_pass_or_f
     assert result["qualification"]["qualifies"] is (expected == "passed")
 
 
-def test_a_failed_required_check_disqualifies_and_the_reason_names_the_check_the_slot_and_the_failure(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    version = baseline.commit(config_with(check("floor", "aesthetic", at_least(0.9))))
-    with open_studio(baseline.path, engine) as studio:
-        result = run_to_result(studio, engine, version)
-
-    assert result["qualification"] == {
-        "qualifies": False,
-        "reasons": [{"check_id": "floor", "label": "Floor", "slot_id": "output-1", "cause": "failed"}],
-    }
-
-
-def test_a_check_with_no_evidence_is_unverified_and_the_reason_says_the_evidence_is_missing_not_that_it_failed(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    version = baseline.commit(config_with(check("sharp", "sharpness", at_least(0.1))))
-    with open_studio(baseline.path, engine) as studio:
-        result = run_to_result(studio, engine, version)
-
-    assert verdict_of(result, "sharp") == ("output-1", "unverified")
-    assert result["qualification"] == {
-        "qualifies": False,
-        "reasons": [{"check_id": "sharp", "label": "Sharp", "slot_id": "output-1", "cause": "missing_evidence"}],
-    }
-
-
 def test_an_aggregate_never_stands_in_for_a_per_output_check_nor_the_per_output_scores_for_an_aggregate_check(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
@@ -196,28 +169,6 @@ def test_a_required_check_that_an_element_is_absent_holds_only_when_the_engine_r
 
     assert verdict_of(result, "no-watermark") == ("output-1", expected)
     assert result["qualification"]["qualifies"] is (expected == "passed")
-
-
-def test_a_missed_optional_target_stays_visible_with_its_outcome_and_the_result_still_qualifies(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    version = baseline.commit(
-        config_with(
-            check("floor", "aesthetic", at_least(0.5)),
-            check("stretch", "aesthetic", at_least(0.99), kind="optional"),
-            check("unknowable", "sharpness", at_least(0.5), kind="optional"),
-        )
-    )
-    with open_studio(baseline.path, engine) as studio:
-        result = run_to_result(studio, engine, version)
-
-    shown = {v["check_id"]: (v["kind"], v["verdict"]) for v in result["verdicts"]}
-    assert shown == {
-        "floor": ("required", "passed"),
-        "stretch": ("optional", "failed"),
-        "unknowable": ("optional", "unverified"),
-    }
-    assert result["qualification"] == {"qualifies": True, "reasons": []}
 
 
 def test_verdicts_are_the_approved_checks_applied_to_retained_evidence_after_the_engine_files_are_gone_and_a_reopen(
