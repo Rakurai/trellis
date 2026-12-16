@@ -9,10 +9,13 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Form, Request, UploadFile
+from fastapi import Path as PathParam
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
@@ -45,6 +48,7 @@ from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, Vers
 from trellis_studio.references import MAX_BYTES, ReferenceStore, ReferenceView
 from trellis_studio.run_config_view import RunConfigView
 from trellis_studio.thread import THREAD_ID, ForkThreadView, MessageAccepted, StopAccepted, Thread, ThreadView
+from trellis_studio.trusted import HANDLE_PATTERN, TrustedListing, TrustedOutcome, TrustedStore
 
 logger = logging.getLogger("trellis_studio")
 
@@ -104,7 +108,14 @@ _STATUS = {
     ErrorKind.MAIN_CHANGED: 409,
     ErrorKind.WORKING_TREE_CONFLICT: 409,
     ErrorKind.MAIN_WRITE_FAILED: 500,
+    ErrorKind.TRUSTED_ENTRY_INVALID: 422,
+    ErrorKind.TRUSTED_STORE_UNAVAILABLE: 503,
+    ErrorKind.TRUSTED_ENTRY_FAILED: 500,
+    ErrorKind.TRUSTED_VALUE_DETECTED: 422,
+    ErrorKind.TRUSTED_HANDLE_NOT_FOUND: 404,
 }
+
+TRUSTED_PATH = "/api/project/trusted"
 
 DEFAULT_ENGINE_COMMANDS = EngineCommands(import_command=("comfy-opt",), evaluate_command=("clo",))
 
@@ -149,6 +160,14 @@ def _not_blank(text: str) -> str:
     if not text.strip():
         raise ValueError("The message is blank.")
     return text
+
+
+class TrustedValueRequest(BaseModel):
+    """The value arrives only in this body and is held as a secret, so no repr or log line carries it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: Annotated[SecretStr, Field(min_length=1)]
 
 
 class SendRequest(BaseModel):
@@ -200,6 +219,26 @@ def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
     return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
 
 
+def _declared_message_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
+    """The failures of a message route. Its 422 is either a refusal of the message's content or, for a blank message,
+    the framework's validation error, so the document names both bodies."""
+    responses = _declared_failures(*kinds)
+    responses[422] = {
+        "description": "Unprocessable Content",
+        "content": {
+            "application/json": {
+                "schema": {
+                    "anyOf": [
+                        {"$ref": "#/components/schemas/ErrorResponse"},
+                        {"$ref": "#/components/schemas/HTTPValidationError"},
+                    ]
+                }
+            }
+        },
+    }
+    return responses
+
+
 def create_app(
     web_root: Path = BUILT_WEB_APP,
     project_path: Path | None = None,
@@ -228,6 +267,7 @@ def create_app(
     forks: ForkService | None = None
     main: MainStore | None = None
     acceptances: AcceptanceService | None = None
+    trusted: TrustedStore | None = None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -253,7 +293,7 @@ def create_app(
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
-        nonlocal held, references, proposal, main, thread, forks, open_failure
+        nonlocal held, references, proposal, main, thread, forks, trusted, open_failure
         started = time.monotonic()
         logger.info("%s project started: %s", operation, directory)
         try:
@@ -265,14 +305,21 @@ def create_app(
                 references = ReferenceStore(state / "references")
                 proposal = ProposalStore(Path(held.view.path), references, node_source)
                 main = MainStore(Path(held.view.path))
+                store = trusted = TrustedStore(state)
                 thread = Thread(
                     state / "threads" / THREAD_ID,
                     state / "agent",
                     agent,
-                    lambda record: StudioOperations(references, proposal, record),
+                    lambda record: StudioOperations(references, proposal, record, store),
+                    trusted=store,
                 )
                 forks = ForkService(
-                    Path(held.view.path), AttemptStore(Path(held.view.path) / ".git"), references, node_source, agent
+                    Path(held.view.path),
+                    AttemptStore(Path(held.view.path) / ".git"),
+                    references,
+                    node_source,
+                    store,
+                    agent,
                 )
         except StudioError as error:
             elapsed = time.monotonic() - started
@@ -300,6 +347,20 @@ def create_app(
     def studio_error(_: Request, error: StudioError) -> JSONResponse:
         body = ErrorResponse(error=ErrorBody(kind=error.kind, message=error.message))
         return JSONResponse(body.model_dump(mode="json"), status_code=_STATUS[error.kind])
+
+    @app.exception_handler(RequestValidationError)
+    async def scrub_trusted_validation(request: Request, error: RequestValidationError) -> Response:
+        """Validation detail echoes the submitted input, so the trusted routes answer with fixed words only."""
+        if not request.url.path.startswith(TRUSTED_PATH):
+            return await request_validation_exception_handler(request, error)
+        refusal = ErrorResponse(
+            error=ErrorBody(
+                kind=ErrorKind.TRUSTED_ENTRY_INVALID,
+                message="The handle or value is not valid. A handle is 1 to 64 letters, digits, underscores or "
+                "hyphens, and the value is sent as non-empty text in the request body.",
+            )
+        )
+        return JSONResponse(refusal.model_dump(mode="json"), status_code=_STATUS[ErrorKind.TRUSTED_ENTRY_INVALID])
 
     @app.get("/api/studio")
     def studio() -> StudioView:
@@ -352,8 +413,12 @@ def create_app(
     @app.post(
         "/api/project/conversations/integration/messages",
         status_code=202,
-        responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN, ErrorKind.REPLY_IN_PROGRESS, ErrorKind.THREAD_UNREADABLE
+        responses=_declared_message_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.REPLY_IN_PROGRESS,
+            ErrorKind.THREAD_UNREADABLE,
+            ErrorKind.TRUSTED_VALUE_DETECTED,
+            ErrorKind.TRUSTED_STORE_UNAVAILABLE,
         ),
     )
     async def send_message(request: SendRequest) -> MessageAccepted:
@@ -500,6 +565,47 @@ def create_app(
         content, media_type = await open_references().media(reference_id)
         return Response(content, media_type=media_type)
 
+    def open_trusted() -> TrustedStore:
+        if trusted is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return trusted
+
+    @app.get(
+        TRUSTED_PATH,
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.TRUSTED_STORE_UNAVAILABLE, ErrorKind.TRUSTED_ENTRY_FAILED
+        ),
+    )
+    async def list_trusted() -> TrustedListing:
+        return await open_trusted().listing()
+
+    @app.put(
+        TRUSTED_PATH + "/{handle}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.TRUSTED_ENTRY_INVALID,
+            ErrorKind.TRUSTED_STORE_UNAVAILABLE,
+            ErrorKind.TRUSTED_ENTRY_FAILED,
+        ),
+    )
+    async def register_trusted(
+        handle: Annotated[str, PathParam(pattern=HANDLE_PATTERN)], request: TrustedValueRequest
+    ) -> TrustedOutcome:
+        return await open_trusted().register(handle, request.value)
+
+    @app.delete(
+        TRUSTED_PATH + "/{handle}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.TRUSTED_ENTRY_INVALID,
+            ErrorKind.TRUSTED_HANDLE_NOT_FOUND,
+            ErrorKind.TRUSTED_STORE_UNAVAILABLE,
+            ErrorKind.TRUSTED_ENTRY_FAILED,
+        ),
+    )
+    async def delete_trusted(handle: Annotated[str, PathParam(pattern=HANDLE_PATTERN)]) -> TrustedOutcome:
+        return await open_trusted().delete(handle)
+
     @app.post(
         "/api/project/proposal/versions",
         responses=_declared_failures(
@@ -592,12 +698,14 @@ def create_app(
     @app.post(
         "/api/project/forks/{fork_id}/messages",
         status_code=202,
-        responses=_declared_failures(
+        responses=_declared_message_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
             ErrorKind.FORK_DAMAGED,
             ErrorKind.REPLY_IN_PROGRESS,
             ErrorKind.THREAD_UNREADABLE,
+            ErrorKind.TRUSTED_VALUE_DETECTED,
+            ErrorKind.TRUSTED_STORE_UNAVAILABLE,
         ),
     )
     async def send_fork_message(fork_id: str, request: SendRequest) -> MessageAccepted:

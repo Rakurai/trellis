@@ -281,6 +281,7 @@ def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_re
         "list_references": (None, False),
         "read_proposal_version": ({"version_id": identifier(first)}, False),
         "draft_run_config": (complete_draft(reference, based_on=identifier(first)), True),
+        "list_trusted_handles": (None, False),
     }
     assert set(calls) == set(OPERATION_NAMES)
     unchanged = repository_state(session.project)
@@ -327,6 +328,7 @@ def test_nothing_the_agent_sends_or_reads_is_logged_beyond_operation_names_and_c
     draft["checks"][0]["label"] = "CANARY-LABEL-77"  # type: ignore[index]
 
     session.reply.call("list_references")
+    session.reply.call("list_trusted_handles")
     saved_draft = session.reply.call("draft_run_config", draft)
     session.reply.call("read_proposal_version", {"version_id": None})
     malformed = draft_input(based_on=str(saved_draft.content["version_id"])) | {"seeds": "CANARY-BAD-77"}

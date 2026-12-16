@@ -25,6 +25,7 @@ from trellis_studio.agent.operations import (
 )
 from trellis_studio.agent.runtime import ReplyRequest
 
+LIST_TRUSTED_HANDLES = "list_trusted_handles"
 STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
 SAVED = OperationResult(refused=False, content={"kind": "saved", "version_id": "v" * 40})
 
@@ -39,6 +40,10 @@ class RecordingOperations:
     async def list_references(self) -> OperationResult:
         self.calls.append((LIST_REFERENCES, None))
         return OperationResult(refused=False, content={"references": []})
+
+    async def list_trusted_handles(self) -> OperationResult:
+        self.calls.append((LIST_TRUSTED_HANDLES, None))
+        return OperationResult(refused=False, content={"handles": ["codename"]})
 
     async def read_proposal_version(self, arguments: object) -> OperationResult:
         self.calls.append((READ_PROPOSAL_VERSION, arguments))
@@ -135,7 +140,16 @@ def test_an_operation_that_raises_is_reported_without_its_text_and_logged_by_cla
     assert "RuntimeError" in caplog.text
 
 
-@pytest.mark.parametrize("name", ["mcp__trellis__draft_run_config"])
+def test_the_agent_can_call_list_trusted_handles_and_it_runs_the_operation_with_no_arguments() -> None:
+    operations = RecordingOperations()
+
+    (result,) = calls(operations, (LIST_TRUSTED_HANDLES, {}))
+
+    assert operations.calls == [(LIST_TRUSTED_HANDLES, None)]
+    assert result.is_error is False and json.loads(text_of(result)) == {"handles": ["codename"]}
+
+
+@pytest.mark.parametrize("name", ["mcp__trellis__draft_run_config", "mcp__trellis__list_trusted_handles"])
 def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
     decision = decide(name, {})
 

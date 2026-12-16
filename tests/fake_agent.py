@@ -56,7 +56,7 @@ class FakeReply(AgentReply):
         operations = self.request.operations
         assert operations is not None, "the studio gave the agent no operations"
         operation = getattr(operations, name)
-        call = operation() if name == "list_references" else operation(arguments)
+        call = operation() if name in ("list_references", "list_trusted_handles") else operation(arguments)
         return asyncio.run_coroutine_threadsafe(call, self._loop)
 
     def call(self, name: str, arguments: object | None = None) -> OperationResult:
