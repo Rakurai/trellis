@@ -20,7 +20,7 @@ export interface FakeEntry {
   message_id?: string;
 }
 
-export interface FakeReference {
+interface FakeReference {
   id: string;
   purpose: string;
   filename: string;
@@ -45,19 +45,15 @@ interface Options {
 const knownLocations = ["integration"];
 
 /** A project event stream the test controls: it can push events, drop and come back as a browser's does. */
-export function fakeEventStream() {
+function fakeEventStream() {
   const listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>();
   let connected = false;
-  let opened = 0;
-  let closed = 0;
   const open: OpenEventStream = () => {
     connected = true;
-    opened += 1;
     const stream: EventStreamLike = {
       addEventListener: (name, listener) => listeners.set(name, [...(listeners.get(name) ?? []), listener]),
       close: () => {
         connected = false;
-        closed += 1;
       },
     };
     return stream;
@@ -67,13 +63,6 @@ export function fakeEventStream() {
   };
   return {
     open,
-    /** How many streams the page has opened and closed, so a test can see that the workspace opens one. */
-    get opened() {
-      return opened;
-    },
-    get closed() {
-      return closed;
-    },
     /** Delivers a change event while the stream is up. A dropped stream delivers nothing. */
     emit: (name: string, data: unknown) => {
       if (connected) dispatch(name, data);
@@ -238,5 +227,5 @@ export function fakeStudio(options: Options = {}) {
       return version;
     },
   };
-  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events, versions: proposal.versions };
+  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events };
 }

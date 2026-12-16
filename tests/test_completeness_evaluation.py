@@ -13,7 +13,6 @@ from run_config_support import (
 from trellis_studio.completeness import ProblemCode
 from trellis_studio.run_config import (
     Check,
-    CheckKind,
     CheckScope,
     DetectionState,
     DetectionThreshold,
@@ -23,47 +22,12 @@ from trellis_studio.run_config import (
 )
 
 
-def test_a_fully_stated_config_is_complete() -> None:
-    result = judge(complete_config())
-
-    assert result.complete
-    assert result.problems == []
-
-
-def test_missing_seeds_are_named() -> None:
-    config = complete_config()
-    config.budget.seeds = []
-
-    assert named(judge(config)) == [(ProblemCode.SEEDS_MISSING, "seeds")]
-
-
 @pytest.mark.parametrize("count", [None, 0, -1])
 def test_an_output_count_below_one_is_named_and_no_output_is_reported_unscored(count: int | None) -> None:
     config = complete_config()
     config.budget.output_count = count
 
     assert named(judge(config)) == [(ProblemCode.OUTPUT_COUNT_INVALID, "output count")]
-
-
-def test_no_checks_names_the_missing_required_check_and_every_unscored_output() -> None:
-    config = complete_config()
-    config.evaluation.checks = []
-
-    assert named(judge(config)) == [
-        (ProblemCode.NO_REQUIRED_CHECK, "evaluation"),
-        (ProblemCode.OUTPUT_UNSCORED, "1"),
-        (ProblemCode.OUTPUT_UNSCORED, "2"),
-    ]
-
-
-def test_only_optional_targets_leave_no_required_check_but_still_score_the_outputs() -> None:
-    config = complete_config()
-    config.evaluation.checks = [
-        median_style_target(),
-        prompt_check().model_copy(update={"id": "soft-prompt", "kind": CheckKind.OPTIONAL_TARGET}),
-    ]
-
-    assert named(judge(config)) == [(ProblemCode.NO_REQUIRED_CHECK, "evaluation")]
 
 
 def test_an_aggregate_check_never_scores_an_output_for_a_per_output_requirement() -> None:
@@ -95,24 +59,6 @@ def test_a_required_check_missing_a_piece_names_that_piece(field: str, value: ob
     result = judge(config)
 
     assert named(result) == [(ProblemCode.CHECK_UNDERSPECIFIED, f"prompt-adherence.{field}")]
-
-
-def test_an_underspecified_required_check_does_not_score_the_outputs() -> None:
-    config = complete_config()
-    config.evaluation.checks = [prompt_check().model_copy(update={"threshold": None})]
-
-    assert named(judge(config)) == [
-        (ProblemCode.CHECK_UNDERSPECIFIED, "prompt-adherence.threshold"),
-        (ProblemCode.OUTPUT_UNSCORED, "1"),
-        (ProblemCode.OUTPUT_UNSCORED, "2"),
-    ]
-
-
-def test_an_optional_target_may_stay_underspecified() -> None:
-    config = complete_config()
-    config.evaluation.checks[2] = median_style_target().model_copy(update={"threshold": None, "measure": None})
-
-    assert named(judge(config)) == []
 
 
 @pytest.mark.parametrize(

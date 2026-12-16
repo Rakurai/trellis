@@ -17,7 +17,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import psutil
@@ -97,12 +97,8 @@ class BaselineProject:
     def commit(self, config: dict[str, object] | None = None, workflow: bytes = WORKFLOW_BYTES) -> str:
         """Add a version to the proposal ref and return its commit identifier."""
         text = json.dumps(config if config is not None else complete_run_config())
-        return self.commit_text(text, workflow)
-
-    def commit_text(self, run_config_text: str, workflow: bytes = WORKFLOW_BYTES) -> str:
-        """Add a version whose run config file holds exactly `run_config_text`, readable or not."""
         parent = self.newest()
-        config_blob = plumb(self.path, "hash-object", "-w", "--stdin", stdin=run_config_text.encode())
+        config_blob = plumb(self.path, "hash-object", "-w", "--stdin", stdin=text.encode())
         workflow_blob = plumb(self.path, "hash-object", "-w", "--no-filters", "--stdin", stdin=workflow)
         workflows = plumb(self.path, "mktree", stdin=f"100644 blob {workflow_blob}\tbaseline.json\n".encode())
         entries = f"100644 blob {config_blob}\t{RUN_CONFIG_FILE}\n040000 tree {workflows}\tworkflows\n"
@@ -229,11 +225,11 @@ class SubstituteEngine:
         wait_until(reaped, f"the engine of run {run_id} to exit")
         return ended[0]
 
-    def launch_stray(self, run_dir: Path, run_id: str, seeds: tuple[int, ...] = (7,)) -> subprocess.Popen[bytes]:
+    def launch_stray(self, run_dir: Path, run_id: str) -> subprocess.Popen[bytes]:
         """Start a substitute engine that no attempt records, as a launch whose record write never happened leaves."""
         run_dir.mkdir(parents=True)
         (run_dir / ENGINE_WORKFLOW_FILE).write_bytes(WORKFLOW_BYTES)
-        goal = {"evaluation_version": EVALUATION_VERSION, "seeds": list(seeds), "output_count": len(seeds)}
+        goal = {"evaluation_version": EVALUATION_VERSION, "seeds": [7], "output_count": 1}
         (run_dir / "goal-spec.json").write_text(json.dumps({**goal, "bindings": [], "checks": []}))
         return subprocess.Popen(
             [
@@ -267,24 +263,9 @@ def live_identity() -> ProcessIdentity:
     return ProcessIdentity(os.getpid(), datetime.fromtimestamp(psutil.Process().create_time(), UTC))
 
 
-def identity_of_another_start() -> ProcessIdentity:
-    """A running process's id with a start time ten seconds off, as a reused process id looks."""
-    live = live_identity()
-    return ProcessIdentity(live.pid, live.started_at - timedelta(seconds=10))
-
-
-def gone_identity() -> ProcessIdentity:
-    """The identity of a process that existed, ended and was reaped: no process holds its id."""
-    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    identity = ProcessIdentity(process.pid, datetime.fromtimestamp(psutil.Process(process.pid).create_time(), UTC))
-    process.kill()
-    process.wait()
-    return identity
-
-
-def wait_until(condition: Callable[[], bool], what: str, timeout: float = 30) -> None:
+def wait_until(condition: Callable[[], bool], what: str) -> None:
     """Poll a condition on another process's evidence, failing with a clear message at the deadline."""
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + 30
     while not condition():
         if time.monotonic() > deadline:
             raise AssertionError(f"timed out waiting for {what}")

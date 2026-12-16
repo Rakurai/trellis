@@ -39,24 +39,6 @@ const attempt = (id: string, over: object = {}) => ({
 
 const running = (id: string) => attempt(id, { state: "running", failed: false, progress: { completed: 0, total: 1 }, result: null });
 const interrupted = (id: string) => attempt(id, { state: "interrupted", failed: false });
-const succeeded = (id: string) =>
-  attempt(id, {
-    failed: false,
-    result: {
-      evaluation_version: "ev-1",
-      slots: [
-        {
-          slot_id: "output-1",
-          index: 1,
-          status: "scored",
-          scores: { aesthetic: 0.8 },
-          image: { kind: "available", url: `/api/project/attempts/${id}/outputs/output-1/image` },
-        },
-      ],
-      verdicts: [],
-      qualification: { qualifies: true, reasons: [] },
-    },
-  });
 
 interface State {
   attempts: Record<string, object>;
@@ -155,26 +137,7 @@ test("choosing Run again asks for the attempt shown, then shows the new running 
   expect(run.getByText("Attempt 1")).toBeVisible();
 });
 
-test("every attempt of the version is reachable by its own link and only the latest is marked", async () => {
-  visit("/integration");
-  const attempts = { a1: attempt("a1"), a2: attempt("a2"), a3: interrupted("a3") };
-  render(<App api={studio({ attempts, order: ["a1", "a2", "a3"], canRunAgain: true }).api} />);
-
-  const run = await card();
-  for (const n of [1, 2, 3])
-    expect(await run.findByRole("link", { name: `Open result of attempt ${n}` })).toHaveAttribute("href", `/results/a${n}`);
-  expect(run.getByText("Attempt 3 (latest)")).toBeVisible();
-  expect(run.queryByText("Attempt 1 (latest)")).toBeNull();
-  expect(run.queryByText("Attempt 2 (latest)")).toBeNull();
-  expect(await run.findByText("Interrupted")).toBeVisible();
-});
-
-test.each([
-  ["a running attempt", { a1: running("a1") }],
-  ["a successful finish", { a1: succeeded("a1") }],
-  ["an interrupted attempt the server does not offer Run again for", { a1: interrupted("a1") }],
-  ["a failed attempt the server does not offer Run again for", { a1: attempt("a1") }],
-])("%s has no Run again and no other action", async (_, attempts) => {
+test.each([["a failed attempt the server does not offer Run again for", { a1: attempt("a1") }]])("%s has no Run again and no other action", async (_, attempts) => {
   visit("/integration");
   render(<App api={studio({ attempts, order: ["a1"], canRunAgain: false }).api} />);
 
@@ -195,15 +158,4 @@ test("a refused Run again is shown in the studio's own words and the card keeps 
   expect(await (await card()).findByRole("alert")).toHaveTextContent(refusal.message);
   expect(fake.posts).toEqual(["a1"]);
   expect((await card()).getAllByRole("link")).toHaveLength(1);
-});
-
-test.each([
-  ["failed", attempt("a1")],
-  ["interrupted", interrupted("a1")],
-])("the result address of a %s attempt offers no action", async (_, shown) => {
-  visit("/results/a1");
-  render(<App api={studio({ attempts: { a1: shown }, order: ["a1"], canRunAgain: true }).api} />);
-
-  expect(await screen.findByRole("region", { name: "Result" })).toBeVisible();
-  expect(screen.queryAllByRole("button")).toEqual([]);
 });

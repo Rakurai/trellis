@@ -1,4 +1,4 @@
-"""An approval whose engine command cannot be started (slice #65, R6)."""
+"""An approval whose engine command cannot be started."""
 
 from pathlib import Path
 

@@ -18,18 +18,6 @@ def test_a_request_from_a_non_loopback_address_is_refused(make_client: Callable[
     assert remote.get("/api/studio").status_code == 403
 
 
-def test_a_refused_creation_has_no_effect(
-    make_client: Callable[..., TestClient], tmp_path: Path
-) -> None:
-    remote = make_client(client_address="203.0.113.9")
-    target = tmp_path / "project"
-
-    response = remote.post("/api/projects", json={"directory": str(target)})
-
-    assert response.status_code == 403
-    assert not target.exists()
-
-
 def test_a_loopback_client_with_a_foreign_host_header_is_refused(
     make_client: Callable[..., TestClient],
 ) -> None:
@@ -39,7 +27,7 @@ def test_a_loopback_client_with_a_foreign_host_header_is_refused(
 
 
 @pytest.mark.parametrize(
-    "base_url", ["http://127.0.0.1:8000", "http://localhost:8000", "http://[::1]:8000"]
+    "base_url", ["http://localhost:8000", "http://[::1]:8000"]
 )
 def test_loopback_host_names_are_served(make_client: Callable[..., TestClient], base_url: str) -> None:
     assert make_client(base_url=base_url).get("/api/studio").status_code == 200

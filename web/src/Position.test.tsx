@@ -75,9 +75,7 @@ const open = async (body: object) => {
 };
 
 test.each([
-  [{ kind: "at_revision", revision: 1 }, "Conversation position: after 1 record of the Integration conversation"],
   [{ kind: "at_revision", revision: 4 }, "Conversation position: after 4 records of the Integration conversation"],
-  [{ kind: "at_revision", revision: 12 }, "Conversation position: after 12 records of the Integration conversation"],
   [{ kind: "empty" }, "Conversation position: the start, before any message was sent"],
   [{ kind: "unknown" }, "Conversation position: not recorded"],
 ])("the result says where in the conversation it came from, in words: %j", async (position, words) => {

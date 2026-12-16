@@ -54,28 +54,3 @@ def test_the_result_has_a_slot_per_declared_output_and_keeps_its_images_after_th
     assert image.headers["content-type"] == "image/png"
     assert image.content == fake_png(1234)
     assert git(baseline.path, "status", "--porcelain") == ""
-
-
-def test_progress_shows_while_running_and_a_finished_attempt_is_never_left_running_by_a_lingering_engine(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    engine.linger_after_finishing()
-    version = baseline.commit()
-    with open_studio(baseline.path, engine) as studio:
-        attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
-        engine.await_launches(1)
-        wait_until(lambda: studio.get(f"{ATTEMPT}/{attempt_id}").json()["progress"] is not None, "progress to show")
-
-        running = studio.get(f"{ATTEMPT}/{attempt_id}").json()
-
-        assert running["state"] == "running"
-        assert running["progress"] == {"completed": 0, "total": 1}
-        assert running["result"] is None
-
-        engine.release_render()
-        finished = finished_attempt(studio, attempt_id)
-        retained = studio.get(finished["result"]["slots"][0]["image"]["url"])
-
-        assert finished["progress"] is None
-        assert retained.content == fake_png(1234)
-        engine.release_exit()

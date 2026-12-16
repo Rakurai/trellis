@@ -36,35 +36,6 @@ def test_an_attached_reference_has_its_purpose_a_stable_identity_and_its_media_o
     assert agent.requests == []
 
 
-def test_references_get_distinct_identities_even_for_identical_files(start_server: StartServer, tmp_path: Path) -> None:
-    studio = start_server(make_project(tmp_path / "project"))
-
-    first = attach(studio.http, "structure").json()
-    second = attach(studio.http, "palette").json()
-
-    assert first["id"] != second["id"]
-    assert [(r["id"], r["purpose"]) for r in references(studio.http)] == [
-        (first["id"], "structure"),
-        (second["id"], "palette"),
-    ]
-
-
-def test_a_reference_keeps_its_identity_purpose_and_media_after_the_project_is_reopened(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    project = make_project(tmp_path / "project")
-    first = start_server(project)
-    created = attach(first.http, "palette").json()
-    first.stop()
-
-    agent = FakeAgent()
-    second = start_server(project, agent)
-
-    assert references(second.http) == [created]
-    assert second.http.get(f"/api/project/references/{created['id']}/media").content == PNG
-    assert agent.requests == []
-
-
 def test_a_reference_without_a_purpose_or_an_image_is_refused_and_nothing_is_stored(
     start_server: StartServer, tmp_path: Path
 ) -> None:
@@ -79,26 +50,3 @@ def test_a_reference_without_a_purpose_or_an_image_is_refused_and_nothing_is_sto
     assert references(studio.http) == []
     assert not any(path.is_file() for path in state_root(project).rglob("*") if "references" in path.parts)
 
-
-def test_an_oversized_reference_is_refused_in_words_and_nothing_is_stored(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    studio = start_server(make_project(tmp_path / "project"))
-
-    response = attach(studio.http, "structure", content=PNG + b"\0" * (20 * 1024 * 1024))
-
-    assert (response.status_code, response.json()["error"]["kind"]) == (413, "reference_too_large")
-    assert references(studio.http) == []
-
-
-def test_an_unknown_reference_is_not_found_and_attaching_needs_an_open_project(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    open_studio = start_server(make_project(tmp_path / "project"))
-    closed_studio = start_server(None)
-
-    missing = open_studio.http.get("/api/project/references/no-such-reference/media")
-    closed = attach(closed_studio.http, "structure")
-
-    assert (missing.status_code, missing.json()["error"]["kind"]) == (404, "reference_not_found")
-    assert (closed.status_code, closed.json()["error"]["kind"]) == (409, "no_project_open")

@@ -112,8 +112,6 @@ def complete_config() -> RunConfig:
 @dataclass
 class FakeSources:
     workflows: dict[str, object] = field(default_factory=lambda: {WORKFLOW_PATH: workflow_document()})
-    node_types: NodeTypeAvailability = NodeTypesInstalled(INSTALLED)
-    references: Collection[str] = (REFERENCE_ID,)
 
     async def read_workflow(self, path: str) -> WorkflowRead:
         if path not in self.workflows:
@@ -121,10 +119,10 @@ class FakeSources:
         return WorkflowFound(self.workflows[path])
 
     async def installed_node_types(self) -> NodeTypeAvailability:
-        return self.node_types
+        return NodeTypesInstalled(INSTALLED)
 
     async def reference_ids(self) -> Collection[str]:
-        return self.references
+        return (REFERENCE_ID,)
 
 
 def judge(config: RunConfig, sources: CompletenessSources | None = None) -> Completeness:

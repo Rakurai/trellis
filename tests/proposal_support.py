@@ -33,13 +33,9 @@ class FakeNodeTypes:
         return self.availability
 
 
-def workflow_text(slot_title: str = "Structure") -> str:
+def workflow_text() -> str:
     """A UI-format workflow with its own distinctive formatting, so a stored copy is checked byte for byte."""
-    document = workflow_document()
-    nodes = document["nodes"]
-    assert isinstance(nodes, list)
-    nodes[0]["title"] = slot_title
-    return json.dumps(document, indent=1)
+    return json.dumps(workflow_document(), indent=1)
 
 
 def prompt_check() -> dict[str, object]:
@@ -85,13 +81,13 @@ def save_body(
     }
 
 
-def complete_body(reference_id: str, workflow: str | None = None, seeds: Iterable[int] = (11, 12)) -> dict[str, object]:
+def complete_body(reference_id: str, workflow: str | None = None) -> dict[str, object]:
     """Everything `docs/model.md` asks for, so the version is complete once its node types are known."""
     return save_body(
         workflow if workflow is not None else workflow_text(),
         bindings=[(reference_id, "Structure")],
         checks=[prompt_check(), style_target()],
-        seeds=seeds,
+        seeds=(11, 12),
         output_count=2,
     )
 

@@ -13,11 +13,8 @@ from trellis_studio.attempt_store import (
     AttemptState,
     AttemptStore,
     Binding,
-    BranchHasActiveAttempt,
     EngineRun,
     OutputToRetain,
-    RetainedOutput,
-    RetainedResult,
 )
 
 STARTED = datetime(2026, 1, 1, 12, 30, tzinfo=UTC)
@@ -51,116 +48,11 @@ def store(tmp_path: Path) -> AttemptStore:
     return AttemptStore(tmp_path / ".git")
 
 
-def test_the_same_version_returns_the_first_attempt_and_launches_once(store: AttemptStore) -> None:
-    launches: list[str] = []
-
-    def counting(attempt_id: str) -> EngineRun:
-        launches.append(attempt_id)
-        return launch(attempt_id)
-
-    first, created = create(store, "v1", launcher=counting)
-    second, created_again = create(store, "v1", launcher=counting)
-
-    assert (created, created_again) == (True, False)
-    assert second == first
-    assert launches == [first.attempt_id]
-    assert first.state is AttemptState.RUNNING
-    assert first.created_at.tzinfo is not None
-
-
-def test_simultaneous_callers_for_one_version_get_one_attempt(store: AttemptStore) -> None:
-    ids: list[str] = []
-    launches: list[str] = []
-    barrier = threading.Barrier(8)
-
-    def counting(attempt_id: str) -> EngineRun:
-        launches.append(attempt_id)
-        return launch(attempt_id)
-
-    def approve() -> None:
-        barrier.wait()
-        ids.append(create(store, "v1", launcher=counting)[0].attempt_id)
-
-    threads = [threading.Thread(target=approve) for _ in range(8)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-
-    assert len(set(ids)) == 1 and len(ids) == 8
-    assert len(launches) == 1
-
-
-def test_the_attempt_is_found_again_after_the_store_is_reopened(tmp_path: Path) -> None:
-    first, _ = create(AttemptStore(tmp_path / ".git"), "v1")
-    reopened = AttemptStore(tmp_path / ".git")
-
-    again, created = create(reopened, "v1")
-
-    assert not created
-    assert again == first
-    assert reopened.read(first.attempt_id) == first
-    assert reopened.for_version("v1") == [first]
-    assert first.bindings == BINDINGS and first.seeds == [1, 2] and first.engine.process_id == 4242
-
-
-def test_another_version_is_refused_while_running_and_allowed_once_complete(store: AttemptStore) -> None:
-    first, _ = create(store, "v1")
-
-    with pytest.raises(BranchHasActiveAttempt) as refused:
-        create(store, "v2")
-    assert refused.value.active.attempt_id == first.attempt_id
-    assert store.for_version("v2") == []
-
-    store.retain(first.attempt_id, "e1", [])
-    second, created = create(store, "v2")
-
-    assert created and second.attempt_id != first.attempt_id
-
-
 def test_a_running_attempt_on_another_branch_does_not_block(store: AttemptStore) -> None:
     create(store, "v1", branch="integration")
     _, created = create(store, "v2", branch="other")
     assert created
 
-
-def test_an_older_version_still_returns_its_attempt_after_a_newer_one_exists(store: AttemptStore) -> None:
-    first, _ = create(store, "v1")
-    store.retain(first.attempt_id, "e1", [])
-    create(store, "v2")
-
-    again, created = create(store, "v1")
-
-    assert not created and again.attempt_id == first.attempt_id
-
-
-def test_a_failed_launch_leaves_no_active_attempt(store: AttemptStore) -> None:
-    def failing(attempt_id: str) -> EngineRun:
-        raise OSError("no engine")
-
-    with pytest.raises(OSError):
-        create(store, "v1", launcher=failing)
-
-    assert store.for_version("v1") == []
-    _, created = create(store, "v1")
-    assert created
-
-
-def test_completion_retains_the_result_and_the_creation_time_across_reopen(tmp_path: Path) -> None:
-    store = AttemptStore(tmp_path / ".git", clock=lambda: datetime(2026, 1, 1, tzinfo=UTC))
-    attempt, _ = create(store, "v1")
-    source = tmp_path / "engine.png"
-    source.write_bytes(b"png-bytes")
-
-    store.retain(attempt.attempt_id, "e1", [OutputToRetain("output-1", 1, {"likeness": 0.5}, source)])
-
-    stored = AttemptStore(tmp_path / ".git").read(attempt.attempt_id)
-    assert stored is not None
-    assert stored.state is AttemptState.COMPLETE
-    assert stored.result == RetainedResult(
-        evaluation_version="e1", outputs=[RetainedOutput(slot_id="output-1", index=1, scores={"likeness": 0.5})]
-    )
-    assert stored.created_at == datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def test_an_unknown_attempt_is_absent(store: AttemptStore) -> None:

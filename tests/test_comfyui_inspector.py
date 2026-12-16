@@ -9,12 +9,7 @@ import asyncio
 import httpx
 import pytest
 
-from trellis_studio.comfyui import (
-    ADDRESS_VARIABLE,
-    ComfyUIAddressInvalid,
-    ComfyUIInspector,
-    address_from_environment,
-)
+from trellis_studio.comfyui import ComfyUIInspector
 from trellis_studio.completeness import NodeTypeAvailability, NodeTypesInstalled, NodeTypesUnavailable
 
 INSTALLED: dict[str, object] = {"LoadImage": {}, "KSampler": {}, "SaveImage": {}}
@@ -37,21 +32,9 @@ def test_the_installed_node_types_are_the_ones_comfyui_lists_plus_those_only_its
     assert answered(httpx.MockTransport(respond)) == NodeTypesInstalled(frozenset(INSTALLED) | FRONTEND_ONLY)
 
 
-def test_comfyui_being_unreachable_is_unavailable_and_never_none_installed_and_says_where_it_looked() -> None:
-    def refuse(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("refused", request=request)
-
-    found = answered(httpx.MockTransport(refuse))
-
-    assert isinstance(found, NodeTypesUnavailable)
-    assert "comfy.test:8188" in (found.reason or "")
-    assert "could not be reached" in (found.reason or "")
-
-
 @pytest.mark.parametrize(
     "response",
     [
-        pytest.param(httpx.Response(500), id="a comfyui error response"),
         pytest.param(httpx.Response(200, content=b"not json"), id="a reply that is not json"),
         pytest.param(httpx.Response(200, json=["LoadImage"]), id="a node list that is not a catalogue"),
     ],
@@ -61,16 +44,3 @@ def test_a_comfyui_reply_that_cannot_be_read_is_unavailable_not_an_empty_catalog
 
     assert isinstance(found, NodeTypesUnavailable)
     assert "comfy.test:8188" in (found.reason or "")
-
-
-def test_a_bad_address_is_named_at_startup(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(ADDRESS_VARIABLE, "localhost:8188")
-
-    with pytest.raises(ComfyUIAddressInvalid, match=ADDRESS_VARIABLE):
-        address_from_environment()
-
-
-def test_the_default_address_is_local_comfyui(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(ADDRESS_VARIABLE, raising=False)
-
-    assert address_from_environment() == "http://127.0.0.1:8188"

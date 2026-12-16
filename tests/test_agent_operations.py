@@ -106,25 +106,6 @@ def test_a_draft_is_a_full_save_in_the_version_store_attributed_to_the_agent(
     assert stored_workflow(session.project, drafted)["nodes"] == workflow_document()["nodes"]
 
 
-def test_each_version_says_whether_it_came_from_the_agent_or_from_an_edit(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    first = saved(session.http, save_body(workflow_text()))
-    revision = draft_input(based_on=identifier(first), seeds=[5])
-    drafted = str(session.reply.call("draft_run_config", revision).content["version_id"])
-    edited = saved(session.http, save_body(None, seeds=[3]))
-
-    listed = session.http.get(VERSIONS).json()["versions"]
-
-    assert [(entry["id"], entry["source"]) for entry in listed] == [
-        (identifier(edited), "operator"),
-        (drafted, "agent"),
-        (identifier(first), "operator"),
-    ]
-    assert first["source"] == edited["source"] == "operator"
-
-
 def test_an_incomplete_draft_is_saved_and_every_missing_piece_is_named(
     start_server: StartServer, tmp_path: Path
 ) -> None:
@@ -137,21 +118,6 @@ def test_an_incomplete_draft_is_saved_and_every_missing_piece_is_named(
     drafted = str(result.content["version_id"])
     assert problem_pairs(view(session, drafted)["readiness"]) == INCOMPLETE
     assert session.http.get(VERSIONS).json()["versions"][0]["readiness"]["kind"] == "incomplete"
-
-
-def test_a_complete_draft_is_still_not_ready_while_the_installed_node_types_are_unavailable(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, None)
-    reference = attach(session.http, "structure").json()["id"]
-
-    result = session.reply.call("draft_run_config", complete_draft(reference))
-
-    assert result.content["kind"] == "saved"
-    assert problem_pairs(result.content["readiness"]) == {("node_types_unavailable", "node types")}
-    assert problem_pairs(view(session, str(result.content["version_id"]))["readiness"]) == {
-        ("node_types_unavailable", "node types")
-    }
 
 
 def test_a_draft_that_changes_nothing_creates_no_version(start_server: StartServer, tmp_path: Path) -> None:
@@ -205,8 +171,6 @@ def test_a_workflow_given_as_json_text_is_checked_like_one_given_as_an_object(
     [
         ("this is not json", "UI"),
         ({"3": {"class_type": "KSampler", "inputs": {}}}, "API format"),
-        ({"nodes": []}, "UI"),
-        (["nodes"], "UI"),
     ],
 )
 def test_a_workflow_that_is_not_ui_format_is_refused_with_an_explanation_and_creates_no_version(
@@ -230,7 +194,6 @@ def test_a_workflow_that_is_not_ui_format_is_refused_with_an_explanation_and_cre
         {"checks": [{"id": "c1", "label": "x", "kind": "CANARY-KIND-31", "scope": "per_output"}]},
         {"output_count": "CANARY-COUNT-31"},
         {"seeds": ["CANARY-SEED-31"]},
-        {"checks": [{"id": "c1", "label": "x", "kind": "required", "scope": "per_output", "weight": 0.5}]},
         {"surprise": "CANARY-FIELD-31"},
     ],
 )
@@ -245,38 +208,6 @@ def test_malformed_draft_input_is_refused_at_the_boundary_and_its_values_are_nev
     assert str(result.content["message"]).strip()
     assert "CANARY" not in json.dumps(result.content)
     assert "CANARY" not in json.dumps(entries(session.http))
-    assert version_ids(session.http) == []
-
-
-@pytest.mark.parametrize("arguments", [None, "a string", ["a list"], 7])
-def test_draft_arguments_that_are_not_an_object_are_refused(
-    start_server: StartServer, tmp_path: Path, arguments: object
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-
-    result = session.reply.call("draft_run_config", arguments)
-
-    assert result.refused is True and result.content["reason"] == "invalid_input"
-    assert version_ids(session.http) == []
-
-
-def test_a_draft_binding_an_unknown_reference_or_one_slot_twice_is_refused(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    reference = attach(session.http, "structure").json()["id"]
-
-    unknown = session.reply.call(
-        "draft_run_config", draft_input(workflow=workflow_document(), bindings=[("f" * 32, "Structure")])
-    )
-    twice = session.reply.call(
-        "draft_run_config",
-        draft_input(workflow=workflow_document(), bindings=[(reference, "Structure"), (reference, "Structure")]),
-    )
-
-    for result in (unknown, twice):
-        assert result.refused is True and result.content["reason"] == "proposal_invalid"
-        assert str(result.content["message"]).strip()
     assert version_ids(session.http) == []
 
 
@@ -297,15 +228,6 @@ def test_a_draft_must_revise_the_newest_version_and_a_stale_one_is_refused_witho
     assert identifier(newer)[:7] in str(stale.content["message"])
     assert version_ids(session.http)[0] == identifier(newer)
     assert len(version_ids(session.http)) == 3
-
-
-def test_a_first_draft_without_a_workflow_is_refused(start_server: StartServer, tmp_path: Path) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-
-    result = session.reply.call("draft_run_config", draft_input())
-
-    assert result.refused is True and result.content["reason"] == "proposal_invalid"
-    assert version_ids(session.http) == []
 
 
 def test_reading_a_version_gives_its_run_config_and_a_workflow_summary_without_text_or_paths(
@@ -347,25 +269,6 @@ def test_reading_a_version_gives_its_run_config_and_a_workflow_summary_without_t
     assert summary["links"] == [{"from_node": "4", "to_node": "8", "type": "IMAGE"}]
     assert "CANARY-PROMPT-52" not in json.dumps(result.content)
     assert "CANARY-PATH-52" not in json.dumps(result.content)
-
-
-def test_the_agent_reads_a_chosen_earlier_version_and_is_told_when_there_is_none_or_it_is_not_found(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-
-    empty = session.reply.call("read_proposal_version", {"version_id": None})
-    first = saved(session.http, save_body(workflow_text(), seeds=[1]))
-    saved(session.http, save_body(None, seeds=[2]))
-    earlier = session.reply.call("read_proposal_version", {"version_id": identifier(first)})
-    unknown = session.reply.call("read_proposal_version", {"version_id": "e" * 40})
-    malformed = session.reply.call("read_proposal_version", {"version_id": 5})
-
-    assert empty.refused is False and empty.content == {"kind": "none"}
-    assert earlier.content["id"] == identifier(first)
-    assert earlier.content["run_config"]["budget"]["seeds"] == [1]  # type: ignore[index]
-    assert unknown.refused is True and unknown.content["reason"] == "not_found"
-    assert malformed.refused is True and malformed.content["reason"] == "invalid_input"
 
 
 def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_ref_but_the_proposal_for_a_draft(

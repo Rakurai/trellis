@@ -12,7 +12,7 @@ import httpx
 
 from conftest import git, make_project
 from fake_agent import FakeAgent, FakeReply
-from proposal_support import FakeNodeTypes, prompt_check, style_target, workflow_text
+from proposal_support import prompt_check, style_target
 from studio_server import Studio
 from thread_support import send
 from trellis_studio.node_types import NodeTypeSource
@@ -68,7 +68,6 @@ def draft_input(
     checks: Iterable[dict[str, object]] = (),
     seeds: Iterable[int] = (),
     output_count: int | None = None,
-    constraints: Iterable[str] = (),
 ) -> dict[str, object]:
     """What the agent passes to `draft_run_config`. A `workflow` of None keeps the version it revises."""
     return {
@@ -78,7 +77,7 @@ def draft_input(
         "checks": list(checks),
         "seeds": list(seeds),
         "output_count": output_count,
-        "constraints": list(constraints),
+        "constraints": [],
     }
 
 
@@ -111,8 +110,6 @@ def refs(project: Path) -> dict[str, str]:
 
 
 __all__ = [
-    "FakeAgent",
-    "FakeNodeTypes",
     "Session",
     "complete_draft",
     "draft_input",
@@ -121,5 +118,4 @@ __all__ = [
     "start_session",
     "stored_workflow",
     "workflow_document",
-    "workflow_text",
 ]

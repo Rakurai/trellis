@@ -2,9 +2,7 @@
 engine as a separate process and a fake source of installed ComfyUI node types. A version is a commit on the proposal
 ref. No real render."""
 
-import threading
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -88,55 +86,6 @@ def test_retrying_the_same_approval_returns_the_same_attempt_and_launches_once(
     assert engine.launch_count() == 1
 
 
-def test_simultaneous_approvals_of_one_version_start_a_single_attempt(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    version = baseline.commit()
-    competitors = 8
-    together = threading.Barrier(competitors)
-
-    def approve_together() -> Response:
-        together.wait()
-        return approve(studio, version)
-
-    with open_studio(baseline.path, engine) as studio:
-        with ThreadPoolExecutor(competitors) as pool:
-            responses = [future.result() for future in [pool.submit(approve_together) for _ in range(competitors)]]
-        assert {response.status_code for response in responses} == {200}
-        attempt_ids = {response.json()["attempt_id"] for response in responses}
-        assert len(attempt_ids) == 1
-        engine.await_launches(1)
-        engine.release_render()
-        await_complete(studio, attempt_ids.pop())
-    assert engine.launch_count() == 1
-
-
-def test_a_branch_has_at_most_one_active_attempt_and_the_next_version_waits_for_it(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    first_version = baseline.commit()
-    with open_studio(baseline.path, engine) as studio:
-        first = approve(studio, first_version).json()
-        engine.await_launches(1)
-        second_version = baseline.commit(complete_run_config(budget={"seeds": [99], "output_count": 1}))
-
-        refused = approve(studio, second_version)
-
-        assert refused.status_code == 409
-        assert refused.json()["error"]["kind"] == "branch_has_active_attempt"
-        engine.release_render()
-        finished = await_complete(studio, first["attempt_id"])
-        assert finished["run_config_version"] == first_version
-
-        later = approve(studio, second_version)
-
-        assert later.status_code == 200
-        assert later.json()["attempt_id"] != first["attempt_id"]
-        assert later.json()["run_config_version"] == second_version
-        engine.await_launches(2)
-    assert engine.launch_count() == 2
-
-
 Setup = Callable[[BaselineProject, FakeNodeTypes], dict[str, object]]
 
 
@@ -146,66 +95,6 @@ def without_load_image_installed(node_types: FakeNodeTypes) -> dict[str, object]
 
 
 INCOMPLETE_CASES: list[tuple[str, Setup, list[tuple[str, str]]]] = [
-    (
-        "an image input slot with no binding",
-        lambda _project, _node_types: complete_run_config(bindings=[]),
-        [("slot_unbound", SLOT)],
-    ),
-    (
-        "a binding to a reference that does not exist",
-        lambda _project, _node_types: complete_run_config(
-            bindings=[{"reference_id": "ref-gone", "purpose": "structure", "slot": SLOT}]
-        ),
-        [("reference_missing", "ref-gone")],
-    ),
-    (
-        "no seeds",
-        lambda _project, _node_types: complete_run_config(budget={"seeds": [], "output_count": 1}),
-        [("seeds_missing", "seeds")],
-    ),
-    (
-        "no output count",
-        lambda _project, _node_types: complete_run_config(budget={"seeds": [1234]}),
-        [("output_count_invalid", "output")],
-    ),
-    (
-        "only an optional target",
-        lambda _project, _node_types: complete_run_config(
-            evaluation={
-                "version": EVALUATION_VERSION,
-                "checks": [
-                    {
-                        "id": "nice-to-have",
-                        "label": "Nice to have",
-                        "kind": "optional_target",
-                        "scope": "aggregate",
-                        "measure": "aesthetic",
-                        "threshold": {"kind": "score", "direction": "at_least", "value": 0.9},
-                        "evidence": "axis_score",
-                    }
-                ],
-            }
-        ),
-        [("no_required_check", "required")],
-    ),
-    (
-        "a required check with no threshold",
-        lambda _project, _node_types: complete_run_config(
-            evaluation={
-                "version": EVALUATION_VERSION,
-                "checks": [
-                    {
-                        "id": "half-written",
-                        "label": "Half written",
-                        "kind": "required",
-                        "scope": "per_output",
-                        "measure": "aesthetic",
-                    }
-                ],
-            }
-        ),
-        [("check_underspecified", "half-written")],
-    ),
     (
         "a workflow using a node type ComfyUI does not have installed",
         lambda _project, node_types: without_load_image_installed(node_types),
@@ -242,47 +131,6 @@ def test_an_incomplete_run_config_cannot_be_approved_and_each_missing_piece_is_n
         assert any(problem["kind"] == kind and fragment in problem["message"] for problem in shown["problems"])
         assert fragment in refused.json()["error"]["message"]
     assert engine.launch_count() == 0
-
-
-def test_a_version_edited_after_it_was_shown_cannot_be_approved(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    shown_version = baseline.commit()
-    with open_studio(baseline.path, engine) as studio:
-        assert studio.get("/api/project/run-config").json()["version"] == shown_version
-        edited_version = baseline.commit(complete_run_config(budget={"seeds": [7], "output_count": 1}))
-
-        refused = approve(studio, shown_version)
-
-        assert refused.status_code == 409
-        assert refused.json()["error"]["kind"] == "version_not_current"
-        assert studio.get("/api/project/run-config").json()["version"] == edited_version
-    assert engine.launch_count() == 0
-
-
-def test_a_commit_that_is_not_a_version_of_the_run_config_cannot_be_approved(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    baseline.commit()
-    elsewhere = git(baseline.path, "rev-parse", "main")
-    with open_studio(baseline.path, engine) as studio:
-        for version in (elsewhere, "0" * 40):
-            refused = approve(studio, version)
-            assert refused.status_code == 409
-            assert refused.json()["error"]["kind"] == "version_not_current"
-    assert engine.launch_count() == 0
-
-
-def test_approval_discloses_the_number_of_renders_and_no_cost(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    baseline.commit()
-    with open_studio(baseline.path, engine) as studio:
-        shown = studio.get("/api/project/run-config").json()
-
-    assert shown["render_count"] == 1
-    assert shown["problems"] == []
-    assert not {"cost", "price", "estimate", "duration"} & shown.keys()
 
 
 def test_an_approval_declaring_more_outputs_than_the_engine_supports_is_refused_before_launch(

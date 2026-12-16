@@ -3,10 +3,10 @@ import type { components } from "./api/schema";
 /** The studio's proposal routes, faked at the network boundary for component tests. Responses are typed against the generated schema so the fake cannot drift from the routes. */
 
 type Schemas = components["schemas"];
-export type FakeReadiness = Schemas["VersionView"]["readiness"];
+type FakeReadiness = Schemas["VersionView"]["readiness"];
 
 /** The body of a save request, as the studio takes it. `workflow` null keeps the previous version's workflow. */
-export type FakeSave = Schemas["SaveRequest"];
+type FakeSave = Schemas["SaveRequest"];
 
 /** A version the studio already stores. `readiness` states what the studio reports for it. Checks are written loosely in tests and checked against the schema where the fake stores them. */
 export interface FakeVersionSeed extends Partial<Omit<FakeSave, "checks">> {
@@ -158,5 +158,5 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
     return null;
   }
 
-  return { handle, versions, draft };
+  return { handle, draft };
 }

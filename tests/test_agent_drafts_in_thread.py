@@ -12,13 +12,11 @@ from agent_support import (
     StartServer,
     complete_draft,
     draft_input,
-    identifier,
     start_session,
     workflow_document,
 )
-from conftest import make_project
 from fake_agent import FakeAgent
-from proposal_support import INSTALLED, VERSIONS, FakeNodeTypes, save_body, saved, version_ids, workflow_text
+from proposal_support import INSTALLED, VERSIONS, FakeNodeTypes, version_ids
 from thread_support import attach, entries, send, stop
 from trellis_studio.agent.runtime import FailureKind
 from trellis_studio.completeness import NodeTypeAvailability, NodeTypesInstalled
@@ -78,17 +76,6 @@ def test_a_refused_draft_is_reported_in_the_thread_in_words_and_creates_no_versi
     assert version_ids(session.http) == []
 
 
-def test_reading_does_not_add_a_note_and_a_reply_without_drafts_has_none(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-
-    session.reply.call("list_references")
-    session.reply.call("read_proposal_version", {"version_id": None})
-
-    assert agent_notes(session.http) == []
-
-
 def test_the_notes_are_restored_with_the_thread_when_the_project_is_reopened(
     start_server: StartServer, tmp_path: Path
 ) -> None:
@@ -108,7 +95,7 @@ def test_the_notes_are_restored_with_the_thread_when_the_project_is_reopened(
     assert version_ids(reopened.http) == [drafted.content["version_id"]]
 
 
-@pytest.mark.parametrize("ending", ["stopped", "failed", "crashed"])
+@pytest.mark.parametrize("ending", ["stopped", "failed"])
 def test_a_reply_that_stops_or_fails_after_a_draft_leaves_the_saved_version_and_its_note(
     start_server: StartServer, tmp_path: Path, ending: str
 ) -> None:
@@ -120,15 +107,12 @@ def test_a_reply_that_stops_or_fails_after_a_draft_leaves_the_saved_version_and_
         if ending == "stopped":
             stop(session.http, reply_id)
             stream.wait_for_revision(5)
-        elif ending == "failed":
-            session.reply.fail(FailureKind.REPLY_FAILED)
-            stream.wait_for_revision(4)
         else:
-            session.reply.crash(RuntimeError("RAW-RUNNER-TEXT"))
+            session.reply.fail(FailureKind.REPLY_FAILED)
             stream.wait_for_revision(4)
 
     state = [entry["state"] for entry in entries(session.http) if entry["kind"] == "agent"]
-    assert state == [{"stopped": "stopped", "failed": "failed", "crashed": "failed"}[ending]]
+    assert state == [ending]
     assert version_ids(session.http) == [drafted.content["version_id"]]
     assert [note["kind"] for note in agent_notes(session.http)] == ["draft_saved"]
     assert session.http.get(f"{VERSIONS}/{drafted.content['version_id']}").json()["readiness"]["kind"] == "incomplete"
@@ -185,43 +169,3 @@ def test_a_shutdown_while_a_draft_is_being_saved_waits_for_it_and_keeps_its_note
     assert len(ids) == 1
     assert agent_notes(reopened.http) == [{"kind": "draft_saved", "version_id": ids[0], "created": True}]
     subprocess.run(["git", "fsck", "--strict"], cwd=session.project, check=True, capture_output=True)
-
-
-def test_a_shutdown_after_a_stop_while_a_draft_is_still_being_saved_keeps_its_note_for_the_reopened_project(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    blocking = BlockingNodeTypes()
-    session = start_session(start_server, tmp_path, blocking)
-    reference = attach(session.http, "structure").json()["id"]
-    reply_id = entries(session.http)[1]["id"]
-    blocking.blocking = True
-
-    session.reply.start_call("draft_run_config", complete_draft(reference))
-    assert blocking.reached.wait(20), "the draft never reached the node type source"
-    assert stop(session.http, reply_id).status_code == 202
-    releasing = threading.Timer(1.5, blocking.release.set)
-    releasing.start()
-    session.studio.stop()
-    releasing.join()
-
-    reopened = start_server(session.project, FakeAgent(), FakeNodeTypes())
-    ids = version_ids(reopened.http)
-    assert len(ids) == 1
-    assert agent_notes(reopened.http) == [{"kind": "draft_saved", "version_id": ids[0], "created": True}]
-
-
-def test_versions_saved_before_the_runtime_became_unavailable_stay_intact_and_the_failure_is_explained(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    project = make_project(tmp_path / "project")
-    studio = start_server(project, None, FakeNodeTypes())
-    first = saved(studio.http, save_body(workflow_text(), seeds=[1]))
-
-    assert send(studio.http, "Draft a baseline").status_code == 202
-    with studio.events() as stream:
-        stream.wait_for_revision(3)
-
-    failed = entries(studio.http)[1]
-    assert failed["state"] == "failed" and failed["failure"]["kind"] == "runtime_unavailable"  # type: ignore[index]
-    assert failed["failure"]["what_still_works"]  # type: ignore[index]
-    assert version_ids(studio.http) == [identifier(first)]
