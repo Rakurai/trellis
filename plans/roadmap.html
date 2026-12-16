@@ -15,7 +15,7 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-16">16 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119), baseline execution (PR #142), the test-suite revision (PR #160), Main acceptance (PR #195), the live baseline (PR #199) and the idle fork (PR #204) are merged. The adapter launches <code>clo evaluate</code> the way comfy-opt's merged walking skeleton accepts it and reads the status and manifest files it writes, and on 2026-12-16 the operator's authorized live run confirmed it: an approved proposal rendered a real image through comfy-opt and ComfyUI, and the same image reopened after a Trellis restart with no second render. The first demo now lacks only one authorized check that the real agent continues sensibly from a fork prefix. <a href="#s-trusted">Trusted entry</a> is built and awaits review of its feature PR into <code>main</code>. comfy-opt's scorer is a stub that rates every axis 0.0, and comfy-opt is about to port onto Optimus's new agent loop, which may change the path the live run exercises.</dd></div>
+    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119), baseline execution (PR #142), the test-suite revision (PR #160), Main acceptance (PR #195), the live baseline (PR #199), the idle fork (PR #204) and trusted entry (PR #218) are merged. The adapter launches <code>clo evaluate</code> the way comfy-opt's merged walking skeleton accepts it and reads the status and manifest files it writes, and on 2026-12-16 the operator's authorized live run confirmed it: an approved proposal rendered a real image through comfy-opt and ComfyUI, and the same image reopened after a Trellis restart with no second render. The first demo now lacks only one authorized check that the real agent continues sensibly from a fork prefix. The agent can no longer tell references apart, because trusted entry removed their free-text purpose; <a href="#s-purpose">a closed purpose vocabulary</a> is the proposed next feature. comfy-opt's scorer is a stub that rates every axis 0.0, and comfy-opt is about to port onto Optimus's new agent loop, which may change the path the live run exercises.</dd></div>
   </dl>
 </header>
 
@@ -126,14 +126,23 @@
       </ol>
     </li>
 
-    <li class="slice" id="s-trusted" data-state="active">
+    <li class="slice" id="s-trusted" data-state="delivered">
       <h3><a href="../docs/stories/trusted-entry/story.md">Enter trusted material locally and let the agent read project evidence safely</a></h3>
       <p>The operator gives Trellis material that must never leave their machine through a local path that keeps it from the agent, and the agent reads project evidence through scrubbed projections. A trusted value appears in no chat, stored conversation, error or log.</p>
       <p class="why">It goes first among the remaining features because it needs nothing from the siblings, and every later evidence projection the agent reads passes through the outbound check its first slice builds. Explorations and control wait on Optimus changes that are not yet on its roadmap.</p>
       <aside>
         <p class="requires"><a href="#s-proposal">Attach references and draft a baseline proposal in conversation</a> — the agent, its locked-down configuration and the conversation it reports into.</p>
-        <p class="enables">All three slices merged into <code>feature/trusted-entry/main</code> (PRs #209, #214 and #217), and the whole-feature review found no blocking defect. The feature PR into <code>main</code> awaits the lead. Open for the lead: references carry no purpose so the agent cannot tell them apart, a version read still shows workflow text, and the story's wording needs narrowing to match. The archived plan is <code>docs/stories/trusted-entry/plan.md</code>.</p>
+        <p class="enables">Merged into <code>main</code> in PR #218 (slices #209, #214 and #217); the whole-feature review found no blocking defect. Values live in the operating system's credential store, and a registered value with an unreadable store fails closed. Tested against fakes only: no real keychain, SDK session or ComfyUI, and no browser spec covers the form. A proposal version read still shows authored workflow text, check labels and constraints the agent needs to revise a draft; <code>docs/architecture.md</code> lists these open input paths and the story is narrowed to match.</p>
         <p class="awaits"><a href="#l-trust">comfy-opt trusted-content boundary</a> — needed before any run uses confidential content. It does not block this feature.</p>
+      </aside>
+    </li>
+
+    <li class="slice" id="s-purpose" data-state="proposed" data-next>
+      <h3><a href="../docs/stories/reference-purpose/story.md">Tell references apart by a closed purpose</a></h3>
+      <p>The operator gives each reference a purpose from a closed vocabulary, such as structure, palette or style, and the agent reads it through the reference projection, so it can bind the right reference to the right slot without the operator naming it in chat.</p>
+      <p class="why">Trusted entry removed the free-text purpose from what the agent reads, so with more than one reference the agent cannot tell them apart. The demo's agent-drafted proposal depends on that, it needs nothing from the siblings, and it is small: a form change, a migration of existing purposes and a projection field.</p>
+      <aside>
+        <p class="requires"><a href="#s-trusted">Enter trusted material locally and let the agent read project evidence safely</a> — the reference projection it extends.</p>
       </aside>
     </li>
 

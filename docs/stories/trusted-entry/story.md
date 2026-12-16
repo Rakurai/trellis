@@ -15,7 +15,7 @@ Trusted files and images are not part of this outcome. The reference-image attac
 - Before Trellis sends anything to the agent, it checks the assembled input against the registered values by exact match. The input includes the operator's message, the replay of an inherited conversation when a fork's first agent call starts a new session, and the results of the agent's tools. A message that matches is refused before it is stored or sent, and the refusal says a trusted value was detected without echoing any of it. Inherited content that now matches is withheld from the new session, and the historical thread is not rewritten. A value registered today cannot protect conversation that was sent or stored before.
 - A value the operator pasted into the chat before registering it cannot be detected. The operator is told that this limits the guarantee. The guarantee is exact matching on text before serialization. It does not cover encoded or transformed forms of a value.
 - Logs and errors carry operation identifiers and classified failures. Raw runner, provider and SDK diagnostic text, which can echo content, is suppressed at its source and never shown or logged.
-- The agent reads project evidence through typed, allowlisted projections with no free-text widget value, host path, filename, operator-authored title, free-text purpose or engine message text. The projections cover workflow summaries, installed resources as names and versions, media as opaque identifiers, recorded baseline results as scores, check results and failure kinds, Main revisions and forks as identifiers, and trusted values as handle names. The existing reference listing is tightened under the same rule.
+- The agent reads project evidence through typed, allowlisted projections with no free-text widget value, host path, filename, operator-authored title, free-text purpose or engine message text. The projections cover workflow summaries, installed resources as names (ComfyUI reports no version for a node type or model), media as opaque identifiers, recorded baseline results as scores, check results and failure kinds, Main revisions and forks as identifiers, and trusted values as handle names. The existing reference listing is tightened under the same rule. A proposal version read is the exception: it still shows the node titles, check ids, labels and measures, constraints and readiness messages the agent needs to revise a draft. `docs/architecture.md` lists these as open input paths.
 - A failure of any projection or of the entry path is explained in words and leaves the project usable.
 
 ## Acceptance criteria
@@ -25,10 +25,10 @@ Trusted files and images are not part of this outcome. The reference-image attac
 3. A message that contains a registered value is refused before it reaches the stored thread or the agent, in the Integration thread and in a fork, and the refusal does not echo it.
 4. A fork whose inherited conversation contains a value registered after that conversation was written starts its agent session without that content, and the stored fork thread is unchanged.
 5. Malformed output from the agent runtime puts no part of a registered value in an error or log.
-6. A projection returned to the agent contains no free-text widget value, host path, filename, operator-authored title, free-text purpose, engine message text or trusted value.
+6. A projection returned to the agent contains no free-text widget value, host path, filename, operator-authored title, free-text purpose, engine message text or trusted value. A proposal version read may show the authored draft text named above, but never a trusted value.
 7. A trusted value is not present in the project's Git history or the agent's session directory.
 8. The operator is told that a value pasted before registering is not protected, and that a common value can block ordinary messages.
-9. Replacing or deleting a handle is explained in words and does not change an approved run.
+9. Replacing or deleting a handle is explained in words and does not change an approved run. No run consumes a trusted value yet, so the second half holds by construction until one does.
 10. A projection or entry failure leaves the project usable, with the failure explained in words.
 
 ## Scope boundaries
