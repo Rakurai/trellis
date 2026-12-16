@@ -9,15 +9,11 @@ real routes and real Git, with the engine a substitute process and the Studio Ag
   made on the fork's line is still refused by approval.
 """
 
-import json
 from typing import Any
 
 from agent_support import draft_input
 from attempt_support import approve, record_of
 from baseline_support import (
-    REFERENCE,
-    SLOT,
-    WORKFLOW_BYTES,
     BaselineProject,
     SubstituteEngine,
     complete_run_config,
@@ -37,26 +33,13 @@ from fork_support import (
     last_reply,
     post_fork,
     refs_of,
+    revision,
     snapshot,
     state_dir,
 )
 from position_support import converse
 from thread_support import repository_state
 from trellis_studio.agent.claude_runtime import build_options
-
-
-def revision(based_on: str | None, constraint: str) -> dict[str, object]:
-    """A draft of the committed run config with one constraint added."""
-    draft = draft_input(
-        based_on=based_on,
-        workflow=json.loads(WORKFLOW_BYTES),
-        bindings=[(REFERENCE, SLOT)],
-        checks=complete_run_config()["evaluation"]["checks"],  # type: ignore[index]
-        seeds=[1234],
-        output_count=1,
-    )
-    draft["constraints"] = [constraint]
-    return draft
 
 
 def project_state(baseline: BaselineProject, attempt_id: str) -> tuple[Any, ...]:
