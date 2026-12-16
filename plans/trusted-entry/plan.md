@@ -18,7 +18,7 @@ Issue: #205 (children #206, #207, #208), PR #209, merged 2026-12-16. Independent
 
 Capability: tighten `list_references`, and add safe read operations for recorded results, Main revisions and forks. Covers criterion 6 for those.
 
-Issue: published after slice 1 merged. Requires: slice 1, accepted.
+Issue: #210. Requires: slice 1, accepted.
 
 ### List installed resources · Tentative
 
