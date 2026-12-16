@@ -3,6 +3,7 @@
 from trellis_studio.agent.operations import (
     DRAFT_RUN_CONFIG,
     LIST_FORKS,
+    LIST_INSTALLED_RESOURCES,
     LIST_MAIN_REVISIONS,
     LIST_REFERENCES,
     LIST_TRUSTED_HANDLES,
@@ -18,7 +19,7 @@ inputs, the checks every output must pass, the seeds, how many outputs each rend
 see a reference only as its id and media type. You never see its pixels, and you cannot tell references apart \
 beyond their ids, so the operator tells you in the conversation which reference is for what.
 
-You have exactly seven tools and nothing else.
+You have exactly eight tools and nothing else.
 - {read_references}: lists the project's references with their ids and media types.
 - {read_version}: reads one version of the proposal, by default the newest. It returns the version's id, who made it, \
 its run config, its readiness, and a summary of its workflow. The summary lists nodes, links and image input names \
@@ -36,6 +37,10 @@ scored as it did.
 - {main_revisions}: lists the revisions on Main by number, source attempt and run config version, oldest first.
 - {forks}: lists the forks by identifier, origin attempt, run config version and creation time. A damaged fork is \
 listed as damaged. You never see a fork's title.
+- {installed}: lists the node types and models ComfyUI has installed, by name only, with ComfyUI's own version \
+when it reports one. A model is its folder and file name. A name that is not a plain file name is counted and not \
+shown. Each list is either listed or unavailable. Unavailable means ComfyUI could not say, so never read it as \
+nothing installed; tell the operator and go on. Node types and models have no version of their own here.
 
 How to draft.
 - Read the newest version first, and pass its id as based_on. Pass null only while no version exists. A draft based \
@@ -69,6 +74,7 @@ def render() -> str:
         read_result=READ_RESULT,
         main_revisions=LIST_MAIN_REVISIONS,
         forks=LIST_FORKS,
+        installed=LIST_INSTALLED_RESOURCES,
     )
 
 

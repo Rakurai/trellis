@@ -4,12 +4,16 @@
 (`GET /object_info`). Reading the workflow is the completeness rule's concern.
 """
 
+import logging
 import os
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 
 from trellis_studio.completeness import NodeTypeAvailability, NodeTypesInstalled, NodeTypesUnavailable
+
+# httpx logs each request's full URL at INFO, which would put ComfyUI's address in the log.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 DEFAULT_ADDRESS = "http://127.0.0.1:8188"
 ADDRESS_VARIABLE = "TRELLIS_COMFYUI_URL"
@@ -53,3 +57,40 @@ class ComfyUIInspector:
         if not isinstance(catalogue, dict):
             return NodeTypesUnavailable(reason=f"ComfyUI at {self._address} returned an unreadable node list.")
         return NodeTypesInstalled(frozenset(catalogue) | _FRONTEND_ONLY_NODE_TYPES)
+
+    async def node_type_keys(self) -> list[str] | None:
+        """The keys of `/object_info` and nothing else in it, or None when ComfyUI cannot answer in that shape."""
+        catalogue = await self._get("/object_info")
+        return list(catalogue) if isinstance(catalogue, dict) else None
+
+    async def model_files(self) -> dict[str, list[object]] | None:
+        """Each model folder ComfyUI lists with the files it lists in it, or None when any read fails."""
+        folders = await self._get("/models")
+        if not isinstance(folders, list) or not all(isinstance(folder, str) for folder in folders):
+            return None
+        found: dict[str, list[object]] = {}
+        for folder in folders:
+            if folder in ("", ".", ".."):
+                return None
+            files = await self._get(f"/models/{quote(folder, safe='')}")
+            if not isinstance(files, list):
+                return None
+            found[folder] = files
+        return found
+
+    async def reported_version(self) -> object | None:
+        """`system.comfyui_version` from `/system_stats`, the only field read there, or None."""
+        stats = await self._get("/system_stats")
+        system = stats.get("system") if isinstance(stats, dict) else None
+        return system.get("comfyui_version") if isinstance(system, dict) else None
+
+    async def _get(self, path: str) -> object | None:
+        """The JSON ComfyUI answers a GET with, or None. Nothing of a failure is kept: it can hold ComfyUI text."""
+        try:
+            async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
+                response = await client.get(f"{self._address}{path}")
+                response.raise_for_status()
+                body: object = response.json()
+        except (httpx.HTTPError, ValueError):
+            return None
+        return body

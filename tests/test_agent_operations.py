@@ -275,6 +275,7 @@ def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_re
         "read_result": ({"attempt_id": "0" * 32}, False),
         "list_main_revisions": (None, False),
         "list_forks": (None, False),
+        "list_installed_resources": ({"kind": None}, False),
     }
     assert set(calls) == set(OPERATION_NAMES)
     unchanged = repository_state(session.project)
@@ -325,6 +326,7 @@ def test_nothing_the_agent_sends_or_reads_is_logged_beyond_operation_names_and_c
     session.reply.call("read_result", {"attempt_id": "CANARY-ATTEMPT-77"})
     session.reply.call("list_main_revisions")
     session.reply.call("list_forks")
+    session.reply.call("list_installed_resources", {"kind": None})
     saved_draft = session.reply.call("draft_run_config", draft)
     session.reply.call("read_proposal_version", {"version_id": None})
     malformed = draft_input(based_on=str(saved_draft.content["version_id"])) | {"seeds": "CANARY-BAD-77"}

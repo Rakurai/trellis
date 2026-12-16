@@ -3,6 +3,8 @@
 These models also describe the operations to the model, so the schema the agent sees is the one that validates.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from trellis_studio.run_config import Check
@@ -25,6 +27,12 @@ class ReadArguments(_Arguments):
 
 class ReadResultArguments(_Arguments):
     attempt_id: str = Field(description="The identifier of one attempt, as a result link or an earlier read gave it.")
+
+
+class InstalledResourcesArguments(_Arguments):
+    kind: Literal["node_types", "models"] | None = Field(
+        description="Which list to read: node_types, models, or null for both."
+    )
 
 
 class DraftBinding(_Arguments):

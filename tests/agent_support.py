@@ -33,11 +33,13 @@ class Session:
         return self.studio.http
 
 
-def start_session(start_server: StartServer, root: Path, node_types: NodeTypeSource | None) -> Session:
+def start_session(
+    start_server: StartServer, root: Path, node_types: NodeTypeSource | None, resources: object | None = None
+) -> Session:
     """A project, a studio using `node_types` (None leaves them unavailable) and a reply in flight."""
     project = make_project(root / "project")
     agent = FakeAgent()
-    studio = start_server(project, agent, node_types)
+    studio = start_server(project, agent, node_types, resources)
     send(studio.http, "Draft a baseline")
     return Session(studio, agent.reply(), project)
 

@@ -21,6 +21,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from trellis_studio.agent.evidence import EvidenceReader
+from trellis_studio.agent.installed_resources import ResourceSource
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.approval import ApprovalService, AttemptView
@@ -245,6 +246,7 @@ def create_app(
     project_path: Path | None = None,
     agent: AgentRuntime | None = None,
     node_types: NodeTypeSource | None = None,
+    resources: ResourceSource | None = None,
     engine_commands: EngineCommands | None = None,
 ) -> FastAPI:
     """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available.
@@ -252,10 +254,14 @@ def create_app(
     `node_types` is where proposal readiness learns which node types are installed; None composes the
     `ComfyUIInspector` at the address in the environment, read once here.
 
+    `resources` is where the agent reads what ComfyUI has installed; None composes the `ComfyUIInspector` at the
+    same address.
+
     `engine_commands` import and launch the render engine; None composes `comfy-opt` and `clo`.
     """
     comfyui_address = address_from_environment()
     node_source = node_types if node_types is not None else ComfyUIInspector(comfyui_address)
+    resource_source = resources if resources is not None else ComfyUIInspector(comfyui_address)
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
@@ -313,7 +319,7 @@ def create_app(
                     state / "threads" / THREAD_ID,
                     state / "agent",
                     agent,
-                    lambda record: StudioOperations(references, proposal, record, store, evidence),
+                    lambda record: StudioOperations(references, proposal, record, store, evidence, resource_source),
                     trusted=store,
                 )
                 forks = ForkService(
@@ -323,6 +329,7 @@ def create_app(
                     node_source,
                     store,
                     evidence,
+                    resource_source,
                     agent,
                 )
         except StudioError as error:

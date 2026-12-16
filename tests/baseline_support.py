@@ -330,18 +330,25 @@ def wait_until(condition: Callable[[], bool], what: str) -> None:
 
 @contextmanager
 def open_studio(
-    project: Path, engine: SubstituteEngine, node_types: NodeTypeSource | None = None, agent: AgentRuntime | None = None
+    project: Path,
+    engine: SubstituteEngine,
+    node_types: NodeTypeSource | None = None,
+    agent: AgentRuntime | None = None,
+    resources: object | None = None,
 ) -> Iterator[TestClient]:
     """The real application on `project`, with the substitute engine, a source of installed node types and, when a
     test converses, the Studio Agent runtime wired at the root. The default source reports exactly the node types the
-    example workflow uses."""
+    example workflow uses. `resources` is the source of installed resources the agent reads (slice #215); None leaves
+    the studio's default, a ComfyUI nothing listens on."""
     from trellis_studio.app import create_app
 
+    seam: dict[str, object] = {} if resources is None else {"resources": resources}
     app = create_app(
         project_path=project,
         engine_commands=engine.commands,
         node_types=node_types or FakeNodeTypes(),
         agent=agent,
+        **seam,  # type: ignore[arg-type]
     )
     with TestClient(app, base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)) as client:
         yield client

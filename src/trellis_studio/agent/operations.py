@@ -15,6 +15,7 @@ LIST_TRUSTED_HANDLES = "list_trusted_handles"
 READ_RESULT = "read_result"
 LIST_MAIN_REVISIONS = "list_main_revisions"
 LIST_FORKS = "list_forks"
+LIST_INSTALLED_RESOURCES = "list_installed_resources"
 
 OPERATION_NAMES = (
     LIST_REFERENCES,
@@ -24,6 +25,7 @@ OPERATION_NAMES = (
     READ_RESULT,
     LIST_MAIN_REVISIONS,
     LIST_FORKS,
+    LIST_INSTALLED_RESOURCES,
 )
 """Every operation the agent can call. Each name is also the `AgentOperations` method that runs it."""
 
@@ -69,3 +71,6 @@ class AgentOperations(Protocol):
 
     async def list_forks(self) -> OperationResult:
         """The forks by identifier, origin and creation time. Never a title."""
+
+    async def list_installed_resources(self, arguments: object) -> OperationResult:
+        """The node types and models ComfyUI has installed, by name only. Unavailable is a state, never a refusal."""

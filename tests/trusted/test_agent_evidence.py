@@ -413,6 +413,7 @@ def test_after_the_agent_calls_every_operation_no_planted_value_reaches_it_and_n
             "read_result": {"attempt_id": attempt_id},
             "list_main_revisions": None,
             "list_forks": None,
+            "list_installed_resources": {"kind": None},
         }
         assert set(arguments) == set(OPERATION_NAMES)
         results = {name: reply.call(name, arguments[name]) for name in OPERATION_NAMES if name != "draft_run_config"}

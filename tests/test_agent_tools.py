@@ -29,6 +29,7 @@ LIST_TRUSTED_HANDLES = "list_trusted_handles"
 READ_RESULT = "read_result"
 LIST_MAIN_REVISIONS = "list_main_revisions"
 LIST_FORKS = "list_forks"
+LIST_INSTALLED_RESOURCES = "list_installed_resources"
 STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
 SAVED = OperationResult(refused=False, content={"kind": "saved", "version_id": "v" * 40})
 
@@ -59,6 +60,10 @@ class RecordingOperations:
     async def list_forks(self) -> OperationResult:
         self.calls.append((LIST_FORKS, None))
         return OperationResult(refused=False, content={"forks": []})
+
+    async def list_installed_resources(self, arguments: object) -> OperationResult:
+        self.calls.append((LIST_INSTALLED_RESOURCES, arguments))
+        return OperationResult(refused=False, content={"kind": "installed_resources", "comfyui_version": None})
 
     async def read_proposal_version(self, arguments: object) -> OperationResult:
         self.calls.append((READ_PROPOSAL_VERSION, arguments))
@@ -184,6 +189,22 @@ def test_the_agent_can_call_each_evidence_operation_and_the_argument_free_ones_r
     assert json.loads(text_of(forks)) == {"forks": []}
 
 
+def test_the_agent_can_call_the_installed_resources_operation_with_the_kind_it_chose_and_with_null_for_both() -> None:
+    operations = RecordingOperations()
+
+    narrowed, both = calls(
+        operations,
+        (LIST_INSTALLED_RESOURCES, {"kind": "models"}),
+        (LIST_INSTALLED_RESOURCES, {"kind": None}),
+    )
+
+    assert operations.calls == [
+        (LIST_INSTALLED_RESOURCES, {"kind": "models"}),
+        (LIST_INSTALLED_RESOURCES, {"kind": None}),
+    ]
+    assert narrowed.is_error is False and both.is_error is False
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -192,6 +213,7 @@ def test_the_agent_can_call_each_evidence_operation_and_the_argument_free_ones_r
         "mcp__trellis__read_result",
         "mcp__trellis__list_main_revisions",
         "mcp__trellis__list_forks",
+        "mcp__trellis__list_installed_resources",
     ],
 )
 def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
