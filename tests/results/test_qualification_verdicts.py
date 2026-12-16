@@ -38,7 +38,7 @@ def run_to_result(
     studio: TestClient, engine: SubstituteEngine, version: str, baseline: BaselineProject
 ) -> dict[str, Any]:
     """Approve, let the run finish and read its result judged against the thresholds, as the result of a record written
-    before the evaluator kind was retained is; the placeholder scorer's own result is in `test_baseline_placeholder`."""
+    before the evaluator kind was retained is; the placeholder scorer's own result is in `test_placeholder`."""
     attempt_id = approve(studio, version).json()["attempt_id"]
     engine.await_launches(1)
     engine.release_render()

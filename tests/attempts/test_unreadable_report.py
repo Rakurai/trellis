@@ -7,8 +7,8 @@ malformed or unreadable is recorded as `interrupted` exactly as one whose engine
 declares, no retained image, and no relaunch. The branch is released, so Approve and Run again judge it as any
 interrupted attempt. Reading the attempt, reading the run config, Approve and Run again each reconcile it, so each is
 tried as the first request to meet it. While the engine process is alive an unreadable report stays a typed failure
-(`engine_report_malformed`, nothing recorded, still running), in tests/test_baseline_trust.py. Nothing the engine wrote
-reaches a response, a record or a log; the log names the attempt and a fixed reason.
+(`engine_report_malformed`, nothing recorded, still running), in `trust/test_attempt_surfaces.py`. Nothing the engine
+wrote reaches a response, a record or a log; the log names the attempt and a fixed reason.
 """
 
 import logging

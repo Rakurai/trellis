@@ -4,7 +4,7 @@ Wire contract: a slot's `image` is `{kind: "available", url}` while the retained
 `{kind: "unavailable"}` once it cannot. The rest of the attempt, including every other slot, its scores and the
 verdicts, is unchanged and opens with a 200. The image route answers `output_not_found` for the lost image.
 That the images stay available after the engine's working files
-are gone is covered by `test_baseline_result.py` and `test_baseline_partial.py`.
+are gone is covered by `test_result.py` and `test_partial.py`.
 """
 
 from pathlib import Path

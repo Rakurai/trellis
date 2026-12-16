@@ -1,5 +1,5 @@
 """A failed acceptance leaves Main, the index and the working tree as they were and can be retried (slice #169, R7),
-through real routes and real Git. The refusal of a working file the advance would overwrite is in `test_main_checkout`.
+through real routes and real Git. The refusal of a working file the advance would overwrite is in `test_checkout`.
 """
 
 import os

@@ -48,7 +48,7 @@ def run_to_attempt(
 ) -> tuple[str, dict[str, Any]]:
     """Approve, let the run finish and read the attempt with its result judged against the thresholds, as a record
     written before the evaluator kind was retained is; the placeholder scorer's own result is
-    `test_baseline_placeholder`."""
+    `test_placeholder`."""
     attempt_id = approve(studio, version).json()["attempt_id"]
     engine.await_launches(1)
     engine.release_render()

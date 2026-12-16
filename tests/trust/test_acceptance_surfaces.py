@@ -1,7 +1,7 @@
 """A trusted value stays out of Main and out of everything the review and acceptance say (slice #182, R3), through real
 routes and real Git, with the substitute engine as a separate process. No real render.
 
-The values and the surfaces are those of `test_baseline_trust` (its markers, its `Surfaces` collector and its
+The values and the surfaces are those of `test_attempt_surfaces` (its markers, its `Surfaces` collector and its
 `assert_trusted_values_absent` are reused): a marker in the engine's message text and notes, in the workflow's widget
 values, properties and extra data, and in the attempt's recorded inputs (the reference's file name and bytes, and the
 run config's constraint). The surfaces added here are every blob and message on `main`, and the responses of the
