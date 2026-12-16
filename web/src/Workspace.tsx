@@ -5,10 +5,12 @@ import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import { ApprovalPanel } from "./ApprovalPanel";
+import { useAttempt } from "./attempts";
 import { ConversationThread } from "./Conversation";
 import { Proposal } from "./Proposal";
 import { useProjectEvents } from "./projectEvents";
 import { References } from "./References";
+import { ResultView } from "./ResultView";
 import type { ProjectView } from "./studio";
 
 const sectionLabel = {
@@ -43,6 +45,7 @@ export function Workspace({ project, location }: { project: ProjectView; locatio
 }
 
 const COLLAPSED = 48;
+const RESULT_PREFIX = "results/";
 
 /** A chevron that points toward the edge the panel collapses to (or opens from). */
 function Chevron({ direction }: { direction: "left" | "right" }) {
@@ -164,7 +167,10 @@ function Main({
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
-  const report = useReportLocation(location);
+  const resultId = location?.startsWith(RESULT_PREFIX) ? location.slice(RESULT_PREFIX.length) : null;
+  // A result is a place only once its attempt reads; a link naming no attempt is explained, not recorded.
+  const attempt = useAttempt(resultId);
+  const report = useReportLocation(resultId === null || attempt.isSuccess ? location : null);
   if (!location) {
     return (
       <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, p: 3, bgcolor: "#16181C" }}>
@@ -217,15 +223,21 @@ function Main({
           }}
         />
       </Box>
-      <ApprovalPanel />
+      {resultId === null && <ApprovalPanel />}
       {report.isError && (
         <Alert severity="error" sx={{ m: 2 }}>
           {report.error.message}
         </Alert>
       )}
       <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-        <References />
-        <Proposal selected={selected} onSelect={onSelect} />
+        {resultId === null ? (
+          <>
+            <References />
+            <Proposal selected={selected} onSelect={onSelect} />
+          </>
+        ) : (
+          <ResultView />
+        )}
       </Box>
     </Box>
   );
