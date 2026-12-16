@@ -5,8 +5,9 @@ substitute process whose launches are counted and a node type source that counts
   request. Viewing the fork, its conversation, its proposal line and its location launches nothing either.
 - A version that exists only on a fork's line is refused by approve and by Run again, in words, with the reason
   `fork_is_idle` (409), before any currency or completeness check. Nothing launches.
-- The studio's exact set of mutating routes grows by the fork command and, in slice #184, the fork's message and stop
-  routes, and Main acceptance's accept route (#169), and nothing else, so no new route can start a render.
+- The studio's exact set of mutating routes grows by the fork command, in slice #184 the fork's message and stop
+  routes, in slice #198 the title route, which rewrites one field of a fork's own record, and Main acceptance's accept
+  route (#169), and nothing else, so no new route can start a render.
 """
 
 from pathlib import Path
@@ -46,6 +47,7 @@ MUTATING = {
     ("POST", "/api/project/forks/{fork_id}/replies/{reply_id}/stop"),
     # Accepting only reads the retained attempt, the proposal blobs and Main; it never reaches the engine (#169).
     ("POST", "/api/project/attempts/{attempt_id}/acceptance"),
+    ("PUT", "/api/project/forks/{fork_id}/title"),
 }
 
 
@@ -114,7 +116,7 @@ def test_the_forks_inherited_version_is_still_the_integration_versions_and_appro
     assert engine.launch_count() == 1
 
 
-def test_the_only_new_mutating_routes_are_the_fork_command_and_its_conversation_and_none_starts_a_render() -> None:
+def test_the_only_new_mutating_routes_are_the_fork_command_its_conversation_and_title_and_start_no_render() -> None:
     mutating = {
         (method, route.path)
         for route in create_app().routes

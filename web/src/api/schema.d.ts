@@ -205,10 +205,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Forks */
+        get: operations["list_forks_api_project_forks_get"];
         put?: never;
         /** Make Fork */
         post: operations["make_fork_api_project_forks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/forks/{fork_id}/title": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename Fork */
+        put: operations["rename_fork_api_project_forks__fork_id__title_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -686,6 +704,21 @@ export interface components {
             directory: string;
         };
         /**
+         * DamagedFork
+         * @description A listed fork whose record exists and cannot be used. It has no link and is never rewritten.
+         */
+        DamagedFork: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "damaged";
+            /** Fork Id */
+            fork_id: string;
+            /** Words */
+            words: string;
+        };
+        /**
          * DetectionState
          * @enum {string}
          */
@@ -770,7 +803,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -842,6 +875,11 @@ export interface components {
             position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
             /** Prefix */
             prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"] | components["schemas"]["ForkPrefixUnknownPositionView"] | components["schemas"]["ForkPrefixBeyondLogView"];
+        };
+        /** ForkList */
+        ForkList: {
+            /** Forks */
+            forks: (components["schemas"]["ReadyFork"] | components["schemas"]["DamagedFork"])[];
         };
         /** ForkOrigin */
         ForkOrigin: {
@@ -948,6 +986,8 @@ export interface components {
              * @constant
              */
             status: "idle";
+            /** Status Words */
+            status_words: string;
             origin: components["schemas"]["ForkOrigin"];
             /** Proposal Version */
             proposal_version: string;
@@ -1163,6 +1203,32 @@ export interface components {
              * @enum {string}
              */
             kind: "ready";
+        };
+        /**
+         * ReadyFork
+         * @description A listed fork whose record reads.
+         */
+        ReadyFork: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "ready";
+            /** Fork Id */
+            fork_id: string;
+            /** Title */
+            title: string;
+            /** Link */
+            link: string;
+            /**
+             * Status
+             * @default idle
+             * @constant
+             */
+            status: "idle";
+            /** Status Words */
+            status_words: string;
+            origin: components["schemas"]["ForkOrigin"];
         };
         /** ReasonView */
         ReasonView: {
@@ -1453,6 +1519,14 @@ export interface components {
             revision: number;
             /** Entries */
             entries: (components["schemas"]["OperatorEntry"] | components["schemas"]["AgentEntry"])[];
+        };
+        /**
+         * TitleRequest
+         * @description The title as typed. The fork service trims and checks it, so a refusal is the studio's own error body.
+         */
+        TitleRequest: {
+            /** Title */
+            title: string;
         };
         /** UnavailableImage */
         UnavailableImage: {
@@ -2189,6 +2263,35 @@ export interface operations {
             };
         };
     };
+    list_forks_api_project_forks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForkList"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     make_fork_api_project_forks_post: {
         parameters: {
             query?: never;
@@ -2199,6 +2302,68 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ForkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForkView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rename_fork_api_project_forks__fork_id__title_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TitleRequest"];
             };
         };
         responses: {
@@ -2289,6 +2454,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2819,6 +2993,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

@@ -68,7 +68,15 @@ export interface FakeForkSeed {
   entries?: ForkEntry[];
   /** The inherited proposal version the fork's line starts at. */
   version?: FakeVersionSeed;
+  /** Versions saved on the fork's line after the inherited one, oldest first. */
+  laterVersions?: FakeVersionSeed[];
+  /** The status sentence the studio sends. The studio, not the client, decides it. */
+  status_words?: string;
+  /** The fork's record is damaged: the listing names it in these words and every route that addresses it refuses. */
+  damaged?: string;
 }
+
+type ListedFork = Schemas["ForkList"]["forks"][number];
 
 interface StoredFork extends FakeForkSeed {
   title: string;
@@ -80,6 +88,7 @@ interface StoredFork extends FakeForkSeed {
   proposal: ReturnType<typeof fakeProposal>;
   versionId: string;
   requestId?: string;
+  status_words: string;
   /** What the operator sent in this fork, and the replies they asked to stop, as the fork's routes received them. */
   messages: string[];
   stops: string[];
@@ -178,6 +187,8 @@ export function fakeStudio(options: Options = {}) {
   const events = fakeEventStream();
   const forks = new Map<string, StoredFork>();
   const forkPosts: { request_id: string; attempt_id: string }[] = [];
+  const requests: string[] = [];
+  const versionGates = new Map<string, Promise<void>>();
   let forkFailure: Failure | null = null;
   const recordedLocation = options.location ?? "integration";
   const storeFork = (seed: FakeForkSeed, requestId?: string): StoredFork => {
@@ -195,9 +206,11 @@ export function fakeStudio(options: Options = {}) {
       proposal,
       versionId: "1".repeat(40),
       requestId,
+      status_words: seed.status_words ?? "Idle",
       messages: [],
       stops: [],
     };
+    for (const later of seed.laterVersions ?? []) proposal.draft(later);
     if (!stored.entries.some((entry) => entry.kind === "fork_divider"))
       stored.entries.push({
         kind: "fork_divider",
@@ -210,6 +223,7 @@ export function fakeStudio(options: Options = {}) {
   };
   for (const seed of options.forks ?? []) storeFork(seed);
   const forkView = (fork: StoredFork): ForkView => ({
+    status_words: fork.status_words,
     fork_id: fork.fork_id,
     title: fork.title,
     link: `/forks/${fork.fork_id}`,
@@ -254,11 +268,30 @@ export function fakeStudio(options: Options = {}) {
       );
       return Response.json(forkView(stored));
     }
+    if (path === "/api/project/forks" && request.method === "GET")
+      return Response.json({
+        forks: [...forks.values()].map(
+          (fork): ListedFork =>
+            fork.damaged !== undefined
+              ? { state: "damaged", fork_id: fork.fork_id, words: fork.damaged }
+              : { state: "ready", fork_id: fork.fork_id, title: fork.title, link: `/forks/${fork.fork_id}`, status: "idle", status_words: fork.status_words, origin: forkView(fork).origin },
+        ),
+      });
     const route = path.match(forkRoutes);
     if (!route) return null;
     const fork = forks.get(route[1] ?? "");
     if (!fork) return forkNotFound();
+    if (fork.damaged !== undefined) return refusal("fork_damaged", fork.damaged, 500);
     const rest = route[2] ?? "";
+    if (rest === "/title" && request.method === "PUT") {
+      const { title } = (await request.json()) as { title: string };
+      const trimmed = title.trim();
+      if (trimmed === "") return refusal("fork_title_invalid", "A fork needs a title with at least one character.", 422);
+      fork.title = trimmed;
+      events.emit("fork", { fork_id: fork.fork_id });
+      return Response.json(forkView(fork));
+    }
+    if (rest === "/proposal/versions") await versionGates.get(fork.fork_id);
     if (rest === "") return Response.json(forkView(fork));
     if (rest === "/conversation")
       return Response.json({ id: fork.fork_id, title: fork.title, revision: fork.entries.length, entries: fork.entries } satisfies Schemas["ForkThreadView"]);
@@ -291,6 +324,7 @@ export function fakeStudio(options: Options = {}) {
   const fetch = async (input: Request | string | URL, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input, init);
     const path = new URL(request.url).pathname;
+    requests.push(`${request.method} ${path}`);
     if (path === "/api/studio")
       return Response.json({
         project: withMain(),
@@ -521,6 +555,26 @@ export function fakeStudio(options: Options = {}) {
         },
       };
     },
+    /** Another window renames the fork: the stored title changes, and the studio announces it unless `announce` is false. */
+    renameElsewhere(forkId: string, title: string, { announce = true }: { announce?: boolean } = {}) {
+      const fork = forks.get(forkId);
+      if (!fork) throw new Error(`no fork ${forkId}`);
+      fork.title = title;
+      if (announce) events.emit("fork", { fork_id: forkId });
+    },
+    /** The fork's version list does not answer until the returned function is called. */
+    holdVersionList(forkId: string) {
+      let release: () => void = () => undefined;
+      versionGates.set(forkId, new Promise<void>((resolve) => (release = resolve)));
+      return () => {
+        versionGates.delete(forkId);
+        release();
+      };
+    },
+    /** How many renames the studio received for a fork. */
+    renameCount(forkId: string) {
+      return requests.filter((line) => line === `PUT /api/project/forks/${forkId}/title`).length;
+    },
     /** The studio announces a change to a fork. */
     announce(forkId: string) {
       events.emit("fork", { fork_id: forkId });
@@ -540,5 +594,5 @@ export function fakeStudio(options: Options = {}) {
       acceptRefusal.current = undefined;
     },
   };
-  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events, forks: forkControl, main };
+  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events, forks: forkControl, main, requests };
 }

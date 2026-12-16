@@ -51,6 +51,27 @@ Slice #184 adds the fork's conversation to the contract.
   created). A reply with no text and no saved version is not a turn. Divider records are never turns.
 - The agent's operations in a fork address the fork's line: `read_proposal_version` with no id reads the fork's newest
   version and `draft_run_config` saves on the fork's ref with the same compare-and-swap as Integration.
+
+Slice #198 adds the listing, the rename and the damaged record to the contract.
+
+- `GET /api/project/forks` answers 200 `{"forks": [...]}`, read from the fork records on disk on every request. A
+  readable fork is `{"state": "ready", fork_id, title, link, status, status_words, origin}` where `link` is
+  `/forks/<fork_id>`, `status` is `"idle"`, `status_words` is the sentence the operator reads for it and `origin` is
+  `{attempt_id, link}` as in the fork view. The fork view gains the same `status_words`. Ready forks come first, oldest
+  `created_at` first with the fork id breaking a tie, so a new fork appends. A fork whose record is damaged follows,
+  ordered by fork id, as `{"state": "damaged", fork_id, words}` where `words` names the fork id and says the record is
+  damaged. A directory with no `fork.json` at all is not listed.
+- `PUT /api/project/forks/{fork_id}/title` takes `{"title": str}` and answers 200 with the fork view carrying the new
+  title. The title is trimmed and must then hold 1 to 80 characters (characters, not bytes) and no control character.
+  Otherwise it answers 422 `fork_title_invalid` with words saying why and changes nothing. Only `title` in `fork.json`
+  changes. A title equal to the one the fork shows (after trimming, so the default title counts) answers 200, changes
+  and announces nothing, and leaves `fork.json` unwritten. Any other change announces `fork` with `{"fork_id": str}`,
+  the event a new fork sends. An unknown fork is 404 `fork_not_found` and a write that cannot be made is 500
+  `fork_write_failed`.
+- A `fork.json` that exists but cannot be read or validated, or whose request id does not derive its directory's fork
+  id, is damaged. Every route that addresses that fork, including the fork command with its request id and the
+  location `forks/<fork_id>`, answers 500 `fork_damaged` with words naming the fork id. Nothing under a damaged fork's
+  directory is written by any of them. The other forks and the project work as before.
 """
 
 import hashlib
@@ -266,3 +287,44 @@ def forked_after_one_exchange(
     converse(studio, agent, 2, "Later in the parent", "Noted.")
     fork_id = str(post_fork(studio, "request-0001", attempt_id).json()["fork_id"])
     return fork_id, attempt_id, version
+
+
+def list_forks(studio: TestClient) -> Response:
+    return studio.get(FORKS)
+
+
+def listed(studio: TestClient) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = list_forks(studio).json()["forks"]
+    return found
+
+
+def put_title(studio: TestClient, fork_id: str, title: str) -> Response:
+    return studio.put(f"{FORKS}/{fork_id}/title", json={"title": title})
+
+
+def record_path(project: Path, fork_id: str) -> Path:
+    return fork_directory(project, fork_id) / "fork.json"
+
+
+def stored_record(project: Path, fork_id: str) -> dict[str, Any]:
+    stored: dict[str, Any] = json.loads(record_path(project, fork_id).read_text())
+    return stored
+
+
+def make_fork(studio: TestClient, request_id: str, attempt_id: str) -> str:
+    return str(post_fork(studio, request_id, attempt_id).json()["fork_id"])
+
+
+def date_record(project: Path, fork_id: str, created_at: str) -> None:
+    """Give a fork's record a creation instant, so a test fixes the listing order without waiting on the clock."""
+    body = stored_record(project, fork_id)
+    body["created_at"] = created_at
+    record_path(project, fork_id).write_text(json.dumps(body))
+
+
+def finish_another_attempt(baseline: BaselineProject, studio: TestClient, engine: SubstituteEngine) -> str:
+    """A second complete attempt, from a newer version, after one finished already."""
+    attempt_id = str(approve(studio, baseline.commit()).json()["attempt_id"])
+    engine.await_launches(2)
+    await_complete(studio, attempt_id)
+    return attempt_id

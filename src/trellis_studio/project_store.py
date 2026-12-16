@@ -213,7 +213,7 @@ def location_exists(project: Path, location: str) -> bool:
         return MainStore(project).revision_exists(location.removeprefix(REVISION_PREFIX))
     fork = FORK_LOCATION.fullmatch(location)
     if fork is not None:
-        return (state_directory(project) / "threads" / fork.group(1) / "fork.json").is_file()
+        return (state_directory(project) / "threads" / fork.group(1) / "fork.json").exists()
     return False
 
 
