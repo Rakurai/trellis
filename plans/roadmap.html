@@ -23,6 +23,7 @@
   <h2>Project outcome</h2>
   <p class="goal">One person develops an image-generation workflow in a local web studio: they describe an intention with references, approve a first render, explore several directions, and fold a finding into the accepted workflow.</p>
   <p><strong>First milestone.</strong> From a blank project the operator attaches references, uses the Integration conversation to get a reviewable baseline proposal, approves that exact proposal, and reopens the project to inspect the scored baseline it produced. Two claims are tracked separately. The <em>test-backed studio flow</em> shows Trellis behaves correctly with simulated generation at the engine boundary. The <em>live demonstration</em> shows the operator can actually get an image through comfy-opt and ComfyUI, and needs the operator's authorization for each real run.</p>
+  <p><strong>First demo.</strong> The first milestone's live claim plus an idle fork: the operator describes an intention with references, approves one real render, reopens that image after a restart, and forks it into a new workspace. The image is labeled not judged, because comfy-opt's scorer is a placeholder until its evaluator feature, so nothing in the demo qualifies or reaches Main. Trusted material, exploration runs, control, integration and export are outside it. It is complete when <a href="#s-live">the live run</a> has passed and <a href="#s-branches">the idle fork</a> has merged. <a href="#d-demo-judgment">One decision</a> sets whether the demo also shows Main acceptance.</p>
   <p><strong>Second milestone.</strong> Fork a result, explore independently, accept a qualifying integration result and trace it from Main. It stays visible below and gets investigated as its dependencies come into view.</p>
 </section>
 
@@ -105,7 +106,7 @@
           </aside>
         </li>
 
-        <li class="slice" id="s-branches" data-state="proposed" data-tentative>
+        <li class="slice" id="s-branches" data-state="active">
           <h3><a href="../docs/stories/idle-fork/story.md">Fork a recorded result into an idle workspace</a></h3>
           <p>Branch from here opens a workspace from a recorded result or a Main revision, with the inherited workflow, evaluation, output references and the exact conversation through that point. It runs nothing and works from an unaccepted baseline.</p>
           <aside>
@@ -151,6 +152,21 @@
         <p class="informs"><a href="#s-control">Pause, resume, stop and recover</a> — integration attempts use the same controls. Planning integration does not wait for them, and completing its experience does.</p>
         <p class="informs"><a href="#d-collection">Persistent image collection</a></p>
       </aside>
+    </li>
+
+    <li class="decision" id="d-demo-judgment">
+      <h3>Does the first demo show Main acceptance?</h3>
+      <p>Accepting needs a qualifying result, and a placeholder-scored result cannot qualify. comfy-opt's real scoring arrives with its evaluator feature, which has not started.</p>
+      <ul class="options">
+        <li data-recommended><strong>Stop before acceptance</strong> The demo ends at the reopened real image and the idle fork, and says plainly that nothing is judged yet. <span class="then">Main acceptance stays proven by tests only until real scoring exists.</span></li>
+        <li><strong>Operator judgment</strong> Let the operator accept a not-judged result on their own visual review, recorded as their judgment rather than as qualifying evidence. <span class="then">Qualification gains a second kind of verdict, the model and the Main acceptance feature change, and revision 1 may later need revalidation.</span></li>
+        <li><strong>Wait for scoring</strong> Hold the demo until comfy-opt ships real scoring. <span class="then">The demo includes acceptance, and its date depends on the sibling's schedule.</span></li>
+      </ul>
+      <aside>
+        <p class="affects"><a href="#s-main">Accept a qualifying baseline as Main revision 1</a> — what a demo can show.</p>
+        <p class="awaits"><a href="#l-scoring">Meaningful visual scoring</a></p>
+      </aside>
+      <p>Return to planning when the operator chooses, or when comfy-opt schedules its evaluator feature.</p>
     </li>
 
     <li class="decision" id="d-collection">
