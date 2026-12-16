@@ -38,7 +38,7 @@ from trellis_studio.project_store import (
 from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, VersionList, VersionView
 from trellis_studio.references import MAX_BYTES, ReferenceStore, ReferenceView
 from trellis_studio.run_config_view import RunConfigView
-from trellis_studio.thread import THREAD_ID, IntegrationThread, MessageAccepted, StopAccepted, ThreadView
+from trellis_studio.thread import THREAD_ID, MessageAccepted, StopAccepted, Thread, ThreadView
 
 logger = logging.getLogger("trellis_studio")
 
@@ -165,7 +165,7 @@ def create_app(
     held: HeldProject | None = None
     references: ReferenceStore | None = None
     proposal: ProposalStore | None = None
-    thread: IntegrationThread | None = None
+    thread: Thread | None = None
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
     approvals: ApprovalService | None = None
@@ -203,7 +203,7 @@ def create_app(
                 state = state_directory(Path(held.view.path))
                 references = ReferenceStore(state / "references")
                 proposal = ProposalStore(Path(held.view.path), references, node_source)
-                thread = IntegrationThread(
+                thread = Thread(
                     state / "threads" / THREAD_ID,
                     state / "agent",
                     agent,
@@ -272,7 +272,7 @@ def create_app(
     async def open_existing(request: OpenProjectRequest) -> ProjectView:
         return await hold("Open", request.directory, open_project)
 
-    def open_thread() -> IntegrationThread:
+    def open_thread() -> Thread:
         if thread is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return thread
@@ -318,7 +318,7 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN),
     )
     async def events(
-        watched: Annotated[IntegrationThread, Depends(open_thread)],
+        watched: Annotated[Thread, Depends(open_thread)],
         versions: Annotated[ProposalStore, Depends(open_proposal)],
     ) -> AsyncIterator[ServerSentEvent]:
         """`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version."""
