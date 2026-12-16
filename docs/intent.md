@@ -83,5 +83,5 @@ The studio targets a laptop layout, with a reference viewport of 1440 × 900: a 
 ## Boundaries and open decisions
 
 - The first release is one open project, ComfyUI text-to-image and image-to-image, still images, with Optimus and comfy-opt as the optimization and evaluation engines. Their gaps are recorded as sibling requests, not worked around inside Trellis semantics.
-- Simulated generation belongs in tests. A real render or paid endpoint run needs specific operator authorization.
+- Simulated generation belongs in routine tests. Development runs against a real render or a paid endpoint follow the validation boundaries in `docs/agents/workflow.md`. In the studio, only the operator's explicit approval starts a render.
 - Unresolved: whether a persistent collection of selected images is needed. Individual image download is in scope.

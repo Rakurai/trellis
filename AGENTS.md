@@ -26,7 +26,7 @@ Put temporary documents in the checkout’s gitignored `.scratch/<scope>/<purpos
 
 The session that settles a durable decision updates its owner. Approved intent may lead code on development branches; actual implementation and verification establish progress. Completed work merged into the default branch supports its documentation claims.
 
-Feature completion preserves only still-relevant durable meaning, archives the HTML plan beside the story in `docs/stories/<slug>/`, and removes that feature's spent planning directory. Slice completion retains it. Keep one home per fact and use Git history for obsolete material.
+Feature completion preserves only still-relevant durable meaning, retains the repository plan (`plan.md`, or a legacy `plan.html` with its assets) beside the story in `docs/stories/<slug>/`, and removes that feature's spent planning directory. Slice completion retains it. Keep one home per fact and use Git history for obsolete material.
 
 Outcomes and tests provide evidence, not authority to redefine requirements. The repository primer records branch, tracker and validation choices. The implementor supplies workers with their assignment and applicable workflow guidance.
 
@@ -42,4 +42,4 @@ Ordinary bounded maintenance may proceed under project standards and existing au
 - An implementor pushes the slice branch and opens the slice PR into the feature branch.
 - A worker pushes its task branch only when the assignment says so.
 
-Creating GitHub labels, issues or remotes requires the engineer’s authorization. Merge requires the lead’s authorization.
+Creating GitHub labels, issues or remotes requires the engineer’s authorization. Merge requires the lead’s authorization, or a delegation the workflow primer records (its **Feature PR merge** and **Planning PR merge** rows).

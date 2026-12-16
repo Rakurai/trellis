@@ -1,5 +1,7 @@
 # Plan: revise the test suite to its protective core
 
+> Historical record of a completed feature. Process choices it mentions (validation tiers, merge authority, worker routing, test editing) are superseded by `docs/agents/workflow.md` and poc-workflow `a905f7d` (2026-12-16). Do not treat them as current rules.
+
 As of 2026-12-15 · feature branch `feature/test-revision/main` at `26f06c9` · spec `plans/test-revision/spec.md` (retired at completion; recoverable from Git history, with the audit ledger under `plans/test-revision/audit/`).
 
 ## Outcome

@@ -1,5 +1,7 @@
 # Trusted entry plan
 
+> Historical record of a completed feature. Process choices it mentions (validation tiers, merge authority, worker routing, test editing) are superseded by `docs/agents/workflow.md` and poc-workflow `a905f7d` (2026-12-16). Do not treat them as current rules.
+
 As of 2026-12-16 · feature branch `feature/trusted-entry/main` · spec `plans/trusted-entry/spec.md` (retired at completion; recoverable from Git history, with its durable meaning in `docs/architecture.md`). The spike evidence under `plans/trusted-entry/spike-results/` is retired with it and recoverable the same way.
 
 ## Outcome
