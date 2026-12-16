@@ -99,6 +99,7 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
             "list_references": None,
             "read_proposal_version": {"version_id": newest["id"]},
             "draft_run_config": complete_draft(reference, based_on=str(newest["id"])),
+            "list_trusted_handles": None,
         }
         assert set(arguments) == set(OPERATION_NAMES)
         for name in OPERATION_NAMES:

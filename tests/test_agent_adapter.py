@@ -65,6 +65,7 @@ def test_the_agent_has_no_built_in_tools_settings_or_skills_and_runs_unprompted_
         "mcp__trellis__list_references",
         "mcp__trellis__read_proposal_version",
         "mcp__trellis__draft_run_config",
+        "mcp__trellis__list_trusted_handles",
     ]
     assert options.strict_mcp_config is True
     assert options.setting_sources == []
