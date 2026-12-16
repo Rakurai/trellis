@@ -17,13 +17,16 @@ export const readinessWord = { ready: "Ready", incomplete: "Not ready", unreadab
 /** The shown form of a version identifier: the first seven characters of the commit id. */
 export const shortId = (id: string) => id.slice(0, 7);
 
-/** The saved versions, newest first. */
-export function useVersionList() {
+/** The saved versions, newest first: the Integration line's, or a fork's own line when `forkId` is given. */
+export function useVersionList(forkId?: string) {
   const api = useApi();
   return useQuery({
-    queryKey: versionsKey,
+    queryKey: forkId === undefined ? versionsKey : [...versionsKey, forkId],
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/project/proposal/versions");
+      const { data, error } =
+        forkId === undefined
+          ? await api.GET("/api/project/proposal/versions")
+          : await api.GET("/api/project/forks/{fork_id}/proposal/versions", { params: { path: { fork_id: forkId } } });
       if (error || !data) throw new Error(failureMessage(error, "The versions did not load."));
       return data.versions;
     },
@@ -31,16 +34,19 @@ export function useVersionList() {
 }
 
 /** One stored version. A version never changes, so a loaded one is never refetched. */
-export function useVersion(id: string | undefined) {
+export function useVersion(id: string | undefined, forkId?: string) {
   const api = useApi();
   return useQuery({
-    queryKey: ["proposal", "version", id],
+    queryKey: ["proposal", "version", forkId ?? null, id],
     enabled: id !== undefined,
     staleTime: Infinity,
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/project/proposal/versions/{version_id}", {
-        params: { path: { version_id: id ?? "" } },
-      });
+      const { data, error } =
+        forkId === undefined
+          ? await api.GET("/api/project/proposal/versions/{version_id}", { params: { path: { version_id: id ?? "" } } })
+          : await api.GET("/api/project/forks/{fork_id}/proposal/versions/{version_id}", {
+              params: { path: { fork_id: forkId, version_id: id ?? "" } },
+            });
       if (error || !data) throw new Error(failureMessage(error, "The version did not load."));
       return data;
     },
@@ -67,7 +73,7 @@ export function useSaveVersion(onSaved: (version: VersionView) => void) {
     onSuccess: async ({ version }) => {
       // Select the saved version before anything awaits, so the result and the displayed version change together.
       onSaved(version);
-      queries.setQueryData(["proposal", "version", version.id], version);
+      queries.setQueryData(["proposal", "version", null, version.id], version);
       await queries.invalidateQueries({ queryKey: versionsKey });
     },
   });
