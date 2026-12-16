@@ -81,6 +81,9 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
           </Typography>
         </Box>
       )}
+      {attempt.explanation && (
+        <Typography sx={{ fontSize: 13, mb: 2 }}>{attempt.explanation.text}</Typography>
+      )}
       {progress && (
         <Typography sx={{ fontSize: 13 }}>
           {progress.completed} of {progress.total} outputs

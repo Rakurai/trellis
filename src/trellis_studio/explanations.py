@@ -19,6 +19,39 @@ class Explanation(StrEnum):
     RESULT_UNRECOGNIZED = "result_unrecognized"
 
 
+_TEXT = {
+    Explanation.COMFYUI_UNREACHABLE: (
+        "ComfyUI could not be reached, so nothing was rendered. Start ComfyUI and run again."
+    ),
+    Explanation.WORKFLOW_REJECTED: "ComfyUI rejected the workflow, so nothing was rendered. You can run again.",
+    Explanation.RENDER_FAILED: "ComfyUI could not finish the render, so no output was produced. You can run again.",
+    Explanation.RENDER_TIMED_OUT: (
+        "The render took too long and was stopped, so no output was produced. You can run again."
+    ),
+    Explanation.OUTPUT_UNREADABLE: (
+        "ComfyUI produced an output that could not be read, so none of it was used. You can run again."
+    ),
+    Explanation.COMFYUI_EXCHANGE_FAILED: (
+        "Trellis could not complete its exchange with ComfyUI, so no output was produced. You can run again."
+    ),
+    Explanation.ENGINE_SETUP_FAILED: "comfy-opt could not set up the run, so nothing was rendered. You can run again.",
+    Explanation.SCORING_FAILED: (
+        "The render finished but comfy-opt could not score it, so no score was produced. You can run again."
+    ),
+    Explanation.RESULT_UNRECOGNIZED: (
+        "comfy-opt reported a result Trellis does not recognize, so none of it was used. You can run again."
+    ),
+}
+
+
+def explanation_text(explanation: Explanation) -> str:
+    """The one fixed plain-words sentence for an explanation: what happened and that the operator can run again.
+
+    It is product content, never built from anything the engine wrote.
+    """
+    return _TEXT[explanation]
+
+
 _BY_PHASE = {
     "unreachable": Explanation.COMFYUI_UNREACHABLE,
     "submit": Explanation.WORKFLOW_REJECTED,

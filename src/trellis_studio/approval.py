@@ -47,6 +47,7 @@ from trellis_studio.engine_adapter import (
     SlotBinding,
 )
 from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.explanations import Explanation, explanation_text
 from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject
 from trellis_studio.proposal import Incomplete, ProposalStore, Ready, Unreadable, VersionView
 from trellis_studio.qualification import Cause, MissingSlot, PresentSlot, Verdict, qualify
@@ -147,6 +148,11 @@ class ResultView(BaseModel):
     conversation_position: ConversationPosition
 
 
+class ExplanationView(BaseModel):
+    code: Explanation
+    text: str
+
+
 class AttemptView(BaseModel):
     attempt_id: str
     state: AttemptState
@@ -159,6 +165,7 @@ class AttemptView(BaseModel):
     result: ResultView | None
     failed: bool
     conversation_position: ConversationPosition
+    explanation: ExplanationView | None
 
 
 @dataclass(frozen=True)
@@ -484,6 +491,7 @@ class ApprovalService:
             result=await self._result_view(attempt),
             failed=attempt_failed(attempt),
             conversation_position=attempt.conversation_position,
+            explanation=_explanation_view(attempt),
         )
 
     async def _result_view(self, attempt: Attempt) -> ResultView | None:
@@ -515,6 +523,7 @@ class ApprovalService:
         listed: dict[int, Output] = {}
         evaluation_version = declared_version
         aggregates = None
+        explanation = report.explanation
         if isinstance(report, Finished):
             aggregates = report.aggregates
             for output in report.outputs:
@@ -543,13 +552,20 @@ class ApprovalService:
                 case _:
                     outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.MISSING))
         if isinstance(report, Interrupted):
-            retained = self._store.interrupt(attempt.attempt_id, evaluation_version, outputs)
+            retained = self._store.interrupt(attempt.attempt_id, evaluation_version, outputs, explanation=explanation)
             logger.warning("attempt interrupted attempt=%s kept_outputs=%d", attempt.attempt_id, len(listed))
             return retained
-        return self._store.retain(attempt.attempt_id, evaluation_version, outputs, aggregates)
+        return self._store.retain(attempt.attempt_id, evaluation_version, outputs, aggregates, explanation)
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
         return (await self._proposal.run_config(attempt.run_config_version)).evaluation.version
+
+
+def _explanation_view(attempt: Attempt) -> ExplanationView | None:
+    """The explanation retained with the result, in the fixed words for its code; None when the result has none."""
+    if attempt.result is None or attempt.result.explanation is None:
+        return None
+    return ExplanationView(code=attempt.result.explanation, text=explanation_text(attempt.result.explanation))
 
 
 def _slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:
