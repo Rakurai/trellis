@@ -28,6 +28,7 @@ from trellis_studio.attempt_store import (
 from trellis_studio.completeness import ProblemCode
 from trellis_studio.conversation_position import ConversationPosition, RecordCounted, conversation_position
 from trellis_studio.engine_adapter import (
+    PLACEHOLDER_EVALUATOR_KIND,
     Check,
     EndedWithoutOutput,
     EngineAdapter,
@@ -140,8 +141,20 @@ class QualificationView(BaseModel):
     reasons: list[ReasonView]
 
 
+class PlaceholderEvidence(BaseModel):
+    kind: Literal["placeholder"] = "placeholder"
+
+
+class UnrecordedEvidence(BaseModel):
+    kind: Literal["unrecorded"] = "unrecorded"
+
+
+Evidence = Annotated[PlaceholderEvidence | UnrecordedEvidence, Field(discriminator="kind")]
+
+
 class ResultView(BaseModel):
     evaluation_version: str
+    evidence: Evidence
     slots: list[ResultSlot]
     verdicts: list[CheckVerdictView]
     qualification: QualificationView
@@ -525,9 +538,11 @@ class ApprovalService:
         listed: dict[int, Output] = {}
         evaluation_version = declared_version
         aggregates = None
+        evaluator_kind = None
         explanation = report.explanation
         if isinstance(report, Finished):
             aggregates = report.aggregates
+            evaluator_kind = report.evaluator_kind
             for output in report.outputs:
                 if not 0 <= output.slot < count or output.slot in listed:
                     raise MalformedReport("manifest.json")
@@ -554,10 +569,14 @@ class ApprovalService:
                 case _:
                     outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.MISSING))
         if isinstance(report, Interrupted):
-            retained = self._store.interrupt(attempt.attempt_id, evaluation_version, outputs, explanation=explanation)
+            retained = self._store.interrupt(
+                attempt.attempt_id, evaluation_version, outputs, explanation=explanation, evaluator_kind=evaluator_kind
+            )
             logger.warning("attempt interrupted attempt=%s kept_outputs=%d", attempt.attempt_id, len(listed))
             return retained
-        return self._store.retain(attempt.attempt_id, evaluation_version, outputs, aggregates, explanation)
+        return self._store.retain(
+            attempt.attempt_id, evaluation_version, outputs, aggregates, explanation, evaluator_kind
+        )
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
         return (await self._proposal.run_config(attempt.run_config_version)).evaluation.version
@@ -606,20 +625,23 @@ def _result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[
     result = attempt.result
     if result is None:
         raise AssertionError("Only a complete attempt has a result.")
+    placeholder = result.evaluator_kind == PLACEHOLDER_EVALUATOR_KIND
     slots = [
         PresentSlot(
             output.slot_id,
             output.scores,
             None if output.detections is None else frozenset(d.element for d in output.detections),
         )
-        if output.status is SlotStatus.SCORED and output.scores is not None
+        if output.status is SlotStatus.SCORED and output.scores is not None and not placeholder
         else MissingSlot(output.slot_id)
         for output in result.outputs
     ]
-    qualification = qualify(checks, slots, result.aggregates)
+    # Placeholder scores are not a judgment of the image: feed qualification no evidence, so every check is unverified.
+    qualification = qualify(checks, slots, None if placeholder else result.aggregates)
     by_id = {check.id: check for check in checks}
     return ResultView(
         evaluation_version=result.evaluation_version,
+        evidence=PlaceholderEvidence() if placeholder else UnrecordedEvidence(),
         slots=[_slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
         verdicts=[
             CheckVerdictView(

@@ -726,6 +726,14 @@ export interface components {
              */
             sent_at: string;
         };
+        /** PlaceholderEvidence */
+        PlaceholderEvidence: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "placeholder";
+        };
         /**
          * Problem
          * @description One missing or invalid piece. `subject` names it and the code says what is wrong with it.
@@ -835,6 +843,8 @@ export interface components {
         ResultView: {
             /** Evaluation Version */
             evaluation_version: string;
+            /** Evidence */
+            evidence: components["schemas"]["PlaceholderEvidence"] | components["schemas"]["UnrecordedEvidence"];
             /** Slots */
             slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
             /** Verdicts */
@@ -1033,6 +1043,14 @@ export interface components {
             kind: "unreadable";
             /** Message */
             message: string;
+        };
+        /** UnrecordedEvidence */
+        UnrecordedEvidence: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unrecorded";
         };
         /** ValidationError */
         ValidationError: {

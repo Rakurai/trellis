@@ -2156,6 +2156,18 @@
         ],
         "title": "OperatorEntry"
       },
+      "PlaceholderEvidence": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "placeholder",
+            "title": "Kind",
+            "default": "placeholder"
+          }
+        },
+        "type": "object",
+        "title": "PlaceholderEvidence"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -2429,6 +2441,24 @@
             "type": "string",
             "title": "Evaluation Version"
           },
+          "evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaceholderEvidence"
+              },
+              {
+                "$ref": "#/components/schemas/UnrecordedEvidence"
+              }
+            ],
+            "title": "Evidence",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "placeholder": "#/components/schemas/PlaceholderEvidence",
+                "unrecorded": "#/components/schemas/UnrecordedEvidence"
+              }
+            }
+          },
           "slots": {
             "items": {
               "oneOf": [
@@ -2498,6 +2528,7 @@
         "type": "object",
         "required": [
           "evaluation_version",
+          "evidence",
           "slots",
           "verdicts",
           "qualification",
@@ -2991,6 +3022,18 @@
           "message"
         ],
         "title": "Unreadable"
+      },
+      "UnrecordedEvidence": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unrecorded",
+            "title": "Kind",
+            "default": "unrecorded"
+          }
+        },
+        "type": "object",
+        "title": "UnrecordedEvidence"
       },
       "ValidationError": {
         "properties": {

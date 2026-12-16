@@ -93,6 +93,7 @@ class RetainedResult(BaseModel):
     outputs: list[RetainedOutput]
     aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
     explanation: Explanation | None = None  # None: not a failure, or a record written before explanations existed
+    evaluator_kind: str | None = None  # None: no manifest was reported, or a record written before the kind was kept
 
 
 @dataclass(frozen=True)
@@ -324,6 +325,7 @@ class AttemptStore:
         outputs: Sequence[OutputToRetain | UnscoredOutputToRetain],
         aggregates: dict[str, float] | None = None,
         explanation: Explanation | None = None,
+        evaluator_kind: str | None = None,
     ) -> Attempt:
         """Copy the outputs' images into the attempt and mark it complete; a terminal attempt is returned unchanged.
 
@@ -331,7 +333,9 @@ class AttemptStore:
         written to a temporary name and then replaced, so an interrupted copy leaves nothing half written, and the
         record is written last, so an attempt is never complete without its images.
         """
-        return self._finish(attempt_id, AttemptState.COMPLETE, evaluation_version, outputs, aggregates, explanation)
+        return self._finish(
+            attempt_id, AttemptState.COMPLETE, evaluation_version, outputs, aggregates, explanation, evaluator_kind
+        )
 
     def interrupt(
         self,
@@ -340,12 +344,15 @@ class AttemptStore:
         outputs: Sequence[OutputToRetain | UnscoredOutputToRetain],
         aggregates: dict[str, float] | None = None,
         explanation: Explanation | None = None,
+        evaluator_kind: str | None = None,
     ) -> Attempt:
         """Retain what a run that died finished and mark the attempt interrupted; a terminal attempt is unchanged.
 
         It is `retain` with the other terminal state, so the first terminal outcome stands.
         """
-        return self._finish(attempt_id, AttemptState.INTERRUPTED, evaluation_version, outputs, aggregates, explanation)
+        return self._finish(
+            attempt_id, AttemptState.INTERRUPTED, evaluation_version, outputs, aggregates, explanation, evaluator_kind
+        )
 
     def _finish(
         self,
@@ -355,6 +362,7 @@ class AttemptStore:
         outputs: Sequence[OutputToRetain | UnscoredOutputToRetain],
         aggregates: dict[str, float] | None,
         explanation: Explanation | None,
+        evaluator_kind: str | None,
     ) -> Attempt:
         with self._lock:
             attempt = self.read(attempt_id)
@@ -372,6 +380,7 @@ class AttemptStore:
                 outputs=[_retained(o) for o in outputs],
                 aggregates=aggregates,
                 explanation=explanation,
+                evaluator_kind=evaluator_kind,
             )
             finished = attempt.model_copy(update={"state": state, "result": result})
             self._write(finished)
