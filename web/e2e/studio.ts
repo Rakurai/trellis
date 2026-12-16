@@ -10,8 +10,8 @@ export interface Studio {
   home: string;
   /** A fresh directory path that does not exist yet. */
   scratch: string;
-  /** Stops the studio process and starts another on the same address and home, given a project path or none. */
-  restart(project?: string): Promise<void>;
+  /** Stops the studio process and starts another on the same address and home. */
+  restart(): Promise<void>;
 }
 
 const repositoryRoot = resolve(import.meta.dirname, "..", "..");
@@ -66,8 +66,8 @@ export const test = base.extend<{ studio: Studio }>({
       await exited;
     }
 
-    async function start(project?: string): Promise<void> {
-      const arguments_ = ["run", "--project", repositoryRoot, "trellis-studio", ...(project ? [project] : []), "--port", String(port)];
+    async function start(): Promise<void> {
+      const arguments_ = ["run", "--project", repositoryRoot, "trellis-studio", "--port", String(port)];
       child = spawn("uv", arguments_, { env, stdio: "ignore" });
       await waitUntilServing(url, child);
     }
@@ -78,9 +78,9 @@ export const test = base.extend<{ studio: Studio }>({
         url,
         home,
         scratch: join(root, "scratch"),
-        restart: async (project) => {
+        restart: async () => {
           await stop();
-          await start(project);
+          await start();
         },
       });
     } finally {

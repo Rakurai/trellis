@@ -20,7 +20,7 @@ export interface FakeEntry {
   message_id?: string;
 }
 
-export interface FakeReference {
+interface FakeReference {
   id: string;
   purpose: string;
   filename: string;
@@ -45,7 +45,7 @@ interface Options {
 const knownLocations = ["integration"];
 
 /** A project event stream the test controls: it can push events, drop and come back as a browser's does. */
-export function fakeEventStream() {
+function fakeEventStream() {
   const listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>();
   let connected = false;
   const open: OpenEventStream = () => {
@@ -227,5 +227,5 @@ export function fakeStudio(options: Options = {}) {
       return version;
     },
   };
-  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events, versions: proposal.versions };
+  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, thread: control, agent, events };
 }

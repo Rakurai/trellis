@@ -27,11 +27,10 @@ _TERMINAL = (Completed, Interrupted, Failed)
 
 
 class FakeReply(AgentReply):
-    def __init__(self, request: ReplyRequest, *, announce_session: bool, honor_interrupt: bool) -> None:
+    def __init__(self, request: ReplyRequest, *, announce_session: bool) -> None:
         self.request = request
         self.interrupt_calls = 0
         self._announce_session = announce_session
-        self._honor_interrupt = honor_interrupt
         self._loop = asyncio.get_running_loop()
         self._queue: asyncio.Queue[ReplyEvent | BaseException] = asyncio.Queue()
 
@@ -60,9 +59,9 @@ class FakeReply(AgentReply):
         call = operation() if name == "list_references" else operation(arguments)
         return asyncio.run_coroutine_threadsafe(call, self._loop)
 
-    def call(self, name: str, arguments: object | None = None, timeout: float = 20) -> OperationResult:
+    def call(self, name: str, arguments: object | None = None) -> OperationResult:
         """Like `start_call`, waiting for the operation's result."""
-        return self.start_call(name, arguments).result(timeout)
+        return self.start_call(name, arguments).result(20)
 
     async def events(self) -> AsyncIterator[ReplyEvent]:
         if self._announce_session:
@@ -77,16 +76,14 @@ class FakeReply(AgentReply):
 
     async def interrupt(self) -> None:
         self.interrupt_calls += 1
-        if self._honor_interrupt:
-            self._queue.put_nowait(Interrupted())
+        self._queue.put_nowait(Interrupted())
 
 
 class FakeAgent(AgentRuntime):
     """Records every reply it is asked to start. `requests` stays empty when nothing starts an agent."""
 
-    def __init__(self, *, announce_session: bool = True, honor_interrupt: bool = True) -> None:
+    def __init__(self, *, announce_session: bool = True) -> None:
         self.announce_session = announce_session
-        self.honor_interrupt = honor_interrupt
         self.refuse_with: BaseException | None = None
         self.requests: list[ReplyRequest] = []
         self._replies: list[FakeReply] = []
@@ -95,16 +92,16 @@ class FakeAgent(AgentRuntime):
     async def start_reply(self, request: ReplyRequest) -> FakeReply:
         if self.refuse_with is not None:
             raise self.refuse_with
-        reply = FakeReply(request, announce_session=self.announce_session, honor_interrupt=self.honor_interrupt)
+        reply = FakeReply(request, announce_session=self.announce_session)
         with self._started:
             self.requests.append(request)
             self._replies.append(reply)
             self._started.notify_all()
         return reply
 
-    def reply(self, number: int = 1, timeout: float = 10) -> FakeReply:
+    def reply(self, number: int = 1) -> FakeReply:
         """The `number`th reply the studio started, waiting for it if it has not started yet."""
         with self._started:
-            if not self._started.wait_for(lambda: len(self._replies) >= number, timeout):
+            if not self._started.wait_for(lambda: len(self._replies) >= number, 10):
                 raise AssertionError(f"the studio never started reply {number}")
             return self._replies[number - 1]
