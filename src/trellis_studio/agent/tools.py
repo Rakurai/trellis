@@ -1,4 +1,4 @@
-"""The agent's seven operations as an in-process tool server. SDK types stay in the agent module."""
+"""The agent's eight operations as an in-process tool server. SDK types stay in the agent module."""
 
 import json
 import logging
@@ -8,10 +8,16 @@ from typing import Any
 
 from claude_agent_sdk import HookContext, McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
 
-from trellis_studio.agent.arguments import DraftArguments, ReadArguments, ReadResultArguments
+from trellis_studio.agent.arguments import (
+    DraftArguments,
+    InstalledResourcesArguments,
+    ReadArguments,
+    ReadResultArguments,
+)
 from trellis_studio.agent.operations import (
     DRAFT_RUN_CONFIG,
     LIST_FORKS,
+    LIST_INSTALLED_RESOURCES,
     LIST_MAIN_REVISIONS,
     LIST_REFERENCES,
     LIST_TRUSTED_HANDLES,
@@ -69,6 +75,14 @@ _FORKS_DESCRIPTION = (
     "List the forks. Returns {forks: [...]} where a readable fork is {state: 'ready', fork_id, origin_attempt_id, "
     "run_config_version, created_at} and a damaged one is {state: 'damaged', fork_id}. A fork has no title here."
 )
+_INSTALLED_DESCRIPTION = (
+    "List what ComfyUI has installed, by name only. kind is 'node_types', 'models' or null for both. Returns "
+    "{kind: 'installed_resources', comfyui_version (ComfyUI's own, or null), node_types: {state: 'listed', names, "
+    "unlisted} or {state: 'unavailable', message}, models: {state: 'listed', models: [{folder, name}], unlisted} or "
+    "{state: 'unavailable', message}}. Unavailable means ComfyUI could not say, which is not an empty list. A name "
+    "that is not a plain file name is counted in unlisted and never shown. There is no version for a node type or a "
+    "model, and no path or description."
+)
 
 
 def _schema(model: type[Any]) -> dict[str, Any]:
@@ -97,7 +111,7 @@ def _handler(
 
 
 def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
-    """One server exposing exactly the reply's seven operations."""
+    """One server exposing exactly the reply's eight operations."""
 
     async def list_references(_: Any) -> OperationResult:
         return await operations.list_references()
@@ -133,6 +147,9 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
         tool(LIST_FORKS, _FORKS_DESCRIPTION, {"type": "object", "properties": {}})(
             _handler(LIST_FORKS, list_forks)
         ),
+        tool(LIST_INSTALLED_RESOURCES, _INSTALLED_DESCRIPTION, _schema(InstalledResourcesArguments))(
+            _handler(LIST_INSTALLED_RESOURCES, operations.list_installed_resources)
+        ),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)
 
@@ -143,7 +160,7 @@ def _loggable(name: object) -> str:
 
 
 async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _context: HookContext) -> Any:
-    """Let the seven operations through and deny every other tool by name, logging the name only."""
+    """Let the eight operations through and deny every other tool by name, logging the name only."""
     name = hook_input.get("tool_name")
     if name in ALLOWED_TOOLS:
         return {}
@@ -152,6 +169,6 @@ async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _c
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": "The Studio Agent can call only its seven Trellis operations.",
+            "permissionDecisionReason": "The Studio Agent can call only its eight Trellis operations.",
         }
     }

@@ -22,6 +22,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from trellis_studio.agent.evidence import DamagedForkRecord, EvidenceReader, ReadyForkRecord
+from trellis_studio.agent.installed_resources import ResourceSource
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
@@ -249,10 +250,12 @@ class ForkService:
         node_types: NodeTypeSource,
         trusted: TrustedStore,
         evidence: EvidenceReader,
+        resources: ResourceSource,
         agent: AgentRuntime | None = None,
     ) -> None:
         self._trusted = trusted
         self._evidence = evidence
+        self._resources = resources
         self._agent = agent
         self._changes: set[asyncio.Queue[tuple[str, int]]] = set()
         self._project = project
@@ -456,7 +459,9 @@ class ForkService:
                 directory,
                 directory / "agent",
                 self._agent,
-                lambda drafts: StudioOperations(self._references, line, drafts, self._trusted, self._evidence),
+                lambda drafts: StudioOperations(
+                    self._references, line, drafts, self._trusted, self._evidence, self._resources
+                ),
                 thread_id=fork_id,
                 title=title,
                 rebuilds_session=True,

@@ -15,11 +15,24 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from trellis_studio.agent import workflow_repair
-from trellis_studio.agent.arguments import DraftArguments, ReadArguments, ReadResultArguments, describe_problems
+from trellis_studio.agent.arguments import (
+    DraftArguments,
+    InstalledResourcesArguments,
+    ReadArguments,
+    ReadResultArguments,
+    describe_problems,
+)
 from trellis_studio.agent.evidence import UNREADABLE, EvidenceReader
+from trellis_studio.agent.installed_resources import (
+    ResourceSource,
+    models_section,
+    node_types_section,
+    version_of,
+)
 from trellis_studio.agent.operations import (
     DRAFT_RUN_CONFIG,
     LIST_FORKS,
+    LIST_INSTALLED_RESOURCES,
     LIST_MAIN_REVISIONS,
     LIST_REFERENCES,
     LIST_TRUSTED_HANDLES,
@@ -42,6 +55,10 @@ _FAILED = (
     "whether anything changed before you continue."
 )
 _NO_ATTEMPT = "There is no attempt with that identifier. Ask the operator which result they mean."
+_BAD_KIND = (
+    'The arguments are not valid. Pass exactly one field, kind, as "node_types", "models" or null for both. '
+    "Correct them and call again."
+)
 _ENDED = "This reply has ended, so the operation did nothing."
 _WITHHELD = (
     "This result contained a trusted value, so Trellis withheld all of it. Trusted values are never shown to you; "
@@ -86,6 +103,8 @@ class ReplyOperations(Protocol):
 
     async def list_forks(self) -> OperationResult: ...
 
+    async def list_installed_resources(self, arguments: object) -> OperationResult: ...
+
     def end(self) -> None:
         """Refuse every call from now on."""
 
@@ -119,6 +138,9 @@ class NoOperations:
         return refused(Refusal.UNAVAILABLE, _ENDED)
 
     async def list_forks(self) -> OperationResult:
+        return refused(Refusal.UNAVAILABLE, _ENDED)
+
+    async def list_installed_resources(self, arguments: object) -> OperationResult:
         return refused(Refusal.UNAVAILABLE, _ENDED)
 
     def end(self) -> None:
@@ -163,12 +185,14 @@ class StudioOperations:
         record: DraftRecorder,
         trusted: TrustedStore,
         evidence: EvidenceReader,
+        resources: ResourceSource,
     ) -> None:
         self._references = references
         self._proposal = proposal
         self._record = record
         self._trusted = trusted
         self._evidence = evidence
+        self._resources = resources
         self._ended = False
         self._running: set[asyncio.Task[OperationResult]] = set()
 
@@ -200,6 +224,9 @@ class StudioOperations:
 
     async def list_forks(self) -> OperationResult:
         return await self._run(LIST_FORKS, self._forks)
+
+    async def list_installed_resources(self, arguments: object) -> OperationResult:
+        return await self._run(LIST_INSTALLED_RESOURCES, lambda: self._installed(arguments))
 
     async def _run(self, name: str, body: Callable[[], Awaitable[_Done]]) -> OperationResult:
         if self._ended:
@@ -289,6 +316,26 @@ class StudioOperations:
             return _unreadable("the forks", error)
         content: dict[str, object] = {"forks": [fork.model_dump(mode="json") for fork in forks]}
         return _Done(OperationResult(refused=False, content=content), f"{len(forks)} forks")
+
+    async def _installed(self, arguments: object) -> _Done:
+        try:
+            kind = InstalledResourcesArguments.model_validate(arguments).kind
+        except ValidationError:
+            return _Done(refused(Refusal.INVALID_INPUT, _BAD_KIND), "refused (invalid_input)")
+        content: dict[str, object] = {
+            "kind": "installed_resources",
+            "comfyui_version": version_of(await self._resources.reported_version()),
+        }
+        counts: list[str] = []
+        if kind in (None, "node_types"):
+            nodes = node_types_section(await self._resources.node_type_keys())
+            content["node_types"] = nodes.content
+            counts.append(f"node types {nodes.content['state']} {nodes.listed} unlisted {nodes.unlisted}")
+        if kind in (None, "models"):
+            models = models_section(await self._resources.model_files())
+            content["models"] = models.content
+            counts.append(f"models {models.content['state']} {models.listed} unlisted {models.unlisted}")
+        return _Done(OperationResult(refused=False, content=content), "read (" + ", ".join(counts) + ")")
 
     async def _read(self, arguments: object) -> _Done:
         try:
