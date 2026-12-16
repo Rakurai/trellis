@@ -11,13 +11,15 @@ import hashlib
 import logging
 import re
 import time
+import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ValidationError
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
@@ -70,6 +72,18 @@ _FORK_ID = re.compile(r"f[0-9a-f]{24}")
 _RECORD_FILE = "fork.json"
 _LOG_FILE = "turns.jsonl"
 FORK_REF_PREFIX = "refs/trellis/proposal/"
+TITLE_LIMIT = 80
+"""The longest fork title, in characters, after trimming."""
+
+ForkStatus = Literal["idle"]
+"""The closed vocabulary of a fork's status. A fork is idle in this feature and never runs."""
+
+
+def status_words(status: ForkStatus) -> str:
+    """The sentence the operator reads for a status. The list and the fork view both use this one function."""
+    match status:
+        case "idle":
+            return "Idle: this fork holds a conversation and a proposal, and nothing in it starts a run."
 
 
 def fork_id_for(request_id: str) -> str:
@@ -92,6 +106,19 @@ class ForkRecord(BaseModel):
     origin: ForkOriginRecord
     title: str | None = None
     created_at: AwareDatetime
+
+
+@dataclass(frozen=True)
+class RecordAbsent:
+    """The fork has no `fork.json`, so there is no fork at that identity."""
+
+
+@dataclass(frozen=True)
+class RecordDamaged:
+    """A `fork.json` exists and cannot be read or validated, or does not belong to the directory that holds it."""
+
+
+RecordRead = ForkRecord | RecordAbsent | RecordDamaged
 
 
 class AvailableOutput(BaseModel):
@@ -132,12 +159,37 @@ class ForkView(BaseModel):
     fork_id: str
     title: str
     link: str
-    status: Literal["idle"] = "idle"
+    status: ForkStatus = "idle"
+    status_words: str
     origin: ForkOrigin
     proposal_version: str
     outputs: list[AvailableOutput | UnavailableOutput | MissingOutput]
     references: list[ForkReference]
     prefix: ForkPrefixView
+
+
+class ReadyFork(BaseModel):
+    """A listed fork whose record reads."""
+
+    state: Literal["ready"] = "ready"
+    fork_id: str
+    title: str
+    link: str
+    status: ForkStatus = "idle"
+    status_words: str
+    origin: ForkOrigin
+
+
+class DamagedFork(BaseModel):
+    """A listed fork whose record exists and cannot be used. It has no link and is never rewritten."""
+
+    state: Literal["damaged"] = "damaged"
+    fork_id: str
+    words: str
+
+
+class ForkList(BaseModel):
+    forks: list[Annotated[ReadyFork | DamagedFork, Field(discriminator="state")]]
 
 
 def _failure(kind: ErrorKind, message: str) -> StudioError:
@@ -148,6 +200,14 @@ def _not_found() -> StudioError:
     return _failure(ErrorKind.FORK_NOT_FOUND, "There is no fork workspace with that identity in this project.")
 
 
+def _damaged(fork_id: str) -> StudioError:
+    return _failure(
+        ErrorKind.FORK_DAMAGED,
+        f"The record of fork {fork_id} is damaged, so that fork cannot be opened or changed. Nothing was "
+        "altered. Restore its record file in the project's studio state to use it again.",
+    )
+
+
 def _no_attempt() -> StudioError:
     return _failure(
         ErrorKind.ATTEMPT_NOT_FOUND, "There is no recorded result with that identifier, so there is nothing to fork."
@@ -156,6 +216,24 @@ def _no_attempt() -> StudioError:
 
 def _default_title(attempt_id: str) -> str:
     return f"Fork of result {attempt_id[:8]}"
+
+
+def _valid_title(title: str) -> str:
+    """The trimmed title, or the refusal that says why it cannot be used."""
+    trimmed = title.strip()
+    if not trimmed:
+        raise _failure(ErrorKind.FORK_TITLE_INVALID, "The title is empty. Give the fork a name of 1 to 80 characters.")
+    if len(trimmed) > TITLE_LIMIT:
+        raise _failure(
+            ErrorKind.FORK_TITLE_INVALID,
+            f"The title is longer than {TITLE_LIMIT} characters. Shorten it to {TITLE_LIMIT} characters or fewer.",
+        )
+    if any(unicodedata.category(character) == "Cc" for character in trimmed):
+        raise _failure(
+            ErrorKind.FORK_TITLE_INVALID,
+            "The title holds a control character such as a line break or a tab. Use plain text on one line.",
+        )
+    return trimmed
 
 
 class ForkService:
@@ -182,6 +260,7 @@ class ForkService:
         self._lines: dict[str, ProposalStore] = {}
         self._threads: dict[str, Thread] = {}
         self._announced: set[asyncio.Queue[str]] = set()
+        self._damaged_logged: set[str] = set()
 
     @contextmanager
     def announcements(self) -> Iterator[asyncio.Queue[str]]:
@@ -202,8 +281,10 @@ class ForkService:
         try:
             await self._scan_once()
             async with self._lock:
-                existing = await asyncio.to_thread(self._read_record, fork_id)
-                if existing is not None:
+                existing = await self._load(fork_id)
+                if isinstance(existing, RecordDamaged):
+                    raise _damaged(fork_id)
+                if isinstance(existing, ForkRecord):
                     if existing.origin.attempt_id != attempt_id:
                         raise _failure(
                             ErrorKind.FORK_REQUEST_CONFLICT,
@@ -235,8 +316,69 @@ class ForkService:
         return await self._view(fork_id, await self._record(fork_id))
 
     async def exists(self, fork_id: str) -> bool:
+        """Whether the fork has a record. A damaged record is refused in words and never reads as absent."""
         await self._scan_once()
-        return await asyncio.to_thread(self._read_record, fork_id) is not None
+        read = await self._load(fork_id)
+        if isinstance(read, RecordDamaged):
+            raise _damaged(fork_id)
+        return not isinstance(read, RecordAbsent)
+
+    async def listing(self) -> ForkList:
+        """Every fork the records on disk name: ready ones oldest first, then damaged ones by identifier.
+
+        Reads the records only, never the attempt store, and writes nothing."""
+        await self._scan_once()
+        found = await asyncio.to_thread(self._read_all)
+        ready = sorted(
+            ((name, item) for name, item in found if isinstance(item, ForkRecord)),
+            key=lambda pair: (pair[1].created_at, pair[0]),
+        )
+        damaged = sorted(name for name, item in found if isinstance(item, RecordDamaged))
+        for name in damaged:
+            self._log_damaged(name)
+        entries: list[ReadyFork | DamagedFork] = [self._ready(name, record) for name, record in ready]
+        entries.extend(DamagedFork(fork_id=name, words=_damaged(name).message) for name in damaged)
+        return ForkList(forks=entries)
+
+    async def rename(self, fork_id: str, title: str) -> ForkView:
+        """Give the fork a new title. Only `title` in the record changes, so every address and the thread stay put."""
+        started = time.monotonic()
+        logger.info("Fork rename started: fork %s", fork_id)
+        try:
+            await self._scan_once()
+            async with self._lock:
+                record = await self._record(fork_id)
+                trimmed = _valid_title(title)
+                changed = trimmed != self._shown_title(record)
+                if changed:
+                    record = record.model_copy(update={"title": trimmed})
+                    path = self._threads_directory / fork_id / _RECORD_FILE
+                    try:
+                        await asyncio.to_thread(write_json_atomically, path, record)
+                    except OSError as error:
+                        logger.error("Fork %s title could not be written: %s", fork_id, type(error).__name__)
+                        raise _failure(
+                            ErrorKind.FORK_WRITE_FAILED,
+                            "The new title could not be saved, so the fork keeps its old one. Try again.",
+                        ) from None
+                    if fork_id in self._threads:
+                        self._threads[fork_id].rename(trimmed)
+                view = await self._view(fork_id, record)
+        except StudioError as error:
+            logger.warning(
+                "Fork rename refused: fork %s, %s after %.3fs", fork_id, error.kind.value, time.monotonic() - started
+            )
+            raise
+        if changed:
+            for queue in self._announced:
+                queue.put_nowait(fork_id)
+        logger.info(
+            "Fork rename completed: fork %s (%s) after %.3fs",
+            fork_id,
+            "changed" if changed else "unchanged",
+            time.monotonic() - started,
+        )
+        return view
 
     async def conversation(self, fork_id: str) -> ForkThreadView:
         await self._scan_once()
@@ -287,7 +429,7 @@ class ForkService:
     def _thread(self, fork_id: str, record: ForkRecord) -> Thread:
         if fork_id not in self._threads:
             directory = self._threads_directory / fork_id
-            title = record.title or _default_title(record.origin.attempt_id)
+            title = self._shown_title(record)
             line = self._line(fork_id)
             self._threads[fork_id] = Thread(
                 directory,
@@ -301,24 +443,64 @@ class ForkService:
             )
         return self._threads[fork_id]
 
-    async def _record(self, fork_id: str) -> ForkRecord:
-        record = await asyncio.to_thread(self._read_record, fork_id)
-        if record is None:
-            raise _not_found()
-        return record
+    async def _load(self, fork_id: str) -> RecordRead:
+        """The record's outcome. A damaged one is logged once per run by identifier, without its text."""
+        read = await asyncio.to_thread(self._read_record, fork_id)
+        if isinstance(read, RecordDamaged):
+            self._log_damaged(fork_id)
+        return read
 
-    def _read_record(self, fork_id: str) -> ForkRecord | None:
-        """The fork's record, or None when it has none, which is also what an unusable record reads as."""
+    def _log_damaged(self, fork_id: str) -> None:
+        if fork_id not in self._damaged_logged:
+            self._damaged_logged.add(fork_id)
+            logger.warning("Fork %s has a damaged record and is not usable until it is restored.", fork_id)
+
+    async def _record(self, fork_id: str) -> ForkRecord:
+        read = await self._load(fork_id)
+        match read:
+            case ForkRecord():
+                return read
+            case RecordAbsent():
+                raise _not_found()
+            case RecordDamaged():
+                raise _damaged(fork_id)
+
+    def _read_record(self, fork_id: str) -> RecordRead:
         if not _FORK_ID.fullmatch(fork_id):
-            return None
+            return RecordAbsent()
         try:
-            record = ForkRecord.model_validate_json((self._threads_directory / fork_id / _RECORD_FILE).read_bytes())
-        except (OSError, ValidationError):
-            return None
-        return record if fork_id_for(record.request_id) == fork_id else None
+            content = (self._threads_directory / fork_id / _RECORD_FILE).read_bytes()
+        except (FileNotFoundError, NotADirectoryError):
+            return RecordAbsent()
+        except OSError:
+            return RecordDamaged()
+        try:
+            record = ForkRecord.model_validate_json(content)
+        except ValidationError:
+            return RecordDamaged()
+        return record if fork_id_for(record.request_id) == fork_id else RecordDamaged()
+
+    def _read_all(self) -> list[tuple[str, RecordRead]]:
+        try:
+            names = sorted(entry.name for entry in self._threads_directory.iterdir() if entry.is_dir())
+        except OSError:
+            return []
+        return [(name, self._read_record(name)) for name in names if name != THREAD_ID]
+
+    def _shown_title(self, record: ForkRecord) -> str:
+        return record.title or _default_title(record.origin.attempt_id)
+
+    def _ready(self, fork_id: str, record: ForkRecord) -> ReadyFork:
+        return ReadyFork(
+            fork_id=fork_id,
+            title=self._shown_title(record),
+            link=f"/forks/{fork_id}",
+            status_words=status_words("idle"),
+            origin=ForkOrigin(attempt_id=record.origin.attempt_id, link=f"/results/{record.origin.attempt_id}"),
+        )
 
     async def _scan_once(self) -> None:
-        """Log once, by name, each thread directory that is neither Integration's nor a recorded fork's."""
+        """Log once, by name, each thread directory that is neither Integration's nor holds a fork record."""
         async with self._scan_lock:
             if self._scanned:
                 return
@@ -334,7 +516,7 @@ class ForkService:
         return [
             entry.name
             for entry in entries
-            if entry.name != THREAD_ID and entry.is_dir() and not (entry / _RECORD_FILE).is_file()
+            if entry.name != THREAD_ID and entry.is_dir() and not (entry / _RECORD_FILE).exists()
         ]
 
     async def _source(self, attempt_id: str) -> Attempt:
@@ -446,8 +628,9 @@ class ForkService:
         ]
         return ForkView(
             fork_id=fork_id,
-            title=record.title or _default_title(origin.attempt_id),
+            title=self._shown_title(record),
             link=f"/forks/{fork_id}",
+            status_words=status_words("idle"),
             origin=ForkOrigin(attempt_id=origin.attempt_id, link=f"/results/{origin.attempt_id}"),
             proposal_version=origin.run_config_version,
             outputs=outputs,

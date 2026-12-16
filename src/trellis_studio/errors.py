@@ -48,6 +48,8 @@ class ErrorKind(StrEnum):
     FORK_WRITE_FAILED = "fork_write_failed"
     FORK_REQUEST_CONFLICT = "fork_request_conflict"
     FORK_NOT_FOUND = "fork_not_found"
+    FORK_DAMAGED = "fork_damaged"
+    FORK_TITLE_INVALID = "fork_title_invalid"
     REVISION_NOT_FOUND = "revision_not_found"
     MAIN_UNREADABLE = "main_unreadable"
     ACCEPTANCE_REFUSED = "acceptance_refused"

@@ -27,7 +27,7 @@ from baseline_support import (
 )
 from conftest import git
 from fake_agent import FakeAgent
-from fork_support import fork_entries, fork_id_for, fork_ref, fork_send, fork_stop, get_fork, post_fork
+from fork_support import fork_entries, fork_id_for, fork_ref, fork_send, fork_stop, get_fork, post_fork, put_title
 from main_support import (
     EVIDENCE_RECORD,
     accept,
@@ -141,6 +141,7 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
         fork_id = fork_id_for("drive-fork")
         assert post_fork(studio, "drive-fork", attempt_id).status_code == 200
         assert get_fork(studio, fork_id).status_code == 200
+        assert put_title(studio, fork_id, "Another direction").status_code == 200
         assert fork_send(studio, fork_id, "Try another direction").status_code == 202
         agent.reply(4)
         fork_stop(studio, fork_id, fork_entries(studio, fork_id)[-1]["id"])

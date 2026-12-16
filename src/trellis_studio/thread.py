@@ -604,6 +604,10 @@ class Thread:
         finally:
             self._subscribers.discard(changed)
 
+    def rename(self, title: str) -> None:
+        """Show the new title in this thread's views. Nothing stored by the thread changes."""
+        self._title = title
+
     async def close(self) -> None:
         """Cancel every running reply without ending it, and close the log."""
         lives = list(self._live.values())

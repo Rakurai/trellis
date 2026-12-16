@@ -676,6 +676,32 @@
       }
     },
     "/api/project/forks": {
+      "get": {
+        "summary": "List Forks",
+        "operationId": "list_forks_api_project_forks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForkList"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "summary": "Make Fork",
         "operationId": "make_fork_api_project_forks_post",
@@ -743,6 +769,85 @@
         }
       }
     },
+    "/api/project/forks/{fork_id}/title": {
+      "put": {
+        "summary": "Rename Fork",
+        "operationId": "rename_fork_api_project_forks__fork_id__title_put",
+        "parameters": [
+          {
+            "name": "fork_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Fork Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForkView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/project/forks/{fork_id}": {
       "get": {
         "summary": "Fork",
@@ -798,6 +903,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           }
         }
       }
@@ -1427,6 +1542,16 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
             "content": {
               "application/json": {
                 "schema": {
@@ -2474,6 +2599,31 @@
         ],
         "title": "CreateProjectRequest"
       },
+      "DamagedFork": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "damaged",
+            "title": "State",
+            "default": "damaged"
+          },
+          "fork_id": {
+            "type": "string",
+            "title": "Fork Id"
+          },
+          "words": {
+            "type": "string",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fork_id",
+          "words"
+        ],
+        "title": "DamagedFork",
+        "description": "A listed fork whose record exists and cannot be used. It has no link and is never rewritten."
+      },
       "DetectionState": {
         "type": "string",
         "enum": [
@@ -2648,6 +2798,8 @@
           "fork_write_failed",
           "fork_request_conflict",
           "fork_not_found",
+          "fork_damaged",
+          "fork_title_invalid",
           "revision_not_found",
           "main_unreadable",
           "acceptance_refused",
@@ -2861,6 +3013,36 @@
         ],
         "title": "ForkDividerEntry",
         "description": "Where a fork's own conversation begins, and the result and position it came from."
+      },
+      "ForkList": {
+        "properties": {
+          "forks": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ReadyFork"
+                },
+                {
+                  "$ref": "#/components/schemas/DamagedFork"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "state",
+                "mapping": {
+                  "damaged": "#/components/schemas/DamagedFork",
+                  "ready": "#/components/schemas/ReadyFork"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Forks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "forks"
+        ],
+        "title": "ForkList"
       },
       "ForkOrigin": {
         "properties": {
@@ -3093,6 +3275,10 @@
             "title": "Status",
             "default": "idle"
           },
+          "status_words": {
+            "type": "string",
+            "title": "Status Words"
+          },
           "origin": {
             "$ref": "#/components/schemas/ForkOrigin"
           },
@@ -3156,6 +3342,7 @@
           "fork_id",
           "title",
           "link",
+          "status_words",
           "origin",
           "proposal_version",
           "outputs",
@@ -3643,6 +3830,51 @@
         },
         "type": "object",
         "title": "Ready"
+      },
+      "ReadyFork": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "ready",
+            "title": "State",
+            "default": "ready"
+          },
+          "fork_id": {
+            "type": "string",
+            "title": "Fork Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          },
+          "status": {
+            "type": "string",
+            "const": "idle",
+            "title": "Status",
+            "default": "idle"
+          },
+          "status_words": {
+            "type": "string",
+            "title": "Status Words"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ForkOrigin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fork_id",
+          "title",
+          "link",
+          "status_words",
+          "origin"
+        ],
+        "title": "ReadyFork",
+        "description": "A listed fork whose record reads."
       },
       "ReasonView": {
         "properties": {
@@ -4536,6 +4768,20 @@
           "entries"
         ],
         "title": "ThreadView"
+      },
+      "TitleRequest": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "TitleRequest",
+        "description": "The title as typed. The fork service trims and checks it, so a refusal is the studio's own error body."
       },
       "UnavailableImage": {
         "properties": {
