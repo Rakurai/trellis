@@ -1,5 +1,7 @@
 # Main acceptance plan
 
+> Historical record of a completed feature. Process choices it mentions (validation tiers, merge authority, worker routing, test editing) are superseded by `docs/agents/workflow.md` and poc-workflow `a905f7d` (2026-12-16). Do not treat them as current rules.
+
 Archived 2026-12-15 at feature completion · branch `feature/main-acceptance/main` · story `docs/stories/main-acceptance/story.md`. The specification and notes are retired and recoverable from Git history before this commit.
 
 ## Outcome

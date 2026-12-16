@@ -65,7 +65,7 @@ Simultaneous attempts cannot alter each other's checkout, history, artifacts or 
 
 ## Verification boundaries
 
-Routine tests exercise real application routes and real Git behavior, with external execution (Optimus, comfy-opt, ComfyUI) and agent calls substituted at their boundaries. Vitest, React Testing Library and Playwright cover the frontend where appropriate. A real render or paid-endpoint smoke test needs specific operator authorization.
+Routine tests exercise real application routes and real Git behavior, with external execution (Optimus, comfy-opt, ComfyUI) and agent calls substituted at their boundaries. Vitest, React Testing Library and Playwright cover the frontend where appropriate. Smoke tests that use a real render or a paid endpoint run within the validation environment boundaries in `docs/agents/workflow.md`.
 
 ## Unresolved planning dependencies
 

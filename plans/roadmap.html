@@ -83,7 +83,7 @@
           <aside>
             <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — the studio result contract and the adapter whose translation this replaces.</p>
             <p class="enables">Merged into <code>main</code> in PR #199 and live-verified on 2026-12-16, on comfy-opt's pre-port pin after its engineer live checks passed. One authorized run of an operator-saved, single-output proposal rendered a real image, labeled placeholder evidence with its check unverified, and reopened byte-identical after a restart with no second render, confirming criteria 1 and 2. The real status file matched the test fixture's shape; the real manifest nests <code>prose</code> as <code>{"outputs": {}}</code> where the fixture has <code>{}</code>, which the adapter already reads. The run completed, so the suspected race, where the engine sets <code>failed</code> before writing its manifest, was not exercised and its fix still waits for a failing run to show it. The proposal was saved directly rather than drafted by the agent, so the run made no agent call.</p>
-            <p class="awaits"><a href="#l-baseline">comfy-opt baseline through <code>clo evaluate</code></a> — its skeleton has merged. The authorized live run needs the operator's go-ahead each time.</p>
+            <p class="awaits"><a href="#l-baseline">comfy-opt baseline through <code>clo evaluate</code></a> — its skeleton has merged. Later live runs follow the validation boundaries in <code>docs/agents/workflow.md</code>.</p>
             <p class="informs"><a href="#l-scoring">Meaningful visual scoring</a> — tracked separately and does not block the first live image.</p>
           </aside>
         </li>

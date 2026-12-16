@@ -1,5 +1,7 @@
 # Live baseline slice plan
 
+> Historical record of a completed feature. Process choices it mentions (validation tiers, merge authority, worker routing, test editing) are superseded by `docs/agents/workflow.md` and poc-workflow `a905f7d` (2026-12-16). Do not treat them as current rules.
+
 Working plan under `spec.md`. Later slices are tentative until the earlier one merges into `feature/live-baseline/main`.
 
 ## Slices
