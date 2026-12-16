@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ValidationError
+from pydantic import AwareDatetime, BaseModel, ValidationError, field_validator
 
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
 from trellis_studio.errors import ErrorKind, StudioError
@@ -22,9 +22,17 @@ _MEDIA = "media"
 _ID = re.compile(r"[0-9a-f]{32}")
 
 
+AssignableRole = Literal["subject", "structure", "pose", "palette", "style", "texture", "other"]
+"""The roles an operator can give a reference. The one place the vocabulary is defined."""
+
+ReferenceRole = Literal[AssignableRole, "unassigned"]
+"""What a reference reads as: an assignable role, or `unassigned` for one that has none."""
+
+
 class ReferenceView(BaseModel):
     id: str
     purpose: str
+    role: ReferenceRole
     filename: str
     media_type: str
     size_bytes: int
@@ -37,6 +45,14 @@ class _StoredReference(BaseModel):
     format: Literal[1]
     sequence: int
     reference: ReferenceView
+
+    @field_validator("reference", mode="before")
+    @classmethod
+    def _unassigned_before_roles(cls, value: object) -> object:
+        """A record written before roles existed has none; it reads as unassigned and is not rewritten."""
+        if isinstance(value, dict) and "role" not in value:
+            return {**value, "role": "unassigned"}
+        return value
 
 
 def _media_type(content: bytes) -> str | None:
@@ -70,7 +86,7 @@ class ReferenceStore:
         self._root = root
         self._attaching = asyncio.Lock()
 
-    async def attach(self, purpose: str, filename: str, content: bytes) -> ReferenceView:
+    async def attach(self, purpose: str, role: AssignableRole, filename: str, content: bytes) -> ReferenceView:
         """Validate a foreign upload and store it, or raise a StudioError and store nothing."""
         purpose = purpose.strip()
         name = _base_name(filename)
@@ -87,7 +103,7 @@ class ReferenceStore:
         if media_type is None:
             raise _invalid("The reference must be a PNG, JPEG, GIF or WebP image.")
         async with self._attaching:
-            return await asyncio.to_thread(self._store, purpose, name, media_type, content)
+            return await asyncio.to_thread(self._store, purpose, role, name, media_type, content)
 
     async def attached(self) -> list[ReferenceView]:
         stored = await asyncio.to_thread(self._read_all)
@@ -106,11 +122,14 @@ class ReferenceStore:
             raise _not_found()
         return directory / _MEDIA
 
-    def _store(self, purpose: str, filename: str, media_type: str, content: bytes) -> ReferenceView:
+    def _store(
+        self, purpose: str, role: AssignableRole, filename: str, media_type: str, content: bytes
+    ) -> ReferenceView:
         sequence = max((item.sequence for item in self._read_all()), default=0) + 1
         view = ReferenceView(
             id=uuid.uuid4().hex,
             purpose=purpose,
+            role=role,
             filename=filename,
             media_type=media_type,
             size_bytes=len(content),
