@@ -55,17 +55,56 @@ def view(session: Session, version_id: str) -> dict[str, object]:
     return body
 
 
-def test_the_agent_lists_references_by_identifier_and_media_type_only(
+def test_the_agent_lists_references_by_identifier_media_type_and_role_only(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     session = start_session(start_server, tmp_path, FakeNodeTypes())
-    attached = attach(session.http, "structure").json()
+    attached = attach(session.http, "warm sunset tones", filename="dusk.png", role="palette").json()
 
     result = session.reply.call("list_references")
 
     assert result.refused is False
-    assert result.content == {"references": [{"id": attached["id"], "media_type": "image/png"}]}
-    assert PNG[8:].decode() not in json.dumps(result.content)
+    assert result.content == {"references": [{"id": attached["id"], "media_type": "image/png", "role": "palette"}]}
+    listed = json.dumps(result.content)
+    assert "warm sunset tones" not in listed and "dusk.png" not in listed
+    assert PNG[8:].decode() not in listed
+
+
+def two_slot_workflow() -> dict[str, object]:
+    """A UI-format workflow with two titled image inputs, Structure feeding the saved output and Palette beside it."""
+    document = workflow_document(last_node_id=9)
+    nodes = document["nodes"]
+    assert isinstance(nodes, list)
+    palette = {"id": 9, "type": "LoadImage", "title": "Palette", "inputs": [], "outputs": []}
+    return document | {"nodes": [*nodes, palette]}
+
+
+def test_with_two_roles_an_agent_that_binds_by_role_drafts_each_reference_into_its_intended_slot(
+    start_server: StartServer, tmp_path: Path
+) -> None:
+    """Slice #223, story criterion 6: the operator names no file; the fake agent chooses by role alone."""
+    session = start_session(start_server, tmp_path, FakeNodeTypes())
+    structure = attach(session.http, "the lighthouse outline", role="structure").json()["id"]
+    palette = attach(session.http, "warm sunset tones", role="palette").json()["id"]
+
+    listed = session.reply.call("list_references").content["references"]
+    assert isinstance(listed, list)
+    by_role = {item["role"]: item["id"] for item in listed}
+    drafted = session.reply.call(
+        "draft_run_config",
+        draft_input(
+            workflow=two_slot_workflow(),
+            bindings=[(by_role["palette"], "Palette"), (by_role["structure"], "Structure")],
+        ),
+    )
+
+    assert drafted.refused is False, drafted.content
+    config = view(session, str(drafted.content["version_id"]))["run_config"]
+    assert isinstance(config, dict)
+    assert sorted(config["bindings"], key=lambda binding: binding["slot"]) == [
+        {"reference_id": palette, "purpose": "warm sunset tones", "slot": "Palette"},
+        {"reference_id": structure, "purpose": "the lighthouse outline", "slot": "Structure"},
+    ]
 
 
 def test_a_draft_is_a_full_save_in_the_version_store_attributed_to_the_agent(
