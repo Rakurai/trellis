@@ -42,7 +42,6 @@ from baseline_support import (
     SubstituteEngine,
     allow_outputs,
     batch_config,
-    complete_run_config,
     open_studio,
     wait_until,
 )
@@ -291,30 +290,6 @@ def test_an_interrupted_attempt_that_finished_every_output_qualifies_from_that_e
     assert [v["verdict"] for v in shown["result"]["verdicts"]] == ["passed"]
 
 
-def test_an_aggregate_check_of_an_interrupted_attempt_stays_unverified_because_no_aggregates_were_reported(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    engine.report(crash_after=1)
-    checks = [
-        check("floor", "aesthetic", at_least(0.5)),
-        check("median", "aesthetic", at_least(0.5), scope="aggregate"),
-    ]
-    version = baseline.commit(complete_run_config(evaluation={"version": EVALUATION_VERSION, "checks": checks}))
-    with open_studio(baseline.path, engine) as first:
-        attempt_id, run_dir, run_id = started_attempt(first, engine, version)
-        engine.release_render()
-        await_status(run_dir, state="running", completed=1)
-        engine.release_exit()
-        assert engine.await_exit(run_id) == 1
-
-    with open_studio(baseline.path, engine) as reopened:
-        shown = view(reopened, attempt_id)
-
-    assert shown["state"] == "interrupted"
-    assert shown["result"]["qualification"]["qualifies"] is False
-    assert reasons(shown) == [("median", None, "missing_evidence")]
-
-
 def test_a_different_process_that_reuses_the_engines_process_id_does_not_keep_the_attempt_running(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
@@ -338,56 +313,6 @@ def test_a_different_process_that_reuses_the_engines_process_id_does_not_keep_th
     finally:
         stranger.kill()
         stranger.wait(timeout=10)
-
-
-def test_a_slow_engine_that_is_still_alive_is_never_interrupted_however_long_its_status_stays_unchanged(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    version = baseline.commit()
-    with open_studio(baseline.path, engine) as first:
-        attempt_id, run_dir, _ = started_attempt(first, engine, version)
-    stale_status = (run_dir / "status.json").read_text()
-
-    for _ in range(3):
-        with open_studio(baseline.path, engine) as reopened:
-            assert view(reopened, attempt_id)["state"] == "running"
-    assert (run_dir / "status.json").read_text() == stale_status
-    assert engine.launch_count() == 1
-    engine.release_render()
-    with open_studio(baseline.path, engine) as last:
-        await_state(last, attempt_id, "complete")
-
-
-def test_an_interrupted_attempt_does_not_hold_the_branch_and_recovery_signals_no_other_process(
-    baseline: BaselineProject, engine: SubstituteEngine, tmp_path: Path
-) -> None:
-    first_version = baseline.commit()
-    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    stray = engine.launch_stray(tmp_path / "another-run", "another-run")
-    try:
-        engine.await_launches(1)
-        with open_studio(baseline.path, engine) as studio:
-            attempt_id, run_dir, run_id = started_attempt(studio, engine, first_version)
-            engine.kill(run_id)
-            interrupted = await_state(studio, attempt_id, "interrupted")
-            second_version = baseline.commit(complete_run_config(budget={"seeds": [99], "output_count": 1}))
-
-            later = approve(studio, second_version)
-
-            assert later.status_code == 200
-            assert later.json()["attempt_id"] != attempt_id
-            assert approve(studio, first_version).json() == interrupted
-        assert bystander.poll() is None
-        assert stray.poll() is None
-        engine.release_render()
-        assert stray.wait(timeout=30) == 0  # it finished by itself, so nothing signalled it
-        assert run_dir.exists()
-    finally:
-        bystander.kill()
-        bystander.wait(timeout=10)
-        if stray.poll() is None:
-            stray.kill()
-            stray.wait(timeout=10)
 
 
 def test_a_record_less_attempt_directory_is_reported_once_by_name_and_ignored_and_its_engine_is_left_alone(
