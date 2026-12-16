@@ -14,7 +14,7 @@ from pathlib import Path
 
 from fastapi.routing import APIRoute
 
-from attempt_support import approve, run_again
+from attempt_support import APPROVALS, approve, run_again
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from conftest import git
 from fake_agent import FakeAgent
@@ -100,6 +100,24 @@ def test_approving_or_running_again_a_version_that_exists_only_on_a_forks_line_i
             status, kind, message = error_of(refused)
             assert (status, kind) == (409, "fork_is_idle")
             assert len(message.split()) >= 4
+    assert engine.launch_count() == 1
+
+
+def test_a_fork_only_version_is_refused_as_idle_before_the_operators_real_render_confirmation_is_asked_for(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    version = baseline.commit()
+    with open_studio(baseline.path, engine) as studio:
+        attempt_id = failed_attempt(studio, engine, version)
+        fork_id = post_fork(studio, "request-0001", attempt_id).json()["fork_id"]
+        child = fork_only_version(baseline.path, fork_id, version)
+
+        approval = studio.post(APPROVALS, json={"version": child, "confirmed_real_render": False})
+        edit_record(baseline, attempt_id, lambda body: body.update(run_config_version=child))
+        again = studio.post(f"/api/project/attempts/{attempt_id}/run-again", json={"confirmed_real_render": False})
+
+        for refused in (approval, again):
+            assert error_of(refused)[:2] == (409, "fork_is_idle")
     assert engine.launch_count() == 1
 
 
