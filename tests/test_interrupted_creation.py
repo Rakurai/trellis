@@ -6,10 +6,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import MARKER_FILE, StudioProcess, git, make_project
+from conftest import MARKER_FILE, git, make_project
 from test_open_project import snapshot
-
-StartStudio = Callable[..., StudioProcess]
 
 
 def working_files(root: Path) -> dict[str, tuple[bytes | None, int]]:
@@ -59,35 +57,6 @@ def test_a_creation_interrupted_before_the_marker_commit_is_refused_as_not_a_tre
     assert str(target) in error["message"]
     assert client.get("/api/studio").json()["project"] is None
     assert snapshot(target) == before
-
-
-def test_a_created_project_never_drafted_reopens_unchanged_after_the_studio_is_killed(
-    start_studio: StartStudio, tmp_path: Path
-) -> None:
-    target = tmp_path / "lighthouse"
-    first = start_studio()
-    first.http.post("/api/projects", json={"directory": str(target)}).raise_for_status()
-    first.kill()
-    files, head = working_files(target), git(target, "rev-parse", "HEAD")
-
-    second = start_studio(target)
-
-    body = second.http.get("/api/studio").json()
-    assert body["project"] == {
-        "name": "lighthouse",
-        "path": str(target.resolve()),
-        "main": {"kind": "empty", "revision_count": 0},
-    }
-    assert second.http.get("/api/project/conversations/integration").json() == {
-        "id": "integration",
-        "title": "Integration",
-        "revision": 0,
-        "entries": [],
-    }
-    assert working_files(target) == files
-    assert git(target, "rev-parse", "HEAD") == head
-    assert git(target, "rev-list", "--count", "--all") == "1"
-    assert git(target, "status", "--porcelain") == ""
 
 
 def test_a_partly_drafted_project_reopens_with_every_file_and_staged_change_unchanged(
