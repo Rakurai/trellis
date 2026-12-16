@@ -52,8 +52,8 @@ function openResult(reviewBody: object, main: Parameters<typeof fakeStudio>[0] =
   const studio = fakeStudio({
     project: lighthouse,
     attempts: { a1: attempt },
-    main: { reviews: { a1: reviewBody }, creates: revision(1, "a1"), ...main.main },
     ...main,
+    main: { reviews: { a1: reviewBody }, creates: revision(1, "a1"), ...main.main },
   });
   render(<App api={studio.api} events={studio.events.open} />);
   return studio;
