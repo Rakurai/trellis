@@ -101,10 +101,14 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
             "read_proposal_version": {"version_id": newest["id"]},
             "draft_run_config": complete_draft(reference, based_on=str(newest["id"])),
             "list_trusted_handles": None,
+            "read_result": {"attempt_id": "0" * 32},
+            "list_main_revisions": None,
+            "list_forks": None,
         }
         assert set(arguments) == set(OPERATION_NAMES)
         for name in OPERATION_NAMES:
-            assert reply.call(name, arguments[name]).refused is False, name
+            refused = reply.call(name, arguments[name]).refused
+            assert refused is (name == "read_result"), name  # no attempt exists yet, and that is refused in words
         reply.complete()
         wait_until(lambda: entries(http)[-1]["state"] == "completed", "the reply to complete")
         assert studio.post(f"{THREAD}/messages", json={"text": "Keep going"}).status_code == 202

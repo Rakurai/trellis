@@ -189,18 +189,19 @@ def test_a_tool_result_that_contains_a_registered_value_is_withheld_by_the_bound
     with open_studio(baseline.path, engine, agent=agent) as studio:
         assert parent_send(studio, "Look around").status_code == 202
         reply = agent.reply(1)
-        control = reply.call("list_references")
+        control = reply.call("read_proposal_version", {"version_id": None})
         assert control.refused is False and CANARY in json.dumps(control.content)  # nothing is registered yet
         register(studio, HANDLE, CANARY)
 
         listing = reply.call("list_references")
         version = reply.call("read_proposal_version", {"version_id": None})
 
-        for result in (listing, version):
-            assert result.refused is True
-            assert result.content["kind"] == "refused"
-            assert result.content["reason"] == "trusted_value_withheld"
-            assert CANARY not in json.dumps(result.content)
+        assert listing.refused is False  # the projection no longer carries the purpose, so nothing is withheld
+        assert CANARY not in json.dumps(listing.content)
+        assert version.refused is True  # the backstop still withholds a result that holds a value, whole
+        assert version.content["kind"] == "refused"
+        assert version.content["reason"] == "trusted_value_withheld"
+        assert CANARY not in json.dumps(version.content)
         assert CANARY not in caplog.text
         reply.complete()
 

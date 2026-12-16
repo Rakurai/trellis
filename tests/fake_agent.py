@@ -24,6 +24,8 @@ from trellis_studio.agent.runtime import (
 )
 
 _TERMINAL = (Completed, Interrupted, Failed)
+ARGUMENT_FREE = ("list_references", "list_trusted_handles", "list_main_revisions", "list_forks")
+"""The operations the agent calls with no arguments. A literal, so the fake reads before every operation exists."""
 
 
 class FakeReply(AgentReply):
@@ -56,7 +58,7 @@ class FakeReply(AgentReply):
         operations = self.request.operations
         assert operations is not None, "the studio gave the agent no operations"
         operation = getattr(operations, name)
-        call = operation() if name in ("list_references", "list_trusted_handles") else operation(arguments)
+        call = operation() if name in ARGUMENT_FREE else operation(arguments)
         return asyncio.run_coroutine_threadsafe(call, self._loop)
 
     def call(self, name: str, arguments: object | None = None) -> OperationResult:

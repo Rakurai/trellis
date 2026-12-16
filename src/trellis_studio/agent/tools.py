@@ -1,4 +1,4 @@
-"""The agent's four operations as an in-process tool server. SDK types stay in the agent module."""
+"""The agent's seven operations as an in-process tool server. SDK types stay in the agent module."""
 
 import json
 import logging
@@ -8,13 +8,16 @@ from typing import Any
 
 from claude_agent_sdk import HookContext, McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
 
-from trellis_studio.agent.arguments import DraftArguments, ReadArguments
+from trellis_studio.agent.arguments import DraftArguments, ReadArguments, ReadResultArguments
 from trellis_studio.agent.operations import (
     DRAFT_RUN_CONFIG,
+    LIST_FORKS,
+    LIST_MAIN_REVISIONS,
     LIST_REFERENCES,
     LIST_TRUSTED_HANDLES,
     OPERATION_NAMES,
     READ_PROPOSAL_VERSION,
+    READ_RESULT,
     AgentOperations,
     OperationResult,
 )
@@ -32,8 +35,9 @@ _NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.\-]")
 _MAX_NAME = 80
 
 _LIST_DESCRIPTION = (
-    "List the project's references. Returns {references: [{id, purpose, filename, media_type, size_bytes}]}. "
-    "Never returns image content."
+    "List the project's references. Returns {references: [{id, media_type}]} in the order they were attached. "
+    "A reference has no purpose, filename or size here, and you cannot tell references apart beyond their ids, so "
+    "ask the operator which reference is for what. Never returns image content."
 )
 _READ_DESCRIPTION = (
     "Read one version of the proposal. Returns {kind: 'version', id, source ('agent' or 'operator'), readiness, "
@@ -48,6 +52,22 @@ _DRAFT_DESCRIPTION = (
 _HANDLES_DESCRIPTION = (
     "List the handles of the trusted values the operator registered. Returns {handles: [name]}. A handle is a public "
     "name you may discuss and refer to; the value behind it is never available to you."
+)
+_RESULT_DESCRIPTION = (
+    "Read one recorded attempt by its identifier. Returns {kind: 'result', attempt_id, state ('running', 'complete' "
+    "or 'interrupted'), run_config_version, explanation (the code of a failed run, or null), result} where result is "
+    "null while the attempt has none, else {evidence ('placeholder' or 'unrecorded'), qualifies, outputs: [{slot_id, "
+    "index, status}], verdicts: [{check_id, slot_id, verdict, score}]}. Verdicts are by check id, and score is the "
+    "number measured when the check is judged on a score. Never returns an image, a label, a path or the engine's "
+    "own words. Refused when no attempt has the identifier."
+)
+_MAIN_DESCRIPTION = (
+    "List the revisions on Main, oldest first. Returns {revisions: [{number, source_attempt, run_config_version}]}, "
+    "empty while Main has none."
+)
+_FORKS_DESCRIPTION = (
+    "List the forks. Returns {forks: [...]} where a readable fork is {state: 'ready', fork_id, origin_attempt_id, "
+    "run_config_version, created_at} and a damaged one is {state: 'damaged', fork_id}. A fork has no title here."
 )
 
 
@@ -77,13 +97,19 @@ def _handler(
 
 
 def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
-    """One server exposing exactly the reply's four operations."""
+    """One server exposing exactly the reply's seven operations."""
 
     async def list_references(_: Any) -> OperationResult:
         return await operations.list_references()
 
     async def list_trusted_handles(_: Any) -> OperationResult:
         return await operations.list_trusted_handles()
+
+    async def list_main_revisions(_: Any) -> OperationResult:
+        return await operations.list_main_revisions()
+
+    async def list_forks(_: Any) -> OperationResult:
+        return await operations.list_forks()
 
     tools: list[SdkMcpTool[Any]] = [
         tool(LIST_REFERENCES, _LIST_DESCRIPTION, {"type": "object", "properties": {}})(
@@ -98,6 +124,15 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
         tool(LIST_TRUSTED_HANDLES, _HANDLES_DESCRIPTION, {"type": "object", "properties": {}})(
             _handler(LIST_TRUSTED_HANDLES, list_trusted_handles)
         ),
+        tool(READ_RESULT, _RESULT_DESCRIPTION, _schema(ReadResultArguments))(
+            _handler(READ_RESULT, operations.read_result)
+        ),
+        tool(LIST_MAIN_REVISIONS, _MAIN_DESCRIPTION, {"type": "object", "properties": {}})(
+            _handler(LIST_MAIN_REVISIONS, list_main_revisions)
+        ),
+        tool(LIST_FORKS, _FORKS_DESCRIPTION, {"type": "object", "properties": {}})(
+            _handler(LIST_FORKS, list_forks)
+        ),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)
 
@@ -108,7 +143,7 @@ def _loggable(name: object) -> str:
 
 
 async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _context: HookContext) -> Any:
-    """Let the four operations through and deny every other tool by name, logging the name only."""
+    """Let the seven operations through and deny every other tool by name, logging the name only."""
     name = hook_input.get("tool_name")
     if name in ALLOWED_TOOLS:
         return {}
@@ -117,6 +152,6 @@ async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _c
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": "The Studio Agent can call only its four Trellis operations.",
+            "permissionDecisionReason": "The Studio Agent can call only its seven Trellis operations.",
         }
     }
