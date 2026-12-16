@@ -180,9 +180,12 @@ def start_server(home: Path) -> Iterator[Callable[..., "Studio"]]:
     started: list[Studio] = []
 
     def start(
-        project: Path | None, agent: "FakeAgent | None" = None, node_types: "NodeTypeSource | None" = None
+        project: Path | None,
+        agent: "FakeAgent | None" = None,
+        node_types: "NodeTypeSource | None" = None,
+        resources: object | None = None,
     ) -> Studio:
-        studio = Studio(project, agent, node_types)
+        studio = Studio(project, agent, node_types, resources)
         started.append(studio)
         return studio
 

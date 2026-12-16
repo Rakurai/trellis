@@ -104,6 +104,7 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
             "read_result": {"attempt_id": "0" * 32},
             "list_main_revisions": None,
             "list_forks": None,
+            "list_installed_resources": {"kind": None},
         }
         assert set(arguments) == set(OPERATION_NAMES)
         for name in OPERATION_NAMES:

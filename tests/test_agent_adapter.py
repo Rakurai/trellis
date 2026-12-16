@@ -69,6 +69,7 @@ def test_the_agent_has_no_built_in_tools_settings_or_skills_and_runs_unprompted_
         "mcp__trellis__read_result",
         "mcp__trellis__list_main_revisions",
         "mcp__trellis__list_forks",
+        "mcp__trellis__list_installed_resources",
     ]
     assert options.strict_mcp_config is True
     assert options.setting_sources == []
