@@ -46,7 +46,7 @@ def test_the_result_has_a_slot_per_declared_output_and_keeps_its_images_after_th
             "slot_id": "output-1",
             "index": 1,
             "status": "scored",
-            "scores": SCORES,
+            "scores": {"aesthetic": SCORES["aesthetic"]},
             "image": {"kind": "available", "url": f"{ATTEMPT}/{attempt_id}/outputs/output-1/image"},
         }
     ]

@@ -13,10 +13,12 @@ def test_an_unavailable_engine_command_is_a_clear_failure_that_leaves_no_active_
     baseline: BaselineProject, engine: SubstituteEngine, tmp_path: Path
 ) -> None:
     from trellis_studio.app import create_app
+    from trellis_studio.engine_adapter import EngineCommands
 
     version = baseline.commit()
     missing = ["/nonexistent/engine-command"]
-    app = create_app(project_path=baseline.path, engine_command=missing, node_types=FakeNodeTypes())
+    commands = EngineCommands(missing, missing)
+    app = create_app(project_path=baseline.path, engine_commands=commands, node_types=FakeNodeTypes())
     with TestClient(app, base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)) as broken:
         refused = broken.post("/api/project/approvals", json={"version": version})
         shown = broken.get("/api/project/run-config").json()

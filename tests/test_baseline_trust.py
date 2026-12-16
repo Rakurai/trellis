@@ -7,8 +7,8 @@ marker per input so a failure names where it came from:
 - reference metadata (the stored file name) and reference media bytes;
 - the workflow: a node's widget value, its properties and the document's own extra data;
 - run config free text: a constraint;
-- the engine's free text: the `message` and an extra note on the status file, on the manifest and on each output it
-  records, and the evidence string of a detection;
+- the engine's free text: the failure `message` and an extra note on the status file, and the `prose` and an extra
+  note on the manifest and on each output it records;
 - the ComfyUI response body, for each way it can fail, and a node type name in a good answer;
 - the Integration thread: the operator's message, the agent's reply and the raw text of a runtime error.
 
@@ -67,7 +67,6 @@ from trellis_studio.comfyui import ComfyUIInspector
 PREFIX = "TRUSTED-MARKER"
 ATTEMPT = "/api/project/attempts"
 RUN_CONFIG = "/api/project/run-config"
-KEPT_BY_DESIGN = "engine-evidence"  # a detection's opaque evidence is stored with the attempt and never returned
 
 
 def marker(surface: str) -> str:
@@ -140,19 +139,24 @@ def assert_trusted_values_absent(
     assert PREFIX not in log, "a log line carries a trusted value"
     for attempt_id in attempts:
         for text in engine_text_anywhere_trellis_wrote(project, attempt_id):
-            assert PREFIX not in text.replace(marker(KEPT_BY_DESIGN), ""), "an attempt record carries a trusted value"
+            assert PREFIX not in text, "an attempt record carries a trusted value"
 
 
-def taint(run_dir: Path, *files: str) -> None:
+def taint(evaluation_dir: Path, *files: str) -> None:
     """Add free text to the engine's own files, as an engine with a chatty failure would write it."""
     for name in files:
-        path = run_dir / name
+        path = evaluation_dir / name
         report = json.loads(path.read_text())
-        report["message"] = marker(f"engine-{name.split('.')[0]}")
-        report["note"] = marker(f"engine-{name.split('.')[0]}-note")
-        for output in report.get("outputs", []):
-            output["message"] = marker(f"engine-{name.split('.')[0]}-output")
-            output["note"] = marker(f"engine-{name.split('.')[0]}-output-note")
+        kind = name.split(".")[0]
+        report["note"] = marker(f"engine-{kind}-note")
+        report["message"] = marker(f"engine-{kind}")
+        if report.get("failure"):
+            report["failure"]["message"] = marker(f"engine-{kind}-failure")
+        report["prose"] = {"failure": marker(f"engine-{kind}-prose")}
+        for replica in report.get("replicas", []):
+            for output in replica["outputs"]:
+                output["message"] = marker(f"engine-{kind}-output")
+                output["note"] = marker(f"engine-{kind}-output-note")
         path.write_text(json.dumps(report))
 
 
@@ -168,7 +172,6 @@ def test_a_finished_attempt_carries_no_trusted_value_in_any_response_log_or_reco
     baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    engine.report(outputs=[{"detections": [{"element": "watermark", "evidence": marker(KEPT_BY_DESIGN)}]}])
     version = marked_project(baseline)
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent) as studio:
@@ -178,8 +181,8 @@ def test_a_finished_attempt_carries_no_trusted_value_in_any_response_log_or_reco
         attempt_id = started["attempt_id"]
         (launch,) = engine.await_launches(1)
         engine.release_render()
-        await_status(launch.run_dir, state="succeeded")
-        taint(launch.run_dir, "manifest.json", "status.json")
+        await_status(launch.evaluation_dir, state="complete")
+        taint(launch.evaluation_dir, "manifest.json", "status.json")
         finished = seen.await_state(attempt_id, "complete")
         seen.read_everything(attempt_id)
         seen.approve(version)
@@ -197,8 +200,8 @@ def test_an_interrupted_attempt_and_the_run_again_after_it_carry_no_trusted_valu
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    allow_outputs(2, monkeypatch)
-    engine.report(crash_after=1)
+    allow_outputs(2, monkeypatch, engine)
+    engine.report(ending="crash")
     version = marked_project(baseline, budget={"seeds": [11, 22], "output_count": 2})
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent) as studio:
@@ -207,8 +210,8 @@ def test_an_interrupted_attempt_and_the_run_again_after_it_carry_no_trusted_valu
         first = seen.approve(version).json()["attempt_id"]
         (launch,) = engine.await_launches(1)
         engine.release_render()
-        await_status(launch.run_dir, state="running", completed=1)
-        taint(launch.run_dir, "status.json")
+        await_status(launch.evaluation_dir, state="running")
+        taint(launch.evaluation_dir, "status.json")
         engine.release_exit()
         assert engine.await_exit(first) == 1
         assert seen.await_state(first, "interrupted")["state"] == "interrupted"
@@ -236,8 +239,9 @@ def test_a_malformed_engine_file_of_a_live_engine_is_a_failure_that_repeats_none
         attempt_id = seen.approve(version).json()["attempt_id"]
         (launch,) = engine.await_launches(1)
         engine.release_render()
-        await_status(launch.run_dir, state="failed" if damaged == "status.json" else "succeeded")
-        (launch.run_dir / damaged).write_text(f'{{"state": "{marker("engine-garbage")}", "outputs": [ {marker("x")}')
+        await_status(launch.evaluation_dir, state="failed" if damaged == "status.json" else "complete")
+        garbage = f'{{"state": "{marker("engine-garbage")}", "outputs": [ {marker("x")}'
+        (launch.evaluation_dir / damaged).write_text(garbage)
         response = seen.get(f"{ATTEMPT}/{attempt_id}")
         seen.get(RUN_CONFIG)
         retried = seen.run_again(attempt_id)

@@ -1,62 +1,54 @@
-"""A substitute comfy-opt engine for routine tests. It runs as its own process and renders nothing.
+"""A substitute for `comfy-opt import` and `clo evaluate`, for routine tests. It runs as its own process and renders
+nothing.
 
-It stands in for `clo evaluate` under the manifest assumption in plans/baseline-execution/spec.md and is invoked as
+One script, two subcommands, so one command prefix stands in for both engine commands:
 
-    <engine command> evaluate --run-dir DIR --run-id ID --workflow FILE --goal-spec FILE
+    <command> import SOURCE TARGET
+    <command> evaluate -d TARGET -o json
 
-The goal spec is a JSON object: `evaluation_version`, `seeds` (list of int), `output_count`, `bindings`
-(list of `{"slot", "reference_file"}`) and `checks` (list of `{"id", "measure"}`).
+`import` creates TARGET as comfy-opt does: an API-format `template.json` (a seed input, one `LoadImage` node per image
+slot of SOURCE and one `SaveImage` node per output), a scaffold `goal.yaml`, `clo/manifest.json` with no platform
+config, `source.json` (SOURCE byte for byte) and an empty `input/`. It refuses an existing TARGET and records its
+invocation under `imports/`. `evaluate` reads TARGET's `goal.yaml` (axes and pinned seed), `bindings.yaml` and
+`clo/manifest.json` (`platform_config.output_root`), takes the run id from `COMFY_OPT_RUN_ID` and writes
+`evaluations/<run id>/status.json`, `manifest.json` and `outputs/replica-0/<node>-<index>/<file>` under the output
+root, the manifest before a complete status as the engine does. Every record's shape is a file of
+`tests/engine_shapes/` loaded and adjusted, never retyped, so a recorded file can replace it.
 
-It writes `status.json` and `manifest.json` into the run directory, each replaced atomically, and one image per
-declared output under `outputs/`. Its pace is set by marker files in the directory named by
-SUBSTITUTE_ENGINE_CONTROL, so a test orders it without sleeping:
+The pace and the evidence are set by marker files in the directory named by SUBSTITUTE_ENGINE_CONTROL, so a test orders
+the process without sleeping:
 
-- it records the invocation under `invocations/` and reports `running` before anything else;
+- `evaluate` records its invocation under `invocations/` (with its own `pid`) and reports `running` first;
 - it renders only once `release-render` exists;
-- when `linger` exists it stays alive after the terminal status until `release-exit` exists.
+- when `linger` exists it stays alive after the terminal report until `release-exit` exists;
+- `fail-import`, whose text is printed to stderr, makes `import` exit 1 before creating anything;
+- `output-count` holds the number of `SaveImage` outputs `import` creates (default 1);
+- `template.json` replaces the template `import` writes;
+- `default-scores.json` maps an axis to the score it gets unless a test says otherwise (an axis not listed scores 0.0,
+  as the engine's placeholder scorer does).
 
-Restart and interruption (slice #109, assumption A10, PROVISIONAL like the rest of the status shape). While it runs, the
-engine records every output it has finished in `status.json` as `outputs`: a list of manifest output entries in the
-shape below, in the order they finished, with `completed` counting them. The manifest is still written once, at the
-end. A run that dies before then has no manifest, and `status.json` is the only durable evidence of what it finished.
-Its invocation record also carries the engine's own `pid`, so a test can end the process itself.
+A test shapes what the run reports with `report.json`, a JSON object:
 
-A test makes the process end without a terminal report through `report.json`:
+- `outputs`: a list, one entry per output in order, each with optional `status` (`scored`, `render_failed`,
+  `evaluator_failed_with_image`, `evaluator_failed_without_image`, `missing`, `absent` for an output the manifest
+  omits entirely, or any other string, written unchanged with an image so a test can offer an unknown status), optional
+  `scores` (axis to number) and optional `checks` (check id to the engine's own pass or fail, which Trellis must never
+  use);
+- `aggregates`: axis to number, replacing the default;
+- `evaluator_kind`: default `stub`;
+- `failure`: `{"phase", "code"}` for a failed ending;
+- `ending`: `failed` (a terminal failed status, no manifest), `manifest_failed` (a failed manifest carrying `failure`),
+  `crash` (it waits for `release-exit`, then exits at once with status 1, leaving the status `running`) or
+  `manifest_then_crash` (the manifest is written, the status stays `running`, then as `crash`). The engine reports no
+  progress and no detections, so there is no control for either.
 
-- `crash_after`: a count n. After the nth output is recorded it waits for `release-exit` and then exits at once with
-  status 1, writing neither a manifest nor a terminal status;
-- `ending` set to `manifest_then_crash`: it writes the manifest, leaves `status.json` saying `running`, waits for
-  `release-exit` and then exits at once with status 1.
-
-Evidence is the default `SCORES` for every output and nothing else, which is a manifest that reports no detections
-and no aggregates. A test shapes what the manifest reports with `report.json` in the control directory, a JSON object:
-
-- `outputs`: a list, one entry per output in order, each with optional `scores` (axis to number), optional
-  `detections` (a list of `{"element", "evidence"}`; an empty list reports that nothing was detected, and leaving the
-  key out reports no detection evidence at all) and optional `check_results` (check id to the engine's own pass or
-  fail, which Trellis must never use);
-- `aggregates`: optional, axis to number, reported once for the set of outputs.
-
-The manifest then carries, per output, `scores`, `detections` and `check_results` as given, and `aggregates`.
-
-Outcomes other than a scored output (slice #96, assumption A5, PROVISIONAL like the rest of the manifest). An output
-entry may set `status` to one of the strings below; leaving it out is `scored`. The manifest's output `status` is one
-of `scored`, `render_failed`, `evaluation_failed_with_image`, `evaluation_failed_without_image` and `missing`:
-
-- `scored`: an image is written, with `file` and `scores`;
-- `evaluation_failed_with_image`: an image is written and `file` names it, with no `scores`;
-- `render_failed`, `evaluation_failed_without_image`, `missing`: no image and no `file`, with no `scores`;
-- `absent` (this harness only, never a manifest value): the manifest has no entry for that replica index at all;
-- any other string is written to the manifest unchanged, with an image, so a test can offer an unknown status.
-
-Every entry that is not scored carries `message`, the engine's own free text (`DIAGNOSTIC`). Trellis must never
-read it. The report key `ending` set to `failed` makes the run end without usable outputs: it writes a terminal
-`status.json` with state `failed` and `message` (`DIAGNOSTIC`), no manifest and no images.
+The engine's own free text (`DIAGNOSTIC`) is in a failed status's `failure.message` and in the manifest's `prose`, so a
+test can prove Trellis never reads it.
 """
 
-import argparse
 import json
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -66,20 +58,34 @@ POLL_SECONDS = 0.02
 GIVE_UP_SECONDS = 60
 SCORES = {"aesthetic": 0.8125, "adherence": 0.5}
 DIAGNOSTIC = "ENGINE-FREE-TEXT-7f3a: CUDA out of memory loading /home/secret/private-model.safetensors"
-WITHOUT_IMAGE = {"render_failed", "evaluation_failed_without_image", "missing"}
+SHAPES = Path(__file__).with_name("engine_shapes")
+WITHOUT_IMAGE = {"render_failed", "evaluator_failed_without_image", "missing"}
+IMAGE_SLOT_TYPES = {"LoadImage", "LoadImageMask"}
+SEED_NODE = "800"
+FIRST_SAVE_NODE = 900
+IMAGE_NAME = "ComfyUI_00001_.png"
 
 
-def fake_png(seed: int) -> bytes:
-    """The bytes this engine writes as the image rendered for `seed`."""
-    return b"\x89PNG\r\n\x1a\n" + f"substitute-image-{seed}".encode()
+def fake_png(seed: int, index: int = 0) -> bytes:
+    """The bytes this engine writes as the image rendered for `seed` at output `index`."""
+    return b"\x89PNG\r\n\x1a\n" + f"substitute-image-{seed}-{index}".encode()
 
 
-def _report(control: Path) -> dict[str, Any]:
-    path = control / "report.json"
-    return json.loads(path.read_text()) if path.exists() else {}
+def shape(name: str) -> dict[str, Any]:
+    body: dict[str, Any] = json.loads((SHAPES / name).read_text())
+    return body
+
+
+def _control() -> Path:
+    return Path(os.environ["SUBSTITUTE_ENGINE_CONTROL"])
+
+
+def _json_if_present(path: Path, default: Any) -> Any:
+    return json.loads(path.read_text()) if path.exists() else default
 
 
 def _write_atomically(path: Path, content: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.tmp")
     temporary.write_text(json.dumps(content))
     os.replace(temporary, path)
@@ -93,97 +99,152 @@ def _wait_for(marker: Path) -> None:
         time.sleep(POLL_SECONDS)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["evaluate"])
-    parser.add_argument("--run-dir", type=Path, required=True)
-    parser.add_argument("--run-id", required=True)
-    parser.add_argument("--workflow", type=Path, required=True)
-    parser.add_argument("--goal-spec", type=Path, required=True)
-    args = parser.parse_args()
-    control = Path(os.environ["SUBSTITUTE_ENGINE_CONTROL"])
-    goal = json.loads(args.goal_spec.read_text())
-    total = goal["output_count"]
+def _output_count() -> int:
+    return int((_control() / "output-count").read_text()) if (_control() / "output-count").exists() else 1
+
+
+def run_import(source: Path, target: Path) -> None:
+    control = _control()
+    (control / "imports").mkdir(exist_ok=True)
+    _write_atomically(
+        control / "imports" / f"{time.monotonic_ns()}-{os.getpid()}.json",
+        {"argv": sys.argv[1:], "target": str(target), "comfyui_url": os.environ.get("COMFYUI_URL")},
+    )
+    if (control / "fail-import").exists():
+        sys.exit((control / "fail-import").read_text())
+    if target.exists():
+        sys.exit("target exists")
+    (target / "clo").mkdir(parents=True)
+    (target / "input").mkdir()
+    shutil.copyfile(source, target / "source.json")
+    template = _json_if_present(control / "template.json", None)
+    if template is None:
+        template = {SEED_NODE: {"class_type": "KSampler", "inputs": {"seed": 5, "steps": 20, "denoise": 1.0}}}
+        for node in json.loads(source.read_text()).get("nodes", []):
+            if node.get("type") in IMAGE_SLOT_TYPES:
+                template[str(node["id"])] = {"class_type": node["type"], "inputs": {"image": "x.png"}}
+        for index in range(_output_count()):
+            template[str(FIRST_SAVE_NODE + index)] = {"class_type": "SaveImage", "inputs": {"images": [SEED_NODE, 0]}}
+    (target / "template.json").write_text(json.dumps(template))
+    (target / "goal.yaml").write_text("task_type: text_to_image\naxes: []\n")
+    (target / "clo" / "manifest.json").write_text(json.dumps({"id": target.name, "platform": "comfy-opt"}))
+    stdout = shape("import.stdout.json") | {"target": str(target), "nodes": len(template)}
+    print(json.dumps(stdout))
+
+
+def _manifest_output(run_id: str, node_id: str, status: str, scores: dict[str, float] | None, file: str | None) -> Any:
+    output = shape("manifest.complete-scored-stub.json")["replicas"][0]["outputs"][0]
+    output["identity"] = {"run_id": run_id, "replica_index": 0, "node_id": node_id, "output_index": 0}
+    output.update(status=status, scores=scores, file=file, decoded=file is not None)
+    if file is None:
+        output.update(sha256=None, width=None, height=None)
+    return output
+
+
+def run_evaluate(target: Path) -> None:
+    control = _control()
+    run_id = os.environ["COMFY_OPT_RUN_ID"]
+    try:
+        goal = json.loads((target / "goal.yaml").read_text())
+    except ValueError:  # the scaffold import leaves is YAML that is not JSON: no axes, nothing pinned
+        goal = {"axes": []}
+    bindings = json.loads((target / "bindings.yaml").read_text())["bindings"]
+    root = Path(json.loads((target / "clo" / "manifest.json").read_text())["platform_config"]["output_root"])
+    template = json.loads((target / "template.json").read_text())
+    axes = [axis["name"] for axis in goal["axes"]]
+    pinned = goal.get("pinned_inputs", [])
+    seed = pinned[0]["value"] if pinned else 0
 
     (control / "invocations").mkdir(exist_ok=True)
-    workflow = args.workflow.read_bytes()
-    (control / "invocations" / f"{args.run_id}.workflow").write_bytes(workflow)
+    (control / "invocations" / f"{run_id}.workflow").write_bytes((target / "source.json").read_bytes())
     _write_atomically(
-        control / "invocations" / f"{args.run_id}.json",
+        control / "invocations" / f"{run_id}.json",
         {
-            "run_id": args.run_id,
-            "run_dir": str(args.run_dir),
+            "run_id": run_id,
+            "run_dir": str(root),
+            "target": str(target),
+            "argv": sys.argv[1:],
             "pid": os.getpid(),
-            "seeds": goal["seeds"],
-            "output_count": total,
-            "bindings": goal["bindings"],
-            "evaluation_version": goal["evaluation_version"],
+            "comfyui_url": os.environ.get("COMFYUI_URL"),
+            "has_import_record": any((control / "imports").glob("*.json")),
+            "axes": axes,
+            "pinned_inputs": pinned,
+            "bindings": bindings,
         },
     )
 
-    args.run_dir.mkdir(parents=True, exist_ok=True)
-    status = args.run_dir / "status.json"
-    _write_atomically(status, {"run_id": args.run_id, "state": "running", "completed": 0, "total": total})
+    evaluation = root / "evaluations" / run_id
+    status_file, manifest_file = evaluation / "status.json", evaluation / "manifest.json"
+    running = shape("status.running.json") | {"run_id": run_id}
+    _write_atomically(status_file, running)
     _wait_for(control / "release-render")
 
-    report = _report(control)
-    if report.get("ending") == "failed":
-        _write_atomically(
-            status,
-            {"run_id": args.run_id, "state": "failed", "completed": 0, "total": total, "message": DIAGNOSTIC},
-        )
-        if (control / "linger").exists():
-            _wait_for(control / "release-exit")
+    report = _json_if_present(control / "report.json", {})
+    ending = report.get("ending")
+    failure = report.get("failure", {"phase": "unreachable", "code": "comfy_unreachable"})
+    if ending == "failed":
+        failed = shape("status.failed-unreachable.json") | {"run_id": run_id}
+        failed["failure"] = {**failed["failure"], **failure, "message": DIAGNOSTIC}
+        _write_atomically(status_file, failed)
+        _linger(control)
         return
+    if ending == "crash":
+        _wait_for(control / "release-exit")
+        os._exit(1)
 
-    (args.run_dir / "outputs").mkdir(exist_ok=True)
+    defaults: dict[str, float] = _json_if_present(control / "default-scores.json", {})
+    saves = [node_id for node_id, node in template.items() if node.get("class_type") == "SaveImage"]
     shaped = report.get("outputs", [])
-    crash_after = report.get("crash_after")
     outputs: list[dict[str, Any]] = []
-    for index, seed in enumerate(goal["seeds"][:total]):
-        if crash_after is not None and len(outputs) >= crash_after:
-            break
+    for index, node_id in enumerate(saves):
         wanted = shaped[index] if index < len(shaped) else {}
-        kind = wanted.get("status", "scored")
+        kind = wanted.get("status", "missing" if ending == "manifest_failed" else "scored")
         if kind == "absent":
             continue
-        output: dict[str, Any] = {"replica_index": index, "output_node": "9", "output_index": 0, "status": kind}
+        file = None
         if kind not in WITHOUT_IMAGE:
-            relative = f"outputs/{index:05d}.png"
-            (args.run_dir / relative).write_bytes(fake_png(seed))
-            output["file"] = relative
+            file = f"outputs/replica-0/{node_id}-0/{IMAGE_NAME}"
+            (evaluation / file).parent.mkdir(parents=True, exist_ok=True)
+            (evaluation / file).write_bytes(fake_png(seed, index))
+        scores = None
         if kind == "scored":
-            output["scores"] = wanted.get("scores", SCORES)
-        else:
-            output["message"] = DIAGNOSTIC
-        if "detections" in wanted:
-            output["detections"] = wanted["detections"]
-        if "check_results" in wanted:
-            output["check_results"] = [{"id": id_, "passed": passed} for id_, passed in wanted["check_results"].items()]
+            scores = wanted.get("scores", {axis: defaults.get(axis, 0.0) for axis in axes})
+        output = _manifest_output(run_id, node_id, kind, scores, file)
+        output["checks"] = [{"id": id_, "passed": passed} for id_, passed in wanted.get("checks", {}).items()]
         outputs.append(output)
-        _write_atomically(
-            status,
-            {"run_id": args.run_id, "state": "running", "completed": len(outputs), "total": total, "outputs": outputs},
-        )
-    if crash_after is not None:
-        _wait_for(control / "release-exit")
-        os._exit(1)
-    manifest = {
-        "run_id": args.run_id,
-        "evaluation_version": goal["evaluation_version"],
-        "bindings": goal["bindings"],
-        "outputs": outputs,
-    }
-    if "aggregates" in report:
-        manifest["aggregates"] = report["aggregates"]
-    _write_atomically(args.run_dir / "manifest.json", manifest)
-    if report.get("ending") == "manifest_then_crash":
-        _wait_for(control / "release-exit")
-        os._exit(1)
-    _write_atomically(status, {"run_id": args.run_id, "state": "succeeded", "completed": total, "total": total})
 
+    failed_manifest = ending == "manifest_failed"
+    manifest = shape(f"manifest.{'failed-submit-rejected' if failed_manifest else 'complete-scored-stub'}.json")
+    manifest["run_id"] = run_id
+    manifest["evaluator"]["kind"] = report.get("evaluator_kind", "stub")
+    manifest["replicas"][0]["seeds"] = {f"{p['node_id']}.{p['key']}": p["value"] for p in pinned}
+    manifest["replicas"][0]["outputs"] = outputs
+    if failed_manifest:
+        manifest["failure"] = {"phase": failure.get("phase"), "code": failure.get("code")}
+        manifest["aggregates"] = {}
+    else:
+        blend = {axis: defaults.get(axis, 0.0) for axis in axes} | {"weighted_blend": 0.0}
+        manifest["aggregates"] = report.get("aggregates", blend)
+    unscored = any(output["status"] != "scored" for output in outputs)
+    manifest["prose"] = {"failure": DIAGNOSTIC} if failed_manifest or unscored else {}
+    _write_atomically(manifest_file, manifest)
+    if ending == "manifest_then_crash":
+        _wait_for(control / "release-exit")
+        os._exit(1)
+    _write_atomically(status_file, shape("status.complete.json") | {"run_id": run_id})
+    _linger(control)
+
+
+def _linger(control: Path) -> None:
     if (control / "linger").exists():
         _wait_for(control / "release-exit")
+
+
+def main() -> None:
+    if sys.argv[1] == "import":
+        run_import(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        run_evaluate(Path(sys.argv[3]))
 
 
 if __name__ == "__main__":

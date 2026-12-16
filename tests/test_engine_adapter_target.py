@@ -16,31 +16,28 @@ The interface these tests fix, all in `trellis_studio.engine_adapter`:
   `<evaluate command> evaluate -d <target_dir> -o json` with `COMFY_OPT_RUN_ID` set to the run id.
 - A failed import raises `EngineUnavailable` and starts nothing. Nothing the commands print is carried or logged.
 
-The stand-in commands are `tests/engine_recorder.py`; their template has three seed inputs (`3.seed`,
-`4.noise_seed` and `5.Rand_Seed`, since comfy-opt compares seed keys without regard to case), a connection under a
-seed key, a boolean under one and a non-seed input whose value is the word seed.
+The stand-in commands are the substitute engine (`tests/substitute_engine.py`), given the template below as its
+import's template: three seed inputs (`3.seed`, `4.noise_seed` and `5.Rand_Seed`, since comfy-opt compares seed keys
+without regard to case), a connection under a seed key, a boolean under one and a non-seed input whose value is the
+word seed.
 """
 
 import asyncio
 import json
 import logging
-import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from baseline_support import wait_until
+from baseline_support import SubstituteEngine
 from trellis_studio.engine_adapter import (
     Check,
     EngineAdapter,
-    EngineCommands,
     EngineUnavailable,
     LaunchRequest,
     SlotBinding,
 )
 
-RECORDER = Path(__file__).with_name("engine_recorder.py")
 ADDRESS = "http://127.0.0.1:8188"
 WORKFLOW = (
     b'{ "nodes":[ {"id": 1, "type": "LoadImage", "title": "style_ref"},\r\n'
@@ -48,6 +45,15 @@ WORKFLOW = (
 )
 STYLE = b"\x89PNG\r\n\x1a\nstyle"
 MASK = b"\x89PNG\r\n\x1a\nmask"
+TEMPLATE: dict[str, object] = {
+    "3": {"class_type": "KSampler", "inputs": {"seed": 5, "steps": 20, "denoise": 1.0}},
+    "4": {"class_type": "KSamplerAdvanced", "inputs": {"noise_seed": 9, "add_noise": "enable"}},
+    "5": {"class_type": "RandomNoise", "inputs": {"Rand_Seed": 3, "noise_seed": ["3", 0]}},
+    "6": {"class_type": "Other", "inputs": {"seed": True, "label": "seed"}},
+    "10": {"class_type": "LoadImage", "inputs": {"image": "x.png"}},
+    "12": {"class_type": "LoadImageMask", "inputs": {"image": "y.png"}},
+    "9": {"class_type": "SaveImage", "inputs": {"images": ["3", 0]}},
+}
 STDERR_MARKER = "RUNNER-TEXT-52d1: /home/secret/private.safetensors"
 
 
@@ -68,37 +74,26 @@ def request(tmp_path: Path) -> LaunchRequest:
     )
 
 
-def adapter() -> EngineAdapter:
-    command = [sys.executable, str(RECORDER)]
-    return EngineAdapter(EngineCommands(import_command=command, evaluate_command=command), ADDRESS)
+def adapter(engine: SubstituteEngine) -> EngineAdapter:
+    return EngineAdapter(engine.commands, ADDRESS)
 
 
-def recorded(directory: Path, name: str) -> dict[str, Any]:
-    file = directory / f"{name}.json"
-    wait_until(file.exists, f"the {name} record")
-    body: dict[str, Any] = json.loads(file.read_text())
-    return body
-
-
-@pytest.fixture
-def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    directory = tmp_path / "recorded"
-    directory.mkdir()
-    monkeypatch.setenv("RECORDER_DIR", str(directory))
-    return directory
+@pytest.fixture(autouse=True)
+def engine_template(engine: SubstituteEngine) -> None:
+    engine.template(TEMPLATE)
 
 
 def test_launch_imports_the_approved_workflow_into_a_new_target_and_writes_the_goal_with_the_seed_pinned_everywhere(
-    tmp_path: Path, recording: Path
+    tmp_path: Path, engine: SubstituteEngine
 ) -> None:
     asked = request(tmp_path)
 
-    run = asyncio.run(adapter().launch(asked))
+    run = asyncio.run(adapter(engine).launch(asked))
 
     target = asked.target_dir
-    imported = recorded(recording, "import")
-    assert imported["argv"] == ["import", str(target.parent / "workflow.json"), str(target)]
-    assert imported["comfyui_url"] == ADDRESS
+    (imported,) = engine.imports()
+    assert imported.argv == ["import", str(target.parent / "workflow.json"), str(target)]
+    assert imported.comfyui_url == ADDRESS
     assert (target / "source.json").read_bytes() == WORKFLOW
     assert json.loads((target / "goal.yaml").read_text()) == {
         "task_type": "text_to_image",
@@ -115,11 +110,11 @@ def test_launch_imports_the_approved_workflow_into_a_new_target_and_writes_the_g
 
 
 def test_launch_writes_the_bindings_and_copies_each_reference_under_the_targets_input_directory(
-    tmp_path: Path, recording: Path
+    tmp_path: Path, engine: SubstituteEngine
 ) -> None:
     asked = request(tmp_path)
 
-    asyncio.run(adapter().launch(asked))
+    asyncio.run(adapter(engine).launch(asked))
 
     target = asked.target_dir
     bindings = json.loads((target / "bindings.yaml").read_text())["bindings"]
@@ -133,11 +128,11 @@ def test_launch_writes_the_bindings_and_copies_each_reference_under_the_targets_
 
 
 def test_launch_points_the_targets_output_root_at_the_run_directory_and_keeps_the_rest_of_its_manifest(
-    tmp_path: Path, recording: Path
+    tmp_path: Path, engine: SubstituteEngine
 ) -> None:
     asked = request(tmp_path)
 
-    asyncio.run(adapter().launch(asked))
+    asyncio.run(adapter(engine).launch(asked))
 
     manifest = json.loads((asked.target_dir / "clo" / "manifest.json").read_text())
     assert manifest["platform_config"] == {"output_root": str(asked.run_dir)}
@@ -145,26 +140,26 @@ def test_launch_points_the_targets_output_root_at_the_run_directory_and_keeps_th
 
 
 def test_launch_starts_evaluate_on_the_target_with_the_run_id_and_the_address_after_the_import(
-    tmp_path: Path, recording: Path
+    tmp_path: Path, engine: SubstituteEngine
 ) -> None:
     asked = request(tmp_path)
 
-    asyncio.run(adapter().launch(asked))
+    asyncio.run(adapter(engine).launch(asked))
 
-    started = recorded(recording, "evaluate")
-    assert started["argv"] == ["evaluate", "-d", str(asked.target_dir), "-o", "json"]
-    assert started["run_id"] == asked.run_id
-    assert started["comfyui_url"] == ADDRESS
-    assert started["has_import_record"] is True
+    (started,) = engine.await_launches(1)
+    assert started.argv == ["evaluate", "-d", str(asked.target_dir), "-o", "json"]
+    assert started.run_id == asked.run_id
+    assert started.comfyui_url == ADDRESS
+    assert started.has_import_record is True
 
 
 def test_a_failed_import_is_an_unavailable_engine_that_starts_nothing_and_shows_none_of_its_output(
-    tmp_path: Path, recording: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setenv("RECORDER_FAIL_IMPORT", STDERR_MARKER)
+    engine.fail_import(STDERR_MARKER)
 
     with caplog.at_level(logging.DEBUG), pytest.raises(EngineUnavailable) as raised:
-        asyncio.run(adapter().launch(request(tmp_path)))
+        asyncio.run(adapter(engine).launch(request(tmp_path)))
 
     assert STDERR_MARKER not in str(raised.value) + caplog.text
-    assert not (recording / "evaluate.json").exists()
+    assert engine.launch_count() == 0

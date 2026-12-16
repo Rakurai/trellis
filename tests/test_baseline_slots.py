@@ -4,7 +4,6 @@ outputs are `SaveImage` nodes. The studio's source of node types is the producti
 ComfyUI, so no second rule for slots or outputs can stand in for the completeness rule."""
 
 import json
-from pathlib import Path
 
 import httpx
 
@@ -57,7 +56,7 @@ def test_a_mask_input_without_a_title_is_a_slot_named_by_its_type_and_id_and_the
         ("LoadImageMask 12", MASK_REFERENCE),
     ]
     assert [b["slot"] for b in launch.bindings] == ["Pose", "LoadImageMask 12"]
-    assert [Path(b["reference_file"]).read_bytes() for b in launch.bindings] == [PNG, b"\x89PNG\r\n\x1a\nthe-mask"]
+    assert [(launch.target / b["image"]).read_bytes() for b in launch.bindings] == [PNG, b"\x89PNG\r\n\x1a\nthe-mask"]
 
 
 def test_a_workflow_whose_only_output_is_not_a_save_image_node_is_incomplete_and_never_approved(

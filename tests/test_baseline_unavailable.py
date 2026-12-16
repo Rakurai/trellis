@@ -44,7 +44,7 @@ def complete_attempt(
 def test_a_retained_image_that_has_gone_missing_is_unavailable_and_the_rest_of_the_result_still_opens(
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    allow_outputs(2, monkeypatch)
+    allow_outputs(2, monkeypatch, engine)
     version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
     with open_studio(baseline.path, engine) as studio:
         attempt_id, before = complete_attempt(studio, engine, version)
@@ -60,7 +60,7 @@ def test_a_retained_image_that_has_gone_missing_is_unavailable_and_the_rest_of_t
     assert first["image"] == {"kind": "unavailable"}
     assert first["scores"] == before["result"]["slots"][0]["scores"]
     assert second == before["result"]["slots"][1]
-    assert kept.content == fake_png(22)
+    assert kept.content == fake_png(11, 1)
     assert after["result"]["verdicts"] == before["result"]["verdicts"]
     assert after["result"]["qualification"] == before["result"]["qualification"]
     assert lost.status_code == 404
