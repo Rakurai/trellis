@@ -12,8 +12,13 @@ import { fakeStudio, type FakeForkSeed } from "./fakeStudio";
  *                            proposal_version, outputs, references, prefix }
  *   prefix                 every variant carries the sentence the operator reads in `words`
  * The copy fixed here: the offer reads "Branch from here", the status "Idle", the origin link "Forked from <title of origin>"
- * is the attempt id, an unavailable output "Image unavailable", a missing slot "Missing" with its reason, and the composer is
- * replaced by a statement that messaging arrives later.
+ * is the attempt id, an unavailable output "Image unavailable", and a missing slot "Missing" with its reason.
+ *
+ * Messaging in a fork (slice #184, R1 and R3): the composer is the Integration thread's, sending to
+ *   POST /api/project/forks/{fork_id}/messages { text } -> 202 { message_id, reply_id }, 409 reply_in_progress
+ *   POST /api/project/forks/{fork_id}/replies/{reply_id}/stop -> 202 { reply_id, state: "stopping" }
+ * and the project event stream names the fork in `thread` events: { thread: <fork id>, revision }. The fork's conversation
+ * and its versions are refetched on such an event, and the workspace shows the fork's newest version as its proposal.
  */
 
 type Attempt = components["schemas"]["AttemptView"];
@@ -150,14 +155,16 @@ describe("the workspace", () => {
     expect(bindings[1]).toHaveTextContent("Reference unavailable");
   });
 
-  test("it offers no approval, run, or send control of any kind and says messaging arrives later", async () => {
+  test("it offers no approval or run control, and the conversation has the composer a thread has", async () => {
     open(`/forks/${forkId}`, { forks: [seed({ outputs: [...outputs] })] });
     await (await workspace()).findByText("Idle");
 
-    expect(screen.queryByRole("button", { name: /approve|run again|run|send|stop reply/i })).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /approve|run/i })).toBeNull();
     const conversation = screen.getByRole("complementary", { name: "Conversation" });
-    expect(within(conversation).getByText(/messaging.*later/i)).toBeVisible();
+    expect(await within(conversation).findByRole("textbox", { name: "Message" })).toBeEnabled();
+    expect(within(conversation).getByRole("button", { name: "Send" })).toBeEnabled();
+    expect(within(conversation).queryByRole("button", { name: "Stop reply" })).toBeNull();
+    expect(within(conversation).queryByText(/messaging.*later/i)).toBeNull();
   });
 
   test("the conversation shows the copied entries, then the divider with the recorded origin and the copied notice", async () => {
@@ -238,5 +245,122 @@ describe("location and convergence", () => {
     studio.forks.appendQuietly(forkId, { kind: "operator", id: "message-10", text: "Announced", subject: { kind: "integration" }, sent_at: "2026-12-14T12:00:00Z" });
     await act(async () => studio.forks.announce(forkId));
     expect(await within(conversation).findByText("Announced")).toBeVisible();
+  });
+});
+
+describe("messaging in the fork", () => {
+  const failure = {
+    kind: "runtime_unavailable" as const,
+    what_failed: "The Studio Agent is not available, so this message was not answered.",
+    what_still_works: "Your conversation and references are kept.",
+  };
+
+  async function openFork(options: Parameters<typeof fakeStudio>[0] = {}) {
+    const studio = open(`/forks/${forkId}`, { forks: [seed()], entries: [], ...options });
+    const conversation = await screen.findByRole("complementary", { name: "Conversation" });
+    await within(conversation).findByRole("textbox", { name: "Message" });
+    return { studio, conversation, thread: () => studio.forks.thread(forkId) };
+  }
+
+  async function send(conversation: HTMLElement, text: string) {
+    const user = userEvent.setup();
+    await user.type(within(conversation).getByRole("textbox", { name: "Message" }), text);
+    await user.click(within(conversation).getByRole("button", { name: "Send" }));
+    return user;
+  }
+
+  test("a message goes to the fork's thread only, the composer clears and the reply streams in as it grows", async () => {
+    const { studio, conversation, thread } = await openFork();
+
+    await send(conversation, "Try red");
+
+    expect(await within(conversation).findByText("Try red")).toBeVisible();
+    expect(thread().messages).toEqual(["Try red"]);
+    expect(studio.thread.revision).toBe(0);
+    expect(within(conversation).getByRole("textbox", { name: "Message" })).toHaveValue("");
+    await act(async () => thread().stream("Re"));
+    expect(await within(conversation).findByText("Re")).toBeVisible();
+    await act(async () => thread().stream("d it is."));
+    expect(await within(conversation).findByText("Red it is.")).toBeVisible();
+    await act(async () => thread().end("completed"));
+    await waitFor(() => expect(within(conversation).queryByRole("button", { name: "Stop reply" })).toBeNull());
+    expect(within(conversation).getByText("Red it is.")).toBeVisible();
+    expect(studio.thread.revision).toBe(0);
+  });
+
+  test("a change in the Integration thread leaves the fork's conversation and the draft being typed alone", async () => {
+    const { studio, conversation } = await openFork({
+      entries: [
+        { kind: "operator", id: "message-1", text: "Parent question", subject: { kind: "integration" } },
+        { kind: "agent", id: "reply-1", message_id: "message-1", text: "", state: "streaming", failure: null },
+      ],
+    });
+    const user = userEvent.setup();
+    await user.type(within(conversation).getByRole("textbox", { name: "Message" }), "half written");
+
+    await act(async () => studio.thread.stream("never reaches the fork"));
+
+    expect(within(conversation).getByRole("textbox", { name: "Message" })).toHaveValue("half written");
+    expect(within(conversation).queryByText("Parent question")).toBeNull();
+  });
+
+  test("Stop reply stops the fork's reply through the fork's route and the Integration thread is not asked", async () => {
+    const { studio, conversation, thread } = await openFork();
+    const user = await send(conversation, "Try red");
+    await act(async () => thread().stream("Re"));
+    await within(conversation).findByText("Re");
+
+    await user.click(within(conversation).getByRole("button", { name: "Stop reply" }));
+
+    await waitFor(() => expect(thread().stops).toEqual(["fork-reply-1"]));
+    expect(studio.thread.stops).toEqual([]);
+    await act(async () => thread().end("stopped"));
+    expect(await within(conversation).findByText("Stopped")).toBeVisible();
+    expect(within(conversation).getByText("Re")).toBeVisible();
+    expect(within(conversation).getByRole("button", { name: "Send" })).toBeEnabled();
+  });
+
+  test("a failed fork reply says what failed and what still works, and the fork can be messaged again", async () => {
+    const { conversation, thread } = await openFork();
+    await send(conversation, "Try red");
+    await act(async () => thread().end("failed", failure));
+
+    expect(await within(conversation).findByText(failure.what_failed)).toBeVisible();
+    expect(within(conversation).getByText(failure.what_still_works)).toBeVisible();
+    expect(within(conversation).getByRole("textbox", { name: "Message" })).toBeEnabled();
+    await send(conversation, "Try blue");
+    await waitFor(() => expect(thread().messages).toEqual(["Try red", "Try blue"]));
+  });
+
+  test("a version the agent saves in the fork is the fork's newest in the workspace, and its note reads as the studio's own", async () => {
+    const { conversation, thread } = await openFork();
+    const main = await workspace();
+    expect(await main.findByText("Version 1111111")).toBeVisible();
+    await send(conversation, "Calm it down");
+
+    await act(async () => {
+      thread().draft({});
+    });
+
+    expect(await main.findByText("Version 2222222")).toBeVisible();
+    expect(await within(conversation).findByText("Drafted version 2222222")).toBeVisible();
+    expect(within(conversation).getByText("Not ready")).toBeVisible();
+  });
+
+  test("after the event stream drops and returns, the fork's conversation shows the stored state", async () => {
+    const { studio, conversation, thread } = await openFork();
+    await send(conversation, "Try red");
+    await act(async () => thread().stream("Re"));
+    await within(conversation).findByText("Re");
+
+    studio.events.drop();
+    act(() => {
+      thread().stream("d it is.");
+      thread().end("completed");
+    });
+    act(() => studio.events.reconnect(0));
+
+    expect(await within(conversation).findByText("Red it is.")).toBeVisible();
+    expect(within(conversation).queryByRole("button", { name: "Stop reply" })).toBeNull();
   });
 });
