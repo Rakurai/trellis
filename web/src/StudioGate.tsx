@@ -22,6 +22,7 @@ export function StudioGate() {
       <Route path="/" element={<Navigate to={`/${location ?? "integration"}`} replace />} />
       <Route path="/integration" element={<Workspace project={project} location="integration" />} />
       <Route path="/results/:attemptId" element={<ResultWorkspace project={project} />} />
+      <Route path="/main/revisions/:number" element={<RevisionWorkspace project={project} />} />
       <Route path="*" element={<Workspace project={project} location={null} />} />
     </Routes>
   );
@@ -30,4 +31,9 @@ export function StudioGate() {
 function ResultWorkspace({ project }: { project: ProjectView }) {
   const { attemptId = "" } = useParams();
   return <Workspace project={project} location={`results/${attemptId}`} />;
+}
+
+function RevisionWorkspace({ project }: { project: ProjectView }) {
+  const { number = "" } = useParams();
+  return <Workspace project={project} location={`main/revisions/${number}`} />;
 }

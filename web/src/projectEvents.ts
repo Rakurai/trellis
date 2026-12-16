@@ -2,7 +2,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect } from "react";
 import { EventsContext } from "./api/events";
 import { threadKey } from "./conversationQueries";
+import { revisionKey } from "./MainRevision";
 import { versionsKey } from "./proposalQueries";
+import { studioKey } from "./studio";
 
 /**
  * Opens the project event stream once for the workspace and makes the stored state current when it reports a change.
@@ -16,10 +18,16 @@ export function useProjectEvents() {
     const stream = openStream("/api/project/events");
     const thread = () => void queries.invalidateQueries({ queryKey: threadKey });
     const versions = () => void queries.invalidateQueries({ queryKey: versionsKey });
+    const main = () => {
+      void queries.invalidateQueries({ queryKey: studioKey });
+      void queries.invalidateQueries({ queryKey: revisionKey });
+    };
     stream.addEventListener("ready", () => {
       thread();
       versions();
+      main();
     });
+    stream.addEventListener("main", main);
     stream.addEventListener("thread", thread);
     stream.addEventListener("proposal", versions);
     return () => stream.close();

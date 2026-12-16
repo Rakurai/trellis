@@ -23,10 +23,10 @@ export function ResultView() {
   );
 }
 
-const VERDICT_WORDS = { passed: "Passed", failed: "Failed", unverified: "Unverified" } as const;
+export const VERDICT_WORDS = { passed: "Passed", failed: "Failed", unverified: "Unverified" } as const;
 
 /** "Output 2" for a per-output slot id such as output-2, "All outputs" for an aggregate check. */
-function scopeLabel(slotId: string | null): string {
+export function scopeLabel(slotId: string | null): string {
   return slotId === null ? "All outputs" : `Output ${slotId.replace(/^output-/, "")}`;
 }
 
@@ -51,7 +51,7 @@ function explainSlot(slot: ResultView["slots"][number], verdicts: ResultView["ve
 }
 
 /** Where in the Integration conversation the attempt came from, in words. */
-function positionWords(position: AttemptView["conversation_position"]): string {
+export function positionWords(position: AttemptView["conversation_position"]): string {
   switch (position.kind) {
     case "at_revision":
       return `Conversation position: after ${position.revision} ${position.revision === 1 ? "record" : "records"} of the Integration conversation`;
