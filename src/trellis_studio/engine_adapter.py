@@ -1,7 +1,6 @@
 """The engine boundary: the only module that knows the engine's launch input, status file and manifest.
 
-What it reads is the contract comfy-opt keeps (`plans/live-baseline/spec.md`, "Engine contract"; the recorded shapes
-are in `tests/engine_shapes/`):
+What it reads is the contract comfy-opt keeps (the shapes are in `tests/engine_shapes/`):
 
 - A launch builds a per-attempt target with `comfy-opt import`, rewrites its `goal.yaml`, writes `bindings.yaml`,
   points `platform_config.output_root` at the attempt's run directory and starts `clo evaluate` on the target with the
