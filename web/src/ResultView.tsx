@@ -1,5 +1,6 @@
 import { Alert, Box, CircularProgress, Link, Typography } from "@mui/material";
 import { Link as RouterLink, useParams } from "react-router-dom";
+import { AcceptanceRegion } from "./AcceptanceRegion";
 import { type AttemptView, useAttempt } from "./attempts";
 
 /** The retained result of one attempt, reopened from its stable /results/:attemptId address, hosted in the workspace region. */
@@ -157,6 +158,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
           </Box>
         </>
       )}
+      <AcceptanceRegion attemptId={attempt.attempt_id} state={attempt.state} />
     </Box>
   );
 }
