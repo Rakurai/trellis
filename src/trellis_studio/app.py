@@ -20,6 +20,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
+from trellis_studio.agent.evidence import EvidenceReader
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.approval import ApprovalService, AttemptView
@@ -305,20 +306,23 @@ def create_app(
                 references = ReferenceStore(state / "references")
                 proposal = ProposalStore(Path(held.view.path), references, node_source)
                 main = MainStore(Path(held.view.path))
+                attempts = AttemptStore(Path(held.view.path) / ".git")
+                evidence = EvidenceReader(attempts, main, proposal, open_forks)
                 store = trusted = TrustedStore(state)
                 thread = Thread(
                     state / "threads" / THREAD_ID,
                     state / "agent",
                     agent,
-                    lambda record: StudioOperations(references, proposal, record, store),
+                    lambda record: StudioOperations(references, proposal, record, store, evidence),
                     trusted=store,
                 )
                 forks = ForkService(
                     Path(held.view.path),
-                    AttemptStore(Path(held.view.path) / ".git"),
+                    attempts,
                     references,
                     node_source,
                     store,
+                    evidence,
                     agent,
                 )
         except StudioError as error:

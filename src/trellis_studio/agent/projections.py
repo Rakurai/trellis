@@ -4,8 +4,13 @@ Each model is built field by field from a record, never by removing keys from on
 reaches the agent only when it is added here on purpose.
 """
 
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated, Literal
 
+from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints
+
+from trellis_studio.attempt_store import AttemptState, SlotStatus
+from trellis_studio.explanations import Explanation
+from trellis_studio.qualification import Verdict
 from trellis_studio.references import ReferenceView
 from trellis_studio.run_config import ReferenceBinding
 
@@ -34,3 +39,62 @@ class BindingListing(_Projection):
     @classmethod
     def of(cls, binding: ReferenceBinding) -> "BindingListing":
         return cls(reference_id=binding.reference_id, slot=binding.slot)
+
+
+Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$", max_length=128)]
+"""A name the studio generated or validated as an identifier. A value that is not one cannot be projected."""
+
+
+class ResultOutput(_Projection):
+    slot_id: Identifier
+    index: int
+    status: SlotStatus
+
+
+class ResultVerdict(_Projection):
+    """One check judged in one slot, or in the aggregate when `slot_id` is null."""
+
+    check_id: Identifier
+    slot_id: Identifier | None
+    verdict: Verdict
+    score: float | None
+
+
+class ResultBody(_Projection):
+    evidence: Literal["placeholder", "unrecorded"]
+    qualifies: bool
+    outputs: list[ResultOutput]
+    verdicts: list[ResultVerdict]
+
+
+class ResultReading(_Projection):
+    """What an attempt came to: its state, the closed code of a failed run, and its judged result."""
+
+    kind: Literal["result"] = "result"
+    attempt_id: Identifier
+    state: AttemptState
+    run_config_version: Identifier
+    explanation: Explanation | None
+    result: ResultBody | None
+
+
+class MainRevisionListing(_Projection):
+    number: int
+    source_attempt: Identifier
+    run_config_version: Identifier
+
+
+class ReadyForkListing(_Projection):
+    state: Literal["ready"] = "ready"
+    fork_id: Identifier
+    origin_attempt_id: Identifier
+    run_config_version: Identifier
+    created_at: AwareDatetime
+
+
+class DamagedForkListing(_Projection):
+    state: Literal["damaged"] = "damaged"
+    fork_id: Identifier
+
+
+ForkListing = ReadyForkListing | DamagedForkListing

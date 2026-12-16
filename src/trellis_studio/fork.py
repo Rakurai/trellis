@@ -21,6 +21,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
+from trellis_studio.agent.evidence import DamagedForkRecord, EvidenceReader, ReadyForkRecord
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
@@ -247,9 +248,11 @@ class ForkService:
         references: ReferenceStore,
         node_types: NodeTypeSource,
         trusted: TrustedStore,
+        evidence: EvidenceReader,
         agent: AgentRuntime | None = None,
     ) -> None:
         self._trusted = trusted
+        self._evidence = evidence
         self._agent = agent
         self._changes: set[asyncio.Queue[tuple[str, int]]] = set()
         self._project = project
@@ -330,6 +333,23 @@ class ForkService:
         """Every fork the records on disk name: ready ones oldest first, then damaged ones by identifier.
 
         Reads the records only, never the attempt store, and writes nothing."""
+        ready, damaged = await self._ordered()
+        entries: list[ReadyFork | DamagedFork] = [self._ready(name, record) for name, record in ready]
+        entries.extend(DamagedFork(fork_id=name, words=_damaged(name).message) for name in damaged)
+        return ForkList(forks=entries)
+
+    async def fork_records(self) -> list[ReadyForkRecord | DamagedForkRecord]:
+        """The same forks in the same order as the list, as the facts the Studio Agent may read of each."""
+        ready, damaged = await self._ordered()
+        records: list[ReadyForkRecord | DamagedForkRecord] = [
+            ReadyForkRecord(name, record.origin.attempt_id, record.origin.run_config_version, record.created_at)
+            for name, record in ready
+        ]
+        records.extend(DamagedForkRecord(name) for name in damaged)
+        return records
+
+    async def _ordered(self) -> tuple[list[tuple[str, ForkRecord]], list[str]]:
+        """Ready forks oldest first and damaged fork identifiers sorted; each damaged fork is logged once."""
         await self._scan_once()
         found = await asyncio.to_thread(self._read_all)
         ready = sorted(
@@ -339,9 +359,7 @@ class ForkService:
         damaged = sorted(name for name, item in found if isinstance(item, RecordDamaged))
         for name in damaged:
             self._log_damaged(name)
-        entries: list[ReadyFork | DamagedFork] = [self._ready(name, record) for name, record in ready]
-        entries.extend(DamagedFork(fork_id=name, words=_damaged(name).message) for name in damaged)
-        return ForkList(forks=entries)
+        return ready, damaged
 
     async def rename(self, fork_id: str, title: str) -> ForkView:
         """Give the fork a new title. Only `title` in the record changes, so every address and the thread stay put."""
@@ -438,7 +456,7 @@ class ForkService:
                 directory,
                 directory / "agent",
                 self._agent,
-                lambda drafts: StudioOperations(self._references, line, drafts, self._trusted),
+                lambda drafts: StudioOperations(self._references, line, drafts, self._trusted, self._evidence),
                 thread_id=fork_id,
                 title=title,
                 rebuilds_session=True,

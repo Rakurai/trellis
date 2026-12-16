@@ -23,6 +23,10 @@ class ReadArguments(_Arguments):
     )
 
 
+class ReadResultArguments(_Arguments):
+    attempt_id: str = Field(description="The identifier of one attempt, as a result link or an earlier read gave it.")
+
+
 class DraftBinding(_Arguments):
     reference_id: str = Field(description="The identifier of a reference from list_references.")
     slot: str = Field(description="The name of one image input of the workflow, as the version's image_slots list it.")
