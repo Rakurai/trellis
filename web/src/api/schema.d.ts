@@ -115,7 +115,8 @@ export interface paths {
         };
         /**
          * Events
-         * @description `ready` with each thread's revision, then `thread` after each change, `proposal` after each new version.
+         * @description `ready` with each thread's revision, then `thread` after each change, `proposal` after each new version
+         *     and `main` after each advance of Main.
          */
         get: operations["events_api_project_events_get"];
         put?: never;
@@ -188,6 +189,23 @@ export interface paths {
         };
         /** Proposal Version */
         get: operations["proposal_version_api_project_proposal_versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/main/revisions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Main Revision */
+        get: operations["main_revision_api_project_main_revisions__number__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -525,9 +543,8 @@ export interface components {
         /** EmptyMain */
         EmptyMain: {
             /**
-             * Kind
-             * @default empty
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             kind: "empty";
             /**
@@ -558,7 +575,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "version_not_current" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "version_not_current" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "revision_not_found" | "main_unreadable";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -738,7 +755,8 @@ export interface components {
             name: string;
             /** Path */
             path: string;
-            main: components["schemas"]["EmptyMain"];
+            /** Main */
+            main: components["schemas"]["EmptyMain"] | components["schemas"]["RevisionsMain"] | components["schemas"]["UnreadableMain"];
         };
         /** QualificationView */
         QualificationView: {
@@ -838,6 +856,46 @@ export interface components {
             kind: "at_revision";
             /** Revision */
             revision: number;
+        };
+        /** RevisionSource */
+        RevisionSource: {
+            /** Attempt Id */
+            attempt_id: string;
+            /** Link */
+            link: string;
+            /** Conversation Position */
+            conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+        };
+        /** RevisionView */
+        RevisionView: {
+            /** Number */
+            number: number;
+            /** Commit */
+            commit: string;
+            /** Run Config Version */
+            run_config_version: string;
+            /** Evaluation Version */
+            evaluation_version: string;
+            workflow: components["schemas"]["WorkflowGraph"];
+            /** Verdicts */
+            verdicts: components["schemas"]["CheckVerdictView"][];
+            /** Missed Optional Targets */
+            missed_optional_targets: components["schemas"]["ReasonView"][];
+            source: components["schemas"]["RevisionSource"];
+            /** Outputs */
+            outputs: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
+        };
+        /** RevisionsMain */
+        RevisionsMain: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "revisions";
+            /** Revision Count */
+            revision_count: number;
+            /** Latest Revision */
+            latest_revision: number;
         };
         /** RunConfig */
         RunConfig: {
@@ -1001,6 +1059,16 @@ export interface components {
         };
         /** Unreadable */
         Unreadable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unreadable";
+            /** Message */
+            message: string;
+        };
+        /** UnreadableMain */
+        UnreadableMain: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1646,6 +1714,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    main_revision_api_project_main_revisions__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionView"];
                 };
             };
             /** @description Not Found */

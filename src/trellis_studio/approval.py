@@ -555,7 +555,7 @@ class ApprovalService:
         return (await self._proposal.run_config(attempt.run_config_version)).evaluation.version
 
 
-def _slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:
+def slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:
     image: SlotImage = (
         AvailableImage(url=f"/api/project/attempts/{attempt_id}/outputs/{output.slot_id}/image")
         if output.slot_id in readable
@@ -595,7 +595,7 @@ def _result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[
     by_id = {check.id: check for check in checks}
     return ResultView(
         evaluation_version=result.evaluation_version,
-        slots=[_slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
+        slots=[slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
         verdicts=[
             CheckVerdictView(
                 check_id=v.check_id,

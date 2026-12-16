@@ -20,11 +20,14 @@ from starlette.types import Scope
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.approval import ApprovalService, AttemptView
+from trellis_studio.attempt_store import AttemptStore
 from trellis_studio.comfyui import ComfyUIInspector, address_from_environment
 from trellis_studio.engine_adapter import EngineAdapter
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
+from trellis_studio.main_revision import RevisionView, read_revision
+from trellis_studio.main_store import MainChanged, MainStore
 from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.project_store import (
     HeldProject,
@@ -80,6 +83,8 @@ _STATUS = {
     ErrorKind.PROPOSAL_INVALID: 422,
     ErrorKind.PROPOSAL_VERSION_NOT_FOUND: 404,
     ErrorKind.PROPOSAL_UNREADABLE: 500,
+    ErrorKind.REVISION_NOT_FOUND: 404,
+    ErrorKind.MAIN_UNREADABLE: 500,
 }
 
 DEFAULT_ENGINE_COMMAND = ("clo",)
@@ -141,6 +146,13 @@ class ProposalChangedEvent(BaseModel):
     newest: str
 
 
+class MainChangedEvent(BaseModel):
+    """Main advanced. It carries the revision count and the newest revision's number and no content."""
+
+    revision_count: int
+    latest_revision: int
+
+
 def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
     return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
 
@@ -165,6 +177,7 @@ def create_app(
     held: HeldProject | None = None
     references: ReferenceStore | None = None
     proposal: ProposalStore | None = None
+    main: MainStore | None = None
     thread: IntegrationThread | None = None
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()
@@ -192,7 +205,7 @@ def create_app(
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
-        nonlocal held, references, proposal, thread, open_failure
+        nonlocal held, references, proposal, main, thread, open_failure
         started = time.monotonic()
         logger.info("%s project started: %s", operation, directory)
         try:
@@ -203,6 +216,7 @@ def create_app(
                 state = state_directory(Path(held.view.path))
                 references = ReferenceStore(state / "references")
                 proposal = ProposalStore(Path(held.view.path), references, node_source)
+                main = MainStore(Path(held.view.path))
                 thread = IntegrationThread(
                     state / "threads" / THREAD_ID,
                     state / "agent",
@@ -220,7 +234,7 @@ def create_app(
         open_failure = None
         await asyncio.to_thread(write_last_project, home, held.view.path)
         logger.info("%s project completed: %s after %.3fs", operation, held.view.path, time.monotonic() - started)
-        return held.view
+        return held.view.model_copy(update={"main": await asyncio.to_thread(main.summary)})
 
     def approval_service() -> ApprovalService:
         nonlocal approvals
@@ -239,7 +253,7 @@ def create_app(
     @app.get("/api/studio")
     def studio() -> StudioView:
         return StudioView(
-            project=held.view if held else None,
+            project=held.view.model_copy(update={"main": main.summary()}) if held and main else None,
             location=current_location(held) if held else None,
             open_failure=open_failure,
             suggested_directory=suggested_directory,
@@ -312,6 +326,11 @@ def create_app(
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return proposal
 
+    def open_main() -> MainStore:
+        if main is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return main
+
     @app.get(
         "/api/project/events",
         response_class=EventSourceResponse,
@@ -320,17 +339,31 @@ def create_app(
     async def events(
         watched: Annotated[IntegrationThread, Depends(open_thread)],
         versions: Annotated[ProposalStore, Depends(open_proposal)],
+        mains: Annotated[MainStore, Depends(open_main)],
     ) -> AsyncIterator[ServerSentEvent]:
-        """`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version."""
-        with versions.announcements() as created:
+        """`ready` with each thread's revision, then `thread` after each change, `proposal` after each new version
+        and `main` after each advance of Main."""
+        with versions.announcements() as created, mains.announcements() as advanced:
             changes = watched.watch()
             try:
                 yield ServerSentEvent(event="ready", data=ReadyEvent(threads={THREAD_ID: await anext(changes)}))
                 next_change = asyncio.ensure_future(anext(changes))
                 next_version = asyncio.ensure_future(created.get())
+                next_advance = asyncio.ensure_future(advanced.get())
                 try:
                     while True:
-                        await asyncio.wait({next_change, next_version}, return_when=asyncio.FIRST_COMPLETED)
+                        await asyncio.wait(
+                            {next_change, next_version, next_advance}, return_when=asyncio.FIRST_COMPLETED
+                        )
+                        if next_advance.done():
+                            changed: MainChanged = next_advance.result()
+                            yield ServerSentEvent(
+                                event="main",
+                                data=MainChangedEvent(
+                                    revision_count=changed.revision_count, latest_revision=changed.latest_revision
+                                ),
+                            )
+                            next_advance = asyncio.ensure_future(advanced.get())
                         if next_version.done():
                             newest = next_version.result()
                             yield ServerSentEvent(event="proposal", data=ProposalChangedEvent(newest=newest))
@@ -344,7 +377,8 @@ def create_app(
                 finally:
                     next_change.cancel()
                     next_version.cancel()
-                    await asyncio.gather(next_change, next_version, return_exceptions=True)
+                    next_advance.cancel()
+                    await asyncio.gather(next_change, next_version, next_advance, return_exceptions=True)
             finally:
                 await changes.aclose()
 
@@ -414,6 +448,17 @@ def create_app(
     )
     async def proposal_version(version_id: str) -> VersionView:
         return await open_proposal().version(version_id)
+
+    @app.get(
+        "/api/project/main/revisions/{number}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.REVISION_NOT_FOUND, ErrorKind.MAIN_UNREADABLE
+        ),
+    )
+    async def main_revision(number: str) -> RevisionView:
+        store = open_main()
+        attempts = AttemptStore(Path(store.project) / ".git")
+        return await asyncio.to_thread(read_revision, store, attempts, number)
 
     @app.put(
         "/api/project/location",

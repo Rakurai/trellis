@@ -41,6 +41,8 @@ class ErrorKind(StrEnum):
     PROPOSAL_INVALID = "proposal_invalid"
     PROPOSAL_VERSION_NOT_FOUND = "proposal_version_not_found"
     PROPOSAL_UNREADABLE = "proposal_unreadable"
+    REVISION_NOT_FOUND = "revision_not_found"
+    MAIN_UNREADABLE = "main_unreadable"
 
 
 class ErrorBody(BaseModel):

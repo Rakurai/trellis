@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -15,6 +14,8 @@ from pydantic import BaseModel, ValidationError
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.attempt_store import AttemptStore
 from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.git_support import git_command, git_environment, run_git
+from trellis_studio.main_store import EmptyMain, MainStore, MainSummary
 
 logger = logging.getLogger("trellis_studio")
 
@@ -22,7 +23,7 @@ MARKER_FILE = "trellis-project.json"
 LOCK_FILE = "trellis-studio.lock"
 DEFAULT_LOCATION = "integration"
 RESULT_PREFIX = "results/"
-_IDENTITY = ("-c", "user.name=Trellis", "-c", "user.email=trellis@localhost")
+REVISION_PREFIX = "main/revisions/"
 
 
 class ProjectMarker(BaseModel):
@@ -34,23 +35,10 @@ class StoredLocation(BaseModel):
     location: str
 
 
-class EmptyMain(BaseModel):
-    kind: Literal["empty"] = "empty"
-    revision_count: Literal[0] = 0
-
-
 class ProjectView(BaseModel):
     name: str
     path: str
-    main: EmptyMain
-
-
-def git_environment() -> dict[str, str]:
-    """The process environment minus every Git variable, so user configuration cannot reach Git."""
-    environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    environment["GIT_CONFIG_GLOBAL"] = os.devnull
-    environment["GIT_CONFIG_NOSYSTEM"] = "1"
-    return environment
+    main: MainSummary
 
 
 @dataclass
@@ -63,39 +51,6 @@ class HeldProject:
 
     def release(self) -> None:
         self.lock.release()
-
-
-def git_command(directory: Path, *args: str) -> list[str]:
-    return [
-        "git",
-        "-C",
-        str(directory),
-        *_IDENTITY,
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        f"core.hooksPath={os.devnull}",
-        *args,
-    ]
-
-
-def run_git(
-    directory: Path,
-    *args: str,
-    stdin: bytes | None = None,
-    check: bool = True,
-    author: tuple[str, str] | None = None,
-) -> subprocess.CompletedProcess[bytes]:
-    """Run Git in `directory` with the fixed Trellis identity and no user configuration, signing or hooks.
-
-    `author` is a (name, email) that replaces the author of a commit this call makes; the committer stays Trellis.
-    """
-    environment = git_environment()
-    if author is not None:
-        environment["GIT_AUTHOR_NAME"], environment["GIT_AUTHOR_EMAIL"] = author
-    return subprocess.run(
-        git_command(directory, *args), env=environment, input=stdin, capture_output=True, check=check
-    )
 
 
 def _invalid(directory: str, reason: str) -> StudioError:
@@ -246,11 +201,13 @@ def _read_location(path: Path) -> str:
 
 
 def location_exists(project: Path, location: str) -> bool:
-    """The one decision point: Integration, or a result whose attempt exists in the project."""
+    """The one decision point: Integration, a result whose attempt exists, or a Main revision that resolves."""
     if location == DEFAULT_LOCATION:
         return True
     if location.startswith(RESULT_PREFIX):
         return AttemptStore(project / ".git").exists(location.removeprefix(RESULT_PREFIX))
+    if location.startswith(REVISION_PREFIX):
+        return MainStore(project).revision_exists(location.removeprefix(REVISION_PREFIX))
     return False
 
 
