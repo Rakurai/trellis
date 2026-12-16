@@ -9,7 +9,8 @@ import { createApiClient } from "./api/client";
  *   GET  /api/project/run-config  -> adds `attempts: [{attempt_id, link}]` (every attempt of the version, oldest first),
  *                                    `can_run_again: boolean` (the server's answer) and makes `attempt_id` the latest
  *   GET  /api/project/attempts/{id} -> adds `failed: boolean`: complete with no usable output (A16, PROVISIONAL)
- *   POST /api/project/attempts/{id}/run-again (no body) -> the attempt view of the new attempt, or the 409 failure
+ *   POST /api/project/attempts/{id}/run-again {confirmed_real_render} -> the attempt view of the new attempt, or the 409
+ *                                    failure (Confirmation.test.tsx fixes the confirmation that precedes it)
  *
  * The copy is fixed here and awaits the lead's confirmation. On the run config card of the Integration location:
  *   - the status of the latest attempt: "Running", "Interrupted" or "Failed";
@@ -33,7 +34,7 @@ const attempt = (id: string, over: object = {}) => ({
   progress: null,
   link: `/results/${id}`,
   conversation_position: { kind: "unknown" },
-  result: { evaluation_version: "ev-1", slots: [missing], verdicts: [], qualification: { qualifies: false, reasons: [] } },
+  result: { evaluation_version: "ev-1", slots: [missing], verdicts: [], evidence: { kind: "unrecorded" }, qualification: { qualifies: false, reasons: [] } },
   ...over,
 });
 
@@ -125,7 +126,8 @@ test("choosing Run again asks for the attempt shown, then shows the new running 
   render(<App api={fake.api} />);
   const user = userEvent.setup();
 
-  await user.dblClick(await (await card()).findByRole("button", { name: "Run again" }));
+  await user.click(await (await card()).findByRole("button", { name: "Run again" }));
+  await user.click(await screen.findByRole("button", { name: "Start the render" }));
 
   const run = await card();
   expect(await run.findByText(/Running/)).toBeVisible();
@@ -154,6 +156,7 @@ test("a refused Run again is shown in the studio's own words and the card keeps 
   const user = userEvent.setup();
 
   await user.click(await (await card()).findByRole("button", { name: "Run again" }));
+  await user.click(await screen.findByRole("button", { name: "Start the render" }));
 
   expect(await (await card()).findByRole("alert")).toHaveTextContent(refusal.message);
   expect(fake.posts).toEqual(["a1"]);

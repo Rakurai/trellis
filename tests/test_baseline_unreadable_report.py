@@ -36,10 +36,10 @@ def test_an_engine_that_died_leaving_an_unreadable_report_is_interrupted_and_rel
         seen = Surfaces(studio)
         attempt_id = seen.approve(version).json()["attempt_id"]
         (launch,) = engine.await_launches(1)
-        await_status(launch.run_dir, state="running")
+        await_status(launch.evaluation_dir, state="running")
         engine.kill(attempt_id)
         engine.await_exit(attempt_id)
-        (launch.run_dir / "status.json").write_text(GARBAGE)
+        (launch.evaluation_dir / "status.json").write_text(GARBAGE)
 
         first: dict[str, Callable[[], int]] = {
             "attempt": lambda: seen.get(f"{ATTEMPT}/{attempt_id}").status_code,

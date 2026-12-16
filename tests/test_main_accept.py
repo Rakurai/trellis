@@ -99,12 +99,12 @@ def test_accepting_publishes_revision_one_as_one_commit_with_the_documented_tree
                 "slot_id": "output-1",
                 "index": 1,
                 "status": "scored",
-                "scores": {"aesthetic": 0.8125, "adherence": 0.5},
+                "scores": {"aesthetic": 0.8125},
                 "detections": None,
                 "image": {"attempt_id": attempt_id, "slot_id": "output-1", "sha256": sha256(fake_png(1234))},
             }
         ],
-        "aggregates": None,
+        "aggregates": {"aesthetic": 0.8125, "weighted_blend": 0.0},
     }
     assert git(baseline.path, "status", "--porcelain") == ""
     assert revision["number"] == 1

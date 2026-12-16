@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from baseline_support import BaselineProject, SubstituteEngine, open_studio, wait_until
 from conftest import LOOPBACK_BASE_URL
+from test_baseline_approval import approve
 from trellis_studio.comfyui import ComfyUIInspector
 
 ADDRESS = "http://comfy.test:8188"
@@ -25,7 +26,7 @@ def test_an_unreachable_comfyui_is_told_to_the_operator_and_starts_nothing(
     version = baseline.commit()
     with open_studio(baseline.path, engine, unreachable_comfyui()) as studio:
         shown = studio.get("/api/project/run-config")
-        refused = studio.post("/api/project/approvals", json={"version": version})
+        refused = approve(studio, version)
 
     for response in (shown, refused):
         assert response.status_code == 502
@@ -42,7 +43,7 @@ def test_an_attempt_is_read_without_asking_comfyui_so_it_survives_comfyui_being_
 
     version = baseline.commit()
     with open_studio(baseline.path, engine) as studio:
-        attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
+        attempt_id = approve(studio, version).json()["attempt_id"]
         engine.await_launches(1)
         engine.release_render()
         wait_until(
@@ -51,10 +52,10 @@ def test_an_attempt_is_read_without_asking_comfyui_so_it_survives_comfyui_being_
         )
         finished = studio.get(f"/api/project/attempts/{attempt_id}").json()
 
-    down = create_app(project_path=baseline.path, engine_command=engine.command, node_types=unreachable_comfyui())
+    down = create_app(project_path=baseline.path, engine_commands=engine.commands, node_types=unreachable_comfyui())
     with TestClient(down, base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)) as reopened:
         shown = reopened.get(f"/api/project/attempts/{attempt_id}")
-        again = reopened.post("/api/project/approvals", json={"version": version})
+        again = reopened.post("/api/project/approvals", json={"version": version, "confirmed_real_render": True})
 
     assert shown.status_code == 200
     assert shown.json() == finished

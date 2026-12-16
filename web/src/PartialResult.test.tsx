@@ -45,7 +45,7 @@ function attempt(slots: object[], verdicts: object[] = []) {
       evaluation_version: "ev-1",
       slots,
       verdicts,
-      qualification: { qualifies: false, reasons: [] },
+      evidence: { kind: "unrecorded" }, qualification: { qualifies: false, reasons: [] },
     },
   };
 }

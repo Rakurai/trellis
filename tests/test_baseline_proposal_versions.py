@@ -2,7 +2,6 @@
 studio's own store holds (slice #120, R2 and the reference finding). Real routes and real Git, with the substitute
 engine as a separate process. No real render."""
 
-from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -63,7 +62,7 @@ def test_a_version_saved_in_the_studio_is_approved_and_run_exactly_as_saved_with
     assert started["bindings"] == [{"slot": "Structure", "reference": reference["id"], "purpose": "structure"}]
     assert launch.workflow == text.encode()
     assert [binding["slot"] for binding in launch.bindings] == ["Structure"]
-    assert Path(launch.bindings[0]["reference_file"]).read_bytes() == PNG
+    assert (launch.target / launch.bindings[0]["image"]).read_bytes() == PNG
     assert git(baseline.path, "status", "--porcelain") == ""
 
 

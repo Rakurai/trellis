@@ -1099,6 +1099,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RunAgainRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1519,6 +1536,11 @@
           "version": {
             "type": "string",
             "title": "Version"
+          },
+          "confirmed_real_render": {
+            "type": "boolean",
+            "title": "Confirmed Real Render",
+            "default": false
           }
         },
         "type": "object",
@@ -1634,6 +1656,16 @@
                 "unknown": "#/components/schemas/UnknownPosition"
               }
             }
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplanationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1648,7 +1680,8 @@
           "link",
           "result",
           "failed",
-          "conversation_position"
+          "conversation_position",
+          "explanation"
         ],
         "title": "AttemptView"
       },
@@ -2082,6 +2115,7 @@
           "run_config_invalid",
           "run_config_incomplete",
           "output_capacity_exceeded",
+          "real_render_not_confirmed",
           "version_not_current",
           "branch_has_active_attempt",
           "attempt_not_found",
@@ -2215,6 +2249,38 @@
           "detection"
         ],
         "title": "EvidenceKind"
+      },
+      "Explanation": {
+        "type": "string",
+        "enum": [
+          "comfyui_unreachable",
+          "workflow_rejected",
+          "render_failed",
+          "render_timed_out",
+          "output_unreadable",
+          "comfyui_exchange_failed",
+          "engine_setup_failed",
+          "scoring_failed",
+          "result_unrecognized"
+        ],
+        "title": "Explanation"
+      },
+      "ExplanationView": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/Explanation"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "text"
+        ],
+        "title": "ExplanationView"
       },
       "Failure": {
         "properties": {
@@ -2556,6 +2622,18 @@
         ],
         "title": "OutputUnavailableRefusal"
       },
+      "PlaceholderEvidence": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "placeholder",
+            "title": "Kind",
+            "default": "placeholder"
+          }
+        },
+        "type": "object",
+        "title": "PlaceholderEvidence"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -2896,6 +2974,24 @@
             "type": "string",
             "title": "Evaluation Version"
           },
+          "evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaceholderEvidence"
+              },
+              {
+                "$ref": "#/components/schemas/UnrecordedEvidence"
+              }
+            ],
+            "title": "Evidence",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "placeholder": "#/components/schemas/PlaceholderEvidence",
+                "unrecorded": "#/components/schemas/UnrecordedEvidence"
+              }
+            }
+          },
           "slots": {
             "items": {
               "oneOf": [
@@ -2965,6 +3061,7 @@
         "type": "object",
         "required": [
           "evaluation_version",
+          "evidence",
           "slots",
           "verdicts",
           "qualification",
@@ -3142,6 +3239,17 @@
           "latest_revision"
         ],
         "title": "RevisionsMain"
+      },
+      "RunAgainRequest": {
+        "properties": {
+          "confirmed_real_render": {
+            "type": "boolean",
+            "title": "Confirmed Real Render",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "RunAgainRequest"
       },
       "RunConfig": {
         "properties": {
@@ -3636,6 +3744,18 @@
           "message"
         ],
         "title": "UnreadableMain"
+      },
+      "UnrecordedEvidence": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unrecorded",
+            "title": "Kind",
+            "default": "unrecorded"
+          }
+        },
+        "type": "object",
+        "title": "UnrecordedEvidence"
       },
       "ValidationError": {
         "properties": {

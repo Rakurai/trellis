@@ -1,0 +1,13 @@
+# Written by Trellis into the per-attempt target before `clo evaluate` (comfy-opt src/comfy_opt/core/goal.py).
+task_type: text_to_image
+axes:
+  - name: placeholder_axis
+    description: placeholder_axis
+    weight: 1
+pinned_inputs:
+  - node_id: "3"
+    key: seed
+    value: 156680625
+input_slots:
+  - name: subject
+    node_id: "10"

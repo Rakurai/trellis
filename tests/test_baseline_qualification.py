@@ -1,7 +1,9 @@
 """Qualifying a baseline result against its checks (slice #86, R1-R7), through real routes with the substitute engine
-as a separate process. The substitute reports numbers, detections and aggregates only; every verdict is Trellis's.
+as a separate process. The substitute reports numbers and aggregates only, and no detections, as the engine does; every
+verdict is Trellis's.
 
-The substitute reports `aesthetic` 0.8125 and `adherence` 0.5 for its one output unless a test shapes the report.
+The engine's fixture default scores `aesthetic` 0.8125 and `adherence` 0.5 for its one output unless a test shapes the
+report, and any other axis 0.0, as the engine's placeholder scorer does.
 The engine supports one output per approval, so the outputs-versus-aggregate cases are in `test_qualification.py`.
 
 Wire contract (Pydantic owns it). A complete attempt's `result` gains:
@@ -24,10 +26,12 @@ from baseline_support import (
     EVALUATION_VERSION,
     BaselineProject,
     SubstituteEngine,
+    as_retained_before_evaluator_kinds,
     complete_run_config,
     open_studio,
     wait_until,
 )
+from test_baseline_approval import approve
 
 ATTEMPT = "/api/project/attempts"
 
@@ -62,12 +66,15 @@ def at_most(value: float) -> dict[str, object]:
 
 
 def run_to_result(
-    studio: TestClient, engine: SubstituteEngine, version: str
+    studio: TestClient, engine: SubstituteEngine, version: str, baseline: BaselineProject
 ) -> dict[str, Any]:
-    attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
+    """Approve, let the run finish and read its result judged against the thresholds, as the result of a record written
+    before the evaluator kind was retained is; the placeholder scorer's own result is in `test_baseline_placeholder`."""
+    attempt_id = approve(studio, version).json()["attempt_id"]
     engine.await_launches(1)
     engine.release_render()
     wait_until(lambda: studio.get(f"{ATTEMPT}/{attempt_id}").json()["state"] == "complete", "the attempt to complete")
+    as_retained_before_evaluator_kinds(baseline.path, attempt_id)
     body: dict[str, Any] = studio.get(f"{ATTEMPT}/{attempt_id}").json()["result"]
     return body
 
@@ -88,7 +95,7 @@ def test_each_check_shows_its_verdict_for_its_slot_or_for_the_aggregate_and_a_re
         )
     )
     with open_studio(baseline.path, engine) as studio:
-        result = run_to_result(studio, engine, version)
+        result = run_to_result(studio, engine, version, baseline)
 
     assert result["evaluation_version"] == EVALUATION_VERSION
     assert result["verdicts"] == [
@@ -124,7 +131,7 @@ def test_trellis_judges_the_threshold_itself_and_never_the_engines_own_pass_or_f
     engine.report(outputs=[{"check_results": {"floor": claim}}])
     version = baseline.commit(config_with(check("floor", "aesthetic", threshold)))
     with open_studio(baseline.path, engine) as studio:
-        result = run_to_result(studio, engine, version)
+        result = run_to_result(studio, engine, version, baseline)
 
     assert verdict_of(result, "floor") == ("output-1", expected)
     assert result["qualification"]["qualifies"] is (expected == "passed")
@@ -133,7 +140,7 @@ def test_trellis_judges_the_threshold_itself_and_never_the_engines_own_pass_or_f
 def test_an_aggregate_never_stands_in_for_a_per_output_check_nor_the_per_output_scores_for_an_aggregate_check(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    engine.report(aggregates={"sharpness": 0.9})
+    engine.report(outputs=[{"scores": {"aesthetic": 0.8125}}], aggregates={"sharpness": 0.9})
     version = baseline.commit(
         config_with(
             check("each-sharp", "sharpness", at_least(0.1)),
@@ -141,42 +148,32 @@ def test_an_aggregate_never_stands_in_for_a_per_output_check_nor_the_per_output_
         )
     )
     with open_studio(baseline.path, engine) as studio:
-        result = run_to_result(studio, engine, version)
+        result = run_to_result(studio, engine, version, baseline)
 
     assert verdict_of(result, "each-sharp") == ("output-1", "unverified")
     assert verdict_of(result, "overall-aesthetic") == (None, "unverified")
     assert result["qualification"]["qualifies"] is False
 
 
-@pytest.mark.parametrize(
-    ("detections", "expected"),
-    [
-        pytest.param([], "passed", id="looked and found nothing"),
-        pytest.param([{"element": "watermark", "evidence": "region-3"}], "failed", id="found"),
-        pytest.param(None, "unverified", id="no detection report"),
-    ],
-)
-def test_a_required_check_that_an_element_is_absent_holds_only_when_the_engine_reports_no_such_detection(
-    baseline: BaselineProject, engine: SubstituteEngine, detections: list[dict[str, str]] | None, expected: str
+@pytest.mark.parametrize("claim", [True, False])
+def test_a_check_on_a_detection_is_unverified_because_the_engine_reports_no_detections_whatever_it_claims(
+    baseline: BaselineProject, engine: SubstituteEngine, claim: bool
 ) -> None:
-    output: dict[str, object] = {} if detections is None else {"detections": detections}
-    engine.report(outputs=[output])
+    engine.report(outputs=[{"checks": {"no-watermark": claim}}])
     absent: dict[str, object] = {"kind": "detection", "holds_when": "absent"}
     version = baseline.commit(config_with(check("no-watermark", "watermark", absent)))
     with open_studio(baseline.path, engine) as studio:
         assert studio.get("/api/project/run-config").json()["problems"] == []
-        result = run_to_result(studio, engine, version)
+        result = run_to_result(studio, engine, version, baseline)
 
-    assert verdict_of(result, "no-watermark") == ("output-1", expected)
-    assert result["qualification"]["qualifies"] is (expected == "passed")
+    assert verdict_of(result, "no-watermark") == ("output-1", "unverified")
+    assert result["qualification"]["qualifies"] is False
 
 
 def test_verdicts_are_the_approved_checks_applied_to_retained_evidence_after_the_engine_files_are_gone_and_a_reopen(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    engine.report(
-        outputs=[{"detections": [{"element": "watermark", "evidence": "region-3"}]}], aggregates={"adherence": 0.5}
-    )
+    engine.report(aggregates={"adherence": 0.5})
     version = baseline.commit(
         config_with(
             check("floor", "aesthetic", at_least(0.9)),
@@ -185,12 +182,13 @@ def test_verdicts_are_the_approved_checks_applied_to_retained_evidence_after_the
         )
     )
     with open_studio(baseline.path, engine) as studio:
-        attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
+        attempt_id = approve(studio, version).json()["attempt_id"]
         (launch,) = engine.await_launches(1)
         engine.release_render()
         wait_until(
             lambda: studio.get(f"{ATTEMPT}/{attempt_id}").json()["state"] == "complete", "the attempt to complete"
         )
+        as_retained_before_evaluator_kinds(baseline.path, attempt_id)
         before = studio.get(f"{ATTEMPT}/{attempt_id}").json()["result"]
         shutil.rmtree(launch.run_dir)
         # A later, more lenient version of the run config must not change what the approved one concluded.
@@ -199,5 +197,5 @@ def test_verdicts_are_the_approved_checks_applied_to_retained_evidence_after_the
     with open_studio(baseline.path, engine) as reopened:
         after = reopened.get(f"{ATTEMPT}/{attempt_id}").json()["result"]
 
-    assert [v["verdict"] for v in before["verdicts"]] == ["failed", "failed", "passed"]
+    assert [v["verdict"] for v in before["verdicts"]] == ["failed", "unverified", "passed"]
     assert after == before

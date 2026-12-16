@@ -6,7 +6,7 @@ import { createApiClient } from "./api/client";
 /*
  * The wire contract these tests fake (slice #65). Pydantic owns it; the backend tasks publish it in openapi.json.
  *   GET  /api/project/run-config          -> { branch, version, complete, problems: [{kind, message}], render_count, can_approve, attempt_id | null }
- *   POST /api/project/approvals {version} -> attempt
+ *   POST /api/project/approvals {version, confirmed_real_render} -> attempt   (Confirmation.test.tsx fixes the confirmation)
  *   GET  /api/project/attempts/{id}       -> attempt
  *   attempt = { attempt_id, state: "running" | "complete", run_config_version, seeds, output_count,
  *               bindings: [{slot, reference, purpose}], progress: {completed, total} | null, link, result | null }
@@ -71,7 +71,7 @@ const completeAttempt = {
         verdict: "passed",
       },
     ],
-    qualification: { qualifies: true, reasons: [] },
+    evidence: { kind: "unrecorded" }, qualification: { qualifies: true, reasons: [] },
   },
 };
 
@@ -137,11 +137,12 @@ test("approving shows the running attempt with its progress and a link to its re
   const user = userEvent.setup();
 
   await user.click(await screen.findByRole("button", { name: "Approve and go" }));
+  await user.click(await screen.findByRole("button", { name: "Start the render" }));
 
   expect(await within(main()).findByText(/Running/)).toBeVisible();
   expect(within(main()).getByText("0 of 1 outputs")).toBeVisible();
   expect(within(main()).getByRole("link", { name: "Open result" })).toHaveAttribute("href", "/results/a1");
-  expect(studio.approvals).toEqual([{ version: "v1sha" }]);
+  expect(studio.approvals).toEqual([{ version: "v1sha", confirmed_real_render: true }]);
 });
 
 test("an incomplete run config names each missing piece and cannot be approved", async () => {

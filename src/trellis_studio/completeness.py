@@ -170,14 +170,33 @@ def image_slot_names(document: object) -> list[str]:
     return _slot_names(workflow) if workflow is not None else []
 
 
-def _slot_names(workflow: _Workflow) -> list[str]:
-    names: list[str] = []
+@dataclass(frozen=True)
+class ImageSlot:
+    """An image input slot of a UI-format workflow: the name the rule gives it and the id of its node."""
+
+    name: str
+    node_id: str
+
+
+def image_slots(document: object) -> list[ImageSlot]:
+    """The image input slots of a UI-format workflow with their node ids, in node order and with any repeats."""
+    workflow = _parse_workflow(document)
+    return _image_slots(workflow) if workflow is not None else []
+
+
+def _image_slots(workflow: _Workflow) -> list[ImageSlot]:
+    slots: list[ImageSlot] = []
     for node in workflow.nodes:
         if node.get("type") not in _IMAGE_SLOT_TYPES:
             continue
         title = node.get("title")
-        names.append(title.strip() if isinstance(title, str) and title.strip() else f"{node['type']} {node.get('id')}")
-    return names
+        name = title.strip() if isinstance(title, str) and title.strip() else f"{node['type']} {node.get('id')}"
+        slots.append(ImageSlot(name, str(node.get("id"))))
+    return slots
+
+
+def _slot_names(workflow: _Workflow) -> list[str]:
+    return [slot.name for slot in _image_slots(workflow)]
 
 
 def _slot_problems(config: RunConfig, workflow: _Workflow) -> list[Problem]:

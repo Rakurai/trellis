@@ -398,6 +398,11 @@ export interface components {
         ApprovalRequest: {
             /** Version */
             version: string;
+            /**
+             * Confirmed Real Render
+             * @default false
+             */
+            confirmed_real_render: boolean;
         };
         /** AttemptRef */
         AttemptRef: {
@@ -432,6 +437,7 @@ export interface components {
             failed: boolean;
             /** Conversation Position */
             conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            explanation: components["schemas"]["ExplanationView"] | null;
         };
         /** AvailableImage */
         AvailableImage: {
@@ -631,7 +637,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "version_not_current" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -674,6 +680,17 @@ export interface components {
          * @enum {string}
          */
         EvidenceKind: "axis_score" | "detection";
+        /**
+         * Explanation
+         * @enum {string}
+         */
+        Explanation: "comfyui_unreachable" | "workflow_rejected" | "render_failed" | "render_timed_out" | "output_unreadable" | "comfyui_exchange_failed" | "engine_setup_failed" | "scoring_failed" | "result_unrecognized";
+        /** ExplanationView */
+        ExplanationView: {
+            code: components["schemas"]["Explanation"];
+            /** Text */
+            text: string;
+        };
         /** Failure */
         Failure: {
             kind: components["schemas"]["FailureKind"];
@@ -828,6 +845,14 @@ export interface components {
             /** Slot Id */
             slot_id: string;
         };
+        /** PlaceholderEvidence */
+        PlaceholderEvidence: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "placeholder";
+        };
         /**
          * Problem
          * @description One missing or invalid piece. `subject` names it and the code says what is wrong with it.
@@ -948,6 +973,8 @@ export interface components {
         ResultView: {
             /** Evaluation Version */
             evaluation_version: string;
+            /** Evidence */
+            evidence: components["schemas"]["PlaceholderEvidence"] | components["schemas"]["UnrecordedEvidence"];
             /** Slots */
             slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
             /** Verdicts */
@@ -1008,6 +1035,14 @@ export interface components {
             revision_count: number;
             /** Latest Revision */
             latest_revision: number;
+        };
+        /** RunAgainRequest */
+        RunAgainRequest: {
+            /**
+             * Confirmed Real Render
+             * @default false
+             */
+            confirmed_real_render: boolean;
         };
         /** RunConfig */
         RunConfig: {
@@ -1198,6 +1233,14 @@ export interface components {
             kind: "unreadable";
             /** Message */
             message: string;
+        };
+        /** UnrecordedEvidence */
+        UnrecordedEvidence: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unrecorded";
         };
         /** ValidationError */
         ValidationError: {
@@ -2239,7 +2282,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunAgainRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

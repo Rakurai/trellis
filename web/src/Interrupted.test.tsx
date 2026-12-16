@@ -31,7 +31,7 @@ const interrupted = (slots: object[], verdicts: object[] = [], reasons: object[]
   progress: null,
   link: "/results/a1",
   conversation_position: { kind: "unknown" },
-  result: { evaluation_version: "ev-1", slots, verdicts, qualification: { qualifies: false, reasons } },
+  result: { evaluation_version: "ev-1", slots, verdicts, evidence: { kind: "unrecorded" }, qualification: { qualifies: false, reasons } },
 });
 
 const finished = {

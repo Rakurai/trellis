@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -22,7 +22,7 @@ from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.approval import ApprovalService, AttemptView
 from trellis_studio.attempt_store import AttemptStore
 from trellis_studio.comfyui import ComfyUIInspector, address_from_environment
-from trellis_studio.engine_adapter import EngineAdapter
+from trellis_studio.engine_adapter import EngineAdapter, EngineCommands
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
@@ -63,6 +63,7 @@ _STATUS = {
     ErrorKind.RUN_CONFIG_MISSING: 404,
     ErrorKind.RUN_CONFIG_INVALID: 422,
     ErrorKind.RUN_CONFIG_INCOMPLETE: 422,
+    ErrorKind.REAL_RENDER_NOT_CONFIRMED: 422,
     ErrorKind.OUTPUT_CAPACITY_EXCEEDED: 422,
     ErrorKind.VERSION_NOT_CURRENT: 409,
     ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT: 409,
@@ -94,7 +95,7 @@ _STATUS = {
     ErrorKind.MAIN_WRITE_FAILED: 500,
 }
 
-DEFAULT_ENGINE_COMMAND = ("clo",)
+DEFAULT_ENGINE_COMMANDS = EngineCommands(import_command=("comfy-opt",), evaluate_command=("clo",))
 
 
 class StudioView(BaseModel):
@@ -122,6 +123,11 @@ class OpenProjectRequest(BaseModel):
 
 class ApprovalRequest(BaseModel):
     version: str
+    confirmed_real_render: bool = False
+
+
+class RunAgainRequest(BaseModel):
+    confirmed_real_render: bool = False
 
 
 class ReferenceList(BaseModel):
@@ -169,16 +175,17 @@ def create_app(
     project_path: Path | None = None,
     agent: AgentRuntime | None = None,
     node_types: NodeTypeSource | None = None,
-    engine_command: Sequence[str] | None = None,
+    engine_commands: EngineCommands | None = None,
 ) -> FastAPI:
     """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available.
 
     `node_types` is where proposal readiness learns which node types are installed; None composes the
     `ComfyUIInspector` at the address in the environment, read once here.
 
-    `engine_command` launches the render engine.
+    `engine_commands` import and launch the render engine; None composes `comfy-opt` and `clo`.
     """
-    node_source = node_types if node_types is not None else ComfyUIInspector(address_from_environment())
+    comfyui_address = address_from_environment()
+    node_source = node_types if node_types is not None else ComfyUIInspector(comfyui_address)
     suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
     home = Path.home()
     held: HeldProject | None = None
@@ -249,7 +256,7 @@ def create_app(
         if held is None or proposal is None or references is None or thread is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         if approvals is None:
-            adapter = EngineAdapter(engine_command or DEFAULT_ENGINE_COMMAND)
+            adapter = EngineAdapter(engine_commands or DEFAULT_ENGINE_COMMANDS, comfyui_address)
             approvals = ApprovalService(held, adapter, proposal, references, thread)
         return approvals
 
@@ -538,6 +545,7 @@ def create_app(
             ErrorKind.RUN_CONFIG_INVALID,
             ErrorKind.RUN_CONFIG_INCOMPLETE,
             ErrorKind.OUTPUT_CAPACITY_EXCEEDED,
+            ErrorKind.REAL_RENDER_NOT_CONFIRMED,
             ErrorKind.VERSION_NOT_CURRENT,
             ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
             ErrorKind.ENGINE_UNAVAILABLE,
@@ -547,13 +555,14 @@ def create_app(
         ),
     )
     async def approve(request: ApprovalRequest) -> AttemptView:
-        return await approval_service().approve(request.version)
+        return await approval_service().approve(request.version, confirmed=request.confirmed_real_render)
 
     @app.post(
         "/api/project/attempts/{attempt_id}/run-again",
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.ATTEMPT_NOT_FOUND,
+            ErrorKind.REAL_RENDER_NOT_CONFIRMED,
             ErrorKind.VERSION_NOT_CURRENT,
             ErrorKind.BRANCH_HAS_ACTIVE_ATTEMPT,
             ErrorKind.ATTEMPT_NOT_FAILED,
@@ -567,8 +576,9 @@ def create_app(
             ErrorKind.THREAD_UNREADABLE,
         ),
     )
-    async def run_again(attempt_id: str) -> AttemptView:
-        return await approval_service().run_again(attempt_id)
+    async def run_again(attempt_id: str, request: RunAgainRequest | None = None) -> AttemptView:
+        confirmed = request is not None and request.confirmed_real_render
+        return await approval_service().run_again(attempt_id, confirmed=confirmed)
 
     @app.get(
         "/api/project/attempts/{attempt_id}",

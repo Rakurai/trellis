@@ -55,7 +55,7 @@ function attempt(verdicts: CheckVerdict[], qualification: { qualifies: boolean; 
     progress: null,
     link: "/results/a1",
     conversation_position: { kind: "unknown" },
-    result: { evaluation_version: "ev-1", slots: [slot(1), slot(2)], verdicts, qualification },
+    result: { evaluation_version: "ev-1", slots: [slot(1), slot(2)], verdicts, evidence: { kind: "unrecorded" }, qualification },
   };
 }
 

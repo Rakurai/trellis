@@ -46,7 +46,7 @@ const attempt = (position: object, over: object = {}) => ({
     conversation_position: position,
     slots: [scored],
     verdicts: [],
-    qualification: { qualifies: true, reasons: [] },
+    evidence: { kind: "unrecorded" }, qualification: { qualifies: true, reasons: [] },
   },
   ...over,
 });

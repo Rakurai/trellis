@@ -19,7 +19,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from baseline_support import BaselineProject, SubstituteEngine, allow_outputs, open_studio
+from baseline_support import (
+    BaselineProject,
+    SubstituteEngine,
+    allow_outputs,
+    as_retained_before_evaluator_kinds,
+    open_studio,
+)
 from conftest import git
 from main_support import (
     accept,
@@ -58,15 +64,17 @@ def assert_main_holds_no_trusted_value(project: Path, version: str | None) -> No
         assert blob(project, tip, "run-config.json") == blob(project, version, "run-config.json")
 
 
-def finish_marked(seen: Surfaces, engine: SubstituteEngine, version: str) -> str:
+def finish_marked(seen: Surfaces, engine: SubstituteEngine, version: str, project: Path) -> str:
     """Approve the marked proposal, let the engine finish with marked free text and return the attempt."""
     launched = engine.launch_count()
     attempt_id = str(seen.approve(version).json()["attempt_id"])
     launch = engine.await_launches(launched + 1)[-1]
     engine.release_render()
-    await_status(launch.run_dir, state="succeeded")
-    taint(launch.run_dir, "manifest.json", "status.json")
+    await_status(launch.evaluation_dir, state="complete")
+    taint(launch.evaluation_dir, "manifest.json", "status.json")
     seen.await_state(attempt_id, "complete")
+    # The substitute reports only the placeholder scorer, whose result is never judged; acceptance needs a judged one.
+    as_retained_before_evaluator_kinds(project, attempt_id)
     return attempt_id
 
 
@@ -77,7 +85,7 @@ def test_an_accepted_revision_and_every_answer_about_it_carry_no_trusted_value(
     version = marked_project(baseline)
     with open_studio(baseline.path, engine) as studio:
         seen = Surfaces(studio)
-        attempt_id = finish_marked(seen, engine, version)
+        attempt_id = finish_marked(seen, engine, version, baseline.path)
         seen.read_everything(attempt_id)
         token = str(seen.get(acceptance(attempt_id)).json()["evidence"]["review_token"])
         first = seen.keep("POST accept", accept(studio, attempt_id, token))
@@ -118,8 +126,8 @@ def drive(
         attempt_id = str(seen.approve(version).json()["attempt_id"])
         (launch,) = engine.await_launches(1)
         engine.release_render()
-        await_status(launch.run_dir, state="running", completed=1)
-        taint(launch.run_dir, "status.json")
+        await_status(launch.evaluation_dir, state="running")
+        taint(launch.evaluation_dir, "status.json")
         engine.release_exit()
         assert engine.await_exit(attempt_id) == 1
         seen.await_state(attempt_id, "interrupted")
@@ -127,7 +135,7 @@ def drive(
         seen.keep("POST accept", accept(studio, attempt_id, "token"))
         return [attempt_id]
 
-    attempt_id = finish_marked(seen, engine, version)
+    attempt_id = finish_marked(seen, engine, version, baseline.path)
     token = str(seen.get(acceptance(attempt_id)).json()["evidence"]["review_token"])
     if case == "image_unavailable":
         attempt_image(baseline.path, attempt_id).unlink()
@@ -182,8 +190,8 @@ def test_a_refusal_or_failure_with_the_values_in_place_says_none_of_them(
     caplog.set_level(logging.DEBUG)
     changes: dict[str, object] = {}
     if case == "interrupted":
-        allow_outputs(2, monkeypatch)
-        engine.report(crash_after=1)
+        allow_outputs(2, monkeypatch, engine)
+        engine.report(ending="crash")
         changes = {"budget": {"seeds": [11, 22], "output_count": 2}}
     elif case == "not_qualified":
         engine.report(outputs=[{"scores": {"aesthetic": 0.1, "adherence": 0.1}}])

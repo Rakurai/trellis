@@ -11,10 +11,12 @@ from baseline_support import (
     EVALUATION_VERSION,
     BaselineProject,
     SubstituteEngine,
+    as_retained_before_evaluator_kinds,
     complete_run_config,
     open_studio,
     wait_until,
 )
+from test_baseline_approval import approve
 from test_baseline_qualification import at_least, check
 
 
@@ -26,16 +28,17 @@ def test_an_optional_check_with_no_measure_is_not_sent_to_the_engine_and_is_unve
     version = baseline.commit(complete_run_config(evaluation={"version": EVALUATION_VERSION, "checks": checks}))
     with open_studio(baseline.path, engine) as studio:
         shown = studio.get("/api/project/run-config").json()
-        attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
+        attempt_id = approve(studio, version).json()["attempt_id"]
         (launch,) = engine.await_launches(1)
         engine.release_render()
         url = f"/api/project/attempts/{attempt_id}"
         wait_until(lambda: studio.get(url).json()["state"] == "complete", "the attempt to complete")
+        as_retained_before_evaluator_kinds(baseline.path, attempt_id)
         result: dict[str, Any] = studio.get(url).json()["result"]
 
-    sent = json.loads((launch.run_dir / "goal-spec.json").read_text())["checks"]
+    sent = json.loads((launch.target / "goal.yaml").read_text())["axes"]
     assert shown["complete"] is True
-    assert sent == [{"id": "floor", "measure": "aesthetic"}]
+    assert sent == [{"name": "aesthetic", "description": "aesthetic", "weight": 1}]
     verdicts = {v["check_id"]: v["verdict"] for v in result["verdicts"]}
     assert verdicts == {"floor": "passed", "nice-to-have": "unverified"}
     assert result["qualification"] == {"qualifies": True, "reasons": []}
