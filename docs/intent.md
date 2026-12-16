@@ -8,7 +8,7 @@ The operator gives direction and holds the authority to run workflow execution a
 
 - **Project**: the local Git repository for a workflow, with its working files, an Integration conversation, and an accepted line called **Main**. Before the first acceptance Main has zero revisions. An empty or partly drafted project can be closed and reopened.
 - **Run config**: a versioned Trellis proposal describing the exact starting workflow, reference bindings, intended change, evaluation, constraints and budget. The baseline proposal includes the runnable graph and how its outputs are scored.
-- **Reference**: an image with a project-local identity and an operator-supplied purpose, such as structure or palette.
+- **Reference**: an image with a project-local identity, an operator-supplied free-text purpose, and a role from a fixed list: subject, structure, pose, palette, style, texture or other. A reference attached before roles existed is unassigned until the operator gives it one. The Studio Agent sees the role, never the purpose, and the role is not part of any run config.
 - **Branch**: a named line of exploration with its own conversation thread and a sequence of budgeted attempts.
 - **Attempt**: one approved, budgeted execution on a branch, starting at an identified workflow commit.
 - **Iteration**: one workflow state tried during an attempt, with the evaluation in force, change description, outputs and evidence.

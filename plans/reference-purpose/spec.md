@@ -1,6 +1,6 @@
 # Reference role: specification
 
-Status: draft for the lead's approval, 2026-12-16.
+Status: approved by the lead, 2026-12-16, with the seven-role list.
 
 - Story: `docs/stories/reference-purpose/story.md` (drafted in project planning on 2026-12-16 and revised at intake).
 - Feature branch: `feature/reference-purpose/main`, from `main` at `e42fec8`.
@@ -29,7 +29,3 @@ Each reference carries a role from a fixed list. The Studio Agent reads that rol
 ## Acceptance
 
 The story's six acceptance criteria, traced to R1 to R7.
-
-## Open for the lead
-
-- The role list itself (R1). Proposed from the roles references play in image workflows. Changing it later is a one-line backend change plus regenerated types, but existing references would keep their stored role.
