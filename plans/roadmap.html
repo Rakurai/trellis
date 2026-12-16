@@ -15,7 +15,7 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-15">15 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119) baseline execution (PR #142) Main acceptance (PR #195) and the live baseline (PR #199) are merged. The operator can draft, approve, run and reopen a scored baseline against a test substitute at the comfy-opt boundary. No real render has run, and reading the sibling sources showed why: the adapter launches <code>clo evaluate</code> with flags it does not accept and reads a result shape comfy-opt does not write. comfy-opt's walking skeleton has merged with a stub scorer that rates every axis 0.0. The test suite has been revised to its protective core (PR #160). The live baseline is built against shapes read from comfy-opt's source, and no real render has run yet. One authorized live run confirms them and closes the live baseline's first two criteria.</dd></div>
+    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119), baseline execution (PR #142), Main acceptance (PR #195), the live baseline (PR #199) and the idle fork (PR #204) are merged. The operator can draft, approve, run and reopen a scored baseline against a test substitute at the comfy-opt boundary. No real render has run, and reading the sibling sources showed why: the adapter launches <code>clo evaluate</code> with flags it does not accept and reads a result shape comfy-opt does not write. comfy-opt's walking skeleton has merged with a stub scorer that rates every axis 0.0. The test suite has been revised to its protective core (PR #160). The live baseline is built against shapes read from comfy-opt's source, and no real render has run yet. One authorized live run confirms them and closes the live baseline's first two criteria.</dd></div>
   </dl>
 </header>
 
@@ -23,7 +23,7 @@
   <h2>Project outcome</h2>
   <p class="goal">One person develops an image-generation workflow in a local web studio: they describe an intention with references, approve a first render, explore several directions, and fold a finding into the accepted workflow.</p>
   <p><strong>First milestone.</strong> From a blank project the operator attaches references, uses the Integration conversation to get a reviewable baseline proposal, approves that exact proposal, and reopens the project to inspect the scored baseline it produced. Two claims are tracked separately. The <em>test-backed studio flow</em> shows Trellis behaves correctly with simulated generation at the engine boundary. The <em>live demonstration</em> shows the operator can actually get an image through comfy-opt and ComfyUI, and needs the operator's authorization for each real run.</p>
-  <p><strong>First demo.</strong> The first milestone's live claim plus an idle fork: the operator describes an intention with references, approves one real render, reopens that image after a restart, and forks it into a new workspace. The image is labeled not judged, because comfy-opt's scorer is a placeholder until its evaluator feature, so nothing in the demo qualifies or reaches Main. Trusted material, exploration runs, control, integration and export are outside it. It is complete when <a href="#s-live">the live run</a> has passed and <a href="#s-branches">the idle fork</a> has merged. Decided 2026-12-15: the demo stops before Main acceptance and says plainly that nothing is judged. Main acceptance stays proven by tests until <a href="#l-scoring">real scoring</a> exists, and reopens as a demo item then.</p>
+  <p><strong>First demo.</strong> The first milestone's live claim plus an idle fork: the operator describes an intention with references, approves one real render, reopens that image after a restart, and forks it into a new workspace. The image is labeled not judged, because comfy-opt's scorer is a placeholder until its evaluator feature, so nothing in the demo qualifies or reaches Main. Trusted material, exploration runs, control, integration and export are outside it. The idle fork has merged, so the demo is complete when <a href="#s-live">the live run</a> has passed and the real agent has continued sensibly from a fork prefix once. Decided 2026-12-15: the demo stops before Main acceptance and says plainly that nothing is judged. Main acceptance stays proven by tests until <a href="#l-scoring">real scoring</a> exists, and reopens as a demo item then.</p>
   <p><strong>Second milestone.</strong> Fork a result, explore independently, accept a qualifying integration result and trace it from Main. It stays visible below and gets investigated as its dependencies come into view.</p>
 </section>
 
@@ -106,11 +106,21 @@
           </aside>
         </li>
 
-        <li class="slice" id="s-branches" data-state="active">
+        <li class="slice" id="s-branches" data-state="delivered">
           <h3><a href="../docs/stories/idle-fork/story.md">Fork a recorded result into an idle workspace</a></h3>
           <p>Branch from here opens a workspace from a recorded result or a Main revision, with the inherited workflow, evaluation, output references and the exact conversation through that point. It runs nothing and works from an unaccepted baseline.</p>
           <aside>
             <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a recorded result with its workflow, evaluation, outputs and conversation position.</p>
+            <p class="enables">Merged into <code>main</code> in PR #204. The fork copies the conversation prefix into its own log, and the agent's session is rebuilt from it. Forking a Main revision, which the story allows now that Main acceptance has merged, was not built. The real agent's continuation from a prefix has not been run against the real agent.</p>
+          </aside>
+        </li>
+
+        <li class="slice" id="s-forkmain" data-state="proposed" data-tentative>
+          <h3>Fork a Main revision</h3>
+          <p>Branch from here is also available on a Main revision, using the existing fork operation with a source resolved from the revision.</p>
+          <aside>
+            <p class="requires"><a href="#s-branches">Fork a recorded result into an idle workspace</a> — the fork operation.</p>
+            <p class="requires"><a href="#s-main">Accept a qualifying baseline as Main revision 1</a> — a revision to fork. A real revision waits for real scoring.</p>
           </aside>
         </li>
       </ol>
