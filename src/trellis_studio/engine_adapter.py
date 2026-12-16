@@ -176,11 +176,15 @@ class EndedWithoutOutput:
 Output = FinishedOutput | RenderFailed | EvaluationFailed | MissingOutput
 
 
+PLACEHOLDER_EVALUATOR_KIND = "stub"  # the placeholder scorer's kind, the only one this adapter recognizes
+
+
 @dataclass(frozen=True)
 class Finished:
     outputs: tuple[Output, ...]
     aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
     explanation: Explanation | None = None  # None: the result was not a failure
+    evaluator_kind: str = PLACEHOLDER_EVALUATOR_KIND  # the manifest's evaluator kind, the only one recognized
 
 
 @dataclass(frozen=True)
@@ -434,7 +438,8 @@ def _explanation(failure: _Failure | None) -> Explanation:
 
 
 def _finished(run: LaunchedRun, evaluation: Path, manifest: _Manifest, expected_outputs: int) -> Finished:
-    if manifest.layout_version != LAYOUT_VERSION or manifest.run_id != run.run_id or manifest.evaluator.kind != "stub":
+    recognized = manifest.evaluator.kind == PLACEHOLDER_EVALUATOR_KIND
+    if manifest.layout_version != LAYOUT_VERSION or manifest.run_id != run.run_id or not recognized:
         raise MalformedReport(MANIFEST_FILE)
     if manifest.state == "complete" and manifest.failure is not None:
         raise MalformedReport(MANIFEST_FILE)
@@ -450,7 +455,7 @@ def _finished(run: LaunchedRun, evaluation: Path, manifest: _Manifest, expected_
     outputs = tuple(_output(root, slot, item) for slot, item in enumerate(items))
     explanation = _explanation(manifest.failure) if manifest.state == "failed" else None
     aggregates = None if manifest.aggregates is None else dict(manifest.aggregates)
-    return Finished(outputs, aggregates, explanation)
+    return Finished(outputs, aggregates, explanation, manifest.evaluator.kind)
 
 
 def _image(root: Path, file: str | None) -> Path:

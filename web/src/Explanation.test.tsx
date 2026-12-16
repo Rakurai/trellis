@@ -28,7 +28,7 @@ const attempt = (state: "complete" | "interrupted", explanation: object | null) 
     evaluation_version: "ev-1",
     slots: [{ slot_id: "output-1", index: 1, status: "missing" }],
     verdicts: [],
-    qualification: { qualifies: false, reasons: [] },
+    evidence: { kind: "unrecorded" }, qualification: { qualifies: false, reasons: [] },
   },
 });
 

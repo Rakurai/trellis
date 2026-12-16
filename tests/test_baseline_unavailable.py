@@ -22,6 +22,7 @@ from baseline_support import (
     wait_until,
 )
 from substitute_engine import fake_png
+from test_baseline_approval import approve
 from test_baseline_qualification import at_least, check
 
 ATTEMPT = "/api/project/attempts"
@@ -34,7 +35,7 @@ def retained_image(project: Path, attempt_id: str, slot_id: str) -> Path:
 def complete_attempt(
     studio: TestClient, engine: SubstituteEngine, version: str
 ) -> tuple[str, dict[str, Any]]:
-    attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
+    attempt_id = approve(studio, version).json()["attempt_id"]
     engine.await_launches(1)
     engine.release_render()
     wait_until(lambda: studio.get(f"{ATTEMPT}/{attempt_id}").json()["state"] == "complete", "the attempt to complete")

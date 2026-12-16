@@ -884,6 +884,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RunAgainRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1155,6 +1172,11 @@
           "version": {
             "type": "string",
             "title": "Version"
+          },
+          "confirmed_real_render": {
+            "type": "boolean",
+            "title": "Confirmed Real Render",
+            "default": false
           }
         },
         "type": "object",
@@ -1729,6 +1751,7 @@
           "run_config_invalid",
           "run_config_incomplete",
           "output_capacity_exceeded",
+          "real_render_not_confirmed",
           "version_not_current",
           "branch_has_active_attempt",
           "attempt_not_found",
@@ -2133,6 +2156,18 @@
         ],
         "title": "OperatorEntry"
       },
+      "PlaceholderEvidence": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "placeholder",
+            "title": "Kind",
+            "default": "placeholder"
+          }
+        },
+        "type": "object",
+        "title": "PlaceholderEvidence"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -2406,6 +2441,24 @@
             "type": "string",
             "title": "Evaluation Version"
           },
+          "evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaceholderEvidence"
+              },
+              {
+                "$ref": "#/components/schemas/UnrecordedEvidence"
+              }
+            ],
+            "title": "Evidence",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "placeholder": "#/components/schemas/PlaceholderEvidence",
+                "unrecorded": "#/components/schemas/UnrecordedEvidence"
+              }
+            }
+          },
           "slots": {
             "items": {
               "oneOf": [
@@ -2475,6 +2528,7 @@
         "type": "object",
         "required": [
           "evaluation_version",
+          "evidence",
           "slots",
           "verdicts",
           "qualification",
@@ -2501,6 +2555,17 @@
         ],
         "title": "RevisionPosition",
         "description": "The thread had `revision` turn log records."
+      },
+      "RunAgainRequest": {
+        "properties": {
+          "confirmed_real_render": {
+            "type": "boolean",
+            "title": "Confirmed Real Render",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "RunAgainRequest"
       },
       "RunConfig": {
         "properties": {
@@ -2957,6 +3022,18 @@
           "message"
         ],
         "title": "Unreadable"
+      },
+      "UnrecordedEvidence": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unrecorded",
+            "title": "Kind",
+            "default": "unrecorded"
+          }
+        },
+        "type": "object",
+        "title": "UnrecordedEvidence"
       },
       "ValidationError": {
         "properties": {

@@ -50,6 +50,19 @@ function explainSlot(slot: ResultView["slots"][number], verdicts: ResultView["ve
   }
 }
 
+const PLACEHOLDER_STATEMENT =
+  "Placeholder evidence. These scores come from a placeholder scorer, so the checks were not a judgment of the image.";
+
+/** Whether the server says the scores are the placeholder scorer's; every kind of evidence is handled. */
+function isPlaceholder(evidence: ResultView["evidence"]): boolean {
+  switch (evidence.kind) {
+    case "placeholder":
+      return true;
+    case "unrecorded":
+      return false;
+  }
+}
+
 /** Where in the Integration conversation the attempt came from, in words. */
 function positionWords(position: AttemptView["conversation_position"]): string {
   switch (position.kind) {
@@ -64,6 +77,7 @@ function positionWords(position: AttemptView["conversation_position"]): string {
 
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result, progress } = attempt;
+  const placeholder = result !== null && isPlaceholder(result.evidence);
   return (
     <Box component="section" aria-label="Result" sx={{ mt: 2 }}>
       <Typography component="h1" sx={{ fontSize: 16, fontWeight: 600, mb: 1 }}>
@@ -93,8 +107,9 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
         <>
           <Box component="section" aria-label="Qualification" sx={{ mb: 2 }}>
             <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
-              {result.qualification.qualifies ? "Qualifies" : "Does not qualify"}
+              {placeholder ? "No verdict" : result.qualification.qualifies ? "Qualifies" : "Does not qualify"}
             </Typography>
+            {placeholder && <Typography sx={{ fontSize: 13 }}>{PLACEHOLDER_STATEMENT}</Typography>}
             {attempt.state === "interrupted" && (
               <Typography sx={{ fontSize: 13 }}>
                 This run was interrupted. The verdict uses only the outputs it finished.
@@ -146,6 +161,9 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
                   )}
                   <Box component="figcaption" sx={{ mt: 1 }}>
                     {explanation && <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{explanation}</Typography>}
+                    {placeholder && slot.status === "scored" && (
+                      <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Placeholder evidence</Typography>
+                    )}
                     <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
                       {Object.entries(slot.status === "scored" ? slot.scores : {}).map(([axis, value]) => (
                         <Typography component="li" key={axis} sx={{ fontSize: 13 }}>

@@ -28,6 +28,7 @@ from trellis_studio.attempt_store import (
 from trellis_studio.completeness import ProblemCode
 from trellis_studio.conversation_position import ConversationPosition, RecordCounted, conversation_position
 from trellis_studio.engine_adapter import (
+    PLACEHOLDER_EVALUATOR_KIND,
     Check,
     EndedWithoutOutput,
     EngineAdapter,
@@ -140,8 +141,20 @@ class QualificationView(BaseModel):
     reasons: list[ReasonView]
 
 
+class PlaceholderEvidence(BaseModel):
+    kind: Literal["placeholder"] = "placeholder"
+
+
+class UnrecordedEvidence(BaseModel):
+    kind: Literal["unrecorded"] = "unrecorded"
+
+
+Evidence = Annotated[PlaceholderEvidence | UnrecordedEvidence, Field(discriminator="kind")]
+
+
 class ResultView(BaseModel):
     evaluation_version: str
+    evidence: Evidence
     slots: list[ResultSlot]
     verdicts: list[CheckVerdictView]
     qualification: QualificationView
@@ -223,11 +236,11 @@ class ApprovalService:
             can_run_again=can_run_again,
         )
 
-    async def approve(self, version: str) -> AttemptView:
+    async def approve(self, version: str, *, confirmed: bool) -> AttemptView:
         started = time.monotonic()
         logger.info("approval started version=%s", version)
         try:
-            attempt = await self._approve(version, await self._position())
+            attempt = await self._approve(version, await self._position(), confirmed)
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning("approval failed version=%s kind=%s duration=%.3fs", version, error.kind.value, elapsed)
@@ -244,12 +257,12 @@ class ApprovalService:
         )
         return await self._attempt_view(attempt)
 
-    async def run_again(self, attempt_id: str) -> AttemptView:
+    async def run_again(self, attempt_id: str, *, confirmed: bool) -> AttemptView:
         """Record and launch one new attempt after a failed or interrupted one, or answer the one already recorded."""
         started = time.monotonic()
         logger.info("run again started attempt=%s", attempt_id)
         try:
-            attempt = await self._run_again(attempt_id, await self._position())
+            attempt = await self._run_again(attempt_id, await self._position(), confirmed)
         except StudioError as error:
             elapsed = time.monotonic() - started
             logger.warning(
@@ -306,14 +319,15 @@ class ApprovalService:
             raise AssertionError("Readiness is ready, incomplete or unreadable.")
         return _Current(version.id, version.run_config, problems)
 
-    async def _approve(self, version: str, position: "_Position") -> Attempt:
+    async def _approve(self, version: str, position: "_Position", confirmed: bool) -> Attempt:
         existing = await asyncio.to_thread(self._store.for_version, version)
         if existing:
             return existing[0]
+        _require_confirmation(confirmed)
         newest = await self._newest(version)
         return await self._judge_and_launch(newest, position, rerun_of=None)
 
-    async def _run_again(self, attempt_id: str, position: "_Position") -> Attempt:
+    async def _run_again(self, attempt_id: str, position: "_Position", confirmed: bool) -> Attempt:
         found = await asyncio.to_thread(self._store.read, attempt_id)
         if found is None:
             raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
@@ -324,6 +338,7 @@ class ApprovalService:
         successor = await asyncio.to_thread(self._store.successor, attempt_id)
         if successor is not None:
             return successor
+        _require_confirmation(confirmed)
         newest = await self._newest(attempt.run_config_version)
         if attempt.state is AttemptState.RUNNING:
             raise StudioError(
@@ -523,9 +538,11 @@ class ApprovalService:
         listed: dict[int, Output] = {}
         evaluation_version = declared_version
         aggregates = None
+        evaluator_kind = None
         explanation = report.explanation
         if isinstance(report, Finished):
             aggregates = report.aggregates
+            evaluator_kind = report.evaluator_kind
             for output in report.outputs:
                 if not 0 <= output.slot < count or output.slot in listed:
                     raise MalformedReport("manifest.json")
@@ -552,13 +569,27 @@ class ApprovalService:
                 case _:
                     outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.MISSING))
         if isinstance(report, Interrupted):
-            retained = self._store.interrupt(attempt.attempt_id, evaluation_version, outputs, explanation=explanation)
+            retained = self._store.interrupt(
+                attempt.attempt_id, evaluation_version, outputs, explanation=explanation, evaluator_kind=evaluator_kind
+            )
             logger.warning("attempt interrupted attempt=%s kept_outputs=%d", attempt.attempt_id, len(listed))
             return retained
-        return self._store.retain(attempt.attempt_id, evaluation_version, outputs, aggregates, explanation)
+        return self._store.retain(
+            attempt.attempt_id, evaluation_version, outputs, aggregates, explanation, evaluator_kind
+        )
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
         return (await self._proposal.run_config(attempt.run_config_version)).evaluation.version
+
+
+def _require_confirmation(confirmed: bool) -> None:
+    """A request that would start a render needs the operator's confirmation, judged before anything else."""
+    if not confirmed:
+        raise StudioError(
+            ErrorKind.REAL_RENDER_NOT_CONFIRMED,
+            "This run makes one real render through comfy-opt and ComfyUI, "
+            "so it needs your confirmation before it starts.",
+        )
 
 
 def _explanation_view(attempt: Attempt) -> ExplanationView | None:
@@ -594,20 +625,23 @@ def _result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[
     result = attempt.result
     if result is None:
         raise AssertionError("Only a complete attempt has a result.")
+    placeholder = result.evaluator_kind == PLACEHOLDER_EVALUATOR_KIND
     slots = [
         PresentSlot(
             output.slot_id,
             output.scores,
             None if output.detections is None else frozenset(d.element for d in output.detections),
         )
-        if output.status is SlotStatus.SCORED and output.scores is not None
+        if output.status is SlotStatus.SCORED and output.scores is not None and not placeholder
         else MissingSlot(output.slot_id)
         for output in result.outputs
     ]
-    qualification = qualify(checks, slots, result.aggregates)
+    # Placeholder scores are not a judgment of the image: feed qualification no evidence, so every check is unverified.
+    qualification = qualify(checks, slots, None if placeholder else result.aggregates)
     by_id = {check.id: check for check in checks}
     return ResultView(
         evaluation_version=result.evaluation_version,
+        evidence=PlaceholderEvidence() if placeholder else UnrecordedEvidence(),
         slots=[_slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
         verdicts=[
             CheckVerdictView(

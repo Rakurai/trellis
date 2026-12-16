@@ -39,6 +39,7 @@ from baseline_support import (
     BaselineProject,
     SubstituteEngine,
     allow_outputs,
+    as_retained_before_evaluator_kinds,
     batch_config,
     complete_run_config,
     open_studio,
@@ -133,6 +134,8 @@ def test_an_engine_that_finishes_while_the_studio_is_offline_shows_its_retained_
         assert engine.await_exit(run_id) == 0
 
     with open_studio(baseline.path, engine) as reopened:
+        view(reopened, attempt_id)  # the first read retains the finished result
+        as_retained_before_evaluator_kinds(baseline.path, attempt_id)
         shown = view(reopened, attempt_id)
         image = reopened.get(shown["result"]["slots"][0]["image"]["url"])
 

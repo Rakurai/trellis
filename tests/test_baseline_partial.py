@@ -32,22 +32,30 @@ from baseline_support import (
     BaselineProject,
     SubstituteEngine,
     allow_outputs,
+    as_retained_before_evaluator_kinds,
     batch_config,
     open_studio,
     wait_until,
 )
 from substitute_engine import DIAGNOSTIC, fake_png
+from test_baseline_approval import approve
 from test_baseline_qualification import at_least, check
 
 ATTEMPT = "/api/project/attempts"
 SEEDS = (11, 22, 33)
 
 
-def run_to_attempt(studio: TestClient, engine: SubstituteEngine, version: str) -> tuple[str, dict[str, Any]]:
-    attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
+def run_to_attempt(
+    studio: TestClient, engine: SubstituteEngine, version: str, baseline: BaselineProject
+) -> tuple[str, dict[str, Any]]:
+    """Approve, let the run finish and read the attempt with its result judged against the thresholds, as a record
+    written before the evaluator kind was retained is; the placeholder scorer's own result is
+    `test_baseline_placeholder`."""
+    attempt_id = approve(studio, version).json()["attempt_id"]
     engine.await_launches(1)
     engine.release_render()
     wait_until(lambda: studio.get(f"{ATTEMPT}/{attempt_id}").json()["state"] == "complete", "the attempt to complete")
+    as_retained_before_evaluator_kinds(baseline.path, attempt_id)
     body: dict[str, Any] = studio.get(f"{ATTEMPT}/{attempt_id}").json()
     return attempt_id, body
 
@@ -75,7 +83,7 @@ def test_every_failure_kind_and_a_low_score_are_distinct_and_an_evaluation_failu
     )
     version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22, 33, 44, 55)))
     with open_studio(baseline.path, engine) as studio:
-        attempt_id, before = run_to_attempt(studio, engine, version)
+        attempt_id, before = run_to_attempt(studio, engine, version, baseline)
         (launch,) = engine.invocations()
         shutil.rmtree(launch.run_dir)
         after = studio.get(f"{ATTEMPT}/{attempt_id}").json()
@@ -132,7 +140,7 @@ def test_a_run_that_ends_without_usable_outputs_shows_every_declared_slot_as_mis
     engine.report(ending=ending)
     version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
     with open_studio(baseline.path, engine) as studio:
-        _, attempt = run_to_attempt(studio, engine, version)
+        _, attempt = run_to_attempt(studio, engine, version, baseline)
 
     result = attempt["result"]
     assert attempt["state"] == "complete"
@@ -184,7 +192,7 @@ def test_the_engines_free_text_about_a_failure_reaches_no_response_record_or_log
     caplog.set_level("DEBUG")
     version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
     with open_studio(baseline.path, engine) as studio:
-        attempt_id, attempt = run_to_attempt(studio, engine, version)
+        attempt_id, attempt = run_to_attempt(studio, engine, version, baseline)
         responses = [json.dumps(attempt), studio.get(f"{ATTEMPT}/{attempt_id}").text]
         responses += [studio.get(f"{ATTEMPT}/{attempt_id}/outputs/output-{n}/image").text for n in (1, 2)]
         recorded = engine_text_anywhere_trellis_wrote(baseline.path, attempt_id)
@@ -207,7 +215,7 @@ def test_a_manifest_with_an_unknown_output_status_is_a_malformed_report_that_rep
     caplog.set_level("DEBUG")
     version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
     with open_studio(baseline.path, engine) as studio:
-        attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
+        attempt_id = approve(studio, version).json()["attempt_id"]
         (launch,) = engine.await_launches(1)
         engine.release_render()
         wait_until(lambda: (launch.evaluation_dir / "manifest.json").exists(), "the engine's manifest")

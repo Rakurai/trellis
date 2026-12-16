@@ -49,7 +49,7 @@ from test_baseline_restart import RUN_CONFIG, await_state, record_of, started_at
 
 
 def run_again(studio: TestClient, attempt_id: str) -> Response:
-    return studio.post(f"/api/project/attempts/{attempt_id}/run-again")
+    return studio.post(f"/api/project/attempts/{attempt_id}/run-again", json={"confirmed_real_render": True})
 
 
 def error_kind(response: Response) -> str:
