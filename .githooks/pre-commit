@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fast static checks before each commit. Enabled by `make setup` (git config core.hooksPath .githooks).
+exec make check-fast

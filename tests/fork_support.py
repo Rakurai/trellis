@@ -86,8 +86,17 @@ from typing import Any
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
+from agent_support import draft_input
 from attempt_support import approve, await_complete, await_state, fail_attempt, record_of
-from baseline_support import BaselineProject, SubstituteEngine, wait_until
+from baseline_support import (
+    REFERENCE,
+    SLOT,
+    WORKFLOW_BYTES,
+    BaselineProject,
+    SubstituteEngine,
+    complete_run_config,
+    wait_until,
+)
 from fake_agent import FakeAgent
 from position_support import converse
 from proposal_support import FakeNodeTypes
@@ -96,6 +105,20 @@ from trellis_studio.completeness import NodeTypeAvailability
 
 FORKS = "/api/project/forks"
 INTEGRATION_REF = "refs/trellis/proposal/integration"
+
+
+def revision(based_on: str | None, constraint: str) -> dict[str, object]:
+    """A draft of the committed run config with one constraint added."""
+    draft = draft_input(
+        based_on=based_on,
+        workflow=json.loads(WORKFLOW_BYTES),
+        bindings=[(REFERENCE, SLOT)],
+        checks=complete_run_config()["evaluation"]["checks"],  # type: ignore[index]
+        seeds=[1234],
+        output_count=1,
+    )
+    draft["constraints"] = [constraint]
+    return draft
 
 
 def fork_id_for(request_id: str) -> str:

@@ -23,9 +23,9 @@ from fork_support import (
     list_forks,
     make_fork,
     put_title,
+    revision,
 )
 from position_support import converse
-from test_fork_proposal import revision
 
 
 def test_a_full_drive_of_the_fork_surface_leaves_the_launch_count_unchanged_and_a_fork_only_version_is_refused(
