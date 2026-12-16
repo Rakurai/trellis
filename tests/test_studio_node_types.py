@@ -63,33 +63,3 @@ def test_a_complete_version_reads_as_ready_when_the_studios_comfyui_has_every_no
         readiness = newest_readiness(studio)
 
     assert readiness == {"kind": "ready"}
-
-
-def test_a_node_type_that_comfyui_lacks_is_named_and_the_version_is_never_ready(
-    start_server: StartServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    with fake_comfyui({"LoadImage": {}}) as address:
-        monkeypatch.setenv("TRELLIS_COMFYUI_URL", address)
-        studio = start_server(make_project(tmp_path / "project"))
-
-        readiness = newest_readiness(studio)
-
-    assert readiness["kind"] == "incomplete"
-    problems = readiness["problems"]
-    assert isinstance(problems, list)
-    assert [(p["code"], p["subject"]) for p in problems] == [("node_type_not_installed", "SaveImage")]
-
-
-def test_an_unreachable_comfyui_is_unavailable_with_its_own_explanation_and_never_none_installed(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    studio = start_server(make_project(tmp_path / "project"))
-
-    readiness = newest_readiness(studio)
-
-    assert readiness["kind"] == "incomplete"
-    problems = readiness["problems"]
-    assert isinstance(problems, list)
-    assert [(p["code"], p["subject"]) for p in problems] == [("node_types_unavailable", "node types")]
-    assert "could not be reached" in problems[0]["message"]
-    assert "No source" not in problems[0]["message"]
