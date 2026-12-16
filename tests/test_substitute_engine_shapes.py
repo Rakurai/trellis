@@ -13,8 +13,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from adapter_support import reported, request
 from baseline_support import SubstituteEngine
-from test_engine_adapter_liveness import reported, request
 from trellis_studio.engine_adapter import (
     EndedWithoutOutput,
     EngineAdapter,

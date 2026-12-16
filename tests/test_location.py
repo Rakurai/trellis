@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from conftest import git, make_project
-from test_open_project import snapshot
+from project_support import snapshot
 
 MakeClient = Callable[..., TestClient]
 

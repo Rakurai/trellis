@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 
 from conftest import StudioProcess, git, make_project
-from test_open_project import snapshot
+from project_support import snapshot
 
 StartStudio = Callable[..., StudioProcess]
 

@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
+from attempt_support import ATTEMPT, approve
 from baseline_support import (
     EVALUATION_VERSION,
     BaselineProject,
@@ -14,9 +15,6 @@ from baseline_support import (
 )
 from conftest import git
 from substitute_engine import SCORES, fake_png
-from test_baseline_approval import approve
-
-ATTEMPT = "/api/project/attempts"
 
 
 def finished_attempt(studio: TestClient, attempt_id: str) -> dict[str, Any]:

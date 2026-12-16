@@ -20,11 +20,9 @@ from pathlib import Path
 import pytest
 from httpx2 import Response
 
+from attempt_support import APPROVALS, RUN_CONFIG, approve, fail_attempt, run_again
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
-from test_baseline_approval import APPROVALS, approve
-from test_baseline_run_again import fail_attempt, run_again
 
-RUN_CONFIG = "/api/project/run-config"
 NOT_CONFIRMED = "real_render_not_confirmed"
 
 

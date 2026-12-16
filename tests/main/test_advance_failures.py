@@ -2,7 +2,7 @@
 the compare-and-swap losing to an outside ref move after the reviewed tip was checked, the rollback when the final
 `read-tree` fails, and a stale `main.lock` on a checked-out `main`. Each leaves the repository as it was, names its
 cause in words and lets the same acceptance be retried. `test_main_failures` holds the failures found before the
-advance, and `test_main_checkout` the refusal of a working file the advance would overwrite.
+advance, and `test_checkout` the refusal of a working file the advance would overwrite.
 
 Nothing here stubs Git. The race is made deterministic without a sleep: the operator's commit lands inside the
 studio's own sequence, at the first read after the reviewed tip was checked and before the ref is moved.
@@ -16,6 +16,7 @@ from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from conftest import git
 from main_support import (
     accept,
+    assert_in_words,
     capture,
     commit_on_main,
     error_of,
@@ -25,7 +26,6 @@ from main_support import (
     reviewed_token,
     revision_commits,
 )
-from test_main_failures import assert_in_words
 from trellis_studio.proposal import ProposalStore
 
 

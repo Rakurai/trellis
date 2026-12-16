@@ -5,8 +5,8 @@ from fastapi.testclient import TestClient
 
 from baseline_support import wait_until
 from fake_agent import FakeAgent
+from thread_support import THREAD
 
-THREAD = "/api/project/conversations/integration"
 EMPTY = {"kind": "empty"}
 
 

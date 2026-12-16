@@ -14,7 +14,7 @@ The interface these tests fix, in the store module:
 from datetime import UTC, datetime
 from pathlib import Path
 
-from test_attempt_store import create
+from attempt_store_support import create
 from trellis_studio.attempt_store import (
     AttemptState,
     AttemptStore,

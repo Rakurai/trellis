@@ -19,11 +19,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from attempt_support import approve, await_complete, await_state, check, config_with, record_of, started_attempt, view
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
+from qualification_support import at_least, at_most
 from substitute_engine import SCORES
-from test_baseline_approval import approve, await_complete
-from test_baseline_qualification import at_least, at_most, check, config_with
-from test_baseline_restart import await_state, record_of, started_attempt, view
 
 PLACEHOLDER = {"kind": "placeholder"}
 UNRECORDED = {"kind": "unrecorded"}

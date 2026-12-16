@@ -7,6 +7,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
+from attempt_support import approve
 from baseline_support import (
     PNG,
     BaselineProject,
@@ -16,9 +17,6 @@ from baseline_support import (
 )
 from conftest import git
 from proposal_support import VERSIONS, prompt_check, save_body, workflow_text
-from test_baseline_approval import approve
-
-ATTEMPT = "/api/project/attempts"
 
 
 def attach(studio: TestClient, purpose: str, content: bytes) -> Response:

@@ -1,6 +1,5 @@
 """Opening an existing project: real routes and real git; every refusal is distinct and changes nothing."""
 
-import stat
 from collections.abc import Callable
 from pathlib import Path
 
@@ -9,17 +8,9 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from conftest import MARKER_FILE, git, make_project
+from project_support import snapshot
 
 Populate = Callable[[Path], None]
-
-
-def snapshot(root: Path) -> dict[str, tuple[bytes | None, int]]:
-    """Every entry under root with its bytes (None for directories) and permission bits."""
-    entries: dict[str, tuple[bytes | None, int]] = {}
-    for path in sorted(root.rglob("*")):
-        mode = stat.S_IMODE(path.stat().st_mode)
-        entries[str(path.relative_to(root))] = (path.read_bytes() if path.is_file() else None, mode)
-    return entries
 
 
 def open_project(client: TestClient, directory: Path | str) -> Response:

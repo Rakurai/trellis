@@ -5,9 +5,9 @@ HTTP boundary."""
 import httpx
 from fastapi.testclient import TestClient
 
+from attempt_support import approve
 from baseline_support import BaselineProject, SubstituteEngine, open_studio, wait_until
 from conftest import LOOPBACK_BASE_URL
-from test_baseline_approval import approve
 from trellis_studio.comfyui import ComfyUIInspector
 
 ADDRESS = "http://comfy.test:8188"

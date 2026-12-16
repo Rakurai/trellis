@@ -36,12 +36,11 @@ from typing import Any
 
 import pytest
 
+from attempt_support import approve, await_complete, error_kind, fail_attempt, record_of, run_again, view
 from baseline_support import BaselineProject, SubstituteEngine, open_studio, wait_until
 from fake_agent import FakeAgent
-from position_support import EMPTY, THREAD, at_revision, converse, thread_revision
-from test_baseline_approval import approve, await_complete
-from test_baseline_restart import record_of, view
-from test_baseline_run_again import error_kind, fail_attempt, run_again
+from position_support import EMPTY, at_revision, converse, thread_revision
+from thread_support import THREAD
 
 
 def positions(attempt: dict[str, Any]) -> tuple[object, object]:

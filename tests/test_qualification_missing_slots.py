@@ -6,7 +6,8 @@ unverified however well the engine's aggregate scores. A render or evaluation fa
 `MissingSlot` too: it has no evidence for the slot. A per-output check on the other slots is judged as before.
 """
 
-from test_qualification import at_most, check, reasons, scored, verdicts
+
+from qualification_support import at_most, check, reasons, scored, verdicts
 from trellis_studio.qualification import MissingSlot, qualify
 
 

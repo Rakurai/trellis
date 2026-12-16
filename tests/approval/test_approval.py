@@ -4,12 +4,10 @@ ref. No real render."""
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
-from httpx2 import Response
 
+from attempt_support import approve, await_complete
 from baseline_support import (
     PNG,
     REFERENCE,
@@ -19,27 +17,10 @@ from baseline_support import (
     SubstituteEngine,
     complete_run_config,
     open_studio,
-    wait_until,
 )
 from conftest import git
 from proposal_support import INSTALLED, FakeNodeTypes
 from trellis_studio.completeness import NodeTypesInstalled
-
-APPROVALS = "/api/project/approvals"
-
-
-def approve(studio: TestClient, version: str) -> Response:
-    return studio.post(APPROVALS, json={"version": version, "confirmed_real_render": True})
-
-
-def attempt_state(studio: TestClient, attempt_id: str) -> str:
-    return str(studio.get(f"/api/project/attempts/{attempt_id}").json()["state"])
-
-
-def await_complete(studio: TestClient, attempt_id: str) -> dict[str, Any]:
-    wait_until(lambda: attempt_state(studio, attempt_id) == "complete", "the attempt to complete")
-    body: dict[str, Any] = studio.get(f"/api/project/attempts/{attempt_id}").json()
-    return body
 
 
 def test_approving_a_complete_run_config_starts_one_attempt_and_its_result_opens_from_a_stable_link(
