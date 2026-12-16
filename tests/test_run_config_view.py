@@ -46,3 +46,11 @@ def test_a_project_with_no_proposal_version_is_a_visible_absence(baseline: Basel
     assert shown.status_code == 404
     assert shown.json()["error"]["kind"] == "run_config_missing"
 
+
+def test_a_run_config_that_does_not_parse_is_a_visible_failure_not_an_empty_config(baseline: BaselineProject) -> None:
+    baseline.commit({"workflow": {"path": "workflow.json"}, "budget": "not an object"})
+    with view_studio(baseline.path) as studio:
+        shown = studio.get("/api/project/run-config")
+
+    assert shown.status_code == 422
+    assert shown.json()["error"]["kind"] == "run_config_invalid"
