@@ -5,7 +5,6 @@ Working notes. `plans/idle-fork/spec.md` governs, and these hold unresolved reas
 ## Open, can wait
 
 - **Prefix size.** A long Integration conversation makes the first fork reply carry a large rendered prefix. The spec does not summarize it, because a fork inherits the exact conversation. If a real long prefix exceeds the model's context, the first reply fails as any reply does and the operator sees the existing failure text. Revisit if the authorized smoke test or later use shows it matters. Candidates then are a typed cap with a stated omission, or a recorded summary the operator can see.
-- **Torn-tail repair on read.** `IntegrationThread._read` truncates a torn final record on first load. The fork must read the source write-free. Slice design chooses between the loaded records and an unrepaired read, and confirms the choice with a test that compares the source directory before and after.
 - **Fork of a fork.** A fork holds no results in this feature, so nothing in it can be forked. Exploration will give it attempts and this question returns then, with the position meaning already settled by the copied-log rule.
 - **Fork from a Main revision.** A revision records its source result's attempt identifier and conversation position as the attempt recorded them, so the same fork operation applies. Confirm this when Main acceptance merges.
 
