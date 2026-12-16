@@ -19,7 +19,7 @@ The routine Python, component and browser suites keep the tests that guard appro
 
 1. Every test the audit ledger marks `delete` is removed, and every test it marks `consolidate` is folded into its named target with the distinction preserved.
 2. Every test the ledger marks `keep` is still present and unchanged, apart from the consolidated targets and the shared fixtures a removal makes unused.
-3. The four tests the audit restored on reconciliation are present: the three slot-completeness rules in `tests/test_completeness_workflow.py` and the render-count disclosure in `tests/test_run_config_view.py`.
+3. The tests restored on reconciliation and review are present: the three slot-completeness rules in `tests/test_completeness_workflow.py`, the render-count disclosure in `tests/test_run_config_view.py`, and the six restored by delivery review (the interrupted-attempt-frees-the-branch test, the gone-with-nothing-reported liveness test, the engine-unavailable approval test, the mutating-route enumeration, the unparsable run config view test, and the interrupted label in `web/src/RunAgain.test.tsx`).
 4. Support code that only deleted tests used is removed. Support code a retained test uses is untouched.
 5. The full mechanical set passes on the final tip: `uv run ruff check`, `uv run mypy`, `uv run pytest`, and `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run check:api` from `web/`. The independent review also runs `npm run test:e2e` once.
 6. No file under `src/` or in `web/src/` that is not a test or a test support file changes.
