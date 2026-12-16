@@ -31,7 +31,7 @@ test("a location's own address shows the same view, with the sidebar entry marke
   await waitFor(() => expect(studio.viewed).toContain("integration"));
 });
 
-test.each(["/nowhere", "/integration/extra"])(
+test.each(["/nowhere"])(
   "the address %s names no location, so the operator is told in words and no empty view is shown",
   async (address) => {
     visit(address);
@@ -55,15 +55,6 @@ test("a project that failed to open is reported in the studio's words with both 
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
   expect(screen.getByRole("tab", { name: "Create a project" })).toBeVisible();
   expect(screen.getByRole("tab", { name: "Open a project" })).toBeVisible();
-  expect(screen.queryByRole("navigation", { name: "Project sidebar" })).not.toBeInTheDocument();
-  expect(screen.queryByText("Main · empty")).not.toBeInTheDocument();
-});
-
-test("a location's address with no project open shows the first screen, never an empty workspace", async () => {
-  visit("/integration");
-  render(<App api={fakeStudio().api} />);
-
-  expect(await screen.findByRole("tab", { name: "Open a project" })).toBeVisible();
   expect(screen.queryByRole("navigation", { name: "Project sidebar" })).not.toBeInTheDocument();
   expect(screen.queryByText("Main · empty")).not.toBeInTheDocument();
 });

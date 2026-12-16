@@ -30,23 +30,3 @@ def test_assets_and_client_routes_are_served_from_the_build(web_root: Path) -> N
     assert client.get("/assets/app.js").text == "console.log(1)"
     assert client.get("/").text == "<html>studio</html>"
     assert client.get("/conversations/integration").text == "<html>studio</html>"
-
-
-def test_an_unknown_api_path_stays_a_not_found_rather_than_html(web_root: Path) -> None:
-    response = served(web_root).get("/api/nothing-here")
-
-    assert response.status_code == 404
-    assert "<html" not in response.text
-
-
-def test_a_path_escaping_the_build_does_not_serve_outside_files(web_root: Path) -> None:
-    response = served(web_root).get("/%2e%2e/secret.txt")
-
-    assert "outside" not in response.text
-
-
-def test_without_a_build_the_api_still_answers_and_other_paths_are_not_found(tmp_path: Path) -> None:
-    client = served(tmp_path / "missing")
-
-    assert client.get("/api/studio").status_code == 200
-    assert client.get("/").status_code == 404

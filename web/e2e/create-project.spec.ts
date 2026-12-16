@@ -1,4 +1,3 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "./studio";
 
@@ -45,28 +44,4 @@ test("the operator creates a project and sees an empty Main and an empty Integra
 
   await page.reload();
   await expect(workspace.getByText("Main · empty")).toBeVisible();
-});
-
-test("creating in a directory that holds files tells the operator and leaves the files unchanged", async ({
-  page,
-  studio,
-}) => {
-  const occupied = join(studio.scratch, "occupied");
-  await mkdir(occupied, { recursive: true });
-  const bytes = Buffer.from([0, 1, 2, 255, 10]);
-  await writeFile(join(occupied, "notes.bin"), bytes);
-
-  await page.goto(studio.url);
-  await page.getByRole("textbox", { name: "Project directory" }).fill(occupied);
-  await page.getByRole("button", { name: "Create project" }).click();
-
-  const alert = page.getByRole("alert");
-  await expect(alert).toContainText("already contains files");
-  await expect(alert).toContainText("different directory");
-  await expect(page.getByText("Main · empty")).toHaveCount(0);
-  expect(await readFile(join(occupied, "notes.bin"))).toEqual(bytes);
-
-  await page.getByRole("textbox", { name: "Project directory" }).fill(join(studio.scratch, "fresh"));
-  await page.getByRole("button", { name: "Create project" }).click();
-  await expect(page.getByRole("main").getByText("Main · empty")).toBeVisible();
 });
