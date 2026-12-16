@@ -15,7 +15,7 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-15">15 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119) and baseline execution (PR #142) are merged. The operator can draft, approve, run and reopen a scored baseline against a test substitute at the comfy-opt boundary. No real render has run, and reading the sibling sources showed why: the adapter launches <code>clo evaluate</code> with flags it does not accept and reads a result shape comfy-opt does not write. comfy-opt's walking skeleton has merged with a stub scorer that rates every axis 0.0. A test-value audit found roughly half the suite is duplicate or low-value protection, so revising the test suite is the next step. The live baseline run, Main acceptance and the idle fork can be planned in parallel with it.</dd></div>
+    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119) and baseline execution (PR #142) are merged. The operator can draft, approve, run and reopen a scored baseline against a test substitute at the comfy-opt boundary. No real render has run, and reading the sibling sources showed why: the adapter launches <code>clo evaluate</code> with flags it does not accept and reads a result shape comfy-opt does not write. comfy-opt's walking skeleton has merged with a stub scorer that rates every axis 0.0. The test suite has been revised to its protective core (PR #160). The live baseline run, Main acceptance and the idle fork can now be planned in parallel.</dd></div>
   </dl>
 </header>
 
@@ -64,23 +64,19 @@
       <p class="enables">Merged into <code>main</code> in PR #142. The result opens as a full page for now, and the live demonstration has not run.</p>
     </li>
 
-    <li class="slice" id="s-tests" data-state="proposed" data-next>
-      <h3>Revise the test suite to its protective core</h3>
-      <p>The routine suites keep the tests that guard approved behavior and shed the rest: authority and idempotent approval, qualification verdicts, recovery that signals no process, repository integrity and the trust boundary stay protected, and duplicated or incidental checks go. A local audit on 2026-12-15 judged about 450 test entries across the Python, component and browser suites and recommended removing roughly half and consolidating a few. Protection that two areas each deleted on the other's account was kept. The suite shrinks without leaving an approved rule unasserted, and the project test standards remain the bar for what stays.</p>
-      <p class="why">Every later feature adds tests beside the existing ones, and agents copy the patterns they find. Pruning now stops low-value patterns from spreading and lowers the repair cost of the changes that follow. It edits test files only, so it runs beside engine work.</p>
+    <li class="slice" id="s-tests" data-state="delivered">
+      <h3><a href="../docs/stories/test-revision/story.md">Revise the test suite to its protective core</a></h3>
+      <p>The routine suites keep the tests that guard approved behavior and shed the rest: authority and idempotent approval, qualification verdicts, recovery that signals no process, repository integrity and the trust boundary stay protected, and duplicated or incidental checks go. The suite shrinks without leaving an approved rule unasserted, and the project test standards remain the bar for what stays.</p>
       <aside>
         <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — the delivered suite it revises.</p>
       </aside>
-      <details>
-        <summary>Carries these decisions</summary>
-        <p>The audit's working ledger is local and uncommitted, so feature planning either imports its findings or repeats the audit. Planning must settle which losses to accept. Candidates are real-browser coverage of the event stream outside the create-project flow, UI coverage of editing checks, seeds and output count, and panel collapse if the design treats it as a requirement. Product code left unused by the pruning is a separate cleanup the engineer decides. Reviewing the reasoning for rows that cite another area's test as their survivor is the main risk.</p>
-      </details>
+      <p class="enables">Merged into <code>main</code> in PR #160. About 4,300 net lines of test code were removed and no product code changed. Whole-feature review restored six tests whose protection two areas had each deleted on the other's account. The story lists the losses the engineer accepted. <code>IntegrationThread.subscribers</code> and <code>src/trellis_studio/examples/baseline/</code> are now unused product code awaiting the engineer's cleanup decision.</p>
     </li>
 
     <li class="parallel">
       <p>Each starts from the recorded baseline result and none depends on another. The first replaces the adapter's provisional translation of the engine's contract with the real one. The operator can explore a promising but imperfect first render before deciding what belongs on Main.</p>
       <ol>
-        <li class="slice" id="s-live" data-state="proposed">
+        <li class="slice" id="s-live" data-state="proposed" data-next>
           <h3><a href="../docs/stories/live-baseline/story.md">Produce the baseline through the real engine</a></h3>
           <p>With the operator's authorization, an approved proposal produces a real image through comfy-opt and ComfyUI. After a Trellis restart the same image reopens with its provenance. Evidence from a placeholder scorer is labeled so a plumbing result is never read as a judgment of the image.</p>
           <aside>
@@ -90,7 +86,7 @@
           </aside>
         </li>
 
-        <li class="slice" id="s-main" data-state="proposed">
+        <li class="slice" id="s-main" data-state="proposed" data-next>
           <h3>Accept a qualifying baseline as Main revision 1</h3>
           <p>The operator accepts a qualifying baseline as Main revision 1, with any missed optional target still visible. They can instead download an output without advancing Main. Branching belongs to <a href="#s-branches">its own feature</a>. The result opens inside the workspace layout of sidebar, workspace and conversation panel that <code>docs/intent.md</code> describes. Baseline execution left it as a full page.</p>
           <aside>
