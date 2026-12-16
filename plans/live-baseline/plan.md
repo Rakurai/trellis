@@ -4,8 +4,8 @@ Working plan under `spec.md`. Later slices are tentative until the earlier one m
 
 ## Slices
 
-1. **Engine boundary** (next). The approved baseline runs through the engine's real contract against a test substitute that emits the real shapes. It covers the per-attempt target (import, goal, bindings, output root), the launch, reading status and manifest, the mapping onto attempt states, the evaluator-kind check, the failure explanations by phase and code, and the source-read fixtures. After it the operator sees a result from the substitute, and a failed or unrecognized run explains itself.
-2. **Operator-facing behavior** (tentative). The real-render disclosure on **Approve and go** and **Run again**, the placeholder label on scores and qualification, and the withheld verdict. Requires slice 1's evaluator kind.
+1. **Engine boundary** (merged: issue #161, PR #175; independent review found and the slice fixed one defect, goal axes lacked the `description` comfy-opt's loader requires). The approved baseline runs through the engine's real contract against a test substitute that emits the real shapes. It covers the per-attempt target (import, goal, bindings, output root), the launch, reading status and manifest, the mapping onto attempt states, the evaluator-kind check, the failure explanations by phase and code, and the source-read fixtures. After it the operator sees a result from the substitute, and a failed or unrecognized run explains itself.
+2. **Operator-facing behavior** (next, published after slice 1 merged). The real-render disclosure on **Approve and go** and **Run again**, the placeholder label on scores and qualification, and the withheld verdict. Requires slice 1's evaluator kind.
 3. **Live confirmation** (at feature completion). One real run the lead authorizes. It confirms criteria 1 and 2 and records the real fixtures. It is not a slice issue.
 
 ## Granularity trial
@@ -16,3 +16,10 @@ The primer's trial applies to this feature: slice design may assign one worker t
 
 - Whether Main acceptance may accept placeholder-scored evidence: Main acceptance feature.
 - Cleanup of `IntegrationThread.subscribers` and `src/trellis_studio/examples/baseline/`: the lead's separate decision.
+
+## Carried to completion
+
+- The fixtures are source-read. The live run confirms the real shapes, that comfy-opt reads the JSON-written `goal.yaml` and `bindings.yaml`, and whether a manifest can follow a `failed` status after a delay (the adapter treats a terminal `failed` status with no manifest as ended without output).
+- `docs/model.md` says an interrupted attempt keeps the outputs the engine finished, and the Interrupted page copy says the same. The real engine's status reports no outputs, so an interrupted attempt keeps none. The lead reconciles this and `docs/architecture.md`'s baseline item.
+- The manifest's output node id is not compared to the approved node (acceptable at one output).
+- Slice 1 stores no evaluator kind. Slice 2 persists it.
