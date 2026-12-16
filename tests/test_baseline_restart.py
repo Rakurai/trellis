@@ -2,26 +2,24 @@
 engine is a separate process that outlives each studio; a studio is closed and reopened with `open_studio`.
 
 Wire contract (Pydantic owns it). `state` gains a terminal value, `interrupted`, beside `running` and `complete`. An
-interrupted attempt has `progress` null and a `result` of the same shape as a complete attempt's, built from what the
-engine finished: a slot it finished is kept with its status, scores and retained image, and every other declared slot is
-`missing`. The result's `evaluation_version` is the one the approved run config declares, because no manifest reported
-one (as in A8). Qualification is derived as for any result, so a check over a missing slot is `unverified`
-(`missing_evidence`) and the result does not qualify. Approving the same version again returns the interrupted attempt.
-It is terminal, so it does not hold the branch, and it is never relaunched.
+interrupted attempt has `progress` null and a `result` of the same shape as a complete attempt's. The engine reports
+neither progress nor finished outputs before its manifest (live baseline slice 1), so an interrupted attempt keeps no
+outputs and every declared slot is `missing`. The result's `evaluation_version` is the one the approved run config
+declares, because no manifest reported one. Qualification is derived as for any result, so a check over a missing slot
+is `unverified` (`missing_evidence`) and the result does not qualify. Approving the same version again returns the
+interrupted attempt. It is terminal, so it does not hold the branch, and it is never relaunched.
 
-Assumptions (PROVISIONAL, all of them kept at the adapter; none is stated by docs/model.md or the spec):
+Assumptions (PROVISIONAL, all of them kept at the adapter):
 
-- A10. While it runs, the engine records each output it has finished in `status.json` as `outputs`, a list of manifest
-  output entries in the shape of A5, in the order they finished. With no manifest, that is the only durable evidence of
-  what a run that died finished. The substitute engine documents the same.
 - A11. Identity of the engine process is its process id together with the operating system's start time of that
   process. The attempt record keeps both, as `engine.process_id` and `engine.process_started_at` (an aware ISO 8601
   instant). A process id that is held by a process with another start time is not the engine, and neither is a
   process that has ended, including one that has ended but is not yet reaped.
 - A12. The report is read after the process is observed gone, never before. A manifest decides finished whatever the
-  process is doing, and a terminal `failed` status with no manifest is a run that ended without output (A9) whatever the
-  process is doing. Only a run with neither, whose process is gone, is interrupted. A malformed status or manifest is a
-  typed failure while the process is alive; when the process is gone it is interrupted with no outputs (slice #138).
+  process is doing, and a terminal `failed` status with no manifest is a run that ended without output whatever the
+  process is doing. Only a run with neither, whose process is gone, is interrupted. A status or manifest in a shape the
+  adapter does not know is a typed failure while the process is alive; when the process is gone it is interrupted
+  (slice #138).
 """
 
 import json
@@ -76,13 +74,14 @@ def await_status(run_dir: Path, **fields: object) -> None:
 
 
 def started_attempt(studio: TestClient, engine: SubstituteEngine, version: str) -> tuple[str, Path, str]:
-    """Approve, and return the attempt id, the engine's run directory and its run id once it reports running."""
+    """Approve, and return the attempt id, the engine's evaluation directory for the run and its run id once it
+    reports running."""
     attempt_id = approve(studio, version).json()["attempt_id"]
     wait_until(
         lambda: engine.launch_count() > 0 and any(i.run_id == attempt_id for i in engine.invocations()),
         "the attempt's engine launch",
     )
-    run_dir = next(i.run_dir for i in engine.invocations() if i.run_id == attempt_id)
+    run_dir = next(i.evaluation_dir for i in engine.invocations() if i.run_id == attempt_id)
     await_status(run_dir, state="running")
     return attempt_id, run_dir, attempt_id
 
@@ -129,7 +128,7 @@ def test_an_engine_that_finishes_while_the_studio_is_offline_shows_its_retained_
     with open_studio(baseline.path, engine) as first:
         attempt_id, run_dir, run_id = started_attempt(first, engine, version)
     engine.release_render()
-    await_status(run_dir, state="succeeded")
+    await_status(run_dir, state="complete")
     if not lingers:
         assert engine.await_exit(run_id) == 0
 
@@ -144,7 +143,7 @@ def test_an_engine_that_finishes_while_the_studio_is_offline_shows_its_retained_
             "slot_id": "output-1",
             "index": 1,
             "status": "scored",
-            "scores": SCORES,
+            "scores": {"aesthetic": SCORES["aesthetic"]},
             "image": {"kind": "available", "url": f"{ATTEMPT}/{attempt_id}/outputs/output-1/image"},
         }
     ]
@@ -231,16 +230,15 @@ def test_a_manifest_decides_finished_even_when_the_status_still_says_running_and
     assert [slot["status"] for slot in shown["result"]["slots"]] == ["scored"]
 
 
-def test_an_interrupted_batch_keeps_the_outputs_the_engine_finished_and_shows_the_rest_missing(
+def test_an_interrupted_batch_keeps_no_outputs_because_the_engine_reports_no_progress_and_shows_every_slot_missing(
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    allow_outputs(3, monkeypatch)
-    engine.report(crash_after=2)
+    allow_outputs(3, monkeypatch, engine)
+    engine.report(ending="crash")
     version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5))))
     with open_studio(baseline.path, engine) as first:
         attempt_id, run_dir, run_id = started_attempt(first, engine, version)
         engine.release_render()
-        await_status(run_dir, state="running", completed=2)
         engine.release_exit()
         assert engine.await_exit(run_id) == 1
 
@@ -249,46 +247,15 @@ def test_an_interrupted_batch_keeps_the_outputs_the_engine_finished_and_shows_th
         shutil.rmtree(run_dir)
         after = view(reopened, attempt_id)
         slots = shown["result"]["slots"]
-        kept = [reopened.get(slot["image"]["url"]).content for slot in slots[:2]]
 
     assert shown["state"] == "interrupted"
     assert after == shown
-    assert [(s["slot_id"], s["index"], s["status"]) for s in slots] == [
-        ("output-1", 1, "scored"),
-        ("output-2", 2, "scored"),
-        ("output-3", 3, "missing"),
-    ]
-    assert slots[0]["scores"] == SCORES
-    assert slots[2] == {"slot_id": "output-3", "index": 3, "status": "missing"}
-    assert kept == [fake_png(11), fake_png(22)]
+    assert slots == [{"slot_id": f"output-{n}", "index": n, "status": "missing"} for n in (1, 2, 3)]
     verdicts = {v["slot_id"]: v["verdict"] for v in shown["result"]["verdicts"]}
-    assert verdicts == {"output-1": "passed", "output-2": "passed", "output-3": "unverified"}
+    assert verdicts == {"output-1": "unverified", "output-2": "unverified", "output-3": "unverified"}
     assert shown["result"]["qualification"]["qualifies"] is False
-    assert reasons(shown) == [("floor", "output-3", "missing_evidence")]
+    assert reasons(shown) == [("floor", f"output-{n}", "missing_evidence") for n in (1, 2, 3)]
     assert engine.launch_count() == 1
-
-
-def test_an_interrupted_attempt_that_finished_every_output_qualifies_from_that_evidence_and_says_interrupted(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    """Slice #120, R7: the engine died after finishing its output and before its manifest; the state stays
-    `interrupted` and the verdict is the one the finished evidence gives."""
-    engine.report(crash_after=1)
-    version = baseline.commit()
-    with open_studio(baseline.path, engine) as first:
-        attempt_id, run_dir, run_id = started_attempt(first, engine, version)
-        engine.release_render()
-        await_status(run_dir, state="running", completed=1)
-        engine.release_exit()
-        assert engine.await_exit(run_id) == 1
-
-    with open_studio(baseline.path, engine) as reopened:
-        shown = view(reopened, attempt_id)
-
-    assert shown["state"] == "interrupted"
-    assert [slot["status"] for slot in shown["result"]["slots"]] == ["scored"]
-    assert shown["result"]["qualification"] == {"qualifies": True, "reasons": []}
-    assert [v["verdict"] for v in shown["result"]["verdicts"]] == ["passed"]
 
 
 def test_a_different_process_that_reuses_the_engines_process_id_does_not_keep_the_attempt_running(

@@ -358,6 +358,7 @@ export interface components {
             failed: boolean;
             /** Conversation Position */
             conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            explanation: components["schemas"]["ExplanationView"] | null;
         };
         /** AvailableImage */
         AvailableImage: {
@@ -601,6 +602,17 @@ export interface components {
          * @enum {string}
          */
         EvidenceKind: "axis_score" | "detection";
+        /**
+         * Explanation
+         * @enum {string}
+         */
+        Explanation: "comfyui_unreachable" | "workflow_rejected" | "render_failed" | "render_timed_out" | "output_unreadable" | "comfyui_exchange_failed" | "engine_setup_failed" | "scoring_failed" | "result_unrecognized";
+        /** ExplanationView */
+        ExplanationView: {
+            code: components["schemas"]["Explanation"];
+            /** Text */
+            text: string;
+        };
         /** Failure */
         Failure: {
             kind: components["schemas"]["FailureKind"];

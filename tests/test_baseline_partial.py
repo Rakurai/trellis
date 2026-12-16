@@ -14,7 +14,7 @@ Wire contract (Pydantic owns it). Each entry of a complete attempt's `result.slo
 absent is an empty object, zero or an empty list. The declared output count fixes the slots, so a slot is never
 omitted or renumbered. No engine text appears anywhere in the response. An attempt whose run ended without usable
 outputs is `complete` and has a result whose slots are all `missing`; its `evaluation_version` is the one the approved
-run config declared, because no manifest reported one (assumption A8, PROVISIONAL).
+run config declared, because no manifest reported one.
 
 The substitute engine supports the batches below because the tests lift the adapter's one-output capacity.
 """
@@ -63,13 +63,13 @@ def reasons_of(result: dict[str, Any]) -> list[tuple[str, str | None, str]]:
 def test_every_failure_kind_and_a_low_score_are_distinct_and_an_evaluation_failure_with_an_image_keeps_it(
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    allow_outputs(5, monkeypatch)
+    allow_outputs(5, monkeypatch, engine)
     engine.report(
         outputs=[
             {"scores": {"aesthetic": 0.1}},
             {"status": "render_failed"},
-            {"status": "evaluation_failed_with_image"},
-            {"status": "evaluation_failed_without_image"},
+            {"status": "evaluator_failed_with_image"},
+            {"status": "evaluator_failed_without_image"},
             {},
         ]
     )
@@ -99,7 +99,7 @@ def test_every_failure_kind_and_a_low_score_are_distinct_and_an_evaluation_failu
     }
     assert slots[1] == {"slot_id": "output-2", "index": 2, "status": "render_failed"}
     assert slots[3] == {"slot_id": "output-4", "index": 4, "status": "evaluation_failed_without_image"}
-    assert kept.content == fake_png(33)
+    assert kept.content == fake_png(11, 2)
     assert verdicts_of(after["result"], "floor") == {
         "output-1": "failed",
         "output-2": "unverified",
@@ -116,23 +116,20 @@ def test_every_failure_kind_and_a_low_score_are_distinct_and_an_evaluation_failu
 
 
 @pytest.mark.parametrize(
-    "outputs",
+    "ending",
     [
-        pytest.param(None, id="the engine ends without writing a manifest"),
-        pytest.param([{"status": "absent"}, {"status": "absent"}], id="the manifest lists no output"),
+        pytest.param("failed", id="the engine ends without writing a manifest"),
+        pytest.param("manifest_failed", id="the manifest is failed and every output is missing"),
     ],
 )
 def test_a_run_that_ends_without_usable_outputs_shows_every_declared_slot_as_missing_and_does_not_qualify(
     baseline: BaselineProject,
     engine: SubstituteEngine,
     monkeypatch: pytest.MonkeyPatch,
-    outputs: list[dict[str, object]] | None,
+    ending: str,
 ) -> None:
-    allow_outputs(2, monkeypatch)
-    if outputs is None:
-        engine.report(ending="failed")
-    else:
-        engine.report(outputs=outputs)
+    allow_outputs(2, monkeypatch, engine)
+    engine.report(ending=ending)
     version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
     with open_studio(baseline.path, engine) as studio:
         _, attempt = run_to_attempt(studio, engine, version)
@@ -151,12 +148,14 @@ def test_a_run_that_ends_without_usable_outputs_shows_every_declared_slot_as_mis
 
 
 def engine_text_anywhere_trellis_wrote(project: Path, attempt_id: str) -> list[str]:
-    """Everything Trellis wrote for the attempt, outside the engine's own run directory."""
+    """Everything Trellis wrote for the attempt, outside what it gave the engine (the approved workflow and the import
+    target, with its copied references) and what the engine wrote (the run directory)."""
     root = project / ".git" / "trellis-studio" / "attempts" / attempt_id
+    engine_side = {"run", "target", "workflow.json"}
     return [
         path.read_bytes().decode("latin-1")
         for path in root.rglob("*")
-        if path.is_file() and path.relative_to(root).parts[0] != "run"
+        if path.is_file() and path.relative_to(root).parts[0] not in engine_side
     ]
 
 
@@ -164,12 +163,13 @@ def engine_text_anywhere_trellis_wrote(project: Path, attempt_id: str) -> list[s
     "report",
     [
         pytest.param(
-            {"outputs": [{"status": "render_failed"}, {"status": "evaluation_failed_with_image"}]}, id="failures"
+            {"outputs": [{"status": "render_failed"}, {"status": "evaluator_failed_with_image"}]}, id="failures"
         ),
         pytest.param(
-            {"outputs": [{"status": "missing"}, {"status": "evaluation_failed_without_image"}]}, id="absences"
+            {"outputs": [{"status": "missing"}, {"status": "evaluator_failed_without_image"}]}, id="absences"
         ),
         pytest.param({"ending": "failed"}, id="the run ended"),
+        pytest.param({"ending": "manifest_failed"}, id="the manifest failed"),
     ],
 )
 def test_the_engines_free_text_about_a_failure_reaches_no_response_record_or_log(
@@ -179,7 +179,7 @@ def test_the_engines_free_text_about_a_failure_reaches_no_response_record_or_log
     caplog: pytest.LogCaptureFixture,
     report: dict[str, Any],
 ) -> None:
-    allow_outputs(2, monkeypatch)
+    allow_outputs(2, monkeypatch, engine)
     engine.report(**report)
     caplog.set_level("DEBUG")
     version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
@@ -201,7 +201,7 @@ def test_a_manifest_with_an_unknown_output_status_is_a_malformed_report_that_rep
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    allow_outputs(2, monkeypatch)
+    allow_outputs(2, monkeypatch, engine)
     engine.linger_after_finishing()  # the process stays alive, so the unreadable manifest is a failure and not a death
     engine.report(outputs=[{}, {"status": f"exploded: {DIAGNOSTIC}"}])
     caplog.set_level("DEBUG")
@@ -210,7 +210,7 @@ def test_a_manifest_with_an_unknown_output_status_is_a_malformed_report_that_rep
         attempt_id = studio.post("/api/project/approvals", json={"version": version}).json()["attempt_id"]
         (launch,) = engine.await_launches(1)
         engine.release_render()
-        wait_until(lambda: (launch.run_dir / "manifest.json").exists(), "the engine's manifest")
+        wait_until(lambda: (launch.evaluation_dir / "manifest.json").exists(), "the engine's manifest")
         response = studio.get(f"{ATTEMPT}/{attempt_id}")
         recorded = engine_text_anywhere_trellis_wrote(baseline.path, attempt_id)
         engine.release_exit()

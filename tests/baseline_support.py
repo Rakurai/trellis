@@ -26,8 +26,9 @@ from fastapi.testclient import TestClient
 
 from conftest import LOOPBACK_BASE_URL, make_project
 from proposal_support import FakeNodeTypes
+from substitute_engine import SCORES
 from trellis_studio.agent.runtime import AgentRuntime
-from trellis_studio.engine_adapter import ProcessIdentity
+from trellis_studio.engine_adapter import EngineCommands, ProcessIdentity
 from trellis_studio.node_types import NodeTypeSource
 
 PROPOSAL_REF = "refs/trellis/proposal/integration"
@@ -139,21 +140,45 @@ class BaselineProject:
 
 @dataclass
 class Invocation:
+    """What one `evaluate` invocation recorded: the target it was given and what the target held."""
+
     run_id: str
-    run_dir: Path
-    workflow: bytes
-    seeds: list[int]
-    output_count: int
+    run_dir: Path  # the engine's output root
+    target: Path
+    argv: list[str]
+    comfyui_url: str | None
+    has_import_record: bool
+    axes: list[str]
+    pinned_inputs: list[dict[str, object]]
     bindings: list[dict[str, str]]
-    evaluation_version: str
+    workflow: bytes  # the target's `source.json`
+
+    @property
+    def evaluation_dir(self) -> Path:
+        """Where the engine writes this run's `status.json`, `manifest.json` and outputs."""
+        return self.run_dir / "evaluations" / self.run_id
+
+    @property
+    def seed(self) -> object:
+        return self.pinned_inputs[0]["value"] if self.pinned_inputs else None
+
+
+@dataclass
+class ImportRecord:
+    """What one `import` invocation recorded."""
+
+    argv: list[str]
+    target: Path
+    comfyui_url: str | None
 
 
 class SubstituteEngine:
-    """The substitute engine's launch command and its marker-file controls."""
+    """The substitute engine's command and its marker-file controls."""
 
     def __init__(self, control: Path) -> None:
         self.control = control
         self.command = [sys.executable, str(ENGINE_SCRIPT)]
+        self.commands = EngineCommands(import_command=self.command, evaluate_command=self.command)
 
     def release_render(self) -> None:
         (self.control / "release-render").touch()
@@ -163,17 +188,35 @@ class SubstituteEngine:
         outputs: list[dict[str, object]] | None = None,
         aggregates: dict[str, float] | None = None,
         ending: str | None = None,
-        crash_after: int | None = None,
+        evaluator_kind: str | None = None,
+        failure: dict[str, str | None] | None = None,
     ) -> None:
-        """Shape the evidence the substitute's manifest reports; see `substitute_engine` for the keys."""
+        """Shape what the substitute reports; see `substitute_engine` for the keys."""
         body: dict[str, object] = {"outputs": outputs or []}
-        if aggregates is not None:
-            body["aggregates"] = aggregates
-        if ending is not None:
-            body["ending"] = ending
-        if crash_after is not None:
-            body["crash_after"] = crash_after
+        for key, value in (
+            ("aggregates", aggregates),
+            ("ending", ending),
+            ("evaluator_kind", evaluator_kind),
+            ("failure", failure),
+        ):
+            if value is not None:
+                body[key] = value
         (self.control / "report.json").write_text(json.dumps(body))
+
+    def default_scores(self, scores: dict[str, float]) -> None:
+        (self.control / "default-scores.json").write_text(json.dumps(scores))
+
+    def output_count(self, count: int) -> None:
+        """The number of `SaveImage` outputs the next imports create."""
+        (self.control / "output-count").write_text(str(count))
+
+    def template(self, template: dict[str, object]) -> None:
+        """The API-format template the next imports write, in place of the default."""
+        (self.control / "template.json").write_text(json.dumps(template))
+
+    def fail_import(self, text: str) -> None:
+        """Make `import` print `text` to stderr and exit 1 before creating anything."""
+        (self.control / "fail-import").write_text(text)
 
     def linger_after_finishing(self) -> None:
         (self.control / "linger").touch()
@@ -189,14 +232,23 @@ class SubstituteEngine:
                 Invocation(
                     run_id=body["run_id"],
                     run_dir=Path(body["run_dir"]),
-                    workflow=record.with_suffix(".workflow").read_bytes(),
-                    seeds=body["seeds"],
-                    output_count=body["output_count"],
+                    target=Path(body["target"]),
+                    argv=body["argv"],
+                    comfyui_url=body["comfyui_url"],
+                    has_import_record=body["has_import_record"],
+                    axes=body["axes"],
+                    pinned_inputs=body["pinned_inputs"],
                     bindings=body["bindings"],
-                    evaluation_version=body["evaluation_version"],
+                    workflow=record.with_suffix(".workflow").read_bytes(),
                 )
             )
         return found
+
+    def imports(self) -> list[ImportRecord]:
+        directory = self.control / "imports"
+        files = sorted(directory.glob("*.json")) if directory.exists() else []
+        records = [json.loads(file.read_text()) for file in files]
+        return [ImportRecord(r["argv"], Path(r["target"]), r["comfyui_url"]) for r in records]
 
     def kill(self, run_id: str) -> None:
         """End the engine process of one run at once, as a crash or the operating system does, with no cleanup."""
@@ -228,25 +280,19 @@ class SubstituteEngine:
     def launch_stray(self, run_dir: Path, run_id: str) -> subprocess.Popen[bytes]:
         """Start a substitute engine that no attempt records, as a launch whose record write never happened leaves."""
         run_dir.mkdir(parents=True)
-        (run_dir / ENGINE_WORKFLOW_FILE).write_bytes(WORKFLOW_BYTES)
-        goal = {"evaluation_version": EVALUATION_VERSION, "seeds": [7], "output_count": 1}
-        (run_dir / "goal-spec.json").write_text(json.dumps({**goal, "bindings": [], "checks": []}))
+        source, target = run_dir.parent / ENGINE_WORKFLOW_FILE, run_dir.parent / "stray-target"
+        source.write_bytes(WORKFLOW_BYTES)
+        subprocess.run([*self.command, "import", str(source), str(target)], check=True, capture_output=True)
+        manifest = target / "clo" / "manifest.json"
+        configured = {**json.loads(manifest.read_text()), "platform_config": {"output_root": str(run_dir)}}
+        manifest.write_text(json.dumps(configured))
+        (target / "bindings.yaml").write_text(json.dumps({"bindings": []}))
         return subprocess.Popen(
-            [
-                *self.command,
-                "evaluate",
-                "--run-dir",
-                str(run_dir),
-                "--run-id",
-                run_id,
-                "--workflow",
-                str(run_dir / ENGINE_WORKFLOW_FILE),
-                "--goal-spec",
-                str(run_dir / "goal-spec.json"),
-            ],
+            [*self.command, "evaluate", "-d", str(target), "-o", "json"],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            env={**os.environ, "COMFY_OPT_RUN_ID": run_id},
             start_new_session=True,
         )
 
@@ -283,7 +329,7 @@ def open_studio(
 
     app = create_app(
         project_path=project,
-        engine_command=engine.command,
+        engine_commands=engine.commands,
         node_types=node_types or FakeNodeTypes(),
         agent=agent,
     )
@@ -291,11 +337,13 @@ def open_studio(
         yield client
 
 
-def allow_outputs(count: int, monkeypatch: "pytest.MonkeyPatch") -> None:
-    """Lift the adapter's one-output capacity so a test can approve a batch; remove with the adapter's limit."""
+def allow_outputs(count: int, monkeypatch: "pytest.MonkeyPatch", engine: SubstituteEngine) -> None:
+    """Lift the adapter's one-output capacity so a test can approve a batch, and make the substitute's imports create
+    that many `SaveImage` outputs; remove with the adapter's limit."""
     from trellis_studio.engine_adapter import EngineAdapter
 
     monkeypatch.setattr(EngineAdapter, "capacity", count)
+    engine.output_count(count)
 
 
 def batch_config(*checks: dict[str, object], seeds: tuple[int, ...] = (11, 22, 33)) -> dict[str, object]:
@@ -309,5 +357,7 @@ def batch_config(*checks: dict[str, object], seeds: tuple[int, ...] = (11, 22, 3
 def set_control_directory(directory: Path, monkeypatch_setenv: Callable[[str, str], None]) -> SubstituteEngine:
     directory.mkdir()
     monkeypatch_setenv("SUBSTITUTE_ENGINE_CONTROL", str(directory))
-    return SubstituteEngine(directory)
+    engine = SubstituteEngine(directory)
+    engine.default_scores(SCORES)  # an axis a test does not name scores 0.0, as the engine's placeholder scorer does
+    return engine
 

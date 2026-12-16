@@ -51,7 +51,7 @@ def test_an_attempt_is_read_without_asking_comfyui_so_it_survives_comfyui_being_
         )
         finished = studio.get(f"/api/project/attempts/{attempt_id}").json()
 
-    down = create_app(project_path=baseline.path, engine_command=engine.command, node_types=unreachable_comfyui())
+    down = create_app(project_path=baseline.path, engine_commands=engine.commands, node_types=unreachable_comfyui())
     with TestClient(down, base_url=LOOPBACK_BASE_URL, client=("127.0.0.1", 50000)) as reopened:
         shown = reopened.get(f"/api/project/attempts/{attempt_id}")
         again = reopened.post("/api/project/approvals", json={"version": version})

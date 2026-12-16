@@ -1,7 +1,9 @@
 """Qualifying a baseline result against its checks (slice #86, R1-R7), through real routes with the substitute engine
-as a separate process. The substitute reports numbers, detections and aggregates only; every verdict is Trellis's.
+as a separate process. The substitute reports numbers and aggregates only, and no detections, as the engine does; every
+verdict is Trellis's.
 
-The substitute reports `aesthetic` 0.8125 and `adherence` 0.5 for its one output unless a test shapes the report.
+The engine's fixture default scores `aesthetic` 0.8125 and `adherence` 0.5 for its one output unless a test shapes the
+report, and any other axis 0.0, as the engine's placeholder scorer does.
 The engine supports one output per approval, so the outputs-versus-aggregate cases are in `test_qualification.py`.
 
 Wire contract (Pydantic owns it). A complete attempt's `result` gains:
@@ -133,7 +135,7 @@ def test_trellis_judges_the_threshold_itself_and_never_the_engines_own_pass_or_f
 def test_an_aggregate_never_stands_in_for_a_per_output_check_nor_the_per_output_scores_for_an_aggregate_check(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    engine.report(aggregates={"sharpness": 0.9})
+    engine.report(outputs=[{"scores": {"aesthetic": 0.8125}}], aggregates={"sharpness": 0.9})
     version = baseline.commit(
         config_with(
             check("each-sharp", "sharpness", at_least(0.1)),
@@ -148,35 +150,25 @@ def test_an_aggregate_never_stands_in_for_a_per_output_check_nor_the_per_output_
     assert result["qualification"]["qualifies"] is False
 
 
-@pytest.mark.parametrize(
-    ("detections", "expected"),
-    [
-        pytest.param([], "passed", id="looked and found nothing"),
-        pytest.param([{"element": "watermark", "evidence": "region-3"}], "failed", id="found"),
-        pytest.param(None, "unverified", id="no detection report"),
-    ],
-)
-def test_a_required_check_that_an_element_is_absent_holds_only_when_the_engine_reports_no_such_detection(
-    baseline: BaselineProject, engine: SubstituteEngine, detections: list[dict[str, str]] | None, expected: str
+@pytest.mark.parametrize("claim", [True, False])
+def test_a_check_on_a_detection_is_unverified_because_the_engine_reports_no_detections_whatever_it_claims(
+    baseline: BaselineProject, engine: SubstituteEngine, claim: bool
 ) -> None:
-    output: dict[str, object] = {} if detections is None else {"detections": detections}
-    engine.report(outputs=[output])
+    engine.report(outputs=[{"checks": {"no-watermark": claim}}])
     absent: dict[str, object] = {"kind": "detection", "holds_when": "absent"}
     version = baseline.commit(config_with(check("no-watermark", "watermark", absent)))
     with open_studio(baseline.path, engine) as studio:
         assert studio.get("/api/project/run-config").json()["problems"] == []
         result = run_to_result(studio, engine, version)
 
-    assert verdict_of(result, "no-watermark") == ("output-1", expected)
-    assert result["qualification"]["qualifies"] is (expected == "passed")
+    assert verdict_of(result, "no-watermark") == ("output-1", "unverified")
+    assert result["qualification"]["qualifies"] is False
 
 
 def test_verdicts_are_the_approved_checks_applied_to_retained_evidence_after_the_engine_files_are_gone_and_a_reopen(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    engine.report(
-        outputs=[{"detections": [{"element": "watermark", "evidence": "region-3"}]}], aggregates={"adherence": 0.5}
-    )
+    engine.report(aggregates={"adherence": 0.5})
     version = baseline.commit(
         config_with(
             check("floor", "aesthetic", at_least(0.9)),
@@ -199,5 +191,5 @@ def test_verdicts_are_the_approved_checks_applied_to_retained_evidence_after_the
     with open_studio(baseline.path, engine) as reopened:
         after = reopened.get(f"{ATTEMPT}/{attempt_id}").json()["result"]
 
-    assert [v["verdict"] for v in before["verdicts"]] == ["failed", "failed", "passed"]
+    assert [v["verdict"] for v in before["verdicts"]] == ["failed", "unverified", "passed"]
     assert after == before

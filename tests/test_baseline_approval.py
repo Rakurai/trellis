@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from baseline_support import (
-    EVALUATION_VERSION,
     PNG,
     REFERENCE,
     SLOT,
@@ -167,11 +166,10 @@ def test_the_attempt_records_what_was_approved_and_the_engine_runs_exactly_the_c
     assert attempt["output_count"] == 1
     assert attempt["bindings"] == [{"slot": SLOT, "reference": REFERENCE, "purpose": "structure"}]
     assert launch.workflow == WORKFLOW_BYTES
-    assert launch.seeds == [1234]
-    assert launch.output_count == 1
-    assert launch.evaluation_version == EVALUATION_VERSION
+    assert launch.seed == 1234
+    assert launch.axes == ["aesthetic"]
     assert [binding["slot"] for binding in launch.bindings] == [SLOT]
-    assert Path(launch.bindings[0]["reference_file"]).read_bytes() == PNG
+    assert (launch.target / launch.bindings[0]["image"]).read_bytes() == PNG
 
 
 def test_viewing_drafting_and_navigating_never_start_a_render(

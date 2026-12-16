@@ -12,7 +12,7 @@ def test_the_next_version_is_approved_after_the_first_finished_without_anyone_op
         first = approve(studio, first_version).json()
         invocation = engine.await_launches(1)[0]
         engine.release_render()
-        wait_until(lambda: (invocation.run_dir / "manifest.json").exists(), "the engine's manifest")
+        wait_until(lambda: (invocation.evaluation_dir / "manifest.json").exists(), "the engine's manifest")
         second_version = baseline.commit(complete_run_config(budget={"seeds": [99], "output_count": 1}))
 
         later = approve(studio, second_version)
