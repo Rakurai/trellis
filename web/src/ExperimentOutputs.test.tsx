@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
@@ -37,7 +38,10 @@ const slots: Slot[] = [
   { replica: 1, node: "12", index: 0, result: "scored", image: available(1, "12", 0) },
 ];
 
+let served: Slot[] = [];
+
 function fakeTarget(outputs: Slot[]) {
+  served = outputs;
   let project: unknown = null;
   const fetch = async (input: Request | string | URL, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input, init);
@@ -61,7 +65,7 @@ function fakeTarget(outputs: Slot[]) {
         experiment: "exp-001",
         outcome: "success",
         image: { status: "unavailable", reason: "ambiguous", message: "This record holds several outputs." },
-        outputs,
+        outputs: served,
       });
     return new Response(null, { status: 404 });
   };
@@ -81,6 +85,12 @@ async function openExperiment(outputs: Slot[]) {
   window.history.pushState(null, "", `/runs/${RUN.id}/experiments/${COMMIT}`);
   window.dispatchEvent(new PopStateEvent("popstate"));
   return within(await screen.findByRole("main"));
+}
+
+/** A stale query refetches when the page becomes visible again. */
+function refocus() {
+  act(() => focusManager.setFocused(false));
+  act(() => focusManager.setFocused(true));
 }
 
 const label = (slot: Slot) => `Replica ${slot.replica} · node ${slot.node} · output ${slot.index}`;
@@ -121,4 +131,64 @@ test("an unavailable slot never takes a neighbor's image", async () => {
   expect(images.map((image) => image.getAttribute("src"))).toEqual(
     [0, 2, 3, 5].map((position) => expect.stringContaining((slots[position]!.image as { url: string }).url)),
   );
+});
+
+/* A producer may state one identity twice, and a corrupt slot may state a verified neighbor's node and index. */
+const MISMATCH = { status: "unavailable", reason: "identity_mismatch", message: MISMATCH_WORDS } as const;
+const repeated: Slot[] = [
+  { replica: 0, node: "9", index: 0, result: "scored", image: { ...available(0, "9", 0) } },
+  { replica: 0, node: "9", index: 0, result: "scored", image: MISMATCH },
+  { replica: 0, node: "9", index: 0, result: "scored", image: MISMATCH },
+  { replica: 0, node: "12", index: 0, result: "scored", image: available(0, "12", 0) },
+];
+
+test("repeated identities render one distinct item each without a duplicate-key warning", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    const main = await openExperiment(repeated);
+
+    const items = within(await main.findByRole("list", { name: "Outputs" })).getAllByRole("listitem");
+    expect(items).toHaveLength(4);
+    expect(main.getAllByRole("img").map((image) => image.getAttribute("src"))).toEqual(
+      [0, 3].map((position) => expect.stringContaining((repeated[position]!.image as { url: string }).url)),
+    );
+    expect(errors.mock.calls.filter((call) => String(call[0]).includes("same key"))).toEqual([]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a corrupt slot is never labelled as its stated identity and keeps its explicit mismatch reason", async () => {
+  const main = await openExperiment(repeated);
+
+  const items = within(await main.findByRole("list", { name: "Outputs" })).getAllByRole("listitem");
+  expect(items[0]).toHaveTextContent("Replica 0 · node 9 · output 0");
+  for (const corrupt of [items[1]!, items[2]!]) {
+    expect(corrupt).not.toHaveTextContent("Replica 0 · node 9 · output 0");
+    expect(corrupt).toHaveTextContent("Replica 0 manifest");
+    expect(corrupt).toHaveTextContent(MISMATCH_WORDS);
+    expect(within(corrupt).queryByRole("img")).toBeNull();
+  }
+});
+
+test("rerendering with repeated identities changed keeps each item with its own content", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    const main = await openExperiment(repeated);
+    await main.findByRole("list", { name: "Outputs" });
+
+    served = [repeated[0]!, repeated[1]!, repeated[3]!, repeated[0]!];
+    refocus();
+
+    const itemsNow = () => within(main.getByRole("list", { name: "Outputs" })).getAllByRole("listitem");
+    await waitFor(() => expect(within(itemsNow()[2]!).queryByRole("img")).not.toBeNull());
+    const items = itemsNow();
+    expect(items).toHaveLength(4);
+    expect(items[1]).toHaveTextContent(MISMATCH_WORDS);
+    expect(within(items[2]!).getByRole("img").getAttribute("src")).toContain(`/${COMMIT}/outputs/0/12/0/image`);
+    expect(items[3]).toHaveTextContent("Replica 0 · node 9 · output 0");
+    expect(errors.mock.calls.filter((call) => String(call[0]).includes("same key"))).toEqual([]);
+  } finally {
+    errors.mockRestore();
+  }
 });

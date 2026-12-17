@@ -7,7 +7,7 @@ export type RunThread = components["schemas"]["RunView"];
 type ExperimentRecord = components["schemas"]["ExperimentView"];
 
 /** What the experiment page shows in the image's place. Available and unavailable stay distinct; the words are the studio's. */
-export type RetainedImage = { kind: "available"; url: string } | { kind: "unavailable"; words: string };
+export type RetainedImage = { kind: "available"; url: string } | { kind: "unavailable"; reason: string; words: string };
 
 /** One output slot of the experiment, as the producer identified it. Its image is its own and never a neighbor's. */
 export type RetainedOutput = { replica: number; node: string; index: number; result: string; image: RetainedImage };
@@ -30,7 +30,7 @@ export const experimentKey = (runId: string, commit: string) => [...runsKey, run
 
 /** The one place the wire's image union becomes the view model's. */
 function decodeImage(image: ExperimentRecord["image"]): RetainedImage {
-  return image.status === "available" ? { kind: "available", url: image.url } : { kind: "unavailable", words: image.message };
+  return image.status === "available" ? { kind: "available", url: image.url } : { kind: "unavailable", reason: image.reason, words: image.message };
 }
 
 /** The target's run threads in the studio's order. A failed read throws the studio's words and never reads as an empty project. */
