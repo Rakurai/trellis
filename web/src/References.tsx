@@ -2,13 +2,26 @@ import { Alert, Box, Button, TextField, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
+import type { components } from "./api/schema";
 import { failureMessage } from "./api/failureMessage";
 
 const referencesKey = ["references"] as const;
 
-/** The roles an operator can assign, in the order the form offers them; `unassigned` is never chosen. */
-const assignableRoles = ["subject", "structure", "pose", "palette", "style", "texture", "other"] as const;
-type AssignableRole = (typeof assignableRoles)[number];
+type AssignableRole = components["schemas"]["ReferenceRoleRequest"]["role"];
+
+/**
+ * The roles an operator can assign, in the order the attach form and the list offer them; `unassigned` is never chosen.
+ * The record must name exactly the generated request's roles, so a vocabulary change fails typecheck here.
+ */
+const assignableRoles = Object.keys({
+  subject: true,
+  structure: true,
+  pose: true,
+  palette: true,
+  style: true,
+  texture: true,
+  other: true,
+} satisfies Record<AssignableRole, true>) as AssignableRole[];
 
 /** The project's references, shared by the list and by anything that binds one. */
 export function useReferences() {
@@ -56,6 +69,18 @@ export function References() {
       if (fileInput.current) fileInput.current.value = "";
       await queries.invalidateQueries({ queryKey: referencesKey });
     },
+  });
+
+  const changeRole = useMutation({
+    mutationFn: async (change: { id: string; role: AssignableRole }) => {
+      const { error } = await api.PUT("/api/project/references/{reference_id}/role", {
+        params: { path: { reference_id: change.id } },
+        body: { role: change.role },
+      });
+      if (error) throw new Error(failureMessage(error, "The studio did not change the role."));
+    },
+    // Whether or not the studio accepted it, the list shows what the studio stored.
+    onSettled: () => queries.invalidateQueries({ queryKey: referencesKey }),
   });
 
   return (
@@ -108,6 +133,7 @@ export function References() {
         </Button>
       </Box>
       {attach.isError && <Alert severity="error">{attach.error.message}</Alert>}
+      {changeRole.isError && <Alert severity="error">{changeRole.error.message}</Alert>}
       {references.isError && <Alert severity="error">{references.error.message}</Alert>}
       <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "flex", flexWrap: "wrap", gap: 2 }}>
         {references.data?.map((reference) => (
@@ -119,11 +145,32 @@ export function References() {
               sx={{ width: "100%", height: 100, objectFit: "cover", borderRadius: 1, bgcolor: "#1C1F24" }}
             />
             <Typography sx={{ fontSize: 12.5 }}>{reference.purpose}</Typography>
-            <Typography
-              sx={{ fontSize: 11.5, color: reference.role === "unassigned" ? "warning.main" : "text.secondary" }}
+            {reference.role === "unassigned" && (
+              <Typography sx={{ fontSize: 11.5, color: "warning.main" }}>Role not assigned (unassigned)</Typography>
+            )}
+            <TextField
+              select
+              size="small"
+              label="Role"
+              value={reference.role}
+              onChange={(event) => changeRole.mutate({ id: reference.id, role: event.target.value as AssignableRole })}
+              slotProps={{
+                select: { native: true },
+                inputLabel: { shrink: true },
+                htmlInput: { "aria-label": `Role of ${reference.filename}` },
+              }}
             >
-              Role: {reference.role}
-            </Typography>
+              {reference.role === "unassigned" && (
+                <option value="unassigned" disabled>
+                  unassigned
+                </option>
+              )}
+              {assignableRoles.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </TextField>
           </Box>
         ))}
       </Box>
