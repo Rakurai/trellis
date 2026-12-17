@@ -17,7 +17,7 @@ The operator decides what to try and what to keep. Optimus searches within the a
 
 ## Authority
 
-Only the operator's explicit actions launch execution, pause, resume, stop, revalidate, accept or decline. Approving a proposal authorizes the displayed version; a changed proposal needs fresh approval. Retrying the same approval returns the same attempt, and retrying acceptance never advances Main twice. After a failed or interrupted attempt, **Run again** is a separate explicit action that records a new attempt for the same proposal version. Drafting, viewing, forking, reading, discussing and selecting a result never submit a render. A conversational recommendation never performs an authorized action.
+Only the operator's explicit actions launch execution, pause, resume, stop, revalidate, accept or decline. Approving a proposal authorizes the displayed version; a changed proposal needs fresh approval. Retrying the same approval returns the same attempt, and retrying acceptance never advances Main twice. When an attempt is eligible for retry, **Run again** is a separate explicit action that records a new attempt for the same proposal version. Drafting, viewing, forking, reading, discussing and selecting a result never submit a render. A conversational recommendation never performs an authorized action.
 
 Sending a message authorizes a reply. The Studio Agent asks brief clarifying questions and translates a request into a goal and a scoped tool action. The same approval, budget and safety rules apply through chat and direct controls. The agent neither picks a winner nor steers the optimizer. A changed objective or constraint needs operator approval. An iteration budget bounds the search without prescribing individual edits.
 
