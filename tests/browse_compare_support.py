@@ -146,6 +146,7 @@ def record(
     metrics_before: dict[str, float] | None = None,
     metrics_after: dict[str, float] | None = None,
     fenced: bool = True,
+    raw_block: str | None = None,
     hypothesis: str | None = None,
     artifacts: bool = True,
 ) -> str:
@@ -176,7 +177,9 @@ def record(
     story = hypothesis or f"{PRIVATE_NOTE}-hypothesis-{run}-{name}"
     sections = f"Hypothesis:\n{story}\n\nChange:\nAdjust the sampler.\n\nResult:\nNo metrics."
     block = ""
-    if fenced:
+    if raw_block is not None:
+        block = f"\n\n```clo-metrics\n{raw_block}\n```"
+    elif fenced:
         payload = {"metrics_before": metrics_before or {}, "metrics_after": metrics_after or {}}
         block = "\n\n```clo-metrics\n" + json.dumps(payload, indent=2) + "\n```"
     message = f"clo-exp: {story[:60]}\n\n{sections}\n\n" + "\n".join(trailers) + block

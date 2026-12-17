@@ -62,6 +62,9 @@ _CONSTRAINT_PREFIX = "CLO-Constraint:"
 _CONSTRAINT_STATUSES = ("passed", "failed", "unverified")
 _METRICS_BLOCK = re.compile(r"```clo-metrics\s*\n(.*?)\n```", re.DOTALL)
 _EVIDENCE_LIMIT = 500
+MAX_DIFF_BYTES = 1_048_576
+"""The largest raw diff the comparison shows: 1 MiB, four times one workflow source's limit, so any pair of ordinary
+sources fits. A larger diff is reported as `diff_too_large`, never clipped."""
 _NUMBER = re.compile(r"-?\d+(\.\d+)?([eE][-+]?\d+)?")
 _REASON = re.compile(r"[a-z][a-z0-9_]{0,63}")
 UNRECOGNIZED_REASON = "unrecognized"
@@ -171,6 +174,24 @@ def _git(project: Path, *args: str) -> bytes:
     if result.returncode != 0:
         raise StudioError(ErrorKind.NOT_A_TRELLIS_PROJECT, "The repository's runs cannot be read.")
     return result.stdout
+
+
+def _git_bounded(project: Path, limit: int, *args: str) -> bytes | None:
+    """Git's output when it fits `limit` bytes, None when it does not. At most `limit + 1` bytes are ever buffered:
+    Git is stopped as soon as the output passes the limit."""
+    command = git_command(project, *args)
+    command.insert(1, "--no-optional-locks")
+    with subprocess.Popen(
+        command, env=git_environment(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    ) as process:
+        assert process.stdout is not None
+        output = process.stdout.read(limit + 1)
+        if len(output) > limit:
+            process.kill()
+            return None
+        if process.wait() != 0:
+            raise StudioError(ErrorKind.NOT_A_TRELLIS_PROJECT, "The repository's runs cannot be read.")
+    return output
 
 
 def _runs(project: Path) -> list[_Run]:
@@ -554,12 +575,13 @@ ComparisonEdits = Annotated[EditsAvailable | EditsUnavailable, Field(discriminat
 class DiffAvailable(BaseModel):
     status: Literal["available"] = "available"
     text: str
-    """Unified diff of `surfaces/` and `template.json`; empty when the two revisions state the same sources."""
+    """Unified diff of `surfaces/` and `template.json`, at most `MAX_DIFF_BYTES`; empty when the two revisions state
+    the same sources. A larger diff is `DiffUnavailable` with `diff_too_large`."""
 
 
 class DiffUnavailable(BaseModel):
     status: Literal["unavailable"] = "unavailable"
-    reason: Literal["base_missing"] = "base_missing"
+    reason: Literal["base_missing", "diff_too_large"] = "base_missing"
 
 
 ComparisonDiff = Annotated[DiffAvailable | DiffUnavailable, Field(discriminator="status")]
@@ -693,9 +715,10 @@ def _edits(project: Path, base: str, selected: str) -> ComparisonEdits:
         return EditsUnavailable(reason="source_unreadable")
 
 
-def _diff(project: Path, base: str, selected: str) -> DiffAvailable:
-    text = _git(
+def _diff(project: Path, base: str, selected: str) -> DiffAvailable | DiffUnavailable:
+    text = _git_bounded(
         project,
+        MAX_DIFF_BYTES,
         "diff",
         "--no-ext-diff",
         "--no-textconv",
@@ -707,6 +730,8 @@ def _diff(project: Path, base: str, selected: str) -> DiffAvailable:
         "surfaces/",
         "template.json",
     )
+    if text is None:
+        return DiffUnavailable(reason="diff_too_large")
     return DiffAvailable(text=text.decode(errors="replace"))
 
 
@@ -714,18 +739,32 @@ def _message(project: Path, commit: str) -> str:
     return _git(project, "log", "-1", "--format=%B", commit, "--").decode(errors="replace")
 
 
+def _finite(value: object) -> float | None:
+    """The finite number a JSON entry states. A boolean, text, a container, an infinity or an integer too large for a
+    float is no measure."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _vector(message: str) -> dict[str, float | None]:
-    """The record's own measures by name: the fenced block's `metrics_after`, read as the producer reads it, with the
-    primary metric's name and value from its trailers. A name with no finite value maps to None."""
+    """The record's own measures by name: the fenced block's `metrics_after`, with the primary metric's name and value
+    from its trailers. A name with no valid finite value maps to None, whatever its neighbours state; a block that
+    cannot be read at all, or one whose `metrics_after` is not an object, names nothing."""
     measures: dict[str, float | None] = {}
     block = _METRICS_BLOCK.search(message)
     if block is not None:
         try:
-            after = json.loads(block.group(1)).get("metrics_after", {})
-            numbers = {str(name): float(value) for name, value in after.items()}
-            measures = {name: value if math.isfinite(value) else None for name, value in numbers.items()}
-        except (ValueError, TypeError, AttributeError):
-            measures = {}
+            document = json.loads(block.group(1))
+        except (ValueError, RecursionError):
+            document = None
+        after = document.get("metrics_after") if isinstance(document, dict) else None
+        if isinstance(after, dict):
+            measures = {str(name): _finite(value) for name, value in after.items()}
     stated: dict[str, set[str]] = {}
     for key, value in _FIELD.findall(message):
         stated.setdefault(key, set()).add(value)

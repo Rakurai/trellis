@@ -1023,9 +1023,9 @@ export interface components {
             /**
              * Reason
              * @default base_missing
-             * @constant
+             * @enum {string}
              */
-            reason: "base_missing";
+            reason: "base_missing" | "diff_too_large";
         };
         /**
          * Direction

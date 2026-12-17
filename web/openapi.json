@@ -3809,7 +3809,10 @@
           },
           "reason": {
             "type": "string",
-            "const": "base_missing",
+            "enum": [
+              "base_missing",
+              "diff_too_large"
+            ],
             "title": "Reason",
             "default": "base_missing"
           }
