@@ -4,7 +4,6 @@ import { mkdir, mkdtemp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { deflateSync } from "node:zlib";
 import { test as base } from "@playwright/test";
 
 export interface Studio {
@@ -93,49 +92,11 @@ export const test = base.extend<{ studio: Studio }>({
 
 export { expect } from "@playwright/test";
 
-const crcTable = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let bit = 0; bit < 8; bit++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-function crc32(bytes: Buffer): number {
-  let c = 0xffffffff;
-  for (const byte of bytes) c = crcTable[(c ^ byte) & 0xff]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function pngChunk(kind: string, data: Buffer): Buffer {
-  const body = Buffer.concat([Buffer.from(kind, "ascii"), data]);
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(body));
-  return Buffer.concat([length, body, crc]);
-}
-
-/** A genuine RGB PNG of diagonal stripes, so the browser decodes a real picture. */
-export function stripedPng(side = 64): Buffer {
-  const rows: Buffer[] = [];
-  for (let y = 0; y < side; y++) {
-    const row = Buffer.alloc(1 + side * 3);
-    for (let x = 0; x < side; x++) {
-      const stripe = (x + y) % 16 < 8;
-      row.set(stripe ? [200, 90, 40] : [30, 60, 140], 1 + x * 3);
-    }
-    rows.push(row);
-  }
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(side, 0);
-  header.writeUInt32BE(side, 4);
-  header.set([8, 2, 0, 0, 0], 8);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk("IHDR", header),
-    pngChunk("IDAT", deflateSync(Buffer.concat(rows))),
-    pngChunk("IEND", Buffer.alloc(0)),
-  ]);
-}
+/** A small valid PNG literal (the same fixture as references.spec.ts), so the browser decodes a real picture. */
+const PIXEL_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 function git(directory: string, input: Buffer | null, ...args: string[]): string {
   const identity = ["-c", "user.name=Trellis test", "-c", "user.email=test@example.invalid"];
@@ -208,7 +169,7 @@ export function seedUnverifiedResult(project: string, options: { retainImage: bo
 
   const attemptId = "5e1ec7ed0000000000000000000000a1";
   const directory = join(project, ".git", "trellis-studio", "attempts", attemptId);
-  const image = options.retainImage ? stripedPng() : null;
+  const image = options.retainImage ? Buffer.from(PIXEL_PNG) : null;
   put(
     join(directory, "attempt.json"),
     JSON.stringify({
