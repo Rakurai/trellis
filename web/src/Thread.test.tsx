@@ -41,6 +41,16 @@ test("a sent message appears, the composer clears and the reply streams in as it
   expect(within(conversation).getByText("Hello")).toBeVisible();
 });
 
+test("a message is sent and shown exactly as written, whatever it contains", async () => {
+  const text = "Use the key sk-test-1234 and $STUDIO_TOKEN in the prompt, as written.";
+  const { conversation } = await openThread();
+
+  await send(conversation, text);
+
+  expect(await within(conversation).findByText(text)).toBeVisible();
+  expect(within(conversation).queryByRole("alert")).toBeNull();
+});
+
 test("new streamed text leaves the draft being typed untouched", async () => {
   const { studio, conversation } = await openThread();
   await send(conversation, "Draw a lighthouse");

@@ -54,8 +54,6 @@ interface Options {
   forks?: FakeForkSeed[];
   /** What Main holds and how accepting answers. Without it Main is empty and no result has an acceptance review. */
   main?: FakeMain;
-  /** The project's trusted values: handles already registered, and whether this machine has a credential store. */
-  trusted?: { handles?: { handle: string; state?: "resolved" | "unresolved" }[]; storeAvailable?: boolean };
 }
 
 /** A fork workspace the studio already stores. */
@@ -186,12 +184,6 @@ export function fakeStudio(options: Options = {}) {
   const references = [...(options.references ?? [])];
   const stops: string[] = [];
   const attachments: { fields: string[]; purpose: string }[] = [];
-  // The fake keeps each value only to let a test see what was sent. No response carries it, as the real server's do not.
-  const trustedStates = new Map<string, "resolved" | "unresolved">(
-    (options.trusted?.handles ?? []).map((entry) => [entry.handle, entry.state ?? "resolved"]),
-  );
-  const trustedSent: { handle: string; value: string }[] = [];
-  const storeAvailable = options.trusted?.storeAvailable ?? true;
   const proposal = fakeProposal(references, options.proposal);
   const events = fakeEventStream();
   const forks = new Map<string, StoredFork>();
@@ -432,28 +424,6 @@ export function fakeStudio(options: Options = {}) {
     }
     const forked = await forkResponse(path, request);
     if (forked) return forked;
-    if (path === "/api/project/trusted")
-      return Response.json({
-        store_available: storeAvailable,
-        handles: [...trustedStates].map(([handle, state]) => ({ handle, state })),
-      } satisfies Schemas["TrustedListing"]);
-    const trustedHandle = path.match(/^\/api\/project\/trusted\/([^/]+)$/);
-    if (trustedHandle && request.method === "PUT") {
-      const handle = decodeURIComponent(trustedHandle[1] ?? "");
-      const { value } = (await request.json()) as { value: string };
-      if (!storeAvailable) return refusal("trusted_store_unavailable", "This machine has no usable credential store, so no value was registered.", 503);
-      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(handle) || value === "")
-        return refusal("trusted_entry_invalid", "A handle is letters, digits and underscores starting with a letter, and a value cannot be empty.", 422);
-      trustedSent.push({ handle, value });
-      const replaced = trustedStates.has(handle);
-      trustedStates.set(handle, "resolved");
-      return Response.json({ handle, outcome: replaced ? "replaced" : "registered" } satisfies Schemas["TrustedOutcome"]);
-    }
-    if (trustedHandle && request.method === "DELETE") {
-      const handle = decodeURIComponent(trustedHandle[1] ?? "");
-      if (!trustedStates.delete(handle)) return refusal("trusted_handle_not_found", `No trusted value is registered as ${handle}.`, 404);
-      return Response.json({ handle, outcome: "deleted" } satisfies Schemas["TrustedOutcome"]);
-    }
     if (path === "/api/project/references" && request.method === "POST") {
       const form = await request.formData();
       const purpose = String(form.get("purpose") ?? "").trim();
@@ -627,10 +597,6 @@ export function fakeStudio(options: Options = {}) {
       acceptRefusal.current = undefined;
     },
   };
-  const trusted = {
-    /** Each registration the studio received, as the request carried it. */
-    sent: trustedSent,
-  };
   const referenceControl = {
     /** Each attach request the studio received: the form fields it carried and the purpose as the operator typed it. */
     attachments,
@@ -638,7 +604,6 @@ export function fakeStudio(options: Options = {}) {
   return {
     api: createApiClient({ baseUrl: "http://studio.test", fetch }),
     viewed,
-    trusted,
     thread: control,
     agent,
     events,
