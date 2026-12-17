@@ -146,7 +146,7 @@ test("an image that has gone missing from the project shows as unavailable while
   const third = await figure(3);
   expect(third.getByText("Image unavailable")).toBeVisible();
   expect(third.getByText("Evaluation failed. The image was rendered but could not be scored.")).toBeVisible();
-  expect(screen.getByText("Does not qualify")).toBeVisible();
+  expect(screen.getByText("Not every required check passed")).toBeVisible();
 });
 
 test("a result with at least one produced slot does not claim the run produced nothing", async () => {

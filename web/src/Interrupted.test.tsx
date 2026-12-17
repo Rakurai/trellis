@@ -14,7 +14,7 @@ import { createApiClient } from "./api/client";
  * and never "Running", never "The run ended without producing any usable output." (that sentence is a finished run
  * with no output, which is a different thing), and no button.
  *
- * Slice #120, R7: an interrupted attempt qualifies from the evidence it finished, so its verdict can be "Qualifies".
+ * Slice #120, R7: an interrupted attempt qualifies from the evidence it finished, so its checks can read "All required checks passed".
  * The Qualification section then says, beside that verdict, "This run was interrupted. The verdict uses only the
  * outputs it finished."
  */
@@ -93,7 +93,7 @@ test("the result of an interrupted attempt says so in words, keeps what finished
       "Outputs it finished are kept and every other output is shown as missing. Trellis did not start it again.",
     ),
   ).toBeVisible();
-  expect(result.getByText("Does not qualify")).toBeVisible();
+  expect(result.getByText("Not every required check passed")).toBeVisible();
   expect(result.getByText(/Floor, Output 2: missing evidence/)).toBeVisible();
   expect(result.queryByText(/Running/)).toBeNull();
   expect(within(screen.getByRole("figure", { name: "Output 1" })).getByRole("img", { name: "Output 1" })).toHaveAttribute(
@@ -115,7 +115,7 @@ const passed = (slot: string) => ({
   verdict: "passed",
 });
 
-test("an interrupted attempt whose finished outputs satisfy every check shows Qualifies beside its interrupted status", async () => {
+test("an interrupted attempt whose finished outputs satisfy every check shows All required checks passed beside its interrupted status", async () => {
   window.history.replaceState(null, "", "/results/a1");
   const attempt = interrupted([finished], [passed("output-1")]);
   render(
@@ -125,7 +125,7 @@ test("an interrupted attempt whose finished outputs satisfy every check shows Qu
   );
 
   const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
-  expect(qualification.getByText("Qualifies")).toBeVisible();
+  expect(qualification.getByText("All required checks passed")).toBeVisible();
   expect(qualification.getByText("This run was interrupted. The verdict uses only the outputs it finished.")).toBeVisible();
   expect(within(screen.getByRole("region", { name: "Result" })).queryAllByRole("button")).toEqual([]);
 });

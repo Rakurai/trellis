@@ -64,20 +64,39 @@ export function AcceptanceRegion({ attemptId, state }: { attemptId: string; stat
       )}
       {evidence && (
         <>
-          <Box component="section" aria-label="Workflow" sx={{ mt: 1 }}>
-            <Typography component="h3" sx={{ fontSize: 13, fontWeight: 600 }}>
-              Workflow
-            </Typography>
-            <Box component="ul" sx={{ m: 0, pl: 2 }}>
-              {evidence.workflow.nodes.map((node) => (
-                <Typography component="li" key={node.id} sx={{ fontSize: 13 }}>
-                  {node.type}
-                </Typography>
-              ))}
+          {evidence.workflow && (
+            <Box component="section" aria-label="Workflow" sx={{ mt: 1 }}>
+              <Typography component="h3" sx={{ fontSize: 13, fontWeight: 600 }}>
+                Workflow
+              </Typography>
+              <Box component="ul" sx={{ m: 0, pl: 2 }}>
+                {evidence.workflow.nodes.map((node) => (
+                  <Typography component="li" key={node.id} sx={{ fontSize: 13 }}>
+                    {node.type}
+                  </Typography>
+                ))}
+              </Box>
             </Box>
-          </Box>
+          )}
           <Typography sx={{ fontSize: 13, mt: 1 }}>Evaluation version {evidence.evaluation_version}</Typography>
           <VerdictList verdicts={evidence.verdicts} missed={evidence.missed_optional_targets} />
+          {evidence.warnings.length > 0 && (
+            <Alert severity="warning" role="region" aria-label="Warnings" sx={{ mt: 1 }}>
+              <Typography component="h3" sx={{ fontSize: 13, fontWeight: 600 }}>
+                Warnings
+              </Typography>
+              <Box component="ul" sx={{ m: 0, pl: 2 }}>
+                {evidence.warnings.map((warning) => (
+                  <Typography component="li" key={`${warning.kind}/${warning.check_id}/${warning.slot_id}`} sx={{ fontSize: 13 }}>
+                    {warning.message}
+                  </Typography>
+                ))}
+              </Box>
+              <Typography sx={{ fontSize: 13, mt: 0.5 }}>
+                Nothing is rescored or changed. Accepting the result is your decision.
+              </Typography>
+            </Alert>
+          )}
         </>
       )}
       {data?.offer.kind === "refused" && (
