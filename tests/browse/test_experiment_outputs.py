@@ -128,7 +128,13 @@ def multi_output_target(tmp_path: Path, **spec: Any) -> OptimusTarget:
 
 
 def outputs_of(client: TestClient, target: OptimusTarget, run: str = OLDER, number: int = 1) -> list[dict[str, Any]]:
-    runs = open_listed(client, target)
+    return outputs_in(client, open_listed(client, target), target, run, number)
+
+
+def outputs_in(
+    client: TestClient, runs: dict[str, dict[str, object]], target: OptimusTarget, run: str, number: int
+) -> list[dict[str, Any]]:
+    """The outputs of one experiment on an already opened target (a target opens once per session)."""
     response = read_experiment(client, runs, target.experiment(run, number), target)
     assert response.status_code == 200, response.text
     return list(response.json()["outputs"])
@@ -313,7 +319,14 @@ def test_an_identity_stated_twice_in_a_replica_is_ambiguous_for_both_slots_and_l
 
     outputs = outputs_of(client, target)
 
-    assert shown(client, outputs) == own_images(OLDER, 1, {IDENTITIES[0]: None, IDENTITIES[1]: None})
+    # Both entries state the same identity, so they are compared by position, not keyed by identity; an entry never
+    # reports an identity the manifest does not state (R4: no inference from position or file name).
+    assert [identity_of(output) for output in outputs] == [IDENTITIES[0], IDENTITIES[0], *IDENTITIES[2:]]
+    assert [served(client, output) for output in outputs] == [
+        None,
+        None,
+        *(slot_image(OLDER, 1, identity) for identity in IDENTITIES[2:]),
+    ]
 
 
 def test_a_manifest_that_repeats_a_replica_index_is_not_trusted_and_shows_no_output(
@@ -354,8 +367,9 @@ def test_two_runs_that_repeat_an_experiment_id_each_show_only_their_own_slots(
     lay_out(target, OLDER, 1)
     lay_out(target, NEWER, 1)
 
-    older = shown(client, outputs_of(client, target, OLDER, 1))
-    newer = shown(client, outputs_of(client, target, NEWER, 1))
+    runs = open_listed(client, target)
+    older = shown(client, outputs_in(client, runs, target, OLDER, 1))
+    newer = shown(client, outputs_in(client, runs, target, NEWER, 1))
 
     assert older == own_images(OLDER, 1, {})
     assert newer == own_images(NEWER, 1, {})
