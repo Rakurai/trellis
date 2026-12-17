@@ -473,6 +473,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/runs/{run_id}/experiments/{commit}/outputs/{replica}/{node}/{index}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Experiment Output */
+        get: operations["project_experiment_output_api_project_runs__run_id__experiments__commit__outputs__replica___node___index__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/location": {
         parameters: {
             query?: never;
@@ -958,6 +975,26 @@ export interface components {
             /** Outcome */
             outcome: string;
         };
+        /**
+         * ExperimentOutput
+         * @description One output slot of the record's manifest: the producer's identity, its status label as stated, and its own
+         *     image. Nothing else the producer wrote about the slot is carried.
+         */
+        ExperimentOutput: {
+            /** Replica */
+            replica: number;
+            /** Node */
+            node: string;
+            /** Index */
+            index: number;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "scored" | "render_failed" | "evaluator_failed_with_image" | "evaluator_failed_without_image" | "missing";
+            /** Image */
+            image: components["schemas"]["trellis_studio__retained_image__AvailableImage"] | components["schemas"]["trellis_studio__retained_image__UnavailableImage"];
+        };
         /** ExperimentView */
         ExperimentView: {
             run: components["schemas"]["RunReference"];
@@ -969,6 +1006,8 @@ export interface components {
             outcome: string;
             /** Image */
             image: components["schemas"]["trellis_studio__retained_image__AvailableImage"] | components["schemas"]["trellis_studio__retained_image__UnavailableImage"];
+            /** Outputs */
+            outputs: components["schemas"]["ExperimentOutput"][];
         };
         /**
          * Explanation
@@ -3579,6 +3618,59 @@ export interface operations {
             path: {
                 run_id: string;
                 commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_experiment_output_api_project_runs__run_id__experiments__commit__outputs__replica___node___index__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                commit: string;
+                replica: number;
+                node: string;
+                index: number;
             };
             cookie?: never;
         };

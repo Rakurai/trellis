@@ -12,6 +12,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 from pydantic import BaseModel
 
@@ -21,8 +22,11 @@ from trellis_studio.retained_image import (
     AvailableImage,
     ExperimentImage,
     ImageUnavailableReason,
+    OutputSlot,
+    OutputStatus,
     RecordedLocation,
     read_image,
+    read_outputs,
     unavailable,
 )
 
@@ -55,12 +59,26 @@ class RunReference(BaseModel):
     branch: str
 
 
+class ExperimentOutput(BaseModel):
+    """One output slot of the record's manifest: the producer's identity, its status label as stated, and its own
+    image. Nothing else the producer wrote about the slot is carried."""
+
+    replica: int
+    node: str
+    index: int
+    result: OutputStatus
+    image: ExperimentImage
+
+
 class ExperimentView(BaseModel):
     run: RunReference
     commit: str
     experiment: str
     outcome: str
     image: ExperimentImage
+    """The image of a record with one output slot. A record with several has no single image, so it is unavailable
+    and each slot's own image is in `outputs`."""
+    outputs: list[ExperimentOutput]
 
 
 @dataclass(frozen=True)
@@ -155,27 +173,71 @@ def _image_url(run: _Run, commit: str) -> str:
     return f"/api/project/runs/{run.id}/experiments/{commit}/image"
 
 
+def _output_url(run: _Run, commit: str, slot: OutputSlot) -> str:
+    node = quote(slot.node, safe="")
+    return f"/api/project/runs/{run.id}/experiments/{commit}/outputs/{slot.replica}/{node}/{slot.index}/image"
+
+
+def _shown(content: bytes | ImageUnavailableReason, url: str) -> ExperimentImage:
+    return unavailable(content) if isinstance(content, ImageUnavailableReason) else AvailableImage(url=url)
+
+
 def read_experiment(project: Path, run_id: str, commit: str) -> ExperimentView:
     run, record = _find(project, run_id, commit)
-    content = read_image(project, record.location)
-    image: ExperimentImage
-    if isinstance(content, ImageUnavailableReason):
-        image = unavailable(content)
+    slots = read_outputs(project, record.location)
+    if isinstance(slots, ImageUnavailableReason):
+        image: ExperimentImage = unavailable(slots)
+        slots = []
+    elif len(slots) == 1:
+        image = _shown(slots[0].content, _image_url(run, commit))
     else:
-        image = AvailableImage(url=_image_url(run, commit))
+        image = unavailable(ImageUnavailableReason.UNSUPPORTED_LAYOUT)
+    # A record with one slot shows that slot under its single-image link, so `outputs[0].image` is `image`.
+    outputs = [
+        ExperimentOutput(
+            replica=slot.replica,
+            node=slot.node,
+            index=slot.index,
+            result=slot.status,
+            image=image if len(slots) == 1 else _shown(slot.content, _output_url(run, commit, slot)),
+        )
+        for slot in slots
+    ]
     return ExperimentView(
         run=RunReference(id=run.id, branch=run.branch),
         commit=record.entry.commit,
         experiment=record.entry.experiment,
         outcome=record.entry.outcome,
         image=image,
+        outputs=outputs,
     )
 
 
 def read_experiment_image(project: Path, run_id: str, commit: str) -> bytes:
-    """The PNG bytes of one experiment, or output_not_found when its image does not resolve."""
+    """The PNG bytes of a one-slot experiment, or output_not_found when it has no single verified image."""
     _, record = _find(project, run_id, commit)
     content = read_image(project, record.location)
     if isinstance(content, ImageUnavailableReason):
         raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That experiment has no image to show.")
     return content
+
+
+def read_experiment_output(project: Path, run_id: str, commit: str, replica: int, node: str, index: int) -> bytes:
+    """The PNG bytes of one output slot, verified again now, or output_not_found. A corrupt neighbor that reports the
+    same replica, node and index never hides a slot that verifies, because only an owned identity verifies and an
+    owned identity is stated once per replica; a key only unverifiable slots share answers not found, and no other
+    slot's bytes ever stand in."""
+    _, record = _find(project, run_id, commit)
+    slots = read_outputs(project, record.location)
+    verified = (
+        []
+        if isinstance(slots, ImageUnavailableReason)
+        else [
+            slot.content
+            for slot in slots
+            if (slot.replica, slot.node, slot.index) == (replica, node, index) and isinstance(slot.content, bytes)
+        ]
+    )
+    if len(verified) != 1:
+        raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That experiment has no such output to show.")
+    return verified[0]

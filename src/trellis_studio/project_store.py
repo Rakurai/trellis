@@ -24,6 +24,7 @@ from trellis_studio.run_history import (
     list_runs,
     read_experiment,
     read_experiment_image,
+    read_experiment_output,
 )
 
 logger = logging.getLogger("trellis_studio")
@@ -296,3 +297,12 @@ async def read_run_experiment(held: HeldProject, run_id: str, commit: str) -> Ex
 async def read_run_experiment_image(held: HeldProject, run_id: str, commit: str) -> bytes:
     """The PNG bytes one experiment's record locates, read off the event loop, or output_not_found."""
     return await asyncio.to_thread(read_experiment_image, Path(held.view.path), run_id, commit)
+
+
+async def read_run_experiment_output(
+    held: HeldProject, run_id: str, commit: str, replica: int, node: str, index: int
+) -> bytes:
+    """The PNG bytes of one output slot of an experiment, read off the event loop, or output_not_found."""
+    return await asyncio.to_thread(
+        read_experiment_output, Path(held.view.path), run_id, commit, replica, node, index
+    )

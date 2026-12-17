@@ -105,19 +105,6 @@ def test_the_image_route_does_not_serve_an_inherited_experiment_through_the_run_
     assert own.content == target.experiment(NEWER, 1).image
 
 
-def test_a_manifest_that_holds_other_than_one_output_is_an_unsupported_layout(
-    client: TestClient, tmp_path: Path
-) -> None:
-    target = one_run(tmp_path / "target", ExperimentSpec(1))
-    manifest = target.read_manifest(OLDER, 1)
-    manifest["replicas"][0]["outputs"] *= 2  # type: ignore[index]
-    target.write_manifest(OLDER, 1, manifest)
-
-    detail = detail_of_only_experiment(client, target)
-
-    assert unavailable_reason(detail) == "unsupported_layout"
-
-
 def test_a_manifest_that_cannot_be_read_is_unavailable_without_echoing_its_text(
     client: TestClient, tmp_path: Path
 ) -> None:
