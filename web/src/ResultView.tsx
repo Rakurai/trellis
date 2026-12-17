@@ -1,7 +1,7 @@
 import { Alert, Box, Button, CircularProgress, Link, Typography } from "@mui/material";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { AcceptanceRegion } from "./AcceptanceRegion";
-import { type AttemptView, useAttempt } from "./attempts";
+import { type AttemptView, type SlotDownload, useAttempt, useDownloads } from "./attempts";
 import { useMakeFork } from "./forkQueries";
 
 /** The retained result of one attempt, reopened from its stable /results/:attemptId address, hosted in the workspace region. */
@@ -105,8 +105,24 @@ function BranchFromHere({ attemptId }: { attemptId: string }) {
   );
 }
 
+/** The way to save one output: a plain link the browser follows on the operator's click, or in words why there is none. */
+function DownloadOffer({ index, download }: { index: number; download: SlotDownload | undefined }) {
+  if (download === undefined) return null;
+  if (download.kind === "unavailable") return <Typography sx={{ fontSize: 13 }}>Download unavailable</Typography>;
+  return (
+    <Link
+      href={download.url}
+      download={download.filename}
+      sx={{ display: "inline-block", fontSize: 13, py: 0.5, overflowWrap: "anywhere" }}
+    >
+      {`Download Output ${index}`}
+    </Link>
+  );
+}
+
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result, progress } = attempt;
+  const downloads = useDownloads(attempt.attempt_id, result !== null && attempt.state !== "running");
   const noVerdict = result === null ? null : noVerdictStatement(result.evidence);
   return (
     <Box component="section" aria-label="Result" sx={{ mt: 2 }}>
@@ -176,7 +192,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
             {result.slots.map((slot) => {
               const explanation = explainSlot(slot, result.verdicts);
               return (
-                <Box component="figure" aria-label={`Output ${slot.index}`} key={slot.slot_id} sx={{ m: 0, width: 280 }}>
+                <Box component="figure" aria-label={`Output ${slot.index}`} key={slot.slot_id} sx={{ m: 0, width: 280, maxWidth: "100%" }}>
                   {"image" in slot && slot.image.kind === "available" && (
                     <Box
                       component="img"
@@ -192,6 +208,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
                   )}
                   <Box component="figcaption" sx={{ mt: 1 }}>
                     {explanation && <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{explanation}</Typography>}
+                    <DownloadOffer index={slot.index} download={downloads?.get(slot.slot_id)} />
                     {result.evidence.kind === "placeholder" && slot.status === "scored" && (
                       <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Placeholder evidence</Typography>
                     )}
