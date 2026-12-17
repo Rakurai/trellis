@@ -12,6 +12,7 @@ import { type ListedFork, useFork, useForkList } from "./forkQueries";
 import { Proposal } from "./Proposal";
 import { useProjectEvents } from "./projectEvents";
 import { References } from "./References";
+import { RunList, RunsBody, type RunSelection } from "./RunThreads";
 import { TrustedValues } from "./TrustedValues";
 import { RevisionPanel, useRevision } from "./MainRevision";
 import { ResultView } from "./ResultView";
@@ -26,7 +27,17 @@ const sectionLabel = {
 } as const;
 
 /** The Round 2 laptop layout: project sidebar, workspace and conversation side by side. */
-export function Workspace({ project, location, forkId }: { project: ProjectView; location: string | null; forkId?: string }) {
+export function Workspace({
+  project,
+  location,
+  forkId,
+  browse,
+}: {
+  project: ProjectView;
+  location: string | null;
+  forkId?: string;
+  browse?: RunSelection;
+}) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
   useProjectEvents();
@@ -44,9 +55,9 @@ export function Workspace({ project, location, forkId }: { project: ProjectView;
         bgcolor: "#101114",
       }}
     >
-      <Sidebar project={project} location={location} forkId={forkId} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
-      <Main project={project} location={viewed} forkId={forkId} selected={selected} onSelect={setSelected} />
-      {(forkId === undefined || fork.data) && (
+      <Sidebar project={project} location={location} forkId={forkId} runId={browse?.runId} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
+      <Main project={project} location={viewed} forkId={forkId} browse={browse} selected={selected} onSelect={setSelected} />
+      {browse === undefined && (forkId === undefined || fork.data) && (
         <Conversation
           open={conversationOpen}
           onToggle={() => setConversationOpen((v) => !v)}
@@ -138,12 +149,14 @@ function Sidebar({
   project,
   location,
   forkId,
+  runId,
   open,
   onToggle,
 }: {
   project: ProjectView;
   location: string | null;
   forkId: string | undefined;
+  runId?: string;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -228,6 +241,7 @@ function Sidebar({
               </Typography>
             )}
             <ForkList openId={forkId} />
+            <RunList openRunId={runId} />
           </Box>
         </>
       )}
@@ -269,12 +283,14 @@ function Main({
   project,
   location,
   forkId,
+  browse,
   selected,
   onSelect,
 }: {
   project: ProjectView;
   location: string | null;
   forkId: string | undefined;
+  browse: RunSelection | undefined;
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -285,7 +301,8 @@ function Main({
   const revision = useRevision(revisionNumber);
   const readable = resultId !== null ? attempt.isSuccess : revisionNumber !== null ? revision.isSuccess : true;
   const report = useReportLocation(readable ? location : null);
-  const integration = resultId === null && revisionNumber === null;
+  // A browse address is read-only and is no studio location: nothing reports it, and it has no conversation or approval.
+  const integration = browse === undefined && resultId === null && revisionNumber === null;
   if (forkId !== undefined) {
     return (
       <>
@@ -298,7 +315,7 @@ function Main({
       </>
     );
   }
-  if (!location) {
+  if (!location && browse === undefined) {
     return (
       <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, p: 3, bgcolor: "#16181C" }}>
         <Typography component="h1" sx={{ fontSize: 19, fontWeight: 650, mb: 1 }}>
@@ -337,6 +354,7 @@ function Main({
         <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em" }}>
           {project.name}
         </Typography>
+        {browse === undefined && (
         <Chip
           label={mainWords(project.main)}
           size="small"
@@ -349,6 +367,7 @@ function Main({
             border: "1px solid rgba(107,214,168,.35)",
           }}
         />
+        )}
       </Box>
       {integration && <ApprovalPanel />}
       {report.isError && (
@@ -357,7 +376,9 @@ function Main({
         </Alert>
       )}
       <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-        {revisionNumber !== null ? (
+        {browse !== undefined ? (
+          <RunsBody selection={browse} />
+        ) : revisionNumber !== null ? (
           <RevisionPanel revision={revision} />
         ) : resultId === null ? (
           <>
