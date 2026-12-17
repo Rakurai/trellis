@@ -24,14 +24,17 @@ test("an attached reference with its purpose is still there, with its media, aft
   const references = page.getByRole("region", { name: "References" });
   await references.getByLabel("Reference image").setInputFiles({ name: "pose.png", mimeType: "image/png", buffer: pixel });
   await references.getByRole("textbox", { name: "Purpose" }).fill("structure");
+  await references.getByLabel("Role").selectOption("palette");
   await references.getByRole("button", { name: "Attach reference" }).click();
   await expect(references.getByRole("listitem").getByText("structure")).toBeVisible();
+  await expect(references.getByRole("listitem").getByText("palette")).toBeVisible();
 
   await studio.restart();
   await page.goto(studio.url);
 
   const reopened = page.getByRole("region", { name: "References" }).getByRole("listitem");
   await expect(reopened.getByText("structure")).toBeVisible();
+  await expect(reopened.getByText("palette")).toBeVisible();
   await expect(reopened.getByRole("img", { name: "pose.png" })).toBeVisible();
   const loaded = await reopened.getByRole("img", { name: "pose.png" }).evaluate((image: HTMLImageElement) => image.naturalWidth);
   expect(loaded).toBe(1);
