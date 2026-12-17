@@ -55,6 +55,7 @@ from baseline_support import (
     open_studio,
     wait_until,
 )
+from download_support import available_image
 from qualification_support import at_least
 from substitute_engine import SCORES, fake_png
 
@@ -115,7 +116,7 @@ def test_an_engine_that_finishes_while_the_studio_is_offline_shows_its_retained_
             "index": 1,
             "status": "scored",
             "scores": {"aesthetic": SCORES["aesthetic"]},
-            "image": {"kind": "available", "url": f"{ATTEMPT}/{attempt_id}/outputs/output-1/image"},
+            "image": available_image(attempt_id, "output-1", fake_png(1234)),
         }
     ]
     assert [(v["check_id"], v["verdict"]) for v in shown["result"]["verdicts"]] == [("aesthetic-floor", "passed")]

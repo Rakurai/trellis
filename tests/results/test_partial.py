@@ -10,13 +10,14 @@ Wire contract (Pydantic owns it). Each entry of a complete attempt's `result.slo
     render_failed                     nothing more
     missing                           nothing more
 
-`image` is `{kind: "available", url}` or `{kind: "unavailable"}`; a status that has no image has no `image` key. Nothing
-absent is an empty object, zero or an empty list. The declared output count fixes the slots, so a slot is never
-omitted or renumbered. The attempt's `error_details` carries what the engine recorded of a failure or of unscored
-outputs (`{"state": "not_recorded"}` or `{"state": "recorded", "phase", "code", "message", "node_id", "prose"}`),
-and a slot's `checks` are the engine's per-output checks as recorded. An attempt whose run ended without usable
-outputs is `complete` and has a result whose slots are all `missing`; its `evaluation_version` is the one the approved
-run config declared, because no manifest reported one.
+`image` is `{kind: "available", url, download}` or `{kind: "unavailable"}`; a status that has no image has no `image`
+key. Nothing absent is an empty object, zero or an empty list. The declared output count fixes the slots, so a slot
+is never omitted or renumbered. The attempt's `error_details` carries what the engine recorded of a failure or of
+unscored outputs (`{"state": "not_recorded"}` or
+`{"state": "recorded", "phase", "code", "message", "node_id", "prose"}`), and a slot's `checks` are the engine's
+per-output checks as recorded. An attempt whose run ended without usable outputs is `complete` and has a result
+whose slots are all `missing`; its `evaluation_version` is the one the approved run config declared, because no
+manifest reported one.
 
 The substitute engine supports the batches below because the tests lift the adapter's one-output capacity.
 """
@@ -39,6 +40,7 @@ from baseline_support import (
     open_studio,
     wait_until,
 )
+from download_support import available_image
 from qualification_support import at_least
 from substitute_engine import DIAGNOSTIC, fake_png
 
@@ -103,7 +105,7 @@ def test_every_failure_kind_and_a_low_score_are_distinct_and_an_evaluation_failu
         "slot_id": "output-3",
         "index": 3,
         "status": "evaluation_failed_with_image",
-        "image": {"kind": "available", "url": f"{ATTEMPT}/{attempt_id}/outputs/output-3/image"},
+        "image": available_image(attempt_id, "output-3", fake_png(11, 2)),
     }
     assert slots[1] == {"slot_id": "output-2", "index": 2, "status": "render_failed"}
     assert slots[3] == {"slot_id": "output-4", "index": 4, "status": "evaluation_failed_without_image"}

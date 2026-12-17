@@ -14,6 +14,7 @@ from baseline_support import (
     wait_until,
 )
 from conftest import git
+from download_support import available_image
 from substitute_engine import SCORES, fake_png
 
 
@@ -46,7 +47,7 @@ def test_the_result_has_a_slot_per_declared_output_and_keeps_its_images_after_th
             "index": 1,
             "status": "scored",
             "scores": {"aesthetic": SCORES["aesthetic"]},
-            "image": {"kind": "available", "url": f"{ATTEMPT}/{attempt_id}/outputs/output-1/image"},
+            "image": available_image(attempt_id, "output-1", fake_png(1234)),
         }
     ]
     assert image.status_code == 200

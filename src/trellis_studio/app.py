@@ -96,6 +96,7 @@ _STATUS = {
     ErrorKind.COMFYUI_UNREACHABLE: 502,
     ErrorKind.ENGINE_REPORT_MALFORMED: 502,
     ErrorKind.OUTPUT_NOT_FOUND: 404,
+    ErrorKind.OUTPUT_CHANGED: 409,
     ErrorKind.REFERENCE_INVALID: 422,
     ErrorKind.REFERENCE_TOO_LARGE: 413,
     ErrorKind.REFERENCE_NOT_FOUND: 404,
@@ -998,6 +999,28 @@ def create_app(
     )
     async def output_image(attempt_id: str, slot_id: str) -> Response:
         return Response(await approval_service().output_image(attempt_id, slot_id), media_type="image/png")
+
+    @app.get(
+        "/api/project/attempts/{attempt_id}/outputs/{slot_id}/download",
+        dependencies=[Depends(refuse_read_only)],
+        response_class=Response,
+        responses={
+            200: {"content": {"image/png": {}}},
+            **_declared_failures(
+                ErrorKind.NO_PROJECT_OPEN,
+                ErrorKind.ATTEMPT_NOT_FOUND,
+                ErrorKind.OUTPUT_NOT_FOUND,
+                ErrorKind.OUTPUT_CHANGED,
+            ),
+        },
+    )
+    async def output_download(attempt_id: str, slot_id: str, sha256: str | None = None) -> Response:
+        content, filename = await approval_service().output_download(attempt_id, slot_id, sha256)
+        return Response(
+            content,
+            media_type="image/png",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
+        )
 
     if (web_root / "index.html").is_file():
         app.mount("/", _WebApp(directory=web_root, html=True))

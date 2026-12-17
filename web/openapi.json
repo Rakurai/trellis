@@ -2468,6 +2468,86 @@
           }
         }
       }
+    },
+    "/api/project/attempts/{attempt_id}/outputs/{slot_id}/download": {
+      "get": {
+        "summary": "Output Download",
+        "operationId": "output_download_api_project_attempts__attempt_id__outputs__slot_id__download_get",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          },
+          {
+            "name": "slot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slot Id"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sha256"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3904,6 +3984,7 @@
           "comfyui_unreachable",
           "engine_report_malformed",
           "output_not_found",
+          "output_changed",
           "reference_invalid",
           "reference_too_large",
           "reference_not_found",
@@ -4860,6 +4941,30 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ImageDownload": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "sha256",
+          "filename"
+        ],
+        "title": "ImageDownload",
+        "description": "Saving the original retained bytes: the route carrying the digest measured in the read that listed it, that\ndigest, and the Studio's own file name."
       },
       "ImageUnavailableReason": {
         "type": "string",
@@ -7388,6 +7493,16 @@
           "url": {
             "type": "string",
             "title": "Url"
+          },
+          "download": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageDownload"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

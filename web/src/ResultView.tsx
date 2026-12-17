@@ -204,6 +204,15 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
                         </Typography>
                       ))}
                     </Box>
+                    {"image" in slot && slot.image.kind === "available" && slot.image.download && (
+                      <Link
+                        href={slot.image.download.url}
+                        download={slot.image.download.filename}
+                        sx={{ fontSize: 13, display: "inline-block", mt: 0.5 }}
+                      >
+                        Download Output {slot.index}
+                      </Link>
+                    )}
                   </Box>
                 </Box>
               );

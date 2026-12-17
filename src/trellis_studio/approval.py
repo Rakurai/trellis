@@ -4,6 +4,7 @@ adapter and the attempt store."""
 import asyncio
 import logging
 import time
+from collections.abc import Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -12,6 +13,7 @@ from pydantic import BaseModel, Field, JsonValue
 
 from trellis_studio.attempt_store import (
     Attempt,
+    AttemptRecordInvalid,
     AttemptState,
     AttemptStore,
     Binding,
@@ -24,6 +26,7 @@ from trellis_studio.attempt_store import (
     RetainedImage,
     RetainedOutput,
     RetainedResult,
+    RetainedUnavailable,
     SlotStatus,
     UnscoredOutputToRetain,
     attempt_failed,
@@ -78,9 +81,19 @@ class Progress(BaseModel):
     total: int
 
 
+class ImageDownload(BaseModel):
+    """Saving the original retained bytes: the route carrying the digest measured in the read that listed it, that
+    digest, and the Studio's own file name."""
+
+    url: str
+    sha256: str
+    filename: str
+
+
 class AvailableImage(BaseModel):
     kind: Literal["available"] = "available"
     url: str
+    download: ImageDownload | None = Field(default=None, exclude_if=lambda download: download is None)
 
 
 class UnavailableImage(BaseModel):
@@ -354,6 +367,21 @@ class ApprovalService:
             raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.")
         return image.content
 
+    async def output_download(self, attempt_id: str, slot_id: str, sha256: str | None) -> tuple[bytes, str]:
+        """The retained bytes of one output and the Studio's file name for them. One checked read decides: when the
+        link states a digest, the bytes are served only if they measure that digest now."""
+        try:
+            image = await asyncio.to_thread(self._store.read_retained_image, attempt_id, slot_id)
+        except AttemptRecordInvalid:  # a record that is not this attempt's own offers no output to save
+            raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.") from None
+        if image is RetainedUnavailable.NO_ATTEMPT:
+            raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
+        if not isinstance(image, RetainedImage):
+            raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.")
+        if sha256 is not None and sha256.lower() != image.sha256:
+            raise StudioError(ErrorKind.OUTPUT_CHANGED, "This output changed after its link was made.")
+        return image.content, download_filename(attempt_id, slot_id)
+
     async def _current(self) -> "_Current":
         """The newest version, judged by the proposal store's one completeness rule."""
         newest = await self._proposal.newest()
@@ -585,8 +613,8 @@ class ApprovalService:
         if attempt.result is None:
             return None
         evaluation = (await self._proposal.run_config(attempt.run_config_version)).evaluation
-        readable = await asyncio.to_thread(self._store.readable_slots, attempt)
-        return result_view(attempt, evaluation.checks, readable)
+        digests = await asyncio.to_thread(self._store.readable_digests, attempt)
+        return result_view(attempt, evaluation.checks, digests.keys(), digests)
 
     def _retain(
         self, attempt: Attempt, report: Finished | EndedWithoutOutput | Interrupted, declared_version: str
@@ -735,9 +763,27 @@ def error_details_view(result: RetainedResult | None) -> ErrorDetailsNotRecorded
     )
 
 
-def slot_view(attempt_id: str, output: OutputRecord, readable: set[str]) -> ResultSlot:
+def download_filename(attempt_id: str, slot_id: str) -> str:
+    """The Studio's own name for a saved output, made of the attempt and slot identifiers alone."""
+    return f"trellis-{attempt_id}-{slot_id}.png"
+
+
+def slot_view(
+    attempt_id: str, output: OutputRecord, readable: Set[str], digests: Mapping[str, str] | None = None
+) -> ResultSlot:
+    """`readable` names the slots whose image verifies now. `digests`, when given, holds the digest each of them
+    measured in that read and adds the download that saves those bytes."""
+    slot_route = f"/api/project/attempts/{attempt_id}/outputs/{output.slot_id}"
+    download = None
+    if digests is not None and output.slot_id in digests:
+        digest = digests[output.slot_id]
+        download = ImageDownload(
+            url=f"{slot_route}/download?sha256={digest}",
+            sha256=digest,
+            filename=download_filename(attempt_id, output.slot_id),
+        )
     image: SlotImage = (
-        AvailableImage(url=f"/api/project/attempts/{attempt_id}/outputs/{output.slot_id}/image")
+        AvailableImage(url=f"{slot_route}/image", download=download)
         if output.slot_id in readable
         else UnavailableImage()
     )
@@ -789,7 +835,9 @@ def _evidence(result: RetainedResult) -> Evidence:
     return UnjudgedEvidence()
 
 
-def result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[str]) -> ResultView:
+def result_view(
+    attempt: Attempt, checks: list[ConfiguredCheck], readable: Set[str], digests: Mapping[str, str] | None = None
+) -> ResultView:
     result = attempt.result
     if result is None:
         raise AssertionError("Only a complete attempt has a result.")
@@ -811,7 +859,7 @@ def result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[s
     return ResultView(
         evaluation_version=result.evaluation_version,
         evidence=evidence,
-        slots=[slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
+        slots=[slot_view(attempt.attempt_id, output, readable, digests) for output in result.outputs],
         verdicts=[
             CheckVerdictView(
                 check_id=v.check_id,
