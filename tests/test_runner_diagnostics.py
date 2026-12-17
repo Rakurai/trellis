@@ -1,9 +1,8 @@
-"""Raw runner and SDK diagnostic text is suppressed at its source (slice #205, R5).
+"""Raw runner and SDK diagnostic text is suppressed at its source.
 
-The spike (`plans/trusted-entry/spike-results/exp3_runner_errors.py`) found that a runner that prints a malformed line
-makes the SDK raise an exception whose text holds the line and log the same text at error level. These tests run the
-real SDK client against a stub runner executable, so the SDK's own logging is exercised. They start no model and make
-no network call.
+A runner that prints a malformed line makes the SDK raise an exception whose text holds the line and log the same text
+at error level. These tests run the real SDK client against a stub runner executable, so the SDK's own logging is
+exercised. They start no model and make no network call.
 """
 
 import asyncio
@@ -20,7 +19,8 @@ from trellis_studio.agent import claude_runtime
 from trellis_studio.agent.claude_runtime import ClaudeReply
 from trellis_studio.agent.runtime import Failed, FailureKind, ReplyRequest
 from trellis_studio.agent.studio_operations import NoOperations
-from trusted_support import CANARY
+
+CANARY = "RUNNER-DIAGNOSTIC-7f3a9c1e"
 
 MALFORMED_LINE = f"""#!/bin/sh
 while read line; do echo '{{"type":"system","subtype":"init" {CANARY}'; sleep 1; done

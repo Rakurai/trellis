@@ -11,7 +11,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints, Ty
 from trellis_studio.attempt_store import AttemptState, SlotStatus
 from trellis_studio.explanations import Explanation
 from trellis_studio.qualification import Verdict
-from trellis_studio.references import ReferenceRole, ReferenceView
+from trellis_studio.references import ReferenceView
 from trellis_studio.run_config import ReferenceBinding
 
 
@@ -20,26 +20,33 @@ class _Projection(BaseModel):
 
 
 class ReferenceListing(_Projection):
-    """A reference as the agent sees it: which one, what kind of image, and the role the operator gave it."""
+    """A reference as the agent sees it: which one, what the operator wrote it is for, its file and its media type."""
 
     id: str
+    purpose: str
+    filename: str
     media_type: str
-    role: ReferenceRole
 
     @classmethod
     def of(cls, reference: ReferenceView) -> "ReferenceListing":
-        return cls(id=reference.id, media_type=reference.media_type, role=reference.role)
+        return cls(
+            id=reference.id,
+            purpose=reference.purpose,
+            filename=reference.filename,
+            media_type=reference.media_type,
+        )
 
 
 class BindingListing(_Projection):
-    """A binding as the agent sees it: which reference feeds which slot, without the operator's purpose."""
+    """A binding as the agent sees it: which reference feeds which slot, and the purpose the operator gave it."""
 
     reference_id: str
+    purpose: str
     slot: str
 
     @classmethod
     def of(cls, binding: ReferenceBinding) -> "BindingListing":
-        return cls(reference_id=binding.reference_id, slot=binding.slot)
+        return cls(reference_id=binding.reference_id, purpose=binding.purpose, slot=binding.slot)
 
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$", max_length=128)]

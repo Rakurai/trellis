@@ -1,12 +1,11 @@
 """A read of an external target never acts on state left under its `.git` (slice #260, S7.2, R6).
 
-A target can hold Studio state it did not create here: a recorded attempt that still reads as running, or a trusted
-handle record. A Studio project reconciles such an attempt with the engine's report and writes what it finds, and
-resolves a handle through the credential store. On a read-only project the same reads answer without either, so
-they change nothing, start no engine, contact no agent and never reach the credential store.
+A target can hold Studio state it did not create here: a recorded attempt that still reads as running, or a file
+left in the state directory. A Studio project reconciles such an attempt with the engine's report and writes what it
+finds. On a read-only project the same reads answer without it, so they change nothing, start no engine and contact no
+agent.
 """
 
-import json
 import stat
 from collections.abc import Callable
 from pathlib import Path
@@ -23,19 +22,17 @@ from studio_server import Studio
 from trellis_studio.app import create_app
 from trellis_studio.attempt_store import AttemptStore
 from trellis_studio.engine_adapter import EngineCommands
-from trusted_support import MemoryKeyring
 
-STALE_HANDLE = "stale-handle"
+LEFTOVER = "leftover-notes.bin"
 StartServer = Callable[..., Studio]
 
 
 def stale_target(path: Path) -> tuple[OptimusTarget, str]:
-    """An external target holding a recorded running attempt and a trusted handle record."""
+    """An external target holding a recorded running attempt and a leftover file in its state directory."""
     target = two_runs(path)
     attempt, _ = create(AttemptStore(target.path / ".git"), "0" * 40)
     state = target.path / ".git" / "trellis-studio"
-    record = {"format": 1, "project_id": "stale-project", "handles": [STALE_HANDLE]}
-    (state / "trusted.json").write_text(json.dumps(record))
+    (state / LEFTOVER).write_bytes(b"\x00 synthetic leftover bytes")
     return target, attempt.attempt_id
 
 
@@ -45,7 +42,7 @@ def stale_target(path: Path) -> tuple[OptimusTarget, str]:
     ids=["run config", "attempt", "output image"],
 )
 def test_a_read_that_would_reconcile_a_stale_attempt_is_refused_and_changes_nothing(
-    path: str, credential_store: MemoryKeyring, tmp_path: Path
+    path: str, tmp_path: Path
 ) -> None:
     target, attempt_id = stale_target(tmp_path / "target")
     launched = tmp_path / "launched"
@@ -57,7 +54,6 @@ def test_a_read_that_would_reconcile_a_stale_attempt_is_refused_and_changes_noth
         project_path=target.path, agent=agent, engine_commands=EngineCommands((str(engine),), (str(engine),))
     )
     before = observable_state(target.path)
-    credential_store.read_failure = RuntimeError("the credential store must not be read")
 
     with TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000)) as studio:
         refused = studio.get(path.format(attempt=attempt_id))
@@ -67,22 +63,6 @@ def test_a_read_that_would_reconcile_a_stale_attempt_is_refused_and_changes_noth
     assert observable_state(target.path) == before
     assert agent.requests == []
     assert not launched.exists()
-
-
-def test_the_trusted_listing_of_a_read_only_project_does_not_reach_the_credential_store(
-    credential_store: MemoryKeyring, tmp_path: Path
-) -> None:
-    target, _ = stale_target(tmp_path / "target")
-    before = observable_state(target.path)
-    credential_store.read_failure = RuntimeError("the credential store must not be read")
-    app = create_app(project_path=target.path)
-
-    with TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000)) as studio:
-        listed = studio.get("/api/project/trusted")
-
-    assert listed.status_code == 200, listed.text
-    assert listed.json()["handles"] == []
-    assert observable_state(target.path) == before
 
 
 TORN_LOG = b'{"torn":'
