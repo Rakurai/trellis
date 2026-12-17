@@ -12,6 +12,7 @@ substitute process that retains synthetic PNGs carrying prompt and workflow text
 """
 
 import hashlib
+import json
 import shutil
 
 import pytest
@@ -29,6 +30,7 @@ from baseline_support import (
 from download_support import (
     SAFE_FILENAME,
     as_archived_without_digests,
+    attempt_directory,
     finish_attempt,
     retained_file,
     slot_images,
@@ -67,12 +69,16 @@ def test_each_retained_image_saves_as_its_exact_bytes_after_reopening_without_th
         neighbor = reopened.get(download_route(attempt_id, "output-3"))
         view = reopened.get(f"{ATTEMPT}/{attempt_id}").json()
 
+    slots = {slot["slot_id"]: slot for slot in view["result"]["slots"]}
     first, second = metadata_png(11, 0), metadata_png(11, 1)
     assert first != second
     for text in (PROMPT_TEXT, WORKFLOW_TEXT):
         assert text.encode() in first  # the fixture carries the embedded prompt and workflow text
     assert view["result"]["qualification"]["qualifies"] is False
-    assert [image["kind"] for image in images.values()] == ["available", "available", "unavailable"]
+    assert list(slots) == ["output-1", "output-2", "output-3"]
+    assert slots["output-3"]["status"] == "render_failed"
+    assert "image" not in slots["output-3"] and "download" not in slots["output-3"]
+    assert [image["kind"] for image in images.values()] == ["available", "available"]
     assert {slot: response.content for slot, response in saved.items()} == {"output-1": first, "output-2": second}
     for slot, response in saved.items():
         download = images[slot]["download"]
@@ -85,7 +91,6 @@ def test_each_retained_image_saves_as_its_exact_bytes_after_reopening_without_th
         assert str(baseline.path) not in response.headers["content-disposition"]
         assert PROMPT_TEXT not in response.headers["content-disposition"]
     assert images["output-1"]["download"]["filename"] != images["output-2"]["download"]["filename"]
-    assert "download" not in images["output-3"]
     assert (neighbor.status_code, error_kind(neighbor)) == (404, "output_not_found")
 
 
@@ -161,15 +166,45 @@ def test_a_direct_request_for_an_unknown_attempt_slot_or_unfinished_result_is_re
     version = baseline.commit()
     with open_studio(baseline.path, engine) as studio:
         attempt_id = finish_attempt(studio, engine, version)
-        slots = ("output-9", "output-1.png", "..%2Fattempt", "%2e%2e")
+        slots = ("output-9", "output-1.png", "%2e%2e")
         refused = [studio.get(download_route(attempt_id, slot)) for slot in slots]
         unknown = studio.get(download_route("0" * 32, "output-1"))
-        escaping = studio.get(download_route("..%2F..", "output-1"))
+        escaping = [
+            studio.get(download_route("..%2F..", "output-1")),
+            studio.get(download_route(attempt_id, "..%2Fattempt")),
+        ]
 
     assert [(r.status_code, error_kind(r)) for r in refused] == [(404, "output_not_found")] * len(slots)
     assert all(PROMPT_TEXT.encode() not in r.content for r in refused)
     assert (unknown.status_code, error_kind(unknown)) == (404, "attempt_not_found")
-    assert escaping.status_code == 404
+    for response in escaping:  # the router rejects an encoded slash before the API handler runs
+        assert response.status_code == 404
+        assert PROMPT_TEXT.encode() not in response.content and b"\x89PNG" not in response.content
+        assert "content-disposition" not in response.headers
+
+
+def test_a_direct_request_for_an_attempt_whose_record_is_not_its_own_is_an_ordinary_refusal(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    engine.report(outputs=[UNSCORED])
+    version = baseline.commit()
+    with open_studio(baseline.path, engine) as studio:
+        attempt_id = finish_attempt(studio, engine, version)
+        record = attempt_directory(baseline.path, attempt_id) / "attempt.json"
+        original = record.read_text()
+        body = json.loads(original)
+        body["attempt_id"] = "f" * 32
+        record.write_text(json.dumps(body))  # the record names another attempt
+        names_another = studio.get(download_route(attempt_id, "output-1"))
+        record.unlink()
+        copy = record.parent / "elsewhere.json"
+        copy.write_text(original)
+        record.symlink_to(copy)  # the record is replaced with a link
+        linked = studio.get(download_route(attempt_id, "output-1"))
+
+    for refused in (names_another, linked):
+        assert (refused.status_code, error_kind(refused)) == (404, "output_not_found")
+        assert b"\x89PNG" not in refused.content and "content-disposition" not in refused.headers
 
 
 def test_a_direct_request_before_the_attempt_has_a_result_is_refused(

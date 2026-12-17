@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, JsonValue
 
 from trellis_studio.attempt_store import (
     Attempt,
+    AttemptRecordInvalid,
     AttemptState,
     AttemptStore,
     Binding,
@@ -369,7 +370,10 @@ class ApprovalService:
     async def output_download(self, attempt_id: str, slot_id: str, sha256: str | None) -> tuple[bytes, str]:
         """The retained bytes of one output and the Studio's file name for them. One checked read decides: when the
         link states a digest, the bytes are served only if they measure that digest now."""
-        image = await asyncio.to_thread(self._store.read_retained_image, attempt_id, slot_id)
+        try:
+            image = await asyncio.to_thread(self._store.read_retained_image, attempt_id, slot_id)
+        except AttemptRecordInvalid:  # a record that is not this attempt's own offers no output to save
+            raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.") from None
         if image is RetainedUnavailable.NO_ATTEMPT:
             raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
         if not isinstance(image, RetainedImage):
