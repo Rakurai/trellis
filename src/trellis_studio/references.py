@@ -105,6 +105,11 @@ class ReferenceStore:
         async with self._attaching:
             return await asyncio.to_thread(self._store, purpose, role, name, media_type, content)
 
+    async def set_role(self, reference_id: str, role: AssignableRole) -> ReferenceView:
+        """Replace the role of an attached reference, or raise `reference_invalid` and write nothing."""
+        async with self._attaching:
+            return await asyncio.to_thread(self._set_role, reference_id, role)
+
     async def attached(self) -> list[ReferenceView]:
         stored = await asyncio.to_thread(self._read_all)
         return [item.reference for item in stored]
@@ -143,6 +148,18 @@ class ReferenceStore:
             shutil.rmtree(directory, ignore_errors=True)
             raise
         logger.info("Reference attached: %s (%s, %d bytes)", view.id, view.media_type, view.size_bytes)
+        return view
+
+    def _set_role(self, reference_id: str, role: AssignableRole) -> ReferenceView:
+        stored = self._read(self._root / reference_id) if _ID.fullmatch(reference_id) else None
+        if stored is None:
+            raise _invalid("There is no reference with that identity in this project.")
+        view = stored.reference.model_copy(update={"role": role})
+        write_json_atomically(
+            self._root / reference_id / _METADATA,
+            _StoredReference(format=stored.format, sequence=stored.sequence, reference=view),
+        )
+        logger.info("Reference role changed: %s (%s)", reference_id, role)
         return view
 
     def _read_all(self) -> list[_StoredReference]:

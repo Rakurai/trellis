@@ -26,6 +26,7 @@ from trellis_studio.agent.operations import (
 )
 from trellis_studio.agent.prompt import render
 from trellis_studio.agent.runtime import ReplyRequest
+from trellis_studio.agent.tools import ALLOWED_TOOLS
 
 LIST_TRUSTED_HANDLES = "list_trusted_handles"
 READ_RESULT = "read_result"
@@ -226,7 +227,13 @@ def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["Bash", "mcp__trellis__approve", "mcp__other__draft_run_config", "draft_run_config"],
+    [
+        "Bash",
+        "mcp__trellis__approve",
+        "mcp__trellis__set_reference_role",
+        "mcp__other__draft_run_config",
+        "draft_run_config",
+    ],
 )
 def test_the_hook_denies_every_other_tool_by_name_and_logs_only_the_name(
     name: str, caplog: pytest.LogCaptureFixture
@@ -262,3 +269,21 @@ def test_the_agent_is_told_that_roles_tell_references_apart_and_to_ask_when_they
     assert "cannot tell references apart" not in description
     assert re.search(r"\brole\b", instructions)
     assert "cannot tell references apart" not in instructions
+
+
+def test_the_agent_still_has_eight_operations_and_none_of_them_changes_a_reference_role() -> None:
+    """Slice #228, R4: changing a role is an operator route only, so the allow-list is exactly the eight readers and
+    the one draft."""
+    eight = {
+        "list_references",
+        "read_proposal_version",
+        "draft_run_config",
+        "list_trusted_handles",
+        "read_result",
+        "list_main_revisions",
+        "list_forks",
+        "list_installed_resources",
+    }
+
+    assert set(ALLOWED_TOOLS) == {f"mcp__trellis__{name}" for name in eight}
+    assert len(ALLOWED_TOOLS) == 8

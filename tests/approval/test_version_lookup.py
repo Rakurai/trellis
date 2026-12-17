@@ -8,7 +8,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from attempt_support import approve
+from attempt_support import approve, await_complete, record_of, view
 from baseline_support import (
     PNG,
     BaselineProject,
@@ -17,7 +17,7 @@ from baseline_support import (
     plumb,
 )
 from conftest import git
-from proposal_support import VERSIONS, prompt_check, save_body, workflow_text
+from proposal_support import PROPOSAL_REF, VERSIONS, prompt_check, save_body, workflow_text
 
 
 def attach(studio: TestClient, purpose: str, content: bytes, role: str = "structure") -> Response:
@@ -67,6 +67,57 @@ def test_a_version_saved_in_the_studio_is_approved_and_run_exactly_as_saved_with
     assert "role" not in json.dumps([shown, version, started])
     assert (launch.target / launch.bindings[0]["image"]).read_bytes() == PNG
     assert git(baseline.path, "status", "--porcelain") == ""
+
+
+def keys_of(value: object) -> set[str]:
+    """Every mapping key at any depth of a parsed JSON value."""
+    if isinstance(value, dict):
+        return set(value) | {key for item in value.values() for key in keys_of(item)}
+    if isinstance(value, list):
+        return {key for item in value for key in keys_of(item)}
+    return set()
+
+
+def set_role(studio: TestClient, reference_id: str, role: str) -> None:
+    response = studio.put(f"/api/project/references/{reference_id}/role", json={"role": role})
+    assert response.status_code == 200, response.text
+
+
+def test_changing_a_role_leaves_the_saved_version_the_attempt_record_and_the_engine_binding_unchanged(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    """Slice #228, R6: a role belongs to the reference, not to a run."""
+    with open_studio(baseline.path, engine) as studio:
+        reference = attach(studio, "structure", PNG, role="palette").json()
+        version = saved(studio, saved_body(reference["id"]))
+        version_before = studio.get(f"{VERSIONS}/{version['id']}").json()
+        proposal_before = git(baseline.path, "rev-parse", PROPOSAL_REF)
+
+        set_role(studio, reference["id"], "structure")
+        version_after = studio.get(f"{VERSIONS}/{version['id']}").json()
+        proposal_after = git(baseline.path, "rev-parse", PROPOSAL_REF)
+
+        attempt_id = str(approve(studio, str(version["id"])).json()["attempt_id"])
+        (launch,) = engine.await_launches(1)
+        engine.release_render()
+        await_complete(studio, attempt_id)
+        record_before = record_of(baseline, attempt_id).read_bytes()
+        attempt_before = view(studio, attempt_id)
+        binding_before = (launch.target / "bindings.yaml").read_bytes()
+
+        set_role(studio, reference["id"], "subject")
+        record_after = record_of(baseline, attempt_id).read_bytes()
+        attempt_after = view(studio, attempt_id)
+        binding_after = (launch.target / "bindings.yaml").read_bytes()
+
+    assert (version_after, proposal_after) == (version_before, proposal_before)
+    assert [{key: binding[key] for key in ("slot", "purpose")} for binding in launch.bindings] == [
+        {"slot": "Structure", "purpose": "structure"}
+    ]
+    assert [set(binding) for binding in launch.bindings] == [{"slot", "image", "purpose"}]
+    assert (record_after, attempt_after, binding_after) == (record_before, attempt_before, binding_before)
+    persisted = [version_after, attempt_after, json.loads(record_after), json.loads(binding_after)]
+    assert "role" not in keys_of(persisted)
 
 
 def test_a_version_that_is_not_the_newest_on_the_proposal_ref_cannot_be_approved(

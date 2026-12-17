@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -118,6 +119,7 @@ _STATUS = {
 }
 
 TRUSTED_PATH = "/api/project/trusted"
+_ROLE_PATH = re.compile(r"/api/project/references/[^/]+/role")
 
 DEFAULT_ENGINE_COMMANDS = EngineCommands(import_command=("comfy-opt",), evaluate_command=("clo",))
 
@@ -156,6 +158,10 @@ class RunAgainRequest(BaseModel):
 
 class ReferenceList(BaseModel):
     references: list[ReferenceView]
+
+
+class ReferenceRoleRequest(BaseModel):
+    role: AssignableRole
 
 
 def _not_blank(text: str) -> str:
@@ -372,6 +378,15 @@ def create_app(
                 )
             )
             return JSONResponse(refusal.model_dump(mode="json"), status_code=_STATUS[ErrorKind.REFERENCE_INVALID])
+        if request.method == "PUT" and _ROLE_PATH.fullmatch(request.url.path):
+            refusal = ErrorResponse(
+                error=ErrorBody(
+                    kind=ErrorKind.REFERENCE_INVALID,
+                    message="Choose a role for this reference: subject, structure, pose, palette, style, texture "
+                    "or other.",
+                )
+            )
+            return JSONResponse(refusal.model_dump(mode="json"), status_code=_STATUS[ErrorKind.REFERENCE_INVALID])
         if not request.url.path.startswith(TRUSTED_PATH):
             return await request_validation_exception_handler(request, error)
         refusal = ErrorResponse(
@@ -566,6 +581,15 @@ def create_app(
         store = open_references()
         content = await file.read(MAX_BYTES + 1)
         return await store.attach(purpose, role, file.filename or "", content)
+
+    @app.put(
+        "/api/project/references/{reference_id}/role",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.REFERENCE_INVALID, ErrorKind.REFERENCE_UNREADABLE
+        ),
+    )
+    async def change_reference_role(reference_id: str, request: ReferenceRoleRequest) -> ReferenceView:
+        return await open_references().set_role(reference_id, request.role)
 
     @app.get(
         "/api/project/references",

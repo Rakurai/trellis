@@ -189,6 +189,8 @@ export function fakeStudio(options: Options = {}) {
   const entries: FakeEntry[] = [...(options.entries ?? [])];
   const references = (options.references ?? []).map((seed) => ({ ...seed, role: seed.role ?? "unassigned" }));
   const stops: string[] = [];
+  const roleChanges: { id: string; role: unknown }[] = [];
+  const roleRefusal: { current?: string } = {};
   // The fake keeps each value only to let a test see what was sent. No response carries it, as the real server's do not.
   const trustedStates = new Map<string, "resolved" | "unresolved">(
     (options.trusted?.handles ?? []).map((entry) => [entry.handle, entry.state ?? "resolved"]),
@@ -478,6 +480,18 @@ export function fakeStudio(options: Options = {}) {
       references.push(reference);
       return Response.json(reference, { status: 201 });
     }
+    const roleRoute = path.match(/^\/api\/project\/references\/([^/]+)\/role$/);
+    if (roleRoute && request.method === "PUT") {
+      const { role } = (await request.json()) as { role?: unknown };
+      roleChanges.push({ id: decodeURIComponent(roleRoute[1] ?? ""), role });
+      if (roleRefusal.current) return refusal("reference_unreadable", roleRefusal.current, 500);
+      const stored = references.find((item) => item.id === decodeURIComponent(roleRoute[1] ?? ""));
+      if (typeof role !== "string" || !assignableRoles.includes(role))
+        return refusal("reference_invalid", `Choose a role for the reference: ${assignableRoles.join(", ")}.`, 422);
+      if (!stored) return refusal("reference_invalid", "There is no reference with that identity in this project.", 422);
+      stored.role = role;
+      return Response.json(stored);
+    }
     if (path === "/api/project/references") return Response.json({ references });
     if (/^\/api\/project\/references\/[^/]+\/media$/.test(path))
       return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
@@ -636,5 +650,28 @@ export function fakeStudio(options: Options = {}) {
     /** Each registration the studio received, as the request carried it. */
     sent: trustedSent,
   };
-  return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), viewed, trusted, thread: control, agent, events, forks: forkControl, main, requests };
+  const referenceControl = {
+    /** Each role change the studio received: the reference and the role the request carried. */
+    roleChanges,
+    /** The role a reference is stored with now, as the studio would list it. */
+    storedRole(id: string) {
+      return references.find((item) => item.id === id)?.role;
+    },
+    /** Role changes are refused as unreadable with `message`, and nothing is stored. */
+    refuseRoleChanges(message: string) {
+      roleRefusal.current = message;
+    },
+  };
+  return {
+    api: createApiClient({ baseUrl: "http://studio.test", fetch }),
+    viewed,
+    trusted,
+    thread: control,
+    agent,
+    events,
+    forks: forkControl,
+    main,
+    references: referenceControl,
+    requests,
+  };
 }

@@ -459,6 +459,75 @@
         }
       }
     },
+    "/api/project/references/{reference_id}/role": {
+      "put": {
+        "summary": "Change Reference Role",
+        "operationId": "change_reference_role_api_project_references__reference_id__role_put",
+        "parameters": [
+          {
+            "name": "reference_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Reference Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferenceRoleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceView"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/api/project/references/{reference_id}/media": {
       "get": {
         "summary": "Reference Media",
@@ -4286,6 +4355,28 @@
           "references"
         ],
         "title": "ReferenceList"
+      },
+      "ReferenceRoleRequest": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "subject",
+              "structure",
+              "pose",
+              "palette",
+              "style",
+              "texture",
+              "other"
+            ],
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "ReferenceRoleRequest"
       },
       "ReferenceView": {
         "properties": {
