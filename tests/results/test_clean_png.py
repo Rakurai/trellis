@@ -95,3 +95,67 @@ def test_a_file_cut_inside_a_chunk_or_missing_its_end_or_empty_is_unclean() -> N
     assert not is_clean_png(whole[:-5])
     assert not is_clean_png(whole[:-12])
     assert not is_clean_png(b"")
+
+
+def with_chunks(*chunks: bytes, depth: int = 8, scanlines: bytes = b"\x00\x01\x02\x01\x03\x04") -> bytes:
+    data = chunk(b"IDAT", zlib.compress(scanlines))
+    return png(header(2, 2, depth=depth), *chunks, data, chunk(b"IEND"))
+
+
+SRGB_CHROMATICITIES = struct.pack(">8I", 31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000)
+
+
+@pytest.mark.parametrize(
+    "described",
+    [
+        chunk(b"sRGB", b"\x00"),
+        chunk(b"sRGB", b"\x03"),
+        chunk(b"gAMA", struct.pack(">I", 45455)),
+        chunk(b"cHRM", SRGB_CHROMATICITIES),
+        chunk(b"cICP", bytes([1, 13, 0, 1])),
+    ],
+    ids=["perceptual intent", "absolute intent", "gamma", "chromaticities", "coding points"],
+)
+def test_a_definite_colour_description_is_clean(described: bytes) -> None:
+    assert is_clean_png(with_chunks(described))
+
+
+@pytest.mark.parametrize(
+    "described",
+    [
+        chunk(b"sRGB", b"\x09"),
+        chunk(b"sRGB", b"\xff"),
+        chunk(b"gAMA", bytes(4)),
+        chunk(b"cHRM", bytes(32)),
+        chunk(b"cHRM", bytes(range(32))),
+        chunk(b"cHRM", struct.pack(">8I", 31270, 0, 64000, 33000, 30000, 60000, 15000, 6000)),
+        chunk(b"cHRM", struct.pack(">8I", 31270, 32900, 90000, 33000, 30000, 60000, 15000, 6000)),
+        chunk(b"cICP", bytes([0, 13, 0, 1])),
+        chunk(b"cICP", bytes([1, 0, 0, 1])),
+        chunk(b"cICP", bytes([1, 13, 9, 1])),
+        chunk(b"cICP", bytes([1, 13, 0, 2])),
+    ],
+    ids=[
+        "unknown intent",
+        "intent 255",
+        "zero gamma",
+        "zero chromaticities",
+        "arbitrary chromaticities",
+        "zero white y",
+        "primary outside the diagram",
+        "reserved primaries",
+        "reserved transfer",
+        "matrix other than identity",
+        "range flag other than 0 or 1",
+    ],
+)
+def test_a_colour_description_that_states_nothing_definite_is_unclean(described: bytes) -> None:
+    assert not is_clean_png(with_chunks(described))
+
+
+@pytest.mark.parametrize("kind", [b"tRNS", b"bKGD"])
+def test_a_sample_too_large_for_the_bit_depth_is_unclean_in_a_transparency_or_background_chunk(kind: bytes) -> None:
+    fits = with_chunks(chunk(kind, struct.pack(">H", 15)), depth=4, scanlines=b"\x00\x01\x00\x03")
+    too_large = with_chunks(chunk(kind, struct.pack(">H", 16)), depth=4, scanlines=b"\x00\x01\x00\x03")
+    assert is_clean_png(fits)
+    assert not is_clean_png(too_large)

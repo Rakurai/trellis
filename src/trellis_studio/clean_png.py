@@ -3,9 +3,11 @@
 A PNG can hold text, EXIF, private chunks or trailing bytes that the studio must not hand out, and it never rewrites
 a file to remove them, so any of those makes the whole file unsafe. Established decoders accept such files (Pillow's
 `verify` checks checksums and not which chunks are present or what follows the end chunk), so the structure is walked
-here with the standard library's `zlib`. Every chunk is checked for an allowed type, length, checksum and position, the
-image data is inflated in bounded blocks and must produce exactly the scanlines the header implies, and nothing may
-follow the end chunk. Nothing is returned about why a file failed, so no reason can leak.
+here with the standard library's `zlib`. No decoder is a dependency, and one would still leave the allowed chunk set,
+the exact bytes and the end of the file to this check. Every chunk is checked for an allowed type, length, checksum,
+position and, where it states a colour, a definite value. The image data is inflated in bounded blocks and must
+produce exactly the scanlines the header implies, and nothing may follow the end chunk. Nothing is returned about why
+a file failed, so no reason can leak.
 """
 
 import struct
@@ -35,6 +37,26 @@ class _Unclean(Exception):
 def _require(condition: bool) -> None:
     if not condition:
         raise _Unclean
+
+
+def _samples_fit(body: bytes, depth: int) -> bool:
+    """Whether each 16-bit sample of a transparency or background chunk fits the image's bit depth."""
+    return all(int(sample) < 1 << depth for (sample,) in struct.iter_unpack(">H", body))
+
+
+def _colour_description_is_certain(kind: bytes, body: bytes) -> bool:
+    """Whether a colour-space chunk states a definite colour: a known rendering intent, a positive gamma, chromaticities
+    that are possible points of the xy diagram, or coding points the PNG specification allows for RGB data."""
+    if kind == b"sRGB":
+        return body[0] <= 3
+    if kind == b"gAMA":
+        return int(struct.unpack(">I", body)[0]) > 0
+    if kind == b"cHRM":
+        white_x, white_y, *primaries = struct.unpack(">8I", body)
+        points = [(white_x, white_y), *zip(primaries[0::2], primaries[1::2], strict=True)]
+        return white_x > 0 and all(y > 0 and x + y <= 100_000 for x, y in points)
+    primaries_code, transfer, matrix, full_range = body  # cICP
+    return primaries_code != 0 and transfer != 0 and matrix == 0 and full_range in (0, 1)
 
 
 def _scanline_groups(width: int, height: int, depth: int, channels: int, interlaced: bool) -> list[tuple[int, int]]:
@@ -126,6 +148,7 @@ def _walk(content: bytes) -> None:
         seen.add(kind)
         if kind in _BEFORE_PALETTE_LENGTH:
             _require(length == _BEFORE_PALETTE_LENGTH[kind] and b"PLTE" not in seen)
+            _require(_colour_description_is_certain(kind, body))
         elif kind == b"sBIT":
             _require(length == _SBIT_LENGTH[colour] and b"PLTE" not in seen)
             _require(all(0 < value <= (8 if colour == _PALETTE else depth) for value in body))
@@ -139,9 +162,11 @@ def _walk(content: bytes) -> None:
             _require(colour in (_GRAY, _RGB, _PALETTE))
             expected = {_GRAY: 2, _RGB: 6}.get(colour)
             _require(length == expected if expected is not None else 0 < length <= palette_entries)
+            _require(colour == _PALETTE or _samples_fit(body, depth))
         elif kind == b"bKGD":
             _require(length == _BKGD_LENGTH[colour])
             _require(colour != _PALETTE or palette_entries > body[0])
+            _require(colour == _PALETTE or _samples_fit(body, depth))
         elif kind == b"hIST":
             _require(colour == _PALETTE and palette_entries > 0 and length == 2 * palette_entries)
         else:

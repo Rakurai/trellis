@@ -319,25 +319,32 @@ class ApprovalService:
             raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.")
         return content
 
+    async def _recorded_attempt(self, attempt_id: str) -> Attempt:
+        """The attempt whose record names the requested identifier; a record naming another is no such attempt."""
+        found = await asyncio.to_thread(self._store.read, attempt_id)
+        if found is None or found.attempt_id != attempt_id:
+            raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
+        return found
+
     async def downloads(self, attempt_id: str) -> DownloadListing:
         """What the operator may save from an attempt, each slot judged now by its retained file alone."""
-        found = await asyncio.to_thread(self._store.read, attempt_id)
-        if found is None:
-            raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
+        found = await self._recorded_attempt(attempt_id)
         return await asyncio.to_thread(retained_download.listing, self._store, found)
 
     async def download(self, attempt_id: str, slot_id: str, expected_sha256: str | None) -> VerifiedImage:
         """The checked bytes of one recorded output, unchanged, or the declared reason there are none to save."""
-        found = await asyncio.to_thread(self._store.read, attempt_id)
-        if found is None:
-            raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
+        found = await self._recorded_attempt(attempt_id)
         output = retained_download.find_slot(found, slot_id)
         outcome = (
-            Refusal.NOT_FOUND
-            if output is None
+            output
+            if isinstance(output, Refusal)
             else await asyncio.to_thread(retained_download.verify, self._store, found, output, expected_sha256)
         )
-        logger.info("download attempt=%s slot=%s outcome=%s", attempt_id, slot_id, getattr(outcome, "value", "saved"))
+        # Only a slot the record names is logged; a requested name that matched nothing is arbitrary input.
+        logged_slot = "-" if isinstance(output, Refusal) else output.slot_id
+        logger.info(
+            "download attempt=%s slot=%s outcome=%s", attempt_id, logged_slot, getattr(outcome, "value", "saved")
+        )
         match outcome:
             case VerifiedImage():
                 return outcome
@@ -345,7 +352,7 @@ class ApprovalService:
                 raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.")
             case Refusal.CHANGED:
                 raise StudioError(ErrorKind.OUTPUT_CHANGED, "That image has changed since it was listed.")
-            case Refusal.NOT_DOWNLOADABLE:
+            case Refusal.NOT_DOWNLOADABLE | Refusal.AMBIGUOUS:
                 raise StudioError(ErrorKind.OUTPUT_NOT_DOWNLOADABLE, "That image cannot be saved safely.")
 
     async def _current(self) -> "_Current":
