@@ -78,16 +78,24 @@ def finish_marked(seen: Surfaces, engine: SubstituteEngine, version: str, projec
     return attempt_id
 
 
+@pytest.mark.parametrize("low_scores", [False, True], ids=["passing", "failing_checks_warned"])
 def test_an_accepted_revision_and_every_answer_about_it_carry_no_trusted_value(
-    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture
+    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture, low_scores: bool
 ) -> None:
     caplog.set_level(logging.DEBUG)
+    if low_scores:
+        # Scores that once made the result not qualified; the operator may now accept it beside a warning.
+        engine.report(outputs=[{"scores": {"aesthetic": 0.1, "adherence": 0.1}}])
     version = marked_project(baseline)
     with open_studio(baseline.path, engine) as studio:
         seen = Surfaces(studio)
         attempt_id = finish_marked(seen, engine, version, baseline.path)
         seen.read_everything(attempt_id)
-        token = str(seen.get(acceptance(attempt_id)).json()["evidence"]["review_token"])
+        review = seen.get(acceptance(attempt_id)).json()
+        warned = {w["kind"] for w in review["evidence"]["warnings"]}
+        assert ("check_failed" in warned) is low_scores
+        assert review["offer"] == {"kind": "acceptable"}
+        token = str(review["evidence"]["review_token"])
         first = seen.keep("POST accept", accept(studio, attempt_id, token))
         seen.keep("POST accept again", accept(studio, attempt_id, token))
         seen.get(f"{REVISIONS}/1")
