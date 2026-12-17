@@ -127,6 +127,31 @@ def test_the_checks_the_engine_recorded_for_an_output_are_read_by_the_agent_and_
     assert operator["result"]["qualification"] == operator_plain["result"]["qualification"]
 
 
+def test_an_output_with_no_recorded_checks_is_read_as_null_apart_from_one_recorded_as_an_empty_list(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    agent = FakeAgent()
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = conversing(studio, agent)
+        listed = run_to_the_end(studio, engine, baseline, baseline.commit(), outputs=[{"checks": {}}])
+        unstated = run_to_the_end(studio, engine, baseline, baseline.commit(), outputs=[{"checks": None}])
+        listed_read = reply.call("read_result", {"attempt_id": listed}).content
+        unstated_read = reply.call("read_result", {"attempt_id": unstated}).content
+
+    listed_body: Any = listed_read["result"]
+    unstated_body: Any = unstated_read["result"]
+    assert listed_body["outputs"][0]["checks"] == []
+    assert unstated_body["outputs"][0]["checks"] is None
+    assert unstated_body["outputs"][0]["image"] == {
+        "state": "available",
+        "attempt_id": unstated,
+        "slot_id": "output-1",
+    }
+    assert unstated_body["outputs"][0]["scores"] == listed_body["outputs"][0]["scores"]
+    assert unstated_body["verdicts"] == listed_body["verdicts"]
+    assert unstated_body["qualifies"] == listed_body["qualifies"]
+
+
 @pytest.mark.parametrize(
     ("report", "recorded"),
     [

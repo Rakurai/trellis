@@ -24,10 +24,11 @@ nothing the agent sent.
   `scores` (axis to number) and `detections` (`[{"element", "evidence"}]`) are what the attempt retained, null where it
   retained none. An output's `checks` is the engine's own per-output checks as the manifest recorded them,
   `[{"name", "status", "reason"}]` with `status` `passed`, `failed` or `unverified` and `reason` null where none was
-  recorded (an unverified check may say why, as `analyst_not_configured`), `[]` where the engine recorded no check for
-  the output and null where the output has no record of any. The result's own `checks` is the manifest's aggregate map,
-  each check name to `{"status", "passed", "failed", "unverified"}` with the last three the engine's counts, `{}` where
-  it recorded none. Both are evidence apart from the Studio `verdicts` and change none of them. `image` is
+  recorded (an unverified check may say why, as `analyst_not_configured`), `[]` where the engine recorded an empty list
+  for the output and null where the output states no checks or is missing. The result's own `checks` is the manifest's
+  aggregate map, each check name to `{"status", "passed", "failed", "unverified"}` with the last three the engine's
+  counts, `{}` where it recorded none. Both are evidence apart from the Studio `verdicts` and change none of them.
+  `image` is
   `{"state": "available", "attempt_id", "slot_id"}` when `read_image` can return the slot's retained image and
   `{"state": "unavailable"}` otherwise. A verdict row carries its check's recorded
   `label`, `kind`, `scope`, `measure` and `threshold` beside the `verdict` (`passed`, `failed` or `unverified`) and
