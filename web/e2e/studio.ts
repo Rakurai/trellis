@@ -93,7 +93,7 @@ export const test = base.extend<{ studio: Studio }>({
 export { expect } from "@playwright/test";
 
 /** A small valid PNG literal (the same fixture as references.spec.ts), so the browser decodes a real picture. */
-const PIXEL_PNG = Buffer.from(
+export const PIXEL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
@@ -131,7 +131,10 @@ export interface SeededResult {
  * unverified. The files are the ones the studio itself writes; no engine, model or render runs. `retainImage: false`
  * removes the retained picture afterwards, as a cleared cache would.
  */
-export function seedUnverifiedResult(project: string, options: { retainImage: boolean }): SeededResult {
+export function seedUnverifiedResult(
+  project: string,
+  options: { retainImage: boolean; imageBytes?: Buffer },
+): SeededResult {
   mkdirSync(project, { recursive: true });
   git(project, null, "init", "-b", "main");
   put(join(project, "trellis-project.json"), '{"format": 1}\n');
@@ -169,7 +172,7 @@ export function seedUnverifiedResult(project: string, options: { retainImage: bo
 
   const attemptId = "5e1ec7ed0000000000000000000000a1";
   const directory = join(project, ".git", "trellis-studio", "attempts", attemptId);
-  const image = options.retainImage ? Buffer.from(PIXEL_PNG) : null;
+  const image = options.retainImage ? Buffer.from(options.imageBytes ?? PIXEL_PNG) : null;
   put(
     join(directory, "attempt.json"),
     JSON.stringify({

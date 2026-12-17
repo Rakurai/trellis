@@ -52,6 +52,8 @@ interface Options {
   openFailure?: Failure;
   /** Retained attempts the studio holds, by attempt id, or as a list. Each is a location, `results/<id>`, while it is held. */
   attempts?: Record<string, object> | AttemptView[];
+  /** What the studio lists as savable for each retained attempt, by attempt id. An attempt without an entry answers as the studio does for an unknown one. */
+  downloads?: Record<string, object>;
   /** The location the studio has recorded for the project; integration when unset. The root address returns to it. */
   location?: string;
   /** Fork workspaces the studio already stores, as after reopening the project. */
@@ -395,6 +397,16 @@ export function fakeStudio(options: Options = {}) {
         ? Response.json(found)
         : Response.json(
             { error: { kind: "revision_not_found", message: `Main has no revision ${revisionPath[1] ?? ""}.` } },
+            { status: 404 },
+          );
+    }
+    const listed = path.match(/^\/api\/project\/attempts\/([^/]+)\/downloads$/);
+    if (listed) {
+      const found = options.downloads?.[listed[1] ?? ""];
+      return found
+        ? Response.json(found)
+        : Response.json(
+            { error: { kind: "attempt_not_found", message: "There is no attempt with that identifier." } },
             { status: 404 },
           );
     }
