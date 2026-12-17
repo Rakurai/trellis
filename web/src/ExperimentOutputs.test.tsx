@@ -50,7 +50,7 @@ function fakeTarget(outputs: Slot[]) {
       return Response.json({ project, location: project ? "integration" : null, open_failure: null, suggested_directory: "/home/me/p" });
     if (path === "/api/projects/open") {
       const { directory } = (await request.json()) as { directory: string };
-      project = { name: directory.split("/").pop(), path: directory, main: { kind: "empty", revision_count: 0 } };
+      project = { name: directory.split("/").pop(), path: directory, read_only: true, main: { kind: "empty", revision_count: 0 } };
       return Response.json(project);
     }
     if (path === "/api/project/conversations/integration")

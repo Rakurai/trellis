@@ -173,7 +173,7 @@ export function fakeStudio(options: Options = {}) {
       : { kind: "revisions", revision_count: numbers.length, latest_revision: Math.max(...numbers) };
   };
   let project: { name: string; path: string } | null = options.project ? { ...options.project } : null;
-  const withMain = () => (project ? { ...project, main: mainSummary() } : null);
+  const withMain = () => (project ? { ...project, read_only: false, main: mainSummary() } : null);
   const reviewed: string[] = [];
   const accepted: { attempt: string; token: unknown }[] = [];
   let openFailure: Failure | null = options.openFailure ?? null;

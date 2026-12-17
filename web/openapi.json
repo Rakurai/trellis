@@ -4060,6 +4060,7 @@
           "invalid_directory",
           "project_already_open",
           "no_project_open",
+          "project_read_only",
           "project_creation_failed",
           "directory_missing",
           "directory_unreadable",
@@ -5437,13 +5438,18 @@
                 "unreadable": "#/components/schemas/UnreadableMain"
               }
             }
+          },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only"
           }
         },
         "type": "object",
         "required": [
           "name",
           "path",
-          "main"
+          "main",
+          "read_only"
         ],
         "title": "ProjectView"
       },

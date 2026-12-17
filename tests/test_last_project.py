@@ -27,7 +27,8 @@ def recorded(path: Path) -> str:
 
 
 def project_view(path: Path) -> dict[str, object]:
-    return {"name": path.name, "path": str(path.resolve()), "main": {"kind": "empty", "revision_count": 0}}
+    main = {"kind": "empty", "revision_count": 0}
+    return {"name": path.name, "path": str(path.resolve()), "main": main, "read_only": False}
 
 
 @pytest.mark.parametrize("how_it_ends", ["crash", "stop"])

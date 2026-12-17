@@ -30,6 +30,16 @@ export function StudioGate() {
         ? { runId: run.params.runId ?? "", commit: null, baseline: false }
         : undefined;
   if (!project) return <ProjectChooser suggestedDirectory={suggested_directory} openFailure={open_failure} />;
+  // A read-only project has one workspace for every address: Studio-only addresses (a fork, a result, a Main revision) are
+  // never read, and the same element stays mounted so the project's explanation is not rebuilt as the address changes.
+  if (project.read_only) {
+    return (
+      <Routes>
+        <Route path="/" element={<Navigate to={`/${location ?? "integration"}`} replace />} />
+        <Route path="*" element={<Workspace project={project} location={pathname === "/integration" ? "integration" : null} browse={browse} />} />
+      </Routes>
+    );
+  }
   return (
     <Routes>
       <Route path="/" element={<Navigate to={`/${location ?? "integration"}`} replace />} />

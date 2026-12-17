@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { type Page } from "@playwright/test";
@@ -137,6 +137,20 @@ function writeArtifacts(target: string, directory: string, stated: string, seed:
   );
 }
 
+/** Every file of the target, `.git` included, with its size and content hash, and its refs and status, so any write shows. */
+function snapshot(target: string): string {
+  const files: string[] = [];
+  const walk = (directory: string): void => {
+    for (const name of readdirSync(directory).sort()) {
+      const path = join(directory, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else files.push(`${path.slice(target.length)} ${statSync(path).size} ${sha256(readFileSync(path))}`);
+    }
+  };
+  walk(target);
+  return [git(target, "for-each-ref"), git(target, "rev-parse", "HEAD"), git(target, "--no-optional-locks", "status", "--porcelain", "--ignored"), ...files].join("\n");
+}
+
 /** A commit on the run's branch (or on `main` when the branch is new) made without a checkout, so `HEAD` and the files stay put. */
 function commitOnBranch(target: string, run: string, message: string): string {
   const ref = `refs/heads/${BRANCH_PREFIX}${run}`;
@@ -185,9 +199,14 @@ type Built = { path: string; earlier: string; abandoned: string; baseline: strin
  * then an experiment with two retained pictures and an abandoned record with no media. The later run, which shares the earlier
  * branch's prefix and repeats `exp-001`, starts as the pinned producer does: an empty commit that measures nothing.
  */
-function buildTarget(path: string): Built {
+function buildTarget(path: string, marked = false): Built {
   mkdirSync(path, { recursive: true });
   git(path, "init", "-b", "main");
+  // A committed marker makes the same repository a Studio project instead of an external target.
+  if (marked) {
+    write(join(path, "trellis-project.json"), '{"format": 1}\n');
+    git(path, "add", "trellis-project.json");
+  }
   write(join(path, ".gitignore"), "clo/output/\n");
   write(join(path, "clo", "manifest.json"), '{"id": "lighthouse", "platform": "comfy-opt"}\n');
   write(join(path, "clo", "policy.yaml"), `objective:\n  primary_metric: ${METRIC}\n  direction: maximize\n`);
@@ -221,6 +240,15 @@ async function openThroughChooser(page: Page, url: string, directory: string): P
   await expect(page.getByRole("navigation", { name: "Project sidebar" })).toBeVisible();
 }
 
+/** The explanation is shown and nothing that sends, references or approves is offered. */
+async function expectReadOnly(page: Page): Promise<void> {
+  await expect(page.getByRole("status", { name: "Read-only project" })).toContainText("read-only");
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "References" })).toHaveCount(0);
+  await expect(page.getByLabel("Reference image")).toHaveCount(0);
+}
+
 async function imageBytes(page: Page, source: string): Promise<Buffer> {
   const response = await page.request.get(new URL(source, page.url()).toString());
   expect(response.ok()).toBe(true);
@@ -229,12 +257,23 @@ async function imageBytes(page: Page, source: string): Promise<Buffer> {
 
 test("an earlier experiment, its image and its message subject stay selected when the run advances and the page reloads", async ({ page, studio }, testInfo) => {
   const target = buildTarget(join(studio.scratch, "lighthouse"));
+  const untouched = snapshot(target.path);
+  const sent: string[] = [];
+  const refused: string[] = [];
+  page.on("request", (request) => sent.push(`${request.method()} ${new URL(request.url()).pathname}`));
+  page.on("response", (response) => response.status() === 409 && refused.push(new URL(response.url()).pathname));
   await openThroughChooser(page, studio.url, target.path);
+  // The markerless target is an external one: read-only from the first paint, with no Studio work.
+  await expectReadOnly(page);
 
   // Two runs with one long prefix stay apart in the sidebar at this width: each shows its own suffix, and its link is named by the whole branch.
   const sidebar = page.getByRole("navigation", { name: "Project sidebar" });
   const runs = sidebar.getByRole("list", { name: "Runs" });
   await expect(runs.getByRole("link")).toHaveCount(2);
+  // The first open invites choosing a recorded run, and the screenshot is taken only once the runs have loaded.
+  await expect(page.getByRole("main").getByText(/choose a recorded run/i)).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Integration" })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("external.png") });
   const suffixes: string[] = [];
   for (const run of [OLDER, NEWER]) {
     const link = runs.getByRole("link", { name: `${BRANCH_PREFIX}${run}`, exact: true });
@@ -303,8 +342,13 @@ test("an earlier experiment, its image and its message subject stay selected whe
     before.push(source);
   }
 
+  await expectReadOnly(page);
+  // Browsing through the application changed nothing in the target.
+  expect(snapshot(target.path)).toBe(untouched);
+
   // The branch advances by one real commit and the page reloads, so the viewer's cache is empty.
   const advanced = appendExperiment(target.path, OLDER, "exp-003", ONE_SLOT);
+  const advancedSnapshot = snapshot(target.path);
   expect(git(target.path, "rev-parse", `${BRANCH_PREFIX}${OLDER}`)).toBe(advanced);
   await page.reload();
 
@@ -337,4 +381,34 @@ test("an earlier experiment, its image and its message subject stay selected whe
   await expect(experiments.getByRole("link", { name: /exp-003/ })).toHaveAttribute("href", new RegExp(`/experiments/${advanced}$`));
   await expect(experiments.getByRole("link", { name: /exp-001/ })).toHaveAttribute("href", new RegExp(`/experiments/${target.earlier}$`));
   await expect(main.getByRole("region", { name: "Baseline" })).toContainText(`${METRIC}: 0.0`);
+
+  // A restart reopens the same read-only workspace, and Studio-only direct links cannot re-enable an action.
+  await studio.restart();
+  for (const address of [selectedUrl, new URL("/integration", selectedUrl).toString(), new URL("/forks/fork-1", selectedUrl).toString()]) {
+    await page.goto(address);
+    await expect(page.getByRole("navigation", { name: "Project sidebar" })).toBeVisible();
+    await expectReadOnly(page);
+  }
+  await page.goto(selectedUrl);
+  await expect(main.getByRole("region", { name: "Message subject" })).toContainText(target.earlier);
+  expect(snapshot(target.path)).toBe(advancedSnapshot);
+  // Nothing but opening the project was written, no event stream or Studio-only read was started, and the studio refused nothing.
+  expect(sent.filter((line) => !line.startsWith("GET ") && line !== "POST /api/projects/open")).toEqual([]);
+  expect(sent.filter((line) => line.includes("/api/project/events"))).toEqual([]);
+  expect(refused).toEqual([]);
+});
+
+test("a marked project holding the same runs keeps its message box and attaches a reference", async ({ page, studio }) => {
+  const target = buildTarget(join(studio.scratch, "marked"), true);
+  await openThroughChooser(page, studio.url, target.path);
+
+  await expect(page.getByRole("navigation", { name: "Project sidebar" }).getByRole("list", { name: "Runs" }).getByRole("link")).toHaveCount(2);
+  await expect(page.getByRole("status", { name: "Read-only project" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  const references = page.getByRole("region", { name: "References" });
+  await references.getByLabel("Reference image").setInputFiles({ name: "control.png", mimeType: "image/png", buffer: png("control") });
+  await references.getByRole("textbox", { name: "Purpose" }).fill("control outline");
+  await references.getByLabel("Role").selectOption("palette");
+  await references.getByRole("button", { name: "Attach reference" }).click();
+  await expect(references.getByRole("listitem").getByText("control outline", { exact: true })).toBeVisible();
 });

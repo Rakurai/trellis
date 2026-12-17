@@ -59,7 +59,15 @@ from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, Vers
 from trellis_studio.references import MAX_BYTES, AssignableRole, ReferenceStore, ReferenceView
 from trellis_studio.run_config_view import RunConfigView
 from trellis_studio.run_history import BaselineView, ComparisonView, ExperimentView, RunList
-from trellis_studio.thread import THREAD_ID, ForkThreadView, MessageAccepted, StopAccepted, Thread, ThreadView
+from trellis_studio.thread import (
+    INTEGRATION_TITLE,
+    THREAD_ID,
+    ForkThreadView,
+    MessageAccepted,
+    StopAccepted,
+    Thread,
+    ThreadView,
+)
 from trellis_studio.trusted import HANDLE_PATTERN, TrustedListing, TrustedOutcome, TrustedStore
 
 logger = logging.getLogger("trellis_studio")
@@ -70,6 +78,7 @@ _STATUS = {
     ErrorKind.DIRECTORY_NOT_EMPTY: 409,
     ErrorKind.PROJECT_ALREADY_OPEN: 409,
     ErrorKind.NO_PROJECT_OPEN: 409,
+    ErrorKind.PROJECT_READ_ONLY: 409,
     ErrorKind.INVALID_DIRECTORY: 422,
     ErrorKind.DIRECTORY_MISSING: 404,
     ErrorKind.DIRECTORY_UNREADABLE: 422,
@@ -259,6 +268,15 @@ def _declared_message_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, o
     return responses
 
 
+def _read_only() -> StudioError:
+    return StudioError(
+        ErrorKind.PROJECT_READ_ONLY,
+        "This project is read-only: it was opened for browsing, so Studio actions such as messages, references, "
+        "trusted values, drafts, branching, approval and runs are unavailable. Browse its recorded runs, or open a "
+        "Trellis project to use them.",
+    )
+
+
 def create_app(
     web_root: Path = BUILT_WEB_APP,
     project_path: Path | None = None,
@@ -363,8 +381,19 @@ def create_app(
         logger.info("%s project completed: %s after %.3fs", operation, held.view.path, time.monotonic() - started)
         return held.view.model_copy(update={"main": await asyncio.to_thread(main.summary)})
 
+    def refuse_read_only() -> None:
+        """The guard of every route that changes a project, its state under `.git`, a trusted value or an agent
+        conversation. It runs before the route looks at any identifier, and before any writer, lock, state directory
+        or store write."""
+        if held is not None and held.view.read_only:
+            raise _read_only()
+
     def approval_service() -> ApprovalService:
+        """The service behind the approval, attempt and run-config routes. It reconciles a recorded attempt with the
+        engine's report and writes what it finds, so a read-only project never gets one."""
         nonlocal approvals
+        if held is not None and held.view.read_only:
+            raise _read_only()
         if held is None or proposal is None or references is None or thread is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         if approvals is None:
@@ -456,13 +485,18 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.THREAD_UNREADABLE),
     )
     async def integration_conversation() -> ThreadView:
-        return await open_thread().view()
+        thread_for_view = open_thread()
+        if held is not None and held.view.read_only:
+            # No Studio conversation exists on a read-only project, and loading one would repair its log.
+            return ThreadView(id=THREAD_ID, title=INTEGRATION_TITLE, revision=0, entries=[])
+        return await thread_for_view.view()
 
     @app.post(
         "/api/project/conversations/integration/messages",
         status_code=202,
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_message_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.REPLY_IN_PROGRESS,
             ErrorKind.THREAD_UNREADABLE,
             ErrorKind.TRUSTED_VALUE_DETECTED,
@@ -475,8 +509,9 @@ def create_app(
     @app.post(
         "/api/project/conversations/integration/replies/{reply_id}/stop",
         status_code=202,
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.REPLY_NOT_FOUND,
             ErrorKind.REPLY_NOT_ACTIVE,
             ErrorKind.THREAD_UNREADABLE,
@@ -514,6 +549,10 @@ def create_app(
         """`ready` with each thread's revision, then `thread` after each change of Integration's or a fork's
         conversation, `proposal` after each new version, `fork` once when a fork becomes visible and `main` after
         each advance of Main."""
+        if held is not None and held.view.read_only:
+            # Nothing on a read-only project changes, and loading its conversation would repair a torn log.
+            yield ServerSentEvent(event="ready", data=ReadyEvent(threads={THREAD_ID: 0}))
+            await asyncio.Event().wait()
         with (
             versions.announcements() as created,
             made.announcements() as forked,
@@ -583,8 +622,12 @@ def create_app(
     @app.post(
         "/api/project/references",
         status_code=201,
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN, ErrorKind.REFERENCE_INVALID, ErrorKind.REFERENCE_TOO_LARGE
+            ErrorKind.PROJECT_READ_ONLY,
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.REFERENCE_INVALID,
+            ErrorKind.REFERENCE_TOO_LARGE,
         ),
     )
     async def attach_reference(
@@ -596,8 +639,12 @@ def create_app(
 
     @app.put(
         "/api/project/references/{reference_id}/role",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN, ErrorKind.REFERENCE_INVALID, ErrorKind.REFERENCE_UNREADABLE
+            ErrorKind.PROJECT_READ_ONLY,
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.REFERENCE_INVALID,
+            ErrorKind.REFERENCE_UNREADABLE,
         ),
     )
     async def change_reference_role(reference_id: str, request: ReferenceRoleRequest) -> ReferenceView:
@@ -636,12 +683,17 @@ def create_app(
         ),
     )
     async def list_trusted() -> TrustedListing:
-        return await open_trusted().listing()
+        store = open_trusted()
+        if held is not None and held.view.read_only:
+            # A read-only project holds no trusted handles, and its credential store is never consulted.
+            return TrustedListing(store_available=False, handles=[])
+        return await store.listing()
 
     @app.put(
         TRUSTED_PATH + "/{handle}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.TRUSTED_ENTRY_INVALID,
             ErrorKind.TRUSTED_STORE_UNAVAILABLE,
             ErrorKind.TRUSTED_ENTRY_FAILED,
@@ -654,8 +706,9 @@ def create_app(
 
     @app.delete(
         TRUSTED_PATH + "/{handle}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.TRUSTED_ENTRY_INVALID,
             ErrorKind.TRUSTED_HANDLE_NOT_FOUND,
             ErrorKind.TRUSTED_STORE_UNAVAILABLE,
@@ -667,8 +720,9 @@ def create_app(
 
     @app.post(
         "/api/project/proposal/versions",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.WORKFLOW_INVALID,
             ErrorKind.PROPOSAL_INVALID,
             ErrorKind.REFERENCE_UNREADABLE,
@@ -680,6 +734,7 @@ def create_app(
 
     @app.get(
         "/api/project/proposal/versions",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.PROPOSAL_UNREADABLE),
     )
     async def list_proposal_versions() -> VersionList:
@@ -687,6 +742,7 @@ def create_app(
 
     @app.get(
         "/api/project/proposal/versions/{version_id}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN, ErrorKind.PROPOSAL_VERSION_NOT_FOUND, ErrorKind.PROPOSAL_UNREADABLE
         ),
@@ -696,8 +752,9 @@ def create_app(
 
     @app.post(
         "/api/project/forks",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.ATTEMPT_NOT_FOUND,
             ErrorKind.FORK_SOURCE_RUNNING,
             ErrorKind.FORK_RUN_CONFIG_UNREADABLE,
@@ -715,12 +772,16 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN),
     )
     async def list_forks() -> ForkList:
-        return await open_forks().listing()
+        service = open_forks()
+        if held is not None and held.view.read_only:
+            return ForkList(forks=[])
+        return await service.listing()
 
     @app.put(
         "/api/project/forks/{fork_id}/title",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
             ErrorKind.FORK_DAMAGED,
             ErrorKind.FORK_TITLE_INVALID,
@@ -734,6 +795,7 @@ def create_app(
 
     @app.get(
         "/api/project/forks/{fork_id}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
@@ -747,6 +809,7 @@ def create_app(
 
     @app.get(
         "/api/project/forks/{fork_id}/conversation",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.FORK_DAMAGED, ErrorKind.THREAD_UNREADABLE
         ),
@@ -757,8 +820,9 @@ def create_app(
     @app.post(
         "/api/project/forks/{fork_id}/messages",
         status_code=202,
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_message_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
             ErrorKind.FORK_DAMAGED,
             ErrorKind.REPLY_IN_PROGRESS,
@@ -773,8 +837,9 @@ def create_app(
     @app.post(
         "/api/project/forks/{fork_id}/replies/{reply_id}/stop",
         status_code=202,
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
             ErrorKind.FORK_DAMAGED,
             ErrorKind.REPLY_NOT_FOUND,
@@ -787,6 +852,7 @@ def create_app(
 
     @app.get(
         "/api/project/forks/{fork_id}/proposal/versions",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.FORK_DAMAGED, ErrorKind.PROPOSAL_UNREADABLE
         ),
@@ -796,6 +862,7 @@ def create_app(
 
     @app.get(
         "/api/project/forks/{fork_id}/proposal/versions/{version_id}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
@@ -809,6 +876,7 @@ def create_app(
 
     @app.get(
         "/api/project/main/revisions/{number}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN, ErrorKind.REVISION_NOT_FOUND, ErrorKind.MAIN_UNREADABLE
         ),
@@ -828,6 +896,7 @@ def create_app(
 
     @app.get(
         "/api/project/attempts/{attempt_id}/acceptance",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.ATTEMPT_NOT_FOUND,
@@ -841,8 +910,9 @@ def create_app(
 
     @app.post(
         "/api/project/attempts/{attempt_id}/acceptance",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.ATTEMPT_NOT_FOUND,
             ErrorKind.RUN_CONFIG_MISSING,
             ErrorKind.RUN_CONFIG_INVALID,
@@ -991,6 +1061,7 @@ def create_app(
 
     @app.get(
         "/api/project/run-config",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.RUN_CONFIG_MISSING,
@@ -1003,8 +1074,9 @@ def create_app(
 
     @app.post(
         "/api/project/approvals",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.RUN_CONFIG_MISSING,
             ErrorKind.RUN_CONFIG_INVALID,
             ErrorKind.RUN_CONFIG_INCOMPLETE,
@@ -1024,8 +1096,9 @@ def create_app(
 
     @app.post(
         "/api/project/attempts/{attempt_id}/run-again",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.ATTEMPT_NOT_FOUND,
             ErrorKind.REAL_RENDER_NOT_CONFIRMED,
             ErrorKind.VERSION_NOT_CURRENT,
@@ -1048,6 +1121,7 @@ def create_app(
 
     @app.get(
         "/api/project/attempts/{attempt_id}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.ATTEMPT_NOT_FOUND,
@@ -1060,6 +1134,7 @@ def create_app(
 
     @app.get(
         "/api/project/attempts/{attempt_id}/outputs/{slot_id}/image",
+        dependencies=[Depends(refuse_read_only)],
         response_class=Response,
         responses={
             200: {"content": {"image/png": {}}},

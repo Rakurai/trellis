@@ -10,6 +10,7 @@ class ErrorKind(StrEnum):
     INVALID_DIRECTORY = "invalid_directory"
     PROJECT_ALREADY_OPEN = "project_already_open"
     NO_PROJECT_OPEN = "no_project_open"
+    PROJECT_READ_ONLY = "project_read_only"
     PROJECT_CREATION_FAILED = "project_creation_failed"
     DIRECTORY_MISSING = "directory_missing"
     DIRECTORY_UNREADABLE = "directory_unreadable"

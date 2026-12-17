@@ -57,6 +57,8 @@ class ProjectView(BaseModel):
     name: str
     path: str
     main: MainSummary
+    read_only: bool
+    """True only for an external Optimus target, which is held for browsing: every route that changes it refuses."""
 
 
 @dataclass
@@ -127,7 +129,7 @@ def _create(directory: str) -> HeldProject:
         raise StudioError(
             ErrorKind.PROJECT_CREATION_FAILED, f"Could not create a project in {directory}."
         ) from error
-    return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain()), lock)
+    return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain(), read_only=False), lock)
 
 
 def _refuse_unless_project_root(directory: str, path: Path) -> bool:
@@ -184,7 +186,7 @@ def _open(directory: str) -> HeldProject:
     except OSError as error:
         raise unreadable from error
     if _refuse_unless_project_root(directory, path):
-        return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain()), None)
+        return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain(), read_only=True), None)
     lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
     try:
         lock.acquire()
@@ -199,7 +201,9 @@ def _open(directory: str) -> HeldProject:
             f"{directory} cannot be read by the studio: its lock file could not be created. "
             "Fix the permissions of its .git directory, or choose a different directory.",
         ) from error
-    return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain()), lock, _read_location(path))
+    return HeldProject(
+        ProjectView(name=path.name, path=str(path), main=EmptyMain(), read_only=False), lock, _read_location(path)
+    )
 
 
 def state_directory(project: Path) -> Path:
