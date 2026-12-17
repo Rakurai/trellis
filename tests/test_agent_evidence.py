@@ -90,6 +90,7 @@ def test_a_result_is_read_with_its_scores_aggregates_detections_and_each_checks_
             "evidence": "unrecorded",
             "qualifies": True,
             "aggregates": retained["aggregates"],
+            "checks": {},
             "outputs": [
                 {
                     "slot_id": "output-1",

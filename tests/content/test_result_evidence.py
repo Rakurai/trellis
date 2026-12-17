@@ -91,7 +91,11 @@ def test_the_prose_of_a_manifest_with_an_unscored_output_is_read_though_the_run_
 def test_the_checks_the_engine_recorded_for_an_output_are_read_by_the_agent_and_the_operator_apart_from_the_verdicts(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    recorded = {"engine-sharp": {"passed": False, "reason": "Edges blur above the limit"}, "engine-framing": True}
+    recorded = {
+        "engine-sharp": False,
+        "engine-framing": True,
+        "engine-tone": {"status": "unverified", "reason": "analyst_not_configured"},
+    }
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent) as studio:
         reply = conversing(studio, agent)
@@ -103,12 +107,20 @@ def test_the_checks_the_engine_recorded_for_an_output_are_read_by_the_agent_and_
         operator_plain = studio.get(f"{ATTEMPT}/{plain}").json()
 
     expected = [
-        {"id": "engine-sharp", "passed": False, "reason": "Edges blur above the limit"},
-        {"id": "engine-framing", "passed": True, "reason": None},
+        {"name": "engine-sharp", "status": "failed", "reason": None},
+        {"name": "engine-framing", "status": "passed", "reason": None},
+        {"name": "engine-tone", "status": "unverified", "reason": "analyst_not_configured"},
     ]
+    counted = {
+        "engine-sharp": {"status": "failed", "passed": 0, "failed": 1, "unverified": 0},
+        "engine-framing": {"status": "passed", "passed": 1, "failed": 0, "unverified": 0},
+        "engine-tone": {"status": "unverified", "passed": 0, "failed": 0, "unverified": 1},
+    }
     body: Any = read["result"]
     plain_body: Any = plain_read["result"]
     assert body["outputs"][0]["checks"] == expected
+    assert body["checks"] == counted
+    assert plain_body["checks"] == {}
     assert operator["result"]["slots"][0]["checks"] == expected
     assert body["verdicts"] == plain_body["verdicts"]
     assert operator["result"]["verdicts"] == operator_plain["result"]["verdicts"]

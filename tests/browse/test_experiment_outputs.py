@@ -342,9 +342,13 @@ def test_browsing_every_slot_reads_only_and_carries_the_recorded_manifest_prose_
 ) -> None:
     target = multi_output_target(tmp_path)
     manifest = manifest_of(target, OLDER, 1)
-    manifest["prose"] = {"note": f"{RECORDED_NOTE}-prose", "diagnostic": "recorded diagnostic for /home/model/unit"}
-    manifest["failure"] = {"message": "recorded failure message", "node_id": "7", "prose": "recorded failure prose"}
-    manifest["replicas"][0]["outputs"][0]["error"] = "recorded output error"
+    manifest["prose"] = {
+        "note": f"{RECORDED_NOTE}-prose",
+        "diagnostic": {"detail": "recorded diagnostic for /home/model/unit"},
+        "failure": {"message": "recorded failure message", "node_id": "7"},
+        "outputs": {"9-0": {"error": "recorded output error"}},
+    }
+    manifest["failure"] = {"phase": "runtime", "code": "node_error"}
     target.write_manifest(OLDER, 1, manifest)
     before = observable_state(target.path)
     assert open_target(client, target).status_code == 200
@@ -359,7 +363,6 @@ def test_browsing_every_slot_reads_only_and_carries_the_recorded_manifest_prose_
         f"{RECORDED_NOTE}-prose",
         "recorded diagnostic for /home/model/unit",
         "recorded failure message",
-        "recorded failure prose",
         "recorded output error",
     ):
         assert recorded in text

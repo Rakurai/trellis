@@ -90,10 +90,6 @@ class ExperimentSpec:
     write_artifacts: bool = True
     abandon_reason: str = "no_viable_change"
     """What `CLO-Abandoned` states for an abandoned record: a token or plain sentence with spaces."""
-    output_error: str | None = None
-    """The error text the manifest records on its output slot."""
-    failure: dict[str, object] | None = None
-    """The failure the manifest records, e.g. a message and the node identifier."""
 
 
 @dataclass(frozen=True)
@@ -161,14 +157,13 @@ def _manifest(spec: ExperimentSpec, image: bytes) -> dict[str, object]:
                         "height": IMAGE_SIDE,
                         "scores": spec.scores,
                         "checks": spec.checks,
-                        **({"error": spec.output_error} if spec.output_error is not None else {}),
                     }
                 ],
             }
         ],
         "aggregates": spec.scores,
         "references": [],
-        "failure": spec.failure,
+        "failure": None,
         "prose": {"note": recorded_manifest_note(spec.number)},
     }
 
