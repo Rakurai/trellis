@@ -1,40 +1,44 @@
 # Project intent
 
-Trellis Studio is a local web application for one person developing an image-generation workflow. The operator starts with an intention and reference images, approves a first render, explores several directions, and incorporates a finding into the accepted workflow. The first release supports one open project, ComfyUI text-to-image and image-to-image workflows, and still-image results. Video is a later extension.
+Trellis Studio is a local GUI over an Optimus project. One operator browses run branches as threads, inspects iterations and workflow changes, directs new experiments and chooses findings to bring into the accepted workflow. An existing project opens without a previous Studio session. The first release supports one open project, ComfyUI text-to-image and image-to-image workflows, and still images.
 
-The operator gives direction and holds the authority to run workflow execution and evaluation and to change accepted work. Sending a chat message authorizes the Studio Agent's reply and needs no further approval; **Approve and go** authorizes the displayed workflow and budget. A conversational Studio Agent drafts and explains. Optimus chooses which workflow edits to try within an approved budget. comfy-opt executes and evaluates workflows, and ComfyUI renders them.
+The operator decides what to try and what to keep. Optimus searches within the approved objective and budget. comfy-opt executes and measures through ComfyUI. Trellis presents their records and invokes tools on the operator’s behalf. Browsing, comparison and selection work with the Studio Agent disabled.
 
 ## Vocabulary
 
-- **Project**: the local Git repository for a workflow, with its working files, an Integration conversation, and an accepted line called **Main**. Before the first acceptance Main has zero revisions. An empty or partly drafted project can be closed and reopened.
+- **Project**: the Optimus Git target and associated artifacts. The operator can also start from a blank Studio workspace. Main identifies the accepted workflow. Existing projects need no Studio-created first revision.
 - **Run config**: a versioned Trellis proposal describing the exact starting workflow, reference bindings, intended change, evaluation, constraints and budget. The baseline proposal includes the runnable graph and how its outputs are scored.
 - **Reference**: an image with a project-local identity, an operator-supplied free-text purpose, and a role from a fixed list: subject, structure, pose, palette, style, texture or other. A reference attached before roles existed is unassigned until the operator gives it one. The Studio Agent sees the role, never the purpose, and the role is not part of any run config.
-- **Branch**: a named line of exploration with its own conversation thread and a sequence of budgeted attempts.
-- **Attempt**: one approved, budgeted execution on a branch, starting at an identified workflow commit.
+- **Branch**: an Optimus run branch displayed as a thread. A pending fork can have an origin and conversation before a new run exists.
+- **Attempt**: a budgeted execution. An experiment recorded outside Trellis requires no reconstructed approval.
 - **Iteration**: one workflow state tried during an attempt, with the evaluation in force, change description, outputs and evidence.
-- **Qualification**: the verdict that a result meets the versioned evaluation's required checks. A workflow may produce several outputs, partial results or none, and qualification works from whatever outputs exist. A required check states what it measures, whether it applies per output or to an aggregate, and what evidence satisfies it. A mandatory check with missing evidence stays unverified. Optional targets express preferences and can be missed without disqualifying a result. An aggregate such as a median cannot establish that every output passed a per-output check.
-- **Integration**: an Optimus attempt to adapt a finding onto current Main. One integration is open at a time, from creation until acceptance or decline.
+- **Evidence**: images, measured values, reported checks and provenance. Show failed and unverified checks and any missing evidence. Automatic search eligibility belongs to Optimus. The operator may select and keep an otherwise usable result regardless of score or eligibility.
+- **Integration**: the operator selects a change from an iteration to bring into current Main. The source and destination remain identifiable. One integration is open at a time.
 
 ## Authority
 
 Only the operator's explicit actions launch execution, pause, resume, stop, revalidate, accept or decline. Approving a proposal authorizes the displayed version; a changed proposal needs fresh approval. Retrying the same approval returns the same attempt, and retrying acceptance never advances Main twice. After a failed or interrupted attempt, **Run again** is a separate explicit action that records a new attempt for the same proposal version. Drafting, viewing, forking, reading, discussing and selecting a result never submit a render. A conversational recommendation never performs an authorized action.
 
-The agent can read project evidence and propose versioned run configs. A finding becomes a constraint only through an explicit proposal and operator approval. The user gives direction; a budget of four iterations authorizes bounded exploration and promises no particular four edits.
+Sending a message authorizes a reply. The Studio Agent asks brief clarifying questions and translates a request into a goal and a scoped tool action. The same approval, budget and safety rules apply through chat and direct controls. The agent neither picks a winner nor steers the optimizer. A changed objective or constraint needs operator approval. An iteration budget bounds the search without prescribing individual edits.
+
+## Browse an existing project
+
+Open the target without importing, checking out a branch or writing Studio metadata to it. Follow a run branch, select a recorded iteration and inspect its actual workflow difference, outputs and measures. A missing file or unsupported evaluator leaves the rest of the result visible. The operator can compare earlier and later iterations independently of ranking or run status. The same link resolves after restart without chat or a Studio-created attempt.
 
 ## From first render to Main
 
-1. In the Integration conversation the operator describes the goal and supplies references or an existing workflow. The agent asks questions, inspects installed resources, and drafts or adapts a graph. Workflow complexity follows the goal and available capabilities.
-2. The agent proposes a baseline run config. The interface shows what will run, with graph and evaluation detail on demand, and the operator can edit the draft.
+1. The operator describes the goal and supplies references or a starting workflow. A short exchange can clarify requirements and prepare the tool inputs.
+2. The operator prepares a baseline run config directly or with the agent. The interface shows what will run, with graph and evaluation detail on demand, and the operator can edit the draft.
 3. **Approve and go** validates that inputs and the execution target are usable, records the proposal commit against the launch, and starts execution.
 4. Baseline execution renders and scores the approved workflow with zero optimization iterations. Its budget covers the declared outputs or replicas. The result shows images, required checks, targets and available evidence. A render failure or incomplete evaluation remains inspectable.
-5. **Accept baseline as Main** establishes revision 1 from the selected qualifying baseline. A missed optional target stays visible at acceptance. The operator can instead branch from the baseline or download an output without advancing Main.
+5. **Accept baseline as Main** establishes revision 1 in a new project when the operator chooses it. Show unmet targets and missing evidence. The operator may instead branch or download an output.
 
 ## Branches and conversations
 
 - **Branch from here** opens a branch workspace from a Main revision or a recorded branch result. It inherits the exact workflow, evaluation, output references and conversation through the selected point, shows one linked origin and a fork divider, and starts idle. New instructions modify the inherited state.
-- Each branchable result, including Main revisions, captures a durable conversation position. Messages sent in the parent after the fork point stay in the parent.
+- A Studio conversation records a durable position for each branchable result it accompanies. An external result may have no conversation. Messages sent after the fork point stay in the parent.
 - A message's subject is captured when it is sent; later selection changes never alter what "this one" meant.
-- The agent can consult eligible evidence from anywhere in the project, including work completed after a fork, and cites the source when it brings a later finding into another conversation.
+- The agent can use permitted evidence to clarify a request and identify the intended source. It cites the source when bringing information across threads.
 - Every result link resolves to the same result across branch renames, multiple attempts and project reopens. Optimus experiment numbers are scoped to a run, so two attempts that each produced an iteration numbered one remain distinguishable.
 - Each result stays attributable to its attempt and branch. A completed or stopped attempt can be followed by a newly approved attempt from a selected result.
 
@@ -52,15 +56,15 @@ Closing the browser or restarting the Trellis server leaves the same attempt run
 ## Integration and acceptance
 
 1. **Use in Integration** creates a draft from the current accepted revision. The interface shows both the Main revision and the source result, for example "Starting from Main · revision 4" and "Using Rain on glass · iteration 2." The source supplies workflow differences and evaluation evidence, and Main may have advanced substantially since the source forked. Any exploration, including a deeply nested one, can contribute directly, and the operator can incorporate several findings in sequence.
-2. The proposal identifies the incoming mechanism, the criteria the attempt must demonstrate, Main's checks to preserve, and which incoming checks to carry forward. A previously approved exception may be applied with a citation. Unresolved conflicts surface through the Integration thread, and separate workflow modes need explicit user direction.
-3. Review uses the same iteration cards and controls as exploration. A failed check appears beside its affected output. Reaching a budget limit, an execution error and a creative tradeoff are distinct outcomes. Any qualifying iteration can be selected, including one earlier than the tip.
-4. The operator may explicitly revise criteria or authorize a new exception in a versioned draft. **Revalidate** scores the retained outputs under the revised evaluation and links the new evidence to them, preserving earlier evidence. When an output is absent or a check needs new renders, the interface explains what is missing and seeks a new execution approval.
-5. **Accept iteration N into Main** shows the proposed workflow and policy changes, then publishes one new Main revision from the selected workflow commit, the approved evaluation version and qualifying evidence against the identified Main base. Provenance links to both the integration result and the source exploration. Later iteration edits never enter through selection of an earlier result. If the base or evidence changed after review, validation and approval refresh.
+2. Preview the selected change against current Main. Exclude later and unrelated changes. Surface conflicts and ask the operator to resolve them. If adaptation requires an Optimus run, review and approve that work separately.
+3. Show every candidate and its available evidence, including failed checks and missing outputs. The operator can select an earlier iteration even when automatic search preferred another.
+4. Re-scoring under a changed evaluation is optional. Preserve original evidence and obtain authorization for any additional work.
+5. **Accept into Main** applies only the reviewed change and links its source. Refuse unsafe or stale writes and refresh the preview if Main changed. Scores and checks inform the decision and cannot veto it.
 6. **Decline** closes the integration and leaves Main unchanged. The attempt, results, discussion and source links stay inspectable and branchable. Acceptance likewise preserves unselected results.
 
 ## Evidence and storage
 
-The complete local repository is the unit of recovery. Its committed files hold workflow definitions, run configs and evaluations. Its Git branches, commits and ancestry record experiment history and accepted revisions. Files in the repository’s working directory hold the remaining project state, including generated outputs, reference media, conversations, fork positions, execution evidence and the last workspace location. Preserving the full project includes its uncommitted files. Caches are rebuildable. No separate database service is required.
+Git and Optimus supply branch and experiment history. Producer records locate media and measurements. Trellis retains only what its own operations need, such as drafts, conversations, selection, explicit approvals and recovery information. A cache can be discarded without losing the ability to browse existing history. Existing Studio records remain readable.
 
 Before an execution target is released, its referenced commits, artifacts and evidence are retained in the project. A missing artifact has a visible unavailable state. The operator can download an individual output, inspect its origin, and export or open a selected workflow in ComfyUI independently of Main acceptance.
 
@@ -75,7 +79,7 @@ comfy-opt's trusted-content boundary holds across agent tools, chat, session per
 The studio targets a laptop layout, with a reference viewport of 1440 × 900: a collapsible project sidebar (232 px), a central result workspace and a collapsible conversation (360 px). The Round 2 boards in `docs/design/mockups/` are the visual reference, and this document governs where an illustrative board differs.
 
 - Integration opens on accepted Main with its revision strip, preserved checks and any pending review. The sidebar lists explorations, fork origins and concise status, and selecting a branch opens its thread. A removable composer chip identifies the result under discussion.
-- The iteration strip and controls are grouped by attempt. The focused result shows what changed, images and outcome first. Selecting a thumbnail opens the iteration gallery. Scores, evaluator observations, workflow diff and provenance open on demand. Two results can be compared across branches or against Main, with score deltas only where the underlying measures are comparable.
+- The iteration strip and controls are grouped by run. The focused result shows what changed, images and outcome first. Selecting a thumbnail opens the iteration gallery. Scores, evaluator observations, workflow diff and provenance open on demand. Two results can be compared across branches or against Main, with score deltas only where the underlying measures are comparable.
 - The same identifiable input or output slot keeps its place across strip tiles, and a missing slot stays visibly missing. Where stable identity is unavailable, the image is labelled a representative preview.
 - Evidence appears incrementally: work started, outputs arriving, score pending, low score on a valid output, evaluator error with an image, execution error without one. Status is legible in words as well as color. Budget exhaustion is neutral when a qualifying result exists.
 - New activity never moves the reader's selection, scroll position or message subject. Stable URLs reopen a result, and the project root restores the last location. Incorporated source results are marked, and each accepted revision links back to its evidence.

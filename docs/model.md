@@ -2,7 +2,13 @@
 
 This document owns the meaning of Trellis's distinctive domain structures. Types and schemas own exact field shapes. Product behavior and authority rules live elsewhere.
 
+## Project and experiment identity
+
+A run thread follows an Optimus branch. An iteration identifies a recorded experiment within its run. Use its source revision and measured parent when explaining change. A measured baseline, an abandoned experiment and an independent standalone evaluation are distinct. A Studio attempt ID is optional context for browsing. The remaining proposal and attempt records describe operations performed by Studio.
+
 ## Run config
+
+These completeness rules apply to creating a Studio baseline proposal. They never gate opening an existing project, viewing a result or accepting a reviewed change.
 
 A run config is the versioned Trellis proposal for one execution. It is the only thing an operator approves, and every attempt starts from one of its versions. The baseline run config is the first kind. Later kinds add an intended change to an existing workflow and use the same structure.
 
@@ -33,28 +39,28 @@ A version is complete when all of the following hold. Each missing piece is name
 
 A check has an identifier, a label, a kind and a scope.
 
-- **Kind.** A required check must hold for a result to qualify. An optional target is a preference. Missing it never disqualifies a result and stays visible.
-- **Measure.** What the check observes, expressed in the evaluation engine's terms. Trellis applies the threshold. The engine reports scores and detections, and a pass or fail verdict comes from Trellis alone.
+- **Kind.** A required check expresses an explicit constraint. An optional target expresses a preference. Both stay visible when missed. Neither authorizes or prohibits an operator’s selection.
+- **Measure.** What the engine observes. Preserve reported checks and their source. A comparison with a Studio proposal threshold is labeled as such and has no publication authority.
 - **Scope.** Per output means each output is judged alone. Aggregate means the set of outputs is judged together, for example by a median. An aggregate never satisfies a per-output check.
 - **Threshold.** The score or detection state at which the check holds, including its direction. An element the output must not contain is a required check whose threshold holds when the detection is absent.
-- **Weight.** A check carries none. Qualification judges each check against its own threshold and forms no composite score. Translating checks into an engine's weighted axes is the adapter's concern, and any later need for a primary metric adds weights then.
+- **Weight.** A Studio check carries none. The engine’s objective and metric weights remain distinct from per-check observations.
 - **Evidence.** The kind of observation that satisfies the check, such as a per-axis score or a detection with a reference to its location in the output. A check with no evidence of that kind is unverified.
 
-## Result and qualification
+## Result and evidence
 
-A result belongs to one attempt and records the run config version it ran, the evaluation version that scored it, and the conversation position it came from, which is the tip of the thread when the operator approved.
+A result identifies the run and experiment or standalone evaluation that produced it. Show the applicable workflow, evaluation version, outputs and conversation position wherever recorded. Missing Studio metadata does not invalidate an external experiment.
 
 - **Output slot.** Each declared output has one slot with a stable identity within the attempt. A slot is present or missing. A missing slot is never omitted or renumbered. A present slot refers to a retained artifact that is available or unavailable.
 - **Check result.** For each check, and for each output slot a per-output check covers, the result is passed, failed or unverified. A missing slot, missing evidence, an evaluation that failed before reaching the output, or evidence the engine labels as coming from a placeholder scorer makes that check unverified, never failed and never passed. Placeholder scores stay visible, labeled as such.
 - **Failure kinds.** A result distinguishes render failure, evaluation failure with an image, evaluation failure without one, and a low score on a valid output.
-- **Qualifies.** A result qualifies when every required check holds for every output slot it covers, and every slot those checks cover is present. Otherwise it does not, and the reason names the check, the slot and whether the cause is a failure or missing evidence. A missed optional target does not change the verdict. With no required check, nothing can fail, so a result qualifies vacuously. Completeness keeps such a run config from being approved.
+- **Historical qualification.** Earlier Studio records can include an overall qualification verdict. Preserve it as a statement about those checks at that time. A failed, unverified or absent verdict cannot prevent operator-directed acceptance.
 
 ## Attempts
 
 An attempt is one execution of one run config version. It is running, complete or interrupted, and a complete or interrupted attempt is terminal.
 
 - **Complete.** The engine reported an end. A run that ended without any usable output is complete, with every slot missing. It is not interrupted.
-- **Interrupted.** The engine's process is gone and its report never became terminal or cannot be read. The attempt keeps the outputs a manifest records, which is none when the engine wrote no manifest, shows every other slot as missing, and qualifies from that evidence alone, so a check that needs a missing slot or an aggregate stays unverified. A process that is still alive is never interrupted. Trellis never relaunches an interrupted attempt by itself.
+- **Interrupted.** The engine's process is gone and its report never became terminal or cannot be read. The attempt keeps the outputs a manifest records, which is none when the engine wrote no manifest, shows every other slot as missing, and marks checks that depend on unavailable evidence as unverified. An unfamiliar evaluator alone cannot establish interruption. A process that is still alive is never interrupted. Trellis never relaunches an interrupted attempt by itself.
 - **Failed.** A complete attempt with no scored slot is failed, including one whose outputs all failed evaluation and kept their images. An interrupted attempt is eligible to run again.
 - **Approve and Run again.** Approving a version returns its original attempt, whatever happened to it. Run again is a separate explicit operator action. It is allowed only when the latest attempt of the version is failed or interrupted, and it records a new attempt for the same version. The version's attempts form a chain, and each keeps its own result and retained images. A branch has at most one running attempt.
 - **Conversation position.** An attempt records the position of the Integration thread when the action that created it was taken: the number of records in the thread's turn log, an empty thread, or unknown for an attempt recorded before positions existed. Approve records the position at approval, and Run again records its own, so each attempt of a version can come from a different point.
