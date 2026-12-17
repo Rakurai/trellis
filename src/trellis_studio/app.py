@@ -45,6 +45,7 @@ from trellis_studio.project_store import (
     current_location,
     open_project,
     read_run_experiment,
+    read_run_experiment_image,
     read_runs,
     record_location,
     state_directory,
@@ -870,6 +871,24 @@ def create_app(
         if held is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return await read_run_experiment(held, run_id, commit)
+
+    @app.get(
+        "/api/project/runs/{run_id}/experiments/{commit}/image",
+        response_class=Response,
+        responses={
+            200: {"content": {"image/png": {}}},
+            **_declared_failures(
+                ErrorKind.NO_PROJECT_OPEN,
+                ErrorKind.RUN_NOT_FOUND,
+                ErrorKind.EXPERIMENT_NOT_FOUND,
+                ErrorKind.OUTPUT_NOT_FOUND,
+            ),
+        },
+    )
+    async def project_experiment_image(run_id: str, commit: str) -> Response:
+        if held is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return Response(await read_run_experiment_image(held, run_id, commit), media_type="image/png")
 
     @app.put(
         "/api/project/location",

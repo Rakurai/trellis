@@ -17,7 +17,14 @@ from trellis_studio.attempt_store import AttemptStore
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import git_command, git_environment, run_git
 from trellis_studio.main_store import EmptyMain, MainStore, MainSummary
-from trellis_studio.run_history import ExperimentView, RunList, has_recorded_run, list_runs, read_experiment
+from trellis_studio.run_history import (
+    ExperimentView,
+    RunList,
+    has_recorded_run,
+    list_runs,
+    read_experiment,
+    read_experiment_image,
+)
 
 logger = logging.getLogger("trellis_studio")
 
@@ -284,3 +291,8 @@ async def read_runs(held: HeldProject) -> RunList:
 async def read_run_experiment(held: HeldProject, run_id: str, commit: str) -> ExperimentView:
     """One experiment of one run, or run_not_found or experiment_not_found."""
     return await asyncio.to_thread(read_experiment, Path(held.view.path), run_id, commit)
+
+
+async def read_run_experiment_image(held: HeldProject, run_id: str, commit: str) -> bytes:
+    """The PNG bytes one experiment's record locates, read off the event loop, or output_not_found."""
+    return await asyncio.to_thread(read_experiment_image, Path(held.view.path), run_id, commit)

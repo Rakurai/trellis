@@ -37,8 +37,15 @@ from optimus_target_support import (
 OUTSIDE = png_for("outside-the-output-directory", 0)
 
 
-def detail_of(client: TestClient, target: OptimusTarget, run: str = OLDER, number: int = 1) -> dict[str, object]:
-    runs = open_listed(client, target)
+def detail_of(
+    client: TestClient,
+    target: OptimusTarget,
+    run: str = OLDER,
+    number: int = 1,
+    runs: dict[str, dict[str, object]] | None = None,
+) -> dict[str, object]:
+    """One experiment's detail. Pass `runs` from `open_listed` to read several without opening the target again."""
+    runs = open_listed(client, target) if runs is None else runs
     response = read_experiment(client, runs, target.experiment(run, number), target)
     assert response.status_code == 200, response.text
     body: dict[str, object] = response.json()
@@ -219,8 +226,9 @@ def test_a_manifest_and_image_that_are_valid_for_the_same_experiment_id_of_anoth
         },
     )
 
-    wrongly_located = detail_of(client, target, OLDER, 1)
-    own = detail_of(client, target, NEWER, 1)
+    runs = open_listed(client, target)
+    wrongly_located = detail_of(client, target, OLDER, 1, runs)
+    own = detail_of(client, target, NEWER, 1, runs)
 
     assert unavailable_reason(wrongly_located) == "identity_mismatch"
     assert available_image(client, own) == target.experiment(NEWER, 1).image
@@ -246,10 +254,11 @@ def test_an_experiment_never_shows_the_image_of_another_run_even_when_its_output
     shutil.rmtree(target.output_directory(OLDER, 1))
     target.output_directory(OLDER, 1).symlink_to(target.output_directory(NEWER, 1), target_is_directory=True)
 
-    detail = detail_of(client, target, OLDER, 1)
+    runs = open_listed(client, target)
+    detail = detail_of(client, target, OLDER, 1, runs)
 
     unavailable_reason(detail)
-    other = detail_of(client, target, NEWER, 1)
+    other = detail_of(client, target, NEWER, 1, runs)
     assert available_image(client, other) == target.experiment(NEWER, 1).image
 
 

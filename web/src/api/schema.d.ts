@@ -422,6 +422,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Runs */
+        get: operations["project_runs_api_project_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/runs/{run_id}/experiments/{commit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Experiment */
+        get: operations["project_experiment_api_project_runs__run_id__experiments__commit__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/runs/{run_id}/experiments/{commit}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Experiment Image */
+        get: operations["project_experiment_image_api_project_runs__run_id__experiments__commit__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/location": {
         parameters: {
             query?: never;
@@ -630,17 +681,6 @@ export interface components {
             /** Can Fork */
             can_fork: boolean;
             explanation: components["schemas"]["ExplanationView"] | null;
-        };
-        /** AvailableImage */
-        AvailableImage: {
-            /**
-             * Kind
-             * @default available
-             * @constant
-             */
-            kind: "available";
-            /** Url */
-            url: string;
         };
         /** AvailableOutput */
         AvailableOutput: {
@@ -866,7 +906,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "trusted_entry_invalid" | "trusted_store_unavailable" | "trusted_entry_failed" | "trusted_value_detected" | "trusted_handle_not_found";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "trusted_entry_invalid" | "trusted_store_unavailable" | "trusted_entry_failed" | "trusted_value_detected" | "trusted_handle_not_found" | "run_not_found" | "experiment_not_found";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -890,7 +930,7 @@ export interface components {
              */
             status: "evaluation_failed_with_image";
             /** Image */
-            image: components["schemas"]["AvailableImage"] | components["schemas"]["UnavailableImage"];
+            image: components["schemas"]["trellis_studio__approval__AvailableImage"] | components["schemas"]["trellis_studio__approval__UnavailableImage"];
         };
         /** EvaluationFailedWithoutImageSlot */
         EvaluationFailedWithoutImageSlot: {
@@ -909,6 +949,27 @@ export interface components {
          * @enum {string}
          */
         EvidenceKind: "axis_score" | "detection";
+        /** ExperimentEntry */
+        ExperimentEntry: {
+            /** Commit */
+            commit: string;
+            /** Experiment */
+            experiment: string;
+            /** Outcome */
+            outcome: string;
+        };
+        /** ExperimentView */
+        ExperimentView: {
+            run: components["schemas"]["RunReference"];
+            /** Commit */
+            commit: string;
+            /** Experiment */
+            experiment: string;
+            /** Outcome */
+            outcome: string;
+            /** Image */
+            image: components["schemas"]["trellis_studio__retained_image__AvailableImage"] | components["schemas"]["trellis_studio__retained_image__UnavailableImage"];
+        };
         /**
          * Explanation
          * @enum {string}
@@ -1095,6 +1156,11 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * ImageUnavailableReason
+         * @enum {string}
+         */
+        ImageUnavailableReason: "not_recorded" | "missing_file" | "unsafe_path" | "identity_mismatch" | "unsupported_layout";
         /** Incomplete */
         Incomplete: {
             /**
@@ -1517,6 +1583,27 @@ export interface components {
             /** Can Run Again */
             can_run_again: boolean;
         };
+        /** RunList */
+        RunList: {
+            /** Runs */
+            runs: components["schemas"]["RunView"][];
+        };
+        /** RunReference */
+        RunReference: {
+            /** Id */
+            id: string;
+            /** Branch */
+            branch: string;
+        };
+        /** RunView */
+        RunView: {
+            /** Id */
+            id: string;
+            /** Branch */
+            branch: string;
+            /** Experiments */
+            experiments: components["schemas"]["ExperimentEntry"][];
+        };
         /** RunningRefusal */
         RunningRefusal: {
             /**
@@ -1581,7 +1668,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Image */
-            image: components["schemas"]["AvailableImage"] | components["schemas"]["UnavailableImage"];
+            image: components["schemas"]["trellis_studio__approval__AvailableImage"] | components["schemas"]["trellis_studio__approval__UnavailableImage"];
         };
         /** SendRequest */
         SendRequest: {
@@ -1670,15 +1757,6 @@ export interface components {
              * Format: password
              */
             value: string;
-        };
-        /** UnavailableImage */
-        UnavailableImage: {
-            /**
-             * Kind
-             * @default unavailable
-             * @constant
-             */
-            kind: "unavailable";
         };
         /**
          * UnavailableOutput
@@ -1812,6 +1890,53 @@ export interface components {
         WorkflowRef: {
             /** Path */
             path: string;
+        };
+        /** AvailableImage */
+        trellis_studio__approval__AvailableImage: {
+            /**
+             * Kind
+             * @default available
+             * @constant
+             */
+            kind: "available";
+            /** Url */
+            url: string;
+        };
+        /** UnavailableImage */
+        trellis_studio__approval__UnavailableImage: {
+            /**
+             * Kind
+             * @default unavailable
+             * @constant
+             */
+            kind: "unavailable";
+        };
+        /** AvailableImage */
+        trellis_studio__retained_image__AvailableImage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "available";
+            /**
+             * Media Type
+             * @default image/png
+             * @constant
+             */
+            media_type: "image/png";
+            /** Url */
+            url: string;
+        };
+        /** UnavailableImage */
+        trellis_studio__retained_image__UnavailableImage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
+            reason: components["schemas"]["ImageUnavailableReason"];
+            /** Message */
+            message: string;
         };
     };
     responses: never;
@@ -3340,6 +3465,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    project_runs_api_project_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunList"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    project_experiment_api_project_runs__run_id__experiments__commit__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_experiment_image_api_project_runs__run_id__experiments__commit__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

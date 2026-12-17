@@ -1814,6 +1814,166 @@
         }
       }
     },
+    "/api/project/runs": {
+      "get": {
+        "summary": "Project Runs",
+        "operationId": "project_runs_api_project_runs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunList"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/runs/{run_id}/experiments/{commit}": {
+      "get": {
+        "summary": "Project Experiment",
+        "operationId": "project_experiment_api_project_runs__run_id__experiments__commit__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "commit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Commit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/runs/{run_id}/experiments/{commit}/image": {
+      "get": {
+        "summary": "Project Experiment Image",
+        "operationId": "project_experiment_image_api_project_runs__run_id__experiments__commit__image_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "commit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Commit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/location": {
       "put": {
         "summary": "View Location",
@@ -2624,25 +2784,6 @@
         ],
         "title": "AttemptView"
       },
-      "AvailableImage": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "available",
-            "title": "Kind",
-            "default": "available"
-          },
-          "url": {
-            "type": "string",
-            "title": "Url"
-          }
-        },
-        "type": "object",
-        "required": [
-          "url"
-        ],
-        "title": "AvailableImage"
-      },
       "AvailableOutput": {
         "properties": {
           "state": {
@@ -3169,7 +3310,9 @@
           "trusted_store_unavailable",
           "trusted_entry_failed",
           "trusted_value_detected",
-          "trusted_handle_not_found"
+          "trusted_handle_not_found",
+          "run_not_found",
+          "experiment_not_found"
         ],
         "title": "ErrorKind"
       },
@@ -3226,10 +3369,10 @@
           "image": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AvailableImage"
+                "$ref": "#/components/schemas/trellis_studio__approval__AvailableImage"
               },
               {
-                "$ref": "#/components/schemas/UnavailableImage"
+                "$ref": "#/components/schemas/trellis_studio__approval__UnavailableImage"
               }
             ],
             "title": "Image"
@@ -3275,6 +3418,75 @@
           "detection"
         ],
         "title": "EvidenceKind"
+      },
+      "ExperimentEntry": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "experiment": {
+            "type": "string",
+            "title": "Experiment"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "experiment",
+          "outcome"
+        ],
+        "title": "ExperimentEntry"
+      },
+      "ExperimentView": {
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/RunReference"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "experiment": {
+            "type": "string",
+            "title": "Experiment"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/trellis_studio__retained_image__AvailableImage"
+              },
+              {
+                "$ref": "#/components/schemas/trellis_studio__retained_image__UnavailableImage"
+              }
+            ],
+            "title": "Image",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "available": "#/components/schemas/trellis_studio__retained_image__AvailableImage",
+                "unavailable": "#/components/schemas/trellis_studio__retained_image__UnavailableImage"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "run",
+          "commit",
+          "experiment",
+          "outcome",
+          "image"
+        ],
+        "title": "ExperimentView"
       },
       "Explanation": {
         "type": "string",
@@ -3810,6 +4022,17 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ImageUnavailableReason": {
+        "type": "string",
+        "enum": [
+          "not_recorded",
+          "missing_file",
+          "unsafe_path",
+          "identity_mismatch",
+          "unsupported_layout"
+        ],
+        "title": "ImageUnavailableReason"
       },
       "Incomplete": {
         "properties": {
@@ -4936,6 +5159,66 @@
         ],
         "title": "RunConfigView"
       },
+      "RunList": {
+        "properties": {
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RunView"
+            },
+            "type": "array",
+            "title": "Runs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runs"
+        ],
+        "title": "RunList"
+      },
+      "RunReference": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "branch"
+        ],
+        "title": "RunReference"
+      },
+      "RunView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "experiments": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentEntry"
+            },
+            "type": "array",
+            "title": "Experiments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "branch",
+          "experiments"
+        ],
+        "title": "RunView"
+      },
       "RunningRefusal": {
         "properties": {
           "kind": {
@@ -5087,10 +5370,10 @@
           "image": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AvailableImage"
+                "$ref": "#/components/schemas/trellis_studio__approval__AvailableImage"
               },
               {
-                "$ref": "#/components/schemas/UnavailableImage"
+                "$ref": "#/components/schemas/trellis_studio__approval__UnavailableImage"
               }
             ],
             "title": "Image"
@@ -5339,18 +5622,6 @@
         ],
         "title": "TrustedValueRequest",
         "description": "The value arrives only in this body and is held as a secret, so no repr or log line carries it."
-      },
-      "UnavailableImage": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "unavailable",
-            "title": "Kind",
-            "default": "unavailable"
-          }
-        },
-        "type": "object",
-        "title": "UnavailableImage"
       },
       "UnavailableOutput": {
         "properties": {
@@ -5681,6 +5952,85 @@
         ],
         "title": "WorkflowRef",
         "description": "A UI-format ComfyUI workflow file, as a POSIX path relative to the project repository root."
+      },
+      "trellis_studio__approval__AvailableImage": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "available",
+            "title": "Kind",
+            "default": "available"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "AvailableImage"
+      },
+      "trellis_studio__approval__UnavailableImage": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Kind",
+            "default": "unavailable"
+          }
+        },
+        "type": "object",
+        "title": "UnavailableImage"
+      },
+      "trellis_studio__retained_image__AvailableImage": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "available",
+            "title": "Status",
+            "default": "available"
+          },
+          "media_type": {
+            "type": "string",
+            "const": "image/png",
+            "title": "Media Type",
+            "default": "image/png"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "AvailableImage"
+      },
+      "trellis_studio__retained_image__UnavailableImage": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Status",
+            "default": "unavailable"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ImageUnavailableReason"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "message"
+        ],
+        "title": "UnavailableImage"
       }
     }
   }
