@@ -1,4 +1,4 @@
-"""What the Studio Agent can read and write: its three operations, observed through real routes and real Git.
+"""What the Studio Agent can read and write: its operations, observed through real routes and real Git.
 
 The fake at the agent boundary calls each operation as a tool call would; everything behind it is the studio's own.
 """

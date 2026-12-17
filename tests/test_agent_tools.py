@@ -244,8 +244,8 @@ def test_the_agent_is_told_the_listing_carries_each_references_purpose_and_file_
         assert re.search(rf"\b{field}\b", description), field
 
 
-def test_the_agent_has_seven_operations_the_readers_and_the_one_draft() -> None:
-    seven = {
+def test_the_agent_is_allowed_exactly_the_readers_and_the_one_draft() -> None:
+    operations = {
         "list_references",
         "read_proposal_version",
         "draft_run_config",
@@ -255,5 +255,5 @@ def test_the_agent_has_seven_operations_the_readers_and_the_one_draft() -> None:
         "list_installed_resources",
     }
 
-    assert set(ALLOWED_TOOLS) == {f"mcp__trellis__{name}" for name in seven}
-    assert len(ALLOWED_TOOLS) == 7
+    assert set(ALLOWED_TOOLS) == {f"mcp__trellis__{name}" for name in operations}
+    assert len(ALLOWED_TOOLS) == len(operations)

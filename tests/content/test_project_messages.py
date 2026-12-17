@@ -1,9 +1,8 @@
 """Project text sent from Integration or a fork reaches the Studio Agent runtime as written and reopens as written,
-and a fork inherits its source's conversation only up to the recorded position (project-content slice 1, R1). Real
+and a fork inherits its source's conversation only up to the recorded position (project-content R1). Real
 routes and real Git, the engine a substitute process and the runtime a fake. Only synthetic text and files.
 
-The project's state directory also holds a file an earlier version left behind. It is not read, not changed and not
-needed for any message.
+The project's state directory also holds an unrelated synthetic file. Sending and reopening leave it untouched.
 """
 
 from pathlib import Path
@@ -22,14 +21,14 @@ TEXTS = [
     "My notes say token=sk-synthetic-0000-aaaa-bbbb-cccc, a made-up string, and Password: not-a-real-password.",
     "First line\n\nSecond line — with ünïcode ✓ and {braces} and <angle> brackets",
 ]
-EARLIER_FILE = "trusted.json"
-EARLIER_CONTENT = b"\x00 a record an earlier version left, not readable now \xff"
+UNRELATED_FILE = "unrelated-notes.bin"
+UNRELATED_CONTENT = b"\x00 synthetic bytes that are not any message \xff"
 
 
-def leave_earlier_file(project: Path) -> Path:
-    path = state_dir(project) / EARLIER_FILE
+def leave_unrelated_file(project: Path) -> Path:
+    path = state_dir(project) / UNRELATED_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(EARLIER_CONTENT)
+    path.write_bytes(UNRELATED_CONTENT)
     return path
 
 
@@ -41,7 +40,7 @@ def operator_texts(entries: list[dict[str, Any]]) -> list[object]:
 def test_integration_text_reaches_the_runtime_as_written_and_reopens_as_written(
     baseline: BaselineProject, engine: SubstituteEngine, text: str
 ) -> None:
-    earlier = leave_earlier_file(baseline.path)
+    unrelated = leave_unrelated_file(baseline.path)
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent) as studio:
         accepted = studio.post(f"{THREAD}/messages", json={"text": text})
@@ -56,13 +55,13 @@ def test_integration_text_reaches_the_runtime_as_written_and_reopens_as_written(
     with open_studio(baseline.path, engine, agent=FakeAgent()) as reopened:
         entries = reopened.get(THREAD).json()["entries"]
         assert [(entry["kind"], entry["text"]) for entry in entries] == [("operator", text), ("agent", "Noted.")]
-    assert earlier.read_bytes() == EARLIER_CONTENT
+    assert unrelated.read_bytes() == UNRELATED_CONTENT
 
 
 def test_a_fork_sends_its_text_as_written_and_inherits_the_conversation_only_to_the_recorded_position(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    earlier = leave_earlier_file(baseline.path)
+    unrelated = leave_unrelated_file(baseline.path)
     inherited, after_the_result, forks_own = TEXTS
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent) as studio:
@@ -81,4 +80,4 @@ def test_a_fork_sends_its_text_as_written_and_inherits_the_conversation_only_to_
 
     with open_studio(baseline.path, engine, agent=FakeAgent()) as reopened:
         assert operator_texts(fork_entries(reopened, fork_id)) == [inherited, forks_own]
-    assert earlier.read_bytes() == EARLIER_CONTENT
+    assert unrelated.read_bytes() == UNRELATED_CONTENT
