@@ -6,8 +6,10 @@ What it reads is the contract comfy-opt keeps (the shapes are in `tests/engine_s
   points `platform_config.output_root` at the attempt's run directory and starts `clo evaluate` on the target with the
   attempt id as `COMFY_OPT_RUN_ID`. Neither command's output, exit code or stderr is ever read after the import.
 - The run's files are `<run dir>/evaluations/<run id>/status.json` and `manifest.json`. The manifest decides first;
-  else the status. The engine reports no progress and no detections, and its `message`, `node_id` and `prose` are
-  free text that is never read, logged or carried.
+  else the status. The engine reports no progress and no detections. What it recorded of a failure (a status file's
+  `phase`, `code`, `message` and `node_id`; a manifest's `phase`, `code` and `prose`) and of its checks (each output's
+  `[{name, status, reason}]` and the manifest's `checks` map of name to `{status, passed, failed, unverified}`) is
+  carried as recorded, apart from the fixed `Explanation`. None of it is logged.
 - A manifest or status in a shape this module does not know is unrecognized: a typed `MalformedReport` while the
   engine process lives (it may be half written) and `Interrupted` with `Explanation.RESULT_UNRECOGNIZED` once it is
   gone. A failed manifest or status carries the fixed `Explanation` its failure's phase and code choose.
@@ -40,11 +42,12 @@ from pathlib import Path
 from typing import Any, Literal
 
 import psutil
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
 from trellis_studio.atomic_file import write_bytes_atomically
 from trellis_studio.completeness import image_slots
 from trellis_studio.explanations import Explanation, explanation_for_failure
+from trellis_studio.recorded_evidence import CheckSummary, RecordedCheck, RecordedFailure
 
 logger = logging.getLogger("trellis_studio")
 
@@ -161,12 +164,14 @@ class FinishedOutput:
     scores: dict[str, float]
     detections: tuple[Detection, ...] | None = None  # the engine reports no detections, so always None
     identity: OutputIdentity | None = field(default=None, compare=False)
+    checks: tuple[RecordedCheck, ...] | None = field(default=None, compare=False)  # None: the output states none
 
 
 @dataclass(frozen=True)
 class RenderFailed:
     slot: int
     identity: OutputIdentity | None = field(default=None, compare=False)
+    checks: tuple[RecordedCheck, ...] | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -174,6 +179,7 @@ class EvaluationFailed:
     slot: int
     image_path: Path | None  # None: the failure kept no image, or its file is unusable
     identity: OutputIdentity | None = field(default=None, compare=False)
+    checks: tuple[RecordedCheck, ...] | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -186,6 +192,8 @@ class EndedWithoutOutput:
     """The run reached its terminal failed state and reported no manifest."""
 
     explanation: Explanation
+    # None: the status recorded no failure field. Left out of repr so the engine's text never lands in a log line.
+    details: RecordedFailure | None = field(default=None, compare=False, repr=False)
 
 
 Output = FinishedOutput | RenderFailed | EvaluationFailed | MissingOutput
@@ -201,6 +209,8 @@ class Finished:
     aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
     explanation: Explanation | None = None  # None: the result was not a failure
     evaluator_kind: str = PLACEHOLDER_EVALUATOR_KIND  # the manifest's evaluator kind, as written
+    checks: dict[str, CheckSummary] | None = field(default=None, compare=False)  # None: the manifest recorded none
+    details: RecordedFailure | None = field(default=None, compare=False, repr=False)  # None: no failure or prose
 
 
 @dataclass(frozen=True)
@@ -221,6 +231,8 @@ class _Strict(BaseModel):
 class _Failure(_Strict):
     phase: str | None = None
     code: str | None = None
+    message: str | None = None
+    node_id: str | int | None = None
 
 
 class _Status(_Strict):
@@ -249,6 +261,7 @@ class _ManifestOutput(_Strict):
     file: str | None = None
     sha256: str | None = None  # the producer's digest of the file; absent in a record that predates it
     scores: dict[str, float] | None = None
+    checks: list[RecordedCheck] | None = None
 
 
 class _Replica(_Strict):
@@ -263,7 +276,9 @@ class _Manifest(_Strict):
     evaluator: _Evaluator
     replicas: list[_Replica]
     aggregates: dict[str, float] | None = None
+    checks: dict[str, CheckSummary] | None = None
     failure: _Failure | None = None
+    prose: dict[str, JsonValue] | None = None
 
 
 class EngineAdapter:
@@ -441,7 +456,7 @@ def _decide(run: LaunchedRun, expected_outputs: int, gone: bool) -> EngineReport
         raise MalformedReport(STATUS_FILE)
     match status.state:
         case "failed":
-            return EndedWithoutOutput(_explanation(status.failure))
+            return EndedWithoutOutput(_explanation(status.failure), _details(status.failure, None))
         case "running":
             return Interrupted(None) if gone else Running(completed=0, total=1)
         case _:  # the engine writes the manifest before a complete status
@@ -452,6 +467,18 @@ def _explanation(failure: _Failure | None) -> Explanation:
     if failure is None:
         return Explanation.RESULT_UNRECOGNIZED
     return explanation_for_failure(failure.phase, failure.code)
+
+
+def _details(failure: _Failure | None, prose: dict[str, JsonValue] | None) -> RecordedFailure | None:
+    """What the engine recorded of a failure, or None when it recorded no failure field and no prose."""
+    details = RecordedFailure(
+        phase=None if failure is None else failure.phase,
+        code=None if failure is None else failure.code,
+        message=None if failure is None else failure.message,
+        node_id=None if failure is None or failure.node_id is None else str(failure.node_id),
+        prose=prose or None,
+    )
+    return details if details.model_dump(exclude_none=True) else None
 
 
 def _finished(run: LaunchedRun, evaluation: Path, manifest: _Manifest, expected_outputs: int) -> Finished:
@@ -472,7 +499,9 @@ def _finished(run: LaunchedRun, evaluation: Path, manifest: _Manifest, expected_
             outputs.append(_output(root, len(outputs), item, owned, replica.replica_index, run.run_id))
     explanation = _explanation(manifest.failure) if manifest.state == "failed" else None
     aggregates = None if manifest.aggregates is None else dict(manifest.aggregates)
-    return Finished(tuple(_unshared(outputs)), aggregates, explanation, manifest.evaluator.kind)
+    checks = None if manifest.checks is None else dict(manifest.checks)
+    details = _details(manifest.failure, manifest.prose)
+    return Finished(tuple(_unshared(outputs)), aggregates, explanation, manifest.evaluator.kind, checks, details)
 
 
 def _owned(run: LaunchedRun, replica: _Replica) -> list[bool]:
@@ -521,17 +550,18 @@ def _output(root: Path, slot: int, item: _ManifestOutput, owned: bool, replica_i
     if not owned:
         return MissingOutput(slot)
     identity = OutputIdentity(run_id, replica_index, item.identity.node_id, item.identity.output_index)
+    checks = None if item.checks is None else tuple(item.checks)
     match item.status:
         case "scored":
             if item.scores is None:
                 raise MalformedReport(MANIFEST_FILE)
-            return FinishedOutput(slot, _image(root, item), dict(item.scores), identity=identity)
+            return FinishedOutput(slot, _image(root, item), dict(item.scores), identity=identity, checks=checks)
         case "evaluator_failed_with_image":
-            return EvaluationFailed(slot, _image(root, item), identity)
+            return EvaluationFailed(slot, _image(root, item), identity, checks)
         case "evaluator_failed_without_image":
-            return EvaluationFailed(slot, None, identity)
+            return EvaluationFailed(slot, None, identity, checks)
         case "render_failed":
-            return RenderFailed(slot, identity)
+            return RenderFailed(slot, identity, checks)
         case "missing":
             return MissingOutput(slot)
 
