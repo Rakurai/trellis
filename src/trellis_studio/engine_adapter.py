@@ -6,7 +6,7 @@ What it reads is the contract comfy-opt keeps (the shapes are in `tests/engine_s
   points `platform_config.output_root` at the attempt's run directory and starts `clo evaluate` on the target with the
   attempt id as `COMFY_OPT_RUN_ID`. Neither command's output, exit code or stderr is ever read after the import.
 - The run's files are `<run dir>/evaluations/<run id>/status.json` and `manifest.json`. The manifest decides first;
-  else the status. The engine reports no progress and no detections. What it recorded of a failure (a status file's
+  else the status. The engine reports no progress. What it recorded of a failure (a status file's
   `phase`, `code`, `message` and `node_id`; a manifest's `phase`, `code` and `prose`) and of its checks (each output's
   `[{name, status, reason}]` and the manifest's `checks` map of name to `{status, passed, failed, unverified}`) is
   carried as recorded, apart from the fixed `Explanation`. So is each output's optional `detections` (element to
