@@ -3,7 +3,12 @@
 These values travel from the engine adapter through retention into the attempt record, the attempt view and the
 Studio Agent's reads. They are evidence beside Studio's own verdicts and never decide one. The vocabularies are the
 engine's: a check's `status` is carried as written (the engine writes `passed`, `failed` or `unverified`).
+
+An optional record the engine stated in a form this module does not know is named in an `unreadable` list beside the
+output or run it belongs to, so it reads as stated and unusable, never as absent. It never affects an image or a score.
 """
+
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
@@ -43,3 +48,28 @@ class RecordedFailure(BaseModel):
     message: str | None = None
     node_id: str | None = None
     prose: dict[str, JsonValue] | None = None
+
+
+DetectionObservation = Literal["present", "absent", "not_judged"]
+
+class RecordedMissingEvidence(BaseModel):
+    """Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    kind: str
+    target: str
+
+
+class RecordedObservations(BaseModel):
+    """What the engine recorded of one output beside its checks: the element-by-element `detections` observation
+    (`present`, `absent` or `not_judged`, kept apart from the positive elements Studio qualifies on), the evidence the
+    output lacked, and its numeric metrics. A field the record does not state is None; `[]` and `{}` are stated empty.
+    `unreadable` names every optional record of the output, checks included, stated in a form not read."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    detections: dict[str, DetectionObservation] | None = None
+    missing_evidence: tuple[RecordedMissingEvidence, ...] | None = None
+    metrics: dict[str, float] | None = None
+    unreadable: tuple[str, ...] = ()

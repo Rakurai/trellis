@@ -19,11 +19,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pytest
 from pydantic import JsonValue
 
 from standalone_support import DIAGNOSTIC, RUN_ID, SHAPES, lay_out, manifest, output, read, replica
-from trellis_studio.engine_adapter import EndedWithoutOutput, Finished, FinishedOutput, MalformedReport
+from trellis_studio.engine_adapter import EndedWithoutOutput, Finished, FinishedOutput
 from trellis_studio.explanations import Explanation
 from trellis_studio.recorded_evidence import CheckSummary, RecordedCheck, RecordedFailure
 
@@ -81,13 +80,18 @@ def test_checks_the_engine_did_not_state_stay_absent_and_listed_as_none_stay_emp
     assert [o.checks for o in listed_none.outputs if isinstance(o, FinishedOutput)] == [()]
 
 
-def test_a_check_the_adapter_cannot_read_is_a_malformed_manifest_and_not_a_dropped_item(tmp_path: Path) -> None:
+def test_a_check_the_adapter_cannot_read_is_named_unreadable_and_the_output_keeps_its_image_and_scores(
+    tmp_path: Path,
+) -> None:
     body = one_output()
     body["replicas"][0]["outputs"][0]["checks"] = [{"id": "sharp", "passed": False}]
-    run_dir = lay_out(tmp_path, body, [IDENTITY])
 
-    with pytest.raises(MalformedReport):
-        read(run_dir, 1, alive=True)
+    report = finished(tmp_path, body)
+
+    (only,) = report.outputs
+    assert isinstance(only, FinishedOutput)
+    assert only.checks is None and only.image_path is not None and only.scores == {"aesthetic": 0.5}
+    assert only.observed is not None and only.observed.unreadable == ("checks",)
 
 
 def test_a_failed_manifests_phase_code_and_nested_prose_are_carried_whole(tmp_path: Path) -> None:

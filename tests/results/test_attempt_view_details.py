@@ -123,3 +123,41 @@ def test_the_engines_recorded_text_stays_out_of_the_log_while_the_view_carries_i
     assert shown["error_details"]["prose"] == {"failure": DIAGNOSTIC}
     assert shown["result"]["slots"][0]["checks"][2]["reason"] == "analyst_not_configured"
     assert DIAGNOSTIC not in caplog.text and "analyst_not_configured" not in caplog.text
+
+
+def test_a_failed_unjudged_slot_states_what_the_engine_observed_beside_unchanged_verdicts(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    observed = {
+        "status": "evaluator_failed_with_image",
+        "detections": {"glasses": "not_judged", "hat": "absent"},
+        "missing_evidence": [{"kind": "analyst_not_configured", "target": "glasses"}],
+        "metrics": {"sharpness": 0.25},
+    }
+    with open_studio(baseline.path, engine) as studio:
+        plain = run_to_the_end(studio, engine, baseline, baseline.commit(), outputs=[{"status": observed["status"]}])
+        stated = run_to_the_end(studio, engine, baseline, baseline.commit(), outputs=[observed])
+        shown = studio.get(f"{ATTEMPT}/{stated}").json()["result"]
+        unobserved = studio.get(f"{ATTEMPT}/{plain}").json()["result"]
+
+    slot = shown["slots"][0]
+    assert slot["recorded_detections"] == {"glasses": "not_judged", "hat": "absent"}
+    assert slot["missing_evidence"] == [{"kind": "analyst_not_configured", "target": "glasses"}]
+    assert slot["metrics"] == {"sharpness": 0.25} and "unreadable_evidence" not in slot
+    assert slot["image"]["kind"] == "available"
+    assert "recorded_detections" not in unobserved["slots"][0]
+    assert shown["verdicts"] == unobserved["verdicts"] and shown["qualification"] == unobserved["qualification"]
+
+
+def test_a_record_the_engine_stated_in_an_unknown_form_is_named_on_the_slot_and_the_image_stays(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    with open_studio(baseline.path, engine) as studio:
+        attempt_id = run_to_the_end(
+            studio, engine, baseline, baseline.commit(), outputs=[{"detections": ["glasses"], "metrics": {"a": 1}}]
+        )
+        shown = studio.get(f"{ATTEMPT}/{attempt_id}").json()["result"]
+
+    slot = shown["slots"][0]
+    assert slot["unreadable_evidence"] == ["detections"] and "recorded_detections" not in slot
+    assert slot["metrics"] == {"a": 1.0} and slot["image"]["kind"] == "available"
