@@ -20,6 +20,7 @@ from trellis_studio.agent.arguments import (
     InstalledResourcesArguments,
     ReadArguments,
     ReadResultArguments,
+    ReadWorkflowTextArguments,
     describe_problems,
 )
 from trellis_studio.agent.evidence import UNREADABLE, EvidenceReader
@@ -35,8 +36,11 @@ from trellis_studio.agent.operations import (
     LIST_INSTALLED_RESOURCES,
     LIST_MAIN_REVISIONS,
     LIST_REFERENCES,
+    READ_IMAGE,
+    READ_MAIN_REVISION,
     READ_PROPOSAL_VERSION,
     READ_RESULT,
+    READ_WORKFLOW_TEXT,
     OperationResult,
     Refusal,
 )
@@ -58,6 +62,10 @@ _BAD_KIND = (
     "Correct them and call again."
 )
 _ENDED = "This reply has ended, so the operation did nothing."
+_NO_WORKFLOW = "That version has no stored workflow to read. Read the newest version with a null version_id."
+_PAST_THE_END = "The offset is past the end of the text. Ask again with the next_offset an earlier page returned."
+PAGE_CHARACTERS = 50_000
+"""The most characters one page of workflow text holds. The next page is one call away."""
 
 
 @dataclass(frozen=True)
@@ -93,6 +101,12 @@ class ReplyOperations(Protocol):
 
     async def list_installed_resources(self, arguments: object) -> OperationResult: ...
 
+    async def read_workflow_text(self, arguments: object) -> OperationResult: ...
+
+    async def read_main_revision(self, arguments: object) -> OperationResult: ...
+
+    async def read_image(self, arguments: object) -> OperationResult: ...
+
     def end(self) -> None:
         """Refuse every call from now on."""
 
@@ -126,6 +140,15 @@ class NoOperations:
         return refused(Refusal.UNAVAILABLE, _ENDED)
 
     async def list_installed_resources(self, arguments: object) -> OperationResult:
+        return refused(Refusal.UNAVAILABLE, _ENDED)
+
+    async def read_workflow_text(self, arguments: object) -> OperationResult:
+        return refused(Refusal.UNAVAILABLE, _ENDED)
+
+    async def read_main_revision(self, arguments: object) -> OperationResult:
+        return refused(Refusal.UNAVAILABLE, _ENDED)
+
+    async def read_image(self, arguments: object) -> OperationResult:
         return refused(Refusal.UNAVAILABLE, _ENDED)
 
     def end(self) -> None:
@@ -208,6 +231,19 @@ class StudioOperations:
     async def list_installed_resources(self, arguments: object) -> OperationResult:
         return await self._run(LIST_INSTALLED_RESOURCES, lambda: self._installed(arguments))
 
+    async def read_workflow_text(self, arguments: object) -> OperationResult:
+        return await self._run(READ_WORKFLOW_TEXT, lambda: self._workflow_text(arguments))
+
+    async def read_main_revision(self, arguments: object) -> OperationResult:
+        return await self._run(READ_MAIN_REVISION, self._no_project)
+
+    async def read_image(self, arguments: object) -> OperationResult:
+        return await self._run(READ_IMAGE, self._no_project)
+
+    async def _no_project(self) -> _Done:
+        """TEMPORARY: the storage-backed read of Main revisions and images arrives with the next change."""
+        return _Done(refused(Refusal.UNAVAILABLE, _ENDED), "refused (unavailable)")
+
     async def _run(self, name: str, body: Callable[[], Awaitable[_Done]]) -> OperationResult:
         if self._ended:
             logger.info("Agent operation %s: refused (reply ended)", name)
@@ -289,12 +325,44 @@ class StudioOperations:
         if kind in (None, "node_types"):
             nodes = node_types_section(await self._resources.node_type_keys())
             content["node_types"] = nodes.content
-            counts.append(f"node types {nodes.content['state']} {nodes.listed} unlisted {nodes.unlisted}")
+            counts.append(f"node types {nodes.content['state']} {nodes.listed}")
         if kind in (None, "models"):
             models = models_section(await self._resources.model_files())
             content["models"] = models.content
-            counts.append(f"models {models.content['state']} {models.listed} unlisted {models.unlisted}")
+            counts.append(f"models {models.content['state']} {models.listed}")
         return _Done(OperationResult(refused=False, content=content), "read (" + ", ".join(counts) + ")")
+
+    async def _workflow_text(self, arguments: object) -> _Done:
+        try:
+            wanted = ReadWorkflowTextArguments.model_validate(arguments)
+        except ValidationError as error:
+            return _Done(refused(Refusal.INVALID_INPUT, describe_problems(error)), "refused (invalid_input)")
+        version_id = wanted.version_id if wanted.version_id is not None else await self._proposal.newest()
+        if version_id is None:
+            return _Done(OperationResult(refused=False, content={"kind": "none"}), "no version")
+        try:
+            text = await self._proposal.stored_workflow_text(version_id)
+        except StudioError as error:
+            if error.kind is not ErrorKind.PROPOSAL_VERSION_NOT_FOUND:
+                raise
+            message = "There is no proposal version with that id. Read the newest with a null version_id."
+            return _Done(refused(Refusal.NOT_FOUND, message), "refused (not_found)")
+        if text is None:
+            return _Done(refused(Refusal.NOT_FOUND, _NO_WORKFLOW), "refused (not_found)")
+        offset = wanted.offset or 0
+        if offset > len(text):
+            return _Done(refused(Refusal.INVALID_INPUT, _PAST_THE_END), "refused (invalid_input)")
+        end = min(offset + PAGE_CHARACTERS, len(text))
+        content: dict[str, object] = {
+            "kind": "workflow_text",
+            "version_id": version_id,
+            "text": text[offset:end],
+            "offset": offset,
+            "next_offset": end if end < len(text) else None,
+            "total_characters": len(text),
+        }
+        counts = f"{end - offset} of {len(text)} characters"
+        return _Done(OperationResult(refused=False, content=content), f"read ({counts})")
 
     async def _read(self, arguments: object) -> _Done:
         try:
@@ -312,7 +380,7 @@ class StudioOperations:
             message = "There is no proposal version with that id. Read the newest with a null version_id."
             return _Done(refused(Refusal.NOT_FOUND, message), "refused (not_found)")
         text = await self._proposal.workflow_text(version_id) if version.graph is not None else None
-        workflow = summarize(version.graph, _parsed(text)) if version.graph is not None else None
+        workflow = summarize(version.graph, _parsed(text), len(text)) if version.graph is not None and text else None
         run_config = version.run_config.model_dump(mode="json") if version.run_config is not None else None
         if run_config is not None and version.run_config is not None:
             run_config["bindings"] = [

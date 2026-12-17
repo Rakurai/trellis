@@ -81,7 +81,7 @@ class RecordingOperations:
         return OperationResult(
             refused=False,
             content={"kind": "image", "source": "reference", "media_type": "image/png"},
-            image=agent_operations.ImageBlock(IMAGE_BYTES, "image/png"),  # type: ignore[attr-defined,call-arg]
+            image=agent_operations.ImageBlock(IMAGE_BYTES, "image/png"),
         )
 
     async def read_proposal_version(self, arguments: object) -> OperationResult:
@@ -281,7 +281,7 @@ def test_an_image_read_arrives_as_an_image_block_with_its_bytes_and_media_type_b
     assert [block.type for block in blocks] == ["text", "image"]
     assert json.loads(blocks[0].text) == {"kind": "image", "source": "reference", "media_type": "image/png"}  # type: ignore[union-attr]
     assert base64.b64decode(blocks[1].data) == IMAGE_BYTES  # type: ignore[union-attr]
-    assert blocks[1].mimeType == "image/png"  # type: ignore[union-attr]
+    assert blocks[1].mime_type == "image/png"  # type: ignore[union-attr]
 
 
 def test_an_operation_without_an_image_returns_one_text_block() -> None:
@@ -302,15 +302,15 @@ def test_the_agent_is_told_how_to_ask_for_the_rest_of_a_long_workflow_and_which_
     described = asyncio.run(run())
 
     workflow = described[READ_WORKFLOW_TEXT]
-    assert set(workflow.inputSchema["properties"]) == {"version_id", "offset"}
+    assert set(workflow.input_schema["properties"]) == {"version_id", "offset"}
     assert workflow.description is not None and "next_offset" in workflow.description
     image = described[READ_IMAGE]
-    assert set(image.inputSchema["properties"]) == {"reference_id", "attempt_id", "slot_id"}
+    assert set(image.input_schema["properties"]) == {"reference_id", "attempt_id", "slot_id"}
     assert image.description is not None
     for word in ("reference_id", "attempt_id", "slot_id"):
         assert word in image.description
     revision = described[READ_MAIN_REVISION]
-    assert set(revision.inputSchema["properties"]) == {"number"}
+    assert set(revision.input_schema["properties"]) == {"number"}
 
 
 def test_the_agent_is_allowed_exactly_the_readers_and_the_one_draft() -> None:

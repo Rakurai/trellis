@@ -171,7 +171,8 @@ def test_a_version_is_reported_only_where_comfyui_reports_one_that_looks_like_a_
 
     assert result.content["comfyui_version"] is None
     assert result.content["node_types"]["state"] == "listed" and result.content["models"]["state"] == "listed"
-    assert "PLANT" not in json.dumps(result.content)
+    shown = json.dumps(result.content)
+    assert [marker for marker in (*PLANTED, "PLANT free text version") if marker in shown] == []
     assert all(set(model) == {"folder", "name"} for model in result.content["models"]["models"])
 
 

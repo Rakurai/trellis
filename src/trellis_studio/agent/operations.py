@@ -15,6 +15,9 @@ READ_RESULT = "read_result"
 LIST_MAIN_REVISIONS = "list_main_revisions"
 LIST_FORKS = "list_forks"
 LIST_INSTALLED_RESOURCES = "list_installed_resources"
+READ_WORKFLOW_TEXT = "read_workflow_text"
+READ_MAIN_REVISION = "read_main_revision"
+READ_IMAGE = "read_image"
 
 OPERATION_NAMES = (
     LIST_REFERENCES,
@@ -24,6 +27,9 @@ OPERATION_NAMES = (
     LIST_MAIN_REVISIONS,
     LIST_FORKS,
     LIST_INSTALLED_RESOURCES,
+    READ_WORKFLOW_TEXT,
+    READ_MAIN_REVISION,
+    READ_IMAGE,
 )
 """Every operation the agent can call. Each name is also the `AgentOperations` method that runs it."""
 
@@ -40,11 +46,23 @@ class Refusal(StrEnum):
 
 
 @dataclass(frozen=True)
+class ImageBlock:
+    """Stored image bytes and their media type, handed to the agent as an image beside the result's text."""
+
+    data: bytes
+    media_type: str
+
+
+@dataclass(frozen=True)
 class OperationResult:
-    """`content` is JSON-serializable and is all the agent sees. A refused result changed nothing."""
+    """`content` is JSON-serializable and is the text the agent sees; `image`, when present, arrives beside it.
+
+    A refused result changed nothing.
+    """
 
     refused: bool
     content: dict[str, object]
+    image: ImageBlock | None = None
 
 
 class AgentOperations(Protocol):
@@ -68,3 +86,12 @@ class AgentOperations(Protocol):
 
     async def list_installed_resources(self, arguments: object) -> OperationResult:
         """The node types and models ComfyUI has installed, by name only. Unavailable is a state, never a refusal."""
+
+    async def read_workflow_text(self, arguments: object) -> OperationResult:
+        """One version's stored workflow text exactly as saved, one page from the offset given."""
+
+    async def read_main_revision(self, arguments: object) -> OperationResult:
+        """One Main revision's recorded detail by number."""
+
+    async def read_image(self, arguments: object) -> OperationResult:
+        """One reference, or one retained output of an attempt, as its stored bytes beside a text description."""

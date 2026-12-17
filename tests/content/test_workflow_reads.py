@@ -42,7 +42,8 @@ def test_the_stored_text_comes_back_exactly_with_its_formatting_prompts_and_unic
         "next_offset": None,
         "total_characters": len(original),
     }
-    assert "\r\n" in page["text"] and PROMPT in page["text"] and '"widgets_values" : [' in page["text"]
+    stored_prompt = json.dumps(PROMPT, ensure_ascii=False)[1:-1]  # JSON stores the prompt's newline escaped
+    assert "\r\n" in page["text"] and stored_prompt in page["text"] and '"widgets_values" : [' in page["text"]
 
 
 def test_a_named_version_reads_its_own_text_and_the_newest_is_the_default(

@@ -25,6 +25,30 @@ class ReadArguments(_Arguments):
     )
 
 
+class ReadWorkflowTextArguments(_Arguments):
+    version_id: str | None = Field(
+        description="The version to read, as the identifier a draft or an earlier read returned. Null reads the newest."
+    )
+    offset: int | None = Field(
+        ge=0,
+        description="The character to start from: null for the start, else the next_offset an earlier page returned.",
+    )
+
+
+class ReadMainRevisionArguments(_Arguments):
+    number: int = Field(description="The number of one Main revision, as list_main_revisions gives it.")
+
+
+class ReadImageArguments(_Arguments):
+    reference_id: str | None = Field(
+        description="The identifier of one reference, as list_references gives it. Null when reading an attempt output."
+    )
+    attempt_id: str | None = Field(
+        description="The identifier of one attempt, with slot_id, to read one of its retained output images."
+    )
+    slot_id: str | None = Field(description="The output slot of that attempt, as a result read lists it.")
+
+
 class ReadResultArguments(_Arguments):
     attempt_id: str = Field(description="The identifier of one attempt, as a result link or an earlier read gave it.")
 

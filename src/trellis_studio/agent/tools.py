@@ -1,5 +1,6 @@
-"""The agent's seven operations as an in-process tool server. SDK types stay in the agent module."""
+"""The agent's operations as an in-process tool server. SDK types stay in the agent module."""
 
+import base64
 import json
 import logging
 import re
@@ -12,7 +13,10 @@ from trellis_studio.agent.arguments import (
     DraftArguments,
     InstalledResourcesArguments,
     ReadArguments,
+    ReadImageArguments,
+    ReadMainRevisionArguments,
     ReadResultArguments,
+    ReadWorkflowTextArguments,
 )
 from trellis_studio.agent.operations import (
     DRAFT_RUN_CONFIG,
@@ -21,8 +25,11 @@ from trellis_studio.agent.operations import (
     LIST_MAIN_REVISIONS,
     LIST_REFERENCES,
     OPERATION_NAMES,
+    READ_IMAGE,
+    READ_MAIN_REVISION,
     READ_PROPOSAL_VERSION,
     READ_RESULT,
+    READ_WORKFLOW_TEXT,
     AgentOperations,
     OperationResult,
 )
@@ -47,8 +54,9 @@ _LIST_DESCRIPTION = (
 )
 _READ_DESCRIPTION = (
     "Read one version of the proposal. Returns {kind: 'version', id, source ('agent' or 'operator'), readiness, "
-    "run_config, workflow} where workflow summarizes nodes, links, image_slots and numeric or boolean widget values "
-    "with text values withheld, or {kind: 'none'} when no version exists yet. Refused when the id is unknown."
+    "run_config, workflow} where workflow summarizes nodes, links, image_slots, every widget value in stored order and "
+    "original_characters, the length of the stored text that read_workflow_text returns exactly, or {kind: 'none'} "
+    "when no version exists yet. Refused when the id is unknown."
 )
 _DRAFT_DESCRIPTION = (
     "Save a new version of the proposal from the whole state given. The only operation that changes anything. "
@@ -73,12 +81,30 @@ _FORKS_DESCRIPTION = (
     "run_config_version, created_at} and a damaged one is {state: 'damaged', fork_id}. A fork has no title here."
 )
 _INSTALLED_DESCRIPTION = (
-    "List what ComfyUI has installed, by name only. kind is 'node_types', 'models' or null for both. Returns "
-    "{kind: 'installed_resources', comfyui_version (ComfyUI's own, or null), node_types: {state: 'listed', names, "
-    "unlisted} or {state: 'unavailable', message}, models: {state: 'listed', models: [{folder, name}], unlisted} or "
-    "{state: 'unavailable', message}}. Unavailable means ComfyUI could not say, which is not an empty list. A name "
-    "that is not a plain file name is counted in unlisted and never shown. There is no version for a node type or a "
-    "model, and no path or description."
+    "List what ComfyUI has installed, by name. kind is 'node_types', 'models' or null for both. Returns "
+    "{kind: 'installed_resources', comfyui_version (ComfyUI's own, or null), node_types: {state: 'listed', names} or "
+    "{state: 'unavailable', message}, models: {state: 'listed', models: [{folder, name}]} or {state: 'unavailable', "
+    "message}}. A name is exactly as ComfyUI reports it, so a model name keeps its subdirectory. Unavailable means "
+    "ComfyUI could not say, which is not an empty list. There is no version for a node type or a model, and no path "
+    "or description."
+)
+
+
+_WORKFLOW_TEXT_DESCRIPTION = (
+    "Read the stored text of one version's workflow exactly as saved, with its formatting and Unicode. Returns "
+    "{kind: 'workflow_text', version_id, text, offset, next_offset, total_characters}: text is one page starting at "
+    "the character offset (null starts at the beginning). When next_offset is not null the text goes on, so call "
+    "again with offset set to next_offset until it is null. Returns {kind: 'none'} when no version exists yet. "
+    "Refused when the id is unknown or the offset is not a position in the text."
+)
+_MAIN_REVISION_DESCRIPTION = (
+    "Read one revision on Main by its number, as list_main_revisions gives it. Refused when Main has no such revision."
+)
+_IMAGE_DESCRIPTION = (
+    "Read one stored image. Pass reference_id alone (with attempt_id and slot_id null) for a reference, or attempt_id "
+    "with slot_id (and reference_id null) for one retained output of an attempt. Returns {kind: 'image', source, "
+    "media_type, size_bytes} beside the image itself, exactly as stored. Refused when the identifiers name no stored "
+    "image."
 )
 
 
@@ -91,7 +117,16 @@ def _schema(model: type[Any]) -> dict[str, Any]:
 
 
 def _wire(result: OperationResult) -> dict[str, Any]:
-    return {"content": [{"type": "text", "text": json.dumps(result.content)}], "is_error": result.refused}
+    content: list[dict[str, Any]] = [{"type": "text", "text": json.dumps(result.content)}]
+    if result.image is not None:
+        content.append(
+            {
+                "type": "image",
+                "data": base64.b64encode(result.image.data).decode("ascii"),
+                "mimeType": result.image.media_type,
+            }
+        )
+    return {"content": content, "is_error": result.refused}
 
 
 def _handler(
@@ -108,7 +143,7 @@ def _handler(
 
 
 def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
-    """One server exposing exactly the reply's seven operations."""
+    """One server exposing exactly the reply's operations."""
 
     async def list_references(_: Any) -> OperationResult:
         return await operations.list_references()
@@ -141,6 +176,15 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
         tool(LIST_INSTALLED_RESOURCES, _INSTALLED_DESCRIPTION, _schema(InstalledResourcesArguments))(
             _handler(LIST_INSTALLED_RESOURCES, operations.list_installed_resources)
         ),
+        tool(READ_WORKFLOW_TEXT, _WORKFLOW_TEXT_DESCRIPTION, _schema(ReadWorkflowTextArguments))(
+            _handler(READ_WORKFLOW_TEXT, operations.read_workflow_text)
+        ),
+        tool(READ_MAIN_REVISION, _MAIN_REVISION_DESCRIPTION, _schema(ReadMainRevisionArguments))(
+            _handler(READ_MAIN_REVISION, operations.read_main_revision)
+        ),
+        tool(READ_IMAGE, _IMAGE_DESCRIPTION, _schema(ReadImageArguments))(
+            _handler(READ_IMAGE, operations.read_image)
+        ),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)
 
@@ -151,7 +195,7 @@ def _loggable(name: object) -> str:
 
 
 async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _context: HookContext) -> Any:
-    """Let the seven operations through and deny every other tool by name, logging the name only."""
+    """Let the operations through and deny every other tool by name, logging the name only."""
     name = hook_input.get("tool_name")
     if name in ALLOWED_TOOLS:
         return {}
@@ -160,6 +204,6 @@ async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _c
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": "The Studio Agent can call only its seven Trellis operations.",
+            "permissionDecisionReason": "The Studio Agent can call only its Trellis operations.",
         }
     }
