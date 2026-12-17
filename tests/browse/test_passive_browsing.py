@@ -15,6 +15,7 @@ from agent_support import StartServer
 from browse_support import RUNS, available_image, experiment_url, open_target, whole_text
 from fake_agent import FakeAgent
 from optimus_target_support import NEWER, OLDER, PRIVATE_NOTE, ExperimentSpec, build_target, observable_state, two_runs
+from read_only_support import marked_with_runs
 from thread_support import send
 from trellis_studio.app import create_app
 from trellis_studio.engine_adapter import EngineCommands
@@ -70,7 +71,9 @@ def test_the_calls_the_workspace_makes_when_it_shows_an_opened_target_write_noth
 
 
 def test_the_agent_reads_nothing_an_experiment_record_authored(start_server: StartServer, tmp_path: Path) -> None:
-    target = two_runs(tmp_path / "target")
+    # Slice #260: an external target now refuses a message, so the probe runs on a marked project that holds the same
+    # records, where the agent can still be started. test_read_only_external covers the external refusal.
+    target = marked_with_runs(tmp_path / "target")
     agent = FakeAgent()
     studio = start_server(target.path, agent)
     send(studio.http, "What can you read?")
