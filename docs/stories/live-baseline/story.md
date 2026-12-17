@@ -14,7 +14,7 @@ With the operator's authorization, an approved baseline proposal produces a real
 - The result keeps the evidence the engine labels as coming from a placeholder scorer visible and labeled wherever its scores or qualification appear. That evidence leaves its checks unverified, so no verdict is reached from it, and the operator is told the scores are not a judgment of the image.
 - A result keeps the same recorded fields as a test-backed result: the run config version, the evaluation version, the conversation position and the output slots.
 - A mismatch between what Trellis expects and what the engine reports is explained in words and leaves the attempt recoverable. Mismatches include an unknown output shape, a missing status file and an evaluator kind other than the placeholder scorer.
-- A run the engine reports as failed shows a fixed plain-words explanation chosen from the engine's failure phase and code. The engine's own message is never shown or logged.
+- A run the engine reports as failed shows a fixed plain-words explanation chosen from the engine's failure phase and code. The result also offers the engine's recorded failure fields, including its message, as expandable recorded details, and operational logs stay diagnostic.
 
 ## Acceptance criteria
 
@@ -24,7 +24,7 @@ With the operator's authorization, an approved baseline proposal produces a real
 4. A result scored by the placeholder scorer is labeled in the result view and in any qualification statement, and none of its checks reaches a verdict.
 5. An engine result in an unrecognized shape, including an evaluator kind other than the placeholder scorer, leaves the attempt interrupted or failed with a plain explanation, and the operator can run again.
 6. No render starts unless the operator confirms **Approve and go** or **Run again** after the disclosure, and cancelling leaves no attempt.
-7. A failed run shows a plain explanation from its failure phase and code, and no engine message appears in the result, the logs or an error.
+7. A failed run shows a plain explanation from its failure phase and code, and the result's recorded details show the engine's recorded failure fields as written. The logs and error responses carry no engine message.
 
 ## Scope boundaries
 

@@ -2,6 +2,7 @@ import { Alert, Box, Button, CircularProgress, Link, Typography } from "@mui/mat
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { AcceptanceRegion } from "./AcceptanceRegion";
 import { type AttemptView, useAttempt } from "./attempts";
+import { RecordedAttemptDetails } from "./RecordedAttemptDetails";
 import { useMakeFork } from "./forkQueries";
 
 /** The retained result of one attempt, reopened from its stable /results/:attemptId address, hosted in the workspace region. */
@@ -134,6 +135,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
           {progress.completed} of {progress.total} outputs
         </Typography>
       )}
+      <RecordedAttemptDetails attempt={attempt} />
       {result && (
         <>
           <Box component="section" aria-label="Qualification" sx={{ mb: 2 }}>

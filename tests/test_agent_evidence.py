@@ -1,6 +1,6 @@
-"""The agent reads recorded evidence through projections of identifiers, closed vocabularies and numbers, through real
-routes and real Git, with the engine a substitute process and the Studio Agent runtime a fake. No real agent call. The
-operations' wire contract is in `evidence_support`.
+"""The agent reads recorded evidence, exactly as the project recorded it, through real routes and real Git, with the
+engine a substitute process and the Studio Agent runtime a fake. No real agent call. The operations' wire contract is
+in `evidence_support`.
 """
 
 import asyncio
@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from attempt_support import await_complete, fail_attempt, started_attempt
+from attempt_support import await_complete, fail_attempt, record_of, started_attempt
 from baseline_support import (
     BaselineProject,
     SubstituteEngine,
@@ -30,7 +30,7 @@ from evidence_support import (
     revisions_of,
 )
 from fake_agent import FakeAgent, FakeReply
-from fork_support import fork_directory, parent_send, state_dir
+from fork_support import FORKS, fork_directory, parent_send, post_fork, state_dir
 from main_support import plumb_revision
 from substitute_engine import DIAGNOSTIC
 from thread_support import THREAD
@@ -39,6 +39,7 @@ from trellis_studio.agent.operations import OPERATION_NAMES
 from trellis_studio.agent.prompt import render
 
 SECOND = "cd" * 16
+CREDENTIAL = "PLANT-credential-5b21"
 
 
 def reply_in(studio: Any, agent: FakeAgent) -> FakeReply:
@@ -62,7 +63,7 @@ def test_the_prompt_names_every_operation() -> None:
         assert name in instructions, name
 
 
-def test_a_result_is_read_as_state_scores_verdicts_and_slot_statuses_and_nothing_the_engine_wrote(
+def test_a_result_is_read_with_its_scores_aggregates_detections_and_each_checks_recorded_words(
     baseline: BaselineProject, engine: SubstituteEngine, tmp_path: Any
 ) -> None:
     agent = FakeAgent()
@@ -70,30 +71,59 @@ def test_a_result_is_read_as_state_scores_verdicts_and_slot_statuses_and_nothing
         reply = reply_in(studio, agent)
         version, attempt_id = judged_attempt(studio, baseline, engine)
         plant_result(baseline, attempt_id)
+        retained = json.loads(record_of(baseline, attempt_id).read_text())["result"]
 
         result = reply.call("read_result", {"attempt_id": attempt_id})
 
     assert result.refused is False
+    scores = retained["outputs"][0]["scores"]
+    assert scores["aesthetic"] == 0.8125 and scores[PLANTED["score axis"]] == 0.25
     assert result.content == {
         "kind": "result",
         "attempt_id": attempt_id,
         "state": "complete",
         "run_config_version": version,
         "explanation": None,
+        "explanation_text": None,
+        "error_details": {"state": "not_recorded"},
         "result": {
             "evidence": "unrecorded",
             "qualifies": True,
-            "outputs": [{"slot_id": "output-1", "index": 1, "status": "scored"}],
-            "verdicts": [{"check_id": "aesthetic-floor", "slot_id": "output-1", "verdict": "passed", "score": 0.8125}],
+            "aggregates": retained["aggregates"],
+            "checks": {},
+            "outputs": [
+                {
+                    "slot_id": "output-1",
+                    "index": 1,
+                    "status": "scored",
+                    "scores": scores,
+                    "detections": [
+                        {"element": PLANTED["detection element"], "evidence": PLANTED["detection evidence"]}
+                    ],
+                    "checks": [],
+                    "image": {"state": "available", "attempt_id": attempt_id, "slot_id": "output-1"},
+                }
+            ],
+            "verdicts": [
+                {
+                    "check_id": "aesthetic-floor",
+                    "label": "Aesthetic floor",
+                    "kind": "required",
+                    "scope": "per_output",
+                    "measure": "aesthetic",
+                    "threshold": {"kind": "score", "direction": "at_least", "value": 0.7},
+                    "slot_id": "output-1",
+                    "verdict": "passed",
+                    "score": 0.8125,
+                }
+            ],
         },
     }
     shown = json.dumps(result.content)
-    for marker in (PLANTED["score axis"], PLANTED["detection element"], PLANTED["detection evidence"]):
-        assert marker not in shown, marker
     assert str(tmp_path) not in shown and str(tmp_path.resolve()) not in shown
 
 
-def test_a_failed_run_is_read_as_its_closed_explanation_and_missing_slots_with_no_engine_message_or_path(
+def test_a_failed_run_is_read_as_its_explanation_in_words_missing_slots_and_what_the_engine_recorded(
     baseline: BaselineProject, engine: SubstituteEngine, tmp_path: Any
 ) -> None:
     agent = FakeAgent()
@@ -105,14 +135,34 @@ def test_a_failed_run_is_read_as_its_closed_explanation_and_missing_slots_with_n
 
     assert result.refused is False
     assert result.content["state"] == "complete" and result.content["explanation"] == "comfyui_unreachable"
-    assert result.content["result"] == {
-        "evidence": "unrecorded",
-        "qualifies": False,
-        "outputs": [{"slot_id": "output-1", "index": 1, "status": "missing"}],
-        "verdicts": [{"check_id": "aesthetic-floor", "slot_id": "output-1", "verdict": "unverified", "score": None}],
+    assert result.content["explanation_text"] == (
+        "ComfyUI could not be reached, so nothing was rendered. Start ComfyUI and run again."
+    )
+    assert result.content["error_details"] == {
+        "state": "recorded",
+        "phase": "unreachable",
+        "code": "comfy_unreachable",
+        "message": DIAGNOSTIC,
+        "node_id": None,
+        "prose": None,
     }
+    body: Any = result.content["result"]
+    assert (body["evidence"], body["qualifies"], body["aggregates"]) == ("unrecorded", False, None)
+    assert body["outputs"] == [
+        {
+            "slot_id": "output-1",
+            "index": 1,
+            "status": "missing",
+            "scores": None,
+            "detections": None,
+            "checks": None,
+            "image": {"state": "unavailable"},
+        }
+    ]
+    assert [(row["check_id"], row["verdict"], row["score"]) for row in body["verdicts"]] == [
+        ("aesthetic-floor", "unverified", None)
+    ]
     shown = json.dumps(result.content)
-    assert DIAGNOSTIC not in shown and "ENGINE-FREE-TEXT" not in shown
     assert str(tmp_path) not in shown and str(tmp_path.resolve()) not in shown
 
 
@@ -182,11 +232,9 @@ def test_main_reads_as_no_revisions_until_it_has_one_and_then_lists_them_oldest_
             {"number": 2, "source_attempt": "b" * 32, "run_config_version": version},
         ]
     }
-    assert PLANTED["revision label"] not in json.dumps(listed.content)
-    assert PLANTED["score axis"] not in json.dumps(listed.content)
 
 
-def test_forks_are_listed_by_identifier_with_their_origin_and_creation_time_and_never_a_title(
+def test_forks_are_listed_by_identifier_with_their_title_origin_and_creation_time(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     agent = FakeAgent()
@@ -207,11 +255,28 @@ def test_forks_are_listed_by_identifier_with_their_origin_and_creation_time_and_
     assert {key: fork[key] for key in fork if key != "created_at"} == {
         "state": "ready",
         "fork_id": fork_id,
+        "title": PLANTED["fork title"],
         "origin_attempt_id": attempt_id,
         "run_config_version": version,
     }
     assert datetime.fromisoformat(fork["created_at"]) == datetime.fromisoformat(created)
-    assert PLANTED["fork title"] not in json.dumps(listed.content)
+
+
+def test_a_fork_nobody_renamed_is_listed_under_the_title_the_operator_sees(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    agent = FakeAgent()
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = reply_in(studio, agent)
+        _, attempt_id = judged_attempt(studio, baseline, engine)
+        fork_id = str(post_fork(studio, "request-0001", attempt_id).json()["fork_id"])
+        shown_to_operator = [fork["title"] for fork in studio.get(FORKS).json()["forks"]]
+
+        listed = reply.call("list_forks")
+
+    forks: Any = listed.content["forks"]
+    assert [(fork["fork_id"], fork["title"]) for fork in forks] == [(fork_id, shown_to_operator[0])]
+    assert shown_to_operator[0].strip()
 
 
 def test_a_damaged_fork_is_named_as_damaged_by_identifier_with_no_raw_error_text_and_the_others_still_list(
@@ -237,7 +302,7 @@ def test_a_damaged_fork_is_named_as_damaged_by_identifier_with_no_raw_error_text
     assert RAW_RECORD not in json.dumps(listed.content) + caplog.text
 
 
-def test_a_fork_directory_whose_name_is_not_an_identifier_does_not_fail_the_list_and_its_name_never_reaches_the_agent(
+def test_a_directory_that_is_not_a_fork_does_not_fail_the_list_and_the_forks_beside_it_still_list(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     agent = FakeAgent()
@@ -255,10 +320,9 @@ def test_a_fork_directory_whose_name_is_not_an_identifier_does_not_fail_the_list
     forks = listed.content["forks"]
     assert isinstance(forks, list)
     assert [fork["fork_id"] for fork in forks] == [healthy]
-    assert "odd name" not in json.dumps(listed.content)
 
 
-def test_the_reader_projects_a_fork_record_whose_name_is_not_an_identifier_as_damaged_under_a_placeholder() -> None:
+def test_the_reader_lists_a_malformed_fork_record_as_damaged_under_the_name_the_record_has() -> None:
     class Records:
         async def fork_records(self) -> list[ReadyForkRecord | DamagedForkRecord]:
             return [
@@ -274,19 +338,20 @@ def test_the_reader_projects_a_fork_record_whose_name_is_not_an_identifier_as_da
     listed = [fork.model_dump(mode="json") for fork in asyncio.run(reader.forks())]
 
     assert listed == [
-        {"state": "damaged", "fork_id": "fork-1"},
-        {"state": "damaged", "fork_id": "fork-2"},
+        {"state": "damaged", "fork_id": "odd ready \u00e9"},
+        {"state": "damaged", "fork_id": "odd damaged " + "z" * 130},
         {"state": "damaged", "fork_id": "f" + "0" * 24},
     ]
 
 
-def test_a_check_id_the_run_config_allows_but_that_is_not_an_identifier_leaves_the_result_readable_under_a_placeholder(
+def test_a_check_id_and_label_with_spaces_and_unicode_are_read_exactly_as_recorded(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     agent = FakeAgent()
     odd = "caf\u00e9 floor " + "y" * 130
     config = complete_run_config()
     config["evaluation"]["checks"][0]["id"] = odd  # type: ignore[index]
+    config["evaluation"]["checks"][0]["label"] = "Aesth\u00e9tic floor \u2014 \u7f8e"  # type: ignore[index]
     with open_studio(baseline.path, engine, agent=agent) as studio:
         reply = reply_in(studio, agent)
         _, attempt_id = judged_attempt(studio, baseline, engine, config)
@@ -295,9 +360,9 @@ def test_a_check_id_the_run_config_allows_but_that_is_not_an_identifier_leaves_t
 
     assert result.refused is False
     body: Any = result.content["result"]
-    assert [verdict["check_id"] for verdict in body["verdicts"]] == ["check-1"]
+    assert [verdict["check_id"] for verdict in body["verdicts"]] == [odd]
+    assert body["verdicts"][0]["label"] == "Aesth\u00e9tic floor \u2014 \u7f8e"
     assert body["verdicts"][0]["verdict"] == "passed"
-    assert "floor" not in json.dumps(result.content)
 
 
 def test_a_failure_to_read_what_a_projection_needs_is_a_refusal_in_words_logged_by_class_and_the_project_carries_on(
@@ -329,13 +394,84 @@ def test_a_failure_to_read_what_a_projection_needs_is_a_refusal_in_words_logged_
     assert carried_on.refused is False and thread.status_code == 200
 
 
-def test_after_the_agent_calls_every_operation_no_field_it_is_not_shown_reaches_it(
+def test_a_main_revision_is_read_with_its_recorded_check_labels_scores_detections_and_aggregates(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    agent = FakeAgent()
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = reply_in(studio, agent)
+        version, attempt_id = judged_attempt(studio, baseline, engine)
+        revisions_of(baseline, version, attempt_id)
+
+        first = reply.call("read_main_revision", {"number": 1})
+        missing = reply.call("read_main_revision", {"number": 9})
+        malformed = reply.call("read_main_revision", {"number": "first"})
+
+    assert first.refused is False
+    assert first.content == {
+        "kind": "revision",
+        "number": 1,
+        "source_attempt": attempt_id,
+        "run_config_version": version,
+        "evaluation_version": "ev-1",
+        "verdicts": [
+            {
+                "check_id": "aesthetic-floor",
+                "label": PLANTED["revision label"],
+                "kind": "required",
+                "scope": "per_output",
+                "slot_id": "output-1",
+                "verdict": "passed",
+            }
+        ],
+        "outputs": [
+            {
+                "slot_id": "output-1",
+                "index": 1,
+                "status": "scored",
+                "scores": {PLANTED["score axis"]: 0.9},
+                "detections": [{"element": PLANTED["detection element"], "evidence": PLANTED["detection evidence"]}],
+                "image": {"state": "unavailable"},
+            }
+        ],
+        "aggregates": {PLANTED["score axis"]: 0.9},
+    }
+    assert (missing.refused, missing.content["reason"]) == (True, "not_found")
+    assert (malformed.refused, malformed.content["reason"]) == (True, "invalid_input")
+    assert_in_words(missing.content["message"])
+
+
+def test_a_main_revision_that_cannot_be_read_is_refused_in_words_and_the_other_revisions_still_read(
+    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    agent = FakeAgent()
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = reply_in(studio, agent)
+        version, attempt_id = judged_attempt(studio, baseline, engine)
+        revisions_of(baseline, version, attempt_id)
+        broken = {"format": 1, "outputs": RAW_RECORD}
+        plumb_revision(baseline.path, number=3, attempt_id=attempt_id, version=version, evidence=broken)
+
+        unreadable = reply.call("read_main_revision", {"number": 3})
+        readable = reply.call("read_main_revision", {"number": 1})
+
+    assert unreadable.refused is True and unreadable.content["reason"] == "unavailable"
+    assert_in_words(unreadable.content["message"])
+    assert RAW_RECORD not in json.dumps(unreadable.content) + caplog.text
+    assert readable.refused is False
+
+
+def test_after_the_agent_calls_every_operation_no_host_path_or_service_credential_reaches_it_or_the_logs(
     baseline: BaselineProject,
     engine: SubstituteEngine,
     caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Any,
 ) -> None:
     caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", CREDENTIAL)
+    monkeypatch.setenv("COMFYUI_API_KEY", CREDENTIAL)
     plant_reference(baseline.path)
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent) as studio:
@@ -352,6 +488,9 @@ def test_after_the_agent_calls_every_operation_no_field_it_is_not_shown_reaches_
             "list_main_revisions": None,
             "list_forks": None,
             "list_installed_resources": {"kind": None},
+            "read_workflow_text": {"version_id": version, "offset": None},
+            "read_main_revision": {"number": 1},
+            "read_image": {"attempt_id": attempt_id, "slot_id": "output-1", "reference_id": None},
         }
         assert set(arguments) == set(OPERATION_NAMES)
         results = {name: reply.call(name, arguments[name]) for name in OPERATION_NAMES if name != "draft_run_config"}
@@ -359,6 +498,7 @@ def test_after_the_agent_calls_every_operation_no_field_it_is_not_shown_reaches_
     shown = {name: json.dumps(result.content) for name, result in results.items()}
     for name, result in results.items():
         assert result.refused is False, name
-    planted = {**PLANTED, "host path": str(tmp_path), "resolved host path": str(tmp_path.resolve())}
-    leaks = [(name, field) for name, text in shown.items() for field, value in planted.items() if value in text]
+    private = {"host path": str(tmp_path), "resolved host path": str(tmp_path.resolve()), "credential": CREDENTIAL}
+    leaks = [(name, field) for name, text in shown.items() for field, value in private.items() if value in text]
     assert leaks == []
+    assert CREDENTIAL not in caplog.text

@@ -20,13 +20,19 @@ export type RunBaseline =
 export type RunThread = { id: string; branch: string; baseline: RunBaseline; experiments: RunRecord["experiments"] };
 
 /** Whether the record is an abandoned one and, if so, the reason it states. Separate from whether its media are present. */
-export type Abandonment = { kind: "abandoned"; reason: string } | { kind: "not_abandoned" };
+export type Abandonment = { kind: "abandoned"; reason: string | null } | { kind: "not_abandoned" };
 
 /** What the experiment page shows in the image's place. Available and unavailable stay distinct; the words are the studio's. */
 export type RetainedImage = { kind: "available"; url: string } | { kind: "unavailable"; reason: string; words: string };
 
+/** What the manifest records for one output slot, as stated and apart from whether its image can be shown. */
+export type OutputEvidence = components["schemas"]["OutputEvidence"];
+
 /** One output slot of the experiment, as the producer identified it. Its image is its own and never a neighbor's. */
-export type RetainedOutput = { replica: number; node: string; index: number; result: string; image: RetainedImage };
+export type RetainedOutput = { replica: number; node: string; index: number; result: string; image: RetainedImage; evidence: OutputEvidence };
+
+/** What the record's manifest states about the whole result. */
+export type RecordedManifest = components["schemas"]["RecordedManifest"];
 
 export type ExperimentPage = {
   run: ExperimentRecord["run"];
@@ -35,6 +41,10 @@ export type ExperimentPage = {
   /** The producer's own label, as recorded. */
   outcome: string;
   abandonment: Abandonment;
+  /** The record's full commit text as stored. */
+  message: string;
+  /** The manifest's failure and prose, or null when its output location is not readable. */
+  manifest: RecordedManifest | null;
   image: RetainedImage;
   /** Every slot in the wire's order; empty where the studio sent none. */
   outputs: RetainedOutput[];
@@ -82,6 +92,7 @@ function decodeOutputs(outputs: OutputRecord[] | undefined): RetainedOutput[] {
     index: output.index,
     result: output.result,
     image: decodeImage(output.image),
+    evidence: output.evidence,
   }));
 }
 
@@ -115,6 +126,8 @@ export function useExperiment(runId: string, commit: string) {
         experiment: data.experiment,
         outcome: data.outcome,
         abandonment,
+        message: data.message,
+        manifest: data.manifest,
         image: decodeImage(data.image),
         outputs: decodeOutputs(data.outputs),
       };

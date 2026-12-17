@@ -41,6 +41,7 @@ const attempt = (position: object, over: object = {}) => ({
   progress: null,
   link: "/results/a1",
   conversation_position: position,
+  error_details: { state: "not_recorded" },
   result: {
     evaluation_version: "ev-1",
     conversation_position: position,

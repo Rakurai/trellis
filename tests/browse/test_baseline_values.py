@@ -1,4 +1,4 @@
-"""A baseline's recorded measure is read as stated, and abandonment text stays private (slice #248, task #249, S4.3).
+"""A baseline's recorded measure and an abandonment reason are read as stated (slice #248, S4.3; slice #276, R2b).
 
 Real routes and real Git on disposable targets; nothing is launched or written to the target.
 """
@@ -22,9 +22,9 @@ from optimus_target_support import (
     NEWER,
     OLDER,
     PRIMARY_METRIC,
-    PRIVATE_NOTE,
     ExperimentSpec,
     png_for,
+    recorded_abandon_note,
     sha256,
 )
 
@@ -92,25 +92,46 @@ def test_every_verified_output_of_a_four_output_baseline_is_retrievable_from_its
     assert [error_kind(client.get(f"{RUNS}/{run['id']}/baseline/outputs/5/7/0/image"))] == ["output_not_found"]
 
 
-def test_abandonment_text_that_is_not_a_plain_reason_token_never_reaches_a_response(
+def test_an_abandonment_reason_is_read_exactly_as_the_record_states_it(client: TestClient, tmp_path: Path) -> None:
+    target = empty_target(tmp_path / "target")
+    begin_measured(target, OLDER)
+    advance(target, OLDER, ExperimentSpec(1))
+    reason = "the sampler change had no viable effect"
+    commit = advance(target, OLDER, ExperimentSpec(2, "abandoned", abandon_reason=reason))
+    run = open_listed(client, target)[target.branch(OLDER)]
+
+    reply = client.get(experiment_url(run, commit))
+
+    assert reply.json()["abandonment"] == {"reason": reason}
+    assert recorded_abandon_note(OLDER, 2) in reply.text
+
+
+def test_the_run_list_stays_light_while_the_experiment_detail_carries_the_recorded_prose(
     client: TestClient, tmp_path: Path
 ) -> None:
     target = empty_target(tmp_path / "target")
     begin_measured(target, OLDER)
     advance(target, OLDER, ExperimentSpec(1))
+    commit = advance(target, OLDER, ExperimentSpec(2, "abandoned"))
+    run = open_listed(client, target)[target.branch(OLDER)]
+
+    assert recorded_abandon_note(OLDER, 2) not in client.get(RUNS).text
+    assert recorded_abandon_note(OLDER, 2) in client.get(experiment_url(run, commit)).text
+
+
+def test_an_abandoned_record_that_states_no_reason_has_an_absent_one(client: TestClient, tmp_path: Path) -> None:
+    target = empty_target(tmp_path / "target")
+    begin_measured(target, OLDER)
+    advance(target, OLDER, ExperimentSpec(1))
     message = (
-        "clo-abandoned: exp-002 (x)\n\n"
-        f'```clo-abandon-envelope\n{{"reason": "x", "note": "{PRIVATE_NOTE}-envelope"}}\n```\n\n'
-        f"CLO-Run: {OLDER}\nCLO-Experiment: exp-002\nCLO-Outcome: abandoned\n"
-        f"CLO-Abandoned: {PRIVATE_NOTE} free text, not a token\nCLO-Schema: 1"
+        f"clo-abandoned: exp-002\n\nCLO-Run: {OLDER}\nCLO-Experiment: exp-002\nCLO-Outcome: abandoned\nCLO-Schema: 1"
     )
     commit = _commit_on(target, OLDER, message)
     run = open_listed(client, target)[target.branch(OLDER)]
 
-    reply = client.get(experiment_url(run, commit))
+    reply = client.get(experiment_url(run, commit)).json()
 
-    assert reply.json()["abandonment"] == {"reason": "unrecognized"}
-    assert PRIVATE_NOTE not in reply.text + client.get(RUNS).text
+    assert reply["outcome"] == "abandoned" and reply["abandonment"] == {"reason": None}
 
 
 def test_a_run_with_only_a_measured_baseline_is_listed_beside_runs_that_have_nothing_recorded(

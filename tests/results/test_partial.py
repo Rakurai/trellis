@@ -12,7 +12,9 @@ Wire contract (Pydantic owns it). Each entry of a complete attempt's `result.slo
 
 `image` is `{kind: "available", url}` or `{kind: "unavailable"}`; a status that has no image has no `image` key. Nothing
 absent is an empty object, zero or an empty list. The declared output count fixes the slots, so a slot is never
-omitted or renumbered. No engine text appears anywhere in the response. An attempt whose run ended without usable
+omitted or renumbered. The attempt's `error_details` carries what the engine recorded of a failure or of unscored
+outputs (`{"state": "not_recorded"}` or `{"state": "recorded", "phase", "code", "message", "node_id", "prose"}`),
+and a slot's `checks` are the engine's per-output checks as recorded. An attempt whose run ended without usable
 outputs is `complete` and has a result whose slots are all `missing`; its `evaluation_version` is the one the approved
 run config declared, because no manifest reported one.
 
@@ -166,7 +168,7 @@ def test_a_run_that_ends_without_usable_outputs_shows_every_declared_slot_as_mis
         pytest.param({"ending": "manifest_failed"}, id="the manifest failed"),
     ],
 )
-def test_the_engines_free_text_about_a_failure_reaches_no_response_record_or_log(
+def test_the_engines_text_about_a_failure_is_in_the_attempts_recorded_details_and_in_no_image_response_or_log(
     baseline: BaselineProject,
     engine: SubstituteEngine,
     monkeypatch: pytest.MonkeyPatch,
@@ -181,12 +183,11 @@ def test_the_engines_free_text_about_a_failure_reaches_no_response_record_or_log
         attempt_id, attempt = run_to_attempt(studio, engine, version, baseline)
         responses = [json.dumps(attempt), studio.get(f"{ATTEMPT}/{attempt_id}").text]
         responses += [studio.get(f"{ATTEMPT}/{attempt_id}/outputs/output-{n}/image").text for n in (1, 2)]
-        recorded = engine_text_anywhere_trellis_wrote(baseline.path, attempt_id)
 
-    for text in [*responses, *recorded, caplog.text]:
-        assert "ENGINE-FREE-TEXT" not in text
-        assert "private-model" not in text
-        assert "CUDA" not in text
+    details = attempt["error_details"]
+    assert details["state"] == "recorded"
+    assert DIAGNOSTIC in json.dumps(details)
+    assert "ENGINE-FREE-TEXT" not in caplog.text and "CUDA" not in caplog.text
 
 
 def test_a_manifest_with_an_unknown_output_status_is_a_malformed_report_that_repeats_none_of_it(

@@ -267,24 +267,28 @@ def test_a_draft_must_revise_the_newest_version_and_a_stale_one_is_refused_witho
     assert len(version_ids(session.http)) == 3
 
 
-def test_reading_a_version_gives_its_run_config_and_a_workflow_summary_without_text_or_paths(
+def test_reading_a_version_gives_its_run_config_and_a_light_workflow_summary_that_leads_to_the_original_text(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     session = start_session(start_server, tmp_path, FakeNodeTypes())
     document = workflow_document()
+    prompt = "Golden-hour lighthouse, caf\u00e9 \u706f\u53f0"
+    path = "/home/me/models/Mon mod\u00e8le.safetensors"
     document["nodes"].append(  # type: ignore[attr-defined]
         {
             "id": 9,
             "type": "KSampler",
-            "title": "CANARY-TITLE-ALLOWED",
+            "title": "Sampler with a title",
             "inputs": [],
             "outputs": [],
-            "widgets_values": ["CANARY-PROMPT-52", 20, True, 0.5, "/home/me/models/CANARY-PATH-52.safetensors"],
+            "widgets_values": [prompt, 20, True, 0.5, path],
         }
     )
-    first = saved(session.http, save_body(json.dumps(document), seeds=[4], output_count=1))
+    stored = json.dumps(document)
+    first = saved(session.http, save_body(stored, seeds=[4], output_count=1))
 
     result = session.reply.call("read_proposal_version", {"version_id": None})
+    original = session.reply.call("read_workflow_text", {"version_id": None, "offset": None})
 
     assert result.refused is False and result.content["kind"] == "version"
     assert result.content["id"] == identifier(first) and result.content["source"] == "operator"
@@ -294,18 +298,16 @@ def test_reading_a_version_gives_its_run_config_and_a_workflow_summary_without_t
     assert isinstance(summary, dict)
     assert summary["image_slots"] == ["Structure"]
     nodes = {node["id"]: node for node in summary["nodes"]}
-    assert nodes["4"] == {
-        "id": "4",
-        "type": "LoadImage",
-        "title": "Structure",
-        "widget_values": [],
-        "text_values_withheld": 0,
-    }
-    assert nodes["9"]["widget_values"] == [20, True, 0.5]
-    assert nodes["9"]["text_values_withheld"] == 2
+    assert nodes["4"] == {"id": "4", "type": "LoadImage", "title": "Structure", "widget_values": []}
+    assert nodes["9"]["title"] == "Sampler with a title"
+    assert nodes["9"]["widget_values"] == [prompt, 20, True, 0.5, path]
     assert summary["links"] == [{"from_node": "4", "to_node": "8", "type": "IMAGE"}]
-    assert "CANARY-PROMPT-52" not in json.dumps(result.content)
-    assert "CANARY-PATH-52" not in json.dumps(result.content)
+    assert original.refused is False
+    text = str(original.content["text"])
+    assert summary["original_characters"] == len(stored)
+    assert text == stored  # json.dumps escapes the Unicode, so the exact stored string is the comparison
+    parsed_nodes = {str(node["id"]): node for node in json.loads(text)["nodes"]}
+    assert parsed_nodes["9"]["widgets_values"] == [prompt, 20, True, 0.5, path]
 
 
 def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_ref_but_the_proposal_for_a_draft(
@@ -322,6 +324,9 @@ def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_re
         "list_main_revisions": (None, False),
         "list_forks": (None, False),
         "list_installed_resources": ({"kind": None}, False),
+        "read_workflow_text": ({"version_id": identifier(first), "offset": None}, False),
+        "read_main_revision": ({"number": 1}, False),
+        "read_image": ({"reference_id": reference, "attempt_id": None, "slot_id": None}, False),
     }
     assert set(calls) == set(OPERATION_NAMES)
     unchanged = repository_state(session.project)
@@ -331,7 +336,8 @@ def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_re
         before = refs(session.project)
         result = session.reply.call(name, arguments)
 
-        assert result.refused is (name == "read_result"), name  # no attempt exists here, which is refused in words
+        # No attempt and no Main revision exist here, which is refused in words.
+        assert result.refused is (name in {"read_result", "read_main_revision"}), name
         after = refs(session.project)
         assert {ref for ref in after if after[ref] != before.get(ref)} == ({PROPOSAL_REF} if writes else set()), name
         assert repository_state(session.project) == unchanged, name
@@ -374,10 +380,14 @@ def test_nothing_the_agent_sends_or_reads_is_logged_beyond_operation_names_and_c
     session.reply.call("list_installed_resources", {"kind": None})
     saved_draft = session.reply.call("draft_run_config", draft)
     session.reply.call("read_proposal_version", {"version_id": None})
+    original = session.reply.call("read_workflow_text", {"version_id": None, "offset": None})
+    session.reply.call("read_main_revision", {"number": 1})
+    session.reply.call("read_image", {"reference_id": reference, "attempt_id": None, "slot_id": None})
     malformed = draft_input(based_on=str(saved_draft.content["version_id"])) | {"seeds": "CANARY-BAD-77"}
     session.reply.call("draft_run_config", malformed)
 
     assert saved_draft.refused is False
+    assert "CANARY-WIDGET-77" in str(original.content["text"])  # read in full, and still never logged
     assert "CANARY" not in caplog.text
     assert "CANARY" not in json.dumps(entries(session.http))
     for name in OPERATION_NAMES:

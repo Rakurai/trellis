@@ -32,18 +32,20 @@ A test shapes what the run reports with `report.json`, a JSON object:
 - `outputs`: a list, one entry per output in order, each with optional `status` (`scored`, `render_failed`,
   `evaluator_failed_with_image`, `evaluator_failed_without_image`, `missing`, `absent` for an output the manifest
   omits entirely, or any other string, written unchanged with an image so a test can offer an unknown status), optional
-  `scores` (axis to number) and optional `checks` (check id to the engine's own pass or fail, which Trellis must never
-  use);
+  `scores` (axis to number) and optional `checks` (check name to `true` or `false`, to a status `passed`, `failed` or
+  `unverified`, or to `{"status", "reason"}`; recorded with the output as the engine's per-output checks
+  `[{"name", "status", "reason"}]`, and counted per name in the manifest's `checks` map, neither of which decides a
+  Studio verdict), and optional `detections`, `missing_evidence` and `metrics`, each written to the output unchanged;
 - `aggregates`: axis to number, replacing the default;
 - `evaluator_kind`: default `stub`;
-- `failure`: `{"phase", "code"}` for a failed ending;
+- `failure`: `{"phase", "code"}` for a failed ending (a failed status adds `node_id`);
 - `ending`: `failed` (a terminal failed status, no manifest), `manifest_failed` (a failed manifest carrying `failure`),
   `crash` (it waits for `release-exit`, then exits at once with status 1, leaving the status `running`) or
   `manifest_then_crash` (the manifest is written, the status stays `running`, then as `crash`). The engine reports no
-  progress and no detections, so there is no control for either.
+  progress, so there is no control for it.
 
-The engine's own free text (`DIAGNOSTIC`) is in a failed status's `failure.message` and in the manifest's `prose`, so a
-test can prove Trellis never reads it.
+The engine's own free text (`DIAGNOSTIC`) is in a failed status's `failure.message` and in the manifest's `prose`, which
+Trellis records as the attempt's error details.
 """
 
 import hashlib
@@ -142,6 +144,30 @@ def _manifest_output(run_id: str, node_id: str, status: str, scores: dict[str, f
     return output
 
 
+def _recorded_check(name: str, wanted: Any) -> dict[str, Any]:
+    """One per-output check as the engine records it: `{"name", "status", "reason"}`, `reason` null unless stated."""
+    if isinstance(wanted, bool):
+        return {"name": name, "status": "passed" if wanted else "failed", "reason": None}
+    if isinstance(wanted, str):
+        return {"name": name, "status": wanted, "reason": None}
+    return {"name": name, "status": wanted["status"], "reason": wanted.get("reason")}
+
+
+def _aggregate_checks(outputs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The manifest's `checks`: each check name to `{"status", "passed", "failed", "unverified"}`, the last three the
+    number of outputs with that status, the status `failed` when any failed, else `unverified` when any is, else
+    `passed`."""
+    counts: dict[str, dict[str, int]] = {}
+    for output in outputs:
+        for check in output["checks"]:
+            tally = counts.setdefault(check["name"], {"passed": 0, "failed": 0, "unverified": 0})
+            tally[check["status"]] += 1
+    return {
+        name: {"status": "failed" if tally["failed"] else "unverified" if tally["unverified"] else "passed", **tally}
+        for name, tally in counts.items()
+    }
+
+
 def run_evaluate(target: Path) -> None:
     control = _control()
     run_id = os.environ["COMFY_OPT_RUN_ID"]
@@ -215,7 +241,10 @@ def run_evaluate(target: Path) -> None:
         output = _manifest_output(run_id, node_id, kind, scores, file)
         if file is not None:
             output["sha256"] = hashlib.sha256((evaluation / file).read_bytes()).hexdigest()  # the file's real digest
-        output["checks"] = [{"id": id_, "passed": passed} for id_, passed in wanted.get("checks", {}).items()]
+        output["checks"] = [_recorded_check(name, claim) for name, claim in wanted.get("checks", {}).items()]
+        for recorded in ("detections", "missing_evidence", "metrics"):
+            if recorded in wanted:
+                output[recorded] = wanted[recorded]
         outputs.append(output)
 
     failed_manifest = ending == "manifest_failed"
@@ -224,6 +253,7 @@ def run_evaluate(target: Path) -> None:
     manifest["evaluator"]["kind"] = report.get("evaluator_kind", "stub")
     manifest["replicas"][0]["seeds"] = {f"{p['node_id']}.{p['key']}": p["value"] for p in pinned}
     manifest["replicas"][0]["outputs"] = outputs
+    manifest["checks"] = _aggregate_checks(outputs)
     if failed_manifest:
         manifest["failure"] = {"phase": failure.get("phase"), "code": failure.get("code")}
         manifest["aggregates"] = {}

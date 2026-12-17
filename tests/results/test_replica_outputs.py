@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from standalone_support import DIAGNOSTIC, RUN_ID, file_of, lay_out, manifest, output, png, read, replica
+from standalone_support import RUN_ID, file_of, lay_out, manifest, output, png, read, replica
 from trellis_studio.engine_adapter import (
     EvaluationFailed,
     Finished,
@@ -222,9 +222,3 @@ def test_an_unsupported_enclosing_structure_is_refused_and_no_output_is_kept_whi
     assert read(run_dir, 6, alive=False) == Interrupted(explanation=Explanation.RESULT_UNRECOGNIZED)
     with pytest.raises(MalformedReport):
         read(run_dir, 6, alive=True)
-
-
-def test_the_producers_free_text_never_reaches_a_report(tmp_path: Path) -> None:
-    run_dir = lay_out(tmp_path, two_replicas(), IDENTITIES)
-
-    assert DIAGNOSTIC not in repr(finished(run_dir))

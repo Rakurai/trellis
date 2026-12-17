@@ -41,6 +41,7 @@ function attempt(slots: object[], verdicts: object[] = []) {
     progress: null,
     link: "/results/a1",
     conversation_position: { kind: "unknown" },
+    error_details: { state: "not_recorded" },
     result: {
       evaluation_version: "ev-1",
       slots,

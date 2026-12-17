@@ -13,8 +13,8 @@ A complete result's `evidence` is a discriminated value on `kind`:
 - `unfamiliar`: any other kind. Scores and images are shown; the scale is unknown, so every check is unverified.
   (A design choice within the approved revision, flagged for the lead in the handoff.)
 
-A result with any of these ends `complete`, never `interrupted`. The producer's free text, its paths and its prose reach
-neither the attempt view nor anything Trellis stores.
+A result with any of these ends `complete`, never `interrupted`. The producer's recorded prose and failure message are
+the attempt's `error_details`, in the attempt view and in what the project keeps; its host paths are in neither.
 """
 
 import hashlib
@@ -28,7 +28,6 @@ from attempt_support import (
     approve,
     check,
     config_with,
-    engine_text_anywhere_trellis_wrote,
     record_of,
     view,
 )
@@ -104,9 +103,15 @@ def test_an_unjudged_pipeline_result_keeps_its_image_apart_from_both_scored_and_
     assert result["slots"][0]["status"] == "evaluation_failed_with_image"
     assert [(v["check_id"], v["verdict"]) for v in result["verdicts"]] == [("floor", "unverified")]
     assert kept.startswith(b"\x89PNG")
-    assert DIAGNOSTIC not in text
+    assert shown["error_details"] == {
+        "state": "recorded",
+        "phase": None,
+        "code": None,
+        "message": None,
+        "node_id": None,
+        "prose": {"failure": DIAGNOSTIC},
+    }
     assert str(baseline.path) not in text
-    assert not [t for t in engine_text_anywhere_trellis_wrote(baseline.path, shown["attempt_id"]) if DIAGNOSTIC in t]
 
 
 def test_a_reopened_prior_project_serves_the_same_result_image_and_fork_without_rewriting_or_launching(
