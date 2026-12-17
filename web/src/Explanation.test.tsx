@@ -24,6 +24,7 @@ const attempt = (state: "complete" | "interrupted", explanation: object | null) 
   link: "/results/a1",
   failed: state === "complete",
   conversation_position: { kind: "unknown" },
+  error_details: { state: "not_recorded" },
   explanation,
   result: {
     evaluation_version: "ev-1",

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alert, Box, Button, Chip, CircularProgress, Link, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
-import { mono, sectionLabel } from "./browseStyles";
+import { mono, recordedText, sectionLabel } from "./browseStyles";
 import { ExperimentComparison } from "./Comparison";
 import { OutputEvidenceDetails, Outputs, RetainedPicture } from "./RetainedImages";
 import {
@@ -259,8 +259,6 @@ function SingleOutput({ page, alt, thumb = false }: { page: { image: RetainedIma
     </>
   );
 }
-
-const recordedText = { m: 0, fontSize: 12.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontFamily: mono.fontFamily } as const;
 
 /**
  * The text the record stored: its commit message and what its manifest states of the result, as ordinary text. It opens from a

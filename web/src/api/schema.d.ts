@@ -741,6 +741,8 @@ export interface components {
             /** Can Fork */
             can_fork: boolean;
             explanation: components["schemas"]["ExplanationView"] | null;
+            /** Error Details */
+            error_details: components["schemas"]["ErrorDetailsNotRecorded"] | components["schemas"]["ErrorDetailsRecorded"];
         };
         /** AvailableOutput */
         AvailableOutput: {
@@ -874,6 +876,21 @@ export interface components {
          * @enum {string}
          */
         CheckScope: "per_output" | "aggregate";
+        /**
+         * CheckSummary
+         * @description One check name across the run's outputs: its overall status and how many outputs passed, failed or were
+         *     unverified.
+         */
+        CheckSummary: {
+            /** Status */
+            status: string;
+            /** Passed */
+            passed: number;
+            /** Failed */
+            failed: number;
+            /** Unverified */
+            unverified: number;
+        };
         /** CheckVerdictView */
         CheckVerdictView: {
             /** Check Id */
@@ -1079,6 +1096,37 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** ErrorDetailsNotRecorded */
+        ErrorDetailsNotRecorded: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "not_recorded";
+        };
+        /**
+         * ErrorDetailsRecorded
+         * @description What the engine recorded of a failure or of unscored outputs; each field the record does not state is null.
+         */
+        ErrorDetailsRecorded: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "recorded";
+            /** Phase */
+            phase: string | null;
+            /** Code */
+            code: string | null;
+            /** Message */
+            message: string | null;
+            /** Node Id */
+            node_id: string | null;
+            /** Prose */
+            prose: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+        };
         /**
          * ErrorKind
          * @enum {string}
@@ -1101,6 +1149,20 @@ export interface components {
             slot_id: string;
             /** Index */
             index: number;
+            /** Checks */
+            checks?: components["schemas"]["RecordedCheck"][];
+            /** Recorded Detections */
+            recorded_detections?: {
+                [key: string]: "present" | "absent" | "not_judged";
+            } | null;
+            /** Missing Evidence */
+            missing_evidence?: components["schemas"]["RecordedMissingEvidence"][] | null;
+            /** Metrics */
+            metrics?: {
+                [key: string]: number;
+            } | null;
+            /** Unreadable Evidence */
+            unreadable_evidence?: string[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1115,6 +1177,20 @@ export interface components {
             slot_id: string;
             /** Index */
             index: number;
+            /** Checks */
+            checks?: components["schemas"]["RecordedCheck"][];
+            /** Recorded Detections */
+            recorded_detections?: {
+                [key: string]: "present" | "absent" | "not_judged";
+            } | null;
+            /** Missing Evidence */
+            missing_evidence?: components["schemas"]["RecordedMissingEvidence"][] | null;
+            /** Metrics */
+            metrics?: {
+                [key: string]: number;
+            } | null;
+            /** Unreadable Evidence */
+            unreadable_evidence?: string[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1525,6 +1601,20 @@ export interface components {
             slot_id: string;
             /** Index */
             index: number;
+            /** Checks */
+            checks?: components["schemas"]["RecordedCheck"][];
+            /** Recorded Detections */
+            recorded_detections?: {
+                [key: string]: "present" | "absent" | "not_judged";
+            } | null;
+            /** Missing Evidence */
+            missing_evidence?: components["schemas"]["RecordedMissingEvidence"][] | null;
+            /** Metrics */
+            metrics?: {
+                [key: string]: number;
+            } | null;
+            /** Unreadable Evidence */
+            unreadable_evidence?: string[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1675,6 +1765,19 @@ export interface components {
             cause: components["schemas"]["Cause"];
         };
         /**
+         * RecordedCheck
+         * @description One of an output's checks: its name, its status, and the reason the engine gave (`reason` is None when it gave
+         *     none, as for a passed check).
+         */
+        RecordedCheck: {
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
          * RecordedManifest
          * @description What the manifest states about the whole result: the failure it records and its prose, as stated.
          */
@@ -1687,6 +1790,16 @@ export interface components {
             prose: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * RecordedMissingEvidence
+         * @description Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written.
+         */
+        RecordedMissingEvidence: {
+            /** Kind */
+            kind: string;
+            /** Target */
+            target: string;
         };
         /** ReferenceBinding */
         ReferenceBinding: {
@@ -1736,6 +1849,20 @@ export interface components {
             slot_id: string;
             /** Index */
             index: number;
+            /** Checks */
+            checks?: components["schemas"]["RecordedCheck"][];
+            /** Recorded Detections */
+            recorded_detections?: {
+                [key: string]: "present" | "absent" | "not_judged";
+            } | null;
+            /** Missing Evidence */
+            missing_evidence?: components["schemas"]["RecordedMissingEvidence"][] | null;
+            /** Metrics */
+            metrics?: {
+                [key: string]: number;
+            } | null;
+            /** Unreadable Evidence */
+            unreadable_evidence?: string[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1760,6 +1887,12 @@ export interface components {
             qualification: components["schemas"]["QualificationView"];
             /** Conversation Position */
             conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            /** Checks */
+            checks?: {
+                [key: string]: components["schemas"]["CheckSummary"];
+            };
+            /** Unreadable Evidence */
+            unreadable_evidence?: string[];
         };
         /**
          * RevisionPosition
@@ -1947,6 +2080,20 @@ export interface components {
             slot_id: string;
             /** Index */
             index: number;
+            /** Checks */
+            checks?: components["schemas"]["RecordedCheck"][];
+            /** Recorded Detections */
+            recorded_detections?: {
+                [key: string]: "present" | "absent" | "not_judged";
+            } | null;
+            /** Missing Evidence */
+            missing_evidence?: components["schemas"]["RecordedMissingEvidence"][] | null;
+            /** Metrics */
+            metrics?: {
+                [key: string]: number;
+            } | null;
+            /** Unreadable Evidence */
+            unreadable_evidence?: string[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}

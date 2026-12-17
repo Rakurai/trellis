@@ -36,6 +36,7 @@ const attempt = (evidence: object, qualification: object, verdict: string) => ({
   progress: null,
   link: "/results/a1",
   conversation_position: { kind: "unknown" },
+  error_details: { state: "not_recorded" },
   explanation: null,
   result: {
     evaluation_version: "ev-1",

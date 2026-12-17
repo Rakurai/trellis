@@ -2932,6 +2932,24 @@
                 "type": "null"
               }
             ]
+          },
+          "error_details": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetailsNotRecorded"
+              },
+              {
+                "$ref": "#/components/schemas/ErrorDetailsRecorded"
+              }
+            ],
+            "title": "Error Details",
+            "discriminator": {
+              "propertyName": "state",
+              "mapping": {
+                "not_recorded": "#/components/schemas/ErrorDetailsNotRecorded",
+                "recorded": "#/components/schemas/ErrorDetailsRecorded"
+              }
+            }
           }
         },
         "type": "object",
@@ -2948,7 +2966,8 @@
           "failed",
           "conversation_position",
           "can_fork",
-          "explanation"
+          "explanation",
+          "error_details"
         ],
         "title": "AttemptView"
       },
@@ -3288,6 +3307,35 @@
           "aggregate"
         ],
         "title": "CheckScope"
+      },
+      "CheckSummary": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "unverified": {
+            "type": "integer",
+            "title": "Unverified"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "passed",
+          "failed",
+          "unverified"
+        ],
+        "title": "CheckSummary",
+        "description": "One check name across the run's outputs: its overall status and how many outputs passed, failed or were\nunverified."
       },
       "CheckVerdictView": {
         "properties": {
@@ -3737,6 +3785,96 @@
         ],
         "title": "ErrorBody"
       },
+      "ErrorDetailsNotRecorded": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "not_recorded",
+            "title": "State",
+            "default": "not_recorded"
+          }
+        },
+        "type": "object",
+        "title": "ErrorDetailsNotRecorded"
+      },
+      "ErrorDetailsRecorded": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "recorded",
+            "title": "State",
+            "default": "recorded"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "prose": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prose"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phase",
+          "code",
+          "message",
+          "node_id",
+          "prose"
+        ],
+        "title": "ErrorDetailsRecorded",
+        "description": "What the engine recorded of a failure or of unscored outputs; each field the record does not state is null."
+      },
       "ErrorKind": {
         "type": "string",
         "enum": [
@@ -3845,6 +3983,67 @@
             "type": "integer",
             "title": "Index"
           },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "recorded_detections": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "present",
+                    "absent",
+                    "not_judged"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Detections"
+          },
+          "missing_evidence": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RecordedMissingEvidence"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Evidence"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metrics"
+          },
+          "unreadable_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unreadable Evidence"
+          },
           "status": {
             "type": "string",
             "const": "evaluation_failed_with_image",
@@ -3880,6 +4079,67 @@
           "index": {
             "type": "integer",
             "title": "Index"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "recorded_detections": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "present",
+                    "absent",
+                    "not_judged"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Detections"
+          },
+          "missing_evidence": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RecordedMissingEvidence"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Evidence"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metrics"
+          },
+          "unreadable_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unreadable Evidence"
           },
           "status": {
             "type": "string",
@@ -4970,6 +5230,67 @@
             "type": "integer",
             "title": "Index"
           },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "recorded_detections": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "present",
+                    "absent",
+                    "not_judged"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Detections"
+          },
+          "missing_evidence": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RecordedMissingEvidence"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Evidence"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metrics"
+          },
+          "unreadable_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unreadable Evidence"
+          },
           "status": {
             "type": "string",
             "const": "missing",
@@ -5357,6 +5678,36 @@
         ],
         "title": "ReasonView"
       },
+      "RecordedCheck": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "status"
+        ],
+        "title": "RecordedCheck",
+        "description": "One of an output's checks: its name, its status, and the reason the engine gave (`reason` is None when it gave\nnone, as for a passed check)."
+      },
       "RecordedManifest": {
         "properties": {
           "failure": {
@@ -5391,6 +5742,25 @@
         ],
         "title": "RecordedManifest",
         "description": "What the manifest states about the whole result: the failure it records and its prose, as stated."
+      },
+      "RecordedMissingEvidence": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "target"
+        ],
+        "title": "RecordedMissingEvidence",
+        "description": "Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written."
       },
       "ReferenceBinding": {
         "properties": {
@@ -5525,6 +5895,67 @@
             "type": "integer",
             "title": "Index"
           },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "recorded_detections": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "present",
+                    "absent",
+                    "not_judged"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Detections"
+          },
+          "missing_evidence": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RecordedMissingEvidence"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Evidence"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metrics"
+          },
+          "unreadable_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unreadable Evidence"
+          },
           "status": {
             "type": "string",
             "const": "render_failed",
@@ -5651,6 +6082,20 @@
                 "unknown": "#/components/schemas/UnknownPosition"
               }
             }
+          },
+          "checks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CheckSummary"
+            },
+            "type": "object",
+            "title": "Checks"
+          },
+          "unreadable_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unreadable Evidence"
           }
         },
         "type": "object",
@@ -6201,6 +6646,67 @@
           "index": {
             "type": "integer",
             "title": "Index"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "recorded_detections": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "present",
+                    "absent",
+                    "not_judged"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Detections"
+          },
+          "missing_evidence": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RecordedMissingEvidence"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Evidence"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metrics"
+          },
+          "unreadable_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unreadable Evidence"
           },
           "status": {
             "type": "string",

@@ -43,6 +43,7 @@ const runningAttempt = {
   progress: { completed: 0, total: 1 },
   link: "/results/a1",
   conversation_position: { kind: "unknown" },
+  error_details: { state: "not_recorded" },
   result: null,
 };
 
