@@ -7,7 +7,7 @@ The operator decides what to try and what to keep. Optimus searches within the a
 ## Vocabulary
 
 - **Project**: the Optimus Git target and associated artifacts. The operator can also start from a blank Studio workspace. Main identifies the accepted workflow. Existing projects need no Studio-created first revision.
-- **Run config**: a versioned Trellis proposal for one execution, covering the exact workflow, how its outputs are scored and the budget. The baseline proposal includes the runnable graph.
+- **Run config**: a versioned Trellis proposal describing the exact starting workflow, reference bindings, intended change, evaluation, constraints and budget. The baseline proposal includes the runnable graph and how its outputs are scored.
 - **Reference**: an image with a project-local identity, an operator-supplied free-text purpose, and a role from a fixed list: subject, structure, pose, palette, style, texture or other. A reference attached before roles existed is unassigned until the operator gives it one. The Studio Agent sees the role, never the purpose, and the role is not part of any run config.
 - **Branch**: an Optimus run branch displayed as a thread. A pending fork can have an origin and conversation before a new run exists.
 - **Attempt**: a budgeted execution. An experiment recorded outside Trellis requires no reconstructed approval.
@@ -23,7 +23,7 @@ Sending a message authorizes a reply. The Studio Agent asks brief clarifying que
 
 ## Browse an existing project
 
-Open the target without importing, checking out a branch or writing Studio metadata to it. An external project's history is passive and read-only, and needs no Studio marker. Only a project holding writable Studio state carries the marker. Follow a run branch, select a recorded iteration and inspect its actual workflow difference, outputs and measures. A missing file or unsupported evaluator leaves the rest of the result visible. The operator can compare earlier and later iterations independently of ranking or run status. The same link resolves after restart without chat or a Studio-created attempt.
+Open the target without importing, checking out a branch or writing Studio metadata to it. An external project's history is passive and read-only, and needs no Studio marker. Follow a run branch, select a recorded iteration and inspect its actual workflow difference, outputs and measures. A missing file or unsupported evaluator leaves the rest of the result visible. The operator can compare earlier and later iterations independently of ranking or run status. The same link resolves after restart without chat or a Studio-created attempt.
 
 ## From first render to Main
 
@@ -76,7 +76,7 @@ comfy-opt's trusted-content boundary holds across agent tools, chat, session per
 
 ## Workspace
 
-The studio targets a laptop layout, with a reference viewport of 1440 × 900: a collapsible project sidebar (232 px), a central result workspace and a collapsible conversation (360 px). The Round 2 boards in `docs/design/mockups/` are the visual reference. The Round 1 boards are earlier exploration and the board viewer's runtime is not design. This document governs where a board differs.
+The studio targets a laptop layout, with a reference viewport of 1440 × 900: a collapsible project sidebar (232 px), a central result workspace and a collapsible conversation (360 px). The Round 2 boards illustrate this layout. Product requirements take precedence over examples.
 
 - Integration opens on accepted Main with its revision strip, preserved checks and any pending review. The sidebar lists explorations, fork origins and concise status, and selecting a branch opens its thread. A removable composer chip identifies the result under discussion.
 - The iteration strip and controls are grouped by run. The focused result shows what changed, images and outcome first. Selecting a thumbnail opens the iteration gallery. Scores, evaluator observations, workflow diff and provenance open on demand. Two results can be compared across branches or against Main, with score deltas only where the underlying measures are comparable.
@@ -86,6 +86,6 @@ The studio targets a laptop layout, with a reference viewport of 1440 × 900: a 
 
 ## Boundaries and open decisions
 
-- Gaps in Optimus and comfy-opt are recorded as sibling requests and are not worked around inside Trellis semantics.
-- Simulated generation belongs in routine tests. Development runs against a real render or a paid endpoint follow the project's recorded validation boundaries.
+- An upstream gap does not change Studio semantics or give Trellis authority to decide for the operator.
+- Only the operator can authorize a render, including when a proposal originated in chat.
 - Unresolved: whether a persistent collection of selected images is needed.

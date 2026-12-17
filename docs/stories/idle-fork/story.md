@@ -1,5 +1,7 @@
 # Fork a recorded result into an idle workspace
 
+> **Historical scope.** This story includes a proposed Main revision origin beyond the idle fork from a recorded attempt.
+
 ## Outcome
 
 The operator opens a new workspace from a recorded result, or from a Main revision once one exists, and continues the conversation from exactly that point. The workspace inherits the workflow, evaluation, output references and conversation through that point, shows where it came from, and runs nothing. The operator can fork a baseline that was never accepted.
@@ -28,10 +30,6 @@ The operator opens a new workspace from a recorded result, or from a Main revisi
 8. A fork of a result with missing artifacts opens, with those artifacts unavailable.
 9. No fork operation starts a render, including every agent tool call.
 10. A distinctive trusted value appears in no fork, error message or log.
-
-## Delivered status
-
-Forking a recorded result is delivered. Forking from a Main revision is outstanding and remains in this story's intended outcome. The criteria above are kept as written.
 
 ## Scope boundaries
 

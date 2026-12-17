@@ -1,5 +1,7 @@
 # Produce the baseline through the real engine
 
+> **Historical scope.** The evaluator assumptions in criteria 4 and 5 were superseded by support for unjudged and unfamiliar evidence.
+
 ## Outcome
 
 With the operator's authorization, an approved baseline proposal produces a real image through comfy-opt and ComfyUI. The operator restarts Trellis and reopens the same image with its provenance. Evidence that comes from a placeholder scorer is labeled as such, so a plumbing result is never read as a judgment of the image.
@@ -24,16 +26,12 @@ With the operator's authorization, an approved baseline proposal produces a real
 6. No render starts unless the operator confirms **Approve and go** or **Run again** after the disclosure, and cancelling leaves no attempt.
 7. A failed run shows a plain explanation from its failure phase and code, and no engine message appears in the result, the logs or an error.
 
-## Delivered status
-
-Criteria 4 and 5 are delivered as visible quality warnings and plain-words explanations. Under current intent they inform the operator and never veto an operator-directed acceptance of a usable result. The criteria above are kept as written for the original feature.
-
 ## Scope boundaries
 
-- Excludes meaningful visual scoring. That is comfy-opt's later work and is tracked as a sibling request.
+- Excludes meaningful visual scoring. That is comfy-opt's later work and is tracked in the sibling ledger.
 - Excludes confidential content. No run in this feature uses it until the trusted-entry feature and comfy-opt's trusted-content boundary exist.
 - Excludes more than one output per approval until comfy-opt reports its capacity.
-- Excludes changing comfy-opt or Optimus. Needs go to the sibling projects as requests.
+- Excludes changing comfy-opt or Optimus. Needs go to the sibling ledger.
 - Excludes accepting a baseline as Main. Whether placeholder-scored evidence may be accepted belongs to the Main acceptance feature.
 
 ## Verification

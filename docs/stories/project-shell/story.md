@@ -1,5 +1,7 @@
 # Create and reopen a project in the studio
 
+> **Historical scope.** The opening rule below predates read-only browsing of external Optimus projects. Its marker requirement applies to writable Studio state only.
+
 ## Outcome
 
 The operator creates a Trellis Studio project in the local web studio, leaves, and returns to find the project exactly where they left it. The project has an empty Main and an Integration conversation ready for the next feature. This is the foundation every later feature builds on.
@@ -30,12 +32,8 @@ The operator creates a Trellis Studio project in the local web studio, leaves, a
 ## Scope boundaries
 
 - Excludes references, conversation replies, the Studio Agent, run configs, execution, results and Main acceptance.
-- Includes whatever backend and frontend foundations the behavior above needs, such as the loopback API, generated API types and the project store.
+- Includes whatever backend and frontend foundations the behavior above needs, such as the loopback API, generated API types and the project store. Their structure follows `docs/architecture.md`.
 - Excludes any engine integration. This feature needs nothing from `optimus`, `comfy-opt` or ComfyUI.
-
-## Delivered status
-
-The marker requirement above applies to writable Studio state, meaning projects the studio creates and later writes drafts, conversations and Main to. Browsing an existing Optimus repository needs no marker. Such a repository opens read-only, and the studio writes nothing to it. The acceptance criteria above are kept as written for the original feature.
 
 ## Open questions
 

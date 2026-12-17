@@ -1,5 +1,7 @@
 # Accept a qualifying baseline as Main revision 1
 
+> **Historical scope.** The qualification gate in the original outcome, behavior and criterion 2 is superseded. Failed or unverified checks are evidence for the operator.
+
 ## Outcome
 
 The operator reviews a recorded baseline result and, if it qualifies, accepts it as Main revision 1. Main then holds an accepted workflow with its evaluation and the evidence that qualified it. The operator can reopen that revision and trace it to its workflow, evaluation version, outputs and source result. Accepting is the only way Main advances, and nothing else changes it.
@@ -13,7 +15,7 @@ The operator reviews a recorded baseline result and, if it qualifies, accepts it
 - Retrying the same acceptance, including after a failure or a restart, returns the same revision and never advances Main twice. Two interleaved acceptances produce one revision.
 - Accepting leaves the other outputs and results of the attempt in the project. Declining to accept changes nothing. Downloading an output and opening the workflow in ComfyUI belong to their own feature.
 - A Main revision has a stable link that reopens the same view after rename, restart and reopen. It shows the revision, its evidence and its source result, and links back to that result.
-- The result and revision views open inside the studio workspace layout: the project sidebar, the workspace and the conversation panel. Main appears in the sidebar with its revision. The result keeps its stable link. Viewing a result or a revision makes it the project's last location.
+- The result and revision views open inside the workspace layout that `docs/intent.md` describes: the project sidebar, the workspace and the conversation panel. Main appears in the sidebar with its revision. The result keeps its stable link. Viewing a result or a revision makes it the project's last location.
 - An interrupted attempt cannot be accepted, because the engine never reported an end, and the reason is given in words.
 - An acceptance that cannot complete, because the source result changed, its artifacts are gone or the write failed, explains why in words, leaves Main unchanged and leaves the project usable.
 - Results, errors and logs follow the trusted-content boundary.
@@ -31,10 +33,6 @@ The operator reviews a recorded baseline result and, if it qualifies, accepts it
 9. The accepted revision and its evidence remain available after the engine's working files are gone, and a missing artifact shows as unavailable.
 10. A distinctive trusted value appears in no revision, error message or log.
 
-## Delivered status
-
-Criterion 2 is superseded in operation. Quality has no veto, so the operator can accept a completed result whose required checks failed or are unverified. The review shows every failed, unverified or unavailable check before acceptance takes effect. An interrupted attempt still cannot be accepted. The criteria and behavior above are kept as written for the original feature.
-
 ## Scope boundaries
 
 - Excludes branching from a result or revision. That is the idle fork feature.
@@ -44,4 +42,4 @@ Criterion 2 is superseded in operation. Quality has no veto, so the operator can
 
 ## Open questions
 
-None for this feature. Main's revisions are stored in the project repository, and the sidebar shows Main as `Main · revision N` or `Main · empty`. The persistent image collection decision is open and does not block this feature.
+None for this feature. `docs/architecture.md` ("Storage and recovery") records how Main's revisions are stored in the project repository, and the sidebar shows Main as `Main · revision N` or `Main · empty`. The persistent image collection decision is open in the roadmap and does not block this feature.

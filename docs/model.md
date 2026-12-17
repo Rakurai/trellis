@@ -1,6 +1,6 @@
 # Domain model
 
-This document owns the meaning of Trellis's distinctive domain structures. Types and schemas own exact field shapes. Product behavior and authority rules live elsewhere.
+This document owns the meaning of Trellis's distinctive domain structures. Types and schemas own exact field shapes. The operational definitions below explain the meaning of recorded states and transitions. They do not confer authority to initiate an action.
 
 ## Project and experiment identity
 
@@ -10,7 +10,7 @@ A run thread follows an Optimus branch. An iteration identifies a recorded exper
 
 These completeness rules apply to creating a Studio baseline proposal. They never gate opening an existing project, viewing a result or accepting a reviewed change.
 
-A run config is the versioned Trellis proposal for one execution. It is the only thing an operator approves, and every attempt starts from one of its versions. The baseline run config is the first kind. Later kinds add an intended change to an existing workflow and use the same structure.
+A run config is the versioned Trellis proposal for one execution. Each attempt identifies the proposal version the operator approved for execution. The baseline run config is the first kind. Later kinds add an intended change to an existing workflow and use the same structure.
 
 A run config states:
 
@@ -53,7 +53,7 @@ A result identifies the run and experiment or standalone evaluation that produce
 - **Output slot.** Each declared output has one slot with a stable identity within the attempt. A slot is present or missing. A missing slot is never omitted or renumbered. A present slot refers to a retained artifact that is available or unavailable.
 - **Check result.** For each check, and for each output slot a per-output check covers, the result is passed, failed or unverified. A missing slot, missing evidence, an evaluation that failed before reaching the output, unjudged evidence (an image the evaluator did not judge), unfamiliar evidence (a kind of evaluator Trellis has no reading for), or evidence the engine labels as coming from a placeholder scorer makes that check unverified, never failed and never passed. A low score or a failed check stays visible as such. Placeholder scores stay visible, labeled as such.
 - **Failure kinds.** A result distinguishes render failure, evaluation failure with an image, evaluation failure without one, and a low score on a valid output.
-- **Qualification.** Qualification is the reading of a result's check results, shown to the operator as evidence. It gates nothing. Earlier Studio records can include an overall qualification verdict. Preserve it as a statement about those checks at that time. A failed, unverified or absent verdict cannot prevent operator-directed acceptance.
+- **Qualification.** Qualification summarizes the checks for a result. It is evidence for the operator, never a condition of acceptance. Earlier Studio records can include an overall qualification verdict. Preserve it as a statement about those checks at that time. A failed, unverified or absent verdict cannot prevent operator-directed acceptance.
 
 ## Attempts
 

@@ -15,39 +15,45 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-17">17 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>Through <a href="https://github.com/Rakurai/trellis/pull/232">#232</a>, Studio can render and reopen a baseline it launched and create an idle fork. It cannot yet browse an existing Optimus project. The operator approved the corrective direction and story for intake. Implementation has not started.</dd></div>
+    <div><dt>State</dt><dd><a href="https://github.com/Rakurai/trellis/pull/233">#233</a> clarified operator authority. <a href="https://github.com/Rakurai/trellis/pull/264">#264</a> added read-only browsing of external Optimus history, workflow comparisons and evidence replay. Studio can render and reopen a single-output baseline, accept it as Main and fork an attempt into an idle workspace.</dd></div>
   </dl>
 </header>
 
 <section class="outcome" id="outcome">
   <h2>Project outcome</h2>
   <p class="goal">Open an Optimus project, follow its branches as threads, see what each experiment changed and bring a selected finding into the current workflow.</p>
-  <p><strong>First proof.</strong> With chat and rendering off, open a project created outside Studio. Compare two real experiments, inspect the images and actual workflow changes, then reopen the same earlier commit. Browsing leaves the repository unchanged.</p>
-  <p><strong>End-to-end demo.</strong> From that selection, discuss a goal, review and launch a bounded exploration. Inspect an earlier result while the run advances. Choose a change for Integration, preview it against current Main and decide whether to take it. Trace the result after restart. The operator owns the decision even when the engine ranks a different result higher.</p>
+  <p><strong>Evidence so far.</strong> Scripted Git histories verified commit selection, workflow changes and retained images across restarts. A separate live baseline verified standalone rendering. An optimization run with live output linked to its commit still needs proof.</p>
+  <p><strong>End-to-end demo.</strong> Create a project, accept a baseline as Main, select an iteration and discuss a goal, review and launch a bounded exploration. Inspect an earlier result while the run advances. Choose a change for Integration, preview it against current Main and decide whether to take it. Reopen both Main revisions after restart and open the selected workflow in ComfyUI. The operator owns the decision even when the engine ranks a different result higher.</p>
 </section>
 
 <section class="route" id="route">
   <h2>Route toward the outcome</h2>
   <ol>
-    <li class="slice" id="s-optimus-project" data-state="proposed" data-next>
-      <h3><a href="https://github.com/Rakurai/trellis/blob/712be20e0bbb58dab95735b7a6ecea8d387bc253/docs/stories/optimus-project/story.md">Browse an Optimus project and keep the operator in control</a></h3>
-      <p>Display recorded branches and iterations without a Studio marker or attempt. Show artifacts, workflow differences and available evidence. Preserve usable results across evaluator changes. Separate quality warnings from the operator’s existing Main action.</p>
-      <p>Start here because the live baseline proved a launch path but missed the ability to open the underlying project. First locate an existing run with retained media and verify the record-to-artifact link. If unavailable, use real Git records from an offline scripted run and test retained images separately. Mark the link unproven until verified together.</p>
+    <li class="slice" id="s-create" data-state="proposed" data-next>
+      <h3>Create a project shared with the Optimus CLI</h3>
+      <p>Start blank or from a UI workflow. Set a goal and references, then review the workflow, bindings, checks, seeds, output count and budget. Approve a baseline with zero optimization iterations. Let the operator accept it as Main revision 1. Verify that the CLI and Studio reopen the same workflow and evidence after restart.</p>
+      <p class="why">Studio imports a target per attempt today. Establish one durable target before launching a child. Keep previous Studio projects usable. For an external selection, require an explicit writable destination and leave the source untouched.</p>
       <aside>
-        <p class="informs"><a href="#l-history">Run history</a> and <a href="#l-engine-gaps">evidence replay</a> identify the first compatibility checks. The story and <a href="https://github.com/Rakurai/trellis/blob/712be20e0bbb58dab95735b7a6ecea8d387bc253/plans/optimus-project/plan.md">slice plan</a> are published on the feature branch.</p>
+        <p class="requires"><a href="#s-optimus-project">Project browsing</a> supplies the source identity. Verify <a href="#l-capacity">output count and seed behavior</a> before approval.</p>
+        <p class="informs">In parallel, prototype <a href="#s-integrate">change selection</a> on recorded commits and prepare <a href="#s-export">downloads</a>. Neither needs a new run. New feature stories await intake.</p>
       </aside>
     </li>
     <li class="slice" id="s-explore" data-state="proposed" data-tentative>
       <h3>Branch from a selected iteration and run one bounded exploration</h3>
-      <p>Carry the exact source commit, applicable goal and conversation position into an idle child. A short exchange with the Studio Agent prepares the same action as the UI. Confirm the starting surface, references, changes, budget and actual evaluation configuration. Launch only on operator authorization. Keep a selected earlier result stable as new commits arrive.</p>
+      <p>Create an idle child from a selected commit without starting compute. Show its origin and fork divider. Carry the workflow, evaluation settings, references and available conversation prefix into the child. A short exchange with the Studio Agent prepares the same action as the UI. Confirm the starting surface, references, changes, budget and actual evaluation configuration. Launch once per approval. A changed draft needs renewed approval. Keep a selected earlier result stable as new commits arrive.</p>
       <aside>
-        <p class="requires"><a href="#s-optimus-project">Project browser</a> supplies a stable selection and the thread for the new run.</p>
+        <p class="requires"><a href="#s-create">Project creation</a> establishes where the child may write. Verify the starting tree and evidence against the selected commit.</p>
         <p class="awaits"><a href="#l-port">Compatible execution</a> must preserve the selected context and report actual artifacts. One run suffices before <a href="#l-concurrency">simultaneous writes</a>.</p>
       </aside>
     </li>
+    <li class="slice" id="s-follow" data-state="proposed" data-tentative>
+      <h3>Follow a run without losing the selected experiment</h3>
+      <p>Use a collapsible branch list and conversation, iteration strip and output gallery on a laptop. Keep the chosen iteration, scroll position and message subject stable as later results arrive. Compare across branches and Main. Distinguish pending, failed, unavailable and interrupted results without substituting another output.</p>
+      <aside><p class="requires">Replay an advancing history first. Verify against a <a href="#s-explore">live exploration</a> and reconnect after restart.</p></aside>
+    </li>
     <li class="slice" id="s-integrate" data-state="proposed" data-tentative>
       <h3>Use a selected change in Integration</h3>
-      <p>Show the source iteration and current Main side by side. Preview exactly what would carry over, flag conflicts and let the operator choose. Preserve source and base links. Later edits and unrelated changes stay out. A new optimization needs separate approval.</p>
+      <p>Review one finding at a time from any branch, including an earlier, lower-scoring iteration. Compare the source with current Main. Preview just the chosen edit and reject stale or conflicting previews. Decline without changing Main, branch, or accept once. Preserve every candidate, warning and source link. Adaptation and rescoring require separate approval.</p>
       <aside>
         <p class="requires"><a href="#s-optimus-project">Recorded experiments and diffs</a> are enough to test selection. A new run uses <a href="#s-explore">bounded exploration</a>.</p>
         <p class="informs">Explore change selection on existing commits in parallel with launch work. Settle <a href="#d-integration">how to apply it</a> before writing Main.</p>
@@ -61,6 +67,11 @@
       </ul>
       <p>Decide at Integration intake using an example where the source includes two edits and Main has moved. Verify the provider’s selection semantics before choosing a command.</p>
     </li>
+    <li class="slice" id="s-history" data-state="proposed" data-tentative>
+      <h3>Trace each accepted Main revision</h3>
+      <p>Reopen and compare revisions, follow incorporated changes back to their source evidence and verify that retrying an acceptance adds no duplicate revision.</p>
+      <aside><p class="requires"><a href="#s-integrate">Integration</a> supplies a second accepted revision.</p></aside>
+    </li>
     <li class="slice" id="s-forkmain" data-state="proposed" data-tentative>
       <h3>Start from an earlier Main revision</h3>
       <p>Reuse the same origin and branch action for a selected accepted commit. Confirm what can be reconstructed without Studio metadata.</p>
@@ -68,12 +79,12 @@
     </li>
     <li class="slice" id="s-export" data-state="proposed" data-tentative>
       <h3><a href="../docs/stories/export-results/story.md">Download outputs and open a workflow in ComfyUI</a></h3>
-      <p>Download can proceed alongside exploration once the reader resolves media. Workflow export requires the adapter to preserve the selected workflow.</p>
+      <p>Offer individual image downloads independently of acceptance. Verify that the adapter can export both Main and an unaccepted iteration with structural edits. Open each in ComfyUI without submitting a render.</p>
       <aside><p class="requires"><a href="#s-optimus-project">Selected artifacts</a> supply the output and source revision.</p></aside>
     </li>
     <li class="slice" id="s-control" data-state="proposed" data-tentative>
       <h3>Control work and run branches independently</h3>
-      <p>Offer only supported controls. Prove cancellation and isolation separately before managing simultaneous runs. A reader can follow a running branch without controlling it.</p>
+      <p>Distinguish stopping a reply from stopping a run. Recover completed results and remaining budget on reconnect. Verify cancellation, pause, resume and retry independently. Stop one sibling without affecting another branch or unrelated ComfyUI work.</p>
       <aside><p class="awaits"><a href="#l-control">Control semantics</a> and <a href="#l-concurrency">isolation evidence</a> belong to the execution provider.</p></aside>
     </li>
     <li class="decision" id="d-collection">
@@ -91,8 +102,8 @@
   </ol>
 
   <details class="landed">
-    <summary>Delivered Studio features through #232</summary>
-    <p>These stories and PRs describe their delivered versions. The proposed correction revisits project opening, evaluator handling and the gate on Main.</p>
+    <summary>Delivered Studio features through #264</summary>
+    <p>Earlier stories preserve their delivered scope. Current browsing accepts recorded external targets read-only. Failed or unverified checks remain visible and cannot veto the operator’s choice.</p>
     <ol>
       <li class="slice" id="s-shell" data-state="delivered"><h3><a href="../docs/stories/project-shell/story.md">Create and reopen a Studio project</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/54">PR #54</a></p></li>
       <li class="slice" id="s-proposal" data-state="delivered"><h3><a href="../docs/stories/baseline-proposal/story.md">Draft a baseline with references</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/119">PR #119</a></p></li>
@@ -103,6 +114,7 @@
       <li class="slice" id="s-branches" data-state="delivered"><h3><a href="../docs/stories/idle-fork/story.md">Fork a recorded attempt into an idle workspace</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/204">PR #204</a></p></li>
       <li class="slice" id="s-trusted" data-state="delivered"><h3><a href="../docs/stories/trusted-entry/story.md">Protect local trusted values</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/218">PR #218</a></p></li>
       <li class="slice" id="s-purpose" data-state="delivered"><h3><a href="../docs/stories/reference-purpose/story.md">Distinguish reference roles</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/232">PR #232</a></p></li>
+      <li class="slice" id="s-optimus-project" data-state="delivered"><h3><a href="../docs/stories/optimus-project/story.md">Browse an Optimus project and keep the operator in control</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/264">PR #264</a> · <a href="../docs/stories/optimus-project/plan.md">Archived plan</a></p></li>
     </ol>
   </details>
 </section>
@@ -113,16 +125,16 @@
   <h3>comfy-opt</h3>
   <ul>
     <li id="l-baseline"><strong>Baseline.</strong> Import and standalone evaluation rendered and reopened a real image on the earlier pin. Preserve that path independently of the run browser.</li>
-    <li id="l-engine-gaps"><strong>Evidence replay.</strong> <a href="https://github.com/Rakurai/comfy-opt/issues/90#issuecomment-7793802886">The recorded mismatch</a> is in the Studio reader. It treats an unfamiliar evaluator as an interruption. Replay prior, unjudged and scored manifests. Validate paths and identities even when measures are unavailable. No request to restore the stub.</li>
-    <li id="l-scoring"><strong>Measures.</strong> <a href="https://github.com/Rakurai/comfy-opt/pull/96#issuecomment-7793844445">Four outputs were judged on a feature branch.</a> Display the evidence and distinguish unknowns. Threshold tuning, output checks and retained-output re-scoring are independent of browsing and operator choice.</li>
+    <li id="l-engine-gaps"><strong>Evidence replay.</strong> Stub, unjudged and scored copies replayed successfully. Preserve paths, identities, images and explicit warnings when measurements are absent. Repeat these checks when changing the adapter.</li>
+    <li id="l-scoring"><strong>Measures.</strong> <a href="https://github.com/Rakurai/comfy-opt/pull/96#issuecomment-7793844445">Four outputs were judged on a feature branch.</a> Check comparability across evaluators and partial batches. Aggregate scores alone cannot establish per-output outcomes. Threshold tuning, output checks and retained-output re-scoring are independent of browsing and operator choice.</li>
     <li id="l-capacity"><strong>Replicas.</strong> Read the recorded slots. Confirm count and seed behavior before launching. An unpinned default is not an approved budget. No capacity discovery API requested.</li>
     <li id="l-references"><strong>Bindings.</strong> Preserve the provider’s input identities and the actual referenced files where available. A Studio reference role helps the conversation only.</li>
-    <li id="l-trust"><strong>Trust.</strong> Demonstrate with non-confidential inputs. Preserve local secrets, safe projections and endpoint boundaries. No expedited hosted feature required.</li>
-    <li id="l-port"><strong>Execution.</strong> Verify the selected Optimus release and single-tier adapter together before new exploration launches. Check the starting surface, goal, bindings, budget and output resolution. Preserve standalone and reopen checks during the port.</li>
+    <li id="l-trust"><strong>Trust.</strong> Demonstrate with non-confidential inputs. Preserve local secrets, safe projections and endpoint boundaries. Verify handle resolution and redaction before any confidential execution. No hosted feature is required for the demo.</li>
+    <li id="l-port"><strong>Execution.</strong> Verify the adapter after <a href="https://github.com/Rakurai/comfy-opt/pull/112">comfy-opt #112</a> against the SDK runtime merged in <a href="https://github.com/Rakurai/optimus/pull/91">Optimus #91</a>. Check the starting tree, goal, bindings, budget and output resolution before launch. Preserve standalone evaluation and reopen behavior through the port.</li>
   </ul>
   <h3>Optimus</h3>
   <ul>
-    <li id="l-history"><strong>History.</strong> Check Git run refs and committed experiments, including the measured baseline and abandoned records. Verify supported history and show commands at the actual pin. Named reads and starting from a revision are on the SDK track. A selected surface alone may omit historic context.</li>
+    <li id="l-history"><strong>History.</strong> Check Git run refs and committed experiments, including the measured baseline and abandoned records. Verify supported history and show commands at the actual pin. Verify named reads and starting from an exact revision in the combined environment. A selected surface alone may omit historic context.</li>
     <li id="l-evaluate"><strong>Retention.</strong> The adapter owns the standalone output directory. Verify commit-to-artifact resolution for optimization records before requesting more fields. No duplicate retention service requested.</li>
     <li id="l-concurrency"><strong>Isolation.</strong> Current run-branch plumbing avoids switching the caller’s HEAD. Check worktree cleanup, run IDs and shared resources before concurrent writes. No concurrency prerequisite for reading or one sequential exploration.</li>
     <li id="l-control"><strong>Run control.</strong> Confirm actual cancellation and resume behavior at control intake. Following newly committed experiments requires neither a pause API nor a live progress feed.</li>
