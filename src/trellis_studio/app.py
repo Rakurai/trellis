@@ -59,7 +59,15 @@ from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, Vers
 from trellis_studio.references import MAX_BYTES, AssignableRole, ReferenceStore, ReferenceView
 from trellis_studio.run_config_view import RunConfigView
 from trellis_studio.run_history import BaselineView, ComparisonView, ExperimentView, RunList
-from trellis_studio.thread import THREAD_ID, ForkThreadView, MessageAccepted, StopAccepted, Thread, ThreadView
+from trellis_studio.thread import (
+    INTEGRATION_TITLE,
+    THREAD_ID,
+    ForkThreadView,
+    MessageAccepted,
+    StopAccepted,
+    Thread,
+    ThreadView,
+)
 from trellis_studio.trusted import HANDLE_PATTERN, TrustedListing, TrustedOutcome, TrustedStore
 
 logger = logging.getLogger("trellis_studio")
@@ -477,7 +485,11 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.THREAD_UNREADABLE),
     )
     async def integration_conversation() -> ThreadView:
-        return await open_thread().view()
+        thread_for_view = open_thread()
+        if held is not None and held.view.read_only:
+            # No Studio conversation exists on a read-only project, and loading one would repair its log.
+            return ThreadView(id=THREAD_ID, title=INTEGRATION_TITLE, revision=0, entries=[])
+        return await thread_for_view.view()
 
     @app.post(
         "/api/project/conversations/integration/messages",
@@ -537,6 +549,10 @@ def create_app(
         """`ready` with each thread's revision, then `thread` after each change of Integration's or a fork's
         conversation, `proposal` after each new version, `fork` once when a fork becomes visible and `main` after
         each advance of Main."""
+        if held is not None and held.view.read_only:
+            # Nothing on a read-only project changes, and loading its conversation would repair a torn log.
+            yield ServerSentEvent(event="ready", data=ReadyEvent(threads={THREAD_ID: 0}))
+            await asyncio.Event().wait()
         with (
             versions.announcements() as created,
             made.announcements() as forked,
@@ -718,6 +734,7 @@ def create_app(
 
     @app.get(
         "/api/project/proposal/versions",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.PROPOSAL_UNREADABLE),
     )
     async def list_proposal_versions() -> VersionList:
@@ -725,6 +742,7 @@ def create_app(
 
     @app.get(
         "/api/project/proposal/versions/{version_id}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN, ErrorKind.PROPOSAL_VERSION_NOT_FOUND, ErrorKind.PROPOSAL_UNREADABLE
         ),
@@ -754,7 +772,10 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN),
     )
     async def list_forks() -> ForkList:
-        return await open_forks().listing()
+        service = open_forks()
+        if held is not None and held.view.read_only:
+            return ForkList(forks=[])
+        return await service.listing()
 
     @app.put(
         "/api/project/forks/{fork_id}/title",
@@ -774,6 +795,7 @@ def create_app(
 
     @app.get(
         "/api/project/forks/{fork_id}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
@@ -787,6 +809,7 @@ def create_app(
 
     @app.get(
         "/api/project/forks/{fork_id}/conversation",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.FORK_DAMAGED, ErrorKind.THREAD_UNREADABLE
         ),
@@ -829,6 +852,7 @@ def create_app(
 
     @app.get(
         "/api/project/forks/{fork_id}/proposal/versions",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.FORK_DAMAGED, ErrorKind.PROPOSAL_UNREADABLE
         ),
@@ -838,6 +862,7 @@ def create_app(
 
     @app.get(
         "/api/project/forks/{fork_id}/proposal/versions/{version_id}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
@@ -851,6 +876,7 @@ def create_app(
 
     @app.get(
         "/api/project/main/revisions/{number}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN, ErrorKind.REVISION_NOT_FOUND, ErrorKind.MAIN_UNREADABLE
         ),
@@ -870,6 +896,7 @@ def create_app(
 
     @app.get(
         "/api/project/attempts/{attempt_id}/acceptance",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.ATTEMPT_NOT_FOUND,
@@ -1034,6 +1061,7 @@ def create_app(
 
     @app.get(
         "/api/project/run-config",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.RUN_CONFIG_MISSING,
@@ -1093,6 +1121,7 @@ def create_app(
 
     @app.get(
         "/api/project/attempts/{attempt_id}",
+        dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.ATTEMPT_NOT_FOUND,
@@ -1105,6 +1134,7 @@ def create_app(
 
     @app.get(
         "/api/project/attempts/{attempt_id}/outputs/{slot_id}/image",
+        dependencies=[Depends(refuse_read_only)],
         response_class=Response,
         responses={
             200: {"content": {"image/png": {}}},
