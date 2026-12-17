@@ -221,7 +221,7 @@ function ExperimentPanel({ runId, commit }: { runId: string; commit: string }) {
 }
 
 function Experiment({ page }: { page: ExperimentPage }) {
-  const pictures = page.outputs.length > 1 ? <Outputs outputs={page.outputs} /> : <RetainedPicture image={page.image} alt={`Output of ${page.experiment}`} />;
+  const pictures = page.outputs.length > 1 ? <Outputs outputs={page.outputs} thumb /> : <RetainedPicture image={page.image} alt={`Output of ${page.experiment}`} thumb />;
   return (
     <Box component="section" aria-label={page.experiment} sx={{ mt: 2 }}>
       <Typography component="h2" sx={{ fontSize: 16, fontWeight: 600, mb: 0.5 }}>

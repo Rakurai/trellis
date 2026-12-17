@@ -14,7 +14,7 @@ import { createApiClient } from "./api/client";
  *           | { status: "unavailable", reason: "no_measured_parent" | "unresolved_parent" },
  *       edits: { status: "available", changes: [{ node, class_type, input, change, before, after }] }
  *            | { status: "unavailable", reason: "base_missing" | "source_missing" | "source_unreadable" },
- *       diff: { status: "available", text } | { status: "unavailable", reason: "base_missing" },
+ *       diff: { status: "available", text } | { status: "unavailable", reason: "base_missing" | "diff_too_large" },
  *       measures: [{ name, selected, base }] with each side { status: "measured", value } or { status: "unavailable" },
  *       checks: [{ name, status: "passed" | "failed" | "unverified" }], evidence_ref: string | null }
  * The copy fixed here: a region named "Comparison" holds a select named "Compare with" whose first option is the automatic
@@ -274,6 +274,21 @@ test("the diff is offered in an expandable region and shown as text, markup in i
   await user.keyboard("{Enter}");
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(toggle).toHaveFocus();
+});
+
+test("a diff too large to show says so beside the edit summary, which stays, and offers no diff text", async () => {
+  comparisons = { [SECOND]: { ...ordinary, diff: { status: "unavailable", reason: "diff_too_large" } } };
+  const { main } = await openExperiment(SECOND);
+
+  const diff = await main.findByRole("region", { name: "Source diff" });
+  expect(diff).toHaveTextContent("too large to show");
+  expect(diff).not.toHaveTextContent("no comparison base");
+  expect(within(diff).queryByRole("button")).toBeNull();
+  expect(main.queryByLabelText("Unified diff text")).toBeNull();
+  const summary = main.getByRole("region", { name: "Edit summary" });
+  expect(within(summary).getAllByRole("row").slice(1)).toHaveLength(3);
+  expect(summary).not.toHaveTextContent("No edits can be listed");
+  expect(main.getByRole("region", { name: "Base images" })).toHaveTextContent("Measured parent");
 });
 
 test("a measured zero reads 0, an unmeasured side keeps the measure's name, and nothing is ranked or subtracted", async () => {

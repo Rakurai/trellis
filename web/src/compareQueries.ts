@@ -25,7 +25,7 @@ export type WorkflowEdit = { node: string; classType: string | null; input: stri
 export type ComparisonEdits = { kind: "available"; changes: WorkflowEdit[] } | { kind: "unavailable"; reason: "base_missing" | "source_missing" | "source_unreadable" };
 
 /** The unified diff text as the repository states it. It is text to show, never markup. */
-export type ComparisonDiff = { kind: "available"; text: string } | { kind: "unavailable" };
+export type ComparisonDiff = { kind: "available"; text: string } | { kind: "unavailable"; reason: "base_missing" | "diff_too_large" };
 
 /** One side of a measure. A measured zero stays a value; a side that was not measured keeps the measure's name and says so. */
 export type MeasureSide = { kind: "measured"; value: number } | { kind: "unavailable" };
@@ -85,7 +85,7 @@ export function decodeComparison(data: ComparisonRecord): ComparisonPage {
     selected: data.selected,
     base: decodeBase(data.base),
     edits: decodeEdits(data.edits),
-    diff: data.diff.status === "available" ? { kind: "available", text: data.diff.text } : { kind: "unavailable" },
+    diff: data.diff.status === "available" ? { kind: "available", text: data.diff.text } : { kind: "unavailable", reason: data.diff.reason },
     measures: data.measures.map((measure) => ({ name: measure.name, selected: decodeSide(measure.selected), base: decodeSide(measure.base) })),
     checks: data.checks,
     evidenceRef: data.evidence_ref,

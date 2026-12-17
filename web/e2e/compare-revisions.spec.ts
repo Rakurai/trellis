@@ -379,8 +379,10 @@ test("an explicit base changes the summary and diff and leaves the selection and
   await expect(diff.getByLabel("Unified diff text")).toContainText("-  steps: 20");
   await expect(diff.getByLabel("Unified diff text")).toContainText("+  steps: 26");
 
-  // Selection and subject did not move, and the selected record keeps its own picture.
-  await expect(page).toHaveURL(selectedUrl);
+  // Selection and subject did not move, and the selected record keeps its own picture. The path stays the selection's and the
+  // chosen base is the whole query.
+  await expect(page).toHaveURL(`${selectedUrl}?base=${target.baseline}`);
+  expect(new URL(page.url()).pathname).toBe(new URL(selectedUrl).pathname);
   await expect(subject).toContainText(`${BRANCH_PREFIX}${OLDER}`);
   await expect(subject).toContainText(target.older2);
   await expectPicture(page, main.getByRole("region", { name: "Selected images", exact: true }).getByRole("img", { name: "Output of exp-002" }), slotImage(`${OLDER}/exp-002`, ONE_SLOT[0]!));
@@ -412,11 +414,13 @@ test("an explicit base changes the summary and diff and leaves the selection and
   await picker.selectOption(target.newer1);
   await expect.poll(() => editRows(summary)).toEqual([["3", "KSampler", "steps", "changed", "22", "26"]]);
   await expect(main.getByRole("region", { name: "Measures", exact: true })).toContainText("another run");
-  await expect(page).toHaveURL(selectedUrl);
+  await expect(page).toHaveURL(`${selectedUrl}?base=${target.newer1}`);
+  expect(new URL(page.url()).pathname).toBe(new URL(selectedUrl).pathname);
   await expect(subject).toContainText(target.older2);
 
   // Back to the automatic base.
   await picker.selectOption({ label: "Measured parent (automatic)" });
+  await expect(page).toHaveURL(selectedUrl);
   await expect(base).toContainText("Measured parent");
   await expect.poll(() => editRows(summary)).toEqual([["3", "KSampler", "steps", "changed", "21", "26"]]);
 });
@@ -484,7 +488,7 @@ test("at 1440 by 1200 the images, summary and diff share the main region and the
 
   const mainBox = (await main.boundingBox())!;
   const boxes: Record<string, { x: number; y: number; width: number; height: number }> = {};
-  for (const name of ["Selected images", "Base images", "Edit summary", "Source diff"]) {
+  for (const name of ["Selected images", "Base images", "Edit summary", "Source diff", "Measures", "Checks"]) {
     const box = await comparison.getByRole("region", { name, exact: true }).boundingBox();
     expect(box, `${name} has a bounding box`).not.toBeNull();
     expect(box!.width).toBeGreaterThan(0);
@@ -497,8 +501,36 @@ test("at 1440 by 1200 the images, summary and diff share the main region and the
   expect(boxes["Base images"]!.x).toBeGreaterThan(boxes["Selected images"]!.x);
   expect(Math.abs(boxes["Base images"]!.y - boxes["Selected images"]!.y)).toBeLessThan(40);
 
+  // Thumbnails are figure-sized, not clipped or stacked tall: each picture is at most 256 wide and 260 high, whole in its region,
+  // and a record's slots sit side by side.
+  const pictures = [comparison.getByRole("img", { name: "Output of exp-002" }), comparison.getByRole("list", { name: "Base slots" }).getByRole("img").first()];
+  for (const [position, picture] of pictures.entries()) {
+    const box = (await picture.boundingBox())!;
+    expect(box.width, `picture ${position} width`).toBeLessThanOrEqual(257);
+    expect(box.height, `picture ${position} height`).toBeLessThanOrEqual(260);
+  }
+  const slots = comparison.getByRole("list", { name: "Base slots" }).getByRole("listitem");
+  await expect(slots).toHaveCount(TWO_SLOTS.length);
+  const first = (await slots.nth(0).boundingBox())!;
+  const second = (await slots.nth(1).boundingBox())!;
+  expect(second.x).toBeGreaterThan(first.x);
+  expect(Math.abs(second.y - first.y)).toBeLessThan(20);
+
+  // The viewport holds the whole reading: summary, expanded diff text, measures and checks all start and the summary ends inside it.
+  const viewport = page.viewportSize()!;
+  expect(viewport).toEqual({ width: 1440, height: 1200 });
+  const diffText = (await comparison.getByLabel("Unified diff text").boundingBox())!;
+  for (const [name, box] of Object.entries({ "Edit summary": boxes["Edit summary"]!, "Unified diff text": diffText, Measures: boxes["Measures"]!, Checks: boxes["Checks"]! })) {
+    expect(box.y, `${name} starts in the viewport`).toBeGreaterThanOrEqual(0);
+    expect(box.y + Math.min(box.height, 80), `${name} is readable in the viewport`).toBeLessThanOrEqual(viewport.height);
+    expect(box.x + box.width, `${name} fits the width`).toBeLessThanOrEqual(viewport.width);
+  }
+  expect(boxes["Edit summary"]!.y + boxes["Edit summary"]!.height).toBeLessThanOrEqual(viewport.height);
+  await expect(comparison.getByLabel("Unified diff text")).toContainText("+  steps: 26");
+
+  // The whole viewport, animations off, after the diff is expanded and visible.
   const path = testInfo.outputPath("comparison.png");
-  await comparison.screenshot({ path });
+  await page.screenshot({ path, animations: "disabled" });
   await testInfo.attach("comparison", { path, contentType: "image/png" });
 });
 

@@ -53,6 +53,12 @@ const EDITS_UNAVAILABLE = {
   source_unreadable: "No edits can be listed because a workflow source file in one of the two revisions could not be read safely.",
 } as const;
 
+/** Why no unified text is offered. A diff too large to show leaves the edit summary beside it as it was. */
+const DIFF_UNAVAILABLE = {
+  base_missing: "No diff is offered because there is no comparison base.",
+  diff_too_large: "The unified diff is too large to show here, so no part of it is shown. The edit summary beside it still lists the source edits.",
+} as const;
+
 type Run = { id: string; branch: string };
 
 export function ExperimentComparison({ run, commit, experiment, selectedImages }: { run: Run; commit: string; experiment: string; selectedImages: ReactNode }) {
@@ -85,7 +91,7 @@ export function ExperimentComparison({ run, commit, experiment, selectedImages }
         <>
           <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "start" }}>
             <EditSummary edits={comparison.data.edits} />
-            <SourceDiff diff={comparison.data.diff} edits={comparison.data.edits} />
+            <SourceDiff diff={comparison.data.diff} />
           </Box>
           <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "start" }}>
             <Measures measures={comparison.data.measures} base={comparison.data.base} runId={run.id} />
@@ -202,7 +208,7 @@ function BaseExperimentImages({ runId, commit, name }: { runId: string; commit: 
   if (experiment.isPending) return <CircularProgress aria-label="Loading base images" />;
   if (experiment.isError) return <Alert severity="error">{experiment.error.message}</Alert>;
   const { outputs, image } = experiment.data;
-  return outputs.length > 1 ? <Outputs outputs={outputs} label="Base slots" side="Base · " /> : <RetainedPicture image={image} alt={`Base image of ${name}`} />;
+  return outputs.length > 1 ? <Outputs outputs={outputs} label="Base slots" side="Base · " thumb /> : <RetainedPicture image={image} alt={`Base image of ${name}`} thumb />;
 }
 
 function BaseBaselineImages({ runId }: { runId: string }) {
@@ -211,7 +217,7 @@ function BaseBaselineImages({ runId }: { runId: string }) {
   if (baseline.isError) return <Alert severity="error">{baseline.error.message}</Alert>;
   if (baseline.data.kind === "missing") return <Typography sx={words}>{baseline.data.words}</Typography>;
   const { outputs, image } = baseline.data.page;
-  return outputs.length > 1 ? <Outputs outputs={outputs} label="Base slots" side="Base · " /> : <RetainedPicture image={image} alt="Base image of the run baseline" />;
+  return outputs.length > 1 ? <Outputs outputs={outputs} label="Base slots" side="Base · " thumb /> : <RetainedPicture image={image} alt="Base image of the run baseline" thumb />;
 }
 
 function EditSummary({ edits }: { edits: ComparisonEdits }) {
@@ -259,12 +265,12 @@ function EditRow({ edit }: { edit: WorkflowEdit }) {
 }
 
 /** The unified diff as plain text in an expandable region. React renders it as text, so no markup in it is interpreted. */
-function SourceDiff({ diff, edits }: { diff: ComparisonDiff; edits: ComparisonEdits }) {
+function SourceDiff({ diff }: { diff: ComparisonDiff }) {
   return (
     <Box component="section" aria-label="Source diff" sx={{ minWidth: 0 }}>
       <Typography sx={{ ...sectionLabel, pb: "6px" }}>Source diff</Typography>
       {diff.kind === "unavailable" ? (
-        <Alert severity="info">{edits.kind === "unavailable" && edits.reason === "base_missing" ? "No diff is offered because there is no comparison base." : "No diff is offered."}</Alert>
+        <Alert severity="info">{DIFF_UNAVAILABLE[diff.reason]}</Alert>
       ) : diff.text === "" ? (
         <Typography sx={words}>The diff is empty: the workflow source files are identical in the two revisions.</Typography>
       ) : (
