@@ -27,7 +27,8 @@ const evidenceText = { fontSize: 12.5, color: "text.secondary", whiteSpace: "pre
  */
 export function OutputEvidenceDetails({ evidence, label }: { evidence: OutputEvidence; label: string }) {
   const scores = evidence.scores ? Object.entries(evidence.scores) : [];
-  if (scores.length === 0 && evidence.checks.length === 0 && evidence.detections.length === 0 && evidence.error === null) return null;
+  const detections = evidence.detections ? Object.entries(evidence.detections) : [];
+  if (scores.length === 0 && evidence.checks.length === 0 && detections.length === 0 && evidence.error === null) return null;
   return (
     <Box component="ul" aria-label={`Recorded evidence · ${label}`} sx={{ m: 0, mt: 0.5, p: 0, listStyle: "none" }}>
       {scores.map(([axis, value]) => (
@@ -38,8 +39,8 @@ export function OutputEvidenceDetails({ evidence, label }: { evidence: OutputEvi
           {`Check ${check.name}: ${check.status}${check.reason === null || check.reason === undefined ? "" : ` (${check.reason})`}`}
         </Typography>
       ))}
-      {evidence.detections.map((detection, position) => (
-        <Typography component="li" key={`detection ${position}`} sx={evidenceText}>{`Detection ${detection.element}: ${detection.evidence}`}</Typography>
+      {detections.map(([element, verdict]) => (
+        <Typography component="li" key={`detection ${element}`} sx={evidenceText}>{`Detection ${element}: ${verdict}`}</Typography>
       ))}
       {evidence.error !== null && <Typography component="li" sx={evidenceText}>{`Error: ${evidence.error}`}</Typography>}
     </Box>

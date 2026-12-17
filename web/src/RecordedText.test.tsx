@@ -18,16 +18,16 @@ const RUN = { id: "r-older", branch: "clo/experiments/run-20261201-101500" };
 const COMMIT = "a".repeat(40);
 const REASON = 'the <b>sampler</b> change had "no viable" effect & more';
 const MESSAGE = 'clo-abandoned: exp-002\n\n<script>window.injected = true</script>\nHypothesis:\nSwap the <i>scheduler</i>';
-const PROSE = { note: "manifest <u>note</u>", outputs: { "9-0": { error: "render ran out of <em>memory</em>" } } };
+const PROSE = { note: "manifest <u>note</u>", outputs: { "replica-0/9-0": "render ran out of <em>memory</em>", "replica-1/9-0": "a second replica's error" } };
 const FAILURE = { phase: "runtime", code: "node_error", message: "failed on <strong>node 9</strong>", node_id: "9" };
 const NO_IMAGE = { status: "unavailable", reason: "missing_file", message: "The record names an image location, but the manifest or the image file is not there." };
 const EVIDENCE = {
   scores: { weighted_blend: 0.25 },
-  checks: [{ name: "detail <check>", status: "failed", reason: "analyst <not> configured" }],
-  detections: [{ element: "hand <box>", evidence: "six fingers & a thumb" }],
+  checks: [{ name: "detail <check>", status: "unverified", reason: "analyst_not_configured" }],
+  detections: { "hand <box>": "present", face: "absent", glow: "not_judged" },
   error: "render ran out of <em>memory</em>",
 };
-const EMPTY = { scores: null, checks: [], detections: [], error: null };
+const EMPTY = { scores: null, checks: [], detections: null, error: null };
 
 function fakeTarget(experiment: Record<string, unknown>) {
   let project: unknown = null;
@@ -124,12 +124,30 @@ test("the evidence of an output is shown with the studio's words when its image 
 
   const evidence = within(await main.findByRole("list", { name: /^Recorded evidence/ }));
   expect(evidence.getByText("Score weighted_blend: 0.25")).toBeVisible();
-  expect(evidence.getByText("Check detail <check>: failed (analyst <not> configured)")).toBeVisible();
-  expect(evidence.getByText("Detection hand <box>: six fingers & a thumb")).toBeVisible();
+  expect(evidence.getByText("Check detail <check>: unverified (analyst_not_configured)")).toBeVisible();
+  expect(evidence.getByText("Detection hand <box>: present")).toBeVisible();
+  expect(evidence.getByText("Detection face: absent")).toBeVisible();
+  expect(evidence.getByText("Detection glow: not_judged")).toBeVisible();
   expect(evidence.getByText("Error: render ran out of <em>memory</em>")).toBeVisible();
   expect(main.getByText(NO_IMAGE.message)).toBeVisible();
   expect(main.queryByRole("img")).toBeNull();
   expect(view.container.querySelector("em, check, box")).toBeNull();
+});
+
+test("replicas that share a node and index each list their own error", async () => {
+  const { main } = await openExperiment({
+    image: { status: "unavailable", reason: "unsupported_layout", message: "Several outputs." },
+    outputs: [
+      { replica: 0, node: "9", index: 0, result: "scored", image: NO_IMAGE, evidence: { ...EMPTY, error: "error of replica zero" } },
+      { replica: 1, node: "9", index: 0, result: "scored", image: NO_IMAGE, evidence: { ...EMPTY, error: "error of replica one" } },
+    ],
+  });
+
+  const list = await main.findByRole("list", { name: "Outputs" });
+  const items = within(list).getAllByRole("listitem").filter((item) => item.parentElement === list);
+  expect(within(items[0]!).getByText("Error: error of replica zero")).toBeVisible();
+  expect(within(items[0]!).queryByText("Error: error of replica one")).toBeNull();
+  expect(within(items[1]!).getByText("Error: error of replica one")).toBeVisible();
 });
 
 test("each slot of a record with several outputs lists its own evidence and an output with none lists nothing", async () => {

@@ -19,9 +19,9 @@ const RUN = { id: "r-older", branch: "clo/experiments/run-20261201-101500" };
 const COMMIT = "a".repeat(40);
 
 type Image = { status: "available"; media_type: string; url: string } | { status: "unavailable"; reason: string; message: string };
-type Evidence = { scores: Record<string, number> | null; checks: { name: string; status: string; reason: string | null }[]; detections: { element: string; evidence: string }[]; error: string | null };
+type Evidence = { scores: Record<string, number> | null; checks: { name: string; status: string; reason: string | null }[]; detections: Record<string, string> | null; error: string | null };
 type Slot = { replica: number; node: string; index: number; result: string; image: Image; evidence?: Evidence };
-const NO_EVIDENCE: Evidence = { scores: null, checks: [], detections: [], error: null };
+const NO_EVIDENCE: Evidence = { scores: null, checks: [], detections: null, error: null };
 
 const available = (replica: number, node: string, index: number): Image => ({
   status: "available",

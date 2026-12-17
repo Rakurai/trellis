@@ -5060,24 +5060,6 @@
         ],
         "title": "OutputCheck"
       },
-      "OutputDetection": {
-        "properties": {
-          "element": {
-            "type": "string",
-            "title": "Element"
-          },
-          "evidence": {
-            "type": "string",
-            "title": "Evidence"
-          }
-        },
-        "type": "object",
-        "required": [
-          "element",
-          "evidence"
-        ],
-        "title": "OutputDetection"
-      },
       "OutputEvidence": {
         "properties": {
           "scores": {
@@ -5102,10 +5084,22 @@
             "title": "Checks"
           },
           "detections": {
-            "items": {
-              "$ref": "#/components/schemas/OutputDetection"
-            },
-            "type": "array",
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "present",
+                    "absent",
+                    "not_judged"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Detections"
           },
           "error": {

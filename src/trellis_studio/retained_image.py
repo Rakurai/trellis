@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Any, Literal, assert_never
+from typing import Annotated, Any, Literal, assert_never, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -122,15 +122,13 @@ class _Manifest(_Strict):
     prose: Any = None
 
 
+DetectionVerdict = Literal["present", "absent", "not_judged"]
+
+
 class OutputCheck(BaseModel):
     name: str
     status: str
     reason: str | None = None
-
-
-class OutputDetection(BaseModel):
-    element: str
-    evidence: str
 
 
 class OutputEvidence(BaseModel):
@@ -138,9 +136,11 @@ class OutputEvidence(BaseModel):
 
     scores: dict[str, float] | None
     checks: list[OutputCheck]
-    detections: list[OutputDetection]
+    detections: dict[str, DetectionVerdict] | None
+    """Each element the producer judged, with its verdict as stated; None when the record has no detections."""
     error: str | None
-    """The text the manifest's prose records for this output (`prose.outputs["<node>-<index>"].error`)."""
+    """The error text the manifest's prose records for this very slot, under `prose.outputs` at
+    `replica-<replica>/<node>-<index>`. Replicas that share a node and index have their own entries."""
 
 
 class RecordedManifest(BaseModel):
@@ -273,8 +273,9 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _evidence(item: _Output, prose: object) -> OutputEvidence:
-    """The slot's recorded scores, checks and detections, and its prose error, each as the manifest states it."""
+def _evidence(item: _Output, replica: int, owned: bool, prose: object) -> OutputEvidence:
+    """The slot's recorded scores, checks and detections, and its prose error, each as the manifest states it. The prose
+    error is keyed by the slot's own replica, node and index, so a slot whose identity is not its own has none."""
     scores = (
         {
             name: float(value)
@@ -289,15 +290,14 @@ def _evidence(item: _Output, prose: object) -> OutputEvidence:
         for entry in _entries(item.checks)
         if isinstance(entry.get("name"), str) and isinstance(entry.get("status"), str)
     ]
-    detections = [
-        OutputDetection(element=entry["element"], evidence=entry["evidence"])
-        for entry in _entries(item.detections)
-        if isinstance(entry.get("element"), str) and isinstance(entry.get("evidence"), str)
-    ]
+    detections = (
+        {element: verdict for element, verdict in item.detections.items() if verdict in get_args(DetectionVerdict)}
+        if isinstance(item.detections, dict)
+        else None
+    )
     outputs = prose.get("outputs") if isinstance(prose, dict) else None
-    key = f"{item.identity.node_id}-{item.identity.output_index}"
-    recorded = outputs.get(key) if isinstance(outputs, dict) else None
-    error = _text(recorded.get("error")) if isinstance(recorded, dict) else None
+    key = f"replica-{replica}/{item.identity.node_id}-{item.identity.output_index}"
+    error = _text(outputs.get(key)) if owned and isinstance(outputs, dict) else None
     return OutputEvidence(scores=scores, checks=checks, detections=detections, error=error)
 
 
@@ -340,7 +340,7 @@ def _slots(project: Path, location: RecordedLocation) -> list[OutputSlot]:
                 identity.output_index,
                 item.status,
                 content,
-                _evidence(item, manifest.prose),
+                _evidence(item, replica.replica_index, owned, manifest.prose),
             )
             judged.append((slot, path))
     # A file two verified slots claim cannot be attributed to either, so neither keeps it.

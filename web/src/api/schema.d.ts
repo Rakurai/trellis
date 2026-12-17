@@ -1563,13 +1563,6 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
-        /** OutputDetection */
-        OutputDetection: {
-            /** Element */
-            element: string;
-            /** Evidence */
-            evidence: string;
-        };
         /**
          * OutputEvidence
          * @description What the manifest records for one output slot, as stated. Each part is absent where the record has none.
@@ -1582,7 +1575,9 @@ export interface components {
             /** Checks */
             checks: components["schemas"]["OutputCheck"][];
             /** Detections */
-            detections: components["schemas"]["OutputDetection"][];
+            detections: {
+                [key: string]: "present" | "absent" | "not_judged";
+            } | null;
             /** Error */
             error: string | null;
         };

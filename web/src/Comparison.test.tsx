@@ -25,7 +25,7 @@ import { createApiClient } from "./api/client";
  */
 
 const OLDER = { id: "r-older", branch: "clo/experiments/run-20261201-101500" };
-const NO_EVIDENCE = { scores: null, checks: [], detections: [], error: null };
+const NO_EVIDENCE = { scores: null, checks: [], detections: null, error: null };
 const NEWER = { id: "r-newer", branch: "clo/experiments/run-20261203-094500" };
 const BASELINE = "d".repeat(40);
 const FIRST = "a".repeat(40);
