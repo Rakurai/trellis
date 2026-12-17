@@ -15,167 +15,67 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-17">17 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119), baseline execution (PR #142), the test-suite revision (PR #160), Main acceptance (PR #195), the live baseline (PR #199), the idle fork (PR #204), trusted entry (PR #218) and reference roles (feature PR, 2026-12-17) are merged. The adapter launches <code>clo evaluate</code> the way comfy-opt's merged walking skeleton accepts it and reads the status and manifest files it writes, and on 2026-12-16 the operator's authorized live run confirmed it: an approved proposal rendered a real image through comfy-opt and ComfyUI, and the same image reopened after a Trellis restart with no second render. The first demo now lacks only one authorized check that the real agent continues sensibly from a fork prefix. Each reference now carries a role from a closed list that the agent reads, so it can tell references apart without seeing the operator's purpose text (<a href="#s-purpose">reference roles</a>). comfy-opt's scorer is a stub that rates every axis 0.0, and comfy-opt is about to port onto Optimus's new agent loop, which may change the path the live run exercises.</dd></div>
+    <div><dt>State</dt><dd>Through <a href="https://github.com/Rakurai/trellis/pull/232">#232</a>, Studio can render and reopen a baseline it launched and create an idle fork. It cannot yet browse an existing Optimus project. The operator approved the corrective direction and story for intake. Implementation has not started.</dd></div>
   </dl>
 </header>
 
 <section class="outcome" id="outcome">
   <h2>Project outcome</h2>
-  <p class="goal">One person develops an image-generation workflow in a local web studio: they describe an intention with references, approve a first render, explore several directions, and fold a finding into the accepted workflow.</p>
-  <p><strong>First milestone.</strong> From a blank project the operator attaches references, uses the Integration conversation to get a reviewable baseline proposal, approves that exact proposal, and reopens the project to inspect the scored baseline it produced. Two claims are tracked separately. The <em>test-backed studio flow</em> shows Trellis behaves correctly with simulated generation at the engine boundary. The <em>live demonstration</em> shows the operator can actually get an image through comfy-opt and ComfyUI, and needs the operator's authorization for each real run.</p>
-  <p><strong>First demo.</strong> The first milestone's live claim plus an idle fork: the operator describes an intention with references, approves one real render, reopens that image after a restart, and forks it into a new workspace. The image is labeled not judged, because comfy-opt's scorer is a placeholder until its evaluator feature, so nothing in the demo qualifies or reaches Main. Trusted material, exploration runs, control, integration and export are outside it. The idle fork has merged, so the demo is complete when <a href="#s-live">the live run</a> has passed and the real agent has continued sensibly from a fork prefix once. Decided 2026-12-15: the demo stops before Main acceptance and says plainly that nothing is judged. Main acceptance stays proven by tests until <a href="#l-scoring">real scoring</a> exists, and reopens as a demo item then.</p>
-  <p><strong>Second milestone.</strong> Fork a result, explore independently, accept a qualifying integration result and trace it from Main. It stays visible below and gets investigated as its dependencies come into view.</p>
+  <p class="goal">Open an Optimus project, follow its branches as threads, see what each experiment changed and bring a selected finding into the current workflow.</p>
+  <p><strong>First proof.</strong> With chat and rendering off, open a project created outside Studio. Compare two real experiments, inspect the images and actual workflow changes, then reopen the same earlier commit. Browsing leaves the repository unchanged.</p>
+  <p><strong>End-to-end demo.</strong> From that selection, discuss a goal, review and launch a bounded exploration. Inspect an earlier result while the run advances. Choose a change for Integration, preview it against current Main and decide whether to take it. Trace the result after restart. The operator owns the decision even when the engine ranks a different result higher.</p>
 </section>
 
 <section class="route" id="route">
   <h2>Route toward the outcome</h2>
   <ol>
-    <li class="slice" id="s-shell" data-state="delivered">
-      <h3>Create and reopen a project in the studio</h3>
-      <p>The operator creates a workflow Git repository in the studio and reopens that repository where they left off. Its committed files and Git tree carry versioned state. Its working directory retains generated outputs and studio files across reopen. Main is empty and the Integration conversation exists.</p>
-      <p class="why">It is a small walking skeleton that establishes the backend and frontend toolchains, the loopback API, generated types and access to the project repository, so every later feature builds on a working studio. It needs nothing from the sibling projects.</p>
-      <p class="enables">Merged into <code>main</code> in PR #54. The operator can create a project, reopen it, and return to the last place they viewed. Merged is not user acceptance, and the live path needs no engine yet.</p>
-    </li>
-
-    <li class="slice" id="s-proposal" data-state="delivered">
-      <h3><a href="../docs/stories/baseline-proposal/story.md">Attach references and draft a baseline proposal in conversation</a></h3>
-      <p>The operator attaches references with their purposes, describes the goal, and receives a reviewable, editable baseline run config from the Studio Agent, who can also adapt a supplied workflow.</p>
+    <li class="slice" id="s-optimus-project" data-state="proposed" data-next>
+      <h3><a href="https://github.com/Rakurai/trellis/blob/712be20e0bbb58dab95735b7a6ecea8d387bc253/docs/stories/optimus-project/story.md">Browse an Optimus project and keep the operator in control</a></h3>
+      <p>Display recorded branches and iterations without a Studio marker or attempt. Show artifacts, workflow differences and available evidence. Preserve usable results across evaluator changes. Separate quality warnings from the operator’s existing Main action.</p>
+      <p>Start here because the live baseline proved a launch path but missed the ability to open the underlying project. First locate an existing run with retained media and verify the record-to-artifact link. If unavailable, use real Git records from an offline scripted run and test retained images separately. Mark the link unproven until verified together.</p>
       <aside>
-        <p class="requires"><a href="#s-shell">Create and reopen a project in the studio</a> — the project, its Integration thread and its repository.</p>
-      </aside>
-      <details>
-        <summary>Carries these decisions</summary>
-        <p>Which agent diagnostics are safe, and whether the SDK session and transport recover thread state across reopen. Reading could not settle these, so the feature plan opened with a spike and cut its slices from the findings. Trusted entry and the agent's wider project reads moved to <a href="#s-trusted">their own feature</a>, because nothing in this feature needs them while live runs use only non-confidential content. The agent drafts UI-format workflows, the only format comfy-opt imports.</p>
-        <p>The run config contract is documented in <code>docs/model.md</code>, which both this feature and baseline execution planned against. This feature implemented it.</p>
-      </details>
-      <p class="enables">Merged into <code>main</code> in PR #119.</p>
-    </li>
-
-    <li class="slice" id="s-baseline" data-state="delivered">
-      <h3><a href="../docs/stories/baseline-execution/story.md">Approve the proposal, render and score the baseline, reopen the result</a></h3>
-      <p>Approve and go authorizes the exact displayed proposal. The baseline renders and is scored with zero optimization iterations, and the operator reopens the same result, with its images, checks and evidence, from a stable link.</p>
-      <aside>
-        <p class="requires"><a href="#s-proposal">Attach references and draft a baseline proposal in conversation</a> — only the run config contract in <code>docs/model.md</code>, not the conversation, session recovery or drafting. Every slice can be planned against the documented contract now. Delivery starts after the contract's implementation has merged, and nothing is built on unfinished work.</p>
-        <p class="awaits"><a href="#l-baseline">comfy-opt baseline through <code>clo evaluate</code></a> — needed for the live demonstration, not for the test-backed flow.</p>
-      </aside>
-      <details>
-        <summary>How completion is shown</summary>
-        <p>The test-backed flow runs with a test substitute at the comfy-opt boundary and covers approval, idempotent retry, qualification, partial and failed renders, and reopen. Restart the Trellis server during execution and verify the same approved attempt continues or finishes while the server is offline. On return, show its progress or retained result without another launch. The recorded result also records its conversation position, so a later branch can fork from an imperfect baseline. The live demonstration runs the real comfy-opt and ComfyUI path once the sibling capability exists, and only on the operator's explicit authorization.</p>
-      </details>
-      <p class="enables">Merged into <code>main</code> in PR #142. The result opens as a full page for now, and the live demonstration has not run.</p>
-    </li>
-
-    <li class="slice" id="s-tests" data-state="delivered">
-      <h3><a href="../docs/stories/test-revision/story.md">Revise the test suite to its protective core</a></h3>
-      <p>The routine suites keep the tests that guard approved behavior and shed the rest: authority and idempotent approval, qualification verdicts, recovery that signals no process, repository integrity and the trust boundary stay protected, and duplicated or incidental checks go. The suite shrinks without leaving an approved rule unasserted, and the project test standards remain the bar for what stays.</p>
-      <aside>
-        <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — the delivered suite it revises.</p>
-      </aside>
-      <p class="enables">Merged into <code>main</code> in PR #160. About 4,300 net lines of test code were removed and no product code changed. Whole-feature review restored six tests whose protection two areas had each deleted on the other's account. The story lists the losses the engineer accepted. <code>IntegrationThread.subscribers</code> and <code>src/trellis_studio/examples/baseline/</code> are now unused product code awaiting the engineer's cleanup decision.</p>
-    </li>
-
-    <li class="parallel">
-      <p>Each starts from the recorded baseline result and none depends on another. The first replaces the adapter's provisional translation of the engine's contract with the real one. The operator can explore a promising but imperfect first render before deciding what belongs on Main.</p>
-      <ol>
-        <li class="slice" id="s-live" data-state="delivered">
-          <h3><a href="../docs/stories/live-baseline/story.md">Produce the baseline through the real engine</a></h3>
-          <p>With the operator's authorization, an approved proposal produces a real image through comfy-opt and ComfyUI. After a Trellis restart the same image reopens with its provenance. Evidence from a placeholder scorer is labeled so a plumbing result is never read as a judgment of the image.</p>
-          <aside>
-            <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — the studio result contract and the adapter whose translation this replaces.</p>
-            <p class="enables">Merged into <code>main</code> in PR #199 and live-verified on 2026-12-16, on comfy-opt's pre-port pin after its engineer live checks passed. One authorized run of an operator-saved, single-output proposal rendered a real image, labeled placeholder evidence with its check unverified, and reopened byte-identical after a restart with no second render, confirming criteria 1 and 2. The real status file matched the test fixture's shape; the real manifest nests <code>prose</code> as <code>{"outputs": {}}</code> where the fixture has <code>{}</code>, which the adapter already reads. The run completed, so the suspected race, where the engine sets <code>failed</code> before writing its manifest, was not exercised and its fix still waits for a failing run to show it. The proposal was saved directly rather than drafted by the agent, so the run made no agent call.</p>
-            <p class="awaits"><a href="#l-baseline">comfy-opt baseline through <code>clo evaluate</code></a> — its skeleton has merged. Later live runs follow the validation boundaries in <code>docs/agents/workflow.md</code>.</p>
-            <p class="informs"><a href="#l-scoring">Meaningful visual scoring</a> — tracked separately and does not block the first live image.</p>
-          </aside>
-        </li>
-
-        <li class="slice" id="s-main" data-state="delivered">
-          <h3><a href="../docs/stories/main-acceptance/story.md">Accept a qualifying baseline as Main revision 1</a></h3>
-          <p>The operator accepts a qualifying baseline as Main revision 1, with any missed optional target still visible. Branching belongs to <a href="#s-branches">its own feature</a>. The result opens inside the workspace layout of sidebar, workspace and conversation panel that <code>docs/intent.md</code> describes. Baseline execution left it as a full page.</p>
-          <p class="enables">Merged into <code>main</code> in PR #195. Main lives on the project's <code>main</code> branch, one commit per revision. A placeholder-scored baseline cannot be accepted, and the flow is proven against a test substitute.</p>
-          <aside>
-            <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a qualifying baseline to accept.</p>
-            <p class="awaits"><a href="#l-scoring">Meaningful visual scoring</a> — a result scored by a placeholder does not qualify, so a real baseline cannot be accepted until real scoring exists. The test-backed flow is unaffected.</p>
-          </aside>
-        </li>
-
-        <li class="slice" id="s-export" data-state="proposed" data-tentative>
-          <h3><a href="../docs/stories/export-results/story.md">Download outputs and open a workflow in ComfyUI</a></h3>
-          <p>The operator downloads an individual output and exports or opens a selected workflow in ComfyUI, from any recorded result and without accepting anything. Main acceptance delivered without these although <code>docs/intent.md</code> promises them. Deferred: the operator questioned whether downloading and opening in ComfyUI belong together, so it is discussed after the main route is done.</p>
-          <aside>
-            <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a recorded result with retained outputs and its workflow.</p>
-          </aside>
-        </li>
-
-        <li class="slice" id="s-branches" data-state="delivered">
-          <h3><a href="../docs/stories/idle-fork/story.md">Fork a recorded result into an idle workspace</a></h3>
-          <p>Branch from here opens a workspace from a recorded result or a Main revision, with the inherited workflow, evaluation, output references and the exact conversation through that point. It runs nothing and works from an unaccepted baseline.</p>
-          <aside>
-            <p class="requires"><a href="#s-baseline">Approve the proposal, render and score the baseline, reopen the result</a> — a recorded result with its workflow, evaluation, outputs and conversation position.</p>
-            <p class="enables">Merged into <code>main</code> in PR #204. The fork copies the conversation prefix into its own log, and the agent's session is rebuilt from it. Forking a Main revision, which the story allows now that Main acceptance has merged, was not built. The real agent's continuation from a prefix has not been run against the real agent.</p>
-          </aside>
-        </li>
-
-        <li class="slice" id="s-forkmain" data-state="proposed" data-tentative>
-          <h3>Fork a Main revision</h3>
-          <p>Branch from here is also available on a Main revision, using the existing fork operation with a source resolved from the revision.</p>
-          <aside>
-            <p class="requires"><a href="#s-branches">Fork a recorded result into an idle workspace</a> — the fork operation.</p>
-            <p class="requires"><a href="#s-main">Accept a qualifying baseline as Main revision 1</a> — a revision to fork. A real revision waits for real scoring.</p>
-          </aside>
-        </li>
-      </ol>
-    </li>
-
-    <li class="slice" id="s-trusted" data-state="delivered">
-      <h3><a href="../docs/stories/trusted-entry/story.md">Enter trusted material locally and let the agent read project evidence safely</a></h3>
-      <p>The operator gives Trellis material that must never leave their machine through a local path that keeps it from the agent, and the agent reads project evidence through scrubbed projections. A trusted value appears in no chat, stored conversation, error or log.</p>
-      <p class="why">It goes first among the remaining features because it needs nothing from the siblings, and every later evidence projection the agent reads passes through the outbound check its first slice builds. Explorations and control wait on Optimus changes that are not yet on its roadmap.</p>
-      <aside>
-        <p class="requires"><a href="#s-proposal">Attach references and draft a baseline proposal in conversation</a> — the agent, its locked-down configuration and the conversation it reports into.</p>
-        <p class="enables">Merged into <code>main</code> in PR #218 (slices #209, #214 and #217); the whole-feature review found no blocking defect. Values live in the operating system's credential store, and a registered value with an unreadable store fails closed. Tested against fakes only: no real keychain, SDK session or ComfyUI, and no browser spec covers the form. A proposal version read still shows authored workflow text, check labels and constraints the agent needs to revise a draft; <code>docs/architecture.md</code> lists these open input paths and the story is narrowed to match.</p>
-        <p class="awaits"><a href="#l-trust">comfy-opt trusted-content boundary</a> — needed before any run uses confidential content. It does not block this feature.</p>
+        <p class="informs"><a href="#l-history">Run history</a> and <a href="#l-engine-gaps">evidence replay</a> identify the first compatibility checks. The story and <a href="https://github.com/Rakurai/trellis/blob/712be20e0bbb58dab95735b7a6ecea8d387bc253/plans/optimus-project/plan.md">slice plan</a> are published on the feature branch.</p>
       </aside>
     </li>
-
-    <li class="slice" id="s-purpose" data-state="delivered">
-      <h3><a href="../docs/stories/reference-purpose/story.md">Tell references apart by a role</a></h3>
-      <p>The operator gives each reference a role from a closed list (subject, structure, pose, palette, style, texture, other) beside the free-text purpose, and can change it later; the agent reads the role through the reference projection, so it can bind the right reference to the right slot without the operator naming it in chat. References attached earlier read as unassigned. The role stays out of run configs and the engine binding.</p>
-      <p class="why">Trusted entry removed the free-text purpose from what the agent reads, so with more than one reference the agent cannot tell them apart. The demo's agent-drafted proposal depends on that, it needs nothing from the siblings, and it is small: a form field, a stored role and a projection field, with no migration.</p>
-      <aside>
-        <p class="requires"><a href="#s-trusted">Enter trusted material locally and let the agent read project evidence safely</a> — the reference projection it extends.</p>
-      </aside>
-    </li>
-
     <li class="slice" id="s-explore" data-state="proposed" data-tentative>
-      <h3>Run independent explorations from a fork</h3>
-      <p>A forked workspace runs its own budgeted attempts without disturbing Main or another exploration.</p>
+      <h3>Branch from a selected iteration and run one bounded exploration</h3>
+      <p>Carry the exact source commit, applicable goal and conversation position into an idle child. A short exchange with the Studio Agent prepares the same action as the UI. Confirm the starting surface, references, changes, budget and actual evaluation configuration. Launch only on operator authorization. Keep a selected earlier result stable as new commits arrive.</p>
       <aside>
-        <p class="requires"><a href="#s-branches">Fork a recorded result into an idle workspace</a> — the workspace the attempts belong to.</p>
-        <p class="awaits"><a href="#l-concurrency">Optimus concurrent-run isolation</a> — checked before a second attempt runs.</p>
-        <p class="awaits"><a href="#l-port">The evaluation contract through comfy-opt's port</a> — explorations run Optimus's optimization loop, which Optimus is replacing with its SDK-native loop. Planning this feature against the current loop would build on an interface about to be retired.</p>
+        <p class="requires"><a href="#s-optimus-project">Project browser</a> supplies a stable selection and the thread for the new run.</p>
+        <p class="awaits"><a href="#l-port">Compatible execution</a> must preserve the selected context and report actual artifacts. One run suffices before <a href="#l-concurrency">simultaneous writes</a>.</p>
       </aside>
     </li>
-
-    <li class="slice" id="s-control" data-state="proposed" data-tentative>
-      <h3>Pause, resume, stop and recover</h3>
-      <p>The operator can pause, resume and stop an attempt. After a Trellis restart the controls address the same attempt. If the engine itself was interrupted, the studio reconciles its evidence before offering recovery.</p>
-      <aside>
-        <p class="requires"><a href="#s-explore">Run independent explorations from a fork</a> — attempts that run for long enough to need control.</p>
-        <p class="awaits"><a href="#l-control">Optimus cancellation, pause and resume</a></p>
-      </aside>
-    </li>
-
     <li class="slice" id="s-integrate" data-state="proposed" data-tentative>
-      <h3>Integrate a finding into Main</h3>
-      <p>Use in Integration, review of iteration cards, revalidation under revised criteria, and acceptance or decline with provenance back to the source exploration.</p>
+      <h3>Use a selected change in Integration</h3>
+      <p>Show the source iteration and current Main side by side. Preview exactly what would carry over, flag conflicts and let the operator choose. Preserve source and base links. Later edits and unrelated changes stay out. A new optimization needs separate approval.</p>
       <aside>
-        <p class="requires"><a href="#s-explore">Run independent explorations from a fork</a> — an exploration result to integrate.</p>
-        <p class="requires"><a href="#s-main">Accept a qualifying baseline as Main revision 1</a> — an accepted revision to integrate onto.</p>
-        <p class="informs"><a href="#s-control">Pause, resume, stop and recover</a> — integration attempts use the same controls. Planning integration does not wait for them, and completing its experience does.</p>
-        <p class="informs"><a href="#d-collection">Persistent image collection</a></p>
+        <p class="requires"><a href="#s-optimus-project">Recorded experiments and diffs</a> are enough to test selection. A new run uses <a href="#s-explore">bounded exploration</a>.</p>
+        <p class="informs">Explore change selection on existing commits in parallel with launch work. Settle <a href="#d-integration">how to apply it</a> before writing Main.</p>
       </aside>
     </li>
-
+    <li class="decision" id="d-integration">
+      <h3>How should a selected change reach current Main?</h3>
+      <ul class="options">
+        <li data-recommended><strong>Preview the selected workflow change.</strong> Apply only the chosen compatible edit after confirmation. Stop for conflicts or a changed base.</li>
+        <li><strong>Ask Optimus to adapt the finding.</strong> Show the source as evidence for a separately budgeted attempt when a direct application is unsuitable.</li>
+      </ul>
+      <p>Decide at Integration intake using an example where the source includes two edits and Main has moved. Verify the provider’s selection semantics before choosing a command.</p>
+    </li>
+    <li class="slice" id="s-forkmain" data-state="proposed" data-tentative>
+      <h3>Start from an earlier Main revision</h3>
+      <p>Reuse the same origin and branch action for a selected accepted commit. Confirm what can be reconstructed without Studio metadata.</p>
+      <aside><p class="requires"><a href="#s-explore">Branch from a selection</a> supplies the launch behavior.</p></aside>
+    </li>
+    <li class="slice" id="s-export" data-state="proposed" data-tentative>
+      <h3><a href="../docs/stories/export-results/story.md">Download outputs and open a workflow in ComfyUI</a></h3>
+      <p>Download can proceed alongside exploration once the reader resolves media. Workflow export requires the adapter to preserve the selected workflow.</p>
+      <aside><p class="requires"><a href="#s-optimus-project">Selected artifacts</a> supply the output and source revision.</p></aside>
+    </li>
+    <li class="slice" id="s-control" data-state="proposed" data-tentative>
+      <h3>Control work and run branches independently</h3>
+      <p>Offer only supported controls. Prove cancellation and isolation separately before managing simultaneous runs. A reader can follow a running branch without controlling it.</p>
+      <aside><p class="awaits"><a href="#l-control">Control semantics</a> and <a href="#l-concurrency">isolation evidence</a> belong to the execution provider.</p></aside>
+    </li>
     <li class="decision" id="d-collection">
       <h3>Is a persistent collection of selected images needed?</h3>
       <p>Downloading an individual output is already in scope.</p>
@@ -184,38 +84,50 @@
         <li><strong>Include</strong> Add collections to the first feature that selects images. <span class="then">Project storage gains a new kind of durable record early.</span></li>
       </ul>
       <aside>
-        <p class="affects"><a href="#s-main">Accept a qualifying baseline as Main revision 1</a> — image selection surfaces.</p>
+        <p class="affects"><a href="#s-export">Download outputs</a> — image selection surfaces.</p>
       </aside>
       <p>Return to planning when a workflow needs to keep several selected images together.</p>
     </li>
   </ol>
+
+  <details class="landed">
+    <summary>Delivered Studio features through #232</summary>
+    <p>These stories and PRs describe their delivered versions. The proposed correction revisits project opening, evaluator handling and the gate on Main.</p>
+    <ol>
+      <li class="slice" id="s-shell" data-state="delivered"><h3><a href="../docs/stories/project-shell/story.md">Create and reopen a Studio project</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/54">PR #54</a></p></li>
+      <li class="slice" id="s-proposal" data-state="delivered"><h3><a href="../docs/stories/baseline-proposal/story.md">Draft a baseline with references</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/119">PR #119</a></p></li>
+      <li class="slice" id="s-baseline" data-state="delivered"><h3><a href="../docs/stories/baseline-execution/story.md">Approve and reopen a baseline</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/142">PR #142</a></p></li>
+      <li class="slice" id="s-tests" data-state="delivered"><h3><a href="../docs/stories/test-revision/story.md">Revise the protective test suite</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/160">PR #160</a></p></li>
+      <li class="slice" id="s-main" data-state="delivered"><h3><a href="../docs/stories/main-acceptance/story.md">Accept a qualifying baseline as Main revision 1</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/195">PR #195</a></p></li>
+      <li class="slice" id="s-live" data-state="delivered"><h3><a href="../docs/stories/live-baseline/story.md">Render and reopen a real baseline</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/199">PR #199</a></p></li>
+      <li class="slice" id="s-branches" data-state="delivered"><h3><a href="../docs/stories/idle-fork/story.md">Fork a recorded attempt into an idle workspace</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/204">PR #204</a></p></li>
+      <li class="slice" id="s-trusted" data-state="delivered"><h3><a href="../docs/stories/trusted-entry/story.md">Protect local trusted values</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/218">PR #218</a></p></li>
+      <li class="slice" id="s-purpose" data-state="delivered"><h3><a href="../docs/stories/reference-purpose/story.md">Distinguish reference roles</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/232">PR #232</a></p></li>
+    </ol>
+  </details>
 </section>
 
 <section id="ledger">
   <h2>Sibling ledger</h2>
-  <p>Changes the sibling repositories need. Nothing here has been filed. Filing in a sibling tracker needs the engineer's authorization each time, and the Trellis-side tracking issue carries the <code>upstream</code> label. Trellis does not prescribe a command line for either sibling.</p>
-
+  <p>Verify existing interfaces first. Bring a reproducible missing capability to the owning planner. The read-only milestone has no standing request for new upstream implementation.</p>
   <h3>comfy-opt</h3>
-  <p>The comfy-opt maintainers reviewed Trellis's request and replied on 2026-12-14. On 2026-12-15 its walking skeleton had merged (PR #68): <code>clo evaluate</code> takes a plugin directory, the run identifier comes from <code>COMFY_OPT_RUN_ID</code>, outputs are grouped by replica with node and output identity, and the scorer is a stub that rates every axis 0.0. On 2026-12-16 the engineer decided that comfy-opt ports onto Optimus's SDK-native loop with one trust tier first, and that its mixed-trust split lands with Optimus's hosted endpoint feature. Nothing below has been filed.</p>
   <ul>
-    <li id="l-baseline"><strong>Baseline through <code>clo evaluate</code>.</strong> comfy-opt confirmed that the baseline is <code>clo evaluate</code> run through the comfy-opt adapter, which already runs and scores the workflow once outside the optimization loop. It needs no Optimus change. comfy-opt plans an output directory it owns, a minted run identifier, a manifest of identifiable outputs with per-output scores and the evaluation version, and an atomically written status file that a restarted Trellis can read. The seeds are the ones the approval declares. Until comfy-opt's redaction feature lands, the manifest carries numeric evidence only. The live baseline feature (PR #199) replaced the adapter's provisional launch flags and result shape with the skeleton's actual contract. Needed by <a href="#s-live">the live baseline feature</a>. Re-scoring retained images belongs to revalidation in <a href="#s-integrate">the integration feature</a>.</li>
-    <li id="l-scoring"><strong>Meaningful visual scoring.</strong> The skeleton's scorer assesses nothing, so a live baseline can qualify or fail on plumbing alone. Trellis labels placeholder evidence and judges nothing from it. Real scoring is comfy-opt's later work, and Trellis files nothing until the live feature shows what the adapter needs. Informs <a href="#s-live">the live baseline feature</a>.</li>
-    <li id="l-engine-gaps"><strong>Gaps found reading the engine contract (2026-12-15).</strong> A read of comfy-opt's source and smoke test, for the live baseline feature, found: no progress reporting, so an attempt shows no count while it runs; no report of output capacity (see <a href="#l-capacity">reported output capacity</a>); no stale-run detection; an unstructured crash exit, where a run that fails after the reachability probe still exits 0 with a failed manifest; and <code>output_root</code> held in a tracked file of the target. Each is a possible request, and Trellis works around all of them now. Needed by <a href="#s-live">the live baseline feature</a>, which does not wait on any of them.</li>
-    <li id="l-references"><strong>Reference binding and workflow input.</strong> comfy-opt proposes binding references as goal-spec state in the experiment target, which is the Trellis project repository, so Trellis writes the binding as a draft in the same repository. For baseline runs the live baseline feature instead imports a per-attempt Git repository under the project's Git directory, outside the working tree, and writes the binding there. The binding records which reference fed which input. Only UI-format workflow import is accepted, and API-format input is rejected with a structured error. The proposal feature's intake states that the agent drafts UI format. comfy-opt reopens API-format import if Trellis reports that the agent cannot reliably emit UI format, which the feature's first spike tests. Needed by <a href="#s-proposal">the proposal feature</a> and <a href="#s-baseline">the baseline feature</a>.</li>
-    <li id="l-capacity"><strong>Reported output capacity.</strong> comfy-opt documents no way for a consumer to learn how many outputs an evaluation supports. Trellis holds a limit of one output in its adapter until comfy-opt ships seed replicas, and refuses an approval that declares more. A reported capability would let the adapter drop that limit. Needed by <a href="#s-live">the live baseline feature</a>.</li>
-    <li id="l-trust"><strong>Trusted-content boundary.</strong> Its structure and redaction are planned in later comfy-opt features, and until then its roadmap says no run uses genuinely confidential content. This bounds what a live demonstration may use. Trellis's own spike (2026-12-14) found it needs three things from comfy-opt: a handle resolver that puts no value in command arguments, repository files or the goal spec; scrubbed <code>clo</code> errors and logs together with a statement of which manifest and log fields can carry resolved values or media; and a way to mark handle-reference fields so workflow summaries can omit them mechanically. Since the 2026-12-16 port decision this boundary arrives in two steps: the single-tier port must keep comfy-opt's trust partition, sidecar and reference substitution rather than delete them as unused, and the second tier arrives with Optimus's hosted endpoint feature. Needed by <a href="#s-trusted">the trusted-entry feature</a> before any run uses confidential content.</li>
-    <li id="l-port"><strong>Evaluation contract through the port.</strong> Trellis launches <code>clo evaluate</code> with a plugin directory and <code>COMFY_OPT_RUN_ID</code>, then reads the status and manifest files under the evaluation's output directory. comfy-opt's port onto Optimus's SDK-native adapter interface may change the command, the plugin registration or those files. Trellis needs the contract kept, or the change stated with the new shapes, so its adapter can follow in one step. It also needs to know which Optimus entry point an optimization run will use after the port, before planning <a href="#s-explore">explorations</a>. A request is worth filing when comfy-opt plans the port. Needed by <a href="#s-live">the live baseline feature</a> after the port and by <a href="#s-explore">the exploration feature</a>.</li>
+    <li id="l-baseline"><strong>Baseline.</strong> Import and standalone evaluation rendered and reopened a real image on the earlier pin. Preserve that path independently of the run browser.</li>
+    <li id="l-engine-gaps"><strong>Evidence replay.</strong> <a href="https://github.com/Rakurai/comfy-opt/issues/90#issuecomment-7793802886">The recorded mismatch</a> is in the Studio reader. It treats an unfamiliar evaluator as an interruption. Replay prior, unjudged and scored manifests. Validate paths and identities even when measures are unavailable. No request to restore the stub.</li>
+    <li id="l-scoring"><strong>Measures.</strong> <a href="https://github.com/Rakurai/comfy-opt/pull/96#issuecomment-7793844445">Four outputs were judged on a feature branch.</a> Display the evidence and distinguish unknowns. Threshold tuning, output checks and retained-output re-scoring are independent of browsing and operator choice.</li>
+    <li id="l-capacity"><strong>Replicas.</strong> Read the recorded slots. Confirm count and seed behavior before launching. An unpinned default is not an approved budget. No capacity discovery API requested.</li>
+    <li id="l-references"><strong>Bindings.</strong> Preserve the provider’s input identities and the actual referenced files where available. A Studio reference role helps the conversation only.</li>
+    <li id="l-trust"><strong>Trust.</strong> Demonstrate with non-confidential inputs. Preserve local secrets, safe projections and endpoint boundaries. No expedited hosted feature required.</li>
+    <li id="l-port"><strong>Execution.</strong> Verify the selected Optimus release and single-tier adapter together before new exploration launches. Check the starting surface, goal, bindings, budget and output resolution. Preserve standalone and reopen checks during the port.</li>
   </ul>
-
-  <h3>optimus</h3>
-  <p>Optimus is canonical on GitHub (<code>Rakurai/optimus</code>) since 2026-12-16. Its route is Git-recorded experiments, then an SDK-native experiment loop as its first release, then a deferred hosted endpoint, then moving comfy-opt onto it. Neither request below is on that route. Its SDK-loop feature already covers cancellation and bounded exits, so it is the natural time to raise both.</p>
+  <h3>Optimus</h3>
   <ul>
-    <li id="l-evaluate"><strong>Artifact retention in <code>clo evaluate</code>.</strong> Resolved by the comfy-opt reply, which read the source. <code>clo evaluate</code> needs no change for the baseline, because comfy-opt's adapter owns the output directory. Optimus treats <code>max_iterations: 0</code> as unlimited, so a baseline must never be expressed as zero iterations in an optimization run. No Optimus request is needed.</li>
-    <li id="l-concurrency"><strong>Concurrent-run isolation.</strong> A run switches the shared checkout's HEAD, and orphan-worktree cleanup can remove another run's worktrees. Verify the behavior and the isolation arrangement before assigning an upstream change. Needed by <a href="#s-explore">the exploration feature</a>, and not by the idle fork.</li>
-    <li id="l-control"><strong>Cancellation, pause and resume.</strong> Cancellation is checked only at iteration boundaries and has no command-line signal handling. There is no pause, and resume needs a caller-supplied run identifier and re-runs the baseline. Run identifiers have one-second resolution. Verify before assigning a change. Needed by <a href="#s-control">the control feature</a>.</li>
+    <li id="l-history"><strong>History.</strong> Check Git run refs and committed experiments, including the measured baseline and abandoned records. Verify supported history and show commands at the actual pin. Named reads and starting from a revision are on the SDK track. A selected surface alone may omit historic context.</li>
+    <li id="l-evaluate"><strong>Retention.</strong> The adapter owns the standalone output directory. Verify commit-to-artifact resolution for optimization records before requesting more fields. No duplicate retention service requested.</li>
+    <li id="l-concurrency"><strong>Isolation.</strong> Current run-branch plumbing avoids switching the caller’s HEAD. Check worktree cleanup, run IDs and shared resources before concurrent writes. No concurrency prerequisite for reading or one sequential exploration.</li>
+    <li id="l-control"><strong>Run control.</strong> Confirm actual cancellation and resume behavior at control intake. Following newly committed experiments requires neither a pause API nor a live progress feed.</li>
   </ul>
 </section>
-
 </main>
 </body>
 </html>
