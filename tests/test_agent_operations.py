@@ -6,6 +6,7 @@ The fake at the agent boundary calls each operation as a tool call would; everyt
 import json
 import logging
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -31,7 +32,7 @@ from proposal_support import (
     version_ids,
     workflow_text,
 )
-from thread_support import PNG, attach, entries, repository_state, set_role
+from thread_support import PNG, attach, entries, repository_state
 from trellis_studio.agent.operations import OPERATION_NAMES
 
 AGENT_IDENTITY = "Trellis Studio Agent <studio-agent@localhost>"
@@ -55,31 +56,24 @@ def view(session: Session, version_id: str) -> dict[str, object]:
     return body
 
 
-def test_the_agent_lists_references_by_identifier_media_type_and_role_only(
+def test_the_agent_lists_each_reference_with_its_original_purpose_file_name_and_media_type(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     session = start_session(start_server, tmp_path, FakeNodeTypes())
-    attached = attach(session.http, "warm sunset tones", filename="dusk.png", role="palette").json()
+    purpose = "Warm sunset tones, but keep the horizon cool & quiet."
+    attached = attach(session.http, purpose, filename="dusk.png").json()
 
     result = session.reply.call("list_references")
 
     assert result.refused is False
-    assert result.content == {"references": [{"id": attached["id"], "media_type": "image/png", "role": "palette"}]}
-    listed = json.dumps(result.content)
-    assert "warm sunset tones" not in listed and "dusk.png" not in listed
-    assert PNG[8:].decode() not in listed
-
-
-def test_a_role_the_operator_changes_is_what_the_agent_lists_next(start_server: StartServer, tmp_path: Path) -> None:
-    """Slice #228, R4 and story criterion 4: the change reaches the agent's listing at once."""
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    attached = attach(session.http, "warm sunset tones", role="palette").json()
-
-    changed = set_role(session.http, attached["id"], "structure")
-    result = session.reply.call("list_references")
-
-    assert changed.status_code == 200, changed.text
-    assert result.content == {"references": [{"id": attached["id"], "media_type": "image/png", "role": "structure"}]}
+    (listed,) = cast(list[dict[str, Any]], result.content["references"])
+    assert {key: listed[key] for key in ("id", "purpose", "filename", "media_type")} == {
+        "id": attached["id"],
+        "purpose": purpose,
+        "filename": "dusk.png",
+        "media_type": "image/png",
+    }
+    assert PNG[8:].decode() not in json.dumps(result.content)
 
 
 def two_slot_workflow() -> dict[str, object]:
@@ -91,22 +85,24 @@ def two_slot_workflow() -> dict[str, object]:
     return document | {"nodes": [*nodes, palette]}
 
 
-def test_with_two_roles_an_agent_that_binds_by_role_drafts_each_reference_into_its_intended_slot(
+def test_an_agent_that_reads_the_purposes_drafts_each_reference_into_its_intended_slot(
     start_server: StartServer, tmp_path: Path
 ) -> None:
-    """Slice #223, story criterion 6: the operator names no file; the fake agent chooses by role alone."""
+    """The operator names no file; the fake agent chooses by the free-text purpose alone."""
     session = start_session(start_server, tmp_path, FakeNodeTypes())
-    structure = attach(session.http, "the lighthouse outline", role="structure").json()["id"]
-    palette = attach(session.http, "warm sunset tones", role="palette").json()["id"]
+    structure = attach(session.http, "the lighthouse outline").json()["id"]
+    palette = attach(session.http, "warm sunset tones").json()["id"]
 
-    listed = session.reply.call("list_references").content["references"]
-    assert isinstance(listed, list)
-    by_role = {item["role"]: item["id"] for item in listed}
+    listed = cast(list[dict[str, Any]], session.reply.call("list_references").content["references"])
+    by_purpose = {item["purpose"]: item["id"] for item in listed}
     drafted = session.reply.call(
         "draft_run_config",
         draft_input(
             workflow=two_slot_workflow(),
-            bindings=[(by_role["palette"], "Palette"), (by_role["structure"], "Structure")],
+            bindings=[
+                (by_purpose["warm sunset tones"], "Palette"),
+                (by_purpose["the lighthouse outline"], "Structure"),
+            ],
         ),
     )
 
@@ -322,7 +318,6 @@ def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_re
         "list_references": (None, False),
         "read_proposal_version": ({"version_id": identifier(first)}, False),
         "draft_run_config": (complete_draft(reference, based_on=identifier(first)), True),
-        "list_trusted_handles": (None, False),
         "read_result": ({"attempt_id": "0" * 32}, False),
         "list_main_revisions": (None, False),
         "list_forks": (None, False),
@@ -373,7 +368,6 @@ def test_nothing_the_agent_sends_or_reads_is_logged_beyond_operation_names_and_c
     draft["checks"][0]["label"] = "CANARY-LABEL-77"  # type: ignore[index]
 
     session.reply.call("list_references")
-    session.reply.call("list_trusted_handles")
     session.reply.call("read_result", {"attempt_id": "CANARY-ATTEMPT-77"})
     session.reply.call("list_main_revisions")
     session.reply.call("list_forks")

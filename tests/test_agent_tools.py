@@ -24,11 +24,9 @@ from trellis_studio.agent.operations import (
     AgentOperations,
     OperationResult,
 )
-from trellis_studio.agent.prompt import render
 from trellis_studio.agent.runtime import ReplyRequest
 from trellis_studio.agent.tools import ALLOWED_TOOLS
 
-LIST_TRUSTED_HANDLES = "list_trusted_handles"
 READ_RESULT = "read_result"
 LIST_MAIN_REVISIONS = "list_main_revisions"
 LIST_FORKS = "list_forks"
@@ -47,10 +45,6 @@ class RecordingOperations:
     async def list_references(self) -> OperationResult:
         self.calls.append((LIST_REFERENCES, None))
         return OperationResult(refused=False, content={"references": []})
-
-    async def list_trusted_handles(self) -> OperationResult:
-        self.calls.append((LIST_TRUSTED_HANDLES, None))
-        return OperationResult(refused=False, content={"handles": ["codename"]})
 
     async def read_result(self, arguments: object) -> OperationResult:
         self.calls.append((READ_RESULT, arguments))
@@ -163,15 +157,6 @@ def test_an_operation_that_raises_is_reported_without_its_text_and_logged_by_cla
     assert "RuntimeError" in caplog.text
 
 
-def test_the_agent_can_call_list_trusted_handles_and_it_runs_the_operation_with_no_arguments() -> None:
-    operations = RecordingOperations()
-
-    (result,) = calls(operations, (LIST_TRUSTED_HANDLES, {}))
-
-    assert operations.calls == [(LIST_TRUSTED_HANDLES, None)]
-    assert result.is_error is False and json.loads(text_of(result)) == {"handles": ["codename"]}
-
-
 def test_the_agent_can_call_each_evidence_operation_and_the_argument_free_ones_run_with_no_arguments() -> None:
     operations = RecordingOperations()
 
@@ -212,7 +197,6 @@ def test_the_agent_can_call_the_installed_resources_operation_with_the_kind_it_c
     "name",
     [
         "mcp__trellis__draft_run_config",
-        "mcp__trellis__list_trusted_handles",
         "mcp__trellis__read_result",
         "mcp__trellis__list_main_revisions",
         "mcp__trellis__list_forks",
@@ -230,7 +214,6 @@ def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
     [
         "Bash",
         "mcp__trellis__approve",
-        "mcp__trellis__set_reference_role",
         "mcp__other__draft_run_config",
         "draft_run_config",
     ],
@@ -248,42 +231,29 @@ def test_the_hook_denies_every_other_tool_by_name_and_logs_only_the_name(
         assert name in caplog.text
 
 
-ROLES = ("subject", "structure", "pose", "palette", "style", "texture", "other", "unassigned")
-
-
-def test_the_agent_is_told_that_roles_tell_references_apart_and_to_ask_when_they_do_not_settle_which_to_use() -> None:
-    """Slice #223, R5: the listing's description names every role, and nothing still says references are alike."""
-
+def test_the_agent_is_told_the_listing_carries_each_references_purpose_and_file_name() -> None:
     async def run() -> str | None:
         async with Client(tool_server(RecordingOperations())) as client:
             listed = await client.list_tools()
         return next(item.description for item in listed.tools if item.name == LIST_REFERENCES)
 
     description = asyncio.run(run())
-    instructions = render()
 
     assert description is not None
-    for role in ROLES:
-        assert re.search(rf"\b{role}\b", description), role
-    assert "ask the operator" in description
-    assert "cannot tell references apart" not in description
-    assert re.search(r"\brole\b", instructions)
-    assert "cannot tell references apart" not in instructions
+    for field in ("purpose", "filename", "media_type"):
+        assert re.search(rf"\b{field}\b", description), field
 
 
-def test_the_agent_still_has_eight_operations_and_none_of_them_changes_a_reference_role() -> None:
-    """Slice #228, R4: changing a role is an operator route only, so the allow-list is exactly the eight readers and
-    the one draft."""
-    eight = {
+def test_the_agent_has_seven_operations_the_readers_and_the_one_draft() -> None:
+    seven = {
         "list_references",
         "read_proposal_version",
         "draft_run_config",
-        "list_trusted_handles",
         "read_result",
         "list_main_revisions",
         "list_forks",
         "list_installed_resources",
     }
 
-    assert set(ALLOWED_TOOLS) == {f"mcp__trellis__{name}" for name in eight}
-    assert len(ALLOWED_TOOLS) == 8
+    assert set(ALLOWED_TOOLS) == {f"mcp__trellis__{name}" for name in seven}
+    assert len(ALLOWED_TOOLS) == 7

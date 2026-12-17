@@ -65,7 +65,6 @@ def test_the_agent_has_no_built_in_tools_settings_or_skills_and_runs_unprompted_
         "mcp__trellis__list_references",
         "mcp__trellis__read_proposal_version",
         "mcp__trellis__draft_run_config",
-        "mcp__trellis__list_trusted_handles",
         "mcp__trellis__read_result",
         "mcp__trellis__list_main_revisions",
         "mcp__trellis__list_forks",

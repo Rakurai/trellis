@@ -24,7 +24,7 @@ from trellis_studio.agent.runtime import (
 )
 
 _TERMINAL = (Completed, Interrupted, Failed)
-ARGUMENT_FREE = ("list_references", "list_trusted_handles", "list_main_revisions", "list_forks")
+ARGUMENT_FREE = ("list_references", "list_main_revisions", "list_forks")
 """The operations the agent calls with no arguments. A literal, so the fake reads before every operation exists."""
 
 
