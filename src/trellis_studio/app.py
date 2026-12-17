@@ -44,12 +44,15 @@ from trellis_studio.project_store import (
     create_project,
     current_location,
     open_project,
+    read_run_experiment,
+    read_runs,
     record_location,
     state_directory,
 )
 from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, VersionList, VersionView
 from trellis_studio.references import MAX_BYTES, AssignableRole, ReferenceStore, ReferenceView
 from trellis_studio.run_config_view import RunConfigView
+from trellis_studio.run_history import ExperimentView, RunList
 from trellis_studio.thread import THREAD_ID, ForkThreadView, MessageAccepted, StopAccepted, Thread, ThreadView
 from trellis_studio.trusted import HANDLE_PATTERN, TrustedListing, TrustedOutcome, TrustedStore
 
@@ -116,6 +119,8 @@ _STATUS = {
     ErrorKind.TRUSTED_ENTRY_FAILED: 500,
     ErrorKind.TRUSTED_VALUE_DETECTED: 422,
     ErrorKind.TRUSTED_HANDLE_NOT_FOUND: 404,
+    ErrorKind.RUN_NOT_FOUND: 404,
+    ErrorKind.EXPERIMENT_NOT_FOUND: 404,
 }
 
 TRUSTED_PATH = "/api/project/trusted"
@@ -845,6 +850,26 @@ def create_app(
     )
     async def accept_result(attempt_id: str, request: AcceptanceRequest) -> RevisionView:
         return await acceptance_service().accept(attempt_id, request.review_token)
+
+    @app.get(
+        "/api/project/runs",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN),
+    )
+    async def project_runs() -> RunList:
+        if held is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return await read_runs(held)
+
+    @app.get(
+        "/api/project/runs/{run_id}/experiments/{commit}",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.RUN_NOT_FOUND, ErrorKind.EXPERIMENT_NOT_FOUND
+        ),
+    )
+    async def project_experiment(run_id: str, commit: str) -> ExperimentView:
+        if held is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return await read_run_experiment(held, run_id, commit)
 
     @app.put(
         "/api/project/location",
