@@ -52,7 +52,9 @@ def _commit_on(target: OptimusTarget, run: str, message: str, tree: str | None =
     tip = f"{branch}^{{commit}}"
     base = git(target.path, "rev-parse", tip) if _exists(target, branch) else git(target.path, "rev-parse", "main")
     tree = tree or git(target.path, "rev-parse", f"{base}^{{tree}}")
-    commit = git(target.path, *COMMIT_IDENTITY, "commit-tree", tree, "-p", base, "-m", message)
+    # The message goes on stdin: a very large one overflows the argument list. `-m` ends the message with a newline, so
+    # add the same one that `-F -` does not.
+    commit = git(target.path, *COMMIT_IDENTITY, "commit-tree", tree, "-p", base, "-F", "-", input=f"{message}\n")
     git(target.path, "update-ref", branch, commit)
     return commit
 
