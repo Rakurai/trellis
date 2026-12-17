@@ -25,7 +25,7 @@ An operator opens a local Optimus project they have already worked on at the com
 
 ## Scope boundaries
 
-The first independently demonstrable increment is read-only browsing of an external target. The operator decision change applies to already supported Main actions. A general mechanism to write to arbitrary repositories, launch optimization from a selected iteration, integrate a selected change, migrate storage, tune scores, or control concurrent runs belongs later. No producer contract change is assumed. Preserve existing trust, launch approval and recovery safeguards.
+The first independently demonstrable increment is read-only browsing of an external target. The operator decision change applies to already supported Main actions. A general mechanism to write to arbitrary repositories, launch optimization from a selected iteration, integrate a selected change, migrate storage, tune scores, or control concurrent runs belongs later. No producer contract change is assumed. Preserve existing launch approval and recovery safeguards.
 
 ## Open questions
 

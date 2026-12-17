@@ -29,7 +29,6 @@ With the operator's authorization, an approved baseline proposal produces a real
 ## Scope boundaries
 
 - Excludes meaningful visual scoring. That is comfy-opt's later work and is tracked in the sibling ledger.
-- Excludes confidential content. No run in this feature uses it until the trusted-entry feature and comfy-opt's trusted-content boundary exist.
 - Excludes more than one output per approval until comfy-opt reports its capacity.
 - Excludes changing comfy-opt or Optimus. Needs go to the sibling ledger.
 - Excludes accepting a baseline as Main. Whether placeholder-scored evidence may be accepted belongs to the Main acceptance feature.
