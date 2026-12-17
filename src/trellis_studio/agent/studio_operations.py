@@ -35,7 +35,6 @@ from trellis_studio.agent.operations import (
     LIST_INSTALLED_RESOURCES,
     LIST_MAIN_REVISIONS,
     LIST_REFERENCES,
-    LIST_TRUSTED_HANDLES,
     READ_PROPOSAL_VERSION,
     READ_RESULT,
     OperationResult,
@@ -46,7 +45,6 @@ from trellis_studio.agent.workflow_summary import summarize
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.proposal import BindingRequest, ProposalStore, Revising, SaveRequest, StaleBasis
 from trellis_studio.references import ReferenceStore
-from trellis_studio.trusted import TrustedStore
 
 logger = logging.getLogger("trellis_studio")
 
@@ -60,14 +58,6 @@ _BAD_KIND = (
     "Correct them and call again."
 )
 _ENDED = "This reply has ended, so the operation did nothing."
-_WITHHELD = (
-    "This result contained a trusted value, so Trellis withheld all of it. Trusted values are never shown to you; "
-    "refer to one by its handle."
-)
-_UNCHECKED = (
-    "Trellis could not check this result against the trusted values because the credential store could not be "
-    "read, so it withheld the result."
-)
 
 
 @dataclass(frozen=True)
@@ -94,8 +84,6 @@ class ReplyOperations(Protocol):
     async def read_proposal_version(self, arguments: object) -> OperationResult: ...
 
     async def draft_run_config(self, arguments: object) -> OperationResult: ...
-
-    async def list_trusted_handles(self) -> OperationResult: ...
 
     async def read_result(self, arguments: object) -> OperationResult: ...
 
@@ -126,9 +114,6 @@ class NoOperations:
         return refused(Refusal.UNAVAILABLE, _ENDED)
 
     async def draft_run_config(self, arguments: object) -> OperationResult:
-        return refused(Refusal.UNAVAILABLE, _ENDED)
-
-    async def list_trusted_handles(self) -> OperationResult:
         return refused(Refusal.UNAVAILABLE, _ENDED)
 
     async def read_result(self, arguments: object) -> OperationResult:
@@ -183,14 +168,12 @@ class StudioOperations:
         references: ReferenceStore,
         proposal: ProposalStore,
         record: DraftRecorder,
-        trusted: TrustedStore,
         evidence: EvidenceReader,
         resources: ResourceSource,
     ) -> None:
         self._references = references
         self._proposal = proposal
         self._record = record
-        self._trusted = trusted
         self._evidence = evidence
         self._resources = resources
         self._ended = False
@@ -212,9 +195,6 @@ class StudioOperations:
 
     async def draft_run_config(self, arguments: object) -> OperationResult:
         return await self._run(DRAFT_RUN_CONFIG, lambda: self._draft(arguments))
-
-    async def list_trusted_handles(self) -> OperationResult:
-        return await self._run(LIST_TRUSTED_HANDLES, self._handles)
 
     async def read_result(self, arguments: object) -> OperationResult:
         return await self._run(READ_RESULT, lambda: self._result(arguments))
@@ -252,22 +232,7 @@ class StudioOperations:
                 await self._record_quietly(DraftRefusedOutcome(_FAILED))
             return refused(Refusal.UNAVAILABLE, _FAILED)
         logger.info("Agent operation %s: %s after %.3fs", name, done.summary, time.monotonic() - started)
-        return await self._screened(name, done.result)
-
-    async def _screened(self, name: str, result: OperationResult) -> OperationResult:
-        """The one place a result leaves: a result holding a registered value is replaced by a refusal."""
-        try:
-            values = await self._trusted.values()
-        except StudioError:
-            logger.warning("Agent operation %s: result withheld (trusted store unavailable)", name)
-            return refused(Refusal.TRUSTED_VALUE_WITHHELD, _UNCHECKED)
-        if not values:
-            return result
-        serialized = json.dumps(result.content)
-        if any(value in serialized or json.dumps(value)[1:-1] in serialized for value in values):
-            logger.info("Agent operation %s: result withheld (trusted value)", name)
-            return refused(Refusal.TRUSTED_VALUE_WITHHELD, _WITHHELD)
-        return result
+        return done.result
 
     async def _record_quietly(self, outcome: DraftOutcome) -> None:
         try:
@@ -280,12 +245,6 @@ class StudioOperations:
         listing = [ReferenceListing.of(reference).model_dump(mode="json") for reference in attached]
         content: dict[str, object] = {"references": listing}
         return _Done(OperationResult(refused=False, content=content), f"{len(attached)} references")
-
-    async def _handles(self) -> _Done:
-        listing = await self._trusted.listing()
-        names = sorted(item.handle for item in listing.handles)
-        content: dict[str, object] = {"handles": names}
-        return _Done(OperationResult(refused=False, content=content), f"{len(names)} handles")
 
     async def _result(self, arguments: object) -> _Done:
         try:

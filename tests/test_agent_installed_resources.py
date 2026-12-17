@@ -1,6 +1,6 @@
-"""The agent reads what ComfyUI has installed as names only (slice #215, R1 to R4), through real routes with ComfyUI a
-fake at the HTTP boundary, the Studio Agent runtime a fake and the credential store in memory. No real ComfyUI and no
-real agent call. The operation's wire contract is in `comfyui_support`.
+"""The agent reads what ComfyUI has installed as names only, through real routes with ComfyUI a fake at the HTTP
+boundary and the Studio Agent runtime a fake. No real ComfyUI and no real agent call. The operation's wire contract is
+in `comfyui_support`.
 """
 
 import json
@@ -33,7 +33,6 @@ from fake_agent import FakeAgent
 from fork_support import parent_send
 from thread_support import THREAD
 from trellis_studio.agent.prompt import render
-from trusted_support import CANARY, HANDLE, register
 
 BOTH: dict[str, object] = {"kind": None}
 PLANTED = (
@@ -284,70 +283,42 @@ def test_arguments_that_do_not_validate_are_refused_in_words_that_echo_nothing_t
     assert fake.requests == []
 
 
-@pytest.mark.parametrize("registered", [False, True], ids=["unregistered", "registered"])
 @pytest.mark.parametrize("healthy", [True, False], ids=["healthy", "failing"])
-def test_no_planted_value_reaches_the_agent_in_any_field_comfyui_answers_and_nothing_is_withheld_by_the_backstop(
-    baseline: BaselineProject,
-    engine: SubstituteEngine,
-    caplog: pytest.LogCaptureFixture,
-    registered: bool,
-    healthy: bool,
+def test_no_planted_value_reaches_the_agent_in_any_field_comfyui_answers(
+    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture, healthy: bool
 ) -> None:
     caplog.set_level(logging.DEBUG)
-
-    def wrap(marker: str) -> str:
-        return f"{marker}-{CANARY}" if registered else marker
-
     fake = FakeComfyUI(
         node_types={
             name: node_entry(
                 name,
-                display_name=wrap(PLANT_DISPLAY),
-                description=wrap(PLANT_DESCRIPTION),
-                category=wrap(PLANT_CATEGORY),
-                python_module=wrap(PLANT_MODULE),
+                display_name=PLANT_DISPLAY,
+                description=PLANT_DESCRIPTION,
+                category=PLANT_CATEGORY,
+                python_module=PLANT_MODULE,
             )
             for name in ("KSampler", "LoadImage")
         },
         folders={
-            "checkpoints": [f"{wrap(PLANT_DIRECTORY)}/real.safetensors", f"{wrap(HOST)}/models/other.safetensors"],
-            "loras": [f"{wrap(WINDOWS_HOST)}\\style.safetensors"],
+            "checkpoints": [f"{PLANT_DIRECTORY}/real.safetensors", f"{HOST}/models/other.safetensors"],
+            "loras": [f"{WINDOWS_HOST}\\style.safetensors"],
         },
-        system={"comfyui_version": VERSION, "argv": [wrap(PLANT_ARGV)]},
+        system={"comfyui_version": VERSION, "argv": [PLANT_ARGV]},
     )
     if not healthy:
         for path in ("/object_info", "/models"):
-            fake.answers[path] = httpx.Response(500, text=wrap(PLANT_ERROR))
+            fake.answers[path] = httpx.Response(500, text=PLANT_ERROR)
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent, resources=comfyui_inspector(fake)) as studio:
-        if registered:
-            assert register(studio, HANDLE, CANARY).status_code == 200
         assert parent_send(studio, "What is installed?").status_code == 202
         result = agent.reply(1).call("list_installed_resources", BOTH)
 
-    assert result.refused is False  # the fields are gone, so the backstop has nothing to withhold
+    assert result.refused is False
     shown = json.dumps(result.content)
     assert [marker for marker in PLANTED if marker in shown] == []
-    assert "PLANT" not in shown and CANARY not in shown
-    assert "PLANT" not in caplog.text and CANARY not in caplog.text
+    assert "PLANT" not in shown
+    assert "PLANT" not in caplog.text
     assert ("real.safetensors" in shown) is healthy
-
-
-def test_a_name_that_is_itself_a_registered_value_is_withheld_whole_by_the_backstop_and_listed_before_it_is_registered(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    fake = FakeComfyUI(folders={"checkpoints": [f"{CANARY}.safetensors", "plain.safetensors"]})
-    agent = FakeAgent()
-    with open_studio(baseline.path, engine, agent=agent, resources=comfyui_inspector(fake)) as studio:
-        assert parent_send(studio, "What is installed?").status_code == 202
-        reply = agent.reply(1)
-        before = reply.call("list_installed_resources", {"kind": "models"})
-        assert register(studio, HANDLE, CANARY).status_code == 200
-        after = reply.call("list_installed_resources", {"kind": "models"})
-
-    assert before.refused is False and f"{CANARY}.safetensors" in json.dumps(before.content)
-    assert after.refused is True and after.content["reason"] == "trusted_value_withheld"
-    assert CANARY not in json.dumps(after.content)
 
 
 def test_the_operation_logs_its_name_and_counts_and_nothing_comfyui_or_the_agent_said(
@@ -362,9 +333,9 @@ def test_the_operation_logs_its_name_and_counts_and_nothing_comfyui_or_the_agent
         assert text not in caplog.text, text
 
 
-def test_the_prompt_says_the_agent_has_eight_tools_and_that_an_unavailable_answer_is_not_an_empty_one() -> None:
+def test_the_prompt_says_the_agent_has_seven_tools_and_that_an_unavailable_answer_is_not_an_empty_one() -> None:
     instructions = render()
 
-    assert "exactly seven" not in instructions and "exactly eight" in instructions
+    assert "exactly seven" in instructions
     assert "list_installed_resources" in instructions
     assert "unavailable" in instructions

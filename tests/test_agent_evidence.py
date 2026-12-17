@@ -1,6 +1,6 @@
-"""The agent reads recorded evidence only through projections with no operator- or engine-authored text (slice #210,
-R1 to R7), through real routes and real Git, with the engine a substitute process, the Studio Agent runtime a fake and
-the credential store in memory. No real agent call. The operations' wire contract is in `evidence_support`.
+"""The agent reads recorded evidence through projections of identifiers, closed vocabularies and numbers, through real
+routes and real Git, with the engine a substitute process and the Studio Agent runtime a fake. No real agent call. The
+operations' wire contract is in `evidence_support`.
 """
 
 import asyncio
@@ -11,20 +11,15 @@ from typing import Any
 
 import pytest
 
-from agent_support import complete_draft, start_session
 from attempt_support import await_complete, fail_attempt, started_attempt
 from baseline_support import (
-    REFERENCE,
-    SLOT,
     BaselineProject,
     SubstituteEngine,
     complete_run_config,
     open_studio,
 )
 from evidence_support import (
-    FILENAME,
     PLANTED,
-    PURPOSE,
     RAW_RECORD,
     WORKFLOW,
     config_planting,
@@ -37,13 +32,11 @@ from evidence_support import (
 from fake_agent import FakeAgent, FakeReply
 from fork_support import fork_directory, parent_send, state_dir
 from main_support import plumb_revision
-from proposal_support import VERSIONS, FakeNodeTypes
 from substitute_engine import DIAGNOSTIC
-from thread_support import THREAD, attach
+from thread_support import THREAD
 from trellis_studio.agent.evidence import DamagedForkRecord, EvidenceReader, ReadyForkRecord
 from trellis_studio.agent.operations import OPERATION_NAMES
 from trellis_studio.agent.prompt import render
-from trusted_support import CANARY, HANDLE, register
 
 SECOND = "cd" * 16
 
@@ -62,62 +55,11 @@ def assert_in_words(message: object) -> None:
     assert isinstance(message, str) and message.endswith(".") and " " in message
 
 
-def test_the_agent_lists_references_by_identifier_media_type_and_role_in_the_order_they_were_attached(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    """Both references are stored as they were before roles existed, so each lists as unassigned (slice #223, R3)."""
-    baseline.add_reference(SECOND)
-    plant_reference(baseline.path)
-    agent = FakeAgent()
-    with open_studio(baseline.path, engine, agent=agent) as studio:
-        listing = reply_in(studio, agent).call("list_references")
-
-    assert listing.refused is False
-    assert listing.content == {
-        "references": [
-            {"id": REFERENCE, "media_type": "image/png", "role": "unassigned"},
-            {"id": SECOND, "media_type": "image/png", "role": "unassigned"},
-        ]
-    }
-    assert PURPOSE not in json.dumps(listing.content) and FILENAME not in json.dumps(listing.content)
-
-
-def test_reading_a_version_names_each_binding_by_reference_and_slot_and_never_its_purpose(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    plant_reference(baseline.path)
-    baseline.commit(config_planting())
-    agent = FakeAgent()
-    with open_studio(baseline.path, engine, agent=agent) as studio:
-        version = reply_in(studio, agent).call("read_proposal_version", {"version_id": None})
-
-    assert version.refused is False
-    run_config = version.content["run_config"]
-    assert isinstance(run_config, dict)
-    assert run_config["bindings"] == [{"reference_id": REFERENCE, "slot": SLOT}]
-    assert PURPOSE not in json.dumps(version.content)
-
-
-def test_the_agent_can_still_draft_a_binding_from_identifiers_and_the_stored_version_keeps_the_operators_purpose(
-    start_server: Any, tmp_path: Any
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    reference = attach(session.http, PURPOSE).json()["id"]
-
-    drafted = session.reply.call("draft_run_config", complete_draft(reference))
-
-    assert drafted.refused is False and drafted.content["readiness"] == {"kind": "ready"}
-    shown = session.http.get(f"{VERSIONS}/{drafted.content['version_id']}").json()
-    assert shown["run_config"]["bindings"] == [{"reference_id": reference, "purpose": PURPOSE, "slot": "Structure"}]
-
-
-def test_the_prompt_names_every_operation_and_no_longer_promises_text_the_agent_cannot_read() -> None:
+def test_the_prompt_names_every_operation() -> None:
     instructions = render()
 
     for name in OPERATION_NAMES:
         assert name in instructions, name
-    assert "their purpose, filename and size" not in instructions
-    assert "ids and purposes" not in instructions
 
 
 def test_a_result_is_read_as_state_scores_verdicts_and_slot_statuses_and_nothing_the_engine_wrote(
@@ -387,33 +329,25 @@ def test_a_failure_to_read_what_a_projection_needs_is_a_refusal_in_words_logged_
     assert carried_on.refused is False and thread.status_code == 200
 
 
-@pytest.mark.parametrize("registered", [False, True], ids=["unregistered", "registered"])
-def test_after_the_agent_calls_every_operation_no_planted_value_reaches_it_and_nothing_is_withheld_by_the_backstop(
+def test_after_the_agent_calls_every_operation_no_field_it_is_not_shown_reaches_it(
     baseline: BaselineProject,
     engine: SubstituteEngine,
     caplog: pytest.LogCaptureFixture,
     tmp_path: Any,
-    registered: bool,
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    wrap = (lambda marker: f"{marker} {CANARY}") if registered else (lambda marker: marker)
-    plant_reference(baseline.path, purpose=wrap(PURPOSE), filename=wrap(FILENAME))
+    plant_reference(baseline.path)
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent) as studio:
-        if registered:
-            assert register(studio, HANDLE, CANARY).status_code == 200
         reply = reply_in(studio, agent)
-        version, attempt_id = judged_attempt(
-            studio, baseline, engine, config_planting(wrap(PURPOSE)), WORKFLOW
-        )
+        version, attempt_id = judged_attempt(studio, baseline, engine, config_planting(), WORKFLOW)
         plant_result(baseline, attempt_id)
-        retitled_fork(studio, attempt_id, wrap(PLANTED["fork title"]))
+        retitled_fork(studio, attempt_id)
         revisions_of(baseline, version, attempt_id)
         arguments: dict[str, object | None] = {
             "list_references": None,
             "read_proposal_version": {"version_id": version},
             "draft_run_config": None,
-            "list_trusted_handles": None,
             "read_result": {"attempt_id": attempt_id},
             "list_main_revisions": None,
             "list_forks": None,
@@ -424,10 +358,7 @@ def test_after_the_agent_calls_every_operation_no_planted_value_reaches_it_and_n
 
     shown = {name: json.dumps(result.content) for name, result in results.items()}
     for name, result in results.items():
-        assert result.refused is False, name  # the fields are gone, so the backstop has nothing to withhold
+        assert result.refused is False, name
     planted = {**PLANTED, "host path": str(tmp_path), "resolved host path": str(tmp_path.resolve())}
     leaks = [(name, field) for name, text in shown.items() for field, value in planted.items() if value in text]
     assert leaks == []
-    if registered:
-        assert [name for name, text in shown.items() if CANARY in text] == []
-    assert CANARY not in caplog.text

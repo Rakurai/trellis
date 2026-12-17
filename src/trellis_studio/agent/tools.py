@@ -1,4 +1,4 @@
-"""The agent's eight operations as an in-process tool server. SDK types stay in the agent module."""
+"""The agent's seven operations as an in-process tool server. SDK types stay in the agent module."""
 
 import json
 import logging
@@ -20,7 +20,6 @@ from trellis_studio.agent.operations import (
     LIST_INSTALLED_RESOURCES,
     LIST_MAIN_REVISIONS,
     LIST_REFERENCES,
-    LIST_TRUSTED_HANDLES,
     OPERATION_NAMES,
     READ_PROPOSAL_VERSION,
     READ_RESULT,
@@ -41,11 +40,10 @@ _NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.\-]")
 _MAX_NAME = 80
 
 _LIST_DESCRIPTION = (
-    "List the project's references. Returns {references: [{id, media_type, role}]} in the order they were attached. "
-    "The role is what the operator said the reference is for: subject, structure, pose, palette, style, texture or "
-    "other, or unassigned for a reference attached before roles existed. The role tells references apart. A reference "
-    "has no purpose, filename or size here. When the roles do not settle which reference to use, ask the operator. "
-    "Never returns image content."
+    "List the project's references. Returns {references: [{id, purpose, filename, media_type}]} in the order they were "
+    "attached. The purpose is the operator's own words on what the reference is for, and filename and media_type "
+    "describe its file. Use them to tell references apart; when they do not settle which reference to use, ask the "
+    "operator. Never returns image content."
 )
 _READ_DESCRIPTION = (
     "Read one version of the proposal. Returns {kind: 'version', id, source ('agent' or 'operator'), readiness, "
@@ -56,10 +54,6 @@ _DRAFT_DESCRIPTION = (
     "Save a new version of the proposal from the whole state given. The only operation that changes anything. "
     "Returns {kind: 'saved', created, version_id, readiness}, where readiness lists every missing piece, or a "
     "refusal with a reason and a message saying what to change. A refusal saves nothing."
-)
-_HANDLES_DESCRIPTION = (
-    "List the handles of the trusted values the operator registered. Returns {handles: [name]}. A handle is a public "
-    "name you may discuss and refer to; the value behind it is never available to you."
 )
 _RESULT_DESCRIPTION = (
     "Read one recorded attempt by its identifier. Returns {kind: 'result', attempt_id, state ('running', 'complete' "
@@ -114,13 +108,10 @@ def _handler(
 
 
 def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
-    """One server exposing exactly the reply's eight operations."""
+    """One server exposing exactly the reply's seven operations."""
 
     async def list_references(_: Any) -> OperationResult:
         return await operations.list_references()
-
-    async def list_trusted_handles(_: Any) -> OperationResult:
-        return await operations.list_trusted_handles()
 
     async def list_main_revisions(_: Any) -> OperationResult:
         return await operations.list_main_revisions()
@@ -137,9 +128,6 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
         ),
         tool(DRAFT_RUN_CONFIG, _DRAFT_DESCRIPTION, _schema(DraftArguments))(
             _handler(DRAFT_RUN_CONFIG, operations.draft_run_config)
-        ),
-        tool(LIST_TRUSTED_HANDLES, _HANDLES_DESCRIPTION, {"type": "object", "properties": {}})(
-            _handler(LIST_TRUSTED_HANDLES, list_trusted_handles)
         ),
         tool(READ_RESULT, _RESULT_DESCRIPTION, _schema(ReadResultArguments))(
             _handler(READ_RESULT, operations.read_result)
@@ -163,7 +151,7 @@ def _loggable(name: object) -> str:
 
 
 async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _context: HookContext) -> Any:
-    """Let the eight operations through and deny every other tool by name, logging the name only."""
+    """Let the seven operations through and deny every other tool by name, logging the name only."""
     name = hook_input.get("tool_name")
     if name in ALLOWED_TOOLS:
         return {}
@@ -172,6 +160,6 @@ async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _c
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": "The Studio Agent can call only its eight Trellis operations.",
+            "permissionDecisionReason": "The Studio Agent can call only its seven Trellis operations.",
         }
     }

@@ -7,8 +7,8 @@ malformed or unreadable is recorded as `interrupted` exactly as one whose engine
 declares, no retained image, and no relaunch. The branch is released, so Approve and Run again judge it as any
 interrupted attempt. Reading the attempt, reading the run config, Approve and Run again each reconcile it, so each is
 tried as the first request to meet it. While the engine process is alive an unreadable report stays a typed failure
-(`engine_report_malformed`, nothing recorded, still running), in `trust/test_attempt_surfaces.py`. Nothing the engine
-wrote reaches a response, a record or a log; the log names the attempt and a fixed reason.
+(`engine_report_malformed`, nothing recorded, still running), in `results/test_failure_explanation.py`. Nothing the
+engine wrote reaches a response, a record or a log; the log names the attempt and a fixed reason.
 """
 
 import logging
@@ -18,9 +18,10 @@ import pytest
 
 from attempt_support import ATTEMPT, RUN_CONFIG, await_status
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
-from trust_support import Surfaces, assert_trusted_values_absent, marker
+from surface_support import Surfaces, assert_unsaid
 
-GARBAGE = f'{{"state": "{marker("engine-garbage")}", "outputs": [ {marker("x")}'
+UNREADABLE_TEXT = "ENGINE-UNREADABLE-TEXT"
+GARBAGE = f'{{"state": "{UNREADABLE_TEXT}", "outputs": [ '
 
 
 @pytest.mark.parametrize("first_request", ["attempt", "run_config", "approve", "run_again"])
@@ -67,4 +68,4 @@ def test_an_engine_that_died_leaving_an_unreadable_report_is_interrupted_and_rel
         assert config["can_run_again"] is True
         assert engine.launch_count() == 1  # nothing relaunched it
     assert any(attempt_id in r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING)
-    assert_trusted_values_absent(seen, baseline.path, caplog.text, [attempt_id])
+    assert_unsaid(seen, caplog.text, UNREADABLE_TEXT)

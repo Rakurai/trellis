@@ -3,9 +3,8 @@
 
 The whole `.git` directory is part of the comparison, so a lock file, a state directory, a reference, a new ref or a
 rewritten index is a failure. The Studio Agent is a fake that records any reply it is asked to start, the engine
-commands are a script that records any launch, and the credential store is the in-memory one every test gets, so an
-attempted action cannot reach an agent, an engine, a render or the developer's own store. The wire contract is stated
-in `read_only_support`.
+commands are a script that records any launch, so an attempted action cannot reach an agent, an engine or a render. The
+wire contract is stated in `read_only_support`.
 """
 
 import stat
@@ -13,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from browse_support import RUNS, available_image, error_kind, experiment_url, open_target
 from conftest import make_project
@@ -21,14 +21,12 @@ from optimus_target_support import observable_state, two_runs
 from read_only_support import LOCATION_WRITE, PNG_BYTES, READ_ONLY_KIND, WRITES, Write, marked_with_runs
 from trellis_studio.app import create_app
 from trellis_studio.engine_adapter import EngineCommands
-from trusted_support import MemoryKeyring, Response
 
 READS = (
     "/api/project/runs",
     "/api/project/conversations/integration",
     "/api/project/forks",
     "/api/project/references",
-    "/api/project/trusted",
 )
 
 
@@ -49,6 +47,11 @@ class Harness:
             project_path=self.project if started else None, agent=self.agent, engine_commands=self.commands
         )
         return TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
+
+
+def write_labelled(label: str) -> Write:
+    (found,) = [write for write in WRITES if write.label == label]
+    return found
 
 
 def attempt(studio: TestClient, write: Write) -> Response:
@@ -98,7 +101,7 @@ def test_a_studio_project_is_not_reported_read_only_even_when_it_holds_recorded_
 
 @pytest.mark.parametrize("write", WRITES, ids=[write.label for write in WRITES])
 def test_every_write_to_an_external_target_is_refused_before_anything_is_looked_up_and_changes_nothing(
-    write: Write, credential_store: MemoryKeyring, tmp_path: Path
+    write: Write, tmp_path: Path
 ) -> None:
     target = two_runs(tmp_path / "target")
     harness = Harness(target.path, tmp_path)
@@ -113,7 +116,6 @@ def test_every_write_to_an_external_target_is_refused_before_anything_is_looked_
     assert observable_state(target.path) == before
     assert harness.agent.requests == []
     assert not harness.launched.exists()
-    assert credential_store.entries == {}
 
 
 def test_the_refusals_are_the_whole_set_of_write_routes_so_a_new_route_cannot_slip_past(tmp_path: Path) -> None:
@@ -135,7 +137,6 @@ def _template(path: str) -> str:
     parts = path.split("/")
     replaced = {
         "ref-1": "{reference_id}",
-        "codename": "{handle}",
         "reply-1": "{reply_id}",
         "fork-1": "{fork_id}",
         "0" * 40: "{attempt_id}",
@@ -186,20 +187,15 @@ def test_a_message_to_an_external_target_never_contacts_the_agent(tmp_path: Path
     assert observable_state(target.path) == before
 
 
-def test_a_studio_project_with_recorded_runs_keeps_its_references_trusted_values_and_conversation(
-    credential_store: MemoryKeyring, tmp_path: Path
-) -> None:
+def test_a_studio_project_with_recorded_runs_keeps_its_references_and_conversation(tmp_path: Path) -> None:
     marked = marked_with_runs(tmp_path / "marked")
     harness = Harness(marked.path, tmp_path)
 
     with harness.app() as studio:
-        attached = attempt(studio, WRITES[0])
-        registered = attempt(studio, WRITES[2])
-        sent = attempt(studio, WRITES[4])
+        attached = attempt(studio, write_labelled("attach a reference"))
+        sent = attempt(studio, write_labelled("message Integration"))
 
     assert attached.status_code == 201, attached.text
-    assert registered.status_code == 200, registered.text
     assert sent.status_code == 202, sent.text
     assert len(harness.agent.requests) == 1
-    assert list(credential_store.entries.values()) == ["TRELLIS-CANARY-260"]
     assert (marked.path / ".git" / "trellis-studio").is_dir()

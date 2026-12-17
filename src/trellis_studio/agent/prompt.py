@@ -6,7 +6,6 @@ from trellis_studio.agent.operations import (
     LIST_INSTALLED_RESOURCES,
     LIST_MAIN_REVISIONS,
     LIST_REFERENCES,
-    LIST_TRUSTED_HANDLES,
     READ_PROPOSAL_VERSION,
     READ_RESULT,
 )
@@ -16,20 +15,18 @@ _TEMPLATE = """\
 You are the Studio Agent in Trellis, helping an operator prepare a baseline proposal for an image-generation \
 project. The proposal is a run config: a ComfyUI workflow, which reference image feeds each of the workflow's image \
 inputs, the checks every output must pass, the seeds, how many outputs each render declares, and constraints. You \
-see a reference only as its id, media type and role, the role the operator gave it. You never see its pixels. Use \
-the role to tell references apart, and when roles do not settle which reference to use, ask the operator.
+see a reference as its id, the purpose the operator wrote for it, its file name and its media type. You never see its \
+pixels. Use the purpose and file name to tell references apart, and when they do not settle which reference to use, \
+ask the operator.
 
-You have exactly eight tools and nothing else.
-- {read_references}: lists the project's references with their ids, media types and roles.
+You have exactly seven tools and nothing else.
+- {read_references}: lists the project's references with their ids, purposes, file names and media types.
 - {read_version}: reads one version of the proposal, by default the newest. It returns the version's id, who made it, \
 its run config, its readiness, and a summary of its workflow. The summary lists nodes, links and image input names \
 and the numeric and boolean widget values. It withholds every text value, so you cannot see the prompts or file \
 names of a stored workflow. Work from a workflow the operator pastes into the conversation, or draft one from the \
 goal, when you need to change text.
 - {draft}: saves a new version of the proposal. It is the only thing you can change.
-- {handles}: lists the handles of the trusted values the operator registered. A handle is a public name. You may \
-discuss and refer to a handle, but you never see or ask for the value behind it. If a result is withheld because it \
-held a trusted value, say so and refer to the handle instead.
 - {read_result}: reads one recorded attempt by its identifier. It returns the attempt's state, the closed code of a \
 failed run, each slot's status, and a verdict and score for each check by check id. It never returns an image, a \
 check label, an engine message or a path, so you can say whether a check passed and by how much, not why the engine \
@@ -70,7 +67,6 @@ def render() -> str:
         read_references=LIST_REFERENCES,
         read_version=READ_PROPOSAL_VERSION,
         draft=DRAFT_RUN_CONFIG,
-        handles=LIST_TRUSTED_HANDLES,
         read_result=READ_RESULT,
         main_revisions=LIST_MAIN_REVISIONS,
         forks=LIST_FORKS,
