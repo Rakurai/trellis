@@ -476,26 +476,49 @@ test("the controls offer no way to edit, launch, accept or integrate", async () 
   expect(main.getAllByRole("combobox")).toHaveLength(1);
 });
 
-test("an abandoned record is not set beside a base and keeps its existing page", async () => {
-  pages[SECOND] = { ...pages[SECOND]!, outcome: "abandoned", abandonment: { reason: "no_viable_change" }, image: { status: "unavailable", reason: "missing", message: "No media were recorded." } };
+/** Opens an abandoned `SECOND` that still holds the given media, through the same path as any other record. */
+async function openAbandoned(media: Json, search = "") {
+  pages[SECOND] = { ...pages[SECOND]!, outcome: "abandoned", abandonment: { reason: "no_viable_change" }, ...media };
   try {
-    window.history.replaceState(null, "", "/");
-    render(<App api={fakeTarget()} />);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("tab", { name: "Open a project" }));
-    await user.clear(screen.getByRole("textbox", { name: "Project directory" }));
-    await user.type(screen.getByRole("textbox", { name: "Project directory" }), "/projects/lighthouse");
-    await user.click(screen.getByRole("button", { name: "Open project" }));
-    await screen.findByRole("navigation", { name: "Project sidebar" });
-    window.history.pushState(null, "", `/runs/${OLDER.id}/experiments/${SECOND}`);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    const main = within(await screen.findByRole("main"));
-
-    expect(await main.findByText("Reason: no_viable_change")).toBeInTheDocument();
-    expect(main.queryByRole("region", { name: "Comparison" })).toBeNull();
-    expect(main.queryByRole("img")).toBeNull();
-    expect(requested).toEqual([]);
+    return await openExperiment(SECOND, OLDER.id, search);
   } finally {
     pages[SECOND] = { run: OLDER, commit: SECOND, experiment: "exp-002", outcome: "success", abandonment: null, image: image(`/img/${SECOND}`), outputs: [] };
   }
+}
+
+test("an abandoned record without media states its reason and no-image words and is still set beside its base", async () => {
+  const { main } = await openAbandoned({ image: { status: "unavailable", reason: "missing", message: "No media were recorded." } });
+
+  expect(await main.findByText("Reason: no_viable_change")).toBeInTheDocument();
+  const selected = within(main.getByRole("region", { name: "Selected images" }));
+  expect(selected.queryByRole("img")).toBeNull();
+  expect(selected.getByText(/no media|no image/i)).toBeInTheDocument();
+  const base = within(await main.findByRole("region", { name: "Base images" }));
+  expect(await base.findByRole("img", { name: "Base image of exp-001" })).toBeInTheDocument();
+  expect(main.getByRole("combobox", { name: "Compare with" })).toBeInTheDocument();
+  expect(main.getByRole("region", { name: "Message subject" })).toHaveTextContent(SECOND);
+});
+
+test("an abandoned record that retained an image keeps it inspectable and shows an empty tree diff as empty", async () => {
+  comparisons = { [SECOND]: { ...ordinary, edits: { status: "available", changes: [] }, diff: { status: "available", text: "" } } };
+  const { main } = await openAbandoned({});
+
+  expect(await main.findByText("Reason: no_viable_change")).toBeInTheDocument();
+  expect(await within(main.getByRole("region", { name: "Selected images" })).findByRole("img", { name: "Output of exp-002" })).toHaveAttribute("src", `/img/${SECOND}`);
+  expect(await within(main.getByRole("region", { name: "Base images" })).findByRole("img", { name: "Base image of exp-001" })).toBeInTheDocument();
+  expect(await main.findByText(/No workflow edits/)).toBeInTheDocument();
+  expect(main.getByText(/The diff is empty/)).toBeInTheDocument();
+  expect(main.queryByRole("button", { name: "Show the unified diff" })).toBeNull();
+});
+
+test("an operator-selected base applies to an abandoned record and leaves its selection alone", async () => {
+  comparisons = { [SECOND]: ordinary, [`${SECOND}?base=${OTHER}`]: { ...ordinary, base: { status: "selected", run: NEWER, commit: OTHER, experiment: "exp-001", kind: "experiment" } } };
+  const { main, user } = await openAbandoned({});
+
+  await user.selectOptions(await main.findByRole("combobox", { name: "Compare with" }), OTHER);
+
+  expect(await main.findByText("Selected base")).toBeInTheDocument();
+  expect(window.location.search).toBe(`?base=${OTHER}`);
+  expect(window.location.pathname).toBe(`/runs/${OLDER.id}/experiments/${SECOND}`);
+  expect(main.getByText("Reason: no_viable_change")).toBeInTheDocument();
 });

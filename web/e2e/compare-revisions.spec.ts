@@ -501,3 +501,51 @@ test("at 1440 by 1200 the images, summary and diff share the main region and the
   await comparison.screenshot({ path });
   await testInfo.attach("comparison", { path, contentType: "image/png" });
 });
+
+test("an abandoned record with a retained image is compared like any other and its unchanged tree reads as an empty diff", async ({ page, studio }) => {
+  const target = buildTarget(join(studio.scratch, "lighthouse"));
+  // An abandoned record made on the run's tip without touching its tree, carrying its own evidence, one retained picture and an
+  // explicit measured-parent trailer that names the run's latest experiment, whose tree it shares.
+  const message = [
+    "clo-abandoned: exp-003 (no_viable_change)",
+    "",
+    '```json\n{"reason": "no_viable_change"}\n```',
+    "",
+    [
+      `CLO-Run: ${OLDER}`,
+      "CLO-Experiment: exp-003",
+      "CLO-Outcome: abandoned",
+      "CLO-Abandoned: no_viable_change",
+      `CLO-Measured-Parent: ${target.older2}`,
+      `CLO-Evidence: evidence/${OLDER}/exp-003.json`,
+      "CLO-Schema: 1",
+      `CLO-Output-Dir: ${OLDER}/exp-003`,
+    ].join("\n"),
+  ].join("\n");
+  const abandoned = commitOnBranch(target.path, OLDER, message);
+  writeArtifacts(target.path, join(OLDER, "exp-003"), "exp-003", `${OLDER}/exp-003`, ONE_SLOT);
+
+  await openThroughChooser(page, studio.url, target.path);
+  await selectExperiment(page, OLDER, "exp-003", abandoned);
+  const main = page.getByRole("main");
+
+  // What the record itself states stays: the abandonment, its reason and the subject a message would carry.
+  await expect(main.getByText("Abandoned", { exact: true })).toBeVisible();
+  await expect(main.getByText("Reason: no_viable_change")).toBeVisible();
+  await expect(main.getByRole("region", { name: "Message subject", exact: true })).toContainText(abandoned);
+
+  // Its retained image is inspectable, and the same comparison controls and base sit beside it.
+  const comparison = main.getByRole("region", { name: "Comparison", exact: true });
+  await expect(comparison.getByRole("combobox", { name: "Compare with" })).toBeVisible();
+  await expectPicture(page, comparison.getByRole("region", { name: "Selected images", exact: true }).getByRole("img", { name: "Output of exp-003" }), slotImage(`${OLDER}/exp-003`, ONE_SLOT[0]!));
+  const base = comparison.getByRole("region", { name: "Base images", exact: true });
+  await expect(base).toContainText("Measured parent");
+  await expect(base).toContainText("recorded by the record itself");
+  await expect(base).toContainText(`Commit ${target.older2}`);
+
+  // The tree is the tip's own, so the known diff is empty and no edits are listed.
+  await expect(comparison.getByRole("region", { name: "Edit summary", exact: true })).toContainText("No workflow edits");
+  const diff = comparison.getByRole("region", { name: "Source diff", exact: true });
+  await expect(diff).toContainText("The diff is empty");
+  await expect(diff.getByRole("button", { name: "Show the unified diff" })).toHaveCount(0);
+});

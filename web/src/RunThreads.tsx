@@ -237,12 +237,7 @@ function Experiment({ page }: { page: ExperimentPage }) {
           <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{`Reason: ${page.abandonment.reason}`}</Typography>
         </Box>
       )}
-      {/* An abandoned record holds no media or measures of its own, so it is not set beside a base. */}
-      {page.abandonment.kind === "abandoned" ? (
-        pictures
-      ) : (
-        <ExperimentComparison key={page.commit} run={page.run} commit={page.commit} experiment={page.experiment} selectedImages={pictures} />
-      )}
+      <ExperimentComparison key={page.commit} run={page.run} commit={page.commit} experiment={page.experiment} selectedImages={pictures} />
     </Box>
   );
 }

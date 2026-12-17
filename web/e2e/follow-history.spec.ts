@@ -275,7 +275,11 @@ test("an earlier experiment, its image and its message subject stay selected whe
   await page.goto(new URL(`/runs/${new URL(page.url()).pathname.split("/")[2]}/experiments/${target.abandoned}`, page.url()).toString());
   await expect(main.getByText("Abandoned", { exact: true })).toBeVisible();
   await expect(main.getByText(`Reason: ${ABANDON_REASON}`)).toBeVisible();
-  await expect(main.getByRole("img")).toHaveCount(0);
+  // Only the selected record's own region holds no image; the base beside it is identified and distinct.
+  await expect(main.getByRole("region", { name: "Selected images" }).getByRole("img")).toHaveCount(0);
+  const abandonedBase = main.getByRole("region", { name: "Base images" });
+  await expect(abandonedBase).toContainText("Comparison base");
+  await expect(abandonedBase.getByRole("img").first()).toBeVisible();
   await expect(main.getByRole("region", { name: "Message subject" })).toContainText(target.abandoned);
 
   // Open the earlier experiment through the run's list.
