@@ -20,12 +20,15 @@ export function StudioGate() {
   // A browse address is read from the address alone. Its Workspace is the same element as Integration's, so moving
   // between them keeps the workspace regions in place instead of remounting them.
   const experiment = matchPath("/runs/:runId/experiments/:commit", pathname);
+  const baseline = matchPath("/runs/:runId/baseline", pathname);
   const run = matchPath("/runs/:runId", pathname);
   const browse = experiment
-    ? { runId: experiment.params.runId ?? "", commit: experiment.params.commit ?? null }
-    : run
-      ? { runId: run.params.runId ?? "", commit: null }
-      : undefined;
+    ? { runId: experiment.params.runId ?? "", commit: experiment.params.commit ?? null, baseline: false }
+    : baseline
+      ? { runId: baseline.params.runId ?? "", commit: null, baseline: true }
+      : run
+        ? { runId: run.params.runId ?? "", commit: null, baseline: false }
+        : undefined;
   if (!project) return <ProjectChooser suggestedDirectory={suggested_directory} openFailure={open_failure} />;
   return (
     <Routes>
@@ -35,6 +38,7 @@ export function StudioGate() {
       <Route path="/results/:attemptId" element={<ResultWorkspace project={project} />} />
       <Route path="/main/revisions/:number" element={<RevisionWorkspace project={project} />} />
       <Route path="/runs/:runId" element={<Workspace project={project} location={null} browse={browse} />} />
+      <Route path="/runs/:runId/baseline" element={<Workspace project={project} location={null} browse={browse} />} />
       <Route path="/runs/:runId/experiments/:commit" element={<Workspace project={project} location={null} browse={browse} />} />
       <Route path="*" element={<Workspace project={project} location={null} />} />
     </Routes>
