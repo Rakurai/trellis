@@ -29,7 +29,9 @@ the process without sleeping:
 
 A test shapes what the run reports with `report.json`, a JSON object:
 
-- `outputs`: a list, one entry per output in order, each with optional `status` (`scored`, `render_failed`,
+- `outputs`: a list, one entry per output in order, each with optional `png` (`metadata` writes `metadata_png`, a valid
+  PNG carrying prompt and workflow text, in place of the default signature-only bytes), optional `status`
+  (`scored`, `render_failed`,
   `evaluator_failed_with_image`, `evaluator_failed_without_image`, `missing`, `absent` for an output the manifest
   omits entirely, or any other string, written unchanged with an image so a test can offer an unknown status), optional
   `scores` (axis to number) and optional `checks` (check name to `true` or `false`, to a status `passed`, `failed` or
@@ -52,8 +54,10 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import sys
 import time
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +76,24 @@ IMAGE_NAME = "ComfyUI_00001_.png"
 def fake_png(seed: int, index: int = 0) -> bytes:
     """The bytes this engine writes as the image rendered for `seed` at output `index`."""
     return b"\x89PNG\r\n\x1a\n" + f"substitute-image-{seed}-{index}".encode()
+
+
+PROMPT_TEXT = '{"3": {"class_type": "KSampler", "inputs": {"seed": 11}}} SYNTHETIC-PROMPT-5d2b'
+WORKFLOW_TEXT = '{"nodes": [{"id": 3, "type": "KSampler"}], "note": "SYNTHETIC-WORKFLOW-9c41"}'
+
+
+def _chunk(kind: bytes, data: bytes = b"") -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+def metadata_png(seed: int, index: int = 0) -> bytes:
+    """A valid one-pixel PNG, different per `seed` and `index`, whose tEXt chunks carry a synthetic `prompt` and
+    `workflow` as an engine embeds them. A report output asks for it with `"png": "metadata"`."""
+    header = _chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
+    texts = _chunk(b"tEXt", b"prompt\x00" + PROMPT_TEXT.encode())
+    texts += _chunk(b"tEXt", b"workflow\x00" + WORKFLOW_TEXT.encode())
+    pixel = _chunk(b"IDAT", zlib.compress(bytes([0, (seed * 7 + index * 31) % 256])))
+    return b"\x89PNG\r\n\x1a\n" + header + texts + pixel + _chunk(b"IEND")
 
 
 def shape(name: str) -> dict[str, Any]:
@@ -234,7 +256,8 @@ def run_evaluate(target: Path) -> None:
         if kind not in WITHOUT_IMAGE:
             file = f"outputs/replica-0/{node_id}-0/{IMAGE_NAME}"
             (evaluation / file).parent.mkdir(parents=True, exist_ok=True)
-            (evaluation / file).write_bytes(fake_png(seed, index))
+            image = metadata_png(seed, index) if wanted.get("png") == "metadata" else fake_png(seed, index)
+            (evaluation / file).write_bytes(image)
         scores = None
         if kind == "scored":
             scores = wanted.get("scores", {axis: defaults.get(axis, 0.0) for axis in axes})
