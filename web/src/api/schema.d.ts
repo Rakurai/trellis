@@ -507,6 +507,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/runs/{run_id}/experiments/{commit}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Experiment Comparison */
+        get: operations["project_experiment_comparison_api_project_runs__run_id__experiments__commit__comparison_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/runs/{run_id}/experiments/{commit}/image": {
         parameters: {
             query?: never;
@@ -772,6 +789,19 @@ export interface components {
             /** Image Url */
             image_url: string;
         };
+        /** BaseUnavailable */
+        BaseUnavailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_measured_parent" | "unresolved_parent";
+        };
         /** BaselineNotRecorded */
         BaselineNotRecorded: {
             /**
@@ -899,6 +929,43 @@ export interface components {
             slot_id: string | null;
             verdict: components["schemas"]["Verdict"];
         };
+        /** ComparedRecord */
+        ComparedRecord: {
+            /** Commit */
+            commit: string;
+            /** Experiment */
+            experiment: string;
+        };
+        /**
+         * ComparisonView
+         * @description One experiment against its comparison base, from the project's Git records alone. Nothing here is commit
+         *     prose: no hypothesis, change or lesson text passes through.
+         */
+        ComparisonView: {
+            selected: components["schemas"]["ComparedRecord"];
+            /** Base */
+            base: components["schemas"]["MeasuredParent"] | components["schemas"]["SelectedBase"] | components["schemas"]["BaseUnavailable"];
+            /** Edits */
+            edits: components["schemas"]["EditsAvailable"] | components["schemas"]["EditsUnavailable"];
+            /** Diff */
+            diff: components["schemas"]["DiffAvailable"] | components["schemas"]["DiffUnavailable"];
+            /** Measures */
+            measures: components["schemas"]["Measure"][];
+            /** Checks */
+            checks: components["schemas"]["ConstraintCheck"][];
+            /** Evidence Ref */
+            evidence_ref: string | null;
+        };
+        /** ConstraintCheck */
+        ConstraintCheck: {
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "unverified";
+        };
         /** CreateProjectRequest */
         CreateProjectRequest: {
             /** Directory */
@@ -936,6 +1003,30 @@ export interface components {
             kind: "detection";
             holds_when: components["schemas"]["DetectionState"];
         };
+        /** DiffAvailable */
+        DiffAvailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "available";
+            /** Text */
+            text: string;
+        };
+        /** DiffUnavailable */
+        DiffUnavailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
+            /**
+             * Reason
+             * @default base_missing
+             * @enum {string}
+             */
+            reason: "base_missing" | "diff_too_large";
+        };
         /**
          * Direction
          * @enum {string}
@@ -968,6 +1059,29 @@ export interface components {
             version_id: string;
             /** Created */
             created: boolean;
+        };
+        /** EditsAvailable */
+        EditsAvailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "available";
+            /** Changes */
+            changes: components["schemas"]["WorkflowChange"][];
+        };
+        /** EditsUnavailable */
+        EditsUnavailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "base_missing" | "source_missing" | "source_unreadable";
         };
         /** EmptyMain */
         EmptyMain: {
@@ -1004,7 +1118,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "trusted_entry_invalid" | "trusted_store_unavailable" | "trusted_entry_failed" | "trusted_value_detected" | "trusted_handle_not_found" | "run_not_found" | "experiment_not_found" | "baseline_not_found";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "trusted_entry_invalid" | "trusted_store_unavailable" | "trusted_entry_failed" | "trusted_value_detected" | "trusted_handle_not_found" | "run_not_found" | "experiment_not_found" | "baseline_not_found" | "base_not_found";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1311,6 +1425,7 @@ export interface components {
             /** Message */
             message: string;
         };
+        JsonValue: unknown;
         /** LocationRequest */
         LocationRequest: {
             /** Location */
@@ -1333,6 +1448,33 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /** Measure */
+        Measure: {
+            /** Name */
+            name: string;
+            /** Selected */
+            selected: components["schemas"]["MeasureTaken"] | components["schemas"]["MeasureUnavailable"];
+            /** Base */
+            base: components["schemas"]["MeasureTaken"] | components["schemas"]["MeasureUnavailable"];
+        };
+        /** MeasureTaken */
+        MeasureTaken: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "measured";
+            /** Value */
+            value: number;
+        };
+        /** MeasureUnavailable */
+        MeasureUnavailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
+        };
         /** MeasuredBaseline */
         MeasuredBaseline: {
             /**
@@ -1354,6 +1496,33 @@ export interface components {
              * @enum {string}
              */
             kind: "measured";
+        };
+        /**
+         * MeasuredParent
+         * @description The automatic base: named by a valid `CLO-Measured-Parent` trailer (`recorded`) or derived as the producer
+         *     derives it (`derived`).
+         */
+        MeasuredParent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "measured_parent";
+            run: components["schemas"]["RunReference"];
+            /** Commit */
+            commit: string;
+            /** Experiment */
+            experiment: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "experiment" | "baseline" | "start";
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "recorded" | "derived";
         };
         /** MessageAccepted */
         MessageAccepted: {
@@ -1815,6 +1984,24 @@ export interface components {
             /** Image */
             image: components["schemas"]["trellis_studio__approval__AvailableImage"] | components["schemas"]["trellis_studio__approval__UnavailableImage"];
         };
+        /** SelectedBase */
+        SelectedBase: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "selected";
+            run: components["schemas"]["RunReference"];
+            /** Commit */
+            commit: string;
+            /** Experiment */
+            experiment: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "experiment" | "baseline" | "start";
+        };
         /** SendRequest */
         SendRequest: {
             /** Text */
@@ -2044,6 +2231,22 @@ export interface components {
             readiness: components["schemas"]["Ready"] | components["schemas"]["Incomplete"] | components["schemas"]["Unreadable"];
             run_config: components["schemas"]["RunConfig"] | null;
             graph: components["schemas"]["WorkflowGraph"] | null;
+        };
+        /** WorkflowChange */
+        WorkflowChange: {
+            /** Node */
+            node: string;
+            /** Class Type */
+            class_type: string | null;
+            /** Input */
+            input: string;
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "changed" | "removed";
+            before: components["schemas"]["JsonValue"];
+            after: components["schemas"]["JsonValue"];
         };
         /** WorkflowGraph */
         WorkflowGraph: {
@@ -3838,6 +4041,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExperimentView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_experiment_comparison_api_project_runs__run_id__experiments__commit__comparison_get: {
+        parameters: {
+            query?: {
+                base?: string | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+                commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonView"];
                 };
             };
             /** @description Not Found */

@@ -1,10 +1,11 @@
 import { Alert, Box, Chip, CircularProgress, Link, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
+import { mono, sectionLabel } from "./browseStyles";
+import { ExperimentComparison } from "./Comparison";
+import { Outputs, RetainedPicture } from "./RetainedImages";
 import {
   type BaselinePage,
   type ExperimentPage,
-  type RetainedImage,
-  type RetainedOutput,
   type RunBaseline,
   type RunThread,
   useBaseline,
@@ -12,18 +13,8 @@ import {
   useRunList,
 } from "./runQueries";
 
-const sectionLabel = {
-  fontSize: 11,
-  fontWeight: 600,
-  letterSpacing: ".07em",
-  textTransform: "uppercase",
-  color: "#9097A1",
-} as const;
-
 /** The browse address a sidebar or page selection comes from: a run, its baseline, or one of its experiments by commit. */
 export type RunSelection = { runId: string; commit: string | null; baseline: boolean };
-
-const mono = { fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace", fontSize: 12 } as const;
 
 /** The target's run threads, one link per run branch, marked while open. Nothing is shown for a project that records no run. */
 export function RunList({ openRunId }: { openRunId: string | undefined }) {
@@ -230,6 +221,7 @@ function ExperimentPanel({ runId, commit }: { runId: string; commit: string }) {
 }
 
 function Experiment({ page }: { page: ExperimentPage }) {
+  const pictures = page.outputs.length > 1 ? <Outputs outputs={page.outputs} thumb /> : <RetainedPicture image={page.image} alt={`Output of ${page.experiment}`} thumb />;
   return (
     <Box component="section" aria-label={page.experiment} sx={{ mt: 2 }}>
       <Typography component="h2" sx={{ fontSize: 16, fontWeight: 600, mb: 0.5 }}>
@@ -245,7 +237,7 @@ function Experiment({ page }: { page: ExperimentPage }) {
           <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{`Reason: ${page.abandonment.reason}`}</Typography>
         </Box>
       )}
-      {page.outputs.length > 1 ? <Outputs outputs={page.outputs} /> : <RetainedPicture image={page.image} alt={`Output of ${page.experiment}`} />}
+      <ExperimentComparison key={page.commit} run={page.run} commit={page.commit} experiment={page.experiment} selectedImages={pictures} />
     </Box>
   );
 }
@@ -260,37 +252,6 @@ function MessageSubject({ branch, commit }: { branch: string; commit: string }) 
       <Typography sx={{ ...sectionLabel, pb: "4px" }}>Message subject (read only)</Typography>
       <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>{branch}</Typography>
       <Typography sx={mono}>{commit}</Typography>
-    </Box>
-  );
-}
-
-function RetainedPicture({ image, alt }: { image: RetainedImage; alt: string }) {
-  return image.kind === "available" ? (
-    <Box component="img" src={image.url} alt={alt} sx={{ maxWidth: 480, width: "100%", borderRadius: "8px", display: "block" }} />
-  ) : (
-    <Typography sx={{ fontSize: 13, p: 2, maxWidth: 480, border: "1px dashed #3A3F47", borderRadius: "8px" }}>{image.words}</Typography>
-  );
-}
-
-/**
- * Every slot of the selected experiment, in the wire's order. The replica names the manifest that holds the slot. A slot whose
- * image does not match its record keeps its full slot label, prefixed as an unverified manifest entry so it is not attested
- * as that identity, and its reason stays in the studio's words. Positions key the items, since a producer may state one identity twice.
- */
-function Outputs({ outputs }: { outputs: RetainedOutput[] }) {
-  return (
-    <Box component="ul" aria-label="Outputs" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "16px", maxWidth: 480 }}>
-      {outputs.map((output, position) => {
-        const corrupt = output.image.kind === "unavailable" && output.image.reason === "identity_mismatch";
-        const slot = `Replica ${output.replica} · node ${output.node} · output ${output.index}`;
-        const name = corrupt ? `Unverified manifest entry · ${slot}` : slot;
-        return (
-          <Box component="li" key={position}>
-            <Typography sx={{ ...sectionLabel, pb: "6px" }}>{`${name} · ${output.result}`}</Typography>
-            <RetainedPicture image={output.image} alt={`${name} · ${output.result}`} />
-          </Box>
-        );
-      })}
     </Box>
   );
 }
