@@ -508,6 +508,7 @@ export function fakeStudio(options: Options = {}) {
         attempts: [],
         can_run_again: false,
       });
+    if (path === "/api/project/runs" && request.method === "GET") return Response.json({ runs: [] });
     const handled = await proposal.handle(path, request);
     if (handled) return handled;
     return new Response(null, { status: 404 });
