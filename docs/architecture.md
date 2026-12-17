@@ -38,6 +38,10 @@ Treat the selected Optimus repository as the authoritative experiment history. D
 
 Validate run and output identities and safe file access before exposing media. Interpret evaluator fields independently. A reader that cannot interpret a score can still display an attributable, safe image. Never turn opaque data into trusted text or a new execution instruction.
 
+Use the full measured parent commit recorded by Optimus for the default workflow comparison. Keep chronological history separate. Show an unresolved base when a new record lacks a verifiable parent. Never substitute the branch tip or infer a base from scores. Read archived records under their original semantics, preserving historical outcomes, real descriptions and evidence. Keep historical interpretation confined to reading. New launches use only the supported provider contract. Surface obsolete settings for correction before launch. Never translate them into new execution instructions or retry on an older engine.
+
+Resolve a committed output through the final experiment record. Distinguish execution attempts even across repairs and retries. Never substitute an earlier attempt’s file when the final image is missing. A Git clone can preserve comparisons without containing the media.
+
 ### Writable Studio projects and compatibility
 
 Studio creates and reopens the following format. Preserve its records across upgrades. A standalone evaluation is distinct from a committed Optimus experiment.

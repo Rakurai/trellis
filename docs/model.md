@@ -6,6 +6,14 @@ This document owns the meaning of Trellis's distinctive domain structures. Types
 
 A run thread follows an Optimus branch. An iteration identifies a recorded experiment within its run. Use its source revision and measured parent when explaining change. A measured baseline, an abandoned experiment and an independent standalone evaluation are distinct. A Studio attempt ID is optional context for browsing. The remaining proposal and attempt records describe operations performed by Studio.
 
+### Measurement and search eligibility
+
+For new Optimus records, `measured` means the experiment produced a finite value for the configured primary metric. Zero counts. A different metric alone cannot substitute for the primary one. Preserve the full set of recorded metrics even when the primary value is missing.
+
+Optimus determines which results can supply an automatic starting point under its configured constraints. A measured result can be ineligible. A warning alone adds no constraint. Unknown eligibility never supplies an automatic parent. Operator selection is independent of that decision.
+
+The measured parent identifies the exact revision used to build a candidate. The previous experiment in time can be a different revision. A repair or retry can create several execution attempts for one experiment. Those attempts are distinct from each other and from a Studio approval.
+
 ## Run config
 
 These completeness rules apply to creating a Studio baseline proposal. They never gate opening an existing project, viewing a result or accepting a reviewed change.

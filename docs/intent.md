@@ -25,6 +25,8 @@ Sending a message authorizes a reply. The Studio Agent asks brief clarifying que
 
 Open the target without importing, checking out a branch or writing Studio metadata to it. An external project's history is passive and read-only, and needs no Studio marker. Follow a run branch, select a recorded iteration and inspect its actual workflow difference, outputs and measures. A missing file or unsupported evaluator leaves the rest of the result visible. The operator can compare earlier and later iterations independently of ranking or run status. The same link resolves after restart without chat or a Studio-created attempt.
 
+Show what changed from the workflow the experiment actually used. Keep the order of experiments visible even when the search skipped a result as a starting point. Let the operator inspect each recorded measurement, the reason for any search restriction and any gaps in the evidence. Never hide or discard an experiment because of its outcome, a warning, an unknown value or the optimizer’s choice.
+
 ## From first render to Main
 
 1. The operator describes the goal and supplies references or a starting workflow. A short exchange can clarify requirements and prepare the tool inputs.
