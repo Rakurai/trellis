@@ -29,7 +29,9 @@ the process without sleeping:
 
 A test shapes what the run reports with `report.json`, a JSON object:
 
-- `outputs`: a list, one entry per output in order, each with optional `status` (`scored`, `render_failed`,
+- `outputs`: a list, one entry per output in order, each with optional `png` (a `synthetic_png` variant written in
+  place of the default signature-only bytes, so a test can retain a structurally valid or deliberately unsafe PNG),
+  optional `status` (`scored`, `render_failed`,
   `evaluator_failed_with_image`, `evaluator_failed_without_image`, `missing`, `absent` for an output the manifest
   omits entirely, or any other string, written unchanged with an image so a test can offer an unknown status), optional
   `scores` (axis to number) and optional `checks` (check id to the engine's own pass or fail, which Trellis must never
@@ -50,8 +52,10 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import sys
 import time
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -65,11 +69,54 @@ IMAGE_SLOT_TYPES = {"LoadImage", "LoadImageMask"}
 SEED_NODE = "800"
 FIRST_SAVE_NODE = 900
 IMAGE_NAME = "ComfyUI_00001_.png"
+PNG_MARKER = "ENGINE-PNG-TEXT-5d2b /home/secret/private-model.safetensors"  # what an unsafe PNG variant carries
 
 
 def fake_png(seed: int, index: int = 0) -> bytes:
     """The bytes this engine writes as the image rendered for `seed` at output `index`."""
     return b"\x89PNG\r\n\x1a\n" + f"substitute-image-{seed}-{index}".encode()
+
+
+def _chunk(kind: bytes, data: bytes = b"") -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+def synthetic_png(seed: int, index: int = 0, variant: str = "clean", marker: str = "") -> bytes:
+    """A small PNG whose pixel is set by `seed` and `index`, so each slot's bytes differ. `variant` is `clean`
+    (header, one data chunk, end), `clean_color` (the same with sRGB, gAMA and pHYs chunks), or one unsafe or
+    malformed shape: `text`, `ztxt`, `itxt`, `exif` and `private` carry `marker` in a metadata chunk before the data;
+    `trailing` adds bytes after the end chunk; `bad_crc` corrupts the data chunk's checksum; `truncated` stops before
+    the end chunk; `signature_only` is the eight signature bytes and a tag, as `fake_png` writes."""
+    if variant == "signature_only":
+        return fake_png(seed, index)
+    header = _chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
+    data = _chunk(b"IDAT", zlib.compress(bytes([0, (seed * 7 + index * 31) % 256])))
+    end = _chunk(b"IEND")
+    text = marker.encode()
+    before_data = {
+        "clean": b"",
+        "clean_color": _chunk(b"sRGB", b"\x00") + _chunk(b"gAMA", struct.pack(">I", 45455))
+        + _chunk(b"pHYs", struct.pack(">IIB", 2835, 2835, 1)),
+        "text": _chunk(b"tEXt", b"prompt\x00" + text),
+        "ztxt": _chunk(b"zTXt", b"prompt\x00\x00" + zlib.compress(text)),
+        "itxt": _chunk(b"iTXt", b"prompt\x00\x00\x00\x00\x00" + text),
+        "exif": _chunk(b"eXIf", b"MM\x00*" + text),
+        "private": _chunk(b"prVt", text),
+    }
+    signature = b"\x89PNG\r\n\x1a\n"
+    match variant:
+        case "trailing":
+            return signature + header + data + end + b"extra-bytes-" + text
+        case "bad_crc":
+            return signature + header + data[:-1] + bytes([data[-1] ^ 0xFF]) + end
+        case "truncated":
+            return signature + header + data
+        case _:
+            return signature + header + before_data[variant] + data + end
+
+
+def png_bytes(variant: str | None, seed: int, index: int) -> bytes:
+    return fake_png(seed, index) if variant is None else synthetic_png(seed, index, variant, PNG_MARKER)
 
 
 def shape(name: str) -> dict[str, Any]:
@@ -208,7 +255,7 @@ def run_evaluate(target: Path) -> None:
         if kind not in WITHOUT_IMAGE:
             file = f"outputs/replica-0/{node_id}-0/{IMAGE_NAME}"
             (evaluation / file).parent.mkdir(parents=True, exist_ok=True)
-            (evaluation / file).write_bytes(fake_png(seed, index))
+            (evaluation / file).write_bytes(png_bytes(wanted.get("png"), seed, index))
         scores = None
         if kind == "scored":
             scores = wanted.get("scores", {axis: defaults.get(axis, 0.0) for axis in axes})
