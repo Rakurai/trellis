@@ -5,7 +5,7 @@ These models also describe the operations to the model, so the schema the agent 
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from trellis_studio.run_config import Check
 
@@ -47,6 +47,15 @@ class ReadImageArguments(_Arguments):
         description="The identifier of one attempt, with slot_id, to read one of its retained output images."
     )
     slot_id: str | None = Field(description="The output slot of that attempt, as a result read lists it.")
+
+    @model_validator(mode="after")
+    def _names_one_image(self) -> "ReadImageArguments":
+        """A reference alone, or an attempt with its slot, and nothing more."""
+        by_reference = self.reference_id is not None and self.attempt_id is None and self.slot_id is None
+        by_output = self.reference_id is None and self.attempt_id is not None and self.slot_id is not None
+        if not (by_reference or by_output):
+            raise ValueError("name either a reference_id alone, or an attempt_id together with its slot_id")
+        return self
 
 
 class ReadResultArguments(_Arguments):

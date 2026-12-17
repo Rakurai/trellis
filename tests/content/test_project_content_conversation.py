@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from baseline_support import REFERENCE, WORKFLOW_BYTES, BaselineProject, SubstituteEngine, open_studio, wait_until
-from content_support import PROMPT, conversing, described, image_blocks, original_text, thread_entries
+from content_support import PROMPT, appears_in, conversing, described, image_blocks, original_text, thread_entries
 from evidence_support import judged_attempt, retitled_fork, revisions_of
 from fake_agent import FakeAgent
 from fork_support import (
@@ -63,7 +63,7 @@ def test_the_operators_thread_keeps_the_brief_conversation_and_a_later_reply_rea
 
     assert described(text)["text"] == original and described(again) == described(text)
     assert len(image_blocks(image)) == 1
-    assert PROMPT not in shown and base64.b64encode(b"reference-image-bytes").decode() not in shown
+    assert not appears_in(PROMPT, shown) and base64.b64encode(b"reference-image-bytes").decode() not in shown
     assert [(entry["kind"], entry.get("text")) for entry in thread_entries(studio)][:2] == [
         ("operator", "What is the prompt?"),
         ("agent", "The prompt is the golden-hour lighthouse."),
@@ -138,6 +138,7 @@ def test_every_read_through_the_tool_boundary_leaves_runs_records_refs_and_logs_
         launched = engine.launch_count()
         state = baseline.path / ".git" / "trellis-studio"
         before = (refs_of(baseline.path), snapshot(state / "attempts"), snapshot(state / "references"))
+        caplog.clear()  # what the reads log is under test; the studio's own opening of the project is not
         calls: dict[str, dict[str, object]] = {
             "list_references": {},
             "read_proposal_version": {"version_id": version},
@@ -154,12 +155,13 @@ def test_every_read_through_the_tool_boundary_leaves_runs_records_refs_and_logs_
         crossed = {name: reply.call_through_sdk(name, arguments) for name, arguments in calls.items()}
 
         after = (refs_of(baseline.path), snapshot(state / "attempts"), snapshot(state / "references"))
+        read_log = caplog.text
 
     assert {name: result.is_error for name, result in crossed.items()} == dict.fromkeys(calls, False)
     assert after == before
     assert engine.launch_count() == launched
     for private in (PROMPT, str(tmp_path), base64.b64encode(fake_png(1234, 0)).decode()):
-        assert private not in caplog.text
+        assert not appears_in(private, read_log)
     for name in calls:
         assert any(name in record.getMessage() for record in caplog.records), name
 

@@ -1,6 +1,6 @@
-"""The agent reads recorded evidence through projections of identifiers, closed vocabularies and numbers, through real
-routes and real Git, with the engine a substitute process and the Studio Agent runtime a fake. No real agent call. The
-operations' wire contract is in `evidence_support`.
+"""The agent reads recorded evidence, exactly as the project recorded it, through real routes and real Git, with the
+engine a substitute process and the Studio Agent runtime a fake. No real agent call. The operations' wire contract is
+in `evidence_support`.
 """
 
 import asyncio

@@ -306,6 +306,8 @@ def test_the_agent_is_told_how_to_ask_for_the_rest_of_a_long_workflow_and_which_
     assert workflow.description is not None and "next_offset" in workflow.description
     image = described[READ_IMAGE]
     assert set(image.input_schema["properties"]) == {"reference_id", "attempt_id", "slot_id"}
+    for field in image.input_schema["properties"].values():
+        assert field["description"] and ("type" in field or "anyOf" in field)
     assert image.description is not None
     for word in ("reference_id", "attempt_id", "slot_id"):
         assert word in image.description

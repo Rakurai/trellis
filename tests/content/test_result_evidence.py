@@ -247,7 +247,7 @@ def test_a_record_written_before_details_were_kept_reopens_unchanged_and_says_no
         failed_read = reply.call("read_result", {"attempt_id": failed})
         scored_read = reply.call("read_result", {"attempt_id": scored})
 
-    assert reread == views
+    assert reread == {attempt: view | {"error_details": NOT_RECORDED} for attempt, view in views.items()}
     assert failed_read.refused is False and scored_read.refused is False
     assert failed_read.content["explanation"] == "comfyui_unreachable"
     assert failed_read.content["explanation_text"]

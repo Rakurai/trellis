@@ -18,9 +18,9 @@ injectable transport: `GET /object_info` (the keys only), `GET /models` and `GET
 - A model is its folder and its name exactly as ComfyUI lists it, including any subdirectory, spaces, Unicode and
   punctuation. Two files that differ only in directory are two entries. Sections are sorted (names, then folder and
   name) and carry no duplicate. A node type name is listed exactly as ComfyUI registers it.
-- `comfyui_version` is ComfyUI's own version, only where `/system_stats` reports one that is 1 to 32 letters, digits,
-  `.`, `+` or `-` beginning with a digit. Neither a node type nor a model file has a version in ComfyUI's API, so none
-  is reported for them. Null means ComfyUI did not report one.
+- `comfyui_version` is the string `/system_stats` reports as ComfyUI's own version, exactly as reported. Neither a node
+  type nor a model file has a version in ComfyUI's API, so none is reported for them. Null means ComfyUI reported no
+  string.
 - A section ComfyUI cannot answer (connection failure, timeout, an error status, a body that is not JSON or not the
   shape the endpoint has) is `unavailable` with a message in words naming neither the address nor any text from
   ComfyUI, and it has no `names` or `models` key. A model folder whose listing holds an entry that is not a file name
@@ -122,7 +122,7 @@ def comfyui_inspector(fake: FakeComfyUI) -> object:
 
 def realistic() -> FakeComfyUI:
     """A ComfyUI with three node types and models in nested directories, with text planted in every field the
-    inspector does not read."""
+    operation does not return."""
     return FakeComfyUI(
         node_types={name: node_entry(name) for name in ("KSampler", "LoadImage", "SaveImage")},
         folders={
