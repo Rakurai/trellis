@@ -7,9 +7,6 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-import pytest
-
-from attempt_support import check, config_with
 from baseline_support import (
     WORKFLOW_BYTES,
     BaselineProject,
@@ -41,7 +38,6 @@ from main_support import (
 )
 from position_support import converse
 from proposal_support import FakeNodeTypes
-from qualification_support import at_least
 from substitute_engine import DIAGNOSTIC, fake_png
 
 REVISIONS = "/api/project/main/revisions"
@@ -228,21 +224,15 @@ def test_two_interleaved_accepts_of_different_results_produce_one_revision_and_t
     assert len(revision_commits(baseline.path)) == 1
 
 
-@pytest.mark.parametrize("situation", ["unqualified", "main_has_revision"])
-def test_a_result_that_cannot_be_accepted_is_refused_in_words_and_main_is_left_alone(
-    baseline: BaselineProject, engine: SubstituteEngine, situation: str
+def test_a_result_when_main_already_has_a_revision_is_refused_in_words_and_main_is_left_alone(
+    baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    expected: tuple[str, ...]
+    # Slice #256 retires the `unqualified` case of the former parametrized test: quality warns and no longer refuses
+    # (see `test_operator_choice`). The `main_has_revision` case is kept with the same assertions.
     with open_studio(baseline.path, engine) as studio:
-        if situation == "unqualified":
-            failing = config_with(check("floor", "aesthetic", at_least(0.9)))
-            _, attempt_id = finished_result(studio, baseline, engine, failing)
-            expected = ("Floor", "Output 1")
-        else:
-            _, earlier = finished_result(studio, baseline, engine)
-            accept(studio, earlier, reviewed_token(studio, earlier)).raise_for_status()
-            _, attempt_id = finished_result(studio, baseline, engine, another_seed(9))
-            expected = ("revision 1",)
+        _, earlier = finished_result(studio, baseline, engine)
+        accept(studio, earlier, reviewed_token(studio, earlier)).raise_for_status()
+        _, attempt_id = finished_result(studio, baseline, engine, another_seed(9))
         before = capture(baseline.path)
 
         response = accept(studio, attempt_id, "any-token")
@@ -250,10 +240,10 @@ def test_a_result_that_cannot_be_accepted_is_refused_in_words_and_main_is_left_a
         assert response.status_code == 409
         kind, message = error_of(response)
         assert kind == "acceptance_refused"
-        assert all(fragment in message for fragment in expected)
+        assert "revision 1" in message
         assert capture(baseline.path) == before
         assert studio.get("/api/studio").status_code == 200
-    assert len(revision_commits(baseline.path)) == (1 if situation == "main_has_revision" else 0)
+    assert len(revision_commits(baseline.path)) == 1
 
 
 def test_reviewing_and_accepting_never_contact_comfyui_launch_the_engine_or_start_an_attempt(
