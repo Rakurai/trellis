@@ -1,16 +1,13 @@
 """What ComfyUI has installed, shaped for the agent as names.
 
-A node type is the key ComfyUI registers it under, a model is its folder and the file name ComfyUI lists, and the only
-version is ComfyUI's own. Names are kept exactly, with their subdirectories, spaces and Unicode. The descriptions,
-display names, categories and module names that ComfyUI's answers also carry are not read.
+A node type is the key ComfyUI registers it under, a model is its folder and the file name ComfyUI lists, and the
+version is the string ComfyUI reports for itself. Everything is kept exactly as reported, with subdirectories, spaces
+and Unicode.
 """
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
-
-_VERSION = re.compile(r"[0-9][A-Za-z0-9.+\-]{0,31}")
 
 UNAVAILABLE_NODE_TYPES = "ComfyUI could not say which node types are installed just now. This is not an empty list."
 UNAVAILABLE_MODELS = "ComfyUI could not say which models are installed just now. This is not an empty list."
@@ -37,7 +34,8 @@ def _unavailable(message: str) -> Section:
 
 
 def version_of(reported: object) -> str | None:
-    return reported if isinstance(reported, str) and _VERSION.fullmatch(reported) else None
+    """ComfyUI's own version string exactly as it reported it, or None when it reported no string."""
+    return reported if isinstance(reported, str) else None
 
 
 def node_types_section(keys: Sequence[str] | None) -> Section:

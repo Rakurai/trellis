@@ -74,7 +74,7 @@ def test_a_reference_arrives_as_its_exact_bytes_with_its_media_type_beside_a_lig
     assert crossed.is_error is False
     (image,) = image_blocks(crossed)
     assert base64.b64decode(image.data) == content
-    assert image.mimeType == media_type
+    assert image.mime_type == media_type
     assert described(crossed) == {
         "kind": "image",
         "source": "reference",
@@ -105,7 +105,7 @@ def test_a_retained_output_arrives_as_its_exact_bytes_even_after_a_restart_and_t
     assert crossed.is_error is False
     (image,) = image_blocks(crossed)
     assert base64.b64decode(image.data) == fake_png(1234, 0)
-    assert image.mimeType == "image/png"
+    assert image.mime_type == "image/png"
     assert described(crossed) == {
         "kind": "image",
         "source": "output",

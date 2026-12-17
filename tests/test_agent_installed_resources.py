@@ -156,12 +156,10 @@ def test_a_model_folder_listing_with_an_entry_that_is_not_a_file_name_makes_mode
     "system",
     [
         pytest.param({"argv": [PLANT_ARGV]}, id="a ComfyUI that reports no version"),
-        pytest.param({"comfyui_version": "PLANT free text version", "argv": [PLANT_ARGV]}, id="a version that is text"),
-        pytest.param({"comfyui_version": 3}, id="a version of the wrong type"),
-        pytest.param({"comfyui_version": "1" * 40}, id="a version too long to be one"),
+        pytest.param({"comfyui_version": 3, "argv": [PLANT_ARGV]}, id="a version of the wrong type"),
     ],
 )
-def test_a_version_is_reported_only_where_comfyui_reports_one_that_looks_like_a_version_and_lists_carry_none(
+def test_no_version_is_reported_where_comfyui_reports_no_text_for_one_and_lists_carry_none(
     baseline: BaselineProject, engine: SubstituteEngine, system: dict[str, object]
 ) -> None:
     fake = realistic()
@@ -171,9 +169,23 @@ def test_a_version_is_reported_only_where_comfyui_reports_one_that_looks_like_a_
 
     assert result.content["comfyui_version"] is None
     assert result.content["node_types"]["state"] == "listed" and result.content["models"]["state"] == "listed"
-    shown = json.dumps(result.content)
-    assert [marker for marker in (*PLANTED, "PLANT free text version") if marker in shown] == []
+    assert [marker for marker in PLANTED if marker in json.dumps(result.content)] == []
     assert all(set(model) == {"folder", "name"} for model in result.content["models"]["models"])
+
+
+@pytest.mark.parametrize(
+    "reported", ["0.3.40", "v0.4 custom build / \u65e5\u672c\u8a9e", "1" * 40], ids=["numbered", "described", "long"]
+)
+def test_the_version_comfyui_reports_is_read_exactly_as_it_reported_it(
+    baseline: BaselineProject, engine: SubstituteEngine, reported: str
+) -> None:
+    fake = realistic()
+    fake.system = {"comfyui_version": reported, "argv": [PLANT_ARGV]}
+
+    result = read(baseline, engine, fake)
+
+    assert result.content["comfyui_version"] == reported
+    assert PLANT_ARGV not in json.dumps(result.content)
 
 
 def test_a_system_stats_that_cannot_be_read_leaves_the_version_unreported_and_the_lists_intact(

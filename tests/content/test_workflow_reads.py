@@ -8,7 +8,16 @@ from typing import Any
 import pytest
 
 from baseline_support import REFERENCE, SLOT, BaselineProject, SubstituteEngine, complete_run_config, open_studio
-from content_support import LOAD_FILE, PROMPT, SAVE_PREFIX, conversing, described, image_blocks, original_text
+from content_support import (
+    LOAD_FILE,
+    PROMPT,
+    SAVE_PREFIX,
+    appears_in,
+    conversing,
+    described,
+    image_blocks,
+    original_text,
+)
 from fake_agent import FakeAgent
 from fork_support import refs_of
 from main_support import plumb_revision
@@ -152,7 +161,7 @@ def test_an_offset_that_is_not_a_position_in_the_text_is_refused_in_words(
         read = reply.call("read_workflow_text", {"version_id": None, "offset": offset})
 
     assert read.refused is True and read.content["reason"] == "invalid_input"
-    assert str(read.content["message"]).endswith(".") and PROMPT not in json.dumps(read.content)
+    assert str(read.content["message"]).endswith(".") and not appears_in(PROMPT, read.content)
 
 
 def test_only_a_version_of_this_projects_proposal_can_be_read_whatever_name_is_given(
@@ -181,7 +190,7 @@ def test_only_a_version_of_this_projects_proposal_can_be_read_whatever_name_is_g
         assert result.refused is True, name
         assert result.content["reason"] in ("not_found", "invalid_input"), name
         assert "evaluation" not in json.dumps(result.content), name
-        assert PROMPT not in json.dumps(result.content), name
+        assert not appears_in(PROMPT, result.content), name
     assert wrong_type.refused is True and wrong_type.content["reason"] == "invalid_input"
 
 

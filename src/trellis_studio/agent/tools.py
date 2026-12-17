@@ -50,7 +50,7 @@ _LIST_DESCRIPTION = (
     "List the project's references. Returns {references: [{id, purpose, filename, media_type}]} in the order they were "
     "attached. The purpose is the operator's own words on what the reference is for, and filename and media_type "
     "describe its file. Use them to tell references apart; when they do not settle which reference to use, ask the "
-    "operator. Never returns image content."
+    "operator. read_image returns a reference's image."
 )
 _READ_DESCRIPTION = (
     "Read one version of the proposal. Returns {kind: 'version', id, source ('agent' or 'operator'), readiness, "
@@ -65,31 +65,35 @@ _DRAFT_DESCRIPTION = (
 )
 _RESULT_DESCRIPTION = (
     "Read one recorded attempt by its identifier. Returns {kind: 'result', attempt_id, state ('running', 'complete' "
-    "or 'interrupted'), run_config_version, explanation (the code of a failed run, or null), result} where result is "
-    "null while the attempt has none, else {evidence ('placeholder', 'unrecorded', 'measured', 'unjudged' "
-    "or 'unfamiliar'), qualifies, outputs: [{slot_id, "
-    "index, status}], verdicts: [{check_id, slot_id, verdict, score}]}. Verdicts are by check id, and score is the "
-    "number measured when the check is judged on a score. Never returns an image, a label, a path or the engine's "
-    "own words. Refused when no attempt has the identifier."
+    "or 'interrupted'), run_config_version, explanation (the code of a failed run, or null), explanation_text (its "
+    "words, or null), error_details, result}. error_details is {state: 'recorded', phase, code, message, node_id, "
+    "prose} with each field the engine did not state null, or {state: 'not_recorded'}. result is null while the "
+    "attempt has none, else {evidence ('placeholder', 'unrecorded', 'measured', 'unjudged' or 'unfamiliar'), "
+    "qualifies, aggregates (axis to number, or null), checks (the engine's counts by check name: {status, passed, "
+    "failed, unverified}), outputs, verdicts}. Each output is {slot_id, index, status, scores, detections "
+    "([{element, evidence}] or null), checks ([{name, status, reason}] the engine recorded for the output, or null), "
+    "image}, where image is {state: 'available', attempt_id, slot_id} for read_image or {state: 'unavailable'}. An "
+    "output also carries recorded_detections (element to 'present', 'absent' or 'not_judged'), missing_evidence "
+    "([{kind, target}]), metrics and unreadable_evidence when the engine recorded them. Each verdict is {check_id, "
+    "label, kind, scope, measure, threshold, slot_id, verdict, score}, where score is the number measured when the "
+    "check is judged on a score. The engine's checks and observations are evidence beside the verdicts and change "
+    "none of them. Refused when no attempt has the identifier."
 )
 _MAIN_DESCRIPTION = (
     "List the revisions on Main, oldest first. Returns {revisions: [{number, source_attempt, run_config_version}]}, "
-    "empty while Main has none."
+    "empty while Main has none. read_main_revision reads one in detail."
 )
 _FORKS_DESCRIPTION = (
-    "List the forks. Returns {forks: [...]} where a readable fork is {state: 'ready', fork_id, origin_attempt_id, "
-    "run_config_version, created_at} and a damaged one is {state: 'damaged', fork_id}. A fork has no title here."
+    "List the forks. Returns {forks: [...]} where a readable fork is {state: 'ready', fork_id, title (as the operator "
+    "sees it), origin_attempt_id, run_config_version, created_at} and a damaged one is {state: 'damaged', fork_id}."
 )
 _INSTALLED_DESCRIPTION = (
     "List what ComfyUI has installed, by name. kind is 'node_types', 'models' or null for both. Returns "
-    "{kind: 'installed_resources', comfyui_version (ComfyUI's own, or null), node_types: {state: 'listed', names} or "
-    "{state: 'unavailable', message}, models: {state: 'listed', models: [{folder, name}]} or {state: 'unavailable', "
-    "message}}. A name is exactly as ComfyUI reports it, so a model name keeps its subdirectory. Unavailable means "
-    "ComfyUI could not say, which is not an empty list. There is no version for a node type or a model, and no path "
-    "or description."
+    "{kind: 'installed_resources', comfyui_version (as ComfyUI reports it, or null), node_types: {state: 'listed', "
+    "names} or {state: 'unavailable', message}, models: {state: 'listed', models: [{folder, name}]} or {state: "
+    "'unavailable', message}}. A name is exactly as ComfyUI reports it, so a model name keeps its subdirectory. "
+    "Unavailable means ComfyUI could not say, which is not an empty list."
 )
-
-
 _WORKFLOW_TEXT_DESCRIPTION = (
     "Read the stored text of one version's workflow exactly as saved, with its formatting and Unicode. Returns "
     "{kind: 'workflow_text', version_id, text, offset, next_offset, total_characters}: text is one page starting at "
@@ -98,7 +102,11 @@ _WORKFLOW_TEXT_DESCRIPTION = (
     "Refused when the id is unknown or the offset is not a position in the text."
 )
 _MAIN_REVISION_DESCRIPTION = (
-    "Read one revision on Main by its number, as list_main_revisions gives it. Refused when Main has no such revision."
+    "Read one revision on Main by its number, as list_main_revisions gives it. Returns {kind: 'revision', number, "
+    "source_attempt, run_config_version, evaluation_version, verdicts: [{check_id, label, kind, scope, slot_id, "
+    "verdict}], outputs: [{slot_id, index, status, scores, detections, image}], aggregates}, where image is "
+    "{state: 'available', attempt_id, slot_id} for read_image or {state: 'unavailable'}. Refused when Main has no "
+    "such revision."
 )
 _IMAGE_DESCRIPTION = (
     "Read one stored image. Pass reference_id alone (with attempt_id and slot_id null) for a reference, or attempt_id "
@@ -114,6 +122,16 @@ def _schema(model: type[Any]) -> dict[str, Any]:
     schema.pop("required", None)
     schema.pop("title", None)
     return schema
+
+
+def _described_fields(model: type[Any]) -> dict[str, Any]:
+    """The model's field names and descriptions without types or limits, for an operation that checks the whole request
+    itself and refuses in words, since the SDK's own schema check would quote what the agent sent."""
+    properties: dict[str, dict[str, Any]] = model.model_json_schema()["properties"]
+    return {
+        "type": "object",
+        "properties": {name: {"description": field.get("description", "")} for name, field in properties.items()},
+    }
 
 
 def _wire(result: OperationResult) -> dict[str, Any]:
@@ -182,7 +200,7 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
         tool(READ_MAIN_REVISION, _MAIN_REVISION_DESCRIPTION, _schema(ReadMainRevisionArguments))(
             _handler(READ_MAIN_REVISION, operations.read_main_revision)
         ),
-        tool(READ_IMAGE, _IMAGE_DESCRIPTION, _schema(ReadImageArguments))(
+        tool(READ_IMAGE, _IMAGE_DESCRIPTION, _described_fields(ReadImageArguments))(
             _handler(READ_IMAGE, operations.read_image)
         ),
     ]

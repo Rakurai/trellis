@@ -33,6 +33,13 @@ LOAD_FILE = "L\u00e9a portrait v2 (final).png"
 SAVE_PREFIX = "lighthouse/dusk set/frame"
 
 
+def appears_in(needle: str, shown: object) -> bool:
+    """Whether `needle` is in `shown` as written or as JSON writes it, with a newline and non-ASCII text escaped."""
+    forms = {needle, json.dumps(needle)[1:-1], json.dumps(needle, ensure_ascii=False)[1:-1]}
+    texts = [shown] if isinstance(shown, str) else [json.dumps(shown), json.dumps(shown, ensure_ascii=False)]
+    return any(form in text for form in forms for text in texts)
+
+
 def original_text(prompt: str = PROMPT) -> str:
     """A UI-format workflow written the way no serializer would write it, so only the stored text can match it."""
     document = {

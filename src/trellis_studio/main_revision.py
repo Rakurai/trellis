@@ -6,6 +6,7 @@ output's image can be shown comes from the attempt's retained image now.
 
 import json
 import logging
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ValidationError
@@ -90,26 +91,51 @@ def read_revision(main: MainStore, attempts: AttemptStore, number: str) -> Revis
     return _view(main, attempts, revision)
 
 
-def _view(main: MainStore, attempts: AttemptStore, revision: Revision) -> RevisionView:
-    record = revision.record
-    stored_workflow = main.blob(revision.commit, WORKFLOW_FILE)
+@dataclass(frozen=True)
+class RevisionEvidence:
+    """What a revision's commit recorded of its result, and the slots whose retained image can be read now."""
+
+    revision: Revision
+    evidence: Evidence
+    readable: frozenset[str]
+
+
+def read_evidence(main: MainStore, attempts: AttemptStore, number: str) -> RevisionEvidence:
+    """The evidence of revision `number`, `revision_not_found` when none, `main_unreadable` when it cannot be read."""
+    return _evidence(main, attempts, main.revision(number))
+
+
+def _evidence(main: MainStore, attempts: AttemptStore, revision: Revision) -> RevisionEvidence:
     stored_evidence = main.blob(revision.commit, EVIDENCE_RECORD)
-    if stored_workflow is None or stored_evidence is None:
+    if stored_evidence is None:
         raise _unreadable("a revision file is missing")
     try:
-        graph = workflow_graph(json.loads(stored_workflow))
         evidence = Evidence.model_validate_json(stored_evidence)
     except (ValueError, ValidationError) as error:
         raise _unreadable("a revision file is invalid") from error
-    if graph is None:
-        raise _unreadable("the workflow is invalid")
     if any(o.status is SlotStatus.SCORED and o.scores is None for o in evidence.outputs):
         raise _unreadable("a scored output has no scores")
-    readable = {
+    readable = frozenset(
         output.slot_id
         for output in evidence.outputs
         if output.image is not None and attempts.read_image(output.image.attempt_id, output.image.slot_id) is not None
-    }
+    )
+    return RevisionEvidence(revision, evidence, readable)
+
+
+def _view(main: MainStore, attempts: AttemptStore, revision: Revision) -> RevisionView:
+    record = revision.record
+    stored_workflow = main.blob(revision.commit, WORKFLOW_FILE)
+    if stored_workflow is None:
+        raise _unreadable("a revision file is missing")
+    try:
+        graph = workflow_graph(json.loads(stored_workflow))
+    except ValueError as error:
+        raise _unreadable("a revision file is invalid") from error
+    if graph is None:
+        raise _unreadable("the workflow is invalid")
+    found = _evidence(main, attempts, revision)
+    evidence, readable = found.evidence, set(found.readable)
     slots = [
         slot_view(
             output.image.attempt_id if output.image is not None else record.source_attempt,
@@ -133,4 +159,3 @@ def _view(main: MainStore, attempts: AttemptStore, revision: Revision) -> Revisi
         ),
         outputs=slots,
     )
-

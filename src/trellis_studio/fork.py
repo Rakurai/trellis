@@ -339,10 +339,17 @@ class ForkService:
         return ForkList(forks=entries)
 
     async def fork_records(self) -> list[ReadyForkRecord | DamagedForkRecord]:
-        """The same forks in the same order as the list, as the facts the Studio Agent may read of each."""
+        """The same forks in the same order as the list, as the facts the Studio Agent reads of each, with the title the
+        operator sees."""
         ready, damaged = await self._ordered()
         records: list[ReadyForkRecord | DamagedForkRecord] = [
-            ReadyForkRecord(name, record.origin.attempt_id, record.origin.run_config_version, record.created_at)
+            ReadyForkRecord(
+                name,
+                record.origin.attempt_id,
+                record.origin.run_config_version,
+                record.created_at,
+                self._shown_title(record),
+            )
             for name, record in ready
         ]
         records.extend(DamagedForkRecord(name) for name in damaged)
@@ -459,7 +466,6 @@ class ForkService:
                 lambda drafts: StudioOperations(self._references, line, drafts, self._evidence, self._resources),
                 thread_id=fork_id,
                 title=title,
-                rebuilds_session=True,
                 on_change=self._thread_changed,
             )
         return self._threads[fork_id]

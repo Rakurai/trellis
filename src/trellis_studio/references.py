@@ -2,8 +2,10 @@
 
 import asyncio
 import logging
+import os
 import re
 import shutil
+import stat
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -148,16 +150,41 @@ class ReferenceStore:
             ) from error
 
     def _read_media(self, reference_id: str) -> tuple[bytes, str]:
+        """The stored image of a reference: the one file of its directory, reached through no link, whose size and
+        image type are the ones the reference recorded. Anything else is `reference_unreadable`."""
         if not _ID.fullmatch(reference_id):
             raise _not_found()
         directory = self._root / reference_id
         stored = self._read(directory)
         if stored is None:
             raise _not_found()
-        try:
-            return (directory / _MEDIA).read_bytes(), stored.reference.media_type
-        except OSError as error:
-            logger.error("Reference media %s is unreadable: %s", reference_id, type(error).__name__)
-            raise StudioError(
-                ErrorKind.REFERENCE_UNREADABLE, "A stored reference's image cannot be read."
-            ) from error
+        content = _read_regular_file(directory / _MEDIA) if _plain_directory(directory) else None
+        recorded = stored.reference
+        if content is None or len(content) != recorded.size_bytes or _media_type(content) != recorded.media_type:
+            logger.error("Reference media %s is missing or is not the image that was attached", reference_id)
+            raise StudioError(ErrorKind.REFERENCE_UNREADABLE, "A stored reference's image cannot be read.")
+        return content, recorded.media_type
+
+
+def _plain_directory(path: Path) -> bool:
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def _read_regular_file(path: Path) -> bytes | None:
+    """The bytes of a regular file that is not reached through a link, or None for anything else."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            return None
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            return stream.read()
+    except OSError:
+        return None
+    finally:
+        os.close(descriptor)
