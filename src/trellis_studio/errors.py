@@ -67,6 +67,7 @@ class ErrorKind(StrEnum):
     RUN_NOT_FOUND = "run_not_found"
     EXPERIMENT_NOT_FOUND = "experiment_not_found"
     BASELINE_NOT_FOUND = "baseline_not_found"
+    BASE_NOT_FOUND = "base_not_found"
 
 
 class ErrorBody(BaseModel):

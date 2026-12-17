@@ -47,6 +47,7 @@ from trellis_studio.project_store import (
     read_run_baseline,
     read_run_baseline_image,
     read_run_baseline_output,
+    read_run_comparison,
     read_run_experiment,
     read_run_experiment_image,
     read_run_experiment_output,
@@ -57,7 +58,7 @@ from trellis_studio.project_store import (
 from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, VersionList, VersionView
 from trellis_studio.references import MAX_BYTES, AssignableRole, ReferenceStore, ReferenceView
 from trellis_studio.run_config_view import RunConfigView
-from trellis_studio.run_history import BaselineView, ExperimentView, RunList
+from trellis_studio.run_history import BaselineView, ComparisonView, ExperimentView, RunList
 from trellis_studio.thread import THREAD_ID, ForkThreadView, MessageAccepted, StopAccepted, Thread, ThreadView
 from trellis_studio.trusted import HANDLE_PATTERN, TrustedListing, TrustedOutcome, TrustedStore
 
@@ -127,6 +128,7 @@ _STATUS = {
     ErrorKind.RUN_NOT_FOUND: 404,
     ErrorKind.EXPERIMENT_NOT_FOUND: 404,
     ErrorKind.BASELINE_NOT_FOUND: 404,
+    ErrorKind.BASE_NOT_FOUND: 404,
 }
 
 TRUSTED_PATH = "/api/project/trusted"
@@ -924,6 +926,20 @@ def create_app(
         if held is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return await read_run_experiment(held, run_id, commit)
+
+    @app.get(
+        "/api/project/runs/{run_id}/experiments/{commit}/comparison",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.RUN_NOT_FOUND,
+            ErrorKind.EXPERIMENT_NOT_FOUND,
+            ErrorKind.BASE_NOT_FOUND,
+        ),
+    )
+    async def project_experiment_comparison(run_id: str, commit: str, base: str | None = None) -> ComparisonView:
+        if held is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return await read_run_comparison(held, run_id, commit, base)
 
     @app.get(
         "/api/project/runs/{run_id}/experiments/{commit}/image",

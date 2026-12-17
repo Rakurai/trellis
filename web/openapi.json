@@ -2106,6 +2106,90 @@
         }
       }
     },
+    "/api/project/runs/{run_id}/experiments/{commit}/comparison": {
+      "get": {
+        "summary": "Project Experiment Comparison",
+        "operationId": "project_experiment_comparison_api_project_runs__run_id__experiments__commit__comparison_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "commit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Commit"
+            }
+          },
+          {
+            "name": "base",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComparisonView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/runs/{run_id}/experiments/{commit}/image": {
       "get": {
         "summary": "Project Experiment Image",
@@ -3118,6 +3202,29 @@
         ],
         "title": "AvailableOutput"
       },
+      "BaseUnavailable": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Status",
+            "default": "unavailable"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no_measured_parent",
+              "unresolved_parent"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "BaseUnavailable"
+      },
       "BaselineNotRecorded": {
         "properties": {
           "status": {
@@ -3464,6 +3571,149 @@
         ],
         "title": "CheckVerdictView"
       },
+      "ComparedRecord": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "experiment": {
+            "type": "string",
+            "title": "Experiment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "experiment"
+        ],
+        "title": "ComparedRecord"
+      },
+      "ComparisonView": {
+        "properties": {
+          "selected": {
+            "$ref": "#/components/schemas/ComparedRecord"
+          },
+          "base": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasuredParent"
+              },
+              {
+                "$ref": "#/components/schemas/SelectedBase"
+              },
+              {
+                "$ref": "#/components/schemas/BaseUnavailable"
+              }
+            ],
+            "title": "Base",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "measured_parent": "#/components/schemas/MeasuredParent",
+                "selected": "#/components/schemas/SelectedBase",
+                "unavailable": "#/components/schemas/BaseUnavailable"
+              }
+            }
+          },
+          "edits": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EditsAvailable"
+              },
+              {
+                "$ref": "#/components/schemas/EditsUnavailable"
+              }
+            ],
+            "title": "Edits",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "available": "#/components/schemas/EditsAvailable",
+                "unavailable": "#/components/schemas/EditsUnavailable"
+              }
+            }
+          },
+          "diff": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiffAvailable"
+              },
+              {
+                "$ref": "#/components/schemas/DiffUnavailable"
+              }
+            ],
+            "title": "Diff",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "available": "#/components/schemas/DiffAvailable",
+                "unavailable": "#/components/schemas/DiffUnavailable"
+              }
+            }
+          },
+          "measures": {
+            "items": {
+              "$ref": "#/components/schemas/Measure"
+            },
+            "type": "array",
+            "title": "Measures"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ConstraintCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "evidence_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "selected",
+          "base",
+          "edits",
+          "diff",
+          "measures",
+          "checks",
+          "evidence_ref"
+        ],
+        "title": "ComparisonView",
+        "description": "One experiment against its comparison base, from the project's Git records alone. Nothing here is commit\nprose: no hypothesis, change or lesson text passes through."
+      },
+      "ConstraintCheck": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "unverified"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "status"
+        ],
+        "title": "ConstraintCheck"
+      },
       "CreateProjectRequest": {
         "properties": {
           "directory": {
@@ -3530,6 +3780,43 @@
         "title": "DetectionThreshold",
         "description": "Holds when the detection is in the stated state. A forbidden element holds when it is absent."
       },
+      "DiffAvailable": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "available",
+            "title": "Status",
+            "default": "available"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "DiffAvailable"
+      },
+      "DiffUnavailable": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Status",
+            "default": "unavailable"
+          },
+          "reason": {
+            "type": "string",
+            "const": "base_missing",
+            "title": "Reason",
+            "default": "base_missing"
+          }
+        },
+        "type": "object",
+        "title": "DiffUnavailable"
+      },
       "Direction": {
         "type": "string",
         "enum": [
@@ -3582,6 +3869,52 @@
         ],
         "title": "DraftSavedNote",
         "description": "Trellis's own report of a draft the agent saved. `created` is false when the draft changed nothing."
+      },
+      "EditsAvailable": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "available",
+            "title": "Status",
+            "default": "available"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "title": "EditsAvailable"
+      },
+      "EditsUnavailable": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Status",
+            "default": "unavailable"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "base_missing",
+              "source_missing",
+              "source_unreadable"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "EditsUnavailable"
       },
       "EmptyMain": {
         "properties": {
@@ -3694,7 +4027,8 @@
           "trusted_handle_not_found",
           "run_not_found",
           "experiment_not_found",
-          "baseline_not_found"
+          "baseline_not_found",
+          "base_not_found"
         ],
         "title": "ErrorKind"
       },
@@ -4543,6 +4877,7 @@
         ],
         "title": "InterruptedRefusal"
       },
+      "JsonValue": {},
       "LocationRequest": {
         "properties": {
           "location": {
@@ -4592,6 +4927,88 @@
           "revision"
         ],
         "title": "MainHasRevisionRefusal"
+      },
+      "Measure": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "selected": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasureTaken"
+              },
+              {
+                "$ref": "#/components/schemas/MeasureUnavailable"
+              }
+            ],
+            "title": "Selected",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "measured": "#/components/schemas/MeasureTaken",
+                "unavailable": "#/components/schemas/MeasureUnavailable"
+              }
+            }
+          },
+          "base": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasureTaken"
+              },
+              {
+                "$ref": "#/components/schemas/MeasureUnavailable"
+              }
+            ],
+            "title": "Base",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "measured": "#/components/schemas/MeasureTaken",
+                "unavailable": "#/components/schemas/MeasureUnavailable"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "selected",
+          "base"
+        ],
+        "title": "Measure"
+      },
+      "MeasureTaken": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "measured",
+            "title": "Status",
+            "default": "measured"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "MeasureTaken"
+      },
+      "MeasureUnavailable": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Status",
+            "default": "unavailable"
+          }
+        },
+        "type": "object",
+        "title": "MeasureUnavailable"
       },
       "MeasuredBaseline": {
         "properties": {
@@ -4647,6 +5064,61 @@
         },
         "type": "object",
         "title": "MeasuredEvidence"
+      },
+      "MeasuredParent": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "measured_parent",
+            "title": "Status",
+            "default": "measured_parent"
+          },
+          "run": {
+            "$ref": "#/components/schemas/RunReference"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experiment"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "experiment",
+              "baseline",
+              "start"
+            ],
+            "title": "Kind"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "recorded",
+              "derived"
+            ],
+            "title": "Basis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run",
+          "commit",
+          "experiment",
+          "kind",
+          "basis"
+        ],
+        "title": "MeasuredParent",
+        "description": "The automatic base: named by a valid `CLO-Measured-Parent` trailer (`recorded`) or derived as the producer\nderives it (`derived`)."
       },
       "MessageAccepted": {
         "properties": {
@@ -5935,6 +6407,51 @@
         ],
         "title": "ScoredSlot"
       },
+      "SelectedBase": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "selected",
+            "title": "Status",
+            "default": "selected"
+          },
+          "run": {
+            "$ref": "#/components/schemas/RunReference"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experiment"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "experiment",
+              "baseline",
+              "start"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run",
+          "commit",
+          "experiment",
+          "kind"
+        ],
+        "title": "SelectedBase"
+      },
       "SendRequest": {
         "properties": {
           "text": {
@@ -6493,6 +7010,54 @@
           "graph"
         ],
         "title": "VersionView"
+      },
+      "WorkflowChange": {
+        "properties": {
+          "node": {
+            "type": "string",
+            "title": "Node"
+          },
+          "class_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Type"
+          },
+          "input": {
+            "type": "string",
+            "title": "Input"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "changed",
+              "removed"
+            ],
+            "title": "Change"
+          },
+          "before": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "after": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "node",
+          "class_type",
+          "input",
+          "change",
+          "before",
+          "after"
+        ],
+        "title": "WorkflowChange"
       },
       "WorkflowGraph": {
         "properties": {

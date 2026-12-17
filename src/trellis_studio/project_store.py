@@ -19,6 +19,7 @@ from trellis_studio.git_support import git_command, git_environment, run_git
 from trellis_studio.main_store import EmptyMain, MainStore, MainSummary
 from trellis_studio.run_history import (
     BaselineView,
+    ComparisonView,
     ExperimentView,
     RunList,
     has_recorded_run,
@@ -26,6 +27,7 @@ from trellis_studio.run_history import (
     read_baseline,
     read_baseline_image,
     read_baseline_output,
+    read_comparison,
     read_experiment,
     read_experiment_image,
     read_experiment_output,
@@ -310,6 +312,12 @@ async def read_run_experiment_output(
     return await asyncio.to_thread(
         read_experiment_output, Path(held.view.path), run_id, commit, replica, node, index
     )
+
+
+async def read_run_comparison(held: HeldProject, run_id: str, commit: str, base: str | None) -> ComparisonView:
+    """One experiment against its measured parent or a chosen base, or run_not_found, experiment_not_found or
+    base_not_found."""
+    return await asyncio.to_thread(read_comparison, Path(held.view.path), run_id, commit, base)
 
 
 async def read_run_baseline(held: HeldProject, run_id: str) -> BaselineView:
