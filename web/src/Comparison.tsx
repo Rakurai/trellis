@@ -116,7 +116,7 @@ function BasePicker({ run, selected, chosen, onChoose }: { run: Run; selected: s
       onChange={(event) => onChoose(event.target.value === "" ? null : event.target.value)}
       helperText={runs.isError ? "The project's other revisions did not load." : undefined}
       sx={{ maxWidth: 420 }}
-      slotProps={{ select: { native: true } }}
+      slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
     >
       <option value="">Measured parent (automatic)</option>
       {chosen !== null && !groups.some((group) => group.options.some((option) => option.commit === chosen)) && (

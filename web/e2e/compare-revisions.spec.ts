@@ -528,6 +528,12 @@ test("at 1440 by 1200 the images, summary and diff share the main region and the
   expect(boxes["Edit summary"]!.y + boxes["Edit summary"]!.height).toBeLessThanOrEqual(viewport.height);
   await expect(comparison.getByLabel("Unified diff text")).toContainText("+  steps: 26");
 
+  // The picker's visible label sits above its default value instead of under it.
+  const pickerLabel = (await comparison.locator("label", { hasText: "Compare with" }).boundingBox())!;
+  const picker = (await comparison.getByRole("combobox", { name: "Compare with" }).boundingBox())!;
+  expect(pickerLabel.y + pickerLabel.height, "the picker label ends above the default value's centre").toBeLessThan(picker.y + picker.height / 2);
+  await expect(comparison.getByRole("combobox", { name: "Compare with" })).toHaveValue("");
+
   // The whole viewport, animations off, after the diff is expanded and visible.
   const path = testInfo.outputPath("comparison.png");
   await page.screenshot({ path, animations: "disabled" });
