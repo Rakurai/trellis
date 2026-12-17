@@ -158,14 +158,15 @@ test("repeated identities render one distinct item each without a duplicate-key 
   }
 });
 
-test("a corrupt slot is never labelled as its stated identity and keeps its explicit mismatch reason", async () => {
+test("a corrupt slot keeps its full slot label but is visibly unverified and keeps its explicit mismatch reason", async () => {
   const main = await openExperiment(repeated);
 
   const items = within(await main.findByRole("list", { name: "Outputs" })).getAllByRole("listitem");
   expect(items[0]).toHaveTextContent("Replica 0 · node 9 · output 0");
+  expect(items[0]).not.toHaveTextContent("Unverified");
   for (const corrupt of [items[1]!, items[2]!]) {
-    expect(corrupt).not.toHaveTextContent("Replica 0 · node 9 · output 0");
-    expect(corrupt).toHaveTextContent("Replica 0 manifest");
+    expect(corrupt).toHaveTextContent("Replica 0 · node 9 · output 0");
+    expect(corrupt).toHaveTextContent("Unverified manifest entry · Replica 0 · node 9 · output 0");
     expect(corrupt).toHaveTextContent(MISMATCH_WORDS);
     expect(within(corrupt).queryByRole("img")).toBeNull();
   }

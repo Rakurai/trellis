@@ -144,17 +144,16 @@ function RetainedPicture({ image, alt }: { image: RetainedImage; alt: string }) 
 
 /**
  * Every slot of the selected experiment, in the wire's order. The replica names the manifest that holds the slot. A slot whose
- * image does not match its record is not attested as that identity: its node and index are only what it states, and its
- * reason stays in the studio's words. Positions key the items, since a producer may state one identity twice.
+ * image does not match its record keeps its full slot label, prefixed as an unverified manifest entry so it is not attested
+ * as that identity, and its reason stays in the studio's words. Positions key the items, since a producer may state one identity twice.
  */
 function Outputs({ outputs }: { outputs: RetainedOutput[] }) {
   return (
     <Box component="ul" aria-label="Outputs" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "16px", maxWidth: 480 }}>
       {outputs.map((output, position) => {
         const corrupt = output.image.kind === "unavailable" && output.image.reason === "identity_mismatch";
-        const name = corrupt
-          ? `Replica ${output.replica} manifest · unverified output stating node ${output.node} · output ${output.index}`
-          : `Replica ${output.replica} · node ${output.node} · output ${output.index}`;
+        const slot = `Replica ${output.replica} · node ${output.node} · output ${output.index}`;
+        const name = corrupt ? `Unverified manifest entry · ${slot}` : slot;
         return (
           <Box component="li" key={position}>
             <Typography sx={{ ...sectionLabel, pb: "6px" }}>{`${name} · ${output.result}`}</Typography>
