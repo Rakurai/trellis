@@ -1,8 +1,9 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test as base } from "@playwright/test";
 
 export interface Studio {
@@ -90,3 +91,106 @@ export const test = base.extend<{ studio: Studio }>({
 });
 
 export { expect } from "@playwright/test";
+
+/** A small valid PNG literal (the same fixture as references.spec.ts), so the browser decodes a real picture. */
+const PIXEL_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+function git(directory: string, input: Buffer | null, ...args: string[]): string {
+  const identity = ["-c", "user.name=Trellis test", "-c", "user.email=test@example.invalid"];
+  const output = execFileSync("git", [...identity, ...args], {
+    cwd: directory,
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+    ...(input ? { input } : {}),
+  });
+  return output.toString("utf8").trim();
+}
+
+function put(path: string, content: string | Buffer): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+
+/** Exactly as the studio's tests lay a workflow out: its bytes are what Main publishes. */
+const WORKFLOW = '{"nodes":[{"id":1,"type":"LoadImage","title":"style_ref"},{"id":2,"type":"SaveImage"}],"links":[]}\n';
+const REFERENCE = "ab".repeat(16);
+
+export interface SeededResult {
+  /** The disposable Trellis project's directory. */
+  project: string;
+  attemptId: string;
+  /** The picture the attempt retained for Output 1, or null when it was removed. */
+  image: Buffer | null;
+}
+
+/**
+ * A disposable Trellis project made with plain Git and nothing else: an approved proposal version holding a required
+ * aesthetic check, and a finished attempt whose evaluator kept the picture but scored nothing, so that check is
+ * unverified. The files are the ones the studio itself writes; no engine, model or render runs. `retainImage: false`
+ * removes the retained picture afterwards, as a cleared cache would.
+ */
+export function seedUnverifiedResult(project: string, options: { retainImage: boolean }): SeededResult {
+  mkdirSync(project, { recursive: true });
+  git(project, null, "init", "-b", "main");
+  put(join(project, "trellis-project.json"), '{"format": 1}\n');
+  git(project, null, "add", "trellis-project.json");
+  git(project, null, "commit", "-m", "Create Trellis project");
+
+  const config = {
+    format: 1,
+    workflow: { path: "workflows/baseline.json" },
+    bindings: [{ reference_id: REFERENCE, purpose: "structure", slot: "style_ref" }],
+    intended_change: { kind: "baseline_only" },
+    evaluation: {
+      version: "ev-1",
+      checks: [
+        {
+          id: "aesthetic-floor",
+          label: "Aesthetic floor",
+          kind: "required",
+          scope: "per_output",
+          measure: "aesthetic",
+          threshold: { kind: "score", direction: "at_least", value: 0.7 },
+          evidence: "axis_score",
+        },
+      ],
+    },
+    budget: { seeds: [1234], output_count: 1 },
+  };
+  const configBlob = git(project, Buffer.from(JSON.stringify(config)), "hash-object", "-w", "--stdin");
+  const workflowBlob = git(project, Buffer.from(WORKFLOW), "hash-object", "-w", "--no-filters", "--stdin");
+  const workflows = git(project, Buffer.from(`100644 blob ${workflowBlob}\tbaseline.json\n`), "mktree");
+  const entries = `100644 blob ${configBlob}\trun-config.json\n040000 tree ${workflows}\tworkflows\n`;
+  const tree = git(project, Buffer.from(entries), "mktree");
+  const version = git(project, null, "commit-tree", tree, "-m", "Save proposal version");
+  git(project, null, "update-ref", "refs/trellis/proposal/integration", version);
+
+  const attemptId = "5e1ec7ed0000000000000000000000a1";
+  const directory = join(project, ".git", "trellis-studio", "attempts", attemptId);
+  const image = options.retainImage ? Buffer.from(PIXEL_PNG) : null;
+  put(
+    join(directory, "attempt.json"),
+    JSON.stringify({
+      format: 1,
+      attempt_id: attemptId,
+      branch: "integration",
+      run_config_version: version,
+      seeds: [1234],
+      output_count: 1,
+      bindings: [{ slot: "style_ref", reference: REFERENCE, purpose: "structure" }],
+      engine: { run_id: "run-1", run_directory: join(project, ".git", "no-engine-run"), process_id: 1, process_started_at: "2026-12-01T10:00:00+00:00" },
+      state: "complete",
+      created_at: "2026-12-01T10:00:00+00:00",
+      result: {
+        evaluation_version: "ev-1",
+        outputs: [{ slot_id: "output-1", index: 1, status: "evaluation_failed_with_image", scores: null }],
+        aggregates: null,
+      },
+      conversation_position: { kind: "empty" },
+    }),
+  );
+  if (image) put(join(directory, "outputs", "output-1.png"), image);
+  return { project, attemptId, image };
+}

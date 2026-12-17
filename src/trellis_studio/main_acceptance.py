@@ -44,6 +44,7 @@ from trellis_studio.main_store import (
     RevisionRecord,
 )
 from trellis_studio.proposal import RUN_CONFIG_FILE, ProposalStore, WorkflowGraph, workflow_graph
+from trellis_studio.qualification import Cause
 
 logger = logging.getLogger("trellis_studio")
 
@@ -72,16 +73,9 @@ class InterruptedRefusal(BaseModel):
     message: str
 
 
-class NotQualifiedRefusal(BaseModel):
-    kind: Literal["not_qualified"] = "not_qualified"
+class WorkflowUnavailableRefusal(BaseModel):
+    kind: Literal["workflow_unavailable"] = "workflow_unavailable"
     message: str
-    reasons: list[ReasonView]
-
-
-class OutputUnavailableRefusal(BaseModel):
-    kind: Literal["output_unavailable"] = "output_unavailable"
-    message: str
-    slot_id: str
 
 
 class MainHasRevisionRefusal(BaseModel):
@@ -91,7 +85,7 @@ class MainHasRevisionRefusal(BaseModel):
 
 
 Refusal = Annotated[
-    RunningRefusal | InterruptedRefusal | NotQualifiedRefusal | OutputUnavailableRefusal | MainHasRevisionRefusal,
+    RunningRefusal | InterruptedRefusal | WorkflowUnavailableRefusal | MainHasRevisionRefusal,
     Field(discriminator="kind"),
 ]
 
@@ -104,13 +98,25 @@ class Refused(BaseModel):
 Offer = Annotated[Acceptable | Refused, Field(discriminator="kind")]
 
 
+class AcceptanceWarning(BaseModel):
+    """What the operator should know before choosing this result. A warning never changes the offer."""
+
+    kind: Literal["check_failed", "check_unverified", "image_unavailable"]
+    message: str
+    check_id: str | None
+    label: str | None
+    slot_id: str | None
+    cause: Cause | None
+
+
 class AcceptanceEvidence(BaseModel):
     run_config_version: str
     evaluation_version: str
-    workflow: WorkflowGraph
+    workflow: WorkflowGraph | None
     verdicts: list[CheckVerdictView]
     slots: list[ResultSlot]
     missed_optional_targets: list[ReasonView]
+    warnings: list[AcceptanceWarning]
     review_token: str
 
 
@@ -144,20 +150,33 @@ def _where(view: ResultView, slot_id: str | None) -> str:
     return f"Output {index}" if index is not None else slot_id
 
 
-def _qualification_refusal(view: ResultView) -> NotQualifiedRefusal:
-    clauses = [
-        f"{reason.label} {'failed' if reason.cause.value == 'failed' else 'could not be verified'} "
-        f"for {_where(view, reason.slot_id)}"
+def _warnings(snapshot: _Snapshot) -> list[AcceptanceWarning]:
+    """The failed or unverified required checks, then the images already gone. Words only; nothing is rescored."""
+    view = snapshot.view
+    found = [
+        AcceptanceWarning(
+            kind="check_failed" if reason.cause is Cause.FAILED else "check_unverified",
+            message=f"{reason.label} {'failed' if reason.cause is Cause.FAILED else 'could not be verified'} "
+            f"for {_where(view, reason.slot_id)}.",
+            check_id=reason.check_id,
+            label=reason.label,
+            slot_id=reason.slot_id,
+            cause=reason.cause,
+        )
         for reason in view.qualification.reasons
     ]
-    return NotQualifiedRefusal(
-        message="This result does not qualify: " + "; ".join(clauses) + ".", reasons=view.qualification.reasons
+    found.extend(
+        AcceptanceWarning(
+            kind="image_unavailable",
+            message=f"The retained image of {_where(view, slot_id)} is no longer available.",
+            check_id=None,
+            label=None,
+            slot_id=slot_id,
+            cause=None,
+        )
+        for slot_id in snapshot.missing_images
     )
-
-
-def _unavailable_message(view: ResultView, slot_ids: list[str]) -> str:
-    names = ", ".join(_where(view, slot_id) for slot_id in slot_ids)
-    return f"The retained image of {names} is no longer available, so this result cannot be accepted."
+    return found
 
 
 def _main_has_revision(number: int) -> MainHasRevisionRefusal:
@@ -179,17 +198,19 @@ class AcceptanceService:
         attempt = await self._attempt(attempt_id)
         snapshot = await self._snapshot(attempt)
         revisions = await self._revisions()
-        refusals = self._refusals(attempt, snapshot, revisions[-1].record.number if revisions else None, True)
+        workflow = await self._workflow(attempt) if snapshot is not None else None
+        refusals = self._refusals(attempt, snapshot, workflow, revisions[-1].record.number if revisions else None)
         offer: Acceptable | Refused = Refused(refusals=refusals) if refusals else Acceptable()
         evidence = None
         if snapshot is not None:
             evidence = AcceptanceEvidence(
                 run_config_version=attempt.run_config_version,
                 evaluation_version=snapshot.view.evaluation_version,
-                workflow=await self._workflow(attempt),
+                workflow=workflow,
                 verdicts=snapshot.view.verdicts,
                 slots=snapshot.view.slots,
                 missed_optional_targets=missed_optional_targets(snapshot.view.verdicts),
+                warnings=_warnings(snapshot),
                 review_token=snapshot.token,
             )
         return AcceptanceReview(
@@ -213,15 +234,11 @@ class AcceptanceService:
                     return await self._read(str(revision.record.number))
             snapshot = await self._snapshot(attempt)
             latest = revisions[-1].record.number if revisions else None
-            refusals = self._refusals(attempt, snapshot, latest, False)
+            workflow = await self._workflow(attempt) if snapshot is not None else None
+            refusals = self._refusals(attempt, snapshot, workflow, latest)
             if refusals or snapshot is None:
                 logger.warning("acceptance refused attempt=%s kinds=%s", attempt_id, [r.kind for r in refusals])
                 raise StudioError(ErrorKind.ACCEPTANCE_REFUSED, " ".join(r.message for r in refusals))
-            if snapshot.missing_images:
-                raise StudioError(
-                    ErrorKind.ACCEPTANCE_OUTPUT_UNAVAILABLE,
-                    _unavailable_message(snapshot.view, snapshot.missing_images),
-                )
             reviewed_digest, _, reviewed_tip = token.partition(":")
             if reviewed_tip != snapshot.tip:
                 raise StudioError(ErrorKind.MAIN_CHANGED, _MAIN_CHANGED)
@@ -237,8 +254,9 @@ class AcceptanceService:
             return await self._read(str(number))
 
     def _refusals(
-        self, attempt: Attempt, snapshot: _Snapshot | None, latest: int | None, with_images: bool
+        self, attempt: Attempt, snapshot: _Snapshot | None, workflow: WorkflowGraph | None, latest: int | None
     ) -> list[Refusal]:
+        """What stops the operator's choice. Quality warnings and an unavailable image are not among them."""
         refusals: list[Refusal] = []
         if attempt.state is AttemptState.RUNNING or snapshot is None and attempt.state is not AttemptState.INTERRUPTED:
             return [RunningRefusal(message="This result is still running, so it cannot be accepted yet.")]
@@ -248,17 +266,13 @@ class AcceptanceService:
                     message="This run was interrupted before the engine reported an end, so it cannot be accepted."
                 )
             )
-        elif snapshot is not None:
-            if not snapshot.view.qualification.qualifies:
-                refusals.append(_qualification_refusal(snapshot.view))
-            if with_images:
-                refusals.extend(
-                    OutputUnavailableRefusal(
-                        slot_id=slot_id,
-                        message=f"The retained image of {_where(snapshot.view, slot_id)} is no longer available.",
-                    )
-                    for slot_id in snapshot.missing_images
+        elif snapshot is not None and workflow is None:
+            refusals.append(
+                WorkflowUnavailableRefusal(
+                    message="The approved workflow of this result can no longer be read, "
+                    "so it cannot be applied to Main."
                 )
+            )
         if latest is not None:
             refusals.append(_main_has_revision(latest))
         return refusals
@@ -278,17 +292,15 @@ class AcceptanceService:
     async def _read(self, number: str) -> RevisionView:
         return await asyncio.to_thread(read_revision, self._main, self._attempts, number)
 
-    async def _workflow(self, attempt: Attempt) -> WorkflowGraph:
+    async def _workflow(self, attempt: Attempt) -> WorkflowGraph | None:
+        """The approved version's workflow, None when it cannot be read. The engine's run files play no part."""
         stored = await self._proposal.workflow_bytes(attempt.run_config_version)
-        graph = None
-        if stored is not None:
-            try:
-                graph = workflow_graph(json.loads(stored))
-            except ValueError:
-                graph = None
-        if graph is None:
-            raise StudioError(ErrorKind.RUN_CONFIG_INVALID, "The approved workflow cannot be read.")
-        return graph
+        if stored is None:
+            return None
+        try:
+            return workflow_graph(json.loads(stored))
+        except ValueError:
+            return None
 
     async def _blobs(self, attempt: Attempt) -> tuple[bytes, bytes]:
         """The approved version's workflow and run config, byte for byte."""

@@ -133,34 +133,51 @@ def test_an_interrupted_result_is_refused_because_the_engine_never_reported_an_e
 
 
 @pytest.mark.parametrize(
-    ("threshold", "cause"),
+    ("threshold", "cause", "warning_kind", "scores"),
     [
-        pytest.param(at_least(0.9), "failed", id="a required check fails"),
-        pytest.param(None, "missing_evidence", id="a required check is unverified for want of evidence"),
+        # The substitute engine, like the real adapter, scores one goal axis per check measure.
+        pytest.param(at_least(0.9), "failed", "check_failed", {"aesthetic": 0.8125}, id="a required check fails"),
+        pytest.param(
+            None, "missing_evidence", "check_unverified", {"watermark": 0.0}, id="a required check is unverified"
+        ),
     ],
 )
-def test_a_result_that_does_not_qualify_is_refused_naming_the_check_and_the_slot(
+def test_a_result_that_does_not_qualify_is_acceptable_with_a_warning_naming_the_check_and_the_slot(
     baseline: BaselineProject,
     engine: SubstituteEngine,
     threshold: dict[str, object] | None,
     cause: str,
+    warning_kind: str,
+    scores: dict[str, float],
 ) -> None:
+    # Superseded by slice #256: a failed or unverified required check warns and no longer refuses (S6.1). The old
+    # assertions were `offer.kind == "refused"` with one `not_qualified` refusal carrying these reasons.
     absent: dict[str, object] = {"kind": "detection", "holds_when": "absent"}
     required = check("floor", "aesthetic", threshold) if threshold else check("clean", "watermark", absent)
     label = "Floor" if threshold else "Clean"
     with open_studio(baseline.path, engine) as studio:
         _, attempt_id = finished_result(studio, baseline, engine, config_with(required))
+        before = capture(baseline.path)
 
         review = review_of(studio, attempt_id).json()
 
-    assert review["offer"]["kind"] == "refused"
-    assert kinds(review) == ["not_qualified"]
-    refusal = review["offer"]["refusals"][0]
-    assert refusal["reasons"] == [
-        {"check_id": required["id"], "label": label, "slot_id": "output-1", "cause": cause}
-    ]
-    assert label in refusal["message"] and "Output 1" in refusal["message"]
+        assert capture(baseline.path) == before
+
+    assert review["offer"] == {"kind": "acceptable"}
+    (warning,) = review["evidence"]["warnings"]
+    assert {key: warning[key] for key in ("kind", "check_id", "label", "slot_id", "cause")} == {
+        "kind": warning_kind,
+        "check_id": required["id"],
+        "label": label,
+        "slot_id": "output-1",
+        "cause": cause,
+    }
+    assert label in warning["message"] and "Output 1" in warning["message"]
+    assert warning["message"].endswith(".")
+    # The observations the warning rests on stay visible exactly as qualification judged them.
     assert review["evidence"]["verdicts"][0]["verdict"] in {"failed", "unverified"}
+    assert review["evidence"]["slots"][0]["scores"] == scores
+    assert review["evidence"]["slots"][0]["image"]["kind"] == "available"
 
 
 def test_a_missed_optional_target_is_shown_on_the_review_and_does_not_refuse_it(
@@ -180,18 +197,23 @@ def test_a_missed_optional_target_is_shown_on_the_review_and_does_not_refuse_it(
     ]
 
 
-def test_a_present_slot_whose_retained_image_is_gone_is_refused_in_words(
+def test_a_present_slot_whose_retained_image_is_gone_is_acceptable_with_a_warning_and_never_claims_an_image(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
+    # Superseded by slice #256: the old test expected one `output_unavailable` refusal for this slot. The missing image
+    # is now evidence to explain (S6.1), and the slot must not claim an image it does not have.
     with open_studio(baseline.path, engine) as studio:
         _, attempt_id = finished_result(studio, baseline, engine)
         attempt_image(baseline.path, attempt_id).unlink()
 
         review = review_of(studio, attempt_id).json()
 
-    assert kinds(review) == ["output_unavailable"]
-    refusal = review["offer"]["refusals"][0]
-    assert refusal["slot_id"] == "output-1" and "Output 1" in refusal["message"]
+    assert review["offer"] == {"kind": "acceptable"}
+    (warning,) = review["evidence"]["warnings"]
+    assert warning["kind"] == "image_unavailable" and warning["slot_id"] == "output-1"
+    assert "Output 1" in warning["message"] and warning["message"].endswith(".")
+    (slot,) = review["evidence"]["slots"]
+    assert slot["image"] == {"kind": "unavailable"} and slot["scores"] == {"aesthetic": 0.8125}
 
 
 def test_reviewing_an_attempt_that_does_not_exist_is_explained_in_words(

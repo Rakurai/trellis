@@ -84,10 +84,10 @@ def client(make_client: Callable[..., TestClient]) -> TestClient:
     return make_client()
 
 
-def git(cwd: Path, *args: str) -> str:
-    """Run real git in `cwd` with the fixture environment and return stdout."""
+def git(cwd: Path, *args: str, input: str | None = None) -> str:  # noqa: A002 - mirrors `subprocess.run`
+    """Run real git in `cwd` with the fixture environment, optionally feeding `input` on stdin, and return stdout."""
     result = subprocess.run(
-        ["git", *args], cwd=cwd, env=os.environ, capture_output=True, text=True, check=True
+        ["git", *args], cwd=cwd, env=os.environ, capture_output=True, text=True, check=True, input=input
     )
     return result.stdout.strip()
 

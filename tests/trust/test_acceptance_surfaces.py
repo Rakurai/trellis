@@ -78,16 +78,24 @@ def finish_marked(seen: Surfaces, engine: SubstituteEngine, version: str, projec
     return attempt_id
 
 
+@pytest.mark.parametrize("low_scores", [False, True], ids=["passing", "failing_checks_warned"])
 def test_an_accepted_revision_and_every_answer_about_it_carry_no_trusted_value(
-    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture
+    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture, low_scores: bool
 ) -> None:
     caplog.set_level(logging.DEBUG)
+    if low_scores:
+        # Scores that once made the result not qualified; the operator may now accept it beside a warning.
+        engine.report(outputs=[{"scores": {"aesthetic": 0.1, "adherence": 0.1}}])
     version = marked_project(baseline)
     with open_studio(baseline.path, engine) as studio:
         seen = Surfaces(studio)
         attempt_id = finish_marked(seen, engine, version, baseline.path)
         seen.read_everything(attempt_id)
-        token = str(seen.get(acceptance(attempt_id)).json()["evidence"]["review_token"])
+        review = seen.get(acceptance(attempt_id)).json()
+        warned = {w["kind"] for w in review["evidence"]["warnings"]}
+        assert ("check_failed" in warned) is low_scores
+        assert review["offer"] == {"kind": "acceptable"}
+        token = str(review["evidence"]["review_token"])
         first = seen.keep("POST accept", accept(studio, attempt_id, token))
         seen.keep("POST accept again", accept(studio, attempt_id, token))
         seen.get(f"{REVISIONS}/1")
@@ -169,7 +177,6 @@ CASES = [
     "not_found",
     "running",
     "interrupted",
-    "not_qualified",
     "image_unavailable",
     "source_changed",
     "working_tree_conflict",
@@ -193,8 +200,6 @@ def test_a_refusal_or_failure_with_the_values_in_place_says_none_of_them(
         allow_outputs(2, monkeypatch, engine)
         engine.report(ending="crash")
         changes = {"budget": {"seeds": [11, 22], "output_count": 2}}
-    elif case == "not_qualified":
-        engine.report(outputs=[{"scores": {"aesthetic": 0.1, "adherence": 0.1}}])
     version = marked_project(baseline, **changes)
     with open_studio(baseline.path, engine) as studio:
         seen = Surfaces(studio)

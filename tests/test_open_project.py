@@ -28,6 +28,7 @@ def test_opening_a_project_shows_the_same_workspace_state_as_a_created_one(
         "name": "lighthouse",
         "path": str(target.resolve()),
         "main": {"kind": "empty", "revision_count": 0},
+        "read_only": False,
     }
     assert response.status_code == 200
     assert response.json() == expected_project

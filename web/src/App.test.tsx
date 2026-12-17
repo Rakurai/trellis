@@ -27,7 +27,7 @@ function fakeStudio() {
       creates.push(directory);
       const refusal = refusals.shift();
       if (refusal) return Response.json(refusal.body, { status: refusal.status });
-      project = { name: directory.split("/").pop(), path: directory, main: { kind: "empty", revision_count: 0 } };
+      project = { name: directory.split("/").pop(), path: directory, read_only: false, main: { kind: "empty", revision_count: 0 } };
       return Response.json(project, { status: 201 });
     }
     if (path === "/api/project/conversations/integration")

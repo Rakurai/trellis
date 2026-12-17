@@ -52,16 +52,26 @@ function explainSlot(slot: ResultView["slots"][number], verdicts: ResultView["ve
   }
 }
 
-const PLACEHOLDER_STATEMENT =
-  "Placeholder evidence. These scores come from a placeholder scorer, so the checks were not a judgment of the image.";
+/** What a result with no verdict says about its evidence; a measured or unrecorded result judged its checks and has none. */
+const NO_VERDICT_STATEMENTS = {
+  placeholder:
+    "Placeholder evidence. These scores come from a placeholder scorer, so the checks were not a judgment of the image.",
+  unjudged:
+    "Unjudged evidence. The evaluator kept the images but scored none of them, so no check was judged. This is not a failed check.",
+  unfamiliar:
+    "Unfamiliar evaluator. Its scores are shown, but their scale is unknown, so no check was judged.",
+} as const;
 
-/** Whether the server says the scores are the placeholder scorer's; every kind of evidence is handled. */
-function isPlaceholder(evidence: ResultView["evidence"]): boolean {
+/** The statement for evidence that leaves every check unverified, or null when the checks were judged; every kind is handled. */
+function noVerdictStatement(evidence: ResultView["evidence"]): string | null {
   switch (evidence.kind) {
     case "placeholder":
-      return true;
+    case "unjudged":
+    case "unfamiliar":
+      return NO_VERDICT_STATEMENTS[evidence.kind];
+    case "measured":
     case "unrecorded":
-      return false;
+      return null;
   }
 }
 
@@ -97,7 +107,7 @@ function BranchFromHere({ attemptId }: { attemptId: string }) {
 
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result, progress } = attempt;
-  const placeholder = result !== null && isPlaceholder(result.evidence);
+  const noVerdict = result === null ? null : noVerdictStatement(result.evidence);
   return (
     <Box component="section" aria-label="Result" sx={{ mt: 2 }}>
       <Typography component="h1" sx={{ fontSize: 16, fontWeight: 600, mb: 1 }}>
@@ -128,9 +138,9 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
         <>
           <Box component="section" aria-label="Qualification" sx={{ mb: 2 }}>
             <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
-              {placeholder ? "No verdict" : result.qualification.qualifies ? "Qualifies" : "Does not qualify"}
+              {noVerdict !== null ? "No verdict" : result.qualification.qualifies ? "All required checks passed" : "Not every required check passed"}
             </Typography>
-            {placeholder && <Typography sx={{ fontSize: 13 }}>{PLACEHOLDER_STATEMENT}</Typography>}
+            {noVerdict !== null && <Typography sx={{ fontSize: 13 }}>{noVerdict}</Typography>}
             {attempt.state === "interrupted" && (
               <Typography sx={{ fontSize: 13 }}>
                 This run was interrupted. The verdict uses only the outputs it finished.
@@ -182,7 +192,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
                   )}
                   <Box component="figcaption" sx={{ mt: 1 }}>
                     {explanation && <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{explanation}</Typography>}
-                    {placeholder && slot.status === "scored" && (
+                    {result.evidence.kind === "placeholder" && slot.status === "scored" && (
                       <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Placeholder evidence</Typography>
                     )}
                     <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>

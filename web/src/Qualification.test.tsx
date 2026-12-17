@@ -66,7 +66,7 @@ function renderResult(body: object) {
     const path = new URL(request.url).pathname;
     if (path === "/api/studio")
       return Response.json({
-        project: { name: "lighthouse", path: "/projects/lighthouse", main: { kind: "empty", revision_count: 0 } },
+        project: { name: "lighthouse", path: "/projects/lighthouse", read_only: false, main: { kind: "empty", revision_count: 0 } },
         location: "integration",
         open_failure: null,
         suggested_directory: "/home/me/trellis-projects/my-project",
@@ -105,7 +105,7 @@ test("each check shows its verdict in words for its slot or for the aggregate, a
   ]);
 });
 
-test("a result that does not qualify says so and names each check, slot and whether it failed or lacked evidence", async () => {
+test("a result where not every required check passed says so and names each check, slot and whether it failed or lacked evidence", async () => {
   renderResult(
     attempt(
       [
@@ -123,8 +123,8 @@ test("a result that does not qualify says so and names each check, slot and whet
   );
 
   const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
-  expect(qualification.getByText("Does not qualify")).toBeVisible();
-  expect(qualification.queryByText("Qualifies")).toBeNull();
+  expect(qualification.getByText("Not every required check passed")).toBeVisible();
+  expect(qualification.queryByText("All required checks passed")).toBeNull();
   const reasons = qualification.getAllByRole("listitem").map((item) => item.textContent);
   expect(reasons).toEqual(["Aesthetic floor, Output 2: failed", "Sharpness, All outputs: missing evidence"]);
 });

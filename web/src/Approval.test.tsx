@@ -96,7 +96,7 @@ function baselineStudio(runConfig: RunConfigView, attempts: object[] = [runningA
     const path = new URL(request.url).pathname;
     if (path === "/api/studio")
       return Response.json({
-        project: { name: "lighthouse", path: "/projects/lighthouse", main: { kind: "empty", revision_count: 0 } },
+        project: { name: "lighthouse", path: "/projects/lighthouse", read_only: false, main: { kind: "empty", revision_count: 0 } },
         location: "integration",
         open_failure: null,
         suggested_directory: "/home/me/trellis-projects/my-project",
@@ -184,7 +184,7 @@ function studioWhereRunConfigFails(status: number, kind: string, message: string
     const path = new URL(request.url).pathname;
     if (path === "/api/studio")
       return Response.json({
-        project: { name: "lighthouse", path: "/projects/lighthouse", main: { kind: "empty", revision_count: 0 } },
+        project: { name: "lighthouse", path: "/projects/lighthouse", read_only: false, main: { kind: "empty", revision_count: 0 } },
         location: "integration",
         open_failure: null,
         suggested_directory: "/home/me/trellis-projects/my-project",
@@ -195,6 +195,7 @@ function studioWhereRunConfigFails(status: number, kind: string, message: string
     if (path === "/api/project/proposal/versions") return Response.json({ versions: [] });
     if (path === "/api/project/references") return Response.json({ references: [] });
     if (path === "/api/project/forks") return Response.json({ forks: [] });
+    if (path === "/api/project/runs") return Response.json({ runs: [] });
     if (path === "/api/project/trusted") return Response.json({ store_available: true, handles: [] });
     if (path === "/api/project/run-config") return Response.json({ error: { kind, message } }, { status });
     return new Response(null, { status: 404 });

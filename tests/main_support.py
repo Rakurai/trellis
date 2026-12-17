@@ -17,18 +17,18 @@ vocabulary they share.
                          review_token}}
 
   `evidence` is null while the attempt has no retained result (it is running). `Refusal` always carries `message`, a
-  sentence in words, and one of these `kind`s, a closed vocabulary: `running`, `interrupted`, `not_qualified` (with
-  `reasons: [{check_id, label, slot_id, cause}]`), `output_unavailable` (with `slot_id`: a present slot's retained image
-  is gone) and `main_has_revision` (with `revision`: the number of the existing revision). A `not_qualified` message
-  names each check by its label and each slot as `Output <n>` or `All outputs`. An attempt with no record is
+  sentence in words, and one of these `kind`s, a closed vocabulary: `running`, `interrupted`, `workflow_unavailable` and
+  `main_has_revision` (with `revision`: the number of the existing revision). Failed, unverified and unavailable-image
+  evidence are `evidence.warnings`, never refusals; a warning message names the check by its label and the slot as
+  `Output <n>` or `All outputs`. An attempt with no record is
   `attempt_not_found` (404). The review token is opaque to a client: it changes with the evidence snapshot and with
   Main's tip, and is the same for the same evidence and tip.
 - `POST /api/project/attempts/{attempt_id}/acceptance` with `{review_token}` accepts the result and answers the
   revision view (200), or the revision the result already has. Refusals, each `{error: {kind, message}}` with a message
-  in words and no Git or engine text: `acceptance_refused` (409: running, interrupted, not qualified, or Main already
-  has a revision, naming it), `acceptance_source_changed` (409: the evidence differs from the reviewed one),
-  `acceptance_output_unavailable` (409: a retained image is gone), `main_changed` (409: Main's tip is not the reviewed
-  one), `working_tree_conflict` (409: the checked-out `main` has a working file the advance would overwrite),
+  in words and no Git or engine text: `acceptance_refused` (409: running, interrupted, a missing workflow, or Main
+  already has a revision, naming it), `acceptance_source_changed` (409: the evidence differs from the reviewed one),
+  `main_changed` (409: Main's tip is not the reviewed one),
+  `working_tree_conflict` (409: the checked-out `main` has a working file the advance would overwrite),
   `main_write_failed` (500: Git could not write). Every refusal leaves Main, the index and the working tree unchanged.
 - `GET /api/project/main/revisions/{number}` answers the revision view, or `revision_not_found` (404) for a number that
   names no revision and `main_unreadable` (500) when a revision record in Main cannot be read:

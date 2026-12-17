@@ -64,7 +64,8 @@ _HANDLES_DESCRIPTION = (
 _RESULT_DESCRIPTION = (
     "Read one recorded attempt by its identifier. Returns {kind: 'result', attempt_id, state ('running', 'complete' "
     "or 'interrupted'), run_config_version, explanation (the code of a failed run, or null), result} where result is "
-    "null while the attempt has none, else {evidence ('placeholder' or 'unrecorded'), qualifies, outputs: [{slot_id, "
+    "null while the attempt has none, else {evidence ('placeholder', 'unrecorded', 'measured', 'unjudged' "
+    "or 'unfamiliar'), qualifies, outputs: [{slot_id, "
     "index, status}], verdicts: [{check_id, slot_id, verdict, score}]}. Verdicts are by check id, and score is the "
     "number measured when the check is judged on a score. Never returns an image, a label, a path or the engine's "
     "own words. Refused when no attempt has the identifier."

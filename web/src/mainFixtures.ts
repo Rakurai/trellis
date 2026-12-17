@@ -31,6 +31,34 @@ export const scoredSlot = (attemptId: string) => ({
 
 export const missedPolish = { check_id: "polish", label: "Polish", slot_id: "output-1", cause: "failed" };
 
+/** What the studio says when a required check could not be verified for a slot; the message is its own words. */
+export const unverifiedWarning = {
+  kind: "check_unverified",
+  message: "Aesthetic floor could not be verified for Output 1.",
+  check_id: "aesthetic-floor",
+  label: "Aesthetic floor",
+  slot_id: "output-1",
+  cause: "missing_evidence",
+};
+
+export const failedWarning = {
+  kind: "check_failed",
+  message: "Aesthetic floor failed for Output 1.",
+  check_id: "aesthetic-floor",
+  label: "Aesthetic floor",
+  slot_id: "output-1",
+  cause: "failed",
+};
+
+export const unavailableImageWarning = {
+  kind: "image_unavailable",
+  message: "The retained image of Output 1 is no longer available.",
+  check_id: null,
+  label: null,
+  slot_id: "output-1",
+  cause: null,
+};
+
 export const source = (attemptId: string) => ({
   attempt_id: attemptId,
   link: `/results/${attemptId}`,
@@ -50,6 +78,7 @@ export function review(attemptId: string, changes: Record<string, unknown> = {})
       verdicts: [passed],
       slots: [scoredSlot(attemptId)],
       missed_optional_targets: [],
+      warnings: [],
       review_token: "token-1",
     },
     ...changes,

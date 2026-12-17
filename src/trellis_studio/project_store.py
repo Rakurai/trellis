@@ -17,6 +17,21 @@ from trellis_studio.attempt_store import AttemptStore
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import git_command, git_environment, run_git
 from trellis_studio.main_store import EmptyMain, MainStore, MainSummary
+from trellis_studio.run_history import (
+    BaselineView,
+    ComparisonView,
+    ExperimentView,
+    RunList,
+    has_recorded_run,
+    list_runs,
+    read_baseline,
+    read_baseline_image,
+    read_baseline_output,
+    read_comparison,
+    read_experiment,
+    read_experiment_image,
+    read_experiment_output,
+)
 
 logger = logging.getLogger("trellis_studio")
 
@@ -42,6 +57,8 @@ class ProjectView(BaseModel):
     name: str
     path: str
     main: MainSummary
+    read_only: bool
+    """True only for an external Optimus target, which is held for browsing: every route that changes it refuses."""
 
 
 @dataclass
@@ -49,11 +66,13 @@ class HeldProject:
     """An open project and the lock that keeps other studios out of it; release it when the project closes."""
 
     view: ProjectView
-    lock: FileLock
+    lock: FileLock | None
+    """None for an external Optimus target, which is held passively: no lock file and no state under `.git`."""
     location: str = DEFAULT_LOCATION
 
     def release(self) -> None:
-        self.lock.release()
+        if self.lock is not None:
+            self.lock.release()
 
 
 def _invalid(directory: str, reason: str) -> StudioError:
@@ -110,15 +129,18 @@ def _create(directory: str) -> HeldProject:
         raise StudioError(
             ErrorKind.PROJECT_CREATION_FAILED, f"Could not create a project in {directory}."
         ) from error
-    return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain()), lock)
+    return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain(), read_only=False), lock)
 
 
-def _refuse_unless_project_root(directory: str, path: Path) -> None:
+def _refuse_unless_project_root(directory: str, path: Path) -> bool:
+    """Refuse a directory that is neither a project nor an Optimus target; True when it is an external target."""
+
     def not_a_project() -> StudioError:
         return StudioError(
             ErrorKind.NOT_A_TRELLIS_PROJECT,
-            f"{directory} is not a Trellis project: it must be the top folder of a Git repository that holds "
-            f"{MARKER_FILE}. Choose a different directory, or create a project instead.",
+            f"{directory} is not a Trellis project or an Optimus target: it must be the top folder of a Git "
+            f"repository that holds {MARKER_FILE}, or of one that holds recorded Optimus runs. Choose a different "
+            "directory, or create a project instead.",
         )
 
     result = subprocess.run(
@@ -130,6 +152,8 @@ def _refuse_unless_project_root(directory: str, path: Path) -> None:
         git_command(path, "show", f"HEAD:{MARKER_FILE}"), env=git_environment(), capture_output=True
     )
     if committed.returncode != 0:
+        if has_recorded_run(path):
+            return True
         raise not_a_project()
     try:
         ProjectMarker.model_validate_json(committed.stdout)
@@ -139,6 +163,7 @@ def _refuse_unless_project_root(directory: str, path: Path) -> None:
             f"{directory} has a {MARKER_FILE} that this studio cannot accept (it must be a JSON object with "
             "format 1). Restore the file from the project's history, or choose a different directory.",
         ) from error
+    return False
 
 
 def _open(directory: str) -> HeldProject:
@@ -160,7 +185,8 @@ def _open(directory: str) -> HeldProject:
         next(path.iterdir(), None)
     except OSError as error:
         raise unreadable from error
-    _refuse_unless_project_root(directory, path)
+    if _refuse_unless_project_root(directory, path):
+        return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain(), read_only=True), None)
     lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
     try:
         lock.acquire()
@@ -175,7 +201,9 @@ def _open(directory: str) -> HeldProject:
             f"{directory} cannot be read by the studio: its lock file could not be created. "
             "Fix the permissions of its .git directory, or choose a different directory.",
         ) from error
-    return HeldProject(ProjectView(name=path.name, path=str(path), main=EmptyMain()), lock, _read_location(path))
+    return HeldProject(
+        ProjectView(name=path.name, path=str(path), main=EmptyMain(), read_only=False), lock, _read_location(path)
+    )
 
 
 def state_directory(project: Path) -> Path:
@@ -258,7 +286,54 @@ async def record_location(held: HeldProject, location: str) -> None:
     if not await asyncio.to_thread(location_exists, Path(held.view.path), location):
         raise StudioError(ErrorKind.LOCATION_NOT_FOUND, f"There is no location named {location}.")
     held.location = location
+    if held.lock is None:
+        return
     await asyncio.to_thread(_write_location, Path(held.view.path), location)
 
 
 INTEGRATION_BRANCH = "integration"
+
+
+async def read_runs(held: HeldProject) -> RunList:
+    """The open project's recorded runs; a Studio project has none."""
+    return await asyncio.to_thread(list_runs, Path(held.view.path))
+
+
+async def read_run_experiment(held: HeldProject, run_id: str, commit: str) -> ExperimentView:
+    """One experiment of one run, or run_not_found or experiment_not_found."""
+    return await asyncio.to_thread(read_experiment, Path(held.view.path), run_id, commit)
+
+
+async def read_run_experiment_image(held: HeldProject, run_id: str, commit: str) -> bytes:
+    """The PNG bytes one experiment's record locates, read off the event loop, or output_not_found."""
+    return await asyncio.to_thread(read_experiment_image, Path(held.view.path), run_id, commit)
+
+
+async def read_run_experiment_output(
+    held: HeldProject, run_id: str, commit: str, replica: int, node: str, index: int
+) -> bytes:
+    """The PNG bytes of one output slot of an experiment, read off the event loop, or output_not_found."""
+    return await asyncio.to_thread(
+        read_experiment_output, Path(held.view.path), run_id, commit, replica, node, index
+    )
+
+
+async def read_run_comparison(held: HeldProject, run_id: str, commit: str, base: str | None) -> ComparisonView:
+    """One experiment against its measured parent or a chosen base, or run_not_found, experiment_not_found or
+    base_not_found."""
+    return await asyncio.to_thread(read_comparison, Path(held.view.path), run_id, commit, base)
+
+
+async def read_run_baseline(held: HeldProject, run_id: str) -> BaselineView:
+    """One run's measured baseline, or run_not_found or baseline_not_found."""
+    return await asyncio.to_thread(read_baseline, Path(held.view.path), run_id)
+
+
+async def read_run_baseline_image(held: HeldProject, run_id: str) -> bytes:
+    """The PNG bytes a baseline's record locates, read off the event loop, or output_not_found."""
+    return await asyncio.to_thread(read_baseline_image, Path(held.view.path), run_id)
+
+
+async def read_run_baseline_output(held: HeldProject, run_id: str, replica: int, node: str, index: int) -> bytes:
+    """The PNG bytes of one baseline output slot, read off the event loop, or output_not_found."""
+    return await asyncio.to_thread(read_baseline_output, Path(held.view.path), run_id, replica, node, index)

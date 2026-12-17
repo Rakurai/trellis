@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from trellis_studio.approval import CheckVerdictView, ReasonView, ResultSlot, slot_view
-from trellis_studio.attempt_store import AttemptStore, RetainedOutput, SlotStatus
+from trellis_studio.attempt_store import AttemptStore, OutputRecord, SlotStatus
 from trellis_studio.conversation_position import ConversationPosition
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.main_store import (
@@ -33,7 +33,7 @@ class EvidenceImage(BaseModel):
     sha256: str
 
 
-class EvidenceOutput(RetainedOutput):
+class EvidenceOutput(OutputRecord):
     """A retained output as Main's evidence records it, with the image it was committed with."""
 
     image: EvidenceImage | None

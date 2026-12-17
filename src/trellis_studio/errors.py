@@ -10,6 +10,7 @@ class ErrorKind(StrEnum):
     INVALID_DIRECTORY = "invalid_directory"
     PROJECT_ALREADY_OPEN = "project_already_open"
     NO_PROJECT_OPEN = "no_project_open"
+    PROJECT_READ_ONLY = "project_read_only"
     PROJECT_CREATION_FAILED = "project_creation_failed"
     DIRECTORY_MISSING = "directory_missing"
     DIRECTORY_UNREADABLE = "directory_unreadable"
@@ -55,7 +56,6 @@ class ErrorKind(StrEnum):
     MAIN_UNREADABLE = "main_unreadable"
     ACCEPTANCE_REFUSED = "acceptance_refused"
     ACCEPTANCE_SOURCE_CHANGED = "acceptance_source_changed"
-    ACCEPTANCE_OUTPUT_UNAVAILABLE = "acceptance_output_unavailable"
     MAIN_CHANGED = "main_changed"
     WORKING_TREE_CONFLICT = "working_tree_conflict"
     MAIN_WRITE_FAILED = "main_write_failed"
@@ -64,6 +64,10 @@ class ErrorKind(StrEnum):
     TRUSTED_ENTRY_FAILED = "trusted_entry_failed"
     TRUSTED_VALUE_DETECTED = "trusted_value_detected"
     TRUSTED_HANDLE_NOT_FOUND = "trusted_handle_not_found"
+    RUN_NOT_FOUND = "run_not_found"
+    EXPERIMENT_NOT_FOUND = "experiment_not_found"
+    BASELINE_NOT_FOUND = "baseline_not_found"
+    BASE_NOT_FOUND = "base_not_found"
 
 
 class ErrorBody(BaseModel):

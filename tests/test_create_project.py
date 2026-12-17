@@ -32,6 +32,7 @@ def test_create_in_a_new_nested_directory_opens_a_project_with_empty_main(
         "name": "lighthouse",
         "path": str(target.resolve()),
         "main": {"kind": "empty", "revision_count": 0},
+        "read_only": False,
     }
     assert response.status_code == 201
     assert response.json() == expected_project
