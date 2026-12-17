@@ -32,8 +32,9 @@ A test shapes what the run reports with `report.json`, a JSON object:
 - `outputs`: a list, one entry per output in order, each with optional `status` (`scored`, `render_failed`,
   `evaluator_failed_with_image`, `evaluator_failed_without_image`, `missing`, `absent` for an output the manifest
   omits entirely, or any other string, written unchanged with an image so a test can offer an unknown status), optional
-  `scores` (axis to number) and optional `checks` (check id to the engine's own pass or fail, which Trellis must never
-  use);
+  `scores` (axis to number) and optional `checks` (check id to the engine's own pass or fail, or to
+  `{"passed", "reason"}`; recorded with the output as the engine's per-output checks, which never decide a Studio
+  verdict);
 - `aggregates`: axis to number, replacing the default;
 - `evaluator_kind`: default `stub`;
 - `failure`: `{"phase", "code"}` for a failed ending;
@@ -42,8 +43,8 @@ A test shapes what the run reports with `report.json`, a JSON object:
   `manifest_then_crash` (the manifest is written, the status stays `running`, then as `crash`). The engine reports no
   progress and no detections, so there is no control for either.
 
-The engine's own free text (`DIAGNOSTIC`) is in a failed status's `failure.message` and in the manifest's `prose`, so a
-test can prove Trellis never reads it.
+The engine's own free text (`DIAGNOSTIC`) is in a failed status's `failure.message` and in the manifest's `prose`, which
+Trellis records as the attempt's error details.
 """
 
 import hashlib
@@ -215,7 +216,10 @@ def run_evaluate(target: Path) -> None:
         output = _manifest_output(run_id, node_id, kind, scores, file)
         if file is not None:
             output["sha256"] = hashlib.sha256((evaluation / file).read_bytes()).hexdigest()  # the file's real digest
-        output["checks"] = [{"id": id_, "passed": passed} for id_, passed in wanted.get("checks", {}).items()]
+        output["checks"] = [
+            {"id": id_, **(recorded if isinstance(recorded, dict) else {"passed": recorded})}
+            for id_, recorded in wanted.get("checks", {}).items()
+        ]
         outputs.append(output)
 
     failed_manifest = ending == "manifest_failed"

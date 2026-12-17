@@ -39,7 +39,6 @@ def test_the_instructions_tell_the_agent_how_to_read_original_text_images_eviden
         assert name in instructions, name
     for guidance in ("next_offset", "error_details", "reference_id", "attempt_id", "slot_id"):
         assert guidance in instructions, guidance
-    assert "never see" not in instructions
 
 
 @pytest.mark.parametrize("session", ["resumed", "rebuilt"])

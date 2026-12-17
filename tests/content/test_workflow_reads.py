@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from baseline_support import REFERENCE, SLOT, BaselineProject, SubstituteEngine, complete_run_config, open_studio
-from content_support import LOAD_FILE, PROMPT, conversing, described, image_blocks, original_text
+from content_support import LOAD_FILE, PROMPT, SAVE_PREFIX, conversing, described, image_blocks, original_text
 from fake_agent import FakeAgent
 from fork_support import refs_of
 from main_support import plumb_revision
@@ -85,11 +85,11 @@ def test_a_long_workflow_arrives_in_pages_that_join_to_the_original_with_no_char
     assert middle["offset"] == 1_234_567 and middle["text"] == original[1_234_567 : 1_234_567 + len(middle["text"])]
 
 
-def test_a_workflow_summary_stays_light_and_says_where_the_original_text_is(
+def test_a_workflow_summary_lists_every_widget_value_in_source_order_and_says_how_long_the_original_is(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    long_prompt = "x" * 2_000_000
-    original = original_text(long_prompt)
+    prompt = "x" * 5_000
+    original = original_text(prompt)
     version = baseline.commit(workflow=original.encode())
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent) as studio:
@@ -98,14 +98,13 @@ def test_a_workflow_summary_stays_light_and_says_where_the_original_text_is(
         read = reply.call("read_proposal_version", {"version_id": version})
 
     assert read.refused is False
-    assert len(json.dumps(read.content)) < 20_000
     summary: Any = read.content["workflow"]
     assert summary["original_characters"] == len(original)
     nodes = {node["id"]: node for node in summary["nodes"]}
-    assert nodes["6"]["text_widgets"] == [{"index": 0, "characters": len(long_prompt)}]
-    assert nodes["4"]["text_widgets"] == [{"index": 0, "characters": len(LOAD_FILE)}, {"index": 1, "characters": 5}]
-    assert nodes["3"]["widget_values"] == [156680625, 20, 7.5, True]
-    assert nodes["3"]["text_widgets"] == [{"index": 1, "characters": len("randomize")}, {"index": 4, "characters": 5}]
+    assert nodes["6"]["widget_values"] == [prompt]
+    assert nodes["4"]["widget_values"] == [LOAD_FILE, "image"]
+    assert nodes["3"]["widget_values"] == [156680625, "randomize", 20, 7.5, "euler", True]
+    assert nodes["8"]["widget_values"] == [SAVE_PREFIX]
 
 
 def test_the_summary_keeps_titles_links_slots_and_the_versions_checks_and_bindings_as_recorded(

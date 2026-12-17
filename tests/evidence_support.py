@@ -13,7 +13,7 @@ nothing the agent sent.
        "error_details": {"state": "not_recorded"}
                         | {"state": "recorded", "phase", "code", "message", "node_id", "prose"},
        "result": null | {"evidence", "qualifies", "aggregates",
-                         "outputs": [{"slot_id", "index", "status", "scores", "detections", "image"}],
+                         "outputs": [{"slot_id", "index", "status", "scores", "detections", "checks", "image"}],
                          "verdicts": [{"check_id", "label", "kind", "scope", "measure", "threshold", "slot_id",
                                        "verdict", "score"}]}}
 
@@ -22,12 +22,15 @@ nothing the agent sent.
   unscored outputs, each field null where the record states none: the failure's `phase`, `code`, `message` and
   `node_id` and the manifest's `prose` object. `not_recorded` says the attempt kept none. `aggregates`, each output's
   `scores` (axis to number) and `detections` (`[{"element", "evidence"}]`) are what the attempt retained, null where it
-  retained none. `image` is `{"state": "available", "attempt_id", "slot_id"}` when `read_image` can return the slot's
-  retained image and `{"state": "unavailable"}` otherwise. A verdict row carries its check's recorded `label`, `kind`,
-  `scope`, `measure` and `threshold` beside the `verdict` (`passed`, `failed` or `unverified`) and the `score` the
-  check's measure scored when it is judged on a score and the result is not placeholder evidence. An id that names no
-  attempt, or is not shaped like one, is refused with reason `not_found`, and arguments that do not validate with
-  `invalid_input`.
+  retained none. `checks` is the engine's own per-output checks as the manifest recorded them,
+  `[{"id", "passed", "reason"}]` with `reason` null where none was recorded, `[]` where the engine recorded no check for
+  the output and null where the output has no record of any; they are evidence apart from the Studio `verdicts` and
+  change none of them. `image` is `{"state": "available", "attempt_id", "slot_id"}` when `read_image` can return
+  the slot's retained image and `{"state": "unavailable"}` otherwise. A verdict row carries its check's recorded
+  `label`, `kind`, `scope`, `measure` and `threshold` beside the `verdict` (`passed`, `failed` or `unverified`) and
+  the `score` the check's measure scored when it is judged on a score and the result is not placeholder evidence. An
+  id that names no attempt, or is not shaped like one, is refused with reason `not_found`, and arguments that do not
+  validate with `invalid_input`.
 - `list_main_revisions` (no arguments) answers `{"revisions": [{"number", "source_attempt", "run_config_version"}]}`
   oldest first, and `{"revisions": []}` while Main is empty.
 - `read_main_revision` takes `{"number": int}` and answers `{"kind": "revision", "number", "source_attempt",

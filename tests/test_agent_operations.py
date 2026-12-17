@@ -298,18 +298,16 @@ def test_reading_a_version_gives_its_run_config_and_a_light_workflow_summary_tha
     assert isinstance(summary, dict)
     assert summary["image_slots"] == ["Structure"]
     nodes = {node["id"]: node for node in summary["nodes"]}
-    assert nodes["4"] == {"id": "4", "type": "LoadImage", "title": "Structure", "widget_values": [], "text_widgets": []}
+    assert nodes["4"] == {"id": "4", "type": "LoadImage", "title": "Structure", "widget_values": []}
     assert nodes["9"]["title"] == "Sampler with a title"
-    assert nodes["9"]["widget_values"] == [20, True, 0.5]
-    assert nodes["9"]["text_widgets"] == [
-        {"index": 0, "characters": len(prompt)},
-        {"index": 4, "characters": len(path)},
-    ]
+    assert nodes["9"]["widget_values"] == [prompt, 20, True, 0.5, path]
     assert summary["links"] == [{"from_node": "4", "to_node": "8", "type": "IMAGE"}]
-    assert summary["original_characters"] == len(original.content["text"])  # type: ignore[arg-type]
     assert original.refused is False
     text = str(original.content["text"])
-    assert prompt in text and path in text and json.loads(text) == document
+    assert summary["original_characters"] == len(stored)
+    assert text == stored  # json.dumps escapes the Unicode, so the exact stored string is the comparison
+    parsed_nodes = {str(node["id"]): node for node in json.loads(text)["nodes"]}
+    assert parsed_nodes["9"]["widgets_values"] == [prompt, 20, True, 0.5, path]
 
 
 def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_ref_but_the_proposal_for_a_draft(

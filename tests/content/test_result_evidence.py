@@ -88,6 +88,62 @@ def test_the_prose_of_a_manifest_with_an_unscored_output_is_read_though_the_run_
     assert [output["status"] for output in body["outputs"]] == ["render_failed"]
 
 
+def test_the_checks_the_engine_recorded_for_an_output_are_read_by_the_agent_and_the_operator_apart_from_the_verdicts(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    recorded = {"engine-sharp": {"passed": False, "reason": "Edges blur above the limit"}, "engine-framing": True}
+    agent = FakeAgent()
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = conversing(studio, agent)
+        plain = run_to_the_end(studio, engine, baseline, baseline.commit(), outputs=[{}])
+        checked = run_to_the_end(studio, engine, baseline, baseline.commit(), outputs=[{"checks": recorded}])
+        read = reply.call("read_result", {"attempt_id": checked}).content
+        plain_read = reply.call("read_result", {"attempt_id": plain}).content
+        operator = studio.get(f"{ATTEMPT}/{checked}").json()
+        operator_plain = studio.get(f"{ATTEMPT}/{plain}").json()
+
+    expected = [
+        {"id": "engine-sharp", "passed": False, "reason": "Edges blur above the limit"},
+        {"id": "engine-framing", "passed": True, "reason": None},
+    ]
+    body: Any = read["result"]
+    plain_body: Any = plain_read["result"]
+    assert body["outputs"][0]["checks"] == expected
+    assert operator["result"]["slots"][0]["checks"] == expected
+    assert body["verdicts"] == plain_body["verdicts"]
+    assert operator["result"]["verdicts"] == operator_plain["result"]["verdicts"]
+    assert operator["result"]["qualification"] == operator_plain["result"]["qualification"]
+
+
+@pytest.mark.parametrize(
+    ("report", "recorded"),
+    [
+        pytest.param(
+            {"ending": "failed", "failure": {"phase": "runtime", "code": "node_error", "node_id": "12"}},
+            {"phase": "runtime", "code": "node_error", "message": DIAGNOSTIC, "node_id": "12", "prose": None},
+            id="a failed status",
+        ),
+        pytest.param(
+            {"outputs": [{"status": "render_failed"}]},
+            {"phase": None, "code": None, "message": None, "node_id": None, "prose": {"failure": DIAGNOSTIC}},
+            id="an unscored output",
+        ),
+    ],
+)
+def test_the_operator_reads_the_same_recorded_details_in_the_attempt_view_as_the_agent_does(
+    baseline: BaselineProject, engine: SubstituteEngine, report: dict[str, Any], recorded: dict[str, Any]
+) -> None:
+    agent = FakeAgent()
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = conversing(studio, agent)
+        attempt_id = run_to_the_end(studio, engine, baseline, baseline.commit(), **report)
+        operator = studio.get(f"{ATTEMPT}/{attempt_id}").json()
+        agents = reply.call("read_result", {"attempt_id": attempt_id}).content
+
+    assert operator["error_details"] == {"state": "recorded", **recorded}
+    assert operator["error_details"] == agents["error_details"]
+
+
 def test_a_run_that_recorded_no_error_says_so(baseline: BaselineProject, engine: SubstituteEngine) -> None:
     content = details_of(baseline, engine)
 

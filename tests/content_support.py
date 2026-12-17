@@ -8,10 +8,9 @@ and Main), `docs/stories/project-content/story.md` and the tests that use it:
   `{"kind": "workflow_text", "version_id", "text", "offset", "next_offset", "total_characters"}`: the stored text
   exactly as saved, from character `offset` (null reads from the start), at most one page long. `next_offset` is null
   on the last page and otherwise the offset to ask for next. `{"kind": "none"}` answers a project with no version.
-- `read_proposal_version` summarizes the stored workflow as `{"nodes": [{"id", "type", "title", "widget_values",
-  "text_widgets": [{"index", "characters"}]}], "links", "image_slots", "original_characters"}`: numeric and boolean
-  widget values are shown, each text widget is named by its position in the node's widget values and its length, and the
-  text itself is read with `read_workflow_text`.
+- `read_proposal_version` summarizes the stored workflow as `{"nodes": [{"id", "type", "title", "widget_values"}],
+  "links", "image_slots", "original_characters"}`: each node's `widget_values` are the stored values in source order,
+  and the whole stored text is read with `read_workflow_text`.
 - `read_image` takes `{"reference_id", "attempt_id", "slot_id"}`, either the reference alone or the attempt with one of
   its slots, and answers `{"kind": "image", "source": "reference" | "output", ..., "media_type", "size_bytes"}` beside
   one image content block holding the stored bytes.

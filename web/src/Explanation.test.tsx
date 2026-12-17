@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
 
@@ -87,4 +88,41 @@ test("an attempt with no explanation shows none", async () => {
   const result = within(await screen.findByRole("region", { name: "Result" }));
   expect(await result.findByText("The run ended without producing any usable output.")).toBeVisible();
   expect(result.queryByText(UNREACHABLE.text)).toBeNull();
+});
+
+const RECORDED = {
+  state: "recorded",
+  phase: "runtime",
+  code: "node_error",
+  message: "CUDA out of memory loading private-model.safetensors",
+  node_id: "12",
+  prose: { failure: "Sampler ran out of memory on node 12" },
+};
+
+test("the details the engine recorded of a failure open from the explanation as compact details", async () => {
+  window.history.replaceState(null, "", "/results/a1");
+  render(<App api={studio({ ...attempt("complete", UNREACHABLE), error_details: RECORDED })} />);
+  const user = userEvent.setup();
+
+  const result = within(await screen.findByRole("region", { name: "Result" }));
+  expect(result.getByText(UNREACHABLE.text)).toBeVisible();
+  const details = result.getByRole("button", { name: /recorded details/i });
+  expect(details).toHaveAttribute("aria-expanded", "false");
+  expect(result.queryByText(RECORDED.message)).toBeNull();
+
+  await user.click(details);
+
+  expect(details).toHaveAttribute("aria-expanded", "true");
+  expect(result.getByText(RECORDED.message)).toBeVisible();
+  expect(result.getByText(RECORDED.prose.failure)).toBeVisible();
+  expect(result.getByText("12")).toBeVisible();
+});
+
+test("an attempt that recorded no details offers none", async () => {
+  window.history.replaceState(null, "", "/results/a1");
+  render(<App api={studio({ ...attempt("complete", UNREACHABLE), error_details: { state: "not_recorded" } })} />);
+
+  const result = within(await screen.findByRole("region", { name: "Result" }));
+  expect(await result.findByText(UNREACHABLE.text)).toBeVisible();
+  expect(result.queryByRole("button", { name: /recorded details/i })).toBeNull();
 });

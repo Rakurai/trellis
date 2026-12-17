@@ -65,7 +65,7 @@ def test_the_agent_sees_each_node_type_and_model_by_its_name_as_comfyui_reports_
     assert result.content == {
         "kind": "installed_resources",
         "comfyui_version": VERSION,
-        "node_types": {"state": "listed", "names": ["KSampler", "LoadImage", "SaveImage"], "unlisted": 0},
+        "node_types": {"state": "listed", "names": ["KSampler", "LoadImage", "SaveImage"]},
         "models": {
             "state": "listed",
             "models": [
@@ -74,7 +74,6 @@ def test_the_agent_sees_each_node_type_and_model_by_its_name_as_comfyui_reports_
                 {"folder": "loras", "name": "style2.safetensors"},
                 {"folder": "loras", "name": "styles/L\u00e9a portrait v2.safetensors"},
             ],
-            "unlisted": 0,
         },
     }
     shown = json.dumps(result.content)
@@ -111,7 +110,6 @@ def test_two_files_that_differ_only_in_directory_are_two_names(
     assert result.content["models"] == {
         "state": "listed",
         "models": [{"folder": "checkpoints", "name": name} for name in sorted(files)],
-        "unlisted": 0,
     }
 
 
@@ -127,7 +125,7 @@ def test_names_with_spaces_unicode_punctuation_and_length_are_listed_exactly_as_
 
     result = read(baseline, engine, fake)
 
-    assert result.content["node_types"] == {"state": "listed", "names": sorted(node_names), "unlisted": 0}
+    assert result.content["node_types"] == {"state": "listed", "names": sorted(node_names)}
     assert result.content["models"] == {
         "state": "listed",
         "models": sorted(
@@ -135,22 +133,23 @@ def test_names_with_spaces_unicode_punctuation_and_length_are_listed_exactly_as_
             + [{"folder": "odd folder", "name": "one.safetensors"}],
             key=lambda model: (model["folder"], model["name"]),
         ),
-        "unlisted": 0,
     }
 
 
-def test_a_model_entry_that_is_not_a_name_is_counted_as_unlisted_and_the_names_beside_it_are_listed(
-    baseline: BaselineProject, engine: SubstituteEngine
+@pytest.mark.parametrize("entry", [7, None, {"name": "x"}], ids=["a number", "null", "an object"])
+def test_a_model_folder_listing_with_an_entry_that_is_not_a_file_name_makes_models_unavailable_in_words(
+    baseline: BaselineProject, engine: SubstituteEngine, entry: object
 ) -> None:
-    fake = FakeComfyUI(folders={"checkpoints": ["good.safetensors", 7, None, {"name": "x"}]})
+    fake = FakeComfyUI(
+        node_types={"KSampler": node_entry("KSampler")}, folders={"checkpoints": ["good.safetensors", entry]}
+    )
 
-    result = read(baseline, engine, fake, {"kind": "models"})
+    result = read(baseline, engine, fake)
 
-    assert result.content["models"] == {
-        "state": "listed",
-        "models": [{"folder": "checkpoints", "name": "good.safetensors"}],
-        "unlisted": 3,
-    }
+    models: Any = result.content["models"]
+    assert set(models) == {"state", "message"} and models["state"] == "unavailable"
+    assert isinstance(models["message"], str) and models["message"].endswith(".")
+    assert result.content["node_types"] == {"state": "listed", "names": ["KSampler"]}
 
 
 @pytest.mark.parametrize(
@@ -196,7 +195,7 @@ def test_a_comfyui_with_no_models_is_a_listed_empty_section_not_an_unavailable_o
 
     result = read(baseline, engine, fake)
 
-    assert result.content["models"] == {"state": "listed", "models": [], "unlisted": 0}
+    assert result.content["models"] == {"state": "listed", "models": []}
 
 
 @pytest.mark.parametrize(

@@ -99,6 +99,7 @@ def test_a_result_is_read_with_its_scores_aggregates_detections_and_each_checks_
                     "detections": [
                         {"element": PLANTED["detection element"], "evidence": PLANTED["detection evidence"]}
                     ],
+                    "checks": [],
                     "image": {"state": "available", "attempt_id": attempt_id, "slot_id": "output-1"},
                 }
             ],
@@ -153,6 +154,7 @@ def test_a_failed_run_is_read_as_its_explanation_in_words_missing_slots_and_what
             "status": "missing",
             "scores": None,
             "detections": None,
+            "checks": None,
             "image": {"state": "unavailable"},
         }
     ]
@@ -299,7 +301,7 @@ def test_a_damaged_fork_is_named_as_damaged_by_identifier_with_no_raw_error_text
     assert RAW_RECORD not in json.dumps(listed.content) + caplog.text
 
 
-def test_a_fork_directory_whose_name_is_not_an_identifier_does_not_fail_the_list_and_its_name_never_reaches_the_agent(
+def test_a_directory_that_is_not_a_fork_does_not_fail_the_list_and_the_forks_beside_it_still_list(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     agent = FakeAgent()
@@ -317,10 +319,9 @@ def test_a_fork_directory_whose_name_is_not_an_identifier_does_not_fail_the_list
     forks = listed.content["forks"]
     assert isinstance(forks, list)
     assert [fork["fork_id"] for fork in forks] == [healthy]
-    assert "odd name" not in json.dumps(listed.content)
 
 
-def test_the_reader_projects_a_fork_record_whose_name_is_not_an_identifier_as_damaged_under_a_placeholder() -> None:
+def test_the_reader_lists_a_malformed_fork_record_as_damaged_under_the_name_the_record_has() -> None:
     class Records:
         async def fork_records(self) -> list[ReadyForkRecord | DamagedForkRecord]:
             return [
@@ -336,8 +337,8 @@ def test_the_reader_projects_a_fork_record_whose_name_is_not_an_identifier_as_da
     listed = [fork.model_dump(mode="json") for fork in asyncio.run(reader.forks())]
 
     assert listed == [
-        {"state": "damaged", "fork_id": "fork-1"},
-        {"state": "damaged", "fork_id": "fork-2"},
+        {"state": "damaged", "fork_id": "odd ready \u00e9"},
+        {"state": "damaged", "fork_id": "odd damaged " + "z" * 130},
         {"state": "damaged", "fork_id": "f" + "0" * 24},
     ]
 

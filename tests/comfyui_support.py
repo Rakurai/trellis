@@ -5,8 +5,8 @@ The contract is the design's and is independent of the studio's own models. The 
 "node_types" | "models"}` (null reads both) and answers
 
     {"kind": "installed_resources", "comfyui_version": str | null,
-     "node_types": {"state": "listed", "names": [str], "unlisted": int} | {"state": "unavailable", "message": str},
-     "models": {"state": "listed", "models": [{"folder": str, "name": str}], "unlisted": int}
+     "node_types": {"state": "listed", "names": [str]} | {"state": "unavailable", "message": str},
+     "models": {"state": "listed", "models": [{"folder": str, "name": str}]}
                | {"state": "unavailable", "message": str}}
 
 where a section the agent did not ask for is absent. Everything is read from ComfyUI's HTTP API through the inspector's
@@ -15,18 +15,16 @@ injectable transport: `GET /object_info` (the keys only), `GET /models` and `GET
 
 - A node type is listed by the key ComfyUI registers it under. Frontend-only types the completeness rule adds
   (Reroute and the rest) are not listed, because ComfyUI does not list them.
-- A model is its folder and its file name: the last segment of whatever ComfyUI lists, split on `/` or `\\`, so no
-  directory and no host path survives. Two files that differ only in directory are one entry. Sections are sorted
-  (names, then folder and name) and carry no duplicate.
-- A name is listed only when it is 1 to 100 letters, digits, `.`, `_`, `+` or `-`, beginning with a letter or digit;
-  so is a folder. Anything else is counted in `unlisted` and never shown. A model whose folder is not listable counts
-  once per file that folder holds.
+- A model is its folder and its name exactly as ComfyUI lists it, including any subdirectory, spaces, Unicode and
+  punctuation. Two files that differ only in directory are two entries. Sections are sorted (names, then folder and
+  name) and carry no duplicate. A node type name is listed exactly as ComfyUI registers it.
 - `comfyui_version` is ComfyUI's own version, only where `/system_stats` reports one that is 1 to 32 letters, digits,
   `.`, `+` or `-` beginning with a digit. Neither a node type nor a model file has a version in ComfyUI's API, so none
   is reported for them. Null means ComfyUI did not report one.
 - A section ComfyUI cannot answer (connection failure, timeout, an error status, a body that is not JSON or not the
   shape the endpoint has) is `unavailable` with a message in words naming neither the address nor any text from
-  ComfyUI, and it has no `names` or `models` key. A listed section that is empty means ComfyUI says nothing is
+  ComfyUI, and it has no `names` or `models` key. A model folder whose listing holds an entry that is not a file name
+  is a listing that is not the shape the endpoint has. A listed section that is empty means ComfyUI says nothing is
   installed. Models are one section: if any folder's listing cannot be read the whole section is unavailable, never a
   shorter list. The operation is not a refusal when ComfyUI cannot answer.
 - Bad arguments (an unknown kind, a wrong type, an extra field) are refused with reason `invalid_input` in words that
