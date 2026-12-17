@@ -162,7 +162,7 @@ export function seedUnverifiedResult(
         },
       ],
     },
-    budget: { seeds: [1234], output_count: 1 },
+    budget: { seeds: options.neighbor ? [1234, 1235] : [1234], output_count: options.neighbor ? 2 : 1 },
   };
   const configBlob = git(project, Buffer.from(JSON.stringify(config)), "hash-object", "-w", "--stdin");
   const workflowBlob = git(project, Buffer.from(WORKFLOW), "hash-object", "-w", "--no-filters", "--stdin");
@@ -182,7 +182,7 @@ export function seedUnverifiedResult(
       attempt_id: attemptId,
       branch: "integration",
       run_config_version: version,
-      seeds: [1234],
+      seeds: options.neighbor ? [1234, 1235] : [1234],
       output_count: options.neighbor ? 2 : 1,
       bindings: [{ slot: "style_ref", reference: REFERENCE, purpose: "structure" }],
       engine: { run_id: "run-1", run_directory: join(project, ".git", "no-engine-run"), process_id: 1, process_started_at: "2026-12-01T10:00:00+00:00" },
