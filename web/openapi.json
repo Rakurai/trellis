@@ -1974,6 +1974,97 @@
         }
       }
     },
+    "/api/project/runs/{run_id}/experiments/{commit}/outputs/{replica}/{node}/{index}/image": {
+      "get": {
+        "summary": "Project Experiment Output",
+        "operationId": "project_experiment_output_api_project_runs__run_id__experiments__commit__outputs__replica___node___index__image_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "commit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Commit"
+            }
+          },
+          {
+            "name": "replica",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Replica"
+            }
+          },
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Index"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/location": {
       "put": {
         "summary": "View Location",
@@ -3442,6 +3533,61 @@
         ],
         "title": "ExperimentEntry"
       },
+      "ExperimentOutput": {
+        "properties": {
+          "replica": {
+            "type": "integer",
+            "title": "Replica"
+          },
+          "node": {
+            "type": "string",
+            "title": "Node"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "scored",
+              "render_failed",
+              "evaluator_failed_with_image",
+              "evaluator_failed_without_image",
+              "missing"
+            ],
+            "title": "Result"
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/trellis_studio__retained_image__AvailableImage"
+              },
+              {
+                "$ref": "#/components/schemas/trellis_studio__retained_image__UnavailableImage"
+              }
+            ],
+            "title": "Image",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "available": "#/components/schemas/trellis_studio__retained_image__AvailableImage",
+                "unavailable": "#/components/schemas/trellis_studio__retained_image__UnavailableImage"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "replica",
+          "node",
+          "index",
+          "result",
+          "image"
+        ],
+        "title": "ExperimentOutput",
+        "description": "One output slot of the record's manifest: the producer's identity, its status label as stated, and its own\nimage. Nothing else the producer wrote about the slot is carried."
+      },
       "ExperimentView": {
         "properties": {
           "run": {
@@ -3476,6 +3622,13 @@
                 "unavailable": "#/components/schemas/trellis_studio__retained_image__UnavailableImage"
               }
             }
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentOutput"
+            },
+            "type": "array",
+            "title": "Outputs"
           }
         },
         "type": "object",
@@ -3484,7 +3637,8 @@
           "commit",
           "experiment",
           "outcome",
-          "image"
+          "image",
+          "outputs"
         ],
         "title": "ExperimentView"
       },
