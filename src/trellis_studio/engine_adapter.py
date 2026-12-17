@@ -367,7 +367,7 @@ class EngineAdapter:
         environment = {**os.environ, "COMFYUI_URL": self._address}
         workflow = target.parent / WORKFLOW_FILE
         write_bytes_atomically(workflow, request.workflow)
-        # Nothing the commands print is read or kept, so a runner's free text cannot reach a log or a response.
+        # The import commands' output is not read or kept; their exit status decides the outcome.
         imported = subprocess.run(
             [*self._commands.import_command, "import", str(workflow), str(target)],
             stdin=subprocess.DEVNULL,

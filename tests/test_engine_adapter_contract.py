@@ -14,8 +14,8 @@ The interface these tests fix, all in `trellis_studio.engine_adapter` unless sta
 - `Interrupted(explanation)` for a gone process whose files are not terminal or are not in a shape the adapter knows.
   `explanation` is `None` for a plain death and `Explanation.RESULT_UNRECOGNIZED` for an unrecognized shape.
   While the process lives, an unrecognized shape raises `MalformedReport`.
-- `Explanation`, in `trellis_studio.explanations`: the closed vocabulary of the fixed explanations. The engine's
-  `message` and `prose` are never read, logged or carried by any report.
+- `Explanation`, in `trellis_studio.explanations`: the closed vocabulary of the fixed explanations, chosen from the
+  failure's phase and code. The engine's `message` and `prose` are recorded as the attempt's error details.
 """
 
 import asyncio

@@ -42,14 +42,14 @@
           <h3>Agent configuration and diagnostics</h3>
           <p>Which agent configuration and diagnostics keep chat errors and logs to operational diagnostics?</p>
           <p class="why">It settles the safe agent configuration the chat runs under, and it runs in parallel with the session spike.</p>
-          <p class="findings"><a href="https://github.com/Rakurai/trellis/issues/57">#57</a>: a locked-down agent configuration with scrubbed errors and logs keeps them to operational diagnostics on every surface tested.</p>
+          <p class="findings"><a href="https://github.com/Rakurai/trellis/issues/57">#57</a>: an agent configuration limited to project-scoped operations, with diagnostic logs, keeps errors and logs to operational diagnostics on every surface tested.</p>
         </li>
       </ol>
     </li>
 
     <li class="slice" id="s-thread" data-state="delivered">
       <h3>Attach references and keep a persisted Integration thread</h3>
-      <p>The operator attaches references with purposes and chats with a locked-down Studio Agent that streams its reply. The operator can stop a reply, and finds the thread and references after reopening. A runtime failure is explained in the thread.</p>
+      <p>The operator attaches references with purposes and chats with a Studio Agent limited to project-scoped operations that streams its reply. The operator can stop a reply, and finds the thread and references after reopening. A runtime failure is explained in the thread.</p>
       <p class="findings">Merged in <a href="https://github.com/Rakurai/trellis/pull/66">PR #66</a> after independent review with no blocking findings. The real-SDK behavior is unverified, covering the retention setting, interrupt timing and the client lifecycle. The conversation uses plain Material UI. assistant-ui was not examined beyond its not being installed, and its bundle cost was not measured. Revisit it when branches need message state.</p>
       <aside>
         <p class="requires"><a href="#k-session">Session and transport recovery</a> — how the thread persists and restores.</p>

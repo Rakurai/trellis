@@ -265,7 +265,9 @@ def run_evaluate(target: Path) -> None:
         output = _manifest_output(run_id, node_id, kind, scores, file)
         if file is not None:
             output["sha256"] = hashlib.sha256((evaluation / file).read_bytes()).hexdigest()  # the file's real digest
-        if wanted.get("checks", {}) is not None:
+        if wanted.get("checks", {}) is None:
+            output.pop("checks", None)  # the recorded shape carries an empty list; an unstated field has no key
+        else:
             output["checks"] = [_recorded_check(name, claim) for name, claim in wanted.get("checks", {}).items()]
         for recorded in ("detections", "missing_evidence", "metrics"):
             if recorded in wanted:
