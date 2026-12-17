@@ -14,7 +14,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from test_experiment_outputs import (
+
+from browse_output_support import (
     IDENTITIES,
     identity_of,
     manifest_of,
@@ -22,7 +23,6 @@ from test_experiment_outputs import (
     served,
     slot_image,
 )
-
 from browse_support import RUNS, error_kind, open_listed, read_experiment, unavailable_reason
 from optimus_target_support import OLDER, OptimusTarget
 
