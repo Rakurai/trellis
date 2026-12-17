@@ -150,20 +150,39 @@ class ReferenceStore:
             ) from error
 
     def _read_media(self, reference_id: str) -> tuple[bytes, str]:
-        """The stored image of a reference: the one file of its directory, reached through no link, whose size and
-        image type are the ones the reference recorded. Anything else is `reference_unreadable`."""
+        """The stored image of a reference: its own directory, metadata and media file, each a plain entry reached
+        through no link, with metadata naming this reference and media of the recorded size and image type. A missing
+        reference is `reference_not_found`; anything else that does not hold is `reference_unreadable`."""
         if not _ID.fullmatch(reference_id):
             raise _not_found()
         directory = self._root / reference_id
-        stored = self._read(directory)
-        if stored is None:
+        if not os.path.lexists(directory):
             raise _not_found()
-        content = _read_regular_file(directory / _MEDIA) if _plain_directory(directory) else None
-        recorded = stored.reference
-        if content is None or len(content) != recorded.size_bytes or _media_type(content) != recorded.media_type:
-            logger.error("Reference media %s is missing or is not the image that was attached", reference_id)
-            raise StudioError(ErrorKind.REFERENCE_UNREADABLE, "A stored reference's image cannot be read.")
+        if not (_plain_directory(self._root) and _plain_directory(directory)):
+            raise _unreadable_media(reference_id)
+        metadata = _read_regular_file(directory / _METADATA)
+        if metadata is None:
+            if os.path.lexists(directory / _METADATA):
+                raise _unreadable_media(reference_id)
+            raise _not_found()
+        try:
+            recorded = _StoredReference.model_validate_json(metadata).reference
+        except ValidationError as error:
+            raise _unreadable_media(reference_id) from error
+        content = _read_regular_file(directory / _MEDIA)
+        if (
+            recorded.id != reference_id
+            or content is None
+            or len(content) != recorded.size_bytes
+            or _media_type(content) != recorded.media_type
+        ):
+            raise _unreadable_media(reference_id)
         return content, recorded.media_type
+
+
+def _unreadable_media(reference_id: str) -> StudioError:
+    logger.error("Reference %s is missing, is linked, or is not the image that was attached", reference_id)
+    return StudioError(ErrorKind.REFERENCE_UNREADABLE, "A stored reference's image cannot be read.")
 
 
 def _plain_directory(path: Path) -> bool:

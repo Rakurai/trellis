@@ -3,7 +3,8 @@ stored bytes with their media type, through the SDK's own tool boundary and the 
 only; no engine renders, no model is called.
 
 `read_image` takes `{"reference_id", "attempt_id", "slot_id"}` (see `content_support`). A request names a reference or
-an attempt's slot, and every other request is refused in words that echo nothing the agent sent.
+an attempt's slot. The SDK rejects a request of the wrong shape with no image; the operation refuses in words a
+request that fits the schema but does not name exactly one image.
 """
 
 import base64
@@ -235,9 +236,7 @@ def test_a_slot_the_attempt_did_not_record_is_refused_and_no_other_file_is_read(
         pytest.param({"reference_id": REFERENCE, "attempt_id": "a" * 32, "slot_id": "output-1"}, id="both kinds named"),
         pytest.param({"reference_id": None, "attempt_id": "a" * 32, "slot_id": None}, id="an attempt without a slot"),
         pytest.param({"reference_id": None, "attempt_id": None, "slot_id": "output-1"}, id="a slot without an attempt"),
-        pytest.param({"reference_id": 7, "attempt_id": None, "slot_id": None}, id="an id of the wrong type"),
         pytest.param({"reference_id": REFERENCE}, id="fields left out"),
-        pytest.param(reference(REFERENCE) | {"path": "/etc/passwd"}, id="a field the operation does not have"),
     ],
 )
 def test_a_request_that_does_not_name_exactly_one_image_is_refused_in_words(
@@ -251,7 +250,25 @@ def test_a_request_that_does_not_name_exactly_one_image_is_refused_in_words(
 
     assert crossed.is_error is True and image_blocks(crossed) == []
     assert described(crossed)["reason"] == "invalid_input"
-    assert "/etc/passwd" not in json.dumps(described(crossed))
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        pytest.param({"reference_id": 7, "attempt_id": None, "slot_id": None}, id="an id of the wrong type"),
+        pytest.param(reference(REFERENCE) | {"path": "/etc/passwd"}, id="a field the operation does not have"),
+    ],
+)
+def test_the_sdk_rejects_a_request_of_the_wrong_shape_and_no_image_is_returned(
+    baseline: BaselineProject, engine: SubstituteEngine, arguments: dict[str, object]
+) -> None:
+    agent = FakeAgent()
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = conversing(studio, agent)
+
+        crossed = reply.call_through_sdk("read_image", arguments)
+
+    assert crossed.is_error is True and image_blocks(crossed) == []
 
 
 def test_an_attempt_answers_only_for_its_own_slots(
@@ -398,3 +415,60 @@ def test_reading_images_starts_no_run_and_changes_no_project_record(
     for payload in (fake_png(1234, 0).decode("latin-1"), base64.b64encode(fake_png(1234, 0)).decode(), "PLANT-name"):
         assert payload not in caplog.text
     assert any("read_image" in record.getMessage() for record in caplog.records)
+
+
+def _references_of(baseline: BaselineProject) -> Path:
+    return baseline.path / REFERENCES
+
+
+def test_metadata_naming_another_reference_is_unavailable_and_the_neighbor_still_reads(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    neighbor = "cd" * 16
+    baseline.add_reference(neighbor)
+    agent = FakeAgent()
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = conversing(studio, agent)
+        metadata = _references_of(baseline) / REFERENCE / "reference.json"
+        stored = json.loads(metadata.read_text())
+        stored["reference"]["id"] = neighbor
+        metadata.write_text(json.dumps(stored))
+
+        mismatched = reply.call_through_sdk("read_image", reference(REFERENCE))
+        valid = reply.call_through_sdk("read_image", reference(neighbor))
+
+    assert mismatched.is_error is True and image_blocks(mismatched) == []
+    assert described(mismatched)["reason"] == "unavailable"
+    assert valid.is_error is False and len(image_blocks(valid)) == 1
+
+
+@pytest.mark.parametrize("linked", ["root", "directory", "metadata"])
+def test_a_linked_references_root_directory_or_metadata_is_unavailable_and_a_valid_neighbor_reads(
+    baseline: BaselineProject, engine: SubstituteEngine, tmp_path: Path, linked: str
+) -> None:
+    neighbor = "cd" * 16
+    baseline.add_reference(neighbor)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    agent = FakeAgent()
+    with open_studio(baseline.path, engine, agent=agent) as studio:
+        reply = conversing(studio, agent)
+        root = _references_of(baseline)
+        target = root / REFERENCE
+        if linked == "root":
+            shutil.move(root, outside / "references")
+            root.symlink_to(outside / "references")
+        elif linked == "directory":
+            shutil.move(target, outside / REFERENCE)
+            target.symlink_to(outside / REFERENCE)
+        else:
+            shutil.move(target / "reference.json", outside / "reference.json")
+            (target / "reference.json").symlink_to(outside / "reference.json")
+
+        crossed = reply.call_through_sdk("read_image", reference(REFERENCE))
+        neighbor_read = reply.call_through_sdk("read_image", reference(neighbor))
+
+    assert crossed.is_error is True and image_blocks(crossed) == []
+    assert described(crossed)["reason"] == "unavailable"
+    assert str(tmp_path) not in json.dumps(described(crossed))
+    assert neighbor_read.is_error is (linked == "root") and len(image_blocks(neighbor_read)) == (linked != "root")

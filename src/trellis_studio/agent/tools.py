@@ -124,16 +124,6 @@ def _schema(model: type[Any]) -> dict[str, Any]:
     return schema
 
 
-def _described_fields(model: type[Any]) -> dict[str, Any]:
-    """The model's field names and descriptions without types or limits, for an operation that checks the whole request
-    itself and refuses in words, since the SDK's own schema check would quote what the agent sent."""
-    properties: dict[str, dict[str, Any]] = model.model_json_schema()["properties"]
-    return {
-        "type": "object",
-        "properties": {name: {"description": field.get("description", "")} for name, field in properties.items()},
-    }
-
-
 def _wire(result: OperationResult) -> dict[str, Any]:
     content: list[dict[str, Any]] = [{"type": "text", "text": json.dumps(result.content)}]
     if result.image is not None:
@@ -200,7 +190,7 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
         tool(READ_MAIN_REVISION, _MAIN_REVISION_DESCRIPTION, _schema(ReadMainRevisionArguments))(
             _handler(READ_MAIN_REVISION, operations.read_main_revision)
         ),
-        tool(READ_IMAGE, _IMAGE_DESCRIPTION, _described_fields(ReadImageArguments))(
+        tool(READ_IMAGE, _IMAGE_DESCRIPTION, _schema(ReadImageArguments))(
             _handler(READ_IMAGE, operations.read_image)
         ),
     ]

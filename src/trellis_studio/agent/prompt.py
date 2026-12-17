@@ -37,8 +37,9 @@ failed run in words, error_details (what the engine recorded of a failure: phase
 not_recorded), each slot's status, scores, detections, the engine's own checks and whether its image is available, the \
 aggregates, and each check's label, threshold, verdict and score. recorded_detections, missing_evidence, metrics and \
 unreadable_evidence appear on an output when the engine recorded them: an element that is absent or not_judged was not \
-found. The engine's checks and these observations are evidence beside the verdicts; the verdicts are Trellis's \
-judgment.
+found. The engine's checks and these observations are evidence beside the verdicts. Each verdict is Trellis's \
+recorded comparison of the scores with the checks the run config configured; only the operator decides what is \
+accepted.
 - {main_revisions}: lists the revisions on Main by number, source attempt and run config version, oldest first.
 - {read_revision}: reads one Main revision by its number: its recorded verdicts with their labels, each output's \
 scores and detections, its aggregates and whether each image is available.
