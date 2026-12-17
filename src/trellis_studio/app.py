@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -47,7 +48,7 @@ from trellis_studio.project_store import (
     state_directory,
 )
 from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, VersionList, VersionView
-from trellis_studio.references import MAX_BYTES, ReferenceStore, ReferenceView
+from trellis_studio.references import MAX_BYTES, AssignableRole, ReferenceStore, ReferenceView
 from trellis_studio.run_config_view import RunConfigView
 from trellis_studio.thread import THREAD_ID, ForkThreadView, MessageAccepted, StopAccepted, Thread, ThreadView
 from trellis_studio.trusted import HANDLE_PATTERN, TrustedListing, TrustedOutcome, TrustedStore
@@ -118,6 +119,7 @@ _STATUS = {
 }
 
 TRUSTED_PATH = "/api/project/trusted"
+_ROLE_PATH = re.compile(r"/api/project/references/[^/]+/role")
 
 DEFAULT_ENGINE_COMMANDS = EngineCommands(import_command=("comfy-opt",), evaluate_command=("clo",))
 
@@ -156,6 +158,10 @@ class RunAgainRequest(BaseModel):
 
 class ReferenceList(BaseModel):
     references: list[ReferenceView]
+
+
+class ReferenceRoleRequest(BaseModel):
+    role: AssignableRole
 
 
 def _not_blank(text: str) -> str:
@@ -362,6 +368,25 @@ def create_app(
     @app.exception_handler(RequestValidationError)
     async def scrub_trusted_validation(request: Request, error: RequestValidationError) -> Response:
         """Validation detail echoes the submitted input, so the trusted routes answer with fixed words only."""
+        names_role = any(item["loc"][-1:] == ("role",) for item in error.errors())
+        if request.url.path == "/api/project/references" and names_role:
+            refusal = ErrorResponse(
+                error=ErrorBody(
+                    kind=ErrorKind.REFERENCE_INVALID,
+                    message="Choose what this reference is for: subject, structure, pose, palette, style, texture "
+                    "or other.",
+                )
+            )
+            return JSONResponse(refusal.model_dump(mode="json"), status_code=_STATUS[ErrorKind.REFERENCE_INVALID])
+        if request.method == "PUT" and _ROLE_PATH.fullmatch(request.url.path):
+            refusal = ErrorResponse(
+                error=ErrorBody(
+                    kind=ErrorKind.REFERENCE_INVALID,
+                    message="Choose a role for this reference: subject, structure, pose, palette, style, texture "
+                    "or other.",
+                )
+            )
+            return JSONResponse(refusal.model_dump(mode="json"), status_code=_STATUS[ErrorKind.REFERENCE_INVALID])
         if not request.url.path.startswith(TRUSTED_PATH):
             return await request_validation_exception_handler(request, error)
         refusal = ErrorResponse(
@@ -550,10 +575,21 @@ def create_app(
             ErrorKind.NO_PROJECT_OPEN, ErrorKind.REFERENCE_INVALID, ErrorKind.REFERENCE_TOO_LARGE
         ),
     )
-    async def attach_reference(file: UploadFile, purpose: Annotated[str, Form()]) -> ReferenceView:
+    async def attach_reference(
+        file: UploadFile, purpose: Annotated[str, Form()], role: Annotated[AssignableRole, Form()]
+    ) -> ReferenceView:
         store = open_references()
         content = await file.read(MAX_BYTES + 1)
-        return await store.attach(purpose, file.filename or "", content)
+        return await store.attach(purpose, role, file.filename or "", content)
+
+    @app.put(
+        "/api/project/references/{reference_id}/role",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.REFERENCE_INVALID, ErrorKind.REFERENCE_UNREADABLE
+        ),
+    )
+    async def change_reference_role(reference_id: str, request: ReferenceRoleRequest) -> ReferenceView:
+        return await open_references().set_role(reference_id, request.role)
 
     @app.get(
         "/api/project/references",

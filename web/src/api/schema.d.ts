@@ -146,6 +146,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/references/{reference_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Reference Role */
+        put: operations["change_reference_role_api_project_references__reference_id__role_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/references/{reference_id}/media": {
         parameters: {
             query?: never;
@@ -679,6 +696,11 @@ export interface components {
             file: string;
             /** Purpose */
             purpose: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "subject" | "structure" | "pose" | "palette" | "style" | "texture" | "other";
         };
         /** Budget */
         Budget: {
@@ -1314,12 +1336,25 @@ export interface components {
             /** References */
             references: components["schemas"]["ReferenceView"][];
         };
+        /** ReferenceRoleRequest */
+        ReferenceRoleRequest: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "subject" | "structure" | "pose" | "palette" | "style" | "texture" | "other";
+        };
         /** ReferenceView */
         ReferenceView: {
             /** Id */
             id: string;
             /** Purpose */
             purpose: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "subject" | "structure" | "pose" | "palette" | "style" | "texture" | "other" | "unassigned";
             /** Filename */
             filename: string;
             /** Media Type */
@@ -2174,6 +2209,59 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_reference_role_api_project_references__reference_id__role_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferenceRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceView"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

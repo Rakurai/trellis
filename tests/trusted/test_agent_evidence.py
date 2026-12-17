@@ -62,9 +62,10 @@ def assert_in_words(message: object) -> None:
     assert isinstance(message, str) and message.endswith(".") and " " in message
 
 
-def test_the_agent_lists_references_by_identifier_and_media_type_in_the_order_they_were_attached(
+def test_the_agent_lists_references_by_identifier_media_type_and_role_in_the_order_they_were_attached(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
+    """Both references are stored as they were before roles existed, so each lists as unassigned (slice #223, R3)."""
     baseline.add_reference(SECOND)
     plant_reference(baseline.path)
     agent = FakeAgent()
@@ -73,7 +74,10 @@ def test_the_agent_lists_references_by_identifier_and_media_type_in_the_order_th
 
     assert listing.refused is False
     assert listing.content == {
-        "references": [{"id": REFERENCE, "media_type": "image/png"}, {"id": SECOND, "media_type": "image/png"}]
+        "references": [
+            {"id": REFERENCE, "media_type": "image/png", "role": "unassigned"},
+            {"id": SECOND, "media_type": "image/png", "role": "unassigned"},
+        ]
     }
     assert PURPOSE not in json.dumps(listing.content) and FILENAME not in json.dumps(listing.content)
 

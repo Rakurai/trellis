@@ -37,6 +37,7 @@ MUTATING = {
     ("POST", "/api/project/conversations/integration/messages"),
     ("POST", "/api/project/conversations/integration/replies/{reply_id}/stop"),
     ("POST", "/api/project/references"),
+    ("PUT", "/api/project/references/{reference_id}/role"),
     ("POST", "/api/project/proposal/versions"),
     ("PUT", "/api/project/location"),
     ("POST", "/api/project/approvals"),

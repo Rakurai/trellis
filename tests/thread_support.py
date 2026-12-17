@@ -35,8 +35,18 @@ def stop(studio: httpx.Client, reply_id: object) -> httpx.Response:
     return studio.post(f"{THREAD}/replies/{reply_id}/stop")
 
 
-def attach(studio: httpx.Client, purpose: str, content: bytes = PNG, filename: str = "pose.png") -> httpx.Response:
-    return studio.post("/api/project/references", data={"purpose": purpose}, files={"file": (filename, content)})
+def attach(
+    studio: httpx.Client, purpose: str, content: bytes = PNG, filename: str = "pose.png", role: str | None = "structure"
+) -> httpx.Response:
+    """Attach a reference through the route. A `role` of None leaves the field out of the form."""
+    form = {"purpose": purpose} if role is None else {"purpose": purpose, "role": role}
+    return studio.post("/api/project/references", data=form, files={"file": (filename, content)})
+
+
+def set_role(studio: httpx.Client, reference_id: str, role: str | None) -> httpx.Response:
+    """Change a reference's role through the operator's route. A `role` of None sends a body without the field."""
+    body = {} if role is None else {"role": role}
+    return studio.put(f"/api/project/references/{reference_id}/role", json=body)
 
 
 def references(studio: httpx.Client) -> list[dict[str, object]]:

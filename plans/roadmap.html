@@ -14,8 +14,8 @@
   <p class="project">Project roadmap</p>
   <h1>Trellis Studio</h1>
   <dl>
-    <div><dt>Reconciled</dt><dd><time datetime="2026-12-16">16 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119), baseline execution (PR #142), the test-suite revision (PR #160), Main acceptance (PR #195), the live baseline (PR #199), the idle fork (PR #204) and trusted entry (PR #218) are merged. The adapter launches <code>clo evaluate</code> the way comfy-opt's merged walking skeleton accepts it and reads the status and manifest files it writes, and on 2026-12-16 the operator's authorized live run confirmed it: an approved proposal rendered a real image through comfy-opt and ComfyUI, and the same image reopened after a Trellis restart with no second render. The first demo now lacks only one authorized check that the real agent continues sensibly from a fork prefix. The agent can no longer tell references apart, because trusted entry removed their free-text purpose; <a href="#s-purpose">a closed purpose vocabulary</a> is the proposed next feature. comfy-opt's scorer is a stub that rates every axis 0.0, and comfy-opt is about to port onto Optimus's new agent loop, which may change the path the live run exercises.</dd></div>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-17">17 Dec 2026</time></dd></div>
+    <div><dt>State</dt><dd>The project shell (PR #54), the baseline proposal (PR #119), baseline execution (PR #142), the test-suite revision (PR #160), Main acceptance (PR #195), the live baseline (PR #199), the idle fork (PR #204), trusted entry (PR #218) and reference roles (feature PR, 2026-12-17) are merged. The adapter launches <code>clo evaluate</code> the way comfy-opt's merged walking skeleton accepts it and reads the status and manifest files it writes, and on 2026-12-16 the operator's authorized live run confirmed it: an approved proposal rendered a real image through comfy-opt and ComfyUI, and the same image reopened after a Trellis restart with no second render. The first demo now lacks only one authorized check that the real agent continues sensibly from a fork prefix. Each reference now carries a role from a closed list that the agent reads, so it can tell references apart without seeing the operator's purpose text (<a href="#s-purpose">reference roles</a>). comfy-opt's scorer is a stub that rates every axis 0.0, and comfy-opt is about to port onto Optimus's new agent loop, which may change the path the live run exercises.</dd></div>
   </dl>
 </header>
 
@@ -137,10 +137,10 @@
       </aside>
     </li>
 
-    <li class="slice" id="s-purpose" data-state="proposed" data-next>
-      <h3><a href="../docs/stories/reference-purpose/story.md">Tell references apart by a closed purpose</a></h3>
-      <p>The operator gives each reference a purpose from a closed vocabulary, such as structure, palette or style, and the agent reads it through the reference projection, so it can bind the right reference to the right slot without the operator naming it in chat.</p>
-      <p class="why">Trusted entry removed the free-text purpose from what the agent reads, so with more than one reference the agent cannot tell them apart. The demo's agent-drafted proposal depends on that, it needs nothing from the siblings, and it is small: a form change, a migration of existing purposes and a projection field.</p>
+    <li class="slice" id="s-purpose" data-state="delivered">
+      <h3><a href="../docs/stories/reference-purpose/story.md">Tell references apart by a role</a></h3>
+      <p>The operator gives each reference a role from a closed list (subject, structure, pose, palette, style, texture, other) beside the free-text purpose, and can change it later; the agent reads the role through the reference projection, so it can bind the right reference to the right slot without the operator naming it in chat. References attached earlier read as unassigned. The role stays out of run configs and the engine binding.</p>
+      <p class="why">Trusted entry removed the free-text purpose from what the agent reads, so with more than one reference the agent cannot tell them apart. The demo's agent-drafted proposal depends on that, it needs nothing from the siblings, and it is small: a form field, a stored role and a projection field, with no migration.</p>
       <aside>
         <p class="requires"><a href="#s-trusted">Enter trusted material locally and let the agent read project evidence safely</a> — the reference projection it extends.</p>
       </aside>
