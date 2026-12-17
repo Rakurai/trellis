@@ -31,10 +31,13 @@ from trellis_studio.retained_image import (
     AvailableImage,
     ExperimentImage,
     ImageUnavailableReason,
+    OutputEvidence,
     OutputSlot,
     OutputStatus,
     RecordedLocation,
+    RecordedManifest,
     read_image,
+    read_manifest,
     read_outputs,
     unavailable,
 )
@@ -66,8 +69,6 @@ MAX_DIFF_BYTES = 1_048_576
 """The largest raw diff the comparison shows: 1 MiB, four times one workflow source's limit, so any pair of ordinary
 sources fits. A larger diff is reported as `diff_too_large`, never clipped."""
 _NUMBER = re.compile(r"-?\d+(\.\d+)?([eE][-+]?\d+)?")
-_REASON = re.compile(r"[a-z][a-z0-9_]{0,63}")
-UNRECOGNIZED_REASON = "unrecognized"
 BASELINE_DIRECTORY = "baseline"
 MEASURED_MARKER = "measured"
 _RECORD_END = "\x1e"
@@ -117,20 +118,22 @@ class RunReference(BaseModel):
 
 
 class ExperimentOutput(BaseModel):
-    """One output slot of the record's manifest: the producer's identity, its status label as stated, and its own
-    image. Nothing else the producer wrote about the slot is carried."""
+    """One output slot of the record's manifest: the producer's identity, its status label as stated, its own image
+    and the evidence the manifest records for it."""
 
     replica: int
     node: str
     index: int
     result: OutputStatus
     image: ExperimentImage
+    evidence: OutputEvidence
+    """What the manifest records for the slot, whether or not its image can be shown."""
 
 
 class Abandonment(BaseModel):
-    reason: str
-    """The record's `CLO-Abandoned` token, or `unrecognized` when the line is not a plain token. Free text never
-    passes through."""
+    reason: str | None
+    """The text of the record's `CLO-Abandoned` line exactly as stated, or None when the record states none. Lines
+    that differ are all kept, one per line."""
 
 
 class ExperimentView(BaseModel):
@@ -140,6 +143,10 @@ class ExperimentView(BaseModel):
     outcome: str
     abandonment: Abandonment | None
     """Why the record was abandoned. Separate from `image`: an abandoned record with no media still has both."""
+    message: str
+    """The record's full commit text as stored, with its hypothesis, change, lesson and any abandonment note."""
+    manifest: RecordedManifest | None
+    """What the record's manifest states about the whole result, or None when its output location is not readable."""
     image: ExperimentImage
     """The image of a record with one output slot. A record with several has no single image, so it is unavailable
     and each slot's own image is in `outputs`."""
@@ -242,9 +249,8 @@ def _number(text: str | None) -> float | None:
 def _abandonment(stated: dict[str, list[str]]) -> Abandonment | None:
     if stated.get("CLO-Outcome", [""])[0] != "abandoned":
         return None
-    reasons = set(stated.get("CLO-Abandoned", []))
-    reason = next(iter(reasons)) if len(reasons) == 1 else UNRECOGNIZED_REASON
-    return Abandonment(reason=reason if _REASON.fullmatch(reason) else UNRECOGNIZED_REASON)
+    reasons = list(dict.fromkeys(stated.get("CLO-Abandoned", [])))
+    return Abandonment(reason="\n".join(reasons) if reasons else None)
 
 
 def _constraints(message: str) -> tuple[tuple[str, str], ...]:
@@ -423,6 +429,7 @@ def _shown_outputs(
             index=slot.index,
             result=slot.status,
             image=image if len(slots) == 1 else _shown(slot.content, output_url(slot)),
+            evidence=slot.evidence,
         )
         for slot in slots
     ]
@@ -461,6 +468,8 @@ def read_experiment(project: Path, run_id: str, commit: str) -> ExperimentView:
         experiment=record.entry.experiment,
         outcome=record.entry.outcome,
         abandonment=record.abandonment,
+        message=_message(project, record.entry.commit),
+        manifest=read_manifest(project, record.location),
         image=image,
         outputs=outputs,
     )

@@ -2475,7 +2475,14 @@
       "Abandonment": {
         "properties": {
           "reason": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Reason"
           }
         },
@@ -3961,6 +3968,9 @@
                 "unavailable": "#/components/schemas/trellis_studio__retained_image__UnavailableImage"
               }
             }
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/OutputEvidence"
           }
         },
         "type": "object",
@@ -3969,10 +3979,11 @@
           "node",
           "index",
           "result",
-          "image"
+          "image",
+          "evidence"
         ],
         "title": "ExperimentOutput",
-        "description": "One output slot of the record's manifest: the producer's identity, its status label as stated, and its own\nimage. Nothing else the producer wrote about the slot is carried."
+        "description": "One output slot of the record's manifest: the producer's identity, its status label as stated, its own image\nand the evidence the manifest records for it."
       },
       "ExperimentView": {
         "properties": {
@@ -3995,6 +4006,20 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Abandonment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "manifest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordedManifest"
               },
               {
                 "type": "null"
@@ -4034,6 +4059,8 @@
           "experiment",
           "outcome",
           "abandonment",
+          "message",
+          "manifest",
           "image",
           "outputs"
         ],
@@ -5004,6 +5031,99 @@
         ],
         "title": "OperatorEntry"
       },
+      "OutputCheck": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "status"
+        ],
+        "title": "OutputCheck"
+      },
+      "OutputEvidence": {
+        "properties": {
+          "scores": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scores"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/OutputCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "detections": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "present",
+                    "absent",
+                    "not_judged"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detections"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scores",
+          "checks",
+          "detections",
+          "error"
+        ],
+        "title": "OutputEvidence",
+        "description": "What the manifest records for one output slot, as stated. Each part is absent where the record has none."
+      },
       "PlaceholderEvidence": {
         "properties": {
           "kind": {
@@ -5236,6 +5356,41 @@
           "cause"
         ],
         "title": "ReasonView"
+      },
+      "RecordedManifest": {
+        "properties": {
+          "failure": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "prose": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prose"
+          }
+        },
+        "type": "object",
+        "required": [
+          "failure",
+          "prose"
+        ],
+        "title": "RecordedManifest",
+        "description": "What the manifest states about the whole result: the failure it records and its prose, as stated."
       },
       "ReferenceBinding": {
         "properties": {

@@ -19,7 +19,9 @@ const RUN = { id: "r-older", branch: "clo/experiments/run-20261201-101500" };
 const COMMIT = "a".repeat(40);
 
 type Image = { status: "available"; media_type: string; url: string } | { status: "unavailable"; reason: string; message: string };
-type Slot = { replica: number; node: string; index: number; result: string; image: Image };
+type Evidence = { scores: Record<string, number> | null; checks: { name: string; status: string; reason: string | null }[]; detections: Record<string, string> | null; error: string | null };
+type Slot = { replica: number; node: string; index: number; result: string; image: Image; evidence?: Evidence };
+const NO_EVIDENCE: Evidence = { scores: null, checks: [], detections: null, error: null };
 
 const available = (replica: number, node: string, index: number): Image => ({
   status: "available",
@@ -66,7 +68,7 @@ function fakeTarget(outputs: Slot[]) {
         outcome: "success",
         abandonment: null,
         image: { status: "unavailable", reason: "ambiguous", message: "This record holds several outputs." },
-        outputs: served,
+        outputs: served.map((slot) => ({ evidence: NO_EVIDENCE, ...slot })),
       });
     return new Response(null, { status: 404 });
   };

@@ -114,4 +114,4 @@ def test_a_manifest_that_cannot_be_read_is_unavailable_without_echoing_its_text(
     detail = detail_of_only_experiment(client, target)
 
     assert unavailable_reason(detail) == "unsupported_layout"
-    assert "CANARY" not in str(detail)
+    assert "CANARY-NOT-JSON" not in str(detail)
