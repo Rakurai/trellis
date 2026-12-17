@@ -192,6 +192,7 @@ Output = FinishedOutput | RenderFailed | EvaluationFailed | MissingOutput
 
 
 PLACEHOLDER_EVALUATOR_KIND = "stub"  # the placeholder scorer's kind; any other kind is carried, never refused
+PIPELINE_EVALUATOR_KIND = "pipeline"  # the kind whose per-output scores Trellis reads as measured evidence
 
 
 @dataclass(frozen=True)

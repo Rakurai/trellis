@@ -21,6 +21,7 @@ from trellis_studio.attempt_store import (
     OutputToRetain,
     RetainedDetection,
     RetainedIdentity,
+    RetainedResult,
     SlotStatus,
     UnscoredOutputToRetain,
     attempt_failed,
@@ -29,6 +30,7 @@ from trellis_studio.attempt_store import (
 from trellis_studio.completeness import ProblemCode
 from trellis_studio.conversation_position import ConversationPosition, RecordCounted, conversation_position
 from trellis_studio.engine_adapter import (
+    PIPELINE_EVALUATOR_KIND,
     PLACEHOLDER_EVALUATOR_KIND,
     Check,
     EndedWithoutOutput,
@@ -151,7 +153,22 @@ class UnrecordedEvidence(BaseModel):
     kind: Literal["unrecorded"] = "unrecorded"
 
 
-Evidence = Annotated[PlaceholderEvidence | UnrecordedEvidence, Field(discriminator="kind")]
+class MeasuredEvidence(BaseModel):
+    kind: Literal["measured"] = "measured"
+
+
+class UnjudgedEvidence(BaseModel):
+    kind: Literal["unjudged"] = "unjudged"
+
+
+class UnfamiliarEvidence(BaseModel):
+    kind: Literal["unfamiliar"] = "unfamiliar"
+
+
+Evidence = Annotated[
+    PlaceholderEvidence | UnrecordedEvidence | MeasuredEvidence | UnjudgedEvidence | UnfamiliarEvidence,
+    Field(discriminator="kind"),
+]
 
 
 class ResultView(BaseModel):
@@ -667,27 +684,42 @@ def slot_view(attempt_id: str, output: OutputRecord, readable: set[str]) -> Resu
             return MissingOutputSlot(slot_id=slot_id, index=index, status=output.status)
 
 
+def _evidence(result: RetainedResult) -> Evidence:
+    """The evidence kind read from the retained evaluator kind and slot statuses, never from a re-score."""
+    kind = result.evaluator_kind
+    if kind is None:
+        return UnrecordedEvidence()
+    if kind == PLACEHOLDER_EVALUATOR_KIND:
+        return PlaceholderEvidence()
+    if kind != PIPELINE_EVALUATOR_KIND:
+        return UnfamiliarEvidence()
+    if any(output.status is SlotStatus.SCORED for output in result.outputs):
+        return MeasuredEvidence()
+    return UnjudgedEvidence()
+
+
 def result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[str]) -> ResultView:
     result = attempt.result
     if result is None:
         raise AssertionError("Only a complete attempt has a result.")
-    placeholder = result.evaluator_kind == PLACEHOLDER_EVALUATOR_KIND
+    evidence = _evidence(result)
+    # Placeholder, unjudged and unfamiliar scores are not a judgment Trellis can read: feed qualification no evidence.
+    judged = evidence.kind in ("measured", "unrecorded")
     slots = [
         PresentSlot(
             output.slot_id,
             output.scores,
             None if output.detections is None else frozenset(d.element for d in output.detections),
         )
-        if output.status is SlotStatus.SCORED and output.scores is not None and not placeholder
+        if output.status is SlotStatus.SCORED and output.scores is not None and judged
         else MissingSlot(output.slot_id)
         for output in result.outputs
     ]
-    # Placeholder scores are not a judgment of the image: feed qualification no evidence, so every check is unverified.
-    qualification = qualify(checks, slots, None if placeholder else result.aggregates)
+    qualification = qualify(checks, slots, result.aggregates if judged else None)
     by_id = {check.id: check for check in checks}
     return ResultView(
         evaluation_version=result.evaluation_version,
-        evidence=PlaceholderEvidence() if placeholder else UnrecordedEvidence(),
+        evidence=evidence,
         slots=[slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
         verdicts=[
             CheckVerdictView(

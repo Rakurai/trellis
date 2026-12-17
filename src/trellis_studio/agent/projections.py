@@ -77,7 +77,7 @@ class ResultVerdict(_Projection):
 
 
 class ResultBody(_Projection):
-    evidence: Literal["placeholder", "unrecorded"]
+    evidence: Literal["placeholder", "unrecorded", "measured", "unjudged", "unfamiliar"]
     qualifies: bool
     outputs: list[ResultOutput]
     verdicts: list[ResultVerdict]

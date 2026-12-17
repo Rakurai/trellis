@@ -1212,6 +1212,14 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /** MeasuredEvidence */
+        MeasuredEvidence: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "measured";
+        };
         /** MessageAccepted */
         MessageAccepted: {
             /** Message Id */
@@ -1465,7 +1473,7 @@ export interface components {
             /** Evaluation Version */
             evaluation_version: string;
             /** Evidence */
-            evidence: components["schemas"]["PlaceholderEvidence"] | components["schemas"]["UnrecordedEvidence"];
+            evidence: components["schemas"]["PlaceholderEvidence"] | components["schemas"]["UnrecordedEvidence"] | components["schemas"]["MeasuredEvidence"] | components["schemas"]["UnjudgedEvidence"] | components["schemas"]["UnfamiliarEvidence"];
             /** Slots */
             slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
             /** Verdicts */
@@ -1775,6 +1783,22 @@ export interface components {
             slot_id: string;
             /** Index */
             index: number;
+        };
+        /** UnfamiliarEvidence */
+        UnfamiliarEvidence: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unfamiliar";
+        };
+        /** UnjudgedEvidence */
+        UnjudgedEvidence: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unjudged";
         };
         /**
          * UnknownPosition

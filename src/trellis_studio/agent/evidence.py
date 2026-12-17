@@ -126,7 +126,7 @@ def _body(attempt: Attempt, checks: list[Check]) -> ResultBody:
         raise AssertionError("A result body is read from a result.")
     view = result_view(attempt, checks, set())
     by_id = {check.id: check for check in checks}
-    placeholder = view.evidence.kind == "placeholder"
+    placeholder = view.evidence.kind in ("placeholder", "unjudged", "unfamiliar")
     scored = {slot.slot_id: slot.scores for slot in view.slots if isinstance(slot, ScoredSlot)}
     positions = {check.id: position for position, check in enumerate(checks, start=1)}
     verdicts = []
