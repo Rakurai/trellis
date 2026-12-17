@@ -17,9 +17,10 @@ from trellis_studio.attempt_store import (
     Binding,
     BranchHasActiveAttempt,
     EngineRun,
+    OutputRecord,
     OutputToRetain,
     RetainedDetection,
-    RetainedOutput,
+    RetainedIdentity,
     SlotStatus,
     UnscoredOutputToRetain,
     attempt_failed,
@@ -42,6 +43,7 @@ from trellis_studio.engine_adapter import (
     MalformedReport,
     NotYetReported,
     Output,
+    OutputIdentity,
     ProcessIdentity,
     RenderFailed,
     Running,
@@ -565,20 +567,40 @@ class ApprovalService:
             slot_id, index = f"output-{position + 1}", position + 1
             match listed.get(position):
                 case FinishedOutput() as scored:
+                    identity = _retained_identity(scored.identity)
                     detections = (
                         None
                         if scored.detections is None
                         else tuple(RetainedDetection(d.element, d.evidence) for d in scored.detections)
                     )
-                    outputs.append(OutputToRetain(slot_id, index, scored.scores, scored.image_path, detections))
-                case EvaluationFailed(image_path=None):
-                    outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE))
-                case EvaluationFailed(image_path=path):
                     outputs.append(
-                        UnscoredOutputToRetain(slot_id, index, SlotStatus.EVALUATION_FAILED_WITH_IMAGE, path)
+                        OutputToRetain(slot_id, index, scored.scores, scored.image_path, detections, identity)
                     )
-                case RenderFailed():
-                    outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.RENDER_FAILED))
+                case EvaluationFailed(image_path=None) as failed:
+                    outputs.append(
+                        UnscoredOutputToRetain(
+                            slot_id,
+                            index,
+                            SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE,
+                            identity=_retained_identity(failed.identity),
+                        )
+                    )
+                case EvaluationFailed(image_path=path) as failed:
+                    outputs.append(
+                        UnscoredOutputToRetain(
+                            slot_id,
+                            index,
+                            SlotStatus.EVALUATION_FAILED_WITH_IMAGE,
+                            path,
+                            _retained_identity(failed.identity),
+                        )
+                    )
+                case RenderFailed() as failed:
+                    outputs.append(
+                        UnscoredOutputToRetain(
+                            slot_id, index, SlotStatus.RENDER_FAILED, identity=_retained_identity(failed.identity)
+                        )
+                    )
                 case _:
                     outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.MISSING))
         if isinstance(report, Interrupted):
@@ -593,6 +615,17 @@ class ApprovalService:
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
         return (await self._proposal.run_config(attempt.run_config_version)).evaluation.version
+
+
+def _retained_identity(identity: OutputIdentity | None) -> RetainedIdentity | None:
+    if identity is None:
+        return None
+    return RetainedIdentity(
+        run_id=identity.run_id,
+        replica_index=identity.replica_index,
+        node_id=identity.node_id,
+        output_index=identity.output_index,
+    )
 
 
 def _require_confirmation(confirmed: bool) -> None:
@@ -612,7 +645,7 @@ def _explanation_view(attempt: Attempt) -> ExplanationView | None:
     return ExplanationView(code=attempt.result.explanation, text=explanation_text(attempt.result.explanation))
 
 
-def slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:
+def slot_view(attempt_id: str, output: OutputRecord, readable: set[str]) -> ResultSlot:
     image: SlotImage = (
         AvailableImage(url=f"/api/project/attempts/{attempt_id}/outputs/{output.slot_id}/image")
         if output.slot_id in readable

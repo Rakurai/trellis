@@ -8,6 +8,7 @@ Nothing here imports comfy-opt or reads a retained sample; every image is a few 
 """
 
 import asyncio
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,13 +44,16 @@ def output(
     file: str | None = "",
     missing: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """One output record as the pipeline evaluator writes it. `file=""` means the identity's own conventional file."""
+    """One output record as the pipeline evaluator writes it. `file=""` means the identity's own conventional file. A
+    `scored` output always carries scores, as the producer writes it; `scores` left out gives it a placeholder."""
+    if status == "scored" and scores is None:
+        scores = {"aesthetic": 0.5}
     path = file_of(replica, node, index) if file == "" else file
     return {
         "identity": {"run_id": run_id, "replica_index": replica, "node_id": node, "output_index": index},
         "status": status,
         "file": path,
-        "sha256": "2" * 64 if path else None,
+        "sha256": hashlib.sha256(png(replica, node, index)).hexdigest() if path else None,
         "decoded": path is not None,
         "width": 512 if path else None,
         "height": 512 if path else None,

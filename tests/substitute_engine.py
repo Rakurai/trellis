@@ -46,6 +46,7 @@ The engine's own free text (`DIAGNOSTIC`) is in a failed status's `failure.messa
 test can prove Trellis never reads it.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -212,6 +213,8 @@ def run_evaluate(target: Path) -> None:
         if kind == "scored":
             scores = wanted.get("scores", {axis: defaults.get(axis, 0.0) for axis in axes})
         output = _manifest_output(run_id, node_id, kind, scores, file)
+        if file is not None:
+            output["sha256"] = hashlib.sha256((evaluation / file).read_bytes()).hexdigest()  # the file's real digest
         output["checks"] = [{"id": id_, "passed": passed} for id_, passed in wanted.get("checks", {}).items()]
         outputs.append(output)
 

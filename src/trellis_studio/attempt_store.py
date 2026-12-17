@@ -80,12 +80,27 @@ class RetainedDetection:
     evidence: str
 
 
-class RetainedOutput(BaseModel):
+class RetainedIdentity(BaseModel):
+    """The producer's identity of an output, kept so a slot's position alone cannot reassign media."""
+
+    run_id: str
+    replica_index: int
+    node_id: str
+    output_index: int
+
+
+class OutputRecord(BaseModel):
+    """What an output's slot says about it. Main's evidence record builds on this alone, so its format is unchanged."""
+
     slot_id: str
     index: int
     status: SlotStatus = SlotStatus.SCORED  # a record written before statuses existed holds only scored outputs
     scores: dict[str, float] | None  # None: the slot has no scores, which is absence and not an empty map
     detections: list[RetainedDetection] | None = None  # None: no evidence reported; []: reported nothing found
+
+
+class RetainedOutput(OutputRecord):
+    identity: RetainedIdentity | None = None  # None: a missing slot, or a record written before identities were kept
 
 
 class RetainedResult(BaseModel):
@@ -98,13 +113,15 @@ class RetainedResult(BaseModel):
 
 @dataclass(frozen=True)
 class OutputToRetain:
-    """A finished output: its slot, its scores as reported and the engine file its image is copied from."""
+    """A finished output: its slot, its scores as reported and the engine file its image is copied from, if it has a
+    usable one."""
 
     slot_id: str
     index: int
     scores: dict[str, float]
-    source: Path
+    source: Path | None
     detections: Sequence[RetainedDetection] | None = None
+    identity: RetainedIdentity | None = None
 
 
 @dataclass(frozen=True)
@@ -115,6 +132,7 @@ class UnscoredOutputToRetain:
     index: int
     status: SlotStatus
     source: Path | None = None
+    identity: RetainedIdentity | None = None
 
 
 class Attempt(BaseModel):
@@ -149,13 +167,16 @@ class AttemptRecordInvalid(Exception):
 
 def _retained(output: OutputToRetain | UnscoredOutputToRetain) -> RetainedOutput:
     if isinstance(output, UnscoredOutputToRetain):
-        return RetainedOutput(slot_id=output.slot_id, index=output.index, status=output.status, scores=None)
+        return RetainedOutput(
+            slot_id=output.slot_id, index=output.index, status=output.status, scores=None, identity=output.identity
+        )
     return RetainedOutput(
         slot_id=output.slot_id,
         index=output.index,
         status=SlotStatus.SCORED,
         scores=output.scores,
         detections=None if output.detections is None else list(output.detections),
+        identity=output.identity,
     )
 
 
