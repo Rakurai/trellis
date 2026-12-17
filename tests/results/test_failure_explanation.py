@@ -35,7 +35,7 @@ from attempt_support import (
     view,
 )
 from baseline_support import BaselineProject, SubstituteEngine, open_studio, wait_until
-from trust_support import Surfaces
+from surface_support import Surfaces
 
 DIAGNOSTIC_MARKER = "ENGINE-FREE-TEXT"
 

@@ -38,11 +38,11 @@
           <p class="why">The thread, references and proposal versions all depend on how the session persists, and a finding that the agent cannot emit UI format is reported to comfy-opt.</p>
           <p class="findings"><a href="https://github.com/Rakurai/trellis/issues/56">#56</a>: threads restore from a Trellis turn log and resume by session id, a reply stops without side effects, and the agent drafted valid UI-format workflows 8 of 8 times on a small sample.</p>
         </li>
-        <li class="slice" id="k-trust" data-kind="spike" data-state="delivered">
-          <h3>Trusted entry and agent diagnostics</h3>
-          <p>Which tool projections, trusted-entry flows and diagnostics keep a trusted value out of outgoing chat, stored sessions, errors and logs?</p>
-          <p class="why">It settles the safe agent configuration the chat runs under, and it runs in parallel with the session spike. Its trusted-entry findings go to the trusted-entry feature.</p>
-          <p class="findings"><a href="https://github.com/Rakurai/trellis/issues/57">#57</a>: a locked-down agent configuration, a body-only local entry route with scrubbed errors and logs, and typed read projections keep a canary out of every surface tested. Values Trellis has not registered cannot be detected.</p>
+        <li class="slice" id="k-diagnostics" data-kind="spike" data-state="delivered">
+          <h3>Agent configuration and diagnostics</h3>
+          <p>Which agent configuration and diagnostics keep chat errors and logs to operational diagnostics?</p>
+          <p class="why">It settles the safe agent configuration the chat runs under, and it runs in parallel with the session spike.</p>
+          <p class="findings"><a href="https://github.com/Rakurai/trellis/issues/57">#57</a>: a locked-down agent configuration with scrubbed errors and logs keeps them to operational diagnostics on every surface tested.</p>
         </li>
       </ol>
     </li>
@@ -53,7 +53,7 @@
       <p class="findings">Merged in <a href="https://github.com/Rakurai/trellis/pull/66">PR #66</a> after independent review with no blocking findings. The real-SDK behavior is unverified, covering the retention setting, interrupt timing and the client lifecycle. The conversation uses plain Material UI. assistant-ui was not examined beyond its not being installed, and its bundle cost was not measured. Revisit it when branches need message state.</p>
       <aside>
         <p class="requires"><a href="#k-session">Session and transport recovery</a> — how the thread persists and restores.</p>
-        <p class="requires"><a href="#k-trust">Trusted entry and agent diagnostics</a> — the safe agent configuration the chat runs under.</p>
+        <p class="requires"><a href="#k-diagnostics">Agent configuration and diagnostics</a> — the safe agent configuration the chat runs under.</p>
       </aside>
     </li>
 
@@ -98,7 +98,7 @@
       <p>A shutdown waits for a draft being saved, a reply stopped during a tool call ends as stopped, and an unconfigured node type source is explained as such.</p>
       <details>
         <summary>Delivered</summary>
-        <p class="findings">Merged in <a href="https://github.com/Rakurai/trellis/pull/118">PR #118</a>. Project reads and trusted entry were cut from this feature on 15 Dec 2026 and became the trusted-entry feature, which took over the trusted-entry spike evidence.</p>
+        <p class="findings">Merged in <a href="https://github.com/Rakurai/trellis/pull/118">PR #118</a>. Project reads were cut from this feature on 15 Dec 2026.</p>
       </details>
     </li>
   </ol>

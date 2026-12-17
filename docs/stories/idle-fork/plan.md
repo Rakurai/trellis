@@ -18,9 +18,9 @@ Issue #170, children #177 to #180, PR #183. Independent review found it supporte
 
 Issue #184, children #191 to #193, PR #197. Review approved it. The fork's first message starts a fresh agent session carrying the rendered prefix, later messages resume it, and an instruction saves a version on the fork's line only.
 
-### List forks, rename them and prove reopen and trust — Accepted
+### List forks, rename them and prove reopen — Accepted
 
-Issue #198, children #200 and #201, PR #202. Review approved it. The sidebar lists forks, one command renames a fork's title, a damaged record is a visible failure, and the whole surface is proven to start no render and carry no trusted value.
+Issue #198, children #200 and #201, PR #202. Review approved it. The sidebar lists forks, one command renames a fork's title, a damaged record is a visible failure, and the whole surface is proven to start no render.
 
 ## Decisions
 

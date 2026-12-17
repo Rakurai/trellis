@@ -1,4 +1,4 @@
-"""Helpers for the conversation position and trusted-content tests: conversing through the real thread with the fake
+"""Helpers for the conversation position and project-message tests: conversing through the real thread with the fake
 agent, and reading the thread's revision from its route."""
 
 from fastapi.testclient import TestClient

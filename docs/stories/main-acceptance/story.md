@@ -18,7 +18,7 @@ The operator reviews a recorded baseline result and, if it qualifies, accepts it
 - The result and revision views open inside the workspace layout that `docs/intent.md` describes: the project sidebar, the workspace and the conversation panel. Main appears in the sidebar with its revision. The result keeps its stable link. Viewing a result or a revision makes it the project's last location.
 - An interrupted attempt cannot be accepted, because the engine never reported an end, and the reason is given in words.
 - An acceptance that cannot complete, because the source result changed, its artifacts are gone or the write failed, explains why in words, leaves Main unchanged and leaves the project usable.
-- Results, errors and logs follow the trusted-content boundary.
+- Errors and logs carry diagnostics only.
 
 ## Acceptance criteria
 
@@ -31,7 +31,7 @@ The operator reviews a recorded baseline result and, if it qualifies, accepts it
 7. A failed acceptance leaves Main unchanged, explains the cause, and leaves the project usable. After it, acceptance can be retried.
 8. Main's revision and the result both open inside the sidebar, workspace and conversation layout, and their stable links reopen the same view after rename, restart and reopen. Viewing either one makes it the project's last location, so the project root returns to it.
 9. The accepted revision and its evidence remain available after the engine's working files are gone, and a missing artifact shows as unavailable.
-10. A distinctive trusted value appears in no revision, error message or log.
+10. Error messages and logs carry diagnostics only.
 
 ## Scope boundaries
 

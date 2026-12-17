@@ -20,7 +20,7 @@ from thread_support import send
 from trellis_studio.app import create_app
 from trellis_studio.engine_adapter import EngineCommands
 
-ARGUMENT_FREE = ("list_references", "list_trusted_handles", "list_main_revisions", "list_forks")
+ARGUMENT_FREE = ("list_references", "list_main_revisions", "list_forks")
 
 
 def test_browsing_every_thread_experiment_and_image_launches_nothing_and_changes_nothing(tmp_path: Path) -> None:

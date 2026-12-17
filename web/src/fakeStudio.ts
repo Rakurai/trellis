@@ -29,15 +29,11 @@ export interface FakeEntry {
 interface FakeReference {
   id: string;
   purpose: string;
-  /** Left out, as for a reference stored before roles existed, it reads as `unassigned`. */
-  role?: string;
   filename: string;
   media_type: string;
   size_bytes: number;
   added_at: string;
 }
-
-const assignableRoles = ["subject", "structure", "pose", "palette", "style", "texture", "other"];
 
 interface Options {
   /** Thread entries the studio already stores, as after reopening the project. */
@@ -58,8 +54,6 @@ interface Options {
   forks?: FakeForkSeed[];
   /** What Main holds and how accepting answers. Without it Main is empty and no result has an acceptance review. */
   main?: FakeMain;
-  /** The project's trusted values: handles already registered, and whether this machine has a credential store. */
-  trusted?: { handles?: { handle: string; state?: "resolved" | "unresolved" }[]; storeAvailable?: boolean };
 }
 
 /** A fork workspace the studio already stores. */
@@ -187,16 +181,9 @@ export function fakeStudio(options: Options = {}) {
     (location.startsWith("main/revisions/") && Number(location.slice("main/revisions/".length)) in revisions) ||
     (location.startsWith("forks/") && forks.has(location.slice("forks/".length)));
   const entries: FakeEntry[] = [...(options.entries ?? [])];
-  const references = (options.references ?? []).map((seed) => ({ ...seed, role: seed.role ?? "unassigned" }));
+  const references = [...(options.references ?? [])];
   const stops: string[] = [];
-  const roleChanges: { id: string; role: unknown }[] = [];
-  const roleRefusal: { current?: string } = {};
-  // The fake keeps each value only to let a test see what was sent. No response carries it, as the real server's do not.
-  const trustedStates = new Map<string, "resolved" | "unresolved">(
-    (options.trusted?.handles ?? []).map((entry) => [entry.handle, entry.state ?? "resolved"]),
-  );
-  const trustedSent: { handle: string; value: string }[] = [];
-  const storeAvailable = options.trusted?.storeAvailable ?? true;
+  const attachments: { fields: string[]; purpose: string }[] = [];
   const proposal = fakeProposal(references, options.proposal);
   const events = fakeEventStream();
   const forks = new Map<string, StoredFork>();
@@ -437,41 +424,16 @@ export function fakeStudio(options: Options = {}) {
     }
     const forked = await forkResponse(path, request);
     if (forked) return forked;
-    if (path === "/api/project/trusted")
-      return Response.json({
-        store_available: storeAvailable,
-        handles: [...trustedStates].map(([handle, state]) => ({ handle, state })),
-      } satisfies Schemas["TrustedListing"]);
-    const trustedHandle = path.match(/^\/api\/project\/trusted\/([^/]+)$/);
-    if (trustedHandle && request.method === "PUT") {
-      const handle = decodeURIComponent(trustedHandle[1] ?? "");
-      const { value } = (await request.json()) as { value: string };
-      if (!storeAvailable) return refusal("trusted_store_unavailable", "This machine has no usable credential store, so no value was registered.", 503);
-      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(handle) || value === "")
-        return refusal("trusted_entry_invalid", "A handle is letters, digits and underscores starting with a letter, and a value cannot be empty.", 422);
-      trustedSent.push({ handle, value });
-      const replaced = trustedStates.has(handle);
-      trustedStates.set(handle, "resolved");
-      return Response.json({ handle, outcome: replaced ? "replaced" : "registered" } satisfies Schemas["TrustedOutcome"]);
-    }
-    if (trustedHandle && request.method === "DELETE") {
-      const handle = decodeURIComponent(trustedHandle[1] ?? "");
-      if (!trustedStates.delete(handle)) return refusal("trusted_handle_not_found", `No trusted value is registered as ${handle}.`, 404);
-      return Response.json({ handle, outcome: "deleted" } satisfies Schemas["TrustedOutcome"]);
-    }
     if (path === "/api/project/references" && request.method === "POST") {
       const form = await request.formData();
       const purpose = String(form.get("purpose") ?? "").trim();
       const file = form.get("file");
       if (!purpose || !(file instanceof Blob))
         return Response.json({ error: { kind: "reference_invalid", message: "A reference needs an image and a purpose." } }, { status: 422 });
-      const role = String(form.get("role") ?? "");
-      if (!assignableRoles.includes(role))
-        return refusal("reference_invalid", `Choose a role for the reference: ${assignableRoles.join(", ")}.`, 422);
+      attachments.push({ fields: [...new Set(form.keys())].sort(), purpose });
       const reference = {
         id: `reference-${references.length + 1}`,
         purpose,
-        role,
         filename: file instanceof File ? file.name : "reference.png",
         media_type: file.type || "image/png",
         size_bytes: file.size,
@@ -479,18 +441,6 @@ export function fakeStudio(options: Options = {}) {
       };
       references.push(reference);
       return Response.json(reference, { status: 201 });
-    }
-    const roleRoute = path.match(/^\/api\/project\/references\/([^/]+)\/role$/);
-    if (roleRoute && request.method === "PUT") {
-      const { role } = (await request.json()) as { role?: unknown };
-      roleChanges.push({ id: decodeURIComponent(roleRoute[1] ?? ""), role });
-      if (roleRefusal.current) return refusal("reference_unreadable", roleRefusal.current, 500);
-      const stored = references.find((item) => item.id === decodeURIComponent(roleRoute[1] ?? ""));
-      if (typeof role !== "string" || !assignableRoles.includes(role))
-        return refusal("reference_invalid", `Choose a role for the reference: ${assignableRoles.join(", ")}.`, 422);
-      if (!stored) return refusal("reference_invalid", "There is no reference with that identity in this project.", 422);
-      stored.role = role;
-      return Response.json(stored);
     }
     if (path === "/api/project/references") return Response.json({ references });
     if (/^\/api\/project\/references\/[^/]+\/media$/.test(path))
@@ -647,26 +597,13 @@ export function fakeStudio(options: Options = {}) {
       acceptRefusal.current = undefined;
     },
   };
-  const trusted = {
-    /** Each registration the studio received, as the request carried it. */
-    sent: trustedSent,
-  };
   const referenceControl = {
-    /** Each role change the studio received: the reference and the role the request carried. */
-    roleChanges,
-    /** The role a reference is stored with now, as the studio would list it. */
-    storedRole(id: string) {
-      return references.find((item) => item.id === id)?.role;
-    },
-    /** Role changes are refused as unreadable with `message`, and nothing is stored. */
-    refuseRoleChanges(message: string) {
-      roleRefusal.current = message;
-    },
+    /** Each attach request the studio received: the form fields it carried and the purpose as the operator typed it. */
+    attachments,
   };
   return {
     api: createApiClient({ baseUrl: "http://studio.test", fetch }),
     viewed,
-    trusted,
     thread: control,
     agent,
     events,

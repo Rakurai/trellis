@@ -14,6 +14,6 @@ def test_media_left_without_metadata_by_a_crash_is_not_listed_and_the_next_attac
     store = ReferenceStore(root)
 
     assert asyncio.run(store.attached()) == []
-    created = asyncio.run(store.attach("structure", "structure", "pose.png", PNG))
+    created = asyncio.run(store.attach("structure", "pose.png", PNG))
 
     assert [r.id for r in asyncio.run(store.attached())] == [created.id]

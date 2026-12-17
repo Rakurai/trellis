@@ -5,7 +5,7 @@ The wire contract these tests state, independent of the studio's own models:
 - `ProjectView` (the body of `POST /api/projects/open` and `GET /api/studio`'s `project`) gains `read_only: bool`.
   It is `true` for an external Optimus target (a repository with recorded runs and no committed Trellis marker) and
   `false` for a Trellis project, whatever else the project holds.
-- Every route that changes or could change a project, its state under `.git`, a trusted value or an agent
+- Every route that changes or could change a project, its state under `.git` or an agent
   conversation answers a read-only project with 409 and the error kind `project_read_only`, before it looks at the
   request's identifiers, and with a message that says the project is read-only. Reads and
   `PUT /api/project/location` (session-only for such a project) keep working.
@@ -45,10 +45,7 @@ def marked_with_runs(path: Path) -> OptimusTarget:
 
 
 WRITES: tuple[Write, ...] = (
-    Write("attach a reference", "POST", "/api/project/references", {"purpose": "pose", "role": "pose"}, multipart=True),
-    Write("change a reference role", "PUT", "/api/project/references/ref-1/role", {"role": "subject"}),
-    Write("register a trusted value", "PUT", "/api/project/trusted/codename", {"value": "TRELLIS-CANARY-260"}),
-    Write("delete a trusted value", "DELETE", "/api/project/trusted/codename"),
+    Write("attach a reference", "POST", "/api/project/references", {"purpose": "pose"}, multipart=True),
     Write("message Integration", "POST", "/api/project/conversations/integration/messages", {"text": "Hello"}),
     Write("stop an Integration reply", "POST", "/api/project/conversations/integration/replies/reply-1/stop"),
     Write(

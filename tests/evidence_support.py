@@ -63,8 +63,6 @@ LABEL = "PLANT-label-71d2"
 RAW_RECORD = "PLANT-raw-record-71d2"
 
 PLANTED = {
-    "purpose": PURPOSE,
-    "filename": FILENAME,
     "fork title": FORK_TITLE,
     "score axis": AXIS,
     "detection element": ELEMENT,
@@ -73,7 +71,7 @@ PLANTED = {
     "revision label": LABEL,
     "engine message": DIAGNOSTIC,
 }
-"""Each operator- or engine-authored field the studio holds, with the value planted in it."""
+"""Each field the studio holds and the agent is not shown, with the value planted in it."""
 
 WORKFLOW = json.dumps(
     {
