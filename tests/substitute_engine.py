@@ -280,7 +280,8 @@ def run_evaluate(target: Path) -> None:
     manifest["evaluator"]["kind"] = report.get("evaluator_kind", "stub")
     manifest["replicas"][0]["seeds"] = {f"{p['node_id']}.{p['key']}": p["value"] for p in pinned}
     manifest["replicas"][0]["outputs"] = outputs
-    manifest["checks"] = _aggregate_checks(outputs)
+    if any(wanted.get("checks") is not None for wanted in shaped):  # aggregates only for an explicit checks control
+        manifest["checks"] = _aggregate_checks(outputs)
     if failed_manifest:
         manifest["failure"] = {"phase": failure.get("phase"), "code": failure.get("code")}
         manifest["aggregates"] = {}
