@@ -23,26 +23,27 @@ const evidenceText = { fontSize: 12.5, color: "text.secondary", whiteSpace: "pre
 
 /**
  * What the manifest records for one slot, as ordinary text: scores, checks, detections and the recorded error. Each part appears
- * only where the record has it, and none depends on the slot's image.
+ * only where the record has it, and none depends on the slot's image. The lines sit in a labeled group, so the surrounding
+ * output list keeps one list item per slot.
  */
 export function OutputEvidenceDetails({ evidence, label }: { evidence: OutputEvidence; label: string }) {
   const scores = evidence.scores ? Object.entries(evidence.scores) : [];
   const detections = evidence.detections ? Object.entries(evidence.detections) : [];
   if (scores.length === 0 && evidence.checks.length === 0 && detections.length === 0 && evidence.error === null) return null;
   return (
-    <Box component="ul" aria-label={`Recorded evidence · ${label}`} sx={{ m: 0, mt: 0.5, p: 0, listStyle: "none" }}>
+    <Box role="group" aria-label={`Recorded evidence · ${label}`} sx={{ mt: 0.5 }}>
       {scores.map(([axis, value]) => (
-        <Typography component="li" key={`score ${axis}`} sx={evidenceText}>{`Score ${axis}: ${value}`}</Typography>
+        <Typography component="p" key={`score ${axis}`} sx={{ ...evidenceText, m: 0 }}>{`Score ${axis}: ${value}`}</Typography>
       ))}
       {evidence.checks.map((check, position) => (
-        <Typography component="li" key={`check ${position}`} sx={evidenceText}>
+        <Typography component="p" key={`check ${position}`} sx={{ ...evidenceText, m: 0 }}>
           {`Check ${check.name}: ${check.status}${check.reason === null || check.reason === undefined ? "" : ` (${check.reason})`}`}
         </Typography>
       ))}
       {detections.map(([element, verdict]) => (
-        <Typography component="li" key={`detection ${element}`} sx={evidenceText}>{`Detection ${element}: ${verdict}`}</Typography>
+        <Typography component="p" key={`detection ${element}`} sx={{ ...evidenceText, m: 0 }}>{`Detection ${element}: ${verdict}`}</Typography>
       ))}
-      {evidence.error !== null && <Typography component="li" sx={evidenceText}>{`Error: ${evidence.error}`}</Typography>}
+      {evidence.error !== null && <Typography component="p" sx={{ ...evidenceText, m: 0 }}>{`Error: ${evidence.error}`}</Typography>}
     </Box>
   );
 }

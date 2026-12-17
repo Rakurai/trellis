@@ -11,7 +11,7 @@ import { createApiClient } from "./api/client";
  *   manifest      { failure, prose } as the manifest states them, or null when it cannot be read
  *   outputs[]     each adds evidence { scores, checks, detections, error }, whatever the state of its image
  * The copy fixed here: a control named "Recorded details" opens the commit text and the manifest's failure and prose as plain
- * text. Each output lists its recorded evidence in a list named "Recorded evidence · <slot>".
+ * text. Each output lists its recorded evidence in a group named "Recorded evidence · <slot>".
  */
 
 const RUN = { id: "r-older", branch: "clo/experiments/run-20261201-101500" };
@@ -122,7 +122,7 @@ test("the evidence of an output is shown with the studio's words when its image 
     outputs: [{ replica: 0, node: "9", index: 0, result: "evaluator_failed_without_image", image: NO_IMAGE, evidence: EVIDENCE }],
   });
 
-  const evidence = within(await main.findByRole("list", { name: /^Recorded evidence/ }));
+  const evidence = within(await main.findByRole("group", { name: /^Recorded evidence/ }));
   expect(evidence.getByText("Score weighted_blend: 0.25")).toBeVisible();
   expect(evidence.getByText("Check detail <check>: unverified (analyst_not_configured)")).toBeVisible();
   expect(evidence.getByText("Detection hand <box>: present")).toBeVisible();
@@ -144,7 +144,7 @@ test("replicas that share a node and index each list their own error", async () 
   });
 
   const list = await main.findByRole("list", { name: "Outputs" });
-  const items = within(list).getAllByRole("listitem").filter((item) => item.parentElement === list);
+  const items = within(list).getAllByRole("listitem");
   expect(within(items[0]!).getByText("Error: error of replica zero")).toBeVisible();
   expect(within(items[0]!).queryByText("Error: error of replica one")).toBeNull();
   expect(within(items[1]!).getByText("Error: error of replica one")).toBeVisible();
@@ -160,8 +160,9 @@ test("each slot of a record with several outputs lists its own evidence and an o
   });
 
   const list = await main.findByRole("list", { name: "Outputs" });
-  const items = within(list).getAllByRole("listitem").filter((item) => item.parentElement === list);
+  const items = within(list).getAllByRole("listitem");
   expect(items).toHaveLength(2);
+  expect(within(items[0]!).getByRole("group", { name: /^Recorded evidence/ })).toBeVisible();
   expect(within(items[0]!).getByText("Score weighted_blend: 0.25")).toBeVisible();
-  expect(within(items[1]!).queryByRole("list")).toBeNull();
+  expect(within(items[1]!).queryByRole("group", { name: /^Recorded evidence/ })).toBeNull();
 });
