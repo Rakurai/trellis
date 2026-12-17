@@ -33,7 +33,7 @@ Trusted files and images are not part of this outcome. The reference-image attac
 
 ## Scope boundaries
 
-- Excludes giving trusted values to a sibling engine. That needs comfy-opt's handle resolver and its redaction, which are requests in the roadmap's sibling ledger. Until then no live run uses confidential content.
+- Excludes giving trusted values to a sibling engine. That needs comfy-opt's handle resolver and its redaction, which are outstanding sibling requests. Until then no live run uses confidential content.
 - Excludes trusted files and images. Revisit when a consumer and a storage design exist.
 - Excludes a general-purpose secret scanner, and protection for encoded forms of a value until an actual boundary requires one.
 - Excludes projections of evidence that does not exist yet, such as explorations. The features that introduce them add their own projections.

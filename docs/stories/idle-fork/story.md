@@ -29,6 +29,10 @@ The operator opens a new workspace from a recorded result, or from a Main revisi
 9. No fork operation starts a render, including every agent tool call.
 10. A distinctive trusted value appears in no fork, error message or log.
 
+## Delivered status
+
+Forking a recorded result is delivered. Forking from a Main revision is outstanding and remains in this story's intended outcome. The criteria above are kept as written.
+
 ## Scope boundaries
 
 - Excludes running attempts in a fork. That is the exploration feature, which also waits on Optimus concurrent-run isolation.

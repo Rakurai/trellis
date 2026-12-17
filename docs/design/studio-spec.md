@@ -2,7 +2,7 @@
 
 Project starter · December 14, 2026 · @Jason
 
-> **Working input, not an owner.** Init distributed this spec into `docs/intent.md` and `docs/architecture.md`, which govern wherever they differ. The two milestones in the final paragraph await the project roadmap. Delete this file once planning has placed them.
+> **Historical input with no operative authority.** This is the original application spec, kept whole. Its content was distributed into the product intent and architecture documents, which govern wherever they differ. Several examples here are retired and must not be applied. A qualifying result no longer gates acceptance, so "qualifying baseline," "qualifying evidence" and "any qualifying iteration" are superseded. The `.scratch/mockup/` location for the boards is retired, and the boards now live in `docs/design/mockups/`. The planning dependency table and the two closing milestones were owned by planning and are no longer current.
 
 ## Product and planning scope
 

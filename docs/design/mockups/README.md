@@ -3,6 +3,10 @@
 This project’s pages, files, and uploads as this browser tab had them at export.
 Anything left out is listed below.
 
+## Which boards are the reference
+
+The Round 2 boards at laptop size are the visual reference for the studio workspace. They illustrate the layout and the main moments, and the product intent governs where a board differs, for example in example data or wording. The Round 1 boards are earlier exploration kept for history. Round 2 governs where the rounds differ. The `_runtime/` folder only runs the pages in a browser and is not part of the design.
+
 ## Contents
 
 ### Round 2 · B at laptop size
