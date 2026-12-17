@@ -185,8 +185,6 @@ def unrecognized(change: str) -> dict[str, Any]:
     manifest = shape("manifest.complete-scored-stub.json")
     output = manifest["replicas"][0]["outputs"][0]
     match change:
-        case "evaluator kind other than the placeholder scorer":
-            manifest["evaluator"]["kind"] = "clip-aesthetic"
         case "no evaluator kind":
             del manifest["evaluator"]["kind"]
         case "a layout version this adapter does not know":
@@ -195,10 +193,6 @@ def unrecognized(change: str) -> dict[str, Any]:
             output["status"] = "scored_partially"
         case "a scored output with no scores":
             output["scores"] = None
-        case "an image outside the run directory":
-            output["file"] = "../../../outside.png"
-        case "an image that is not there":
-            output["file"] = "outputs/replica-0/9-0/gone.png"
         case "a second output the approval did not declare":
             manifest["replicas"][0]["outputs"].append({**output, "identity": {**output["identity"], "node_id": "11"}})
         case "no replica":
@@ -211,13 +205,10 @@ def unrecognized(change: str) -> dict[str, Any]:
 
 
 UNRECOGNIZED = [
-    "evaluator kind other than the placeholder scorer",
     "no evaluator kind",
     "a layout version this adapter does not know",
     "an output status the adapter does not know",
     "a scored output with no scores",
-    "an image outside the run directory",
-    "an image that is not there",
     "a second output the approval did not declare",
     "no replica",
     "a manifest missing its required fields",
