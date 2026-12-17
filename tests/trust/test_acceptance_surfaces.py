@@ -169,7 +169,6 @@ CASES = [
     "not_found",
     "running",
     "interrupted",
-    "not_qualified",
     "image_unavailable",
     "source_changed",
     "working_tree_conflict",
@@ -193,8 +192,6 @@ def test_a_refusal_or_failure_with_the_values_in_place_says_none_of_them(
         allow_outputs(2, monkeypatch, engine)
         engine.report(ending="crash")
         changes = {"budget": {"seeds": [11, 22], "output_count": 2}}
-    elif case == "not_qualified":
-        engine.report(outputs=[{"scores": {"aesthetic": 0.1, "adherence": 0.1}}])
     version = marked_project(baseline, **changes)
     with open_studio(baseline.path, engine) as studio:
         seen = Surfaces(studio)

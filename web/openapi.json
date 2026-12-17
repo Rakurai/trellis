@@ -2817,7 +2817,14 @@
             "title": "Evaluation Version"
           },
           "workflow": {
-            "$ref": "#/components/schemas/WorkflowGraph"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowGraph"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "verdicts": {
             "items": {
@@ -2866,6 +2873,13 @@
             "type": "array",
             "title": "Missed Optional Targets"
           },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
           "review_token": {
             "type": "string",
             "title": "Review Token"
@@ -2879,6 +2893,7 @@
           "verdicts",
           "slots",
           "missed_optional_targets",
+          "warnings",
           "review_token"
         ],
         "title": "AcceptanceEvidence"
@@ -2942,6 +2957,77 @@
           "evidence"
         ],
         "title": "AcceptanceReview"
+      },
+      "AcceptanceWarning": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "check_failed",
+              "check_unverified",
+              "image_unavailable"
+            ],
+            "title": "Kind"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "check_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "slot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Id"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Cause"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "message",
+          "check_id",
+          "label",
+          "slot_id",
+          "cause"
+        ],
+        "title": "AcceptanceWarning",
+        "description": "What the operator should know before choosing this result. A warning never changes the offer."
       },
       "AgentEntry": {
         "properties": {
@@ -4019,7 +4105,6 @@
           "main_unreadable",
           "acceptance_refused",
           "acceptance_source_changed",
-          "acceptance_output_unavailable",
           "main_changed",
           "working_tree_conflict",
           "main_write_failed",
@@ -5199,33 +5284,6 @@
         ],
         "title": "MissingOutputSlot"
       },
-      "NotQualifiedRefusal": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "not_qualified",
-            "title": "Kind",
-            "default": "not_qualified"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "reasons": {
-            "items": {
-              "$ref": "#/components/schemas/ReasonView"
-            },
-            "type": "array",
-            "title": "Reasons"
-          }
-        },
-        "type": "object",
-        "required": [
-          "message",
-          "reasons"
-        ],
-        "title": "NotQualifiedRefusal"
-      },
       "OpenProjectRequest": {
         "properties": {
           "directory": {
@@ -5272,30 +5330,6 @@
           "sent_at"
         ],
         "title": "OperatorEntry"
-      },
-      "OutputUnavailableRefusal": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "output_unavailable",
-            "title": "Kind",
-            "default": "output_unavailable"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "slot_id": {
-            "type": "string",
-            "title": "Slot Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "message",
-          "slot_id"
-        ],
-        "title": "OutputUnavailableRefusal"
       },
       "PlaceholderEvidence": {
         "properties": {
@@ -5659,10 +5693,7 @@
                   "$ref": "#/components/schemas/InterruptedRefusal"
                 },
                 {
-                  "$ref": "#/components/schemas/NotQualifiedRefusal"
-                },
-                {
-                  "$ref": "#/components/schemas/OutputUnavailableRefusal"
+                  "$ref": "#/components/schemas/WorkflowUnavailableRefusal"
                 },
                 {
                   "$ref": "#/components/schemas/MainHasRevisionRefusal"
@@ -5673,9 +5704,8 @@
                 "mapping": {
                   "interrupted": "#/components/schemas/InterruptedRefusal",
                   "main_has_revision": "#/components/schemas/MainHasRevisionRefusal",
-                  "not_qualified": "#/components/schemas/NotQualifiedRefusal",
-                  "output_unavailable": "#/components/schemas/OutputUnavailableRefusal",
-                  "running": "#/components/schemas/RunningRefusal"
+                  "running": "#/components/schemas/RunningRefusal",
+                  "workflow_unavailable": "#/components/schemas/WorkflowUnavailableRefusal"
                 }
               }
             },
@@ -7109,6 +7139,25 @@
         ],
         "title": "WorkflowRef",
         "description": "A UI-format ComfyUI workflow file, as a POSIX path relative to the project repository root."
+      },
+      "WorkflowUnavailableRefusal": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "workflow_unavailable",
+            "title": "Kind",
+            "default": "workflow_unavailable"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "WorkflowUnavailableRefusal"
       },
       "trellis_studio__approval__AvailableImage": {
         "properties": {
