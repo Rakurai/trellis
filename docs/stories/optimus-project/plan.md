@@ -1,8 +1,8 @@
 # Slice plan for the Optimus project browser
 
-17 December 2026 · [Story](../../docs/stories/optimus-project/story.md) · [Spec](spec.md) · [Project planning PR](https://github.com/Rakurai/trellis/pull/233)
+17 December 2026 · [Story](story.md) · [Approved specification](https://github.com/Rakurai/trellis/blob/31d6d11f68f4627d9a246239b2f83b8b4952ad27/plans/optimus-project/spec.md) · [Project planning PR](https://github.com/Rakurai/trellis/pull/233)
 
-Delivery authorized. The feature starts at `13188a4`. Design uses the approved story and spec at `712be20`. Reconcile the actual planning merge before integrating the feature into main.
+The feature started at `13188a4`. Design used the approved story and spec at `712be20`. Reconcile the actual planning merge before integrating the feature into main.
 
 1. **Open an external project and inspect an earlier experiment** · [#234](https://github.com/Rakurai/trellis/issues/234) merged in [#238](https://github.com/Rakurai/trellis/pull/238) at `fe3deff`. The operator can select a run and inspect an earlier commit, its outcome and one verified image or an explanation. Existing Studio projects still open. R1, R2, R4 and R6.
 2. **Open existing standalone results across evaluator versions** · [#239](https://github.com/Rakurai/trellis/issues/239) merged in [#243](https://github.com/Rakurai/trellis/pull/243) at `b9e9930`. Saved result, retained stub, four-image scored pipeline and a constructed no-analyst variant reopened with matching media digests and evidence categories. The disposable attempts declared counts matching each report. No new launch or capacity change. R4 and R6.
@@ -12,8 +12,10 @@ Delivery authorized. The feature starts at `13188a4`. Design uses the approved s
 6. **Make Main acceptance the operator’s decision** · [#256](https://github.com/Rakurai/trellis/issues/256) merged in [#259](https://github.com/Rakurai/trellis/pull/259) at `2898d27`. The operator may accept a reviewed baseline with failed or unverified checks or an already missing image. The page explains each warning. Missing workflow, stale evidence and unsafe writes still prevent publication. An unverified verdict and exact image survived restart, and a known missing image stayed unavailable. R4, R5 and R6.
 7. **Keep external browsing read-only across the workspace and API** · [#260](https://github.com/Rakurai/trellis/issues/260) merged in [#263](https://github.com/Rakurai/trellis/pull/263) at `ddff37f`. Corrects an external upload and interrupted-log recovery found at whole-feature review. A markerless target stays read-only across 14 mutation routes, stale state and direct links. The interrupted log remained byte-identical through restart. Marked Studio controls retained writes and recovery. R1, R2 and R6.
 
-## Evidence still needed
+## Verification and limits
 
 Two recorded CLI histories, one using the installed version and one with a measured baseline, served all 32 expected per-replica digests without changing their sources. Scripted clients supplied images and judgment. The Chromium flow covered an earlier commit with six slots, including missing and corrupt media in the same record. The [live standalone baseline](https://github.com/Rakurai/trellis/pull/243#issuecomment-7806054364) exercised one unjudged output. Retention through a live optimization remains unproven.
 
-The standalone reader retained judged and unjudged evidence with the newer adapter, including rescore provenance. Revisit [review observations](https://github.com/Rakurai/trellis/issues/239#issuecomment-7796701298) on captions, digest verification across a retention copy, and Main handling of missing images. Historical records can lack a digest.
+The standalone reader retained judged and unjudged evidence with the newer adapter, including rescore provenance. The [standalone review](https://github.com/Rakurai/trellis/issues/239#issuecomment-7796701298) identified caption wording and the interval between digest verification and retention as follow-up considerations. Historical reports can lack a producer digest. Slice 6 covered acceptance with a missing image and the need to review again if evidence changes before acceptance.
+
+In disposable copies of the unjudged baseline, an explicit operator decision preserved the original workflow, image bytes and unverified verdict through restart. These checks used retained files. No optimization, rescoring or model call was part of acceptance.

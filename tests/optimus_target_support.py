@@ -1,8 +1,7 @@
 """A disposable Optimus target built with plain Git, standing in for one made at the command line outside Trellis.
 
 The layout is the one the pinned producers write: Optimus `3e068cc` (`clo/core/git_ops.py`, `clo/core/run_loop.py`) and
-the comfy-opt adapter `b370096` (`comfy_opt/core/run_files.py`, `comfy_opt/core/run_record.py`). Its facts, and what
-could not be confirmed, are in `plans/optimus-project/notes.md`:
+the comfy-opt adapter `b370096` (`comfy_opt/core/run_files.py`, `comfy_opt/core/run_record.py`).
 
 - A run is the branch `clo/experiments/<run id>` with run ids like `run-20261201-101500`. It starts from the checked-out
   branch with an empty `clo: start run <run id>` commit that carries no trailers.
