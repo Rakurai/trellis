@@ -1,5 +1,7 @@
 # Approve the proposal, render and score the baseline, reopen the result
 
+> **Historical scope.** Qualification in this story describes the check verdict. It does not determine eligibility for Main.
+
 ## Outcome
 
 The operator approves the exact baseline proposal they are looking at. Trellis renders and scores it once, with no optimization loop, and the operator reopens the same result later, with its images, checks and evidence, from a stable link. A result's images and evidence can be trusted to come from the workflow they approved.
