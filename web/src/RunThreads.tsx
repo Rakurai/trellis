@@ -1,6 +1,6 @@
 import { Alert, Box, Chip, CircularProgress, Link, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
-import { type ExperimentPage, type RunThread, useExperiment, useRunList } from "./runQueries";
+import { type ExperimentPage, type RetainedImage, type RetainedOutput, type RunThread, useExperiment, useRunList } from "./runQueries";
 
 const sectionLabel = {
   fontSize: 11,
@@ -129,11 +129,32 @@ function Experiment({ page }: { page: ExperimentPage }) {
         <Chip label={page.outcome} size="small" sx={{ height: 22, fontSize: 11.5, fontWeight: 500, border: "1px solid #3A3F47", bgcolor: "transparent" }} />
         <Typography sx={{ fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace", fontSize: 12 }}>{page.commit}</Typography>
       </Box>
-      {page.image.kind === "available" ? (
-        <Box component="img" src={page.image.url} alt={`Output of ${page.experiment}`} sx={{ maxWidth: 480, width: "100%", borderRadius: "8px", display: "block" }} />
-      ) : (
-        <Typography sx={{ fontSize: 13, p: 2, maxWidth: 480, border: "1px dashed #3A3F47", borderRadius: "8px" }}>{page.image.words}</Typography>
-      )}
+      {page.outputs.length > 1 ? <Outputs outputs={page.outputs} /> : <RetainedPicture image={page.image} alt={`Output of ${page.experiment}`} />}
+    </Box>
+  );
+}
+
+function RetainedPicture({ image, alt }: { image: RetainedImage; alt: string }) {
+  return image.kind === "available" ? (
+    <Box component="img" src={image.url} alt={alt} sx={{ maxWidth: 480, width: "100%", borderRadius: "8px", display: "block" }} />
+  ) : (
+    <Typography sx={{ fontSize: 13, p: 2, maxWidth: 480, border: "1px dashed #3A3F47", borderRadius: "8px" }}>{image.words}</Typography>
+  );
+}
+
+/** Every slot of the selected experiment, each by its own identity; a slot without a verified image keeps its place and its explanation. */
+function Outputs({ outputs }: { outputs: RetainedOutput[] }) {
+  return (
+    <Box component="ul" aria-label="Outputs" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "16px", maxWidth: 480 }}>
+      {outputs.map((output) => {
+        const name = `Replica ${output.replica} · node ${output.node} · output ${output.index}`;
+        return (
+          <Box component="li" key={`${output.replica}/${output.node}/${output.index}`}>
+            <Typography sx={{ ...sectionLabel, pb: "6px" }}>{`${name} · ${output.result}`}</Typography>
+            <RetainedPicture image={output.image} alt={`${name} · ${output.result}`} />
+          </Box>
+        );
+      })}
     </Box>
   );
 }
