@@ -133,10 +133,13 @@ def test_an_interrupted_result_is_refused_because_the_engine_never_reported_an_e
 
 
 @pytest.mark.parametrize(
-    ("threshold", "cause", "warning_kind"),
+    ("threshold", "cause", "warning_kind", "scores"),
     [
-        pytest.param(at_least(0.9), "failed", "check_failed", id="a required check fails"),
-        pytest.param(None, "missing_evidence", "check_unverified", id="a required check is unverified"),
+        # The substitute engine, like the real adapter, scores one goal axis per check measure.
+        pytest.param(at_least(0.9), "failed", "check_failed", {"aesthetic": 0.8125}, id="a required check fails"),
+        pytest.param(
+            None, "missing_evidence", "check_unverified", {"watermark": 0.0}, id="a required check is unverified"
+        ),
     ],
 )
 def test_a_result_that_does_not_qualify_is_acceptable_with_a_warning_naming_the_check_and_the_slot(
@@ -145,6 +148,7 @@ def test_a_result_that_does_not_qualify_is_acceptable_with_a_warning_naming_the_
     threshold: dict[str, object] | None,
     cause: str,
     warning_kind: str,
+    scores: dict[str, float],
 ) -> None:
     # Superseded by slice #256: a failed or unverified required check warns and no longer refuses (S6.1). The old
     # assertions were `offer.kind == "refused"` with one `not_qualified` refusal carrying these reasons.
@@ -172,7 +176,7 @@ def test_a_result_that_does_not_qualify_is_acceptable_with_a_warning_naming_the_
     assert warning["message"].endswith(".")
     # The observations the warning rests on stay visible exactly as qualification judged them.
     assert review["evidence"]["verdicts"][0]["verdict"] in {"failed", "unverified"}
-    assert review["evidence"]["slots"][0]["scores"] == {"aesthetic": 0.8125}
+    assert review["evidence"]["slots"][0]["scores"] == scores
     assert review["evidence"]["slots"][0]["image"]["kind"] == "available"
 
 

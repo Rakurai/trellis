@@ -64,6 +64,8 @@ def drop_stored_workflow(project: Path, version: str) -> None:
 def test_accepting_a_warned_result_publishes_its_evidence_exactly_as_retained(
     baseline: BaselineProject, engine: SubstituteEngine, config: dict[str, object], verdict: str
 ) -> None:
+    # The substitute engine, like the real adapter, scores one goal axis per check measure, so each case keeps its own.
+    scores = {"failed": {"aesthetic": 0.8125}, "unverified": {"watermark": 0.0}}[verdict]
     with open_studio(baseline.path, engine) as studio:
         version, attempt_id = finished_result(studio, baseline, engine, config)
         review = review_of(studio, attempt_id).json()
@@ -78,7 +80,7 @@ def test_accepting_a_warned_result_publishes_its_evidence_exactly_as_retained(
     evidence = json.loads(blob(baseline.path, tip, EVIDENCE_RECORD))
     assert [v["verdict"] for v in evidence["verdicts"]] == [verdict]
     assert evidence["verdicts"] == review["evidence"]["verdicts"] == revision["verdicts"]
-    assert evidence["outputs"][0]["scores"] == {"aesthetic": 0.8125}
+    assert evidence["outputs"][0]["scores"] == review["evidence"]["slots"][0]["scores"] == scores
     assert evidence["outputs"][0]["image"]["sha256"] == sha256(fake_png(1234))
     assert set(evidence) == {"format", "evaluation_version", "verdicts", "outputs", "aggregates"}
     assert blob(baseline.path, tip, "run-config.json") == blob(baseline.path, version, "run-config.json")
