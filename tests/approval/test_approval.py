@@ -192,6 +192,8 @@ def test_approval_and_run_again_are_the_only_operations_that_can_start_a_render(
         # no engine adapter in its dependencies, or they talk to the agent.
         ("post", "/api/project/forks"),
         ("post", "/api/project/references"),
+        # Changing a role rewrites one field of a stored reference record; it has no engine adapter to reach (#228).
+        ("put", "/api/project/references/{reference_id}/role"),
         ("post", "/api/project/proposal/versions"),
         ("post", "/api/project/conversations/integration/messages"),
         ("post", "/api/project/conversations/integration/replies/{reply_id}/stop"),
