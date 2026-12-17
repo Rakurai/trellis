@@ -21,7 +21,6 @@ from trellis_studio.engine_adapter import (
     EngineReport,
     Finished,
     FinishedOutput,
-    Interrupted,
     LaunchedRun,
     MalformedReport,
     MissingOutput,
@@ -122,11 +121,15 @@ def test_a_failed_manifest_and_a_failed_status_have_the_shapes_of_the_failed_fix
     assert report == EndedWithoutOutput(explanation=Explanation.COMFYUI_UNREACHABLE)
 
 
-def test_an_evaluator_of_another_kind_has_the_shape_of_the_scored_fixture_and_is_read_as_unrecognized_once_gone(
+def test_an_evaluator_of_another_kind_has_the_shape_of_the_scored_fixture_and_is_read_as_finished_with_its_kind(
     engine: SubstituteEngine, tmp_path: Path
 ) -> None:
     engine.report(evaluator_kind="clip-aesthetic")
-    directory, report = run_substitute(engine, tmp_path, Interrupted)
+    directory, report = run_substitute(engine, tmp_path, Finished)
 
     same_shape(json.loads((directory / "manifest.json").read_text()), fixture("manifest.complete-scored-stub.json"))
-    assert report == Interrupted(explanation=Explanation.RESULT_UNRECOGNIZED)
+    assert isinstance(report, Finished)
+    (output,) = report.outputs
+    assert isinstance(output, FinishedOutput)
+    assert output.image_path is not None and output.image_path.read_bytes()
+    assert report.evaluator_kind == "clip-aesthetic"

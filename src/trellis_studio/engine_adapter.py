@@ -24,6 +24,7 @@ What it reads is the contract comfy-opt keeps (the shapes are in `tests/engine_s
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -31,8 +32,9 @@ import re
 import shutil
 import subprocess
 import time
+from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -142,22 +144,36 @@ class Detection:
 
 
 @dataclass(frozen=True)
+class OutputIdentity:
+    """The producer's identity of one output. It travels to retention so a position alone never reassigns media; it
+    is not part of an output's equality."""
+
+    run_id: str
+    replica_index: int
+    node_id: str
+    output_index: int
+
+
+@dataclass(frozen=True)
 class FinishedOutput:
-    slot: int  # zero-based position in the manifest's order
-    image_path: Path
+    slot: int  # zero-based position across replicas in replica order, then the manifest's order within a replica
+    image_path: Path | None  # None: the output's own file is unusable or does not match its digest; scores are kept
     scores: dict[str, float]
     detections: tuple[Detection, ...] | None = None  # the engine reports no detections, so always None
+    identity: OutputIdentity | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
 class RenderFailed:
     slot: int
+    identity: OutputIdentity | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
 class EvaluationFailed:
     slot: int
-    image_path: Path | None  # None: the failure kept no image
+    image_path: Path | None  # None: the failure kept no image, or its file is unusable
+    identity: OutputIdentity | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -175,7 +191,8 @@ class EndedWithoutOutput:
 Output = FinishedOutput | RenderFailed | EvaluationFailed | MissingOutput
 
 
-PLACEHOLDER_EVALUATOR_KIND = "stub"  # the placeholder scorer's kind, the only one this adapter recognizes
+PLACEHOLDER_EVALUATOR_KIND = "stub"  # the placeholder scorer's kind; any other kind is carried, never refused
+PIPELINE_EVALUATOR_KIND = "pipeline"  # the kind whose per-output scores Trellis reads as measured evidence
 
 
 @dataclass(frozen=True)
@@ -183,7 +200,7 @@ class Finished:
     outputs: tuple[Output, ...]
     aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
     explanation: Explanation | None = None  # None: the result was not a failure
-    evaluator_kind: str = PLACEHOLDER_EVALUATOR_KIND  # the manifest's evaluator kind, the only one recognized
+    evaluator_kind: str = PLACEHOLDER_EVALUATOR_KIND  # the manifest's evaluator kind, as written
 
 
 @dataclass(frozen=True)
@@ -230,6 +247,7 @@ class _ManifestOutput(_Strict):
         "scored", "render_failed", "evaluator_failed_with_image", "evaluator_failed_without_image", "missing"
     ]
     file: str | None = None
+    sha256: str | None = None  # the producer's digest of the file; absent in a record that predates it
     scores: dict[str, float] | None = None
 
 
@@ -437,46 +455,98 @@ def _explanation(failure: _Failure | None) -> Explanation:
 
 
 def _finished(run: LaunchedRun, evaluation: Path, manifest: _Manifest, expected_outputs: int) -> Finished:
-    recognized = manifest.evaluator.kind == PLACEHOLDER_EVALUATOR_KIND
-    if manifest.layout_version != LAYOUT_VERSION or manifest.run_id != run.run_id or not recognized:
+    """The enclosing structure is checked whole and refused when wrong; each output is then judged on its own."""
+    if manifest.layout_version != LAYOUT_VERSION or manifest.run_id != run.run_id:
         raise MalformedReport(MANIFEST_FILE)
     if manifest.state == "complete" and manifest.failure is not None:
         raise MalformedReport(MANIFEST_FILE)
-    if len(manifest.replicas) != 1 or manifest.replicas[0].replica_index != 0:
+    indices = [replica.replica_index for replica in manifest.replicas]
+    if len(set(indices)) != len(indices):
         raise MalformedReport(MANIFEST_FILE)
-    items = manifest.replicas[0].outputs
-    keys = {(item.identity.node_id, item.identity.output_index) for item in items}
-    if len(items) != expected_outputs or len(keys) != len(items):
-        raise MalformedReport(MANIFEST_FILE)
-    if any(item.identity.run_id != run.run_id or item.identity.replica_index != 0 for item in items):
+    if sum(len(replica.outputs) for replica in manifest.replicas) != expected_outputs:
         raise MalformedReport(MANIFEST_FILE)
     root = evaluation.resolve()
-    outputs = tuple(_output(root, slot, item) for slot, item in enumerate(items))
+    outputs: list[Output] = []
+    for replica in manifest.replicas:
+        for item, owned in zip(replica.outputs, _owned(run, replica), strict=True):
+            outputs.append(_output(root, len(outputs), item, owned, replica.replica_index, run.run_id))
     explanation = _explanation(manifest.failure) if manifest.state == "failed" else None
     aggregates = None if manifest.aggregates is None else dict(manifest.aggregates)
-    return Finished(outputs, aggregates, explanation, manifest.evaluator.kind)
+    return Finished(tuple(_unshared(outputs)), aggregates, explanation, manifest.evaluator.kind)
 
 
-def _image(root: Path, file: str | None) -> Path:
-    if file is None:
-        raise MalformedReport(MANIFEST_FILE)
-    image = (root / file).resolve()
-    if not image.is_relative_to(root) or not image.is_file():
-        raise MalformedReport(MANIFEST_FILE)
+def _owned(run: LaunchedRun, replica: _Replica) -> list[bool]:
+    """For each output of the replica, whether its identity belongs where it sits: this run, this replica, and stated
+    once. An identity stated twice is ambiguous, so neither statement is owned."""
+    belongs = [
+        item.identity.run_id == run.run_id and item.identity.replica_index == replica.replica_index
+        for item in replica.outputs
+    ]
+    counts = Counter(
+        (item.identity.node_id, item.identity.output_index)
+        for item, belong in zip(replica.outputs, belongs, strict=True)
+        if belong
+    )
+    return [
+        belong and counts[(item.identity.node_id, item.identity.output_index)] == 1
+        for item, belong in zip(replica.outputs, belongs, strict=True)
+    ]
+
+
+def _image(root: Path, item: _ManifestOutput) -> Path | None:
+    """The output's own file, or None when it is absent, outside the evidence directory, not a file, gone or not the
+    file the producer's digest describes."""
+    if item.file is None:
+        return None
+    try:
+        image = (root / item.file).resolve()
+        if not image.is_relative_to(root) or not image.is_file():
+            return None
+        if item.sha256 is not None and _digest(image) != item.sha256.lower():
+            return None
+    except (OSError, ValueError):
+        return None
     return image
 
 
-def _output(root: Path, slot: int, item: _ManifestOutput) -> Output:
+def _digest(file: Path) -> str:
+    sha = hashlib.sha256()
+    with file.open("rb") as stream:
+        while chunk := stream.read(1 << 20):
+            sha.update(chunk)
+    return sha.hexdigest()
+
+
+def _output(root: Path, slot: int, item: _ManifestOutput, owned: bool, replica_index: int, run_id: str) -> Output:
+    if not owned:
+        return MissingOutput(slot)
+    identity = OutputIdentity(run_id, replica_index, item.identity.node_id, item.identity.output_index)
     match item.status:
         case "scored":
             if item.scores is None:
                 raise MalformedReport(MANIFEST_FILE)
-            return FinishedOutput(slot, _image(root, item.file), dict(item.scores))
+            return FinishedOutput(slot, _image(root, item), dict(item.scores), identity=identity)
         case "evaluator_failed_with_image":
-            return EvaluationFailed(slot, _image(root, item.file))
+            return EvaluationFailed(slot, _image(root, item), identity)
         case "evaluator_failed_without_image":
-            return EvaluationFailed(slot, None)
+            return EvaluationFailed(slot, None, identity)
         case "render_failed":
-            return RenderFailed(slot)
+            return RenderFailed(slot, identity)
         case "missing":
             return MissingOutput(slot)
+
+
+def _unshared(outputs: list[Output]) -> list[Output]:
+    """An image file claimed by two outputs cannot be attributed to either, so neither keeps it."""
+    claims = Counter(
+        output.image_path
+        for output in outputs
+        if isinstance(output, FinishedOutput | EvaluationFailed) and output.image_path is not None
+    )
+    shared = {path for path, count in claims.items() if count > 1}
+    result: list[Output] = []
+    for output in outputs:
+        if isinstance(output, FinishedOutput | EvaluationFailed) and output.image_path in shared:
+            output = replace(output, image_path=None)
+        result.append(output)
+    return result

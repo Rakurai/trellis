@@ -17,9 +17,11 @@ from trellis_studio.attempt_store import (
     Binding,
     BranchHasActiveAttempt,
     EngineRun,
+    OutputRecord,
     OutputToRetain,
     RetainedDetection,
-    RetainedOutput,
+    RetainedIdentity,
+    RetainedResult,
     SlotStatus,
     UnscoredOutputToRetain,
     attempt_failed,
@@ -28,6 +30,7 @@ from trellis_studio.attempt_store import (
 from trellis_studio.completeness import ProblemCode
 from trellis_studio.conversation_position import ConversationPosition, RecordCounted, conversation_position
 from trellis_studio.engine_adapter import (
+    PIPELINE_EVALUATOR_KIND,
     PLACEHOLDER_EVALUATOR_KIND,
     Check,
     EndedWithoutOutput,
@@ -42,6 +45,7 @@ from trellis_studio.engine_adapter import (
     MalformedReport,
     NotYetReported,
     Output,
+    OutputIdentity,
     ProcessIdentity,
     RenderFailed,
     Running,
@@ -149,7 +153,22 @@ class UnrecordedEvidence(BaseModel):
     kind: Literal["unrecorded"] = "unrecorded"
 
 
-Evidence = Annotated[PlaceholderEvidence | UnrecordedEvidence, Field(discriminator="kind")]
+class MeasuredEvidence(BaseModel):
+    kind: Literal["measured"] = "measured"
+
+
+class UnjudgedEvidence(BaseModel):
+    kind: Literal["unjudged"] = "unjudged"
+
+
+class UnfamiliarEvidence(BaseModel):
+    kind: Literal["unfamiliar"] = "unfamiliar"
+
+
+Evidence = Annotated[
+    PlaceholderEvidence | UnrecordedEvidence | MeasuredEvidence | UnjudgedEvidence | UnfamiliarEvidence,
+    Field(discriminator="kind"),
+]
 
 
 class ResultView(BaseModel):
@@ -565,20 +584,40 @@ class ApprovalService:
             slot_id, index = f"output-{position + 1}", position + 1
             match listed.get(position):
                 case FinishedOutput() as scored:
+                    identity = _retained_identity(scored.identity)
                     detections = (
                         None
                         if scored.detections is None
                         else tuple(RetainedDetection(d.element, d.evidence) for d in scored.detections)
                     )
-                    outputs.append(OutputToRetain(slot_id, index, scored.scores, scored.image_path, detections))
-                case EvaluationFailed(image_path=None):
-                    outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE))
-                case EvaluationFailed(image_path=path):
                     outputs.append(
-                        UnscoredOutputToRetain(slot_id, index, SlotStatus.EVALUATION_FAILED_WITH_IMAGE, path)
+                        OutputToRetain(slot_id, index, scored.scores, scored.image_path, detections, identity)
                     )
-                case RenderFailed():
-                    outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.RENDER_FAILED))
+                case EvaluationFailed(image_path=None) as failed:
+                    outputs.append(
+                        UnscoredOutputToRetain(
+                            slot_id,
+                            index,
+                            SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE,
+                            identity=_retained_identity(failed.identity),
+                        )
+                    )
+                case EvaluationFailed(image_path=path) as failed:
+                    outputs.append(
+                        UnscoredOutputToRetain(
+                            slot_id,
+                            index,
+                            SlotStatus.EVALUATION_FAILED_WITH_IMAGE,
+                            path,
+                            _retained_identity(failed.identity),
+                        )
+                    )
+                case RenderFailed() as failed:
+                    outputs.append(
+                        UnscoredOutputToRetain(
+                            slot_id, index, SlotStatus.RENDER_FAILED, identity=_retained_identity(failed.identity)
+                        )
+                    )
                 case _:
                     outputs.append(UnscoredOutputToRetain(slot_id, index, SlotStatus.MISSING))
         if isinstance(report, Interrupted):
@@ -593,6 +632,17 @@ class ApprovalService:
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
         return (await self._proposal.run_config(attempt.run_config_version)).evaluation.version
+
+
+def _retained_identity(identity: OutputIdentity | None) -> RetainedIdentity | None:
+    if identity is None:
+        return None
+    return RetainedIdentity(
+        run_id=identity.run_id,
+        replica_index=identity.replica_index,
+        node_id=identity.node_id,
+        output_index=identity.output_index,
+    )
 
 
 def _require_confirmation(confirmed: bool) -> None:
@@ -612,7 +662,7 @@ def _explanation_view(attempt: Attempt) -> ExplanationView | None:
     return ExplanationView(code=attempt.result.explanation, text=explanation_text(attempt.result.explanation))
 
 
-def slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> ResultSlot:
+def slot_view(attempt_id: str, output: OutputRecord, readable: set[str]) -> ResultSlot:
     image: SlotImage = (
         AvailableImage(url=f"/api/project/attempts/{attempt_id}/outputs/{output.slot_id}/image")
         if output.slot_id in readable
@@ -634,27 +684,42 @@ def slot_view(attempt_id: str, output: RetainedOutput, readable: set[str]) -> Re
             return MissingOutputSlot(slot_id=slot_id, index=index, status=output.status)
 
 
+def _evidence(result: RetainedResult) -> Evidence:
+    """The evidence kind read from the retained evaluator kind and slot statuses, never from a re-score."""
+    kind = result.evaluator_kind
+    if kind is None:
+        return UnrecordedEvidence()
+    if kind == PLACEHOLDER_EVALUATOR_KIND:
+        return PlaceholderEvidence()
+    if kind != PIPELINE_EVALUATOR_KIND:
+        return UnfamiliarEvidence()
+    if any(output.status is SlotStatus.SCORED for output in result.outputs):
+        return MeasuredEvidence()
+    return UnjudgedEvidence()
+
+
 def result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[str]) -> ResultView:
     result = attempt.result
     if result is None:
         raise AssertionError("Only a complete attempt has a result.")
-    placeholder = result.evaluator_kind == PLACEHOLDER_EVALUATOR_KIND
+    evidence = _evidence(result)
+    # Placeholder, unjudged and unfamiliar scores are not a judgment Trellis can read: feed qualification no evidence.
+    judged = evidence.kind in ("measured", "unrecorded")
     slots = [
         PresentSlot(
             output.slot_id,
             output.scores,
             None if output.detections is None else frozenset(d.element for d in output.detections),
         )
-        if output.status is SlotStatus.SCORED and output.scores is not None and not placeholder
+        if output.status is SlotStatus.SCORED and output.scores is not None and judged
         else MissingSlot(output.slot_id)
         for output in result.outputs
     ]
-    # Placeholder scores are not a judgment of the image: feed qualification no evidence, so every check is unverified.
-    qualification = qualify(checks, slots, None if placeholder else result.aggregates)
+    qualification = qualify(checks, slots, result.aggregates if judged else None)
     by_id = {check.id: check for check in checks}
     return ResultView(
         evaluation_version=result.evaluation_version,
-        evidence=PlaceholderEvidence() if placeholder else UnrecordedEvidence(),
+        evidence=evidence,
         slots=[slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
         verdicts=[
             CheckVerdictView(

@@ -4137,6 +4137,18 @@
         ],
         "title": "MainHasRevisionRefusal"
       },
+      "MeasuredEvidence": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "measured",
+            "title": "Kind",
+            "default": "measured"
+          }
+        },
+        "type": "object",
+        "title": "MeasuredEvidence"
+      },
       "MessageAccepted": {
         "properties": {
           "message_id": {
@@ -4752,13 +4764,25 @@
               },
               {
                 "$ref": "#/components/schemas/UnrecordedEvidence"
+              },
+              {
+                "$ref": "#/components/schemas/MeasuredEvidence"
+              },
+              {
+                "$ref": "#/components/schemas/UnjudgedEvidence"
+              },
+              {
+                "$ref": "#/components/schemas/UnfamiliarEvidence"
               }
             ],
             "title": "Evidence",
             "discriminator": {
               "propertyName": "kind",
               "mapping": {
+                "measured": "#/components/schemas/MeasuredEvidence",
                 "placeholder": "#/components/schemas/PlaceholderEvidence",
+                "unfamiliar": "#/components/schemas/UnfamiliarEvidence",
+                "unjudged": "#/components/schemas/UnjudgedEvidence",
                 "unrecorded": "#/components/schemas/UnrecordedEvidence"
               }
             }
@@ -5652,6 +5676,30 @@
         ],
         "title": "UnavailableOutput",
         "description": "The slot had an image and the retained file is gone."
+      },
+      "UnfamiliarEvidence": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unfamiliar",
+            "title": "Kind",
+            "default": "unfamiliar"
+          }
+        },
+        "type": "object",
+        "title": "UnfamiliarEvidence"
+      },
+      "UnjudgedEvidence": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unjudged",
+            "title": "Kind",
+            "default": "unjudged"
+          }
+        },
+        "type": "object",
+        "title": "UnjudgedEvidence"
       },
       "UnknownPosition": {
         "properties": {
