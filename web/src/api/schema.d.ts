@@ -439,6 +439,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/runs/{run_id}/baseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Baseline */
+        get: operations["project_baseline_api_project_runs__run_id__baseline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/runs/{run_id}/baseline/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Baseline Image */
+        get: operations["project_baseline_image_api_project_runs__run_id__baseline_image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/runs/{run_id}/baseline/outputs/{replica}/{node}/{index}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Baseline Output */
+        get: operations["project_baseline_output_api_project_runs__run_id__baseline_outputs__replica___node___index__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/runs/{run_id}/experiments/{commit}": {
         parameters: {
             query?: never;
@@ -596,6 +647,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Abandonment */
+        Abandonment: {
+            /** Reason */
+            reason: string;
+        };
         /** Acceptable */
         Acceptable: {
             /**
@@ -716,6 +772,14 @@ export interface components {
             /** Image Url */
             image_url: string;
         };
+        /** BaselineNotRecorded */
+        BaselineNotRecorded: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "not_recorded";
+        };
         /**
          * BaselineOnly
          * @description The starting workflow runs as written, with no optimization iterations.
@@ -727,6 +791,23 @@ export interface components {
              * @constant
              */
             kind: "baseline_only";
+        };
+        /**
+         * BaselineView
+         * @description A run's measured baseline in the shape of an experiment, with the same image and output-slot unions.
+         */
+        BaselineView: {
+            run: components["schemas"]["RunReference"];
+            /** Commit */
+            commit: string;
+            /** Primary Metric */
+            primary_metric: string | null;
+            /** Primary Value */
+            primary_value: number | null;
+            /** Image */
+            image: components["schemas"]["trellis_studio__retained_image__AvailableImage"] | components["schemas"]["trellis_studio__retained_image__UnavailableImage"];
+            /** Outputs */
+            outputs: components["schemas"]["ExperimentOutput"][];
         };
         /** Binding */
         Binding: {
@@ -923,7 +1004,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "trusted_entry_invalid" | "trusted_store_unavailable" | "trusted_entry_failed" | "trusted_value_detected" | "trusted_handle_not_found" | "run_not_found" | "experiment_not_found";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "trusted_entry_invalid" | "trusted_store_unavailable" | "trusted_entry_failed" | "trusted_value_detected" | "trusted_handle_not_found" | "run_not_found" | "experiment_not_found" | "baseline_not_found";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1004,6 +1085,7 @@ export interface components {
             experiment: string;
             /** Outcome */
             outcome: string;
+            abandonment: components["schemas"]["Abandonment"] | null;
             /** Image */
             image: components["schemas"]["trellis_studio__retained_image__AvailableImage"] | components["schemas"]["trellis_studio__retained_image__UnavailableImage"];
             /** Outputs */
@@ -1250,6 +1332,20 @@ export interface components {
             message: string;
             /** Revision */
             revision: number;
+        };
+        /** MeasuredBaseline */
+        MeasuredBaseline: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "measured";
+            /** Commit */
+            commit: string;
+            /** Primary Metric */
+            primary_metric: string | null;
+            /** Primary Value */
+            primary_value: number | null;
         };
         /** MeasuredEvidence */
         MeasuredEvidence: {
@@ -1648,6 +1744,8 @@ export interface components {
             id: string;
             /** Branch */
             branch: string;
+            /** Baseline */
+            baseline: components["schemas"]["MeasuredBaseline"] | components["schemas"]["UnmeasuredStart"] | components["schemas"]["BaselineNotRecorded"];
             /** Experiments */
             experiments: components["schemas"]["ExperimentEntry"][];
         };
@@ -1849,6 +1947,16 @@ export interface components {
              * @enum {string}
              */
             kind: "unknown";
+        };
+        /** UnmeasuredStart */
+        UnmeasuredStart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unmeasured_start";
+            /** Commit */
+            commit: string;
         };
         /** Unreadable */
         Unreadable: {
@@ -3557,6 +3665,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    project_baseline_api_project_runs__run_id__baseline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaselineView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_baseline_image_api_project_runs__run_id__baseline_image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_baseline_output_api_project_runs__run_id__baseline_outputs__replica___node___index__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                replica: number;
+                node: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

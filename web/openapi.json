@@ -1842,6 +1842,202 @@
         }
       }
     },
+    "/api/project/runs/{run_id}/baseline": {
+      "get": {
+        "summary": "Project Baseline",
+        "operationId": "project_baseline_api_project_runs__run_id__baseline_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaselineView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/runs/{run_id}/baseline/image": {
+      "get": {
+        "summary": "Project Baseline Image",
+        "operationId": "project_baseline_image_api_project_runs__run_id__baseline_image_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/runs/{run_id}/baseline/outputs/{replica}/{node}/{index}/image": {
+      "get": {
+        "summary": "Project Baseline Output",
+        "operationId": "project_baseline_output_api_project_runs__run_id__baseline_outputs__replica___node___index__image_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "replica",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Replica"
+            }
+          },
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Index"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/runs/{run_id}/experiments/{commit}": {
       "get": {
         "summary": "Project Experiment",
@@ -2501,6 +2697,19 @@
   },
   "components": {
     "schemas": {
+      "Abandonment": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "Abandonment"
+      },
       "Acceptable": {
         "properties": {
           "kind": {
@@ -2909,6 +3118,18 @@
         ],
         "title": "AvailableOutput"
       },
+      "BaselineNotRecorded": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "not_recorded",
+            "title": "Status",
+            "default": "not_recorded"
+          }
+        },
+        "type": "object",
+        "title": "BaselineNotRecorded"
+      },
       "BaselineOnly": {
         "properties": {
           "kind": {
@@ -2922,6 +3143,75 @@
         "type": "object",
         "title": "BaselineOnly",
         "description": "The starting workflow runs as written, with no optimization iterations."
+      },
+      "BaselineView": {
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/RunReference"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "primary_metric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Metric"
+          },
+          "primary_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Value"
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/trellis_studio__retained_image__AvailableImage"
+              },
+              {
+                "$ref": "#/components/schemas/trellis_studio__retained_image__UnavailableImage"
+              }
+            ],
+            "title": "Image",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "available": "#/components/schemas/trellis_studio__retained_image__AvailableImage",
+                "unavailable": "#/components/schemas/trellis_studio__retained_image__UnavailableImage"
+              }
+            }
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentOutput"
+            },
+            "type": "array",
+            "title": "Outputs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run",
+          "commit",
+          "primary_metric",
+          "primary_value",
+          "image",
+          "outputs"
+        ],
+        "title": "BaselineView",
+        "description": "A run's measured baseline in the shape of an experiment, with the same image and output-slot unions."
       },
       "Binding": {
         "properties": {
@@ -3403,7 +3693,8 @@
           "trusted_value_detected",
           "trusted_handle_not_found",
           "run_not_found",
-          "experiment_not_found"
+          "experiment_not_found",
+          "baseline_not_found"
         ],
         "title": "ErrorKind"
       },
@@ -3605,6 +3896,16 @@
             "type": "string",
             "title": "Outcome"
           },
+          "abandonment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Abandonment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "image": {
             "oneOf": [
               {
@@ -3637,6 +3938,7 @@
           "commit",
           "experiment",
           "outcome",
+          "abandonment",
           "image",
           "outputs"
         ],
@@ -4290,6 +4592,49 @@
           "revision"
         ],
         "title": "MainHasRevisionRefusal"
+      },
+      "MeasuredBaseline": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "measured",
+            "title": "Status",
+            "default": "measured"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "primary_metric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Metric"
+          },
+          "primary_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "primary_metric",
+          "primary_value"
+        ],
+        "title": "MeasuredBaseline"
       },
       "MeasuredEvidence": {
         "properties": {
@@ -5381,6 +5726,28 @@
             "type": "string",
             "title": "Branch"
           },
+          "baseline": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasuredBaseline"
+              },
+              {
+                "$ref": "#/components/schemas/UnmeasuredStart"
+              },
+              {
+                "$ref": "#/components/schemas/BaselineNotRecorded"
+              }
+            ],
+            "title": "Baseline",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "measured": "#/components/schemas/MeasuredBaseline",
+                "not_recorded": "#/components/schemas/BaselineNotRecorded",
+                "unmeasured_start": "#/components/schemas/UnmeasuredStart"
+              }
+            }
+          },
           "experiments": {
             "items": {
               "$ref": "#/components/schemas/ExperimentEntry"
@@ -5393,6 +5760,7 @@
         "required": [
           "id",
           "branch",
+          "baseline",
           "experiments"
         ],
         "title": "RunView"
@@ -5867,6 +6235,25 @@
         "type": "object",
         "title": "UnknownPosition",
         "description": "An attempt recorded before positions existed; nothing is guessed for it."
+      },
+      "UnmeasuredStart": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unmeasured_start",
+            "title": "Status",
+            "default": "unmeasured_start"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit"
+        ],
+        "title": "UnmeasuredStart"
       },
       "Unreadable": {
         "properties": {

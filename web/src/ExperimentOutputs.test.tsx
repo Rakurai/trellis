@@ -57,13 +57,14 @@ function fakeTarget(outputs: Slot[]) {
       return Response.json({ id: "integration", title: "Integration", revision: 0, entries: [] });
     if (path === "/api/project/forks") return Response.json({ forks: [] });
     if (path === "/api/project/runs")
-      return Response.json({ runs: [{ ...RUN, experiments: [{ commit: COMMIT, experiment: "exp-001", outcome: "success" }] }] });
+      return Response.json({ runs: [{ ...RUN, baseline: { status: "not_recorded" }, experiments: [{ commit: COMMIT, experiment: "exp-001", outcome: "success" }] }] });
     if (path === `/api/project/runs/${RUN.id}/experiments/${COMMIT}`)
       return Response.json({
         run: RUN,
         commit: COMMIT,
         experiment: "exp-001",
         outcome: "success",
+        abandonment: null,
         image: { status: "unavailable", reason: "ambiguous", message: "This record holds several outputs." },
         outputs: served,
       });

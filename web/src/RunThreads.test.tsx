@@ -7,6 +7,7 @@ import { createApiClient } from "./api/client";
  * Browsing an Optimus target (slice #234, S1.1 to S1.3). The wire contract these tests fake, which Pydantic owns:
  *   GET /api/project/runs                                   { runs: [{ id, branch, experiments: [{ commit, experiment, outcome }] }] }
  *   GET /api/project/runs/{id}/experiments/{commit}         { run: { id, branch }, commit, experiment, outcome, image }
+ *   Slice #248 adds `baseline` to each run (see RunBaseline.test.tsx) and `abandonment: null` to each experiment.
  *     image                                                 { status: "available", media_type, url }
  *                                                           or { status: "unavailable", reason, message }, the studio's words
  * The copy fixed here: the sidebar lists run threads in a list named "Runs", each a link named by its branch to
@@ -23,9 +24,11 @@ const NEWER = { id: "r-newer", branch: "clo/experiments/run-20261203-094500" };
 const commit = (run: string, number: number) => `${run === "a" ? "a" : "b"}${String(number).repeat(39)}`;
 const experimentId = (number: number) => `exp-${String(number).padStart(3, "0")}`;
 
+const NOT_RECORDED = { status: "not_recorded" } as const;
 const runs = [
   {
     ...OLDER,
+    baseline: NOT_RECORDED,
     experiments: [1, 2, 3].map((number) => ({
       commit: commit("a", number),
       experiment: experimentId(number),
@@ -34,6 +37,7 @@ const runs = [
   },
   {
     ...NEWER,
+    baseline: NOT_RECORDED,
     experiments: [1, 2].map((number) => ({ commit: commit("b", number), experiment: experimentId(number), outcome: "success" })),
   },
 ];
@@ -69,7 +73,7 @@ function fakeTarget(images: Record<string, Image> = {}) {
       const found = run?.experiments.find((candidate) => candidate.commit === selected[2]);
       if (!run || !found) return Response.json({ error: { kind: "experiment_not_found", message: "No such experiment." } }, { status: 404 });
       const image = images[found.commit] ?? { status: "available", media_type: "image/png", url: `${path}/image` };
-      return Response.json({ run: { id: run.id, branch: run.branch }, ...found, image });
+      return Response.json({ run: { id: run.id, branch: run.branch }, ...found, abandonment: null, image });
     }
     return new Response(null, { status: 404 });
   };
