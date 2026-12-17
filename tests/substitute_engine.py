@@ -35,14 +35,14 @@ A test shapes what the run reports with `report.json`, a JSON object:
   `scores` (axis to number) and optional `checks` (check name to `true` or `false`, to a status `passed`, `failed` or
   `unverified`, or to `{"status", "reason"}`; recorded with the output as the engine's per-output checks
   `[{"name", "status", "reason"}]`, and counted per name in the manifest's `checks` map, neither of which decides a
-  Studio verdict);
+  Studio verdict), and optional `detections`, `missing_evidence` and `metrics`, each written to the output unchanged;
 - `aggregates`: axis to number, replacing the default;
 - `evaluator_kind`: default `stub`;
 - `failure`: `{"phase", "code"}` for a failed ending (a failed status adds `node_id`);
 - `ending`: `failed` (a terminal failed status, no manifest), `manifest_failed` (a failed manifest carrying `failure`),
   `crash` (it waits for `release-exit`, then exits at once with status 1, leaving the status `running`) or
   `manifest_then_crash` (the manifest is written, the status stays `running`, then as `crash`). The engine reports no
-  progress and no detections, so there is no control for either.
+  progress, so there is no control for it.
 
 The engine's own free text (`DIAGNOSTIC`) is in a failed status's `failure.message` and in the manifest's `prose`, which
 Trellis records as the attempt's error details.
@@ -242,6 +242,9 @@ def run_evaluate(target: Path) -> None:
         if file is not None:
             output["sha256"] = hashlib.sha256((evaluation / file).read_bytes()).hexdigest()  # the file's real digest
         output["checks"] = [_recorded_check(name, claim) for name, claim in wanted.get("checks", {}).items()]
+        for recorded in ("detections", "missing_evidence", "metrics"):
+            if recorded in wanted:
+                output[recorded] = wanted[recorded]
         outputs.append(output)
 
     failed_manifest = ending == "manifest_failed"
