@@ -45,7 +45,7 @@ from position_support import converse
 from proposal_support import PROPOSAL_REF, complete_body, saved
 from studio_server import Studio
 from substitute_engine import fake_png
-from thread_support import THREAD, attach, entries, stop
+from thread_support import THREAD, attach, entries, set_role, stop
 from trellis_studio.agent.operations import OPERATION_NAMES
 from trusted_support import register, unregister
 
@@ -89,6 +89,7 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
 
         # Drafting: a reference, a conversation, the operator's own proposal versions and an edit of the newest.
         reference = attach(http, "structure").json()["id"]
+        assert set_role(http, reference, "palette").status_code == 200
         converse(studio, agent, 1, "Draft a baseline")
         first = saved(http, complete_body(reference))
         newest = saved(http, complete_body(reference) | {"seeds": [21, 22], "based_on": first["id"]})

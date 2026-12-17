@@ -31,7 +31,7 @@ from proposal_support import (
     version_ids,
     workflow_text,
 )
-from thread_support import PNG, attach, entries, repository_state
+from thread_support import PNG, attach, entries, repository_state, set_role
 from trellis_studio.agent.operations import OPERATION_NAMES
 
 AGENT_IDENTITY = "Trellis Studio Agent <studio-agent@localhost>"
@@ -68,6 +68,18 @@ def test_the_agent_lists_references_by_identifier_media_type_and_role_only(
     listed = json.dumps(result.content)
     assert "warm sunset tones" not in listed and "dusk.png" not in listed
     assert PNG[8:].decode() not in listed
+
+
+def test_a_role_the_operator_changes_is_what_the_agent_lists_next(start_server: StartServer, tmp_path: Path) -> None:
+    """Slice #228, R4 and story criterion 4: the change reaches the agent's listing at once."""
+    session = start_session(start_server, tmp_path, FakeNodeTypes())
+    attached = attach(session.http, "warm sunset tones", role="palette").json()
+
+    changed = set_role(session.http, attached["id"], "structure")
+    result = session.reply.call("list_references")
+
+    assert changed.status_code == 200, changed.text
+    assert result.content == {"references": [{"id": attached["id"], "media_type": "image/png", "role": "structure"}]}
 
 
 def two_slot_workflow() -> dict[str, object]:

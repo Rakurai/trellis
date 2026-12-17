@@ -43,6 +43,12 @@ def attach(
     return studio.post("/api/project/references", data=form, files={"file": (filename, content)})
 
 
+def set_role(studio: httpx.Client, reference_id: str, role: str | None) -> httpx.Response:
+    """Change a reference's role through the operator's route. A `role` of None sends a body without the field."""
+    body = {} if role is None else {"role": role}
+    return studio.put(f"/api/project/references/{reference_id}/role", json=body)
+
+
 def references(studio: httpx.Client) -> list[dict[str, object]]:
     response = studio.get("/api/project/references")
     response.raise_for_status()

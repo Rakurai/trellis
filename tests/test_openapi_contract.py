@@ -41,3 +41,19 @@ def test_the_reference_role_vocabulary_reaches_the_api_document(home: Path) -> N
     assert _enum(view["properties"]["role"], schemas) == ASSIGNABLE_ROLES | {"unassigned"}
     assert "role" in body["required"]
     assert _enum(body["properties"]["role"], schemas) == ASSIGNABLE_ROLES
+
+
+def test_the_role_change_route_takes_only_the_assignable_roles_and_answers_with_the_reference(home: Path) -> None:
+    """Slice #228, R4 and R1: the studio's change control reads the same list from the document."""
+    from trellis_studio.app import create_app
+
+    document = create_app().openapi()
+    schemas = document["components"]["schemas"]
+    route = document["paths"]["/api/project/references/{reference_id}/role"]["put"]
+    body_ref = route["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+    body = schemas[body_ref.rsplit("/", 1)[-1]]
+    answer = route["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+
+    assert body["required"] == ["role"]
+    assert _enum(body["properties"]["role"], schemas) == ASSIGNABLE_ROLES
+    assert answer.rsplit("/", 1)[-1] == "ReferenceView"
