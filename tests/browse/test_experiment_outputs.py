@@ -370,3 +370,34 @@ def test_browsing_every_slot_reads_only_and_carries_the_recorded_manifest_prose_
     assert set(UNAVAILABLE_REASONS) >= {
         output["image"].get("reason") for output in detail["outputs"] if output["image"]["status"] == "unavailable"
     }
+
+
+def test_a_slot_with_no_image_still_carries_the_scores_checks_detections_and_error_the_manifest_records(
+    client: TestClient, tmp_path: Path
+) -> None:
+    target = multi_output_target(tmp_path)
+    manifest = manifest_of(target, OLDER, 1)
+    first, second, *_ = manifest["replicas"][0]["outputs"]
+    first.update(
+        status="evaluator_failed_without_image",
+        file=None,
+        sha256=None,
+        decoded=False,
+        scores={"weighted_blend": 0.25},
+        checks=[{"name": "detail check", "status": "failed", "reason": "analyst_not_configured"}],
+        detections=[{"element": "hand <box>", "evidence": "six fingers & a thumb"}],
+    )
+    second.update(scores=None, checks=[], detections=None)
+    manifest["prose"] = {"outputs": {"9-0": {"error": "recorded output error"}}}
+    target.write_manifest(OLDER, 1, manifest)
+
+    outputs = outputs_of(client, target)
+
+    assert outputs[0]["image"]["status"] == "unavailable"
+    assert outputs[0]["evidence"] == {
+        "scores": {"weighted_blend": 0.25},
+        "checks": [{"name": "detail check", "status": "failed", "reason": "analyst_not_configured"}],
+        "detections": [{"element": "hand <box>", "evidence": "six fingers & a thumb"}],
+        "error": "recorded output error",
+    }
+    assert outputs[1]["evidence"] == {"scores": None, "checks": [], "detections": [], "error": None}

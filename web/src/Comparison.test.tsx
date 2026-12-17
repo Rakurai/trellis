@@ -25,6 +25,7 @@ import { createApiClient } from "./api/client";
  */
 
 const OLDER = { id: "r-older", branch: "clo/experiments/run-20261201-101500" };
+const NO_EVIDENCE = { scores: null, checks: [], detections: [], error: null };
 const NEWER = { id: "r-newer", branch: "clo/experiments/run-20261203-094500" };
 const BASELINE = "d".repeat(40);
 const FIRST = "a".repeat(40);
@@ -175,8 +176,8 @@ test("a base with several slots keeps each slot, a missing one included, apart f
     ...pages[FIRST]!,
     image: { status: "unavailable", reason: "ambiguous", message: "This record holds several outputs." },
     outputs: [
-      { replica: 0, node: "9", index: 0, result: "scored", image: image(`/img/${FIRST}/0`) },
-      { replica: 0, node: "9", index: 1, result: "missing", image: { status: "unavailable", reason: "missing", message: "The producer recorded no image for this output." } },
+      { replica: 0, node: "9", index: 0, result: "scored", image: image(`/img/${FIRST}/0`), evidence: NO_EVIDENCE },
+      { replica: 0, node: "9", index: 1, result: "missing", image: { status: "unavailable", reason: "missing", message: "The producer recorded no image for this output." }, evidence: NO_EVIDENCE },
     ],
   };
   try {

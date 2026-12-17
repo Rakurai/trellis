@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Literal, assert_never
+from typing import Annotated, Any, Literal, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -104,6 +104,9 @@ class _Output(_Strict):
     status: OutputStatus
     file: str | None = None
     sha256: str | None = None
+    scores: Any = None
+    detections: Any = None
+    checks: Any = None
 
 
 class _Replica(_Strict):
@@ -115,6 +118,36 @@ class _Manifest(_Strict):
     layout_version: int
     run_id: str
     replicas: list[_Replica]
+    failure: Any = None
+    prose: Any = None
+
+
+class OutputCheck(BaseModel):
+    name: str
+    status: str
+    reason: str | None = None
+
+
+class OutputDetection(BaseModel):
+    element: str
+    evidence: str
+
+
+class OutputEvidence(BaseModel):
+    """What the manifest records for one output slot, as stated. Each part is absent where the record has none."""
+
+    scores: dict[str, float] | None
+    checks: list[OutputCheck]
+    detections: list[OutputDetection]
+    error: str | None
+    """The text the manifest's prose records for this output (`prose.outputs["<node>-<index>"].error`)."""
+
+
+class RecordedManifest(BaseModel):
+    """What the manifest states about the whole result: the failure it records and its prose, as stated."""
+
+    failure: dict[str, Any] | None
+    prose: dict[str, Any] | None
 
 
 @dataclass(frozen=True)
@@ -127,6 +160,7 @@ class OutputSlot:
     index: int
     status: OutputStatus
     content: bytes | ImageUnavailableReason
+    evidence: OutputEvidence
 
 
 class _Unavailable(Exception):
@@ -231,6 +265,42 @@ def _owned(experiment: str, replica: _Replica) -> list[bool]:
     ]
 
 
+def _entries(value: object) -> list[dict[str, Any]]:
+    return [entry for entry in value if isinstance(entry, dict)] if isinstance(value, list) else []
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _evidence(item: _Output, prose: object) -> OutputEvidence:
+    """The slot's recorded scores, checks and detections, and its prose error, each as the manifest states it."""
+    scores = (
+        {
+            name: float(value)
+            for name, value in item.scores.items()
+            if isinstance(value, int | float) and not isinstance(value, bool)
+        }
+        if isinstance(item.scores, dict)
+        else None
+    )
+    checks = [
+        OutputCheck(name=entry["name"], status=entry["status"], reason=_text(entry.get("reason")))
+        for entry in _entries(item.checks)
+        if isinstance(entry.get("name"), str) and isinstance(entry.get("status"), str)
+    ]
+    detections = [
+        OutputDetection(element=entry["element"], evidence=entry["evidence"])
+        for entry in _entries(item.detections)
+        if isinstance(entry.get("element"), str) and isinstance(entry.get("evidence"), str)
+    ]
+    outputs = prose.get("outputs") if isinstance(prose, dict) else None
+    key = f"{item.identity.node_id}-{item.identity.output_index}"
+    recorded = outputs.get(key) if isinstance(outputs, dict) else None
+    error = _text(recorded.get("error")) if isinstance(recorded, dict) else None
+    return OutputEvidence(scores=scores, checks=checks, detections=detections, error=error)
+
+
 def _slot_content(item: _Output, owned: bool, real_directory: Path, real_root: Path) -> tuple[bytes, Path]:
     if not owned:
         raise _Unavailable(ImageUnavailableReason.IDENTITY_MISMATCH)
@@ -264,7 +334,14 @@ def _slots(project: Path, location: RecordedLocation) -> list[OutputSlot]:
             except _Unavailable as failure:
                 content, path = failure.reason, None
             identity = item.identity
-            slot = OutputSlot(replica.replica_index, identity.node_id, identity.output_index, item.status, content)
+            slot = OutputSlot(
+                replica.replica_index,
+                identity.node_id,
+                identity.output_index,
+                item.status,
+                content,
+                _evidence(item, manifest.prose),
+            )
             judged.append((slot, path))
     # A file two verified slots claim cannot be attributed to either, so neither keeps it.
     claims = Counter(path for _, path in judged if path is not None)
@@ -292,3 +369,19 @@ def read_image(project: Path, location: RecordedLocation) -> bytes | ImageUnavai
     if len(slots) != 1:
         return ImageUnavailableReason.UNSUPPORTED_LAYOUT
     return slots[0].content
+
+
+def read_manifest(project: Path, location: RecordedLocation) -> RecordedManifest | None:
+    """The failure and prose the record's manifest states, or None when its manifest cannot be read from the record's
+    own output location. Independent of whether any image verifies."""
+    try:
+        real_directory, real_root = _directories(project, location)
+        manifest = _manifest(real_directory, real_root)
+    except _Unavailable:
+        return None
+    if manifest.run_id != location.experiment:
+        return None
+    failure, prose = manifest.failure, manifest.prose
+    return RecordedManifest(
+        failure=failure if isinstance(failure, dict) else None, prose=prose if isinstance(prose, dict) else None
+    )

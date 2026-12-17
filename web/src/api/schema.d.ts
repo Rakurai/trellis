@@ -615,7 +615,7 @@ export interface components {
         /** Abandonment */
         Abandonment: {
             /** Reason */
-            reason: string;
+            reason: string | null;
         };
         /** Acceptable */
         Acceptable: {
@@ -1137,8 +1137,8 @@ export interface components {
         };
         /**
          * ExperimentOutput
-         * @description One output slot of the record's manifest: the producer's identity, its status label as stated, and its own
-         *     image. Nothing else the producer wrote about the slot is carried.
+         * @description One output slot of the record's manifest: the producer's identity, its status label as stated, its own image
+         *     and the evidence the manifest records for it.
          */
         ExperimentOutput: {
             /** Replica */
@@ -1154,6 +1154,7 @@ export interface components {
             result: "scored" | "render_failed" | "evaluator_failed_with_image" | "evaluator_failed_without_image" | "missing";
             /** Image */
             image: components["schemas"]["trellis_studio__retained_image__AvailableImage"] | components["schemas"]["trellis_studio__retained_image__UnavailableImage"];
+            evidence: components["schemas"]["OutputEvidence"];
         };
         /** ExperimentView */
         ExperimentView: {
@@ -1165,6 +1166,9 @@ export interface components {
             /** Outcome */
             outcome: string;
             abandonment: components["schemas"]["Abandonment"] | null;
+            /** Message */
+            message: string;
+            manifest: components["schemas"]["RecordedManifest"] | null;
             /** Image */
             image: components["schemas"]["trellis_studio__retained_image__AvailableImage"] | components["schemas"]["trellis_studio__retained_image__UnavailableImage"];
             /** Outputs */
@@ -1550,6 +1554,38 @@ export interface components {
              */
             sent_at: string;
         };
+        /** OutputCheck */
+        OutputCheck: {
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** OutputDetection */
+        OutputDetection: {
+            /** Element */
+            element: string;
+            /** Evidence */
+            evidence: string;
+        };
+        /**
+         * OutputEvidence
+         * @description What the manifest records for one output slot, as stated. Each part is absent where the record has none.
+         */
+        OutputEvidence: {
+            /** Scores */
+            scores: {
+                [key: string]: number;
+            } | null;
+            /** Checks */
+            checks: components["schemas"]["OutputCheck"][];
+            /** Detections */
+            detections: components["schemas"]["OutputDetection"][];
+            /** Error */
+            error: string | null;
+        };
         /** PlaceholderEvidence */
         PlaceholderEvidence: {
             /**
@@ -1642,6 +1678,20 @@ export interface components {
             /** Slot Id */
             slot_id: string | null;
             cause: components["schemas"]["Cause"];
+        };
+        /**
+         * RecordedManifest
+         * @description What the manifest states about the whole result: the failure it records and its prose, as stated.
+         */
+        RecordedManifest: {
+            /** Failure */
+            failure: {
+                [key: string]: unknown;
+            } | null;
+            /** Prose */
+            prose: {
+                [key: string]: unknown;
+            } | null;
         };
         /** ReferenceBinding */
         ReferenceBinding: {
