@@ -2674,12 +2674,26 @@
           "purpose": {
             "type": "string",
             "title": "Purpose"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "subject",
+              "structure",
+              "pose",
+              "palette",
+              "style",
+              "texture",
+              "other"
+            ],
+            "title": "Role"
           }
         },
         "type": "object",
         "required": [
           "file",
-          "purpose"
+          "purpose",
+          "role"
         ],
         "title": "Body_attach_reference_api_project_references_post"
       },
@@ -4283,6 +4297,20 @@
             "type": "string",
             "title": "Purpose"
           },
+          "role": {
+            "type": "string",
+            "enum": [
+              "subject",
+              "structure",
+              "pose",
+              "palette",
+              "style",
+              "texture",
+              "other",
+              "unassigned"
+            ],
+            "title": "Role"
+          },
           "filename": {
             "type": "string",
             "title": "Filename"
@@ -4305,6 +4333,7 @@
         "required": [
           "id",
           "purpose",
+          "role",
           "filename",
           "media_type",
           "size_bytes",

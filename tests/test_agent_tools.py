@@ -7,6 +7,7 @@ call to Claude and start no runner.
 import asyncio
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -23,6 +24,7 @@ from trellis_studio.agent.operations import (
     AgentOperations,
     OperationResult,
 )
+from trellis_studio.agent.prompt import render
 from trellis_studio.agent.runtime import ReplyRequest
 
 LIST_TRUSTED_HANDLES = "list_trusted_handles"
@@ -237,3 +239,26 @@ def test_the_hook_denies_every_other_tool_by_name_and_logs_only_the_name(
     assert "CANARY-INPUT-5" not in caplog.text
     if name:
         assert name in caplog.text
+
+
+ROLES = ("subject", "structure", "pose", "palette", "style", "texture", "other", "unassigned")
+
+
+def test_the_agent_is_told_that_roles_tell_references_apart_and_to_ask_when_they_do_not_settle_which_to_use() -> None:
+    """Slice #223, R5: the listing's description names every role, and nothing still says references are alike."""
+
+    async def run() -> str | None:
+        async with Client(tool_server(RecordingOperations())) as client:
+            listed = await client.list_tools()
+        return next(item.description for item in listed.tools if item.name == LIST_REFERENCES)
+
+    description = asyncio.run(run())
+    instructions = render()
+
+    assert description is not None
+    for role in ROLES:
+        assert re.search(rf"\b{role}\b", description), role
+    assert "ask the operator" in description
+    assert "cannot tell references apart" not in description
+    assert re.search(r"\brole\b", instructions)
+    assert "cannot tell references apart" not in instructions

@@ -29,11 +29,15 @@ export interface FakeEntry {
 interface FakeReference {
   id: string;
   purpose: string;
+  /** Left out, as for a reference stored before roles existed, it reads as `unassigned`. */
+  role?: string;
   filename: string;
   media_type: string;
   size_bytes: number;
   added_at: string;
 }
+
+const assignableRoles = ["subject", "structure", "pose", "palette", "style", "texture", "other"];
 
 interface Options {
   /** Thread entries the studio already stores, as after reopening the project. */
@@ -183,7 +187,7 @@ export function fakeStudio(options: Options = {}) {
     (location.startsWith("main/revisions/") && Number(location.slice("main/revisions/".length)) in revisions) ||
     (location.startsWith("forks/") && forks.has(location.slice("forks/".length)));
   const entries: FakeEntry[] = [...(options.entries ?? [])];
-  const references: FakeReference[] = [...(options.references ?? [])];
+  const references = (options.references ?? []).map((seed) => ({ ...seed, role: seed.role ?? "unassigned" }));
   const stops: string[] = [];
   // The fake keeps each value only to let a test see what was sent. No response carries it, as the real server's do not.
   const trustedStates = new Map<string, "resolved" | "unresolved">(
@@ -459,9 +463,13 @@ export function fakeStudio(options: Options = {}) {
       const file = form.get("file");
       if (!purpose || !(file instanceof Blob))
         return Response.json({ error: { kind: "reference_invalid", message: "A reference needs an image and a purpose." } }, { status: 422 });
+      const role = String(form.get("role") ?? "");
+      if (!assignableRoles.includes(role))
+        return refusal("reference_invalid", `Choose a role for the reference: ${assignableRoles.join(", ")}.`, 422);
       const reference = {
         id: `reference-${references.length + 1}`,
         purpose,
+        role,
         filename: file instanceof File ? file.name : "reference.png",
         media_type: file.type || "image/png",
         size_bytes: file.size,

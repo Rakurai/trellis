@@ -2,6 +2,7 @@
 studio's own store holds (slice #120, R2 and the reference finding). Real routes and real Git, with the substitute
 engine as a separate process. No real render."""
 
+import json
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -19,8 +20,10 @@ from conftest import git
 from proposal_support import VERSIONS, prompt_check, save_body, workflow_text
 
 
-def attach(studio: TestClient, purpose: str, content: bytes) -> Response:
-    return studio.post("/api/project/references", data={"purpose": purpose}, files={"file": ("pose.png", content)})
+def attach(studio: TestClient, purpose: str, content: bytes, role: str = "structure") -> Response:
+    return studio.post(
+        "/api/project/references", data={"purpose": purpose, "role": role}, files={"file": ("pose.png", content)}
+    )
 
 
 def saved(studio: TestClient, body: dict[str, object]) -> dict[str, Any]:
@@ -47,7 +50,7 @@ def test_a_version_saved_in_the_studio_is_approved_and_run_exactly_as_saved_with
 ) -> None:
     text = workflow_text()
     with open_studio(baseline.path, engine) as studio:
-        reference = attach(studio, "structure", PNG).json()
+        reference = attach(studio, "structure", PNG, role="palette").json()
         version = saved(studio, saved_body(reference["id"], text))
 
         shown = studio.get("/api/project/run-config").json()
@@ -60,6 +63,8 @@ def test_a_version_saved_in_the_studio_is_approved_and_run_exactly_as_saved_with
     assert started["bindings"] == [{"slot": "Structure", "reference": reference["id"], "purpose": "structure"}]
     assert launch.workflow == text.encode()
     assert [binding["slot"] for binding in launch.bindings] == ["Structure"]
+    assert [set(binding) for binding in launch.bindings] == [{"slot", "image", "purpose"}]
+    assert "role" not in json.dumps([shown, version, started])
     assert (launch.target / launch.bindings[0]["image"]).read_bytes() == PNG
     assert git(baseline.path, "status", "--porcelain") == ""
 

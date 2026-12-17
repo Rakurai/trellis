@@ -1,7 +1,11 @@
-"""Reference images: an operator-supplied purpose, a stable project-local identity, media outside Git versioning."""
+"""Reference images: an operator-supplied purpose and role, a stable project-local identity, media outside Git
+versioning (roles: slice #223, R1 to R3)."""
 
+import json
 from collections.abc import Callable
 from pathlib import Path
+
+import pytest
 
 from conftest import make_project
 from fake_agent import FakeAgent
@@ -50,3 +54,59 @@ def test_a_reference_without_a_purpose_or_an_image_is_refused_and_nothing_is_sto
     assert references(studio.http) == []
     assert not any(path.is_file() for path in state_root(project).rglob("*") if "references" in path.parts)
 
+
+
+def stored_files(project: Path) -> list[Path]:
+    return sorted(path for path in state_root(project).rglob("*") if path.is_file() and "references" in path.parts)
+
+
+def test_a_reference_is_attached_with_the_role_the_operator_chose_beside_its_purpose(
+    start_server: StartServer, tmp_path: Path
+) -> None:
+    project = make_project(tmp_path / "project")
+    studio = start_server(project)
+
+    response = attach(studio.http, "warm sunset tones", role="palette")
+
+    assert response.status_code == 201, response.text
+    created = response.json()
+    assert (created["role"], created["purpose"]) == ("palette", "warm sunset tones")
+    assert references(studio.http) == [created]
+
+
+@pytest.mark.parametrize("role", [None, "", "unassigned", "colour"])
+def test_a_reference_without_an_assignable_role_is_refused_in_words_and_nothing_is_stored(
+    start_server: StartServer, tmp_path: Path, role: str | None
+) -> None:
+    project = make_project(tmp_path / "project")
+    studio = start_server(project)
+    kept = attach(studio.http, "structure", role="structure").json()
+    files = stored_files(project)
+
+    refused = attach(studio.http, "warm sunset tones", role=role)
+
+    assert (refused.status_code, refused.json()["error"]["kind"]) == (422, "reference_invalid")
+    message = refused.json()["error"]["message"]
+    assert isinstance(message, str) and message.endswith(".") and " " in message
+    assert references(studio.http) == [kept]
+    assert stored_files(project) == files
+
+
+def test_a_reference_stored_before_roles_existed_reads_as_unassigned_and_its_file_is_not_rewritten(
+    start_server: StartServer, tmp_path: Path
+) -> None:
+    project = make_project(tmp_path / "project")
+    studio = start_server(project)
+    created = attach(studio.http, "structure").json()
+    (metadata,) = [path for path in stored_files(project) if path.name == "reference.json"]
+    stored = json.loads(metadata.read_text())
+    stored["reference"].pop("role", None)
+    metadata.write_text(json.dumps(stored))
+    before = metadata.read_bytes()
+
+    listed = references(studio.http)
+    later = attach(studio.http, "warm sunset tones", role="palette")
+
+    assert later.status_code == 201, later.text
+    assert listed == [created | {"role": "unassigned"}]
+    assert metadata.read_bytes() == before

@@ -11,7 +11,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints, Ty
 from trellis_studio.attempt_store import AttemptState, SlotStatus
 from trellis_studio.explanations import Explanation
 from trellis_studio.qualification import Verdict
-from trellis_studio.references import ReferenceView
+from trellis_studio.references import ReferenceRole, ReferenceView
 from trellis_studio.run_config import ReferenceBinding
 
 
@@ -20,14 +20,15 @@ class _Projection(BaseModel):
 
 
 class ReferenceListing(_Projection):
-    """A reference as the agent sees it: which one and what kind of image."""
+    """A reference as the agent sees it: which one, what kind of image, and the role the operator gave it."""
 
     id: str
     media_type: str
+    role: ReferenceRole
 
     @classmethod
     def of(cls, reference: ReferenceView) -> "ReferenceListing":
-        return cls(id=reference.id, media_type=reference.media_type)
+        return cls(id=reference.id, media_type=reference.media_type, role=reference.role)
 
 
 class BindingListing(_Projection):

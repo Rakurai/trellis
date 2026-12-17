@@ -679,6 +679,11 @@ export interface components {
             file: string;
             /** Purpose */
             purpose: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "subject" | "structure" | "pose" | "palette" | "style" | "texture" | "other";
         };
         /** Budget */
         Budget: {
@@ -1320,6 +1325,11 @@ export interface components {
             id: string;
             /** Purpose */
             purpose: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "subject" | "structure" | "pose" | "palette" | "style" | "texture" | "other" | "unassigned";
             /** Filename */
             filename: string;
             /** Media Type */
