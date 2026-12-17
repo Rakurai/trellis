@@ -62,7 +62,7 @@ The local project directory is the unit of recovery. Git versions workflows, run
 
 Before releasing an execution target, retain its referenced commits, artifacts and evidence in the project. A missing artifact has a visible unavailable state. Download an individual output, inspect its origin, and export or open a selected workflow in ComfyUI independently of Main acceptance. A persistent collection of selected images remains an open product choice.
 
-## Studio Agent and trust
+## Studio Agent
 
 Use the Python Claude Agent SDK through FastAPI. The Studio Agent responds to user messages. Experiment events update the workspace directly. Each active thread can stream independently. Disable general shell, filesystem and Git tools. Scope reads and draft writes through Trellis operations.
 
@@ -72,7 +72,7 @@ Use the Python Claude Agent SDK through FastAPI. The Studio Agent responds to us
 | Draft | Propose versioned run configs with rationale in the current branch. The Integration thread can draft the initial baseline while Main is empty, or edit the open integration. Only the draft operation can write on the agent's behalf. |
 | Authorize | User actions launch execution, pause, resume, stop, revalidate, accept or decline. A conversational recommendation never performs those actions. |
 
-The agent receives textual evidence. Visual judgments come from the evaluator or operator. Preserve comfy-opt's trusted-content boundary across agent tools, chat, session persistence, errors and logs. Frontier-tier tools receive permitted handles, workflow representations and scrubbed observations. Resolved trusted values and media stay with the local operator or designated trusted tier. Give users a local path for entering trusted material that keeps it out of outgoing chat and general conversation history. Validate tool permissions at the operation boundary.
+The Studio Agent can inspect the workflow, reference images and their purposes, results and supporting evidence. The evaluator and operator judge the output. Verify permissions at each operation.
 
 ## Studio workspace
 
@@ -98,6 +98,5 @@ These contracts need verification against the sibling versions selected for impl
 | How will the selected Optimus interface support isolated execution, progress and budget accounting? | Optimus switches the target checkout to a run branch and uses per-iteration worktrees. Its Python interface exposes iteration observers and boundary cancellation. Cancellation terminates the run. Abandoned iterations have separate accounting. Establish true resume and disclose baseline, replica and abandoned-work costs in the approved budget. |
 | What evidence can the adapter supply for qualification and revalidation? | Aggregates alone cannot prove per-output thresholds. Establish output identities, evaluation versions, partial-batch behavior and access to retained outputs. The existing Optimus evaluate command executes the runner before scoring. |
 | Can the session and transport APIs recover the required thread and attempt state? | Verify project-local SDK session placement, transcript access through compaction, exact fork positions, concurrent replies, and reconnect during active work. Validate evidence that an attempt has halted before presenting recovery actions. |
-| Which diagnostics and input paths are safe for each agent endpoint? | Confirm the tool projections, trusted-entry UX and retention behavior before enabling project-wide reads. Raw runner errors may contain sensitive content. |
 
 The first end-to-end planning milestone is a blank project, attached references, an agent-authored baseline proposal, explicit approval, a scored image and a successful reopen of that same result. The next walkthrough forks it, explores independently, then accepts a qualifying integration result and traces it from Main.

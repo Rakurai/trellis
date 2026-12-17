@@ -8,7 +8,7 @@ The operator decides what to try and what to keep. Optimus searches within the a
 
 - **Project**: the Optimus Git target and associated artifacts. The operator can also start from a blank Studio workspace. Main identifies the accepted workflow. Existing projects need no Studio-created first revision.
 - **Run config**: a versioned Trellis proposal describing the exact starting workflow, reference bindings, intended change, evaluation, constraints and budget. The baseline proposal includes the runnable graph and how its outputs are scored.
-- **Reference**: an image with a project-local identity, an operator-supplied free-text purpose, and a role from a fixed list: subject, structure, pose, palette, style, texture or other. A reference attached before roles existed is unassigned until the operator gives it one. The Studio Agent sees the role, never the purpose, and the role is not part of any run config.
+- **Reference**: an image with a project-local identity and an operator-supplied free-text purpose. A binding names the reference that feeds a workflow input.
 - **Branch**: an Optimus run branch displayed as a thread. A pending fork can have an origin and conversation before a new run exists.
 - **Attempt**: a budgeted execution. An experiment recorded outside Trellis requires no reconstructed approval.
 - **Iteration**: one workflow state tried during an attempt, with the evaluation in force, change description, outputs and evidence.
@@ -70,11 +70,11 @@ Git and Optimus supply branch and experiment history. Producer records locate me
 
 Before an execution target is released, its referenced commits, artifacts and evidence are retained in the project. A missing artifact has a visible unavailable state. The operator can download an individual output, inspect its origin, and export or open a selected workflow in ComfyUI independently of Main acceptance.
 
-## Studio Agent and trust
+## Studio Agent
 
-The agent responds to user messages; experiment events update the workspace directly. Each active thread streams independently. The agent receives textual evidence, and visual judgments come from the evaluator or operator.
+The agent responds to user messages. Experiment events update the workspace directly. Each active thread streams independently. The agent can inspect the project content needed for the conversation, including the original workflow, reference images and their purposes, results and errors. The operator and evaluator supply visual judgments.
 
-comfy-opt's trusted-content boundary holds across agent tools, chat, session persistence, errors and logs. Frontier-tier tools receive permitted handles, workflow representations and scrubbed observations. Resolved trusted values and media stay with the local operator or a designated trusted tier. Users have a local path for entering trusted material that keeps it out of outgoing chat and general conversation history.
+Deploy the Studio Agent with a model trusted with the project’s contents.
 
 ## Workspace
 
