@@ -20,7 +20,7 @@ function fakeStudio() {
     if (path === "/api/projects/open" || path === "/api/projects") {
       const { directory } = (await request.json()) as { directory: string };
       (path === "/api/projects" ? creates : opens).push(directory);
-      project = { name: directory.split("/").pop(), path: directory, main: { kind: "empty", revision_count: 0 } };
+      project = { name: directory.split("/").pop(), path: directory, read_only: false, main: { kind: "empty", revision_count: 0 } };
       return Response.json(project, { status: path === "/api/projects" ? 201 : 200 });
     }
     if (path === "/api/project/conversations/integration")

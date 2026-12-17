@@ -43,7 +43,7 @@ function renderResult(body: object) {
     const path = new URL(request.url).pathname;
     if (path === "/api/studio")
       return Response.json({
-        project: { name: "lighthouse", path: "/projects/lighthouse", main: { kind: "empty", revision_count: 0 } },
+        project: { name: "lighthouse", path: "/projects/lighthouse", read_only: false, main: { kind: "empty", revision_count: 0 } },
         location: "integration",
         open_failure: null,
         suggested_directory: "/home/me/trellis-projects/my-project",

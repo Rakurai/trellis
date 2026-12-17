@@ -16,6 +16,22 @@ import { createApiClient } from "./api/client";
 
 const RUN = { id: "r-older", branch: "clo/experiments/run-20261201-101500" };
 const COMMIT = "a".repeat(40);
+const PARENT = "b".repeat(40);
+const PAGE = { run: RUN, abandonment: null, outputs: [] };
+// The selected experiment, its measured parent and their comparison, shaped as `RunThreads.test.tsx` and `Comparison.test.tsx` document.
+const EXPERIMENTS: Record<string, { experiment: string; commit: string }> = {
+  [COMMIT]: { experiment: "exp-002", commit: COMMIT },
+  [PARENT]: { experiment: "exp-001", commit: PARENT },
+};
+const COMPARISON = {
+  selected: { commit: COMMIT, experiment: "exp-002" },
+  base: { status: "measured_parent", run: RUN, commit: PARENT, experiment: "exp-001", kind: "experiment", basis: "derived" },
+  edits: { status: "available", changes: [{ node: "3", class_type: "KSampler", input: "steps", change: "changed", before: 20, after: 21 }] },
+  diff: { status: "available", text: "--- a/surfaces/sampler.yaml\n+++ b/surfaces/sampler.yaml\n-  steps: 20\n+  steps: 21\n" },
+  measures: [{ name: "weighted_blend", selected: { status: "measured", value: 0.7 }, base: { status: "measured", value: 0.5 } }],
+  checks: [{ name: "no_text_artifacts", status: "passed" }],
+  evidence_ref: null,
+};
 
 type Method = { method: string; path: string };
 
@@ -38,7 +54,12 @@ function fakeProject(readOnly: boolean) {
     if (path === "/api/project/forks") return Response.json({ forks: [] });
     if (path === "/api/project/references") return Response.json({ references: [] });
     if (path === "/api/project/runs")
-      return Response.json({ runs: [{ ...RUN, baseline: { status: "not_recorded" }, experiments: [{ commit: COMMIT, experiment: "exp-001", outcome: "success" }] }] });
+      return Response.json({ runs: [{ ...RUN, baseline: { status: "not_recorded" }, experiments: Object.values(EXPERIMENTS).map(({ commit, experiment }) => ({ commit, experiment, outcome: "success" })) }] });
+    const page = /^\/api\/project\/runs\/[^/]+\/experiments\/([0-9a-f]{40})(\/comparison)?$/.exec(path);
+    if (page && EXPERIMENTS[page[1]!]) {
+      const image = { status: "available", media_type: "image/png", url: `/img/${page[1]}` };
+      return Response.json(page[2] ? COMPARISON : { ...PAGE, ...EXPERIMENTS[page[1]!], outcome: "success", image });
+    }
     return new Response(null, { status: 404 });
   };
   return { api: createApiClient({ baseUrl: "http://studio.test", fetch }), sent };

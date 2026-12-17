@@ -60,7 +60,7 @@ function fakeTarget(images: Record<string, Image> = {}) {
       });
     if (path === "/api/projects/open") {
       const { directory } = (await request.json()) as { directory: string };
-      project = { name: directory.split("/").pop(), path: directory, main: { kind: "empty", revision_count: 0 } };
+      project = { name: directory.split("/").pop(), path: directory, read_only: true, main: { kind: "empty", revision_count: 0 } };
       return Response.json(project);
     }
     if (path === "/api/project/conversations/integration")

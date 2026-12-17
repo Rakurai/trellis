@@ -26,8 +26,43 @@ const sectionLabel = {
   color: "#9097A1",
 } as const;
 
-/** The Round 2 laptop layout: project sidebar, workspace and conversation side by side. */
-export function Workspace({
+/**
+ * The Round 2 laptop layout: project sidebar, workspace and conversation side by side. A read-only project (an external target
+ * opened for browsing) gets no conversation, event stream or Studio-only read, whatever the address.
+ */
+export function Workspace(props: { project: ProjectView; location: string | null; forkId?: string; browse?: RunSelection }) {
+  return props.project.read_only ? <ReadOnlyWorkspace project={props.project} location={props.location} browse={props.browse} /> : <StudioWorkspace {...props} />;
+}
+
+/** Why a read-only project offers no Studio action. It is the only explanation on the page. */
+function ReadOnlyNotice() {
+  return (
+    <Alert role="status" aria-label="Read-only project" severity="info" sx={{ m: 2, mb: 0 }}>
+      This project is read-only: it was opened for browsing, so messages, references, approval, runs, forks and other Studio actions are unavailable.
+    </Alert>
+  );
+}
+
+/** The sidebar and the browse pages of a read-only project. Nothing here reads or writes Studio state. */
+function ReadOnlyWorkspace({ project, location, browse }: { project: ProjectView; location: string | null; browse?: RunSelection }) {
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  return (
+    <Box sx={{ height: "100vh", display: "flex", overflow: "hidden", bgcolor: "#101114" }}>
+      <Sidebar project={project} location={location} forkId={undefined} runId={browse?.runId} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
+      <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, display: "flex", flexDirection: "column", bgcolor: "#16181C" }}>
+        <Box sx={{ flex: "none", minHeight: 56, px: 3, py: "10px", display: "flex", alignItems: "center", borderBottom: "1px solid #23262C" }}>
+          <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em" }}>
+            {project.name}
+          </Typography>
+        </Box>
+        <ReadOnlyNotice />
+        <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>{browse !== undefined && <RunsBody selection={browse} />}</Box>
+      </Box>
+    </Box>
+  );
+}
+
+function StudioWorkspace({
   project,
   location,
   forkId,
@@ -240,7 +275,7 @@ function Sidebar({
                 {mainWords(project.main)}
               </Typography>
             )}
-            <ForkList openId={forkId} />
+            {!project.read_only && <ForkList openId={forkId} />}
             <RunList openRunId={runId} />
           </Box>
         </>
