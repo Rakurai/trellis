@@ -15,8 +15,9 @@ Producer layout, read from the supplied provider files (Optimus `ee12097`, `clo/
   commit that has no trailers and measures nothing.
 - An abandoned record states `CLO-Outcome: abandoned` and `CLO-Abandoned: <reason>` after a fenced envelope.
 
-The fenced block's exact fence was not among the supplied files; the paragraph here stands in for it and the reader
-must not depend on its content.
+The baseline's fenced block is the producer's `clo-metrics` JSON object (`ee12097`,
+`clo/core/metrics_envelope.py`): `metrics_before` is empty for a baseline and `metrics_after` holds the measured
+vector. The reader takes the primary measure from the trailers and never from this block.
 """
 
 import json
@@ -78,7 +79,7 @@ def begin_measured(
     target: OptimusTarget,
     run: str,
     *,
-    value: float = BASELINE_VALUE,
+    value: float | str = BASELINE_VALUE,
     artifacts: bool = True,
     manifest_run_id: str = "baseline",
     marker: str = "measured",
@@ -99,7 +100,8 @@ def begin_measured(
             "CLO-Schema: 1",
         ]
     )
-    block = f'```json\n{{"before": null, "after": {{"{PRIMARY_METRIC}": {value}}}}}\n```'
+    payload = json.dumps({"metrics_before": {}, "metrics_after": {PRIMARY_METRIC: value}}, indent=2)
+    block = f"```clo-metrics\n{payload}\n```"
     commit = _commit_on(target, run, f"clo: baseline {stated}\n\n{trailers}\n\n{block}")
     if artifacts:
         write_baseline_artifacts(target, run, manifest_run_id=manifest_run_id)

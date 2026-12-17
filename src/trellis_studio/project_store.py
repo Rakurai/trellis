@@ -18,10 +18,14 @@ from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import git_command, git_environment, run_git
 from trellis_studio.main_store import EmptyMain, MainStore, MainSummary
 from trellis_studio.run_history import (
+    BaselineView,
     ExperimentView,
     RunList,
     has_recorded_run,
     list_runs,
+    read_baseline,
+    read_baseline_image,
+    read_baseline_output,
     read_experiment,
     read_experiment_image,
     read_experiment_output,
@@ -306,3 +310,18 @@ async def read_run_experiment_output(
     return await asyncio.to_thread(
         read_experiment_output, Path(held.view.path), run_id, commit, replica, node, index
     )
+
+
+async def read_run_baseline(held: HeldProject, run_id: str) -> BaselineView:
+    """One run's measured baseline, or run_not_found or baseline_not_found."""
+    return await asyncio.to_thread(read_baseline, Path(held.view.path), run_id)
+
+
+async def read_run_baseline_image(held: HeldProject, run_id: str) -> bytes:
+    """The PNG bytes a baseline's record locates, read off the event loop, or output_not_found."""
+    return await asyncio.to_thread(read_baseline_image, Path(held.view.path), run_id)
+
+
+async def read_run_baseline_output(held: HeldProject, run_id: str, replica: int, node: str, index: int) -> bytes:
+    """The PNG bytes of one baseline output slot, read off the event loop, or output_not_found."""
+    return await asyncio.to_thread(read_baseline_output, Path(held.view.path), run_id, replica, node, index)

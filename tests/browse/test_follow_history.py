@@ -59,15 +59,24 @@ from optimus_target_support import (
 ABSENT = {"status": "not_recorded"}
 
 
+def _listed(client: TestClient, target: OptimusTarget) -> dict[str, dict[str, object]]:
+    """The run threads, opening the target only the first time: a studio holds one project, so a test that reads
+    several baselines through one client must not open it again."""
+    listed = client.get(RUNS)
+    if listed.status_code == 200:
+        return {run["branch"]: run for run in listed.json()["runs"]}
+    return open_listed(client, target)
+
+
 def _baseline(client: TestClient, target: OptimusTarget, run: str) -> dict[str, object]:
-    runs = open_listed(client, target)
+    runs = _listed(client, target)
     baseline = runs[target.branch(run)]["baseline"]
     assert isinstance(baseline, dict)
     return baseline
 
 
 def _baseline_detail(client: TestClient, target: OptimusTarget, run: str) -> dict[str, object]:
-    runs = open_listed(client, target)
+    runs = _listed(client, target)
     response = client.get(f"{RUNS}/{runs[target.branch(run)]['id']}/baseline")
     assert response.status_code == 200, response.text
     detail: dict[str, object] = response.json()

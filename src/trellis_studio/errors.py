@@ -66,6 +66,7 @@ class ErrorKind(StrEnum):
     TRUSTED_HANDLE_NOT_FOUND = "trusted_handle_not_found"
     RUN_NOT_FOUND = "run_not_found"
     EXPERIMENT_NOT_FOUND = "experiment_not_found"
+    BASELINE_NOT_FOUND = "baseline_not_found"
 
 
 class ErrorBody(BaseModel):

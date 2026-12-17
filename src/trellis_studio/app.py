@@ -44,6 +44,9 @@ from trellis_studio.project_store import (
     create_project,
     current_location,
     open_project,
+    read_run_baseline,
+    read_run_baseline_image,
+    read_run_baseline_output,
     read_run_experiment,
     read_run_experiment_image,
     read_run_experiment_output,
@@ -54,7 +57,7 @@ from trellis_studio.project_store import (
 from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, VersionList, VersionView
 from trellis_studio.references import MAX_BYTES, AssignableRole, ReferenceStore, ReferenceView
 from trellis_studio.run_config_view import RunConfigView
-from trellis_studio.run_history import ExperimentView, RunList
+from trellis_studio.run_history import BaselineView, ExperimentView, RunList
 from trellis_studio.thread import THREAD_ID, ForkThreadView, MessageAccepted, StopAccepted, Thread, ThreadView
 from trellis_studio.trusted import HANDLE_PATTERN, TrustedListing, TrustedOutcome, TrustedStore
 
@@ -123,6 +126,7 @@ _STATUS = {
     ErrorKind.TRUSTED_HANDLE_NOT_FOUND: 404,
     ErrorKind.RUN_NOT_FOUND: 404,
     ErrorKind.EXPERIMENT_NOT_FOUND: 404,
+    ErrorKind.BASELINE_NOT_FOUND: 404,
 }
 
 TRUSTED_PATH = "/api/project/trusted"
@@ -861,6 +865,54 @@ def create_app(
         if held is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return await read_runs(held)
+
+    @app.get(
+        "/api/project/runs/{run_id}/baseline",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.RUN_NOT_FOUND, ErrorKind.BASELINE_NOT_FOUND
+        ),
+    )
+    async def project_baseline(run_id: str) -> BaselineView:
+        if held is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return await read_run_baseline(held, run_id)
+
+    @app.get(
+        "/api/project/runs/{run_id}/baseline/image",
+        response_class=Response,
+        responses={
+            200: {"content": {"image/png": {}}},
+            **_declared_failures(
+                ErrorKind.NO_PROJECT_OPEN,
+                ErrorKind.RUN_NOT_FOUND,
+                ErrorKind.BASELINE_NOT_FOUND,
+                ErrorKind.OUTPUT_NOT_FOUND,
+            ),
+        },
+    )
+    async def project_baseline_image(run_id: str) -> Response:
+        if held is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        return Response(await read_run_baseline_image(held, run_id), media_type="image/png")
+
+    @app.get(
+        "/api/project/runs/{run_id}/baseline/outputs/{replica}/{node}/{index}/image",
+        response_class=Response,
+        responses={
+            200: {"content": {"image/png": {}}},
+            **_declared_failures(
+                ErrorKind.NO_PROJECT_OPEN,
+                ErrorKind.RUN_NOT_FOUND,
+                ErrorKind.BASELINE_NOT_FOUND,
+                ErrorKind.OUTPUT_NOT_FOUND,
+            ),
+        },
+    )
+    async def project_baseline_output(run_id: str, replica: int, node: str, index: int) -> Response:
+        if held is None:
+            raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
+        content = await read_run_baseline_output(held, run_id, replica, node, index)
+        return Response(content, media_type="image/png")
 
     @app.get(
         "/api/project/runs/{run_id}/experiments/{commit}",
