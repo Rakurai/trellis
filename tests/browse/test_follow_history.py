@@ -50,10 +50,10 @@ from optimus_target_support import (
     NEWER,
     OLDER,
     PRIMARY_METRIC,
-    PRIVATE_NOTE,
     ExperimentSpec,
     OptimusTarget,
     observable_state,
+    recorded_abandon_note,
 )
 
 ABSENT = {"status": "not_recorded"}
@@ -161,7 +161,6 @@ def test_a_commit_the_branch_no_longer_reaches_is_unavailable_and_never_replaced
     assert elsewhere.status_code == 404 and error_kind(elsewhere) == "experiment_not_found"
     gone = client.get(link)
     assert gone.status_code == 404 and error_kind(gone) == "run_not_found"
-    assert PRIVATE_NOTE not in reply.text + gone.text
 
 
 # --- A measured baseline is shown separately, from the producer's own marker (S4.3) -----------------------------------
@@ -350,7 +349,7 @@ def test_an_abandoned_record_states_its_recorded_reason_apart_from_the_missing_m
     assert lost_files["abandonment"] is None and lost_files["outcome"] == "success"
     assert lost_files["image"]["reason"] == gave_up["image"]["reason"] == "missing_file"
     assert kept["abandonment"] is None
-    assert PRIVATE_NOTE not in client.get(experiment_url(run, abandoned)).text
+    assert recorded_abandon_note(OLDER, 2) in client.get(experiment_url(run, abandoned)).text
 
 
 def test_an_experiment_in_a_run_with_a_baseline_keeps_its_own_commit_identity_when_ids_repeat(

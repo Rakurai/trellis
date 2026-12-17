@@ -1,4 +1,4 @@
-"""Browsing an external target is passive, and its private text stays out of agent reads (slice #234, S1.4, R6).
+"""Browsing an external target is passive, and agent reads stay confined to the project (slice #234, S1.4, R6).
 
 Passive includes the Git directory: the snapshot covers every file under `.git`, so a lock file, a studio state
 directory, a rewritten index or a new ref is a failure. Real routes and real Git. The engine commands are a script
@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from agent_support import StartServer
 from browse_support import RUNS, available_image, experiment_url, open_target, whole_text
 from fake_agent import FakeAgent
-from optimus_target_support import NEWER, OLDER, PRIVATE_NOTE, ExperimentSpec, build_target, observable_state, two_runs
+from optimus_target_support import OLDER, ExperimentSpec, build_target, observable_state, two_runs
 from read_only_support import marked_with_runs
 from thread_support import send
 from trellis_studio.app import create_app
@@ -70,7 +70,7 @@ def test_the_calls_the_workspace_makes_when_it_shows_an_opened_target_write_noth
     assert observable_state(target.path) == before
 
 
-def test_the_agent_reads_nothing_an_experiment_record_authored(start_server: StartServer, tmp_path: Path) -> None:
+def test_agent_reads_name_no_host_path(start_server: StartServer, tmp_path: Path) -> None:
     # Slice #260: an external target now refuses a message, so the probe runs on a marked project that holds the same
     # records, where the agent can still be started. test_read_only_external covers the external refusal.
     target = marked_with_runs(tmp_path / "target")
@@ -85,8 +85,7 @@ def test_the_agent_reads_nothing_an_experiment_record_authored(start_server: Sta
     results.append(reply.call("read_proposal_version", {"version_id": commits[0]}))
 
     seen = whole_text([result.content for result in results])
-    assert PRIVATE_NOTE not in seen
-    assert not any(token in seen for token in (*commits, OLDER, NEWER, str(tmp_path)))
+    assert str(tmp_path) not in seen
 
 
 def test_an_experiment_without_retained_media_is_browsed_without_writing_the_missing_image(tmp_path: Path) -> None:

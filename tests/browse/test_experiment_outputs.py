@@ -60,7 +60,7 @@ from browse_support import (
 from optimus_target_support import (
     NEWER,
     OLDER,
-    PRIVATE_NOTE,
+    RECORDED_NOTE,
     ExperimentSpec,
     OptimusTarget,
     build_target,
@@ -213,7 +213,7 @@ def test_one_damaged_slot_is_isolated_without_hiding_or_changing_a_neighbor_and_
 
     assert shown(client, outputs) == own_images(OLDER, 1, {IDENTITIES[1]: None})
     text = whole_text(outputs)
-    assert all(name not in text for name in ("secret.png", "outside.png", "CANARY", str(tmp_path)))
+    assert all(name not in text for name in ("secret.png", "outside.png", str(tmp_path)))
 
 
 def test_an_identity_stated_twice_in_a_replica_is_ambiguous_for_both_slots_and_leaves_the_others_alone(
@@ -337,13 +337,14 @@ def test_a_record_with_one_slot_keeps_its_image_and_link_and_carries_the_same_im
     assert detail["outputs"][0]["result"] == "scored"
 
 
-def test_browsing_every_slot_reads_only_and_keeps_producer_text_out_of_the_projection(
+def test_browsing_every_slot_reads_only_and_carries_the_recorded_manifest_prose_and_output_error(
     client: TestClient, tmp_path: Path
 ) -> None:
     target = multi_output_target(tmp_path)
     manifest = manifest_of(target, OLDER, 1)
-    manifest["prose"] = {"note": f"{PRIVATE_NOTE}-prose", "diagnostic": "PRODUCER-FREE-TEXT-/home/secret/model"}
-    manifest["replicas"][0]["outputs"][0]["error"] = "PRODUCER-FREE-TEXT-output-error"
+    manifest["prose"] = {"note": f"{RECORDED_NOTE}-prose", "diagnostic": "recorded diagnostic for /home/model/unit"}
+    manifest["failure"] = {"message": "recorded failure message", "node_id": "7", "prose": "recorded failure prose"}
+    manifest["replicas"][0]["outputs"][0]["error"] = "recorded output error"
     target.write_manifest(OLDER, 1, manifest)
     before = observable_state(target.path)
     assert open_target(client, target).status_code == 200
@@ -354,7 +355,15 @@ def test_browsing_every_slot_reads_only_and_keeps_producer_text_out_of_the_proje
 
     assert observable_state(target.path) == before
     text = json.dumps(detail)
-    assert "PRODUCER-FREE-TEXT" not in text and PRIVATE_NOTE not in text and str(tmp_path) not in text
+    for recorded in (
+        f"{RECORDED_NOTE}-prose",
+        "recorded diagnostic for /home/model/unit",
+        "recorded failure message",
+        "recorded failure prose",
+        "recorded output error",
+    ):
+        assert recorded in text
+    assert str(tmp_path) not in text
     assert set(UNAVAILABLE_REASONS) >= {
         output["image"].get("reason") for output in detail["outputs"] if output["image"]["status"] == "unavailable"
     }
