@@ -143,8 +143,19 @@ def test_a_run_with_no_measured_parent_says_so_and_still_shows_the_selected_evid
     assert body["measures"] == [
         {"name": PRIMARY_METRIC, "selected": {"status": "measured", "value": 0.7}, "base": {"status": "unavailable"}}
     ]
-    assert unmeasured["base"] == {"status": "unavailable", "reason": "no_measured_parent"}
-    assert unmeasured["measures"][0]["selected"] == {"status": "unavailable"}  # type: ignore[index]
+    # A later revise follows a success with no failed constraint, which is a measured parent (R3): the unmeasured
+    # start never is, but the earlier success is, and the revise keeps its own unavailable measure.
+    assert unmeasured["base"]["status"] == "measured_parent"  # type: ignore[index]
+    assert unmeasured["base"]["commit"] == first and unmeasured["base"]["kind"] == "experiment"  # type: ignore[index]
+    assert unmeasured["base"]["basis"] == "derived"  # type: ignore[index]
+    assert unmeasured["base"]["commit"] != start  # type: ignore[index]
+    assert unmeasured["measures"] == [
+        {
+            "name": PRIMARY_METRIC,
+            "selected": {"status": "unavailable"},
+            "base": {"status": "measured", "value": 0.7},
+        }
+    ]
 
     chosen = _compare(client, target, OLDER, first, base=start)
 
@@ -275,12 +286,12 @@ def test_measures_come_from_each_records_own_vector_and_keep_a_recorded_zero(
 
     assert body["measures"] == [
         {"name": "detail", "selected": {"status": "measured", "value": 0.3}, "base": {"status": "unavailable"}},
+        {"name": "sharpness", "selected": {"status": "unavailable"}, "base": {"status": "measured", "value": 0.2}},
         {
             "name": PRIMARY_METRIC,
             "selected": {"status": "measured", "value": 0.0},
             "base": {"status": "measured", "value": 0.4},
         },
-        {"name": "sharpness", "selected": {"status": "unavailable"}, "base": {"status": "measured", "value": 0.2}},
     ]
 
 
