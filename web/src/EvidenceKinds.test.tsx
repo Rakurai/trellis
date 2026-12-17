@@ -69,7 +69,7 @@ test("a measured result with a low score shows a failed check beside the served 
   expect(output.getByText("Low score. A check failed for this output.")).toBeVisible();
   expect(output.getByText("aesthetic: 0.1")).toBeVisible();
   expect(within(screen.getByRole("region", { name: "Checks" })).getByText("Floor, required, Output 1: Failed")).toBeVisible();
-  expect(screen.getByRole("heading", { name: "Does not qualify" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Not every required check passed" })).toBeVisible();
   expect(screen.queryByText(/Unjudged|Unfamiliar|Placeholder/)).toBeNull();
 });
 

@@ -9,7 +9,7 @@ import { createApiClient } from "./api/client";
  * the interface only has to say so.
  *
  * The copy is fixed here. A placeholder result's Qualification region shows the heading "No verdict" in place of
- * "Qualifies" or "Does not qualify" and the sentence "Placeholder evidence. These scores come from a placeholder
+ * "All required checks passed" or "Not every required check passed" and the sentence "Placeholder evidence. These scores come from a placeholder
  * scorer, so the checks were not a judgment of the image."; each scored output carries the label "Placeholder
  * evidence" beside its scores, which stay visible. A result that is not placeholder evidence reads as it does today.
  */
@@ -78,8 +78,8 @@ test("a placeholder result reaches no verdict and says its scores are not a judg
   const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
   expect(qualification.getByRole("heading", { name: "No verdict" })).toBeVisible();
   expect(qualification.getByText(STATEMENT)).toBeVisible();
-  expect(qualification.queryByText("Qualifies")).toBeNull();
-  expect(qualification.queryByText("Does not qualify")).toBeNull();
+  expect(qualification.queryByText("All required checks passed")).toBeNull();
+  expect(qualification.queryByText("Not every required check passed")).toBeNull();
 });
 
 test("a placeholder result keeps its scores visible and labeled and shows every check as unverified", async () => {
@@ -98,7 +98,7 @@ test("a result whose evidence is not placeholder reads as it does today, with no
   renderResult(attempt({ kind: "unrecorded" }, { qualifies: true, reasons: [] }, "passed"));
 
   const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
-  expect(qualification.getByText("Qualifies")).toBeVisible();
+  expect(qualification.getByText("All required checks passed")).toBeVisible();
   expect(screen.queryByText(/placeholder/i)).toBeNull();
   expect(screen.queryByText("No verdict")).toBeNull();
 });

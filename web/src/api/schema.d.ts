@@ -683,13 +683,15 @@ export interface components {
             run_config_version: string;
             /** Evaluation Version */
             evaluation_version: string;
-            workflow: components["schemas"]["WorkflowGraph"];
+            workflow: components["schemas"]["WorkflowGraph"] | null;
             /** Verdicts */
             verdicts: components["schemas"]["CheckVerdictView"][];
             /** Slots */
             slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
             /** Missed Optional Targets */
             missed_optional_targets: components["schemas"]["ReasonView"][];
+            /** Warnings */
+            warnings: components["schemas"]["AcceptanceWarning"][];
             /** Review Token */
             review_token: string;
         };
@@ -706,6 +708,26 @@ export interface components {
             /** Offer */
             offer: components["schemas"]["Acceptable"] | components["schemas"]["Refused"];
             evidence: components["schemas"]["AcceptanceEvidence"] | null;
+        };
+        /**
+         * AcceptanceWarning
+         * @description What the operator should know before choosing this result. A warning never changes the offer.
+         */
+        AcceptanceWarning: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "check_failed" | "check_unverified" | "image_unavailable";
+            /** Message */
+            message: string;
+            /** Check Id */
+            check_id: string | null;
+            /** Label */
+            label: string | null;
+            /** Slot Id */
+            slot_id: string | null;
+            cause: components["schemas"]["Cause"] | null;
         };
         /** AgentEntry */
         AgentEntry: {
@@ -1118,7 +1140,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "acceptance_output_unavailable" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "trusted_entry_invalid" | "trusted_store_unavailable" | "trusted_entry_failed" | "trusted_value_detected" | "trusted_handle_not_found" | "run_not_found" | "experiment_not_found" | "baseline_not_found" | "base_not_found";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "trusted_entry_invalid" | "trusted_store_unavailable" | "trusted_entry_failed" | "trusted_value_detected" | "trusted_handle_not_found" | "run_not_found" | "experiment_not_found" | "baseline_not_found" | "base_not_found";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1562,18 +1584,6 @@ export interface components {
              */
             status: "missing";
         };
-        /** NotQualifiedRefusal */
-        NotQualifiedRefusal: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "not_qualified";
-            /** Message */
-            message: string;
-            /** Reasons */
-            reasons: components["schemas"]["ReasonView"][];
-        };
         /** OpenProjectRequest */
         OpenProjectRequest: {
             /** Directory */
@@ -1596,18 +1606,6 @@ export interface components {
              * Format: date-time
              */
             sent_at: string;
-        };
-        /** OutputUnavailableRefusal */
-        OutputUnavailableRefusal: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "output_unavailable";
-            /** Message */
-            message: string;
-            /** Slot Id */
-            slot_id: string;
         };
         /** PlaceholderEvidence */
         PlaceholderEvidence: {
@@ -1753,7 +1751,7 @@ export interface components {
              */
             kind: "refused";
             /** Refusals */
-            refusals: (components["schemas"]["RunningRefusal"] | components["schemas"]["InterruptedRefusal"] | components["schemas"]["NotQualifiedRefusal"] | components["schemas"]["OutputUnavailableRefusal"] | components["schemas"]["MainHasRevisionRefusal"])[];
+            refusals: (components["schemas"]["RunningRefusal"] | components["schemas"]["InterruptedRefusal"] | components["schemas"]["WorkflowUnavailableRefusal"] | components["schemas"]["MainHasRevisionRefusal"])[];
         };
         /** RenderFailedSlot */
         RenderFailedSlot: {
@@ -2264,6 +2262,16 @@ export interface components {
         WorkflowRef: {
             /** Path */
             path: string;
+        };
+        /** WorkflowUnavailableRefusal */
+        WorkflowUnavailableRefusal: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "workflow_unavailable";
+            /** Message */
+            message: string;
         };
         /** AvailableImage */
         trellis_studio__approval__AvailableImage: {

@@ -138,7 +138,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
         <>
           <Box component="section" aria-label="Qualification" sx={{ mb: 2 }}>
             <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
-              {noVerdict !== null ? "No verdict" : result.qualification.qualifies ? "Qualifies" : "Does not qualify"}
+              {noVerdict !== null ? "No verdict" : result.qualification.qualifies ? "All required checks passed" : "Not every required check passed"}
             </Typography>
             {noVerdict !== null && <Typography sx={{ fontSize: 13 }}>{noVerdict}</Typography>}
             {attempt.state === "interrupted" && (

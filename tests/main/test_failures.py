@@ -52,9 +52,13 @@ def test_a_changed_source_result_is_refused_and_the_operator_can_review_again_an
     assert len(revision_commits(baseline.path)) == 1
 
 
-def test_a_vanished_retained_image_is_refused_and_the_same_acceptance_succeeds_once_it_is_back(
+def test_a_vanished_retained_image_is_refused_as_a_changed_review_and_the_same_acceptance_succeeds_once_it_is_back(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
+    # Amended by slice #256. Before: kind `acceptance_output_unavailable` and "Output 1" in the message. Now an image
+    # the review saw and the acceptance does not is a changed review (`acceptance_source_changed`); an image already
+    # gone at review time is a warning (`test_operator_choice`). The stale refusal, the unchanged repository and the
+    # retry after restoring the image are kept.
     with open_studio(baseline.path, engine) as studio:
         _, attempt_id = finished_result(studio, baseline, engine)
         token = reviewed_token(studio, attempt_id)
@@ -66,9 +70,9 @@ def test_a_vanished_retained_image_is_refused_and_the_same_acceptance_succeeds_o
 
         assert response.status_code == 409
         kind, message = error_of(response)
-        assert kind == "acceptance_output_unavailable"
+        assert kind == "acceptance_source_changed"
         assert_in_words(message)
-        assert "Output 1" in message
+        assert "reviewed" in message
         assert capture(baseline.path) == before
         assert studio.get("/api/studio").status_code == 200
 

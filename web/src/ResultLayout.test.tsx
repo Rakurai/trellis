@@ -66,7 +66,7 @@ test("the result opens in the workspace region between the sidebar and the conve
   expect(sidebar.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(workspace.compareDocumentPosition(conversation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(conversation).getByRole("heading", { name: "Integration" })).toBeVisible();
-  expect(within(result).getByText("Qualifies")).toBeVisible();
+  expect(within(result).getByText("All required checks passed")).toBeVisible();
   expect(within(result).getByRole("img", { name: "Output 1" })).toBeVisible();
 });
 
