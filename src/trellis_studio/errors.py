@@ -32,6 +32,8 @@ class ErrorKind(StrEnum):
     COMFYUI_UNREACHABLE = "comfyui_unreachable"
     ENGINE_REPORT_MALFORMED = "engine_report_malformed"
     OUTPUT_NOT_FOUND = "output_not_found"
+    OUTPUT_CHANGED = "output_changed"
+    OUTPUT_NOT_DOWNLOADABLE = "output_not_downloadable"
     REFERENCE_INVALID = "reference_invalid"
     REFERENCE_TOO_LARGE = "reference_too_large"
     REFERENCE_NOT_FOUND = "reference_not_found"

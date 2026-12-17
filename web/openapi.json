@@ -2777,6 +2777,146 @@
           }
         }
       }
+    },
+    "/api/project/attempts/{attempt_id}/downloads": {
+      "get": {
+        "summary": "Output Downloads",
+        "operationId": "output_downloads_api_project_attempts__attempt_id__downloads_get",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadListing"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/attempts/{attempt_id}/outputs/{slot_id}/download": {
+      "get": {
+        "summary": "Output Download",
+        "operationId": "output_download_api_project_attempts__attempt_id__outputs__slot_id__download_get",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          },
+          {
+            "name": "slot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slot Id"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sha256"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3253,6 +3393,30 @@
           "explanation"
         ],
         "title": "AttemptView"
+      },
+      "AvailableDownload": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "available",
+            "title": "Kind",
+            "default": "available"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "filename"
+        ],
+        "title": "AvailableDownload"
       },
       "AvailableOutput": {
         "properties": {
@@ -3914,6 +4078,22 @@
         ],
         "title": "Direction"
       },
+      "DownloadListing": {
+        "properties": {
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/SlotDownloadEntry"
+            },
+            "type": "array",
+            "title": "Slots"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slots"
+        ],
+        "title": "DownloadListing"
+      },
       "DraftRefusedNote": {
         "properties": {
           "kind": {
@@ -4082,6 +4262,8 @@
           "comfyui_unreachable",
           "engine_report_malformed",
           "output_not_found",
+          "output_changed",
+          "output_not_downloadable",
           "reference_invalid",
           "reference_too_large",
           "reference_not_found",
@@ -6504,6 +6686,38 @@
         ],
         "title": "SendRequest"
       },
+      "SlotDownloadEntry": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "download": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AvailableDownload"
+              },
+              {
+                "$ref": "#/components/schemas/UnavailableDownload"
+              }
+            ],
+            "title": "Download",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "available": "#/components/schemas/AvailableDownload",
+                "unavailable": "#/components/schemas/UnavailableDownload"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "download"
+        ],
+        "title": "SlotDownloadEntry"
+      },
       "SlotStatus": {
         "type": "string",
         "enum": [
@@ -6724,6 +6938,18 @@
         ],
         "title": "TrustedValueRequest",
         "description": "The value arrives only in this body and is held as a secret, so no repr or log line carries it."
+      },
+      "UnavailableDownload": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Kind",
+            "default": "unavailable"
+          }
+        },
+        "type": "object",
+        "title": "UnavailableDownload"
       },
       "UnavailableOutput": {
         "properties": {

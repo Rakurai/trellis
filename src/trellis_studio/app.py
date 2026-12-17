@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Form, Request, UploadFile
+from fastapi import Depends, FastAPI, Form, Query, Request, UploadFile
 from fastapi import Path as PathParam
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -57,6 +57,7 @@ from trellis_studio.project_store import (
 )
 from trellis_studio.proposal import ProposalStore, SaveRequest, SaveResult, VersionList, VersionView
 from trellis_studio.references import MAX_BYTES, AssignableRole, ReferenceStore, ReferenceView
+from trellis_studio.retained_download import DownloadListing
 from trellis_studio.run_config_view import RunConfigView
 from trellis_studio.run_history import BaselineView, ComparisonView, ExperimentView, RunList
 from trellis_studio.thread import (
@@ -101,6 +102,8 @@ _STATUS = {
     ErrorKind.COMFYUI_UNREACHABLE: 502,
     ErrorKind.ENGINE_REPORT_MALFORMED: 502,
     ErrorKind.OUTPUT_NOT_FOUND: 404,
+    ErrorKind.OUTPUT_CHANGED: 409,
+    ErrorKind.OUTPUT_NOT_DOWNLOADABLE: 422,
     ErrorKind.REFERENCE_INVALID: 422,
     ErrorKind.REFERENCE_TOO_LARGE: 413,
     ErrorKind.REFERENCE_NOT_FOUND: 404,
@@ -1143,6 +1146,43 @@ def create_app(
     )
     async def output_image(attempt_id: str, slot_id: str) -> Response:
         return Response(await approval_service().output_image(attempt_id, slot_id), media_type="image/png")
+
+    @app.get(
+        "/api/project/attempts/{attempt_id}/downloads",
+        dependencies=[Depends(refuse_read_only)],
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.ATTEMPT_NOT_FOUND),
+    )
+    async def output_downloads(attempt_id: str) -> DownloadListing:
+        return await approval_service().downloads(attempt_id)
+
+    @app.get(
+        "/api/project/attempts/{attempt_id}/outputs/{slot_id}/download",
+        dependencies=[Depends(refuse_read_only)],
+        response_class=Response,
+        responses={
+            200: {"content": {"image/png": {}}},
+            **_declared_failures(
+                ErrorKind.NO_PROJECT_OPEN,
+                ErrorKind.ATTEMPT_NOT_FOUND,
+                ErrorKind.OUTPUT_NOT_FOUND,
+                ErrorKind.OUTPUT_CHANGED,
+                ErrorKind.OUTPUT_NOT_DOWNLOADABLE,
+            ),
+        },
+    )
+    async def output_download(
+        attempt_id: str, slot_id: str, sha256: Annotated[str | None, Query(max_length=128)] = None
+    ) -> Response:
+        image = await approval_service().download(attempt_id, slot_id, sha256)
+        return Response(
+            image.content,
+            media_type="image/png",
+            headers={
+                "Content-Disposition": f'attachment; filename="{image.filename}"',
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
 
     if (web_root / "index.html").is_file():
         app.mount("/", _WebApp(directory=web_root, html=True))

@@ -1,8 +1,11 @@
 """Attempts and their retained results, kept inside the project-store boundary under the Git directory."""
 
+import hashlib
 import logging
+import os
 import re
 import shutil
+import stat
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -57,6 +60,11 @@ def may_run_again(attempt: "Attempt") -> bool:
     return attempt.state is AttemptState.INTERRUPTED or attempt_failed(attempt)
 
 
+class RetainedFileProblem(StrEnum):
+    ABSENT = "absent"
+    UNSAFE = "unsafe"
+
+
 class Binding(BaseModel):
     slot: str
     reference: str
@@ -101,6 +109,7 @@ class OutputRecord(BaseModel):
 
 class RetainedOutput(OutputRecord):
     identity: RetainedIdentity | None = None  # None: a missing slot, or a record written before identities were kept
+    sha256: str | None = None  # of the copied image; None: no image, or a record written before digests were kept
 
 
 class RetainedResult(BaseModel):
@@ -165,10 +174,15 @@ class AttemptRecordInvalid(Exception):
     """A stored attempt record cannot be read; it is a failure, never an absent attempt."""
 
 
-def _retained(output: OutputToRetain | UnscoredOutputToRetain) -> RetainedOutput:
+def _retained(output: OutputToRetain | UnscoredOutputToRetain, sha256: str | None) -> RetainedOutput:
     if isinstance(output, UnscoredOutputToRetain):
         return RetainedOutput(
-            slot_id=output.slot_id, index=output.index, status=output.status, scores=None, identity=output.identity
+            slot_id=output.slot_id,
+            index=output.index,
+            status=output.status,
+            scores=None,
+            identity=output.identity,
+            sha256=sha256,
         )
     return RetainedOutput(
         slot_id=output.slot_id,
@@ -177,6 +191,7 @@ def _retained(output: OutputToRetain | UnscoredOutputToRetain) -> RetainedOutput
         scores=output.scores,
         detections=None if output.detections is None else list(output.detections),
         identity=output.identity,
+        sha256=sha256,
     )
 
 
@@ -395,14 +410,17 @@ class AttemptStore:
                 raise KeyError(attempt_id)
             if attempt.state is not AttemptState.RUNNING:
                 return attempt
+            digests: dict[str, str] = {}
             for output in outputs:
                 if not _SLOT_ID.fullmatch(output.slot_id):
                     raise KeyError(f"{attempt_id}/{output.slot_id}")
                 if output.source is not None:
-                    write_bytes_atomically(self._image(attempt_id, output.slot_id), output.source.read_bytes())
+                    content = output.source.read_bytes()
+                    write_bytes_atomically(self._image(attempt_id, output.slot_id), content)
+                    digests[output.slot_id] = hashlib.sha256(content).hexdigest()
             result = RetainedResult(
                 evaluation_version=evaluation_version,
-                outputs=[_retained(o) for o in outputs],
+                outputs=[_retained(o, digests.get(o.slot_id)) for o in outputs],
                 aggregates=aggregates,
                 explanation=explanation,
                 evaluator_kind=evaluator_kind,
@@ -418,6 +436,34 @@ class AttemptStore:
             return self._image(attempt_id, slot_id).read_bytes()
         except FileNotFoundError:
             return None
+
+    def read_regular_image(self, attempt_id: str, slot_id: str, limit: int) -> bytes | RetainedFileProblem:
+        """The bytes of a slot's retained file, read only if every step down to it is a real directory or a regular
+        file inside this attempt: a link, a special file, a file longer than `limit` or any failure to read it is
+        `UNSAFE`, and a path with nothing at it is `ABSENT`. Host error text never leaves this method."""
+        if not _SLOT_ID.fullmatch(attempt_id) or not _SLOT_ID.fullmatch(slot_id):
+            return RetainedFileProblem.ABSENT
+        descriptors: list[int] = []
+        try:
+            directory = os.open(self._root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            descriptors.append(directory)
+            for name in (attempt_id, "outputs"):
+                directory = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                descriptors.append(directory)
+            file = os.open(f"{slot_id}.png", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            descriptors.append(file)
+            if not stat.S_ISREG(os.fstat(file).st_mode):
+                return RetainedFileProblem.UNSAFE
+            with os.fdopen(os.dup(file), "rb") as handle:
+                content = handle.read(limit + 1)
+            return content if len(content) <= limit else RetainedFileProblem.UNSAFE
+        except FileNotFoundError:
+            return RetainedFileProblem.ABSENT
+        except OSError:
+            return RetainedFileProblem.UNSAFE
+        finally:
+            for descriptor in descriptors:
+                os.close(descriptor)
 
     def _record(self, attempt_id: str) -> Path:
         return self._root / attempt_id / "attempt.json"

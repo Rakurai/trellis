@@ -36,12 +36,14 @@ def test_an_unsafe_image_offers_no_download_refuses_a_direct_request_and_leaks_n
     with open_studio(baseline.path, engine) as studio:
         attempt_id = finish_attempt(studio, engine, version)
         before_view = studio.get(f"{ATTEMPT}/{attempt_id}")
+        caplog.clear()  # opening, running and closing the project log its path by design; judge what the downloads log
         listing = studio.get(f"{ATTEMPT}/{attempt_id}/downloads")
         offered = {entry["slot_id"]: entry["download"] for entry in listing.json()["slots"]}
         direct = studio.get(f"{ATTEMPT}/{attempt_id}/outputs/output-1/download")
         viewed = studio.get(f"{ATTEMPT}/{attempt_id}/outputs/output-1/image")
         neighbour = studio.get(offered["output-2"]["url"])
         after_view = studio.get(f"{ATTEMPT}/{attempt_id}")
+        logged = [record.getMessage() for record in caplog.records]
 
     assert offered["output-1"] == {"kind": "unavailable"}
     assert (direct.status_code, error_kind(direct)) == (422, "output_not_downloadable")
@@ -50,7 +52,7 @@ def test_an_unsafe_image_offers_no_download_refuses_a_direct_request_and_leaks_n
     assert after_view.json() == before_view.json()
     assert after_view.json()["result"]["slots"][0]["image"]["kind"] == "available"
     spoken = [r.content.decode("latin-1") + str(dict(r.headers)) for r in (listing, direct, neighbour)]
-    spoken += [record.getMessage() for record in caplog.records]
+    spoken += logged
     for leak in (*LEAKS, str(baseline.path)):
         assert not any(leak in text for text in spoken)
 
