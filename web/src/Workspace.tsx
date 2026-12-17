@@ -1,4 +1,4 @@
-import { Alert, Box, Chip, IconButton, Link, SvgIcon, Typography } from "@mui/material";
+import { Alert, Box, Chip, CircularProgress, IconButton, Link, SvgIcon, Typography } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
@@ -13,6 +13,7 @@ import { Proposal } from "./Proposal";
 import { useProjectEvents } from "./projectEvents";
 import { References } from "./References";
 import { RunList, RunsBody, type RunSelection } from "./RunThreads";
+import { useRunList } from "./runQueries";
 import { TrustedValues } from "./TrustedValues";
 import { RevisionPanel, useRevision } from "./MainRevision";
 import { ResultView } from "./ResultView";
@@ -34,12 +35,29 @@ export function Workspace(props: { project: ProjectView; location: string | null
   return props.project.read_only ? <ReadOnlyWorkspace project={props.project} location={props.location} browse={props.browse} /> : <StudioWorkspace {...props} />;
 }
 
-/** Why a read-only project offers no Studio action. It is the only explanation on the page. */
-function ReadOnlyNotice() {
+/**
+ * Why a read-only project offers no Studio action, and what it does offer. It is the only explanation on the page. A comparison
+ * screen gets the one-line form so the explanation does not crowd out the comparison.
+ */
+function ReadOnlyNotice({ compact }: { compact: boolean }) {
   return (
-    <Alert role="status" aria-label="Read-only project" severity="info" sx={{ m: 2, mb: 0 }}>
-      This project is read-only: it was opened for browsing, so messages, references, approval, runs, forks and other Studio actions are unavailable.
+    <Alert role="status" aria-label="Read-only project" severity="info" sx={{ m: 2, mb: 0, py: compact ? 0 : undefined }}>
+      {compact
+        ? "This project is read-only: opened for browsing. Starting work and editing need a Studio project."
+        : "This project is read-only: it was opened for browsing. You can view its recorded runs, experiments and comparisons; starting work, messages, references and other edits need a Studio project."}
     </Alert>
+  );
+}
+
+/** What the page says before a run is chosen: where the recorded runs are, or that the project records none. It selects nothing. */
+function ChooseRun() {
+  const runs = useRunList();
+  if (runs.isPending) return <CircularProgress aria-label="Loading runs" sx={{ display: "block", m: 3 }} />;
+  if (runs.isError) return <Alert severity="error" sx={{ m: 3 }}>{runs.error.message}</Alert>;
+  return (
+    <Typography sx={{ p: 3, fontSize: 14, color: "text.secondary" }}>
+      {runs.data.length === 0 ? "This project records no runs yet." : "Choose a recorded run in the sidebar to see its experiments and comparisons."}
+    </Typography>
   );
 }
 
@@ -55,8 +73,8 @@ function ReadOnlyWorkspace({ project, location, browse }: { project: ProjectView
             {project.name}
           </Typography>
         </Box>
-        <ReadOnlyNotice />
-        <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>{browse !== undefined && <RunsBody selection={browse} />}</Box>
+        <ReadOnlyNotice compact={browse !== undefined && (browse.commit !== null || browse.baseline)} />
+        <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>{browse !== undefined ? <RunsBody selection={browse} /> : <ChooseRun />}</Box>
       </Box>
     </Box>
   );
@@ -232,48 +250,52 @@ function Sidebar({
               gap: "2px",
             }}
           >
-            <Typography sx={{ ...sectionLabel, p: "0 10px 6px" }}>Integration</Typography>
-            <Link
-              component={RouterLink}
-              to="/integration"
-              aria-current={location === "integration" ? "page" : undefined}
-              underline="none"
-              sx={{
-                p: "7px 10px",
-                borderRadius: "7px",
-                bgcolor: location === "integration" ? "#22262D" : "transparent",
-                color: "text.primary",
-                fontSize: 13,
-                fontWeight: 600,
-              }}
-            >
-              Integration
-            </Link>
-            <Typography sx={{ ...sectionLabel, p: "10px 10px 6px" }}>Main</Typography>
-            {project.main.kind === "revisions" ? (
+            {!project.read_only && (
+              <>
+              <Typography sx={{ ...sectionLabel, p: "0 10px 6px" }}>Integration</Typography>
               <Link
                 component={RouterLink}
-                to={`/main/revisions/${project.main.latest_revision}`}
-                aria-current={location === `${REVISION_PREFIX}${project.main.latest_revision}` ? "page" : undefined}
+                to="/integration"
+                aria-current={location === "integration" ? "page" : undefined}
                 underline="none"
                 sx={{
                   p: "7px 10px",
                   borderRadius: "7px",
-                  bgcolor: location === `${REVISION_PREFIX}${project.main.latest_revision}` ? "#22262D" : "transparent",
+                  bgcolor: location === "integration" ? "#22262D" : "transparent",
                   color: "text.primary",
                   fontSize: 13,
                   fontWeight: 600,
                 }}
               >
-                {mainWords(project.main)}
+                Integration
               </Link>
-            ) : (
-              <Typography
-                role={project.main.kind === "unreadable" ? "alert" : undefined}
-                sx={{ p: "7px 10px", fontSize: 13, color: project.main.kind === "unreadable" ? "error.main" : "text.secondary" }}
-              >
-                {mainWords(project.main)}
-              </Typography>
+              <Typography sx={{ ...sectionLabel, p: "10px 10px 6px" }}>Main</Typography>
+              {project.main.kind === "revisions" ? (
+                <Link
+                  component={RouterLink}
+                  to={`/main/revisions/${project.main.latest_revision}`}
+                  aria-current={location === `${REVISION_PREFIX}${project.main.latest_revision}` ? "page" : undefined}
+                  underline="none"
+                  sx={{
+                    p: "7px 10px",
+                    borderRadius: "7px",
+                    bgcolor: location === `${REVISION_PREFIX}${project.main.latest_revision}` ? "#22262D" : "transparent",
+                    color: "text.primary",
+                    fontSize: 13,
+                    fontWeight: 600,
+                  }}
+                >
+                  {mainWords(project.main)}
+                </Link>
+              ) : (
+                <Typography
+                  role={project.main.kind === "unreadable" ? "alert" : undefined}
+                  sx={{ p: "7px 10px", fontSize: 13, color: project.main.kind === "unreadable" ? "error.main" : "text.secondary" }}
+                >
+                  {mainWords(project.main)}
+                </Typography>
+              )}
+              </>
             )}
             {!project.read_only && <ForkList openId={forkId} />}
             <RunList openRunId={runId} />

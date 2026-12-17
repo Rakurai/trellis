@@ -265,12 +265,15 @@ test("an earlier experiment, its image and its message subject stay selected whe
   await openThroughChooser(page, studio.url, target.path);
   // The markerless target is an external one: read-only from the first paint, with no Studio work.
   await expectReadOnly(page);
-  await page.screenshot({ path: testInfo.outputPath("external.png") });
 
   // Two runs with one long prefix stay apart in the sidebar at this width: each shows its own suffix, and its link is named by the whole branch.
   const sidebar = page.getByRole("navigation", { name: "Project sidebar" });
   const runs = sidebar.getByRole("list", { name: "Runs" });
   await expect(runs.getByRole("link")).toHaveCount(2);
+  // The first open invites choosing a recorded run, and the screenshot is taken only once the runs have loaded.
+  await expect(page.getByRole("main").getByText(/choose a recorded run/i)).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Integration" })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("external.png") });
   const suffixes: string[] = [];
   for (const run of [OLDER, NEWER]) {
     const link = runs.getByRole("link", { name: `${BRANCH_PREFIX}${run}`, exact: true });

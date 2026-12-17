@@ -109,3 +109,51 @@ test("a Studio project keeps its message box and shows no read-only notice", asy
   expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
   expect(screen.queryByRole("status", { name: "Read-only project" })).toBeNull();
 });
+
+test("a read-only project's sidebar offers its runs and no Studio-only entry", async () => {
+  await openAt("/integration", true);
+
+  const sidebar = await screen.findByRole("navigation", { name: "Project sidebar" });
+  const runs = await within(sidebar).findByRole("list", { name: "Runs" });
+  expect(within(runs).getByRole("link", { name: RUN.branch })).toHaveAttribute("href", `/runs/${RUN.id}`);
+  expect(within(sidebar).queryByRole("link", { name: "Integration" })).toBeNull();
+  expect(within(sidebar).queryByText(/^Main/)).toBeNull();
+  expect(within(sidebar).queryByRole("list", { name: "Forks" })).toBeNull();
+});
+
+test.each(["/integration", "/forks/fork-1", "/nowhere"])("a read-only project at %s opens on a message to choose a recorded run", async (address) => {
+  await openAt(address, true);
+
+  const main = await screen.findByRole("main");
+  expect(await within(main).findByText(/choose a recorded run/i)).toBeInTheDocument();
+  expect(within(main).queryByText(/unavailable|no location/i)).toBeNull();
+  expect(within(main).queryByRole("link", { name: "Integration" })).toBeNull();
+  // Nothing is chosen for the person: no run page, experiment or comparison stands in.
+  expect(within(main).queryByRole("region", { name: RUN.branch })).toBeNull();
+  expect(within(main).queryByRole("region", { name: "Message subject" })).toBeNull();
+  const notice = screen.getByRole("status", { name: "Read-only project" });
+  expect(notice).toHaveTextContent(/read-only/);
+  expect(notice).toHaveTextContent(/Studio project/);
+});
+
+test("a read-only project's notice is the short form on a comparison screen and the full form on a run page", async () => {
+  await openAt(`/runs/${RUN.id}`, true);
+  const full = (await screen.findByRole("status", { name: "Read-only project" })).textContent ?? "";
+  expect(full).toMatch(/view its recorded runs/);
+
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("link", { name: /exp-002/ }));
+  await screen.findByRole("region", { name: "Message subject" });
+  const compact = screen.getByRole("status", { name: "Read-only project" }).textContent ?? "";
+  expect(compact).toMatch(/read-only/);
+  expect(compact).toMatch(/Studio project/);
+  expect(compact.length).toBeLessThan(full.length);
+  expect(screen.getAllByRole("status", { name: "Read-only project" })).toHaveLength(1);
+});
+
+test("a Studio project's sidebar keeps its Integration entry", async () => {
+  await openAt("/integration", false);
+
+  const sidebar = await screen.findByRole("navigation", { name: "Project sidebar" });
+  expect(within(sidebar).getByRole("link", { name: "Integration" })).toBeInTheDocument();
+});
