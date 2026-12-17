@@ -223,15 +223,21 @@ def read_experiment_image(project: Path, run_id: str, commit: str) -> bytes:
 
 
 def read_experiment_output(project: Path, run_id: str, commit: str, replica: int, node: str, index: int) -> bytes:
-    """The PNG bytes of one output slot, verified again now, or output_not_found. Only a slot that verifies and is
-    the only one of its identity answers; no other slot's bytes ever stand in."""
+    """The PNG bytes of one output slot, verified again now, or output_not_found. A corrupt neighbor that reports the
+    same replica, node and index never hides a slot that verifies, because only an owned identity verifies and an
+    owned identity is stated once per replica; a key only unverifiable slots share answers not found, and no other
+    slot's bytes ever stand in."""
     _, record = _find(project, run_id, commit)
     slots = read_outputs(project, record.location)
-    found = (
+    verified = (
         []
         if isinstance(slots, ImageUnavailableReason)
-        else [slot for slot in slots if (slot.replica, slot.node, slot.index) == (replica, node, index)]
+        else [
+            slot.content
+            for slot in slots
+            if (slot.replica, slot.node, slot.index) == (replica, node, index) and isinstance(slot.content, bytes)
+        ]
     )
-    if len(found) != 1 or isinstance(found[0].content, ImageUnavailableReason):
+    if len(verified) != 1:
         raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That experiment has no such output to show.")
-    return found[0].content
+    return verified[0]
