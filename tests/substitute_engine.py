@@ -36,8 +36,9 @@ A test shapes what the run reports with `report.json`, a JSON object:
   omits entirely, or any other string, written unchanged with an image so a test can offer an unknown status), optional
   `scores` (axis to number) and optional `checks` (check name to `true` or `false`, to a status `passed`, `failed` or
   `unverified`, or to `{"status", "reason"}`; recorded with the output as the engine's per-output checks
-  `[{"name", "status", "reason"}]`, and counted per name in the manifest's `checks` map, neither of which decides a
-  Studio verdict), and optional `detections`, `missing_evidence` and `metrics`, each written to the output unchanged;
+  `[{"name", "status", "reason"}]`, `{}` recording an empty list and `null` recording none; counted per name in the
+  manifest's `checks` map, neither of which decides a Studio verdict), and optional `detections`, `missing_evidence`
+  and `metrics`, each written to the output unchanged;
 - `aggregates`: axis to number, replacing the default;
 - `evaluator_kind`: default `stub`;
 - `failure`: `{"phase", "code"}` for a failed ending (a failed status adds `node_id`);
@@ -181,7 +182,7 @@ def _aggregate_checks(outputs: list[dict[str, Any]]) -> dict[str, dict[str, Any]
     `passed`."""
     counts: dict[str, dict[str, int]] = {}
     for output in outputs:
-        for check in output["checks"]:
+        for check in output.get("checks", ()):
             tally = counts.setdefault(check["name"], {"passed": 0, "failed": 0, "unverified": 0})
             tally[check["status"]] += 1
     return {
@@ -264,7 +265,10 @@ def run_evaluate(target: Path) -> None:
         output = _manifest_output(run_id, node_id, kind, scores, file)
         if file is not None:
             output["sha256"] = hashlib.sha256((evaluation / file).read_bytes()).hexdigest()  # the file's real digest
-        output["checks"] = [_recorded_check(name, claim) for name, claim in wanted.get("checks", {}).items()]
+        if wanted.get("checks", {}) is None:
+            output.pop("checks", None)  # the recorded shape carries an empty list; an unstated field has no key
+        else:
+            output["checks"] = [_recorded_check(name, claim) for name, claim in wanted.get("checks", {}).items()]
         for recorded in ("detections", "missing_evidence", "metrics"):
             if recorded in wanted:
                 output[recorded] = wanted[recorded]
@@ -276,7 +280,8 @@ def run_evaluate(target: Path) -> None:
     manifest["evaluator"]["kind"] = report.get("evaluator_kind", "stub")
     manifest["replicas"][0]["seeds"] = {f"{p['node_id']}.{p['key']}": p["value"] for p in pinned}
     manifest["replicas"][0]["outputs"] = outputs
-    manifest["checks"] = _aggregate_checks(outputs)
+    if any(wanted.get("checks") is not None for wanted in shaped):  # aggregates only for an explicit checks control
+        manifest["checks"] = _aggregate_checks(outputs)
     if failed_manifest:
         manifest["failure"] = {"phase": failure.get("phase"), "code": failure.get("code")}
         manifest["aggregates"] = {}

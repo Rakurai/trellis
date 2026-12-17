@@ -12,7 +12,7 @@ Interface these tests fix, in `trellis_studio.engine_adapter`; anything else is 
 - An evaluator `kind` the adapter has not seen is not a reason to refuse: the report is `Finished` with that kind.
 - A wrong run, an unknown layout version, repeated replica indices or a count that is not the approved one are an
   unsupported enclosing structure: `Interrupted(RESULT_UNRECOGNIZED)` once the process is gone, `MalformedReport`
-  while it lives. The producer's free text is never read or carried.
+  while it lives.
 """
 
 import os

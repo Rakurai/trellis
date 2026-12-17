@@ -40,7 +40,6 @@ from trellis_studio.attempt_store import (
     RetainedImage,
     RetainedOutput,
     RetainedUnavailable,
-    SlotStatus,
 )
 from trellis_studio.errors import StudioError
 from trellis_studio.explanations import explanation_text
@@ -244,7 +243,7 @@ def _output(attempt_id: str, output: RetainedOutput, readable: set[str]) -> Resu
         status=output.status,
         scores=output.scores,
         detections=_detections(output.detections),
-        checks=None if output.status is SlotStatus.MISSING else (output.checks or []),
+        checks=output.checks,
         image=image,
         recorded_detections=output.recorded_detections,
         missing_evidence=output.missing_evidence,

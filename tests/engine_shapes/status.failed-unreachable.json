@@ -7,7 +7,7 @@
   "failure": {
     "phase": "unreachable",
     "code": "comfy_unreachable",
-    "message": "free text the adapter never reads",
+    "message": "ComfyUI at the configured address refused the connection",
     "node_id": null
   }
 }
