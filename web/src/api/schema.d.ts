@@ -608,6 +608,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/attempts/{attempt_id}/outputs/{slot_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Output Download */
+        get: operations["output_download_api_project_attempts__attempt_id__outputs__slot_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1131,7 +1148,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_read_only" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "run_not_found" | "experiment_not_found" | "baseline_not_found" | "base_not_found";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_read_only" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "output_changed" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "run_not_found" | "experiment_not_found" | "baseline_not_found" | "base_not_found";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1435,6 +1452,19 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * ImageDownload
+         * @description Saving the original retained bytes: the route carrying the digest measured in the read that listed it, that
+         *     digest, and the Studio's own file name.
+         */
+        ImageDownload: {
+            /** Url */
+            url: string;
+            /** Sha256 */
+            sha256: string;
+            /** Filename */
+            filename: string;
         };
         /**
          * ImageUnavailableReason
@@ -2369,6 +2399,7 @@ export interface components {
             kind: "available";
             /** Url */
             url: string;
+            download?: components["schemas"]["ImageDownload"] | null;
         };
         /** UnavailableImage */
         trellis_studio__approval__UnavailableImage: {
@@ -4391,6 +4422,58 @@ export interface operations {
     output_image_api_project_attempts__attempt_id__outputs__slot_id__image_get: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+                slot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    output_download_api_project_attempts__attempt_id__outputs__slot_id__download_get: {
+        parameters: {
+            query?: {
+                sha256?: string | null;
+            };
             header?: never;
             path: {
                 attempt_id: string;

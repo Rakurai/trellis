@@ -26,6 +26,21 @@ from baseline_support import SubstituteEngine, wait_until
 SAFE_FILENAME = re.compile(r"[A-Za-z0-9._-]+\.png")
 
 
+def available_image(attempt_id: str, slot_id: str, content: bytes) -> dict[str, Any]:
+    """The `image` the attempt view states for a slot whose retained bytes are `content`."""
+    digest = hashlib.sha256(content).hexdigest()
+    route = f"{ATTEMPT}/{attempt_id}/outputs/{slot_id}"
+    return {
+        "kind": "available",
+        "url": f"{route}/image",
+        "download": {
+            "url": f"{route}/download?sha256={digest}",
+            "sha256": digest,
+            "filename": f"trellis-{attempt_id}-{slot_id}.png",
+        },
+    }
+
+
 def attempt_directory(project: Path, attempt_id: str) -> Path:
     return project / ".git" / "trellis-studio" / "attempts" / attempt_id
 

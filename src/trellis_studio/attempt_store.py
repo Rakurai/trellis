@@ -574,15 +574,21 @@ class AttemptStore:
             return RetainedUnavailable.NO_ATTEMPT
         return self._retained_image(attempt, slot_id)
 
+    def readable_digests(self, attempt: Attempt) -> dict[str, str]:
+        """The digest of each slot's bytes for the slots whose retained image `read_retained_image` would return now.
+        Each slot is read and digested once."""
+        if attempt.result is None:
+            return {}
+        digests: dict[str, str] = {}
+        for output in attempt.result.outputs:
+            image = self._retained_image(attempt, output.slot_id)
+            if isinstance(image, RetainedImage):
+                digests[output.slot_id] = image.sha256
+        return digests
+
     def readable_slots(self, attempt: Attempt) -> set[str]:
         """The slots of the attempt whose retained image `read_retained_image` would return now."""
-        if attempt.result is None:
-            return set()
-        return {
-            output.slot_id
-            for output in attempt.result.outputs
-            if isinstance(self._retained_image(attempt, output.slot_id), RetainedImage)
-        }
+        return set(self.readable_digests(attempt))
 
     def _retained_image(self, attempt: Attempt, slot_id: str) -> RetainedImage | RetainedUnavailable:
         outputs = [] if attempt.result is None or not _SLOT_ID.fullmatch(slot_id) else attempt.result.outputs
