@@ -166,7 +166,7 @@ def test_a_run_that_ends_without_usable_outputs_shows_every_declared_slot_as_mis
         pytest.param({"ending": "manifest_failed"}, id="the manifest failed"),
     ],
 )
-def test_the_engines_free_text_about_a_failure_reaches_no_response_record_or_log(
+def test_the_engines_free_text_about_a_failure_reaches_no_operator_response_or_log(
     baseline: BaselineProject,
     engine: SubstituteEngine,
     monkeypatch: pytest.MonkeyPatch,
@@ -181,9 +181,8 @@ def test_the_engines_free_text_about_a_failure_reaches_no_response_record_or_log
         attempt_id, attempt = run_to_attempt(studio, engine, version, baseline)
         responses = [json.dumps(attempt), studio.get(f"{ATTEMPT}/{attempt_id}").text]
         responses += [studio.get(f"{ATTEMPT}/{attempt_id}/outputs/output-{n}/image").text for n in (1, 2)]
-        recorded = engine_text_anywhere_trellis_wrote(baseline.path, attempt_id)
 
-    for text in [*responses, *recorded, caplog.text]:
+    for text in [*responses, caplog.text]:
         assert "ENGINE-FREE-TEXT" not in text
         assert "private-model" not in text
         assert "CUDA" not in text

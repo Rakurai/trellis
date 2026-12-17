@@ -5,6 +5,7 @@ call to Claude and start no runner.
 """
 
 import asyncio
+import base64
 import json
 import logging
 import re
@@ -16,6 +17,7 @@ from claude_agent_sdk import McpSdkServerConfig
 from mcp import Client
 from mcp.types import CallToolResult
 
+from trellis_studio.agent import operations as agent_operations
 from trellis_studio.agent.claude_runtime import build_options
 from trellis_studio.agent.operations import (
     DRAFT_RUN_CONFIG,
@@ -31,8 +33,12 @@ READ_RESULT = "read_result"
 LIST_MAIN_REVISIONS = "list_main_revisions"
 LIST_FORKS = "list_forks"
 LIST_INSTALLED_RESOURCES = "list_installed_resources"
+READ_WORKFLOW_TEXT = "read_workflow_text"
+READ_MAIN_REVISION = "read_main_revision"
+READ_IMAGE = "read_image"
 STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
 SAVED = OperationResult(refused=False, content={"kind": "saved", "version_id": "v" * 40})
+IMAGE_BYTES = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) + b"synthetic image"
 
 
 class RecordingOperations:
@@ -61,6 +67,22 @@ class RecordingOperations:
     async def list_installed_resources(self, arguments: object) -> OperationResult:
         self.calls.append((LIST_INSTALLED_RESOURCES, arguments))
         return OperationResult(refused=False, content={"kind": "installed_resources", "comfyui_version": None})
+
+    async def read_workflow_text(self, arguments: object) -> OperationResult:
+        self.calls.append((READ_WORKFLOW_TEXT, arguments))
+        return OperationResult(refused=False, content={"kind": "workflow_text", "text": "{}"})
+
+    async def read_main_revision(self, arguments: object) -> OperationResult:
+        self.calls.append((READ_MAIN_REVISION, arguments))
+        return OperationResult(refused=False, content={"kind": "revision", "number": 1})
+
+    async def read_image(self, arguments: object) -> OperationResult:
+        self.calls.append((READ_IMAGE, arguments))
+        return OperationResult(
+            refused=False,
+            content={"kind": "image", "source": "reference", "media_type": "image/png"},
+            image=agent_operations.ImageBlock(IMAGE_BYTES, "image/png"),  # type: ignore[attr-defined,call-arg]
+        )
 
     async def read_proposal_version(self, arguments: object) -> OperationResult:
         self.calls.append((READ_PROPOSAL_VERSION, arguments))
@@ -201,6 +223,9 @@ def test_the_agent_can_call_the_installed_resources_operation_with_the_kind_it_c
         "mcp__trellis__list_main_revisions",
         "mcp__trellis__list_forks",
         "mcp__trellis__list_installed_resources",
+        "mcp__trellis__read_workflow_text",
+        "mcp__trellis__read_main_revision",
+        "mcp__trellis__read_image",
     ],
 )
 def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
@@ -244,6 +269,50 @@ def test_the_agent_is_told_the_listing_carries_each_references_purpose_and_file_
         assert re.search(rf"\b{field}\b", description), field
 
 
+def test_an_image_read_arrives_as_an_image_block_with_its_bytes_and_media_type_beside_its_text() -> None:
+    operations = RecordingOperations()
+    arguments: dict[str, object] = {"reference_id": "ab" * 16, "attempt_id": None, "slot_id": None}
+
+    (read,) = calls(operations, (READ_IMAGE, arguments))
+
+    assert operations.calls == [(READ_IMAGE, arguments)]
+    assert read.is_error is False
+    blocks = read.content
+    assert [block.type for block in blocks] == ["text", "image"]
+    assert json.loads(blocks[0].text) == {"kind": "image", "source": "reference", "media_type": "image/png"}  # type: ignore[union-attr]
+    assert base64.b64decode(blocks[1].data) == IMAGE_BYTES  # type: ignore[union-attr]
+    assert blocks[1].mimeType == "image/png"  # type: ignore[union-attr]
+
+
+def test_an_operation_without_an_image_returns_one_text_block() -> None:
+    operations = RecordingOperations()
+
+    (read,) = calls(operations, (READ_WORKFLOW_TEXT, {"version_id": None, "offset": None}))
+
+    assert [block.type for block in read.content] == ["text"]
+    assert json.loads(text_of(read)) == {"kind": "workflow_text", "text": "{}"}
+
+
+def test_the_agent_is_told_how_to_ask_for_the_rest_of_a_long_workflow_and_which_ids_name_an_image() -> None:
+    async def run() -> dict[str, Any]:
+        async with Client(tool_server(RecordingOperations())) as client:
+            listed = await client.list_tools()
+        return {item.name: item for item in listed.tools}
+
+    described = asyncio.run(run())
+
+    workflow = described[READ_WORKFLOW_TEXT]
+    assert set(workflow.inputSchema["properties"]) == {"version_id", "offset"}
+    assert workflow.description is not None and "next_offset" in workflow.description
+    image = described[READ_IMAGE]
+    assert set(image.inputSchema["properties"]) == {"reference_id", "attempt_id", "slot_id"}
+    assert image.description is not None
+    for word in ("reference_id", "attempt_id", "slot_id"):
+        assert word in image.description
+    revision = described[READ_MAIN_REVISION]
+    assert set(revision.inputSchema["properties"]) == {"number"}
+
+
 def test_the_agent_is_allowed_exactly_the_readers_and_the_one_draft() -> None:
     operations = {
         "list_references",
@@ -253,6 +322,9 @@ def test_the_agent_is_allowed_exactly_the_readers_and_the_one_draft() -> None:
         "list_main_revisions",
         "list_forks",
         "list_installed_resources",
+        "read_workflow_text",
+        "read_main_revision",
+        "read_image",
     }
 
     assert set(ALLOWED_TOOLS) == {f"mcp__trellis__{name}" for name in operations}

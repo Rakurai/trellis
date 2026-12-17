@@ -123,8 +123,8 @@ def comfyui_inspector(fake: FakeComfyUI) -> object:
 
 
 def realistic() -> FakeComfyUI:
-    """A ComfyUI with three node types and models in nested directories, under host paths, with text planted in every
-    field the inspector could read but must not."""
+    """A ComfyUI with three node types and models in nested directories, with text planted in every field the
+    inspector does not read."""
     return FakeComfyUI(
         node_types={name: node_entry(name) for name in ("KSampler", "LoadImage", "SaveImage")},
         folders={
@@ -132,7 +132,7 @@ def realistic() -> FakeComfyUI:
                 f"sd15/{PLANT_DIRECTORY}/realistic-v5.safetensors",
                 "flux-dev.safetensors",
             ],
-            "loras": [f"{HOST}/models/loras/style.safetensors", f"{WINDOWS_HOST}\\loras\\style2.safetensors"],
+            "loras": ["styles/L\u00e9a portrait v2.safetensors", "style2.safetensors"],
             "vae": [],
         },
     )

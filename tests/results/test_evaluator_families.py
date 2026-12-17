@@ -28,7 +28,6 @@ from attempt_support import (
     approve,
     check,
     config_with,
-    engine_text_anywhere_trellis_wrote,
     record_of,
     view,
 )
@@ -106,7 +105,6 @@ def test_an_unjudged_pipeline_result_keeps_its_image_apart_from_both_scored_and_
     assert kept.startswith(b"\x89PNG")
     assert DIAGNOSTIC not in text
     assert str(baseline.path) not in text
-    assert not [t for t in engine_text_anywhere_trellis_wrote(baseline.path, shown["attempt_id"]) if DIAGNOSTIC in t]
 
 
 def test_a_reopened_prior_project_serves_the_same_result_image_and_fork_without_rewriting_or_launching(

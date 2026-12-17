@@ -3,9 +3,10 @@ through real routes and real Git, with the substitute engine as a separate proce
 
 Wire contract (Pydantic owns it). An attempt view has `explanation`, `null` or `{code, text}`: `code` is one of the
 closed set of `trellis_studio.explanations.Explanation` and `text` is the fixed sentence the server chose for it, never
-built from anything the engine wrote. The engine's free text (the substitute's `DIAGNOSTIC`) reaches no response, no
-attempt record, no log and no error. The explanation is retained with the result, so it survives a restart and the
-removal of the engine's files, and a record written before the field existed reads as no explanation.
+built from anything the engine wrote. The engine's free text (the substitute's `DIAGNOSTIC`) reaches no operator
+response, no log and no error; it is retained with the attempt as the project's recorded error details, which the Studio
+Agent reads (`tests/content/test_result_evidence.py`). The explanation is retained with the result, so it survives a
+restart and the removal of the engine's files, and a record written before the field existed reads as no explanation.
 
 State mapping (no new attempt state). A failed manifest or a terminal failed status is a `complete` attempt with every
 slot `missing` and `failed` true. A shape the adapter does not recognize is a typed `engine_report_malformed` error
@@ -28,7 +29,6 @@ from attempt_support import (
     approve,
     await_complete,
     await_state,
-    engine_text_anywhere_trellis_wrote,
     error_kind,
     record_of,
     run_again,
@@ -126,7 +126,7 @@ def test_an_unrecognized_result_is_a_typed_error_while_the_engine_lives_and_inte
 
 
 @pytest.mark.parametrize("flow", ["a failed status", "a failed manifest", "an unrecognized manifest"])
-def test_the_engines_free_text_reaches_no_response_record_log_or_error(
+def test_the_engines_free_text_reaches_no_operator_response_log_or_error(
     baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture, flow: str
 ) -> None:
     caplog.set_level(logging.DEBUG)
@@ -157,12 +157,10 @@ def test_the_engines_free_text_reaches_no_response_record_log_or_error(
         seen.read_everything(attempt_id)
         seen.get(RUN_CONFIG)
         engine.release_exit()
-        recorded = engine_text_anywhere_trellis_wrote(baseline.path, attempt_id)
 
     for label, text in seen.responses:
         assert DIAGNOSTIC_MARKER not in text, label
-    for text in [*recorded, caplog.text]:
-        assert DIAGNOSTIC_MARKER not in text
+    assert DIAGNOSTIC_MARKER not in caplog.text
 
 
 def test_the_explanation_survives_a_restart_and_the_removal_of_the_engine_files_and_an_old_record_has_none(
