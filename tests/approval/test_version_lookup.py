@@ -69,6 +69,15 @@ def test_a_version_saved_in_the_studio_is_approved_and_run_exactly_as_saved_with
     assert git(baseline.path, "status", "--porcelain") == ""
 
 
+def keys_of(value: object) -> set[str]:
+    """Every mapping key at any depth of a parsed JSON value."""
+    if isinstance(value, dict):
+        return set(value) | {key for item in value.values() for key in keys_of(item)}
+    if isinstance(value, list):
+        return {key for item in value for key in keys_of(item)}
+    return set()
+
+
 def set_role(studio: TestClient, reference_id: str, role: str) -> None:
     response = studio.put(f"/api/project/references/{reference_id}/role", json={"role": role})
     assert response.status_code == 200, response.text
@@ -107,7 +116,8 @@ def test_changing_a_role_leaves_the_saved_version_the_attempt_record_and_the_eng
     ]
     assert [set(binding) for binding in launch.bindings] == [{"slot", "image", "purpose"}]
     assert (record_after, attempt_after, binding_after) == (record_before, attempt_before, binding_before)
-    assert "role" not in json.dumps([version_after, attempt_after]) and b"role" not in record_after + binding_after
+    persisted = [version_after, attempt_after, json.loads(record_after), json.loads(binding_after)]
+    assert "role" not in keys_of(persisted)
 
 
 def test_a_version_that_is_not_the_newest_on_the_proposal_ref_cannot_be_approved(
