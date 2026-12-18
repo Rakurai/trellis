@@ -1,7 +1,9 @@
-import { Alert, Box, Button, CircularProgress, Link, Typography } from "@mui/material";
+import { Alert, AlertTitle, Box, Button, CircularProgress, Link, Typography } from "@mui/material";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { AcceptanceRegion } from "./AcceptanceRegion";
 import { type AttemptView, useAttempt } from "./attempts";
+import { IterationCard } from "./IterationCard";
+import { useIteration } from "./iteration";
 import { RecordedAttemptDetails } from "./RecordedAttemptDetails";
 import { RecordedChecks } from "./RecordedChecks";
 import { useMakeFork } from "./forkQueries";
@@ -93,6 +95,19 @@ function BranchFromHere({ attemptId }: { attemptId: string }) {
   );
 }
 
+/** The attempt's iteration card when a source supplies it. A source that fails is reported with its reason; with none supplied nothing shows. */
+function IterationEvidence({ attemptId }: { attemptId: string }) {
+  const iteration = useIteration(attemptId);
+  if (iteration.isError)
+    return (
+      <Alert severity="warning" sx={{ mb: 2, maxWidth: 560 }}>
+        <AlertTitle>Iteration record unavailable</AlertTitle>
+        <Typography sx={{ fontSize: 13 }}>{iteration.error.message}</Typography>
+      </Alert>
+    );
+  return iteration.data ? <IterationCard record={iteration.data} /> : null;
+}
+
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result } = attempt;
   const statement = result === null ? null : evidenceStatement(result.evidence);
@@ -117,6 +132,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
       {attempt.explanation && (
         <Typography sx={{ fontSize: 13, mb: 2 }}>{attempt.explanation.text}</Typography>
       )}
+      <IterationEvidence attemptId={attempt.attempt_id} />
       <RecordedAttemptDetails attempt={attempt} />
       {result && (
         <>
