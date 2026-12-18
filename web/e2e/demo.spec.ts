@@ -23,7 +23,7 @@ test("the operator explores the demo in any order, and refresh and reset behave 
   const workspace = page.getByRole("main");
   await expect(banner).toBeVisible();
   await sidebar.getByRole("link", { name: /^Main/ }).click();
-  await page.getByRole("link", { name: "Open the source result" }).click();
+  await page.locator('main a[href^="/results/"]').first().click();
 
   const result = page.getByRole("region", { name: "Result" });
   const card = result.getByRole("region", { name: "Iteration" });
@@ -47,23 +47,26 @@ test("the operator explores the demo in any order, and refresh and reset behave 
   await sidebar.getByRole("button", { name: "All projects" }).click();
   await page.getByRole("textbox", { name: "Project title" }).fill("Harbor lights");
   await page.getByRole("button", { name: "Start project" }).click();
-  await expect(sidebar.getByText("Main · empty")).toBeVisible();
+  await expect(sidebar.getByText("Harbor lights")).toBeVisible();
+  await expect(page.locator('a[href^="/results/"], a[href^="/main/revisions/"]')).toHaveCount(0);
+  const emptyThread = (await conversation.textContent()) ?? "";
   await page.getByRole("textbox", { name: "Message" }).fill("a quiet harbor at night");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(conversation.getByText("a quiet harbor at night")).toBeVisible();
-  // The operator's message and the scripted reply are the thread's two paragraphs; once both are there the reply has finished.
-  await expect(conversation.getByRole("paragraph")).toHaveCount(2);
+  // The reply has finished when the thread holds more than the message alone and nothing is left to stop.
+  await expect.poll(async () => ((await conversation.textContent()) ?? "").length).toBeGreaterThan(emptyThread.length + "a quiet harbor at night".length);
   await expect(page.getByRole("button", { name: "Stop reply" })).toHaveCount(0);
+  const recorded = (await conversation.textContent()) ?? "";
 
   // Refresh keeps the project, its conversation and then the other project's selected result.
   await page.reload();
   await expect(sidebar.getByText("Harbor lights")).toBeVisible();
   await expect(conversation.getByText("a quiet harbor at night")).toBeVisible();
-  await expect(conversation.getByRole("paragraph")).toHaveCount(2);
+  await expect(conversation).toHaveText(recorded);
   await sidebar.getByRole("button", { name: "All projects" }).click();
   await page.getByRole("list", { name: "Projects" }).getByRole("button", { name: "Rain study" }).click();
   await page.getByRole("navigation", { name: "Project sidebar" }).getByRole("link", { name: /^Main/ }).click();
-  await page.getByRole("link", { name: "Open the source result" }).click();
+  await page.locator('main a[href^="/results/"]').first().click();
   await page.reload();
   await expect(card.getByLabel("Identity")).toHaveText(identity);
 

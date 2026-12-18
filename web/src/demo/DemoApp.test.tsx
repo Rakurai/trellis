@@ -13,7 +13,9 @@ import { DemoApp } from "./DemoApp";
  * Copy fixed here: a region "Demo session" holding a button "Reset demo", on the project chooser and in the workspace; a
  * chooser list "Projects" of buttons named by project; a textbox "Project title" and a button "Start project" to begin a
  * named project; and a button "All projects" in the project sidebar that returns to the chooser. The populated example is
- * "Rain study". Reset closes the open project and returns to the chooser. The remaining names are the real app's own.
+ * "Rain study". Reset closes the open project and returns to the chooser. In the demo the conversation is titled "Main" and
+ * the sidebar leads to Main by a link whose name begins "Main". The remaining names are the real app's own. A retained
+ * result is reached by the address its link carries, whatever the link says.
  */
 
 const EXAMPLE = "Rain study";
@@ -54,14 +56,30 @@ async function startProject(user: ReturnType<typeof userEvent.setup>, title: str
   await user.click(screen.getByRole("button", { name: "Start project" }));
 }
 
+const conversation = async () => within(await screen.findByRole("complementary", { name: "Conversation" }));
+
+/** Sends a message and waits until the reply has arrived and finished: the thread then holds more than the message alone. */
 async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
+  const thread = await screen.findByRole("complementary", { name: "Conversation" });
+  const before = thread.textContent?.length ?? 0;
   await user.type(await screen.findByRole("textbox", { name: "Message" }), text);
   await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(thread.textContent?.length ?? 0).toBeGreaterThan(before + text.length));
+  expect(screen.queryByRole("button", { name: "Stop reply" })).toBeNull();
+}
+
+/** The link that leads to a retained result, wherever Main puts it. */
+async function resultLink() {
+  return waitFor(() => {
+    const found = screen.getAllByRole("link").find((link) => link.getAttribute("href")?.startsWith("/results/"));
+    expect(found).toBeDefined();
+    return found as HTMLElement;
+  });
 }
 
 async function openSourceResult(user: ReturnType<typeof userEvent.setup>) {
   await user.click((await sidebar()).getByRole("link", { name: /^Main/ }));
-  await user.click(await screen.findByRole("link", { name: "Open the source result" }));
+  await user.click(await resultLink());
   return within(await screen.findByRole("region", { name: "Result" }));
 }
 
@@ -110,7 +128,8 @@ test("a new project opens on empty Main under an editable unique title and is fo
   await startProject(user, "Harbor lights");
   const side = await sidebar();
   expect(side.getByText("Harbor lights")).toBeVisible();
-  expect(side.getByText("Main · empty")).toBeVisible();
+  // Empty Main holds no retained result to open.
+  expect(screen.queryAllByRole("link").filter((link) => /^\/(results|main\/revisions)\//.test(link.getAttribute("href") ?? ""))).toEqual([]);
 
   await user.click(side.getByRole("button", { name: "All projects" }));
   const projects = await chooser();
@@ -131,22 +150,23 @@ test("a conversation gets its scripted reply and, with the open project, survive
   await startProject(user, "Harbor lights");
 
   await send(user, "a quiet harbor at night");
-  const thread = within(await screen.findByRole("complementary", { name: "Conversation" }));
+  const thread = await conversation();
   expect(await thread.findByText("a quiet harbor at night")).toBeVisible();
-  // The operator's message and the scripted reply are the thread's two paragraphs; the reply has finished, so nothing is left to stop.
-  await waitFor(() => expect(thread.getAllByRole("paragraph")).toHaveLength(2));
-  expect(screen.queryByRole("button", { name: "Stop reply" })).toBeNull();
+  const recorded = (await screen.findByRole("complementary", { name: "Conversation" })).textContent;
 
   await user.click((await sidebar()).getByRole("button", { name: "All projects" }));
   await user.click((await chooser()).getByRole("button", { name: EXAMPLE }));
   await user.click((await sidebar()).getByRole("button", { name: "All projects" }));
   await user.click((await chooser()).getByRole("button", { name: "Harbor lights" }));
-  expect(await within(await screen.findByRole("complementary", { name: "Conversation" })).findByText("a quiet harbor at night")).toBeVisible();
+  expect(await (await conversation()).findByText("a quiet harbor at night")).toBeVisible();
+  expect((await screen.findByRole("complementary", { name: "Conversation" })).textContent).toBe(recorded);
 
   view.unmount();
   window.history.replaceState(null, "", "/");
   launch();
-  expect(await within(await screen.findByRole("complementary", { name: "Conversation" })).findByText("a quiet harbor at night")).toBeVisible();
+  expect(await (await conversation()).findByText("a quiet harbor at night")).toBeVisible();
+  // The whole thread, the reply included, is recovered as it was.
+  expect((await screen.findByRole("complementary", { name: "Conversation" })).textContent).toBe(recorded);
   expect((await sidebar()).getByText("Harbor lights")).toBeVisible();
 });
 
@@ -157,7 +177,7 @@ test("Reset demo restores only the starting examples and their starting conversa
   await user.click((await sidebar()).getByRole("button", { name: "All projects" }));
   await openExample(user);
   await send(user, "scratch note");
-  expect(await within(await screen.findByRole("complementary", { name: "Conversation" })).findByText("scratch note")).toBeVisible();
+  expect(await (await conversation()).findByText("scratch note")).toBeVisible();
   await openSourceResult(user);
 
   await user.click(within(screen.getByRole("region", { name: "Demo session" })).getByRole("button", { name: "Reset demo" }));
@@ -166,7 +186,7 @@ test("Reset demo restores only the starting examples and their starting conversa
   expect(projects.getByRole("button", { name: EXAMPLE })).toBeVisible();
   expect(projects.queryByRole("button", { name: "Harbor lights" })).toBeNull();
   await openExample(user);
-  expect(await within(await screen.findByRole("complementary", { name: "Conversation" })).findByRole("heading", { name: "Integration" })).toBeVisible();
+  expect(await (await conversation()).findByRole("heading", { name: "Main" })).toBeVisible();
   expect(screen.queryByText("scratch note")).toBeNull();
   expect((await sidebar()).getByRole("link", { name: /^Main/ })).toBeVisible();
 });
