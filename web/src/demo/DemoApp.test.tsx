@@ -111,6 +111,7 @@ test("the populated example opens to a synthetic image with the shared iteration
   // The picture and the card's output are local: a path to the origin would be a request to a server the demo does not have.
   for (const picture of [...result.getAllByRole("img")]) expect(picture.getAttribute("src")).toMatch(/^(data|blob):/);
   expect(result.getAllByRole("img", { name: "Output 1" })).toHaveLength(1);
+  expect(card.getByRole("img", { name: "Output 1" })).toBeVisible();
   expect(result.getByRole("img", { name: "Output 1" })).toBeVisible();
 
   view.unmount();

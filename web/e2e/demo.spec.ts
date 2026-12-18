@@ -38,6 +38,12 @@ test("the operator explores the demo in any order, and refresh and reset behave 
   const [pictureBox, cardBox] = await Promise.all([picture.boundingBox(), card.boundingBox()]);
   expect(pictureBox && cardBox).toBeTruthy();
   expect(pictureBox!.width).toBeGreaterThan(160);
+  // The picture belongs to the iteration card and sits above the fold of a laptop viewport.
+  await expect(card.getByRole("img", { name: "Output 1" })).toHaveCount(1);
+  const viewport = page.viewportSize();
+  expect(viewport).toBeTruthy();
+  expect(pictureBox!.y).toBeGreaterThanOrEqual(0);
+  expect(pictureBox!.y + pictureBox!.height).toBeLessThanOrEqual(viewport!.height);
 
   // Round 2 laptop layout: the image and its card are inside the workspace, which sits beside the conversation.
   const conversation = page.getByRole("complementary", { name: "Conversation" });

@@ -47,15 +47,15 @@ function settingWords({ requested, effective }: IterationSetting): string {
   return requested === effective ? effective : `Requested ${requested}, effective ${effective}`;
 }
 
-function Output({ record, image, identity }: { record: IterationRecord; image: boolean; identity: boolean }) {
+function Output({ record, imageName, identity }: { record: IterationRecord; imageName: string; identity: boolean }) {
   const { output } = record;
   return (
     <Box component="section" aria-label="Output" sx={{ mb: 2 }}>
-      {output.state === "retained" && image && (
+      {output.state === "retained" && (
         <Box
           component="img"
           src={output.url}
-          alt={`Output of ${record.id}`}
+          alt={imageName}
           sx={{ width: "100%", maxWidth: 360, borderRadius: 1, display: "block", bgcolor: "background.paper" }}
         />
       )}
@@ -77,7 +77,7 @@ function Output({ record, image, identity }: { record: IterationRecord; image: b
  * identities beneath. It is read-only: it never offers to render, measure, publish or approve. An absent assessment is
  * plainly unmeasured, never a failure.
  */
-export function IterationCard({ record, identitiesCollapsed = false, imageShownElsewhere = false }: { record: IterationRecord; identitiesCollapsed?: boolean; imageShownElsewhere?: boolean }) {
+export function IterationCard({ record, identitiesCollapsed = false, imageName }: { record: IterationRecord; identitiesCollapsed?: boolean; imageName?: string }) {
   const { execution, parent } = record;
   // A collapsed card keeps the exact identities behind one disclosure; the ordinary card shows them where they belong.
   const exactly = !identitiesCollapsed;
@@ -105,7 +105,7 @@ export function IterationCard({ record, identitiesCollapsed = false, imageShownE
       </Typography>
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
         <Box sx={{ flex: "1 1 280px" }}>
-          <Output record={record} image={!imageShownElsewhere} identity={exactly} />
+          <Output record={record} imageName={imageName ?? `Output of ${record.id}`} identity={exactly} />
         </Box>
         <Box sx={{ flex: "1 1 280px" }}>
           <Part name="Execution">
