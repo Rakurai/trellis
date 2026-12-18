@@ -79,7 +79,7 @@ test("the operator approves two versions, chooses the earlier as Main 1 and find
 
   // A second version: another sampler, seed and reference.
   await page.getByRole("link", { name: /back to main/i }).click();
-  const results = page.locator('a[href^="/results/"]');
+  const results = page.getByRole("region", { name: "Results" }).locator('a[href^="/results/"]');
   await expect(results.first()).toBeVisible();
   const sampler = page.getByRole("combobox", { name: /sampler/i });
   const other = await sampler.evaluate((select: HTMLSelectElement) => [...select.options].find((option) => option.value !== select.value)!.value);
@@ -119,10 +119,11 @@ test("the operator approves two versions, chooses the earlier as Main 1 and find
   await expect(page.getByRole("img", { name: "Output 1" })).toHaveAttribute("src", firstSource);
   await page.getByRole("link", { name: /back to main/i }).click();
   await expect(results.first()).toBeVisible();
-  // The strip may link a result more than once (for example as Main's source), so count distinct results, not links.
+  // Count the results the strip lists, not every link to one: Main's workspace and revision link their source results too.
   const distinctResults = async () => [...new Set(await results.evaluateAll((links) => links.map((link) => link.getAttribute("href")!)))].sort();
   await expect.poll(distinctResults).toEqual([firstAddress, secondAddress].sort());
-  await expect(page.locator('a[href^="/main/revisions/"]')).toHaveCount(1);
+  const revisionLinks = () => page.locator('a[href^="/main/revisions/"]').evaluateAll((links) => [...new Set(links.map((link) => link.getAttribute("href")!))]);
+  await expect.poll(revisionLinks).toEqual(["/main/revisions/1"]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   expect(requested.filter((url) => url.origin !== origin && url.protocol.startsWith("http"))).toEqual([]);

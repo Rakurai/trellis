@@ -1,11 +1,31 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DemoApp } from "./DemoApp";
+import {
+  ROLES,
+  approvals,
+  approve,
+  backToMain,
+  chooseImage,
+  chooseSampler,
+  fixSeed,
+  guardNetwork,
+  launch,
+  openResult,
+  outputPicture,
+  prepare,
+  recorded,
+  refresh,
+  results,
+  revisions,
+  sendExample,
+  setNumber,
+  startProject,
+} from "./operator";
 
 /*
  * Approving a first render and choosing an earlier result as Main 1 in the demo (#327), as an operator sees it: `DemoApp` over the
  * tab's storage, a refresh being a second render over the same storage, and a global `fetch` that fails the test if anything
- * reaches it. The operator's journey, not the demo's internals, is what these fix.
+ * reaches it (see `operator.tsx`). The operator's journey, not the demo's internals, is what these fix.
  *
  * Vocabulary shared with `PrepareWorkflow.test.tsx` (radio groups per role, numeric grain and seed, the "Expected output" picture,
  * the example button) and with the app's own result surfaces ("Result", "Iteration", "Acceptance" regions, "Back to Main", the
@@ -13,151 +33,12 @@ import { DemoApp } from "./DemoApp";
  *   - on the prepared draft, a button whose name contains "approve" that is offered only once every image is chosen and settings
  *     are valid; pressing it runs one simulated execution and leaves the operator on that result's page;
  *   - a native select named by "sampler" among the draft's settings;
- *   - Main's working place lists every result of the project as a link to its `/results/<id>` address;
+ *   - Main's working place lists every result of the project in its "Results" region as a link to its `/results/<id>` address;
  *   - on a result's page, a button whose name contains "accept" offers it as Main, until Main has a revision.
  * No sentence of copy, order of paragraphs or component structure is fixed.
  */
 
-let network: ReturnType<typeof vi.fn>;
-
-beforeEach(() => {
-  window.sessionStorage.clear();
-  window.history.replaceState(null, "", "/");
-  network = vi.fn(() => Promise.reject(new Error("The demo reached the network.")));
-  vi.stubGlobal("fetch", network);
-});
-
-afterEach(() => {
-  expect(network).not.toHaveBeenCalled();
-  vi.unstubAllGlobals();
-});
-
-type User = ReturnType<typeof userEvent.setup>;
-
-const ROLES = ["Composition", "Palette", "Texture"] as const;
-
-const launch = () => render(<DemoApp storage={window.sessionStorage} />);
-const refresh = (view: ReturnType<typeof launch>) => {
-  const where = window.location.pathname;
-  view.unmount();
-  window.history.replaceState(null, "", where);
-  return launch();
-};
-
-const conversation = () => screen.getByRole("complementary", { name: "Conversation" });
-
-async function startProject(user: User, title: string) {
-  const field = await screen.findByRole("textbox", { name: "Project title" });
-  await user.clear(field);
-  await user.type(field, title);
-  await user.click(screen.getByRole("button", { name: "Start project" }));
-  await screen.findByRole("complementary", { name: "Conversation" });
-}
-
-/** The operator uses the example description exactly as offered, and sends it. */
-async function sendExample(user: User) {
-  await user.click(await screen.findByRole("button", { name: /example/i }));
-  const before = conversation().textContent?.length ?? 0;
-  await user.click(screen.getByRole("button", { name: "Send" }));
-  await waitFor(() => expect(conversation().textContent?.length ?? 0).toBeGreaterThan(before));
-  await screen.findByRole("radiogroup", { name: /composition/i });
-}
-
-const slot = (role: string) => screen.findByRole("radiogroup", { name: new RegExp(role, "i") });
-
-async function chooseImage(user: User, role: string, index: number) {
-  await user.click(within(await slot(role)).getAllByRole("radio")[index] as HTMLElement);
-}
-
-function numeric(name: RegExp): HTMLInputElement {
-  return (screen.queryByRole("spinbutton", { name }) ?? screen.getByRole("slider", { name })) as HTMLInputElement;
-}
-
-async function setNumber(user: User, name: RegExp, value: string) {
-  const control = numeric(name);
-  if (control.type === "range") {
-    fireEvent.change(control, { target: { value } });
-    return;
-  }
-  await user.clear(control);
-  await user.type(control, value);
-}
-
-/** Keeps the seed the operator types: where a policy says how the seed is chosen, picks the one that is not a random draw. */
-async function fixSeed(user: User, value: string) {
-  const policy = screen.queryByRole("radiogroup", { name: /seed/i });
-  if (policy) {
-    const [keep] = within(policy).getAllByRole("radio", { name: /^(?!.*(random|draw))/i });
-    await user.click(keep as HTMLElement);
-  }
-  await setNumber(user, /seed/i, value);
-}
-
-async function chooseSampler(user: User) {
-  const select = screen.getByRole("combobox", { name: /sampler/i }) as HTMLSelectElement;
-  const other = [...select.options].find((option) => option.value !== select.value);
-  expect(other).toBeDefined();
-  await user.selectOptions(select, (other as HTMLOptionElement).value);
-}
-
-/** The draft, filled in: one image for each role and a seed the operator typed. */
-async function prepare(user: User, picks: [number, number, number], seed: string) {
-  for (const [index, role] of ROLES.entries()) await chooseImage(user, role, picks[index] as number);
-  await fixSeed(user, seed);
-}
-
-const approvals = () => screen.queryAllByRole("button", { name: /approve/i }).filter((button) => !(button as HTMLButtonElement).disabled);
-
-/** Approves the prepared draft and waits for the result it leaves the operator on. */
-async function approve(user: User) {
-  const [button] = approvals();
-  expect(button).toBeDefined();
-  await user.click(button as HTMLElement);
-  return within(await screen.findByRole("region", { name: "Result" }));
-}
-
-const hrefs = (pattern: RegExp) => [...new Set(screen.queryAllByRole("link").map((link) => link.getAttribute("href") ?? "").filter((href) => pattern.test(href)))];
-const results = () => hrefs(/^\/results\//);
-const revisions = () => hrefs(/^\/main\/revisions\//);
-
-async function backToMain(user: User) {
-  await user.click(await screen.findByRole("link", { name: /back to main/i }));
-  await screen.findByRole("radiogroup", { name: /composition/i });
-}
-
-/** Opens the earlier result the working place lists at `href`, as the operator would from Main. */
-async function openResult(user: User, href: string) {
-  const link = screen.getAllByRole("link").find((each) => each.getAttribute("href") === href);
-  expect(link).toBeDefined();
-  await user.click(link as HTMLElement);
-  return within(await screen.findByRole("region", { name: "Result" }));
-}
-
-/** The single picture the result page shows for its output, which is shown once. */
-function outputPicture(result: ReturnType<typeof within>) {
-  const [picture, ...rest] = result.getAllByRole("img", { name: "Output 1" });
-  expect(rest).toEqual([]);
-  expect(picture?.getAttribute("src")).toMatch(/^data:/);
-  return picture?.getAttribute("src") ?? "";
-}
-
-/** Opens every collapsed disclosure inside `area`, including ones that appear as others open. */
-async function openDisclosures(user: User, area: HTMLElement) {
-  for (let pass = 0; pass < 5; pass += 1) {
-    const closed = within(area).queryAllByRole("button", { expanded: false });
-    if (closed.length === 0) return;
-    for (const control of closed) await user.click(control);
-  }
-}
-
-/** What a result's card says about the Composition input and the settings, with the exact identities opened. */
-async function recorded(user: User, result: ReturnType<typeof within>) {
-  const card = await result.findByRole("region", { name: "Iteration" });
-  const filename = within(card).getByRole("listitem", { name: "Composition" }).textContent;
-  await openDisclosures(user, card);
-  const identity = within(card).queryAllByText(/^Composition\s+\S+$/).map((each) => each.textContent);
-  return { filename, identity, settings: within(card).getByRole("list", { name: "Settings" }).textContent ?? "" };
-}
+guardNetwork();
 
 test("the expected output follows each input: composition, palette, texture and grain each change it, and the same choices bring it back", async () => {
   const user = userEvent.setup();
