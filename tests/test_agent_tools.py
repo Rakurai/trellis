@@ -164,20 +164,6 @@ def test_a_tool_call_runs_the_operation_with_the_agents_arguments_and_returns_it
     assert json.loads(text_of(refused)) == {"kind": "refused", "reason": "not_found", "message": "No such version."}
 
 
-def test_an_operation_that_raises_is_reported_without_its_text_and_logged_by_class_only(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    caplog.set_level(logging.DEBUG)
-    operations = RecordingOperations(draft=RuntimeError("RAW-RUNNER-TEXT /home/me/secret"))
-
-    (result,) = calls(operations, (DRAFT_RUN_CONFIG, {"based_on": "CANARY-ARG-9"}))
-
-    assert result.is_error is True
-    assert "RAW-RUNNER-TEXT" not in text_of(result) and "/home/me" not in text_of(result)
-    assert "RAW-RUNNER-TEXT" not in caplog.text and "CANARY-ARG-9" not in caplog.text
-    assert "RuntimeError" in caplog.text
-
-
 def test_the_agent_can_call_each_evidence_operation_and_the_argument_free_ones_run_with_no_arguments() -> None:
     operations = RecordingOperations()
 

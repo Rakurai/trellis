@@ -39,10 +39,6 @@ logger = logging.getLogger("trellis_studio")
 SERVER = "trellis"
 ALLOWED_TOOLS = [f"mcp__{SERVER}__{name}" for name in OPERATION_NAMES]
 
-_FAILED = (
-    '{"kind": "refused", "reason": "unavailable", "message": "Trellis could not complete this operation because of '
-    'an internal error. Read the proposal again to see whether anything changed before you continue."}'
-)
 _NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.\-]")
 _MAX_NAME = 80
 
@@ -136,14 +132,12 @@ def _wire(result: OperationResult) -> dict[str, Any]:
 
 
 def _handler(
-    name: str, call: Callable[[Any], Awaitable[OperationResult]]
+    call: Callable[[Any], Awaitable[OperationResult]],
 ) -> Callable[[Any], Awaitable[dict[str, Any]]]:
+    """The operations already refuse in words when they fail, so nothing is caught here."""
+
     async def handle(arguments: Any) -> dict[str, Any]:
-        try:
-            return _wire(await call(arguments))
-        except Exception as error:
-            logger.error("agent tool %s failed: %s", name, type(error).__name__)
-            return {"content": [{"type": "text", "text": _FAILED}], "is_error": True}
+        return _wire(await call(arguments))
 
     return handle
 
@@ -162,34 +156,34 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
 
     tools: list[SdkMcpTool[Any]] = [
         tool(LIST_REFERENCES, _LIST_DESCRIPTION, {"type": "object", "properties": {}})(
-            _handler(LIST_REFERENCES, list_references)
+            _handler(list_references)
         ),
         tool(READ_PROPOSAL_VERSION, _READ_DESCRIPTION, _schema(ReadArguments))(
-            _handler(READ_PROPOSAL_VERSION, operations.read_proposal_version)
+            _handler(operations.read_proposal_version)
         ),
         tool(DRAFT_RUN_CONFIG, _DRAFT_DESCRIPTION, _schema(DraftArguments))(
-            _handler(DRAFT_RUN_CONFIG, operations.draft_run_config)
+            _handler(operations.draft_run_config)
         ),
         tool(READ_RESULT, _RESULT_DESCRIPTION, _schema(ReadResultArguments))(
-            _handler(READ_RESULT, operations.read_result)
+            _handler(operations.read_result)
         ),
         tool(LIST_MAIN_REVISIONS, _MAIN_DESCRIPTION, {"type": "object", "properties": {}})(
-            _handler(LIST_MAIN_REVISIONS, list_main_revisions)
+            _handler(list_main_revisions)
         ),
         tool(LIST_FORKS, _FORKS_DESCRIPTION, {"type": "object", "properties": {}})(
-            _handler(LIST_FORKS, list_forks)
+            _handler(list_forks)
         ),
         tool(LIST_INSTALLED_RESOURCES, _INSTALLED_DESCRIPTION, _schema(InstalledResourcesArguments))(
-            _handler(LIST_INSTALLED_RESOURCES, operations.list_installed_resources)
+            _handler(operations.list_installed_resources)
         ),
         tool(READ_WORKFLOW_TEXT, _WORKFLOW_TEXT_DESCRIPTION, _schema(ReadWorkflowTextArguments))(
-            _handler(READ_WORKFLOW_TEXT, operations.read_workflow_text)
+            _handler(operations.read_workflow_text)
         ),
         tool(READ_MAIN_REVISION, _MAIN_REVISION_DESCRIPTION, _schema(ReadMainRevisionArguments))(
-            _handler(READ_MAIN_REVISION, operations.read_main_revision)
+            _handler(operations.read_main_revision)
         ),
         tool(READ_IMAGE, _IMAGE_DESCRIPTION, _schema(ReadImageArguments))(
-            _handler(READ_IMAGE, operations.read_image)
+            _handler(operations.read_image)
         ),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)

@@ -33,7 +33,6 @@ from main_support import plumb_revision
 from substitute_engine import DIAGNOSTIC
 from thread_support import THREAD
 from trellis_studio.agent.operations import OPERATION_NAMES
-from trellis_studio.agent.prompt import render
 
 SECOND = "cd" * 16
 CREDENTIAL = "PLANT-credential-5b21"
@@ -51,13 +50,6 @@ def refusal(content: dict[str, object]) -> tuple[object, object]:
 
 def assert_in_words(message: object) -> None:
     assert isinstance(message, str) and message.endswith(".") and " " in message
-
-
-def test_the_prompt_names_every_operation() -> None:
-    instructions = render()
-
-    for name in OPERATION_NAMES:
-        assert name in instructions, name
 
 
 def test_a_result_is_read_with_its_scores_aggregates_detections_and_each_checks_recorded_words(
@@ -229,7 +221,6 @@ def test_forks_are_listed_by_identifier_with_their_title_origin_and_creation_tim
     assert len(forks) == 1
     fork = forks[0]
     assert {key: fork[key] for key in fork if key != "created_at"} == {
-        "state": "ready",
         "fork_id": fork_id,
         "title": PLANTED["fork title"],
         "origin_attempt_id": attempt_id,

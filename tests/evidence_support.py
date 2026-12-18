@@ -36,9 +36,9 @@ nothing the agent sent.
   "run_config_version", "evaluation_version", "outputs": [{"slot_id", "index", "status", "scores", "checks",
   "detections", "image"}], "aggregates", "checks"}` from the
   revision's recorded evidence. A number with no revision is refused with `not_found`.
-- `list_forks` (no arguments) answers `{"forks": [...]}` in the order of the fork list route: a readable fork is
-  `{"state": "ready", "fork_id", "title", "origin_attempt_id", "run_config_version", "created_at"}` where `title` is the
-  one the operator sees, and a damaged one is `{"state": "damaged", "fork_id"}`.
+- `list_forks` (no arguments) answers `{"forks": [...]}` in the order of the fork list route: a fork is
+  `{"fork_id", "title", "origin_attempt_id", "run_config_version", "created_at"}` where `title` is the
+  one the operator sees.
 - A failure to read what an operation needs (an unreadable attempt record, an unreadable Main) is a refusal with reason
   `unavailable` in words, and the reply and the project carry on.
 """
