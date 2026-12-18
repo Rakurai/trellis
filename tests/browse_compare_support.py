@@ -38,6 +38,7 @@ from pathlib import Path
 
 from browse_history_support import (
     _commit_on,  # pyright: ignore[reportPrivateUsage]
+    baseline_directory,
     empty_target,
     write_baseline_artifacts,
 )
@@ -126,7 +127,7 @@ def measured_baseline(target: OptimusTarget, run: str, metrics: dict[str, float]
     )
     block = json.dumps({"metrics_before": {}, "metrics_after": metrics}, indent=2)
     commit = _commit_on(target, run, f"clo: baseline {run}\n\n{trailers}\n\n```clo-metrics\n{block}\n```")
-    write_baseline_artifacts(target, run)
+    write_baseline_artifacts(baseline_directory(target, run), run)
     return commit
 
 

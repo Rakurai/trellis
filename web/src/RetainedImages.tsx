@@ -1,5 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import { sectionLabel } from "./browseStyles";
+import { missingEvidenceLine } from "./RecordedAttemptDetails";
 import type { OutputEvidence, RetainedImage, RetainedOutput } from "./runQueries";
 
 /** One retained image, or the studio's words for why there is none. Both sides of a comparison use it. */
@@ -22,14 +23,15 @@ export function RetainedPicture({ image, alt, thumb = false }: { image: Retained
 const evidenceText = { fontSize: 12.5, color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 
 /**
- * What the manifest records for one slot, as ordinary text: scores, checks, detections and the recorded error. Each part appears
+ * What the manifest records for one slot, as ordinary text: scores, checks, detections, missing evidence and the recorded error. Each part appears
  * only where the record has it, and none depends on the slot's image. The lines sit in a labeled group, so the surrounding
  * output list keeps one list item per slot.
  */
 export function OutputEvidenceDetails({ evidence, label }: { evidence: OutputEvidence; label: string }) {
   const scores = evidence.scores ? Object.entries(evidence.scores) : [];
   const detections = evidence.detections ? Object.entries(evidence.detections) : [];
-  if (scores.length === 0 && evidence.checks.length === 0 && detections.length === 0 && evidence.error === null) return null;
+  const missing = evidence.missing_evidence ?? [];
+  if (scores.length === 0 && evidence.checks.length === 0 && detections.length === 0 && missing.length === 0 && evidence.error === null) return null;
   return (
     <Box role="group" aria-label={`Recorded evidence · ${label}`} sx={{ mt: 0.5 }}>
       {scores.map(([axis, value]) => (
@@ -42,6 +44,9 @@ export function OutputEvidenceDetails({ evidence, label }: { evidence: OutputEvi
       ))}
       {detections.map(([element, verdict]) => (
         <Typography component="p" key={`detection ${element}`} sx={{ ...evidenceText, m: 0 }}>{`Detection ${element}: ${verdict}`}</Typography>
+      ))}
+      {missing.map((entry, position) => (
+        <Typography component="p" key={`missing ${position}`} sx={{ ...evidenceText, m: 0 }}>{missingEvidenceLine(entry)}</Typography>
       ))}
       {evidence.error !== null && <Typography component="p" sx={{ ...evidenceText, m: 0 }}>{`Error: ${evidence.error}`}</Typography>}
     </Box>

@@ -50,7 +50,6 @@ from trellis_studio.engine_adapter import (
     MalformedReport,
     NotYetReported,
     Output,
-    OutputIdentity,
     ProcessIdentity,
     RenderFailed,
     Running,
@@ -64,6 +63,7 @@ from trellis_studio.qualification import Cause, MissingSlot, PresentSlot, Verdic
 from trellis_studio.recorded_evidence import (
     CheckSummary,
     DetectionObservation,
+    OutputIdentity,
     RecordedCheck,
     RecordedFailure,
     RecordedMissingEvidence,

@@ -7,9 +7,10 @@ out, never touches `HEAD`, the index or the working tree, and never picks a run 
 through the project-store boundary.
 
 A run's baseline is told apart from its experiments by what the producer wrote. A measured baseline states
-`CLO-Baseline: measured` and this run, and no experiment, outcome or output-directory line; its media sit in the
-run's `baseline` directory. The older producer's run start is a commit with the exact subject `clo: start run <run>`
-and no `CLO-` line: it measured nothing and has no image. A subject without the marker is never read as a baseline.
+`CLO-Baseline: measured` and this run, and no experiment or outcome line; its media sit where its `CLO-Output-Dir`
+line says, else in the run's `baseline` directory. A run start is a commit with the exact subject
+`clo: start run <run>` and no `CLO-` line: it measured nothing and has no image. A subject without the marker is
+never read as a baseline.
 """
 
 import hashlib
@@ -17,7 +18,6 @@ import json
 import math
 import re
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
@@ -27,18 +27,15 @@ from pydantic import BaseModel, Field
 
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import git_command, git_environment
+from trellis_studio.recorded_evidence import ImageUnavailableReason, OutputStatus, RecordedOutput, RecordedResult
 from trellis_studio.retained_image import (
     AvailableImage,
     ExperimentImage,
-    ImageUnavailableReason,
     OutputEvidence,
-    OutputSlot,
-    OutputStatus,
-    RecordedLocation,
     RecordedManifest,
-    read_image,
+    evidence_of,
     read_manifest,
-    read_outputs,
+    read_output_record,
     unavailable,
 )
 from trellis_studio.workflow_sources import (
@@ -212,7 +209,10 @@ def _runs(project: Path) -> list[_Run]:
 @dataclass(frozen=True)
 class _Record:
     entry: ExperimentEntry
-    location: RecordedLocation
+    output_dir: str | None
+    """The project-relative directory under `clo/output` the record's `CLO-Output-Dir` names, as written."""
+    ambiguous: bool
+    """True when the message states different values for an identity line, so no value can be trusted."""
     abandonment: Abandonment | None
     constraints: tuple[tuple[str, str], ...] = ()
     """The record's `CLO-Constraint` lines in recorded order, one entry per name, its last status."""
@@ -226,6 +226,7 @@ class _Baseline:
     commit: str
     primary_metric: str | None
     primary_value: float | None
+    output_dir: str | None
 
 
 @dataclass(frozen=True)
@@ -244,6 +245,10 @@ def _number(text: str | None) -> float | None:
         return None
     value = float(text)
     return value if math.isfinite(value) else None
+
+
+def _first(stated: dict[str, list[str]], key: str) -> str | None:
+    return stated[key][0] if key in stated else None
 
 
 def _abandonment(stated: dict[str, list[str]]) -> Abandonment | None:
@@ -301,17 +306,12 @@ def _history(project: Path, run: _Run) -> _History:
             continue
         if "CLO-Experiment" in stated and "CLO-Outcome" in stated:
             experiment = stated["CLO-Experiment"][0]
-            location = RecordedLocation(
-                run=run.name,
-                experiment=experiment,
-                output_dir=stated["CLO-Output-Dir"][0] if "CLO-Output-Dir" in stated else None,
-                ambiguous=ambiguous,
-            )
             entry = ExperimentEntry(commit=commit, experiment=experiment, outcome=stated["CLO-Outcome"][0])
             found.append(
                 _Record(
                     entry,
-                    location,
+                    None if ambiguous else _first(stated, "CLO-Output-Dir"),
+                    ambiguous,
                     _abandonment(stated),
                     _constraints(message),
                     tuple(_PARENT.findall(message)),
@@ -321,7 +321,7 @@ def _history(project: Path, run: _Run) -> _History:
         elif (
             baseline is None
             and set(stated.get("CLO-Baseline", [])) == {MEASURED_MARKER}
-            and not any(key in stated for key in ("CLO-Experiment", "CLO-Outcome", "CLO-Output-Dir"))
+            and not any(key in stated for key in ("CLO-Experiment", "CLO-Outcome"))
             and len(set(stated["CLO-Run"])) == 1
         ):
             metrics, values = set(stated.get("CLO-Primary-Metric", [])), set(stated.get("CLO-Primary-After", []))
@@ -329,6 +329,7 @@ def _history(project: Path, run: _Run) -> _History:
                 commit,
                 next(iter(metrics)) if len(metrics) == 1 else None,
                 _number(next(iter(values))) if len(values) == 1 else None,
+                None if ambiguous else _first(stated, "CLO-Output-Dir") or f"{run.name}/{BASELINE_DIRECTORY}",
             )
     return _History(baseline, start, found)
 
@@ -389,79 +390,70 @@ def _find(project: Path, run_id: str, commit: str) -> tuple[_Run, _Record]:
     return run, record
 
 
-def _image_url(run: _Run, commit: str) -> str:
-    return f"/api/project/runs/{run.id}/experiments/{commit}/image"
+def _output_url(prefix: str, output: RecordedOutput) -> str:
+    identity = output.identity
+    return f"{prefix}/outputs/{identity.replica_index}/{quote(identity.node_id, safe='')}/{identity.output_index}/image"
 
 
-def _output_url(run: _Run, commit: str, slot: OutputSlot) -> str:
-    node = quote(slot.node, safe="")
-    return f"/api/project/runs/{run.id}/experiments/{commit}/outputs/{slot.replica}/{node}/{slot.index}/image"
-
-
-def _baseline_image_url(run: _Run) -> str:
-    return f"/api/project/runs/{run.id}/baseline/image"
-
-
-def _baseline_output_url(run: _Run, slot: OutputSlot) -> str:
-    node = quote(slot.node, safe="")
-    return f"/api/project/runs/{run.id}/baseline/outputs/{slot.replica}/{node}/{slot.index}/image"
-
-
-def _shown(content: bytes | ImageUnavailableReason, url: str) -> ExperimentImage:
-    return unavailable(content) if isinstance(content, ImageUnavailableReason) else AvailableImage(url=url)
+def _shown(image: Path | ImageUnavailableReason, url: str) -> ExperimentImage:
+    return unavailable(image) if isinstance(image, ImageUnavailableReason) else AvailableImage(url=url)
 
 
 def _shown_outputs(
-    slots: list[OutputSlot] | ImageUnavailableReason, image_url: str, output_url: Callable[[OutputSlot], str]
+    record: RecordedResult | ImageUnavailableReason, prefix: str
 ) -> tuple[ExperimentImage, list[ExperimentOutput]]:
-    """The single image and the per-slot outputs of a record's verified slots."""
-    if isinstance(slots, ImageUnavailableReason):
-        return unavailable(slots), []
-    if len(slots) == 1:
-        image = _shown(slots[0].content, image_url)
-    else:
-        image = unavailable(ImageUnavailableReason.UNSUPPORTED_LAYOUT)
+    """The single image and the per-slot outputs of a record's manifest. `prefix` is the record's URL, whose
+    `/image` is the single image of a record with one slot."""
+    if isinstance(record, ImageUnavailableReason):
+        return unavailable(record), []
+    slots = record.outputs
+    image = (
+        _shown(slots[0].image, f"{prefix}/image")
+        if len(slots) == 1
+        else unavailable(ImageUnavailableReason.UNSUPPORTED_LAYOUT)
+    )
     # A record with one slot shows that slot under its single-image link, so `outputs[0].image` is `image`.
     outputs = [
         ExperimentOutput(
-            replica=slot.replica,
-            node=slot.node,
-            index=slot.index,
+            replica=slot.identity.replica_index,
+            node=slot.identity.node_id,
+            index=slot.identity.output_index,
             result=slot.status,
-            image=image if len(slots) == 1 else _shown(slot.content, output_url(slot)),
-            evidence=slot.evidence,
+            image=image if len(slots) == 1 else _shown(slot.image, _output_url(prefix, slot)),
+            evidence=evidence_of(slot),
         )
         for slot in slots
     ]
     return image, outputs
 
 
-def _verified(slots: list[OutputSlot] | ImageUnavailableReason, replica: int, node: str, index: int) -> bytes:
-    """The bytes of the one slot that verifies under this key, or output_not_found. A corrupt neighbor that reports
-    the same replica, node and index never hides a slot that verifies, because only an owned identity verifies and
-    an owned identity is stated once per replica; a key only unverifiable slots share answers not found, and no
-    other slot's bytes ever stand in."""
-    verified = (
+def _bytes(record: RecordedResult | ImageUnavailableReason, key: tuple[int, str, int] | None) -> bytes:
+    """The bytes of the verified image under this replica, node and index (or of the single slot when `key` is None),
+    or output_not_found. A slot has an identity of its own, so no other slot's bytes ever stand in."""
+    found = (
         []
-        if isinstance(slots, ImageUnavailableReason)
+        if isinstance(record, ImageUnavailableReason)
         else [
-            slot.content
-            for slot in slots
-            if (slot.replica, slot.node, slot.index) == (replica, node, index) and isinstance(slot.content, bytes)
+            slot.image
+            for slot in record.outputs
+            if key is None or (slot.identity.replica_index, slot.identity.node_id, slot.identity.output_index) == key
         ]
     )
-    if len(verified) != 1:
-        raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That record has no such output to show.")
-    return verified[0]
+    if len(found) == 1 and isinstance(found[0], Path):
+        try:
+            return found[0].read_bytes()
+        except OSError:
+            pass
+    raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That record has no such output to show.")
+
+
+def _experiment_prefix(run: _Run, commit: str) -> str:
+    return f"/api/project/runs/{run.id}/experiments/{commit}"
 
 
 def read_experiment(project: Path, run_id: str, commit: str) -> ExperimentView:
     run, record = _find(project, run_id, commit)
-    image, outputs = _shown_outputs(
-        read_outputs(project, record.location),
-        _image_url(run, commit),
-        lambda slot: _output_url(run, commit, slot),
-    )
+    image, outputs = _shown_outputs(read_output_record(project, record.output_dir), _experiment_prefix(run, commit))
     return ExperimentView(
         run=RunReference(id=run.id, branch=run.branch),
         commit=record.entry.commit,
@@ -469,7 +461,7 @@ def read_experiment(project: Path, run_id: str, commit: str) -> ExperimentView:
         outcome=record.entry.outcome,
         abandonment=record.abandonment,
         message=_message(project, record.entry.commit),
-        manifest=read_manifest(project, record.location),
+        manifest=read_manifest(project, record.output_dir),
         image=image,
         outputs=outputs,
     )
@@ -478,38 +470,28 @@ def read_experiment(project: Path, run_id: str, commit: str) -> ExperimentView:
 def read_experiment_image(project: Path, run_id: str, commit: str) -> bytes:
     """The PNG bytes of a one-slot experiment, or output_not_found when it has no single verified image."""
     _, record = _find(project, run_id, commit)
-    content = read_image(project, record.location)
-    if isinstance(content, ImageUnavailableReason):
-        raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That experiment has no image to show.")
-    return content
+    return _bytes(read_output_record(project, record.output_dir), None)
 
 
 def read_experiment_output(project: Path, run_id: str, commit: str, replica: int, node: str, index: int) -> bytes:
     """The PNG bytes of one output slot, verified again now, or output_not_found."""
     _, record = _find(project, run_id, commit)
-    return _verified(read_outputs(project, record.location), replica, node, index)
+    return _bytes(read_output_record(project, record.output_dir), (replica, node, index))
 
 
-def _measured(project: Path, run_id: str) -> tuple[_Run, _Baseline, RecordedLocation]:
-    """The run and its measured baseline with the one location its media may be read from: the run's `baseline`
-    directory, claimed under the identity `baseline`. A run without a measured baseline has none."""
+def _measured(project: Path, run_id: str) -> tuple[_Run, _Baseline]:
+    """The run and its measured baseline. A run without a measured baseline has none."""
     run = _run(project, run_id)
     baseline = _history(project, run).baseline
     if baseline is None:
         raise StudioError(ErrorKind.BASELINE_NOT_FOUND, "That run records no measured baseline.")
-    location = RecordedLocation(
-        run=run.name,
-        experiment=BASELINE_DIRECTORY,
-        output_dir=f"{run.name}/{BASELINE_DIRECTORY}",
-        ambiguous=False,
-    )
-    return run, baseline, location
+    return run, baseline
 
 
 def read_baseline(project: Path, run_id: str) -> BaselineView:
-    run, baseline, location = _measured(project, run_id)
+    run, baseline = _measured(project, run_id)
     image, outputs = _shown_outputs(
-        read_outputs(project, location), _baseline_image_url(run), lambda slot: _baseline_output_url(run, slot)
+        read_output_record(project, baseline.output_dir), f"/api/project/runs/{run.id}/baseline"
     )
     return BaselineView(
         run=RunReference(id=run.id, branch=run.branch),
@@ -523,17 +505,14 @@ def read_baseline(project: Path, run_id: str) -> BaselineView:
 
 def read_baseline_image(project: Path, run_id: str) -> bytes:
     """The PNG bytes of a one-slot baseline, or output_not_found when it has no single verified image."""
-    _, _, location = _measured(project, run_id)
-    content = read_image(project, location)
-    if isinstance(content, ImageUnavailableReason):
-        raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That baseline has no image to show.")
-    return content
+    _, baseline = _measured(project, run_id)
+    return _bytes(read_output_record(project, baseline.output_dir), None)
 
 
 def read_baseline_output(project: Path, run_id: str, replica: int, node: str, index: int) -> bytes:
     """The PNG bytes of one baseline output slot, verified again now, or output_not_found."""
-    _, _, location = _measured(project, run_id)
-    return _verified(read_outputs(project, location), replica, node, index)
+    _, baseline = _measured(project, run_id)
+    return _bytes(read_output_record(project, baseline.output_dir), (replica, node, index))
 
 
 BaseKind = Literal["experiment", "baseline", "start"]
@@ -663,7 +642,7 @@ def _recorded_parent(run: _Run, history: _History, index: int, record: _Record) 
     if history.baseline is not None and history.baseline.commit == commit:
         return _Anchor(run, commit, None, "baseline")
     earlier = next((item for item in history.records[:index] if item.entry.commit == commit), None)
-    if earlier is None or earlier.location.ambiguous:
+    if earlier is None or earlier.ambiguous:
         return _UNRESOLVED
     return _record_anchor(run, earlier)
 
@@ -673,7 +652,7 @@ def _derived_parent(run: _Run, history: _History, index: int) -> _Anchor | BaseU
     else the run's measured baseline. A preceding record whose identity lines disagree cannot be classed, so it
     leaves the parent unresolved instead of being skipped."""
     for earlier in reversed(history.records[:index]):
-        if earlier.location.ambiguous:
+        if earlier.ambiguous:
             return _UNRESOLVED
         if earlier.entry.outcome == "success" and all(status == "passed" for _, status in earlier.constraints):
             return _record_anchor(run, earlier)
@@ -818,7 +797,7 @@ def read_comparison(project: Path, run_id: str, commit: str, base: str | None) -
         if found is None:
             raise StudioError(ErrorKind.BASE_NOT_FOUND, "No run records a revision with that commit to compare with.")
         anchor = found
-    elif record.location.ambiguous:
+    elif record.ambiguous:
         anchor = _UNRESOLVED
     elif record.parents:
         anchor = _recorded_parent(run, history, index, record)

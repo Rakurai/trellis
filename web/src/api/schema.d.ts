@@ -1674,15 +1674,6 @@ export interface components {
              */
             sent_at: string;
         };
-        /** OutputCheck */
-        OutputCheck: {
-            /** Name */
-            name: string;
-            /** Status */
-            status: string;
-            /** Reason */
-            reason?: string | null;
-        };
         /**
          * OutputEvidence
          * @description What the manifest records for one output slot, as stated. Each part is absent where the record has none.
@@ -1693,11 +1684,13 @@ export interface components {
                 [key: string]: number;
             } | null;
             /** Checks */
-            checks: components["schemas"]["OutputCheck"][];
+            checks: components["schemas"]["RecordedCheck"][];
             /** Detections */
             detections: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
+            /** Missing Evidence */
+            missing_evidence: components["schemas"]["RecordedMissingEvidence"][] | null;
             /** Error */
             error: string | null;
         };
@@ -1823,13 +1816,14 @@ export interface components {
         };
         /**
          * RecordedMissingEvidence
-         * @description Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written.
+         * @description Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written. An entry
+         *     about the whole output, such as `analyst_not_configured`, has no target.
          */
         RecordedMissingEvidence: {
             /** Kind */
             kind: string;
             /** Target */
-            target: string;
+            target?: string | null;
         };
         /** ReferenceBinding */
         ReferenceBinding: {

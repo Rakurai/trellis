@@ -5457,35 +5457,6 @@
         ],
         "title": "OperatorEntry"
       },
-      "OutputCheck": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "status"
-        ],
-        "title": "OutputCheck"
-      },
       "OutputEvidence": {
         "properties": {
           "scores": {
@@ -5504,7 +5475,7 @@
           },
           "checks": {
             "items": {
-              "$ref": "#/components/schemas/OutputCheck"
+              "$ref": "#/components/schemas/RecordedCheck"
             },
             "type": "array",
             "title": "Checks"
@@ -5528,6 +5499,20 @@
             ],
             "title": "Detections"
           },
+          "missing_evidence": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RecordedMissingEvidence"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Evidence"
+          },
           "error": {
             "anyOf": [
               {
@@ -5545,6 +5530,7 @@
           "scores",
           "checks",
           "detections",
+          "missing_evidence",
           "error"
         ],
         "title": "OutputEvidence",
@@ -5855,17 +5841,23 @@
             "title": "Kind"
           },
           "target": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Target"
           }
         },
         "type": "object",
         "required": [
-          "kind",
-          "target"
+          "kind"
         ],
         "title": "RecordedMissingEvidence",
-        "description": "Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written."
+        "description": "Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written. An entry\nabout the whole output, such as `analyst_not_configured`, has no target."
       },
       "ReferenceBinding": {
         "properties": {

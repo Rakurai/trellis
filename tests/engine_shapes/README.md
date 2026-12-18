@@ -13,6 +13,7 @@ Files:
 
 - `status.running.json`, `status.complete.json`, `status.failed-unreachable.json`: `status.json`. The engine writes no progress count while running.
 - `manifest.complete-scored-stub.json`: a one-output run scored by the placeholder scorer (`evaluator.kind` is `stub`, every axis 0.0).
+- `manifest.complete-unjudged-pipeline.json`: a pipeline run with no analyst configured, as the producer serializes it: the one output is `evaluator_failed_with_image` with a whole-output `missing_evidence` entry whose `target` is `null`, and the digest is a placeholder a test replaces with its image's.
 - `manifest.failed-submit-rejected.json`: a run ComfyUI rejected at submit. Every slot is `missing`, and the process still exits 0.
 - `goal.yaml`, `bindings.yaml`: what Trellis writes into the per-attempt target. Trellis writes them as JSON, which is valid YAML.
 - `import.stdout.json`, `evaluate.stdout.json`: the stdout of `comfy-opt import` and `clo evaluate -o json`.

@@ -1,0 +1,52 @@
+{
+  "layout_version": 1,
+  "run_id": "attempt-0001",
+  "state": "complete",
+  "graph_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "evaluator": {
+    "version": "pipeline-1",
+    "kind": "pipeline",
+    "components": {"analyst": "none", "analyst_model": null, "analyst_prompt_version": null, "metrics": "metrics-1"}
+  },
+  "replicas": [
+    {
+      "replica_index": 0,
+      "seeds": {"3.seed": 156680625},
+      "outputs": [
+        {
+          "identity": {"run_id": "attempt-0001", "replica_index": 0, "node_id": "9", "output_index": 0},
+          "status": "evaluator_failed_with_image",
+          "file": "outputs/replica-0/9-0/ComfyUI_00001_.png",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "decoded": true,
+          "width": 512,
+          "height": 512,
+          "scores": null,
+          "detections": null,
+          "checks": [{"name": "detail", "status": "unverified", "reason": "analyst_not_configured"}],
+          "dedupe_group": 0,
+          "metrics": {
+            "sharpness": 12.5,
+            "luminance_mean": 0.41,
+            "luminance_std": 0.2,
+            "clipped_dark": 0.0,
+            "clipped_bright": 0.01
+          },
+          "missing_evidence": [{"kind": "analyst_not_configured", "target": null}]
+        }
+      ],
+      "graph_sha256": null,
+      "failure": null
+    }
+  ],
+  "aggregates": {},
+  "references": [],
+  "failure": null,
+  "prose": {},
+  "seed_strategy": null,
+  "seed_detection": null,
+  "metrics": null,
+  "missing_evidence": {"analyst_not_configured": 1},
+  "analyst_skipped": {"reason": "analyst_not_configured", "variable": null},
+  "checks": {"detail": {"status": "unverified", "passed": 0, "failed": 0, "unverified": 1}}
+}

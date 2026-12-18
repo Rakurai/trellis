@@ -89,7 +89,7 @@ def test_records_the_output_did_not_state_stay_absent_and_stated_empty_ones_stay
     [
         ("detections", {"glasses": "maybe"}),
         ("detections", ["glasses"]),
-        ("missing_evidence", [{"kind": "analyst_not_configured"}]),
+        ("missing_evidence", [{"target": "glasses"}]),
         ("missing_evidence", {"kind": "analyst_not_configured", "target": "glasses"}),
         ("metrics", {"sharpness": "high"}),
         ("metrics", {"sharpness": True}),

@@ -12,13 +12,18 @@ function unreadableWords(kinds: string[] | undefined): string[] {
   return (kinds ?? []).map((kind) => `The record's ${kind} could not be read.`);
 }
 
+/** One piece of evidence an output lacked. An entry about the whole output states no target. */
+export function missingEvidenceLine(missing: { kind: string; target?: string | null }): string {
+  return `Missing evidence ${missing.kind}${missing.target == null ? "" : `: ${missing.target}`}`;
+}
+
 /** What the engine recorded for one output, as plain lines: its own checks, detections, metrics and missing evidence. */
 function slotLines(slot: Slot): string[] {
   return [
     ...(slot.checks ?? []).map((check) => `Check ${check.name}: ${check.status}${check.reason == null ? "" : ` (${check.reason})`}`),
     ...Object.entries(slot.recorded_detections ?? {}).map(([element, verdict]) => `Detection ${element}: ${verdict}`),
     ...Object.entries(slot.metrics ?? {}).map(([metric, value]) => `Metric ${metric}: ${value}`),
-    ...(slot.missing_evidence ?? []).map((missing) => `Missing evidence ${missing.kind}: ${missing.target}`),
+    ...(slot.missing_evidence ?? []).map(missingEvidenceLine),
     ...unreadableWords(slot.unreadable_evidence),
   ];
 }

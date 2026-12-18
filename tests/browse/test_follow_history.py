@@ -229,20 +229,6 @@ def test_a_measured_baseline_keeps_its_measure_when_its_media_is_missing_and_say
     assert image["message"]
 
 
-@pytest.mark.parametrize("manifest_run_id", ["exp-001", "run-20261201-101500", "other-baseline"])
-def test_a_baseline_manifest_that_does_not_state_baseline_is_not_attributed_to_the_run(
-    client: TestClient, tmp_path: Path, manifest_run_id: str
-) -> None:
-    target = empty_target(tmp_path / "target")
-    begin_measured(target, OLDER, manifest_run_id=manifest_run_id)
-    advance(target, OLDER, ExperimentSpec(1))
-
-    detail = _baseline_detail(client, target, OLDER)
-
-    image = detail["image"]
-    assert isinstance(image, dict) and image["status"] == "unavailable" and image["reason"] == "identity_mismatch"
-
-
 def test_a_baseline_directory_that_escapes_the_output_root_is_unsafe_and_serves_nothing(
     client: TestClient, tmp_path: Path
 ) -> None:
@@ -257,7 +243,7 @@ def test_a_baseline_directory_that_escapes_the_output_root_is_unsafe_and_serves_
 
     image = detail["image"]
     assert isinstance(image, dict) and image["status"] == "unavailable"
-    assert image["reason"] in {"unsafe_path", "identity_mismatch"}
+    assert image["reason"] == "unsafe_path"
 
 
 @pytest.mark.parametrize("marker", ["", "estimated", "Measured"])

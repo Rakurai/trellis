@@ -38,7 +38,7 @@ def test_prose_that_repeats_a_trailer_line_with_another_location_attributes_noth
 
     detail = detail_of_only_experiment(client, target)
 
-    assert unavailable_reason(detail) == "identity_mismatch"
+    assert unavailable_reason(detail) == "not_recorded"
 
 
 def test_prose_that_names_an_output_location_when_the_trailer_is_absent_is_not_a_record_of_one(
@@ -49,18 +49,19 @@ def test_prose_that_names_an_output_location_when_the_trailer_is_absent_is_not_a
 
     detail = detail_of_only_experiment(client, target)
 
-    assert unavailable_reason(detail) == "identity_mismatch"
+    assert unavailable_reason(detail) == "not_recorded"
 
 
 def test_a_trailer_that_climbs_out_of_the_output_directory_is_never_followed(
     client: TestClient, tmp_path: Path
 ) -> None:
-    target = one_run(tmp_path / "target", ExperimentSpec(1, output_subpath=f"{OLDER}/../../../exp-001"))
+    climbing = ExperimentSpec(1, output_subpath=f"{OLDER}/../../../exp-001", write_artifacts=False)
+    target = one_run(tmp_path / "target", climbing)
     (target.path / "exp-001").mkdir()
 
     detail = detail_of_only_experiment(client, target)
 
-    assert unavailable_reason(detail) == "identity_mismatch"
+    assert unavailable_reason(detail) == "unsafe_path"
     assert str(tmp_path) not in str(detail)
 
 

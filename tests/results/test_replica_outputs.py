@@ -7,10 +7,9 @@ Interface these tests fix, in `trellis_studio.engine_adapter`; anything else is 
   replica; `slot` is the zero-based position in that list, and `expected_outputs` is the total across replicas.
 - `FinishedOutput.image_path` is `None` when the output's own file is unusable (outside the evidence directory, not a
   file, gone). The output keeps its scores. An unusable file never fails the report and never changes another output.
-- An output whose identity does not belong where it sits (another run, another replica, or one identity twice in a
-  replica) is `MissingOutput`: its file and scores are not attributed to any slot. Neighbors are untouched.
 - An evaluator `kind` the adapter has not seen is not a reason to refuse: the report is `Finished` with that kind.
-- A wrong run, an unknown layout version, repeated replica indices or a count that is not the approved one are an
+- A wrong run, an unknown layout version, repeated replica indices, an output identity that disagrees with its
+  manifest or replica (or is stated twice) or a count that is not the approved one are an
   unsupported enclosing structure: `Interrupted(RESULT_UNRECOGNIZED)` once the process is gone, `MalformedReport`
   while it lives.
 """
@@ -123,46 +122,6 @@ def test_one_unusable_file_leaves_that_output_without_an_image_and_every_other_o
         assert bytes_of(run_dir, report.outputs[position]) == png(*IDENTITIES[position])
 
 
-@pytest.mark.parametrize(
-    "change",
-    ["another run's identity", "another replica's identity"],
-)
-def test_an_output_whose_identity_does_not_belong_is_a_missing_slot_and_never_borrows_or_hides_a_neighbor(
-    tmp_path: Path, change: str
-) -> None:
-    victim = (0, "9", 1)
-    wrong = (
-        output(*victim, scores=score_of(1), run_id="another-run")
-        if change.startswith("another run")
-        else output(1, "9", 1, scores=score_of(1), file=file_of(*victim))
-    )
-    run_dir = lay_out(tmp_path, two_replicas(r0n9i1=wrong), IDENTITIES)
-
-    report = finished(run_dir)
-
-    assert report.outputs[1] == MissingOutput(slot=1)
-    for position in (0, 2, 3, 4, 5):
-        assert bytes_of(run_dir, report.outputs[position]) == png(*IDENTITIES[position])
-
-
-def test_one_identity_reported_twice_in_a_replica_is_ambiguous_so_both_are_missing_and_the_other_replica_is_untouched(
-    tmp_path: Path,
-) -> None:
-    twice = manifest(
-        [
-            replica(0, [output(0, "9", 0), output(0, "9", 0), output(0, "12", 0)]),
-            replica(1, [output(1, "9", 0), output(1, "9", 1), output(1, "12", 0)]),
-        ]
-    )
-    run_dir = lay_out(tmp_path, twice, IDENTITIES)
-
-    report = finished(run_dir)
-
-    assert report.outputs[0:2] == (MissingOutput(slot=0), MissingOutput(slot=1))
-    for position in (2, 3, 4, 5):
-        assert bytes_of(run_dir, report.outputs[position]) == png(*IDENTITIES[position])
-
-
 @pytest.mark.parametrize("kind", ["pipeline", "clip-aesthetic-9", "stub"])
 def test_an_evaluator_label_alone_never_refuses_a_run_whose_artifacts_are_laid_out_and_verified(
     tmp_path: Path, kind: str
@@ -202,7 +161,15 @@ def test_an_unjudged_pipeline_run_keeps_every_image_as_a_failed_evaluation_with_
 
 @pytest.mark.parametrize(
     "change",
-    ["another run", "unknown layout version", "repeated replica index", "fewer outputs than approved"],
+    [
+        "another run",
+        "unknown layout version",
+        "repeated replica index",
+        "fewer outputs than approved",
+        "an output of another run",
+        "an output of another replica",
+        "an identity stated twice",
+    ],
 )
 def test_an_unsupported_enclosing_structure_is_refused_and_no_output_is_kept_while_gone_or_live(
     tmp_path: Path, change: str
@@ -217,6 +184,12 @@ def test_an_unsupported_enclosing_structure_is_refused_and_no_output_is_kept_whi
             body["replicas"][1]["replica_index"] = 0
         case "fewer outputs than approved":
             body["replicas"][1]["outputs"].pop()
+        case "an output of another run":
+            body["replicas"][0]["outputs"][1]["identity"]["run_id"] = "another-run"
+        case "an output of another replica":
+            body["replicas"][0]["outputs"][1]["identity"]["replica_index"] = 1
+        case "an identity stated twice":
+            body["replicas"][0]["outputs"][1]["identity"] = dict(body["replicas"][0]["outputs"][0]["identity"])
     run_dir = lay_out(tmp_path, body, IDENTITIES)
 
     assert read(run_dir, 6, alive=False) == Interrupted(explanation=Explanation.RESULT_UNRECOGNIZED)

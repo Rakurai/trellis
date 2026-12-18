@@ -37,6 +37,7 @@ from optimus_target_support import (
     _manifest,  # pyright: ignore[reportPrivateUsage]
     _status,  # pyright: ignore[reportPrivateUsage]
     build_target,
+    experiment_id,
     png_for,
     sha256,
 )
@@ -83,11 +84,12 @@ def begin_measured(
     *,
     value: float | str = BASELINE_VALUE,
     artifacts: bool = True,
-    manifest_run_id: str = "baseline",
     marker: str = "measured",
     stated_run: str | None = None,
+    output_dir: str | None = None,
 ) -> str:
-    """A measured baseline commit and, unless `artifacts` is False, its `clo/output/<run>/baseline/` directory.
+    """A measured baseline commit and, unless `artifacts` is False, its `clo/output/<run>/baseline/` directory, or the
+    directory its `CLO-Output-Dir` line names when `output_dir` is given.
 
     `stated_run` is the run the commit states, which differs from the branch it sits on when the commit was inherited
     from another run's branch.
@@ -100,13 +102,15 @@ def begin_measured(
             f"CLO-Primary-Metric: {PRIMARY_METRIC}",
             f"CLO-Primary-After: {value}",
             "CLO-Schema: 1",
+            *([f"CLO-Output-Dir: {output_dir}"] if output_dir else []),
         ]
     )
     payload = json.dumps({"metrics_before": {}, "metrics_after": {PRIMARY_METRIC: value}}, indent=2)
     block = f"```clo-metrics\n{payload}\n```"
     commit = _commit_on(target, run, f"clo: baseline {stated}\n\n{trailers}\n\n{block}")
     if artifacts:
-        write_baseline_artifacts(target, run, manifest_run_id=manifest_run_id)
+        directory = target.path / OUTPUT_ROOT / output_dir if output_dir else baseline_directory(target, run)
+        write_baseline_artifacts(directory, run)
     return commit
 
 
@@ -118,16 +122,15 @@ def baseline_directory(target: OptimusTarget, run: str) -> Path:
     return target.path / OUTPUT_ROOT / run / "baseline"
 
 
-def write_baseline_artifacts(target: OptimusTarget, run: str, *, manifest_run_id: str = "baseline") -> None:
-    directory = baseline_directory(target, run)
+def write_baseline_artifacts(directory: Path, run: str) -> None:
     image = baseline_image(run)
     (directory / IMAGE_FILE).parent.mkdir(parents=True)
     (directory / IMAGE_FILE).write_bytes(image)
     spec = ExperimentSpec(0, scores={PRIMARY_METRIC: BASELINE_VALUE})
     manifest = _manifest(spec, image)
-    manifest["run_id"] = manifest_run_id
+    manifest["run_id"] = "baseline"
     outputs = manifest["replicas"][0]["outputs"]  # type: ignore[index]
-    outputs[0]["identity"]["run_id"] = manifest_run_id
+    outputs[0]["identity"]["run_id"] = "baseline"
     (directory / "manifest.json").write_text(json.dumps(manifest, indent=2))
     (directory / "status.json").write_text(json.dumps(_status(spec) | {"run_id": "baseline"}, indent=2))
     (directory / "logs.txt").write_text("")
@@ -137,6 +140,10 @@ def advance(target: OptimusTarget, run: str, spec: ExperimentSpec) -> str:
     """Append one real experiment commit, with its artifacts, to the run's branch, leaving the checkout alone."""
     commit = _commit_on(target, run, _commit_message(run, spec, before=BASELINE_VALUE))
     image = png_for(run, spec.number)
+    from optimus_target_support import Experiment
+
+    subpath = spec.output_subpath or f"{run}/{experiment_id(spec.number)}"
+    target.experiments[(run, spec.number)] = Experiment(run, spec.number, spec.outcome, commit, image, subpath)
     if spec.write_artifacts:
         directory = target.output_directory(run, spec.number)
         target.image_file(run, spec.number).parent.mkdir(parents=True)
@@ -144,9 +151,6 @@ def advance(target: OptimusTarget, run: str, spec: ExperimentSpec) -> str:
         (directory / "status.json").write_text(json.dumps(_status(spec), indent=2))
         (directory / "logs.txt").write_text("")
         target.write_manifest(run, spec.number, _manifest(spec, image))
-    from optimus_target_support import Experiment
-
-    target.experiments[(run, spec.number)] = Experiment(run, spec.number, spec.outcome, commit, image)
     return commit
 
 
