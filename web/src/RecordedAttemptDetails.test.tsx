@@ -4,7 +4,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * What the engine recorded of an attempt, (slice #276, task #281, R2b). The wire contract these tests fake,
+ * What the engine recorded of an attempt,. The wire contract these tests fake,
  * which Pydantic owns: a slot may carry `checks` [{ name, status, reason }], `detections` { element: present | absent |
  * not_judged }, `metrics` { name: number }, `missing_evidence` [{ kind, target }] and `unreadable_evidence` [field]; the result may
  * carry `checks` { name: { status, passed, failed, unverified } } and `unreadable_evidence`. Every part is absent where the

@@ -3,7 +3,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * Evidence kinds beyond placeholder (slice #239, S2.1, R4). The wire contract these tests fake, which Pydantic owns:
+ * Evidence kinds beyond placeholder. The wire contract these tests fake, which Pydantic owns:
  * `evidence.kind` is also `measured`, `unjudged` (the images were kept but none was scored) or `unfamiliar` (scores are
  * shown, the scale is unknown). Studio judges nothing itself: the checks shown are the ones the engine recorded, and
  * unjudged evidence must read as different from a check the engine recorded as failed.

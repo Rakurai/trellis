@@ -33,7 +33,7 @@ import type { components } from "./api/schema";
 import { type RunThread, useBaseline, useExperiment, useRunList } from "./runQueries";
 
 /*
- * The selected experiment beside its comparison base (slice #252, S5). Everything here is a statement about recorded revisions:
+ * The selected experiment beside its comparison base. Everything here is a statement about recorded revisions:
  * choosing a base changes only this comparison, never the selection or the subject of a message, and nothing offers to edit,
  * launch, accept or integrate. Edits describe workflow source files, not what a render did with them.
  */

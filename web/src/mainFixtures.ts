@@ -1,5 +1,5 @@
 /**
- * Bodies of the Main acceptance routes (slice #169) as the studio sends them, written out for the component tests. The
+ * Bodies of the Main acceptance routes as the studio sends them, written out for the component tests. The
  * wire contract is stated in `tests/main_support.py` and owned by the studio's Pydantic models.
  */
 

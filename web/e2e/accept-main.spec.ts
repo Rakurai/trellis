@@ -6,16 +6,16 @@ import { expect, seedUnverifiedResult, test } from "./studio";
 test.use({ viewport: { width: 1440, height: 1200 } });
 
 /*
- * Slice #256, S6.1 to S6.4 (task #258): the operator may accept a finished result whose required check is unverified. The
+ * The operator may accept a finished result whose engine-recorded check is unverified. The
  * studio shows the warning beside the check and the output, offers the action, and Main keeps the revision with its retained
  * image after the studio restarts. The project, its approved proposal version and its finished attempt are plain Git and PNG
  * files written before the studio opens the project; no engine, model or render runs, and nothing is accepted by the test
  * except through the button the operator uses.
  */
 
-const WARNING = "Aesthetic floor could not be verified for Output 1.";
+const WARNING = "required.hat could not be verified for Output 1.";
 const UNAVAILABLE = "The retained image of Output 1 is no longer available.";
-const CHECK = "Aesthetic floor, required, Output 1: Unverified";
+const CHECK = "required.hat: unverified (0 passed, 0 failed, 1 unverified)";
 const ACCEPT = "Accept baseline as Main";
 
 async function openProject(page: Page, url: string, directory: string): Promise<void> {
@@ -36,7 +36,7 @@ function mainSubject(project: string): string {
   return execFileSync("git", ["log", "-1", "--format=%s", "main"], { cwd: project, encoding: "utf8" }).trim();
 }
 
-test("an unverified required check is a warning beside an enabled Accept, and the accepted revision keeps its image after a restart", async ({
+test("an unverified recorded check is a warning beside an enabled Accept, and the accepted revision keeps its image after a restart", async ({
   page,
   studio,
 }, testInfo) => {

@@ -9,7 +9,7 @@ import { expect, test } from "./studio";
 test.use({ viewport: { width: 1440, height: 1200 } });
 
 /*
- * Slice #248, S4.1, S4.3 and S4.4: an earlier experiment and its message subject stay put while the run's branch advances and
+ * An earlier experiment and its message subject stay put while the run's branch advances and
  * the page reloads with a cold viewer cache. Everything is built here with real Git and PNGs in a directory the test owns. The
  * target is read through the application only; the one write is the test's own commit on a disposable branch, made with Git
  * plumbing so the target's checkout stays as the viewer found it. The helpers repeat those of `browse-outputs.spec.ts`,

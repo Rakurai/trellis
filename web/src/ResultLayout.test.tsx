@@ -4,7 +4,7 @@ import { App } from "./App";
 import { fakeStudio } from "./fakeStudio";
 
 /*
- * Slice #165, R1-R5. A result opens in the workspace region of the sidebar, workspace and conversation layout. Its
+ * A result opens in the workspace region of the sidebar, workspace and conversation layout. Its
  * content is unchanged and is covered by the Result tests that already exist (PartialResult, Position,
  * Interrupted); only its placement is claimed here. The location identifier of a result is `results/<attemptId>`, and
  * the backend decides that it exists (tests/test_result_location.py); this fake answers as the backend does.

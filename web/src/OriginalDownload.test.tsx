@@ -4,7 +4,7 @@ import { App } from "./App";
 import { fakeStudio } from "./fakeStudio";
 
 /*
- * Slice #283, R3 and R4: saving one original retained image from a result. The wire contract these tests fake, which
+ * Saving one original retained image from a result. The wire contract these tests fake, which
  * Pydantic owns (stated in tests/download_support.py): an available slot image may carry
  *   download: { url, sha256, filename }
  * and the server alone decides what is savable. The result shows, inside the figure of each output whose image carries a

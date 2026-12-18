@@ -5,7 +5,7 @@ import { fakeStudio } from "./fakeStudio";
 import { failedWarning, recordedChecks, refused, review, revision, unavailableImageWarning, unverifiedWarning } from "./mainFixtures";
 
 /*
- * Slice #169, R1, R2, R7 and R10: the result view offers Accept baseline as Main only when the studio says the result is
+ * The result view offers Accept baseline as Main only when the studio says the result is
  * acceptable, shows what accepting would publish first, and says in the studio's words when it cannot or did not. The
  * wire contract these tests fake is in tests/main_support.py and the studio's route tests prove it.
  *

@@ -3,7 +3,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * Placeholder evidence on the result (live baseline slice 2, R4 and R5). The wire contract these tests fake, which
+ * Placeholder evidence on the result. The wire contract these tests fake, which
  * Pydantic owns: a result's `evidence` is `{ kind: "placeholder" }` when the engine's scorer is the placeholder and
  * `{ kind: "unrecorded" }` otherwise. The engine's checks are shown as recorded; the interface only says the scores are
  * not a judgment.

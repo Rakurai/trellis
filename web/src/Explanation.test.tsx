@@ -4,7 +4,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * A failed or unrecognized run explains itself in words (live baseline slice 1, R4 and R5). The wire contract these
+ * A failed or unrecognized run explains itself in words. The wire contract these
  * tests fake, which Pydantic owns: an attempt view has `explanation`, null or `{ code, text }`. `code` is one of a
  * closed set the server owns and `text` is the fixed plain-words sentence the server chose; the page shows `text` as
  * given in the Result region, for a failed (complete, no scored slot) attempt and for an interrupted one, and shows

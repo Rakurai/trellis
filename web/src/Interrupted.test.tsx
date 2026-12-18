@@ -3,9 +3,9 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * An interrupted attempt shown in words with no action on it (slice #109, R8). The wire contract these tests fake, which
+ * An interrupted attempt shown in words with no action on it. The wire contract these tests fake, which
  * Pydantic owns: an attempt's `state` is "running", "complete" or "interrupted". An interrupted attempt has a `result` of the same shape as a complete one: the outputs the engine finished keep their slots, and every
- * other slot has status "missing" (docs and tests of slice #96 fix the slot statuses).
+ * other slot has status "missing".
  *
  * The copy is fixed here. The result address shows, for an interrupted attempt:
  *   "Interrupted. The render engine stopped before it reported a result."

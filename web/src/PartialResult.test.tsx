@@ -3,7 +3,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * Partial and failed renders shown honestly (slice #96, R1, R3, R5). The wire contract these tests fake, which
+ * Partial and failed renders shown honestly. The wire contract these tests fake, which
  * Pydantic owns: each result slot, in slot order, has { slot_id, index, status } and the rest depends on the status:
  *   "scored"                          scores, image
  *   "evaluation_failed_with_image"    image

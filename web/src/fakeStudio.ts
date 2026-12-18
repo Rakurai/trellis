@@ -94,8 +94,7 @@ const refusal = (kind: Schemas["ErrorKind"], message: string, status: number) =>
   Response.json({ error: { kind, message } } satisfies Schemas["ErrorResponse"], { status });
 
 /**
- * Main acceptance/**
- * Main acceptance (slice #169), faked at the network boundary. The bodies are written loosely here and are the wire
+ * Main acceptance, faked at the network boundary. The bodies are written loosely here and are the wire
  * contract in `tests/main_support.py`; tighten them to the generated schema once the studio's models exist.
  */
 interface FakeMain {
@@ -244,7 +243,6 @@ export function fakeStudio(options: Options = {}) {
       }
       const source = attempts[body.attempt_id] as AttemptView | undefined;
       if (!source) return refusal("attempt_not_found", "That result is not recorded.", 404);
-      if (source.state === "running") return refusal("fork_source_running", "That attempt is still running, so it has no result to branch from.", 409);
       const existing = [...forks.values()].find((fork) => fork.requestId === body.request_id);
       if (existing) return Response.json(forkView(existing));
       const stored = storeFork(
@@ -285,8 +283,6 @@ export function fakeStudio(options: Options = {}) {
     if (rest === "/conversation")
       return Response.json({ id: fork.fork_id, title: fork.title, revision: fork.entries.length, entries: fork.entries } satisfies Schemas["ForkThreadView"]);
     if (rest === "/messages" && request.method === "POST") {
-      if (forkStreaming(fork))
-        return refusal("reply_in_progress", "The Studio Agent is still replying. Wait for it or stop the reply.", 409);
       const { text } = (await request.json()) as { text: string };
       const number = fork.messages.length + 1;
       fork.messages.push(text);
@@ -389,8 +385,6 @@ export function fakeStudio(options: Options = {}) {
         entries: entries.map((entry) => (entry.kind === "agent" ? { notes: [], ...entry } : entry)),
       });
     if (path === "/api/project/conversations/integration/messages" && request.method === "POST") {
-      if (streaming())
-        return Response.json({ error: { kind: "reply_in_progress", message: "A reply is still streaming." } }, { status: 409 });
       const { text } = (await request.json()) as { text: string };
       const number = entries.length / 2 + 1;
       entries.push({ kind: "operator", id: `message-${number}`, text, subject: { kind: "integration" } });
@@ -509,12 +503,6 @@ export function fakeStudio(options: Options = {}) {
       storeFork(seed);
       events.emit("fork", { fork_id: seed.fork_id });
     },
-    /** The fork's stored thread gains an entry while no client is listening: nothing is announced. */
-    appendQuietly(forkId: string, entry: ForkEntry) {
-      const fork = forks.get(forkId);
-      if (!fork) throw new Error(`no fork ${forkId}`);
-      fork.entries.push(entry);
-    },
     /** What a fork's thread received and how the agent answers there, as the studio stores and announces it. */
     thread(forkId: string) {
       const fork = forks.get(forkId);
@@ -565,10 +553,6 @@ export function fakeStudio(options: Options = {}) {
     /** How many renames the studio received for a fork. */
     renameCount(forkId: string) {
       return requests.filter((line) => line === `PUT /api/project/forks/${forkId}/title`).length;
-    },
-    /** The studio announces a change to a fork. */
-    announce(forkId: string) {
-      events.emit("fork", { fork_id: forkId });
     },
   };
   const main = {

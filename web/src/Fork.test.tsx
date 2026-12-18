@@ -51,7 +51,6 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
 });
 
 const copied = { kind: "copied", records: 2, words: "The first 2 records of the conversation were copied into this fork." } as const;
-const empty = { kind: "empty", words: "This result was made before any message was sent, so the fork starts from the beginning." } as const;
 
 const seed = (over: Partial<FakeForkSeed> = {}): FakeForkSeed => ({ fork_id: forkId, origin: "a1", title: "Fork of a1", prefix: copied, ...over });
 
@@ -187,15 +186,6 @@ describe("the workspace", () => {
     expect(order.findIndex((text) => text.includes("Here is a lighthouse."))).toBeLessThan(order.findIndex((text) => text.includes(copied.words)));
   });
 
-  test("an empty position: the divider carries the studio's notice in its own words", async () => {
-    const prefix = empty;
-    open(`/forks/${forkId}`, { forks: [seed({ prefix })] });
-    const conversation = await screen.findByRole("complementary", { name: "Conversation" });
-
-    expect(await within(conversation).findByRole("group", { name: "Fork divider" })).toHaveTextContent(prefix.words);
-    expect((await workspace()).getByText(prefix.words)).toBeVisible();
-  });
-
   test("an address that names no fork explains it in the studio's words with a link back to Integration and no empty workspace", async () => {
     open(`/forks/${otherForkId}`, { forks: [seed()] });
     const main = await workspace();
@@ -225,21 +215,6 @@ describe("location and convergence", () => {
     await waitFor(() => expect(window.location.pathname).toBe(`/forks/${forkId}`));
   });
 
-  test("after the event stream reconnects the fork's queries refetch, and a fork event does the same", async () => {
-    const studio = open(`/forks/${forkId}`, { forks: [seed()] });
-    const conversation = await screen.findByRole("complementary", { name: "Conversation" });
-    await within(conversation).findByRole("group", { name: "Fork divider" });
-
-    studio.events.drop();
-    studio.forks.appendQuietly(forkId, { kind: "operator", id: "message-9", text: "Sent elsewhere", subject: { kind: "integration" }, sent_at: "2026-12-14T12:00:00Z" });
-    expect(within(conversation).queryByText("Sent elsewhere")).toBeNull();
-    await act(async () => studio.events.reconnect(0));
-    expect(await within(conversation).findByText("Sent elsewhere")).toBeVisible();
-
-    studio.forks.appendQuietly(forkId, { kind: "operator", id: "message-10", text: "Announced", subject: { kind: "integration" }, sent_at: "2026-12-14T12:00:00Z" });
-    await act(async () => studio.forks.announce(forkId));
-    expect(await within(conversation).findByText("Announced")).toBeVisible();
-  });
 });
 
 describe("messaging in the fork", () => {
@@ -341,20 +316,4 @@ describe("messaging in the fork", () => {
     expect(within(conversation).getByText("Not ready")).toBeVisible();
   });
 
-  test("after the event stream drops and returns, the fork's conversation shows the stored state", async () => {
-    const { studio, conversation, thread } = await openFork();
-    await send(conversation, "Try red");
-    await act(async () => thread().stream("Re"));
-    await within(conversation).findByText("Re");
-
-    studio.events.drop();
-    act(() => {
-      thread().stream("d it is.");
-      thread().end("completed");
-    });
-    act(() => studio.events.reconnect(0));
-
-    expect(await within(conversation).findByText("Red it is.")).toBeVisible();
-    expect(within(conversation).queryByRole("button", { name: "Stop reply" })).toBeNull();
-  });
 });

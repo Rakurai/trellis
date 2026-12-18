@@ -9,8 +9,7 @@ import { expect, test } from "./studio";
 test.use({ viewport: { width: 1440, height: 1200 } });
 
 /*
- * Slice #252, task #254, S5: the selected experiment beside its comparison base. Authored by a worker that does not run
- * browsers; the independent reviewer's run is its first execution. Everything is built with real Git and PNGs in a directory the
+ * The selected experiment beside its comparison base. Everything is built with real Git and PNGs in a directory the
  * test owns, with the producer's source layout (`surfaces/sampler.yaml` with a single-quoted node key and indented inputs, and
  * `template.json` mapping the node to its class and inputs). The target is read through the application only. The one write
  * is the test's own commit on a disposable branch, made with Git plumbing so the target's checkout stays as the viewer found it.

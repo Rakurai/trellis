@@ -3,7 +3,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * The conversation position shown with a result (slice #134, R1). The wire contract these tests fake, which Pydantic
+ * The conversation position shown with a result. The wire contract these tests fake, which Pydantic
  * owns: an attempt has `conversation_position`, and once it has a result so does `result.conversation_position`, both
  * with one value, one of
  *   { kind: "at_revision", revision: N }   the Integration thread had N records when the position was taken (A17,

@@ -4,7 +4,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * Run again beside a failed or interrupted attempt (slice #130, R4 and R5). The wire contract these tests fake, which
+ * Run again beside a failed or interrupted attempt. The wire contract these tests fake, which
  * Pydantic owns:
  *   GET  /api/project/run-config  -> adds `attempts: [{attempt_id, link}]` (every attempt of the version, oldest first),
  *                                    `can_run_again: boolean` (the server's answer) and makes `attempt_id` the latest

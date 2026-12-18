@@ -5,7 +5,7 @@ import { fakeStudio } from "./fakeStudio";
 import { recordedChecks, revision, scoredSlot } from "./mainFixtures";
 
 /*
- * Slice #169, R8 and R9: a Main revision opens at /main/revisions/:number in the workspace region of the sidebar,
+ * A Main revision opens at /main/revisions/:number in the workspace region of the sidebar,
  * workspace and conversation layout, Main appears in the sidebar and header with its revision, and a Main change
  * reaches an open client. The wire contract these tests fake is in tests/main_support.py.
  *

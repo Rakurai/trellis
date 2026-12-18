@@ -4,7 +4,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * The real-render confirmation (live baseline slice 2, R1 and R2). The wire contract these tests fake, which Pydantic
+ * The real-render confirmation. The wire contract these tests fake, which Pydantic
  * owns:
  *   POST /api/project/approvals {version, confirmed_real_render}                    -> the attempt view
  *   POST /api/project/attempts/{id}/run-again {confirmed_real_render}               -> the attempt view

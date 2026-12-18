@@ -5,7 +5,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * A run's baseline, abandoned records and a selection that survives a refetch (slice #248, S4.1, S4.3, S4.4). The wire contract
+ * A run's baseline, abandoned records and a selection that survives a refetch. The wire contract
  * these tests fake, which Pydantic owns, in addition to the ones `RunThreads.test.tsx` documents:
  *   GET /api/project/runs                    each run adds baseline:
  *     { status: "measured", commit, primary_metric, primary_value }   either measure may be null

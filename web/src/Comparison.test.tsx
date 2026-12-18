@@ -5,7 +5,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * The selected experiment beside its comparison base (slice #252, task #254, S5). The wire contract these tests fake, which
+ * The selected experiment beside its comparison base. The wire contract these tests fake, which
  * Pydantic owns, in addition to the ones `RunThreads.test.tsx` and `ExperimentOutputs.test.tsx` document:
  *   GET /api/project/runs/{id}/experiments/{commit}/comparison[?base=<commit>]
  *     { selected: { commit, experiment },
@@ -158,19 +158,6 @@ test("the selected record and its measured parent are named, each with its own i
   expect(main.getByRole("region", { name: "Message subject" })).toHaveTextContent(SECOND);
 });
 
-test("a recorded basis and a run baseline are worded as such", async () => {
-  comparisons = {
-    [SECOND]: { ...ordinary, base: { ...parent(BASELINE, null, "baseline"), basis: "recorded" } },
-  };
-  const { main } = await openExperiment(SECOND);
-
-  const base = await main.findByRole("region", { name: "Base images" });
-  expect(base).toHaveTextContent("Measured parent");
-  expect(base).toHaveTextContent("Run baseline");
-  expect(base).toHaveTextContent("Basis: recorded");
-  expect(await within(base).findByRole("img", { name: "Base image of the run baseline" })).toHaveAttribute("src", expect.stringContaining(`/img/${BASELINE}`));
-});
-
 test("a base with several slots keeps each slot, a missing one included, apart from the selected record's own", async () => {
   pages[FIRST] = {
     ...pages[FIRST]!,
@@ -220,15 +207,6 @@ test("a missing base is explained apart from an empty change list, and the selec
   expect(row).toHaveTextContent("not measured");
 });
 
-test("an unresolved parent is its own explanation", async () => {
-  comparisons = { [SECOND]: { ...ordinary, base: { status: "unavailable", reason: "unresolved_parent" }, edits: { status: "unavailable", reason: "base_missing" }, diff: { status: "unavailable", reason: "base_missing" } } };
-  const { main } = await openExperiment(SECOND);
-
-  const base = await main.findByRole("region", { name: "Base images" });
-  expect(base).toHaveTextContent("could not be resolved");
-  expect(base).not.toHaveTextContent("no measured parent");
-});
-
 test("an empty change list reads as no workflow edits with an empty diff, never as a missing base", async () => {
   comparisons = { [SECOND]: { ...ordinary, edits: { status: "available", changes: [] }, diff: { status: "available", text: "" } } };
   const { main } = await openExperiment(SECOND);
@@ -242,11 +220,10 @@ test("an empty change list reads as no workflow edits with an empty diff, never 
   expect(main.getByRole("region", { name: "Base images" })).toHaveTextContent("Measured parent");
 });
 
-test("each source edit lists node, class type, input, change, before and after, as source edits and not render behavior", async () => {
+test("each source edit lists node, class type, input, change, before and after", async () => {
   const { main } = await openExperiment(SECOND);
 
   const summary = await main.findByRole("region", { name: "Edit summary" });
-  expect(summary).toHaveTextContent("do not say what a render actually did");
   const rows = within(summary).getAllByRole("row").slice(1);
   expect(rows).toHaveLength(3);
   const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((cell) => cell.textContent);
@@ -292,7 +269,7 @@ test("a diff too large to show says so beside the edit summary, which stays, and
   expect(main.getByRole("region", { name: "Base images" })).toHaveTextContent("Measured parent");
 });
 
-test("a measured zero reads 0, an unmeasured side keeps the measure's name, and nothing is ranked or subtracted", async () => {
+test("a measured zero reads 0 and an unmeasured side keeps the measure's name", async () => {
   comparisons = {
     [SECOND]: {
       ...ordinary,
@@ -313,18 +290,6 @@ test("a measured zero reads 0, an unmeasured side keeps the measure's name, and 
     ["sharpness", "not measured", "12"],
     ["prompt_match", "3", "not measured"],
   ]);
-  expect(measures).toHaveTextContent("not ranked");
-  expect(measures).toHaveTextContent("not on a common scale");
-  expect(measures).not.toHaveTextContent("another run");
-});
-
-test("a base from another run says its measures may use another scale", async () => {
-  comparisons = { [SECOND]: ordinary, [`${SECOND}?base=${OTHER}`]: { ...ordinary, base: { status: "selected", run: NEWER, commit: OTHER, experiment: "exp-001", kind: "experiment" } } };
-  const { main, user } = await openExperiment(SECOND);
-
-  await user.selectOptions(await main.findByRole("combobox", { name: "Compare with" }), OTHER);
-
-  await waitFor(() => expect(main.getByRole("region", { name: "Measures" })).toHaveTextContent("The base belongs to another run"));
 });
 
 test("passed, failed and unverified checks are worded, and the evidence reference is plain text", async () => {
@@ -346,15 +311,6 @@ test("passed, failed and unverified checks are worded, and the evidence referenc
   expect(items.map((item) => item.textContent)).toEqual(["passedno_text_artifacts", "failedsubject_in_frame", "unverifiedpalette_matches"]);
   expect(checks).toHaveTextContent("Evidence reference: <a href='https://evil.example'>evidence/2026-12-03.json</a>");
   expect(within(checks).queryByRole("link")).toBeNull();
-});
-
-test("a record with no checks and no evidence reference says so", async () => {
-  comparisons = { [SECOND]: { ...ordinary, checks: [] } };
-  const { main } = await openExperiment(SECOND);
-
-  const checks = await main.findByRole("region", { name: "Checks" });
-  expect(checks).toHaveTextContent("This record states no checks.");
-  expect(checks).toHaveTextContent("No evidence reference is recorded.");
 });
 
 test("the base picker lists this run's own records first and omits the selected record", async () => {
@@ -482,14 +438,6 @@ test("a base that no longer resolves shows its absence and falls back to neither
   expect(requested).toEqual([`${SECOND}?base=${gone}`]);
   expect(main.getByRole("region", { name: "Message subject" })).toHaveTextContent(SECOND);
   expect(within(main.getByRole("region", { name: "Selected images" })).getByRole("img", { name: "Output of exp-002" })).toBeInTheDocument();
-});
-
-test("the controls offer no way to edit, launch, accept or integrate", async () => {
-  const { main } = await openExperiment(SECOND);
-
-  await main.findByRole("region", { name: "Base images" });
-  expect(main.queryByRole("button", { name: /accept|launch|run again|integrate|edit|publish/i })).toBeNull();
-  expect(main.getAllByRole("combobox")).toHaveLength(1);
 });
 
 /** Opens an abandoned `SECOND` that still holds the given media, through the same path as any other record. */

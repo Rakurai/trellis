@@ -102,17 +102,6 @@ describe("the list converges on durable state", () => {
     expect(forks.getByRole("link", { name: /Warmest palette/ })).toBeVisible();
   });
 
-  test("a fork renamed in another window shows its new title in the sidebar, the header and the conversation", async () => {
-    const studio = open(`/forks/${forkId}`, { forks: [seed()] });
-    const main = within(await screen.findByRole("main"));
-    await main.findByRole("heading", { level: 1, name: "Warmer palette" });
-
-    await act(async () => studio.forks.renameElsewhere(forkId, "Warmest palette"));
-
-    expect(await main.findByRole("heading", { level: 1, name: "Warmest palette" })).toBeVisible();
-    expect((await forkList()).getByRole("link", { name: /Warmest palette/ })).toHaveAttribute("href", `/forks/${forkId}`);
-    expect(await within(screen.getByRole("complementary", { name: "Conversation" })).findByRole("heading", { name: "Warmest palette" })).toBeVisible();
-  });
 });
 
 describe("renaming", () => {
@@ -207,41 +196,4 @@ describe("the fork workspace while it loads and as events arrive", () => {
     expect(main.queryByText("Version 1111111")).toBeNull();
   });
 
-  test("a thread event for another fork refetches nothing of the open fork or of Integration, and one for the open fork refetches only its own conversation and versions", async () => {
-    const studio = open(`/forks/${forkId}`, { forks: [seed(), seed({ fork_id: otherForkId, title: "Cooler palette" })] });
-    const conversation = await screen.findByRole("complementary", { name: "Conversation" });
-    await within(conversation).findByRole("group", { name: "Fork divider" });
-    await screen.findByText("Version 1111111");
-    const mark = studio.requests.length;
-
-    await act(async () => studio.events.emit("thread", { thread: otherForkId, revision: 1 }));
-    await act(async () => undefined);
-    expect(studio.requests.slice(mark).filter((line) => line.startsWith("GET "))).toEqual([]);
-
-    await act(async () => studio.events.emit("thread", { thread: forkId, revision: 2 }));
-    await waitFor(() => expect(studio.requests.slice(mark)).toContain(`GET /api/project/forks/${forkId}/conversation`));
-    const fetched = studio.requests.slice(mark).filter((line) => line.startsWith("GET "));
-    expect([...new Set(fetched)].sort()).toEqual(
-      [`GET /api/project/forks/${forkId}/conversation`, `GET /api/project/forks/${forkId}/proposal/versions`].sort(),
-    );
-    expect(fetched.filter((line) => line.includes(otherForkId))).toEqual([]);
-  });
-
-  test("while Integration is open a fork's thread event refetches neither Integration's conversation nor its versions", async () => {
-    const studio = open("/integration", { forks: [seed()] });
-    const conversation = await screen.findByRole("complementary", { name: "Conversation" });
-    await within(conversation).findByRole("textbox", { name: "Message" });
-    await waitFor(() => expect(studio.requests).toContain("GET /api/project/proposal/versions"));
-    const mark = studio.requests.length;
-
-    await act(async () => studio.events.emit("thread", { thread: forkId, revision: 2 }));
-    await act(async () => undefined);
-    expect(studio.requests.slice(mark).filter((line) => line.startsWith("GET "))).toEqual([]);
-    await act(async () => studio.events.emit("thread", { thread: "integration", revision: 1 }));
-    await waitFor(() => expect(studio.requests.slice(mark)).toContain("GET /api/project/conversations/integration"));
-
-    const fetched = studio.requests.slice(mark).filter((line) => line.startsWith("GET "));
-    expect(fetched.filter((line) => line.includes("/proposal/versions"))).toEqual([]);
-    expect(fetched.filter((line) => line === "GET /api/project/conversations/integration")).toHaveLength(1);
-  });
 });

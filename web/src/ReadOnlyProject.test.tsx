@@ -4,7 +4,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * An external Optimus target is read-only in the workspace (slice #260, S7.1, S7.3). The wire contract these tests fake, which
+ * An external Optimus target is read-only in the workspace. The wire contract these tests fake, which
  * Pydantic owns, in addition to the browse contract `RunThreads.test.tsx` documents:
  *   ProjectView.read_only  boolean, true for an external target and false for a Studio project
  * The copy fixed here: a read-only project shows a status region named "Read-only project" whose text says the project is
