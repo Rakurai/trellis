@@ -13,6 +13,8 @@ export interface MainPresentation {
   workingLabel: string;
   /** The working place's body, in place of the references and the proposal. */
   Workbench: ComponentType;
+  /** Shown above a result, when supplied: a way to move between the project's results without leaving it. `current` is the open result's id. */
+  Results?: ComponentType<{ current: string }>;
   /** A ready-made description the composer can be filled with, to be sent as it stands. */
   example: { label: string; text: string } | null;
 }

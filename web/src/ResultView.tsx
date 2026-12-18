@@ -21,6 +21,7 @@ export function ResultView() {
       <Link component={RouterLink} to="/integration" sx={{ fontSize: 13 }}>
         {`Back to ${presentation?.name ?? "Integration"}`}
       </Link>
+      {presentation?.Results && attemptId !== null && <presentation.Results current={attemptId} />}
       {attempt.isPending && <CircularProgress aria-label="Loading result" sx={{ display: "block", mt: 3 }} />}
       {attempt.isError && (
         <Alert severity="error" sx={{ mt: 2 }}>
