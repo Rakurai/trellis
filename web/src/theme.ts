@@ -15,3 +15,6 @@ export const theme = createTheme({
   shape: { borderRadius: 8 },
   typography: { fontFamily: "Inter, system-ui, -apple-system, sans-serif", fontSize: 13 },
 });
+
+/** The height the studio fills: the browser window, unless the page that hosts it keeps part of it for its own bar. */
+export const viewportHeight = "var(--studio-viewport, 100vh)";

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
+import { AllProjectsButton } from "./AllProjectsButton";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { useAttempt } from "./attempts";
 import { sectionLabel } from "./browseStyles";
@@ -18,6 +19,7 @@ import { useRunList } from "./runQueries";
 import { RevisionPanel, useRevision } from "./MainRevision";
 import { ResultView } from "./ResultView";
 import type { MainSummary, ProjectView } from "./studio";
+import { viewportHeight } from "./theme";
 
 /**
  * The Round 2 laptop layout: project sidebar, workspace and conversation side by side. A read-only project (an external target
@@ -57,7 +59,7 @@ function ChooseRun() {
 function ReadOnlyWorkspace({ project, location, browse }: { project: ProjectView; location: string | null; browse?: RunSelection }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   return (
-    <Box sx={{ height: "100vh", display: "flex", overflow: "hidden", bgcolor: "#101114" }}>
+    <Box sx={{ height: viewportHeight, display: "flex", overflow: "hidden", bgcolor: "#101114" }}>
       <Sidebar project={project} location={location} forkId={undefined} runId={browse?.runId} open={sidebarOpen} onToggle={() => setSidebarOpen((v) => !v)} />
       <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, display: "flex", flexDirection: "column", bgcolor: "#16181C" }}>
         <Box sx={{ flex: "none", minHeight: 56, px: 3, py: "10px", display: "flex", alignItems: "center", borderBottom: "1px solid #23262C" }}>
@@ -94,7 +96,7 @@ function StudioWorkspace({
   return (
     <Box
       sx={{
-        height: "100vh",
+        height: viewportHeight,
         display: "flex",
         overflow: "hidden",
         bgcolor: "#101114",
@@ -227,6 +229,7 @@ function Sidebar({
               {project.name}
             </Typography>
           </Box>
+          <AllProjectsButton />
           <Box
             sx={{
               p: "6px 8px",

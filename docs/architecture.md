@@ -23,6 +23,12 @@ Minimize the code Trellis must maintain across implementation, testing and upgra
 
 The Python package is `src/trellis_studio/` and its tests are in `tests/`, managed by `uv` from the root `pyproject.toml`. The frontend is in `web/`, managed by npm. The backend's OpenAPI document is committed as `web/openapi.json`, and the TypeScript API types are generated from it. The backend serves the built frontend from `web/dist`. The studio binds only to `127.0.0.1` and refuses requests whose client address or `Host` header is not loopback.
 
+## Demo session
+
+`make studio-demo` serves a browser-only demo on loopback, at the address it prints (`STUDIO_DEMO_PORT` picks the port, default 5199); stop it with Ctrl-C or by terminating `make`. The explicit entry `web/demo.html` renders the real `App` with the Studio test boundaries wired in memory: a typed API client over `fakeStudio`, an iteration source and a project directory of named projects. The regular entry, build and backend are independent and never fall back to it. The demo has no backend, no `/api` proxy and no media URL but `data:`.
+
+Projects, conversations and the recorded location live in the tab's `sessionStorage`, so a refresh returns to the same place. **Reset demo** restores the starting examples and closes the open project. Simulated: the retained "Rain study" result and its picture, the scripted conversation reply, and the project list. Unavailable and refused in the demo: drafting, running, references and acceptance.
+
 ## One project and one writer
 
 For MVP2 the Optimus CLI is Studio’s only interface to workflow operations and project history. Optimus owns project initialization, workflow versions, iteration identity and ancestry, operation status, durable evidence links and every Main update. Studio neither writes project history nor reconstructs it from Git or a second results database. Reopen the same project from the CLI or Studio. External browsing leaves the source untouched. Starting a project from an external selection requires a separate writable destination.
