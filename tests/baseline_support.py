@@ -209,9 +209,22 @@ class SubstituteEngine:
         """The API-format template the next imports write, in place of the default."""
         (self.control / "template.json").write_text(json.dumps(template))
 
-    def imported_platform_config(self, settings: dict[str, object]) -> None:
-        """The `platform_config` the next imports write into the target's manifest, as the engine's own import would."""
+    def imported_platform_config(self, settings: dict[str, object] | None) -> None:
+        """The `platform_config` the next imports write into the target's manifest, as the engine's own import would;
+        `None` writes an explicit null, which the manifest schema allows as it does an omitted key."""
         (self.control / "platform-config.json").write_text(json.dumps(settings))
+
+    def reported_seed_inputs(self, reported: object) -> None:
+        """The `seed_inputs` value the next imports print, in place of the default template's seed location."""
+        (self.control / "seed-inputs.json").write_text(json.dumps(reported))
+
+    def omit_seed_inputs(self) -> None:
+        """Make the next imports print a successful report without a `seed_inputs` key."""
+        (self.control / "omit-seed-inputs").touch()
+
+    def print_import_stdout(self, text: str) -> None:
+        """Make the next imports print `text`, as is, as their stdout."""
+        (self.control / "import-stdout.txt").write_text(text)
 
     def fail_import(self, text: str) -> None:
         """Make `import` print `text` to stderr and exit 1 before creating anything."""

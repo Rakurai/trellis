@@ -4,7 +4,10 @@ What it reads is the contract comfy-opt keeps (the shapes are in `tests/engine_s
 
 - A launch builds a per-attempt target with `comfy-opt import`, rewrites its `goal.yaml`, writes `bindings.yaml`,
   points `platform_config.output_root` at the attempt's run directory and starts `clo evaluate` on the target with the
-  attempt id as `COMFY_OPT_RUN_ID`. Neither command's output, exit code or stderr is ever read after the import.
+  attempt id as `COMFY_OPT_RUN_ID`. The goal pins the approved seed at exactly the locations the successful import
+  reports as `seed_inputs` on stdout; the importer owns detection and nothing is guessed from the template. A report
+  without a list of `{node_id, key}` string locations (an empty list is valid) stops the launch before evaluation.
+  Nothing else the import prints, and nothing `evaluate` prints, is read; no exit code or stderr is read after it.
 - The run's files are `<run dir>/evaluations/<run id>/status.json` and `manifest.json`. The manifest decides first,
   read by `recorded_evidence.read_record`, the one reader external browsing uses too; else the status.
   The engine reports no progress. What it recorded of a failure (a status file's
@@ -68,14 +71,12 @@ logger = logging.getLogger("trellis_studio")
 
 WORKFLOW_FILE = "workflow.json"
 STATUS_FILE = "status.json"
-TEMPLATE_FILE = "template.json"
 GOAL_FILE = "goal.yaml"
 BINDINGS_FILE = "bindings.yaml"
 TARGET_MANIFEST = Path("clo") / "manifest.json"
 IMPORT_TIMEOUT_SECONDS = 120.0
 _CLOCK_RESOLUTION_SECONDS = 1.0
 _REASON_LIMIT = 400
-_SEED_KEYS = frozenset({"seed", "noise_seed", "rand_seed"})
 
 
 class EngineUnavailable(Exception):
@@ -305,16 +306,15 @@ class EngineAdapter:
         imported = subprocess.run(
             [*self._commands.import_command, "import", str(workflow), str(target)],
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             env=environment,
             timeout=IMPORT_TIMEOUT_SECONDS,
             check=False,
         )
         if imported.returncode != 0:
             raise _ImportFailed(_import_reason(imported.stderr, (str(workflow), str(target))))
+        pinned = [{**location, "value": request.seed} for location in _reported_seed_inputs(imported.stdout)]
         slots = {slot.name: slot.node_id for slot in image_slots(json.loads(request.workflow))}
-        pinned = _pinned_inputs(json.loads((target / TEMPLATE_FILE).read_text()), request.seed)
         # JSON is valid YAML, so the engine reads these files without Trellis taking a YAML dependency.
         goal: dict[str, Any] = {
             "task_type": "text_to_image",
@@ -334,9 +334,14 @@ class EngineAdapter:
         manifest_file = target / TARGET_MANIFEST
         manifest = json.loads(manifest_file.read_text())
         # One approved render is one replica; the engine runs four when the count is unset. Other imported
-        # platform settings are the platform's own and stay.
+        # platform settings are the platform's own and stay. A null `platform_config` is as good as an omitted one.
+        imported_settings = manifest.get("platform_config")
+        if imported_settings is None:
+            imported_settings = {}
+        if not isinstance(imported_settings, dict):
+            raise ValueError("platform_config is not an object")
         manifest["platform_config"] = {
-            **manifest.get("platform_config", {}),
+            **imported_settings,
             "output_root": str(request.run_dir),
             "seed_replicas": 1,
         }
@@ -368,19 +373,28 @@ def _json_bytes(content: object) -> bytes:
     return (json.dumps(content, indent=2) + "\n").encode()
 
 
-def _pinned_inputs(template: object, seed: int) -> list[dict[str, Any]]:
-    """Every seed input of the imported template, pinned to the approval's seed under the key as written."""
-    pinned: list[dict[str, Any]] = []
-    if not isinstance(template, dict):
-        return pinned
-    for node_id, node in template.items():
-        inputs = node.get("inputs") if isinstance(node, dict) else None
-        if not isinstance(inputs, dict):
-            continue
-        for key, value in inputs.items():
-            if key.lower() in _SEED_KEYS and isinstance(value, int) and not isinstance(value, bool):
-                pinned.append({"node_id": str(node_id), "key": key, "value": seed})
-    return pinned
+def _reported_seed_inputs(stdout: bytes) -> list[dict[str, str]]:
+    """The `{node_id, key}` locations the successful import reported, as reported.
+
+    A report that is not a JSON object with a `seed_inputs` list of string locations cannot establish where the
+    approved seed goes, so it is an import problem. Nothing of the output is kept in the reason.
+    """
+    try:
+        report = json.loads(stdout.decode())
+    except (UnicodeDecodeError, ValueError):
+        report = None
+    reported = report.get("seed_inputs") if isinstance(report, dict) else None
+    locations: list[dict[str, str]] = []
+    if isinstance(reported, list):
+        for item in reported:
+            node_id = item.get("node_id") if isinstance(item, dict) else None
+            key = item.get("key") if isinstance(item, dict) else None
+            if not isinstance(node_id, str) or not isinstance(key, str):
+                break
+            locations.append({"node_id": node_id, "key": key})
+        else:
+            return locations
+    raise _ImportFailed("the import did not report its seed_inputs as a list of node_id and key locations")
 
 
 def _start_time(pid: int) -> datetime:

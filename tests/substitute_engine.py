@@ -9,7 +9,10 @@ One script, two subcommands, so one command prefix stands in for both engine com
 `import` creates TARGET as comfy-opt does: an API-format `template.json` (a seed input, one `LoadImage` node per image
 slot of SOURCE and one `SaveImage` node per output), a scaffold `goal.yaml`, `clo/manifest.json` with no platform
 config, `source.json` (SOURCE byte for byte) and an empty `input/`. It refuses an existing TARGET and records its
-invocation under `imports/`. `evaluate` reads TARGET's `goal.yaml` (axes and pinned seed), `bindings.yaml` and
+invocation under `imports/`. A successful import prints the recorded stdout object with `target`, `nodes` and
+`seed_inputs`. Detecting a seed is the importer's work and is not repeated here: `seed_inputs` is the location of the
+default template's seed, or an empty list for a template a test supplies, unless a test sets the report.
+`evaluate` reads TARGET's `goal.yaml` (axes and pinned seed), `bindings.yaml` and
 `clo/manifest.json` (`platform_config.output_root`), takes the run id from `COMFY_OPT_RUN_ID` and writes
 `evaluations/<run id>/status.json`, `manifest.json` and `outputs/replica-0/<node>-<index>/<file>` under the output
 root, the manifest before a complete status as the engine does. Every record's shape is a file of
@@ -24,6 +27,12 @@ the process without sleeping:
 - `fail-import`, whose text is printed to stderr, makes `import` exit 1 before creating anything;
 - `output-count` holds the number of `SaveImage` outputs `import` creates (default 1);
 - `template.json` replaces the template `import` writes;
+- `seed-inputs.json` holds the JSON value `import` reports as `seed_inputs`, so a test reports the locations its
+  template has, or a malformed value;
+- `omit-seed-inputs` makes `import` print no `seed_inputs` key and `import-stdout.txt` makes it print that text, as is,
+  in place of the JSON object;
+- `platform-config.json`, when present, holds the JSON value written as the manifest's `platform_config`, `null`
+  included (omitted when absent);
 - `default-scores.json` maps an axis to the score it gets unless a test says otherwise (an axis not listed scores 0.0,
   as the engine's placeholder scorer does).
 
@@ -144,7 +153,9 @@ def run_import(source: Path, target: Path) -> None:
     (target / "input").mkdir()
     shutil.copyfile(source, target / "source.json")
     template = _json_if_present(control / "template.json", None)
+    reported: list[dict[str, str]] = []
     if template is None:
+        reported = [{"node_id": SEED_NODE, "key": "seed"}]
         template = {SEED_NODE: {"class_type": "KSampler", "inputs": {"seed": 5, "steps": 20, "denoise": 1.0}}}
         for node in json.loads(source.read_text()).get("nodes", []):
             if node.get("type") in IMAGE_SLOT_TYPES:
@@ -154,11 +165,16 @@ def run_import(source: Path, target: Path) -> None:
     (target / "template.json").write_text(json.dumps(template))
     (target / "goal.yaml").write_text("task_type: text_to_image\naxes: []\n")
     manifest: dict[str, Any] = {"id": target.name, "platform": "comfy-opt"}
-    imported_config = _json_if_present(control / "platform-config.json", None)
-    if imported_config is not None:
-        manifest["platform_config"] = imported_config
+    if (control / "platform-config.json").exists():
+        manifest["platform_config"] = json.loads((control / "platform-config.json").read_text())
     (target / "clo" / "manifest.json").write_text(json.dumps(manifest))
+    if (control / "import-stdout.txt").exists():
+        print((control / "import-stdout.txt").read_text())
+        return
     stdout = shape("import.stdout.json") | {"target": str(target), "nodes": len(template)}
+    stdout["seed_inputs"] = _json_if_present(control / "seed-inputs.json", reported)
+    if (control / "omit-seed-inputs").exists():
+        del stdout["seed_inputs"]
     print(json.dumps(stdout))
 
 
