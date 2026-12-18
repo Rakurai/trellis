@@ -1,6 +1,6 @@
 # First reusable workflow
 
-[Approved agreement](spec.md) · [Story](../../docs/stories/shared-project/story.md) · `feature/reusable-workflow/main`
+[Story](story.md) · `feature/reusable-workflow/main`
 
 Build the GUI against the agreed behavior using representative fixtures at existing test boundaries. Verify the operator journeys independently in the browser. Installed CLI checks apply only at later integration. Keep fixtures out of production and leave the producer wire format to Optimus.
 
@@ -10,7 +10,6 @@ Build the GUI against the agreed behavior using representative fixtures at exist
 4. **Accept a first result · [Delivered #331](https://github.com/Rakurai/trellis/pull/331).** Review and approve once. Choose an earlier result for first acceptance and recover it after refresh.
 5. **Edit, regenerate and measure · [Delivered #334](https://github.com/Rakurai/trellis/pull/334).** Exercise guarded publication on established Main, deliberate repeat execution and additive assessment. Keep failed and stale attempts.
 6. **Explore and integrate · [Delivered #337](https://github.com/Rakurai/trellis/pull/337).** Fork the chosen historical revision. Show bounded progress, actual parent and stable selection. Adapt only the chosen finding on current Main. Accept an earlier candidate or decline.
+7. **Isolate concurrent browser checks · [Delivered #340](https://github.com/Rakurai/trellis/pull/340).** Verify the standard runner with all four journeys and ordinary Studio together.
 
-Keep each UI increment usable in the demo. Verify independently in Chromium across the four stories after the feature checks pass. Subsequent installed producer work must verify CLI operations, retained output identities and Main publication separately. No demo behavior may substitute for a missing provider in normal operation.
-
-7. **Isolate concurrent browser checks · Active [#338](https://github.com/Rakurai/trellis/issues/338).** Verify the standard runner with all four journeys and ordinary Studio together.
+Verify the four stories independently in Chromium. Subsequent installed producer work must verify CLI operations, retained output identities and Main publication separately. No demo behavior may substitute for a missing provider in normal operation.

@@ -25,9 +25,11 @@ The Python package is `src/trellis_studio/` and its tests are in `tests/`, manag
 
 ## Demo session
 
-`make studio-demo` serves a browser-only demo on loopback, at the address it prints (`STUDIO_DEMO_PORT` picks the port, default 5199); stop it with Ctrl-C or by terminating `make`. The explicit entry `web/demo.html` renders the real `App` with the Studio test boundaries wired in memory: a typed API client over `fakeStudio`, an iteration source, a project directory of named projects and a Main presentation. The regular entry, build and backend are independent and never fall back to it. The demo has no backend, no `/api` proxy and no media URL but `data:`.
+Run `make studio-demo` and open the printed loopback address. The default port is 5199. Set `STUDIO_DEMO_PORT` to choose another port and use Ctrl-C to stop the server.
 
-Projects, conversations and the recorded location live in the tab's `sessionStorage`, so a refresh returns to the same place. **Reset demo** restores the starting examples and closes the open project. The Main presentation is the explicit seam `App` takes as `main`, like `projects` and `iterations`: it names Main's working place Main, supplies its workbench and an example description for the composer, and moves raw record counts and evaluation vocabulary behind disclosures. Left out, the ordinary Integration workspace is unchanged, and nothing else branches on the demo. The workbench prepares a draft per project, kept in the session as each edit is made: the scripted agent drafts from a description that names Composition, Palette and Texture and otherwise asks a question, a supplied workflow file prepares the same draft, and each role chooses among local `data:` pictures. A step outside the demo's small catalog is reported as a missing resource and never replaced. Simulated: the retained "Rain study" result and its picture, the scripted conversation reply, the draft, its pictures and the project list. Unavailable and refused in the demo: running, approval, uploaded references and acceptance.
+The explicit demo entry uses the Studio interface with local examples and scripted operations. It simulates creation, approval, changes on Main, repeat runs, measurements, exploration and Integration. Users can supply a workflow file and bind example images by role. Missing resources remain visible and require an operator choice.
+
+A browser tab owns its projects, selected results and conversations. Reloading restores the session. **Reset demo** restores the starting examples. The demo has no connection to project directories, credentials, model services or render queues. Ordinary Studio startup never falls back to the demo.
 
 ## One project and one writer
 
