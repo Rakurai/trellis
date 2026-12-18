@@ -1,3 +1,6 @@
+import { createContext, useContext } from "react";
+import { useQuery } from "@tanstack/react-query";
+
 /** One change to a workflow, in the words the producer stated it. */
 export interface IterationChange {
   label: string;
@@ -44,4 +47,28 @@ export interface IterationRecord {
   execution: IterationExecution;
   output: IterationOutput;
   assessment: IterationAssessment;
+}
+
+/** The one seam through which a producer's record reaches a result surface, keyed by the surface's own address. */
+export interface IterationSource {
+  read(attemptId: string): Promise<IterationRecord>;
+}
+
+/** The supplied source, or null while no producer is connected. */
+export const IterationContext = createContext<IterationSource | null>(null);
+
+/**
+ * The attempt's iteration record. With no source supplied the query stays disabled: nothing is read, shown or reported.
+ * A supplied source that fails reports its error.
+ */
+export function useIteration(attemptId: string | null) {
+  const source = useContext(IterationContext);
+  return useQuery({
+    queryKey: ["iteration", attemptId ?? ""],
+    enabled: source !== null && attemptId !== null,
+    queryFn: () => {
+      if (source === null) throw new Error("No iteration source is connected.");
+      return source.read(attemptId ?? "");
+    },
+  });
 }
