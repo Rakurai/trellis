@@ -1,26 +1,21 @@
 """Disposable Optimus targets whose run branches advance and begin with a baseline record.
 
 Commits are made with Git plumbing on the run branch without a checkout, so the target's `HEAD`, index and working
-files stay as a viewer finds them, as when the producer appends to a branch while another checkout is in use.
+files stay as a viewer finds them, as when the producer appends to a branch while another checkout is in use. Each
+commit has an ordinary prose message; what the CLI reports about it is added to the target's `ledger`
+(`optimus_target_support.record_experiment`, `begin_measured`) and published.
 
-Producer layout, read from the supplied provider files (Optimus `ee12097`, `clo/core/git_ops.py` and
-`clo/core/run_loop.py`; comfy-opt `aac7e36`):
-
-- A measured baseline is the first commit of a run branch. Subject `clo: baseline <run>`, then the lines `CLO-Run`,
-  `CLO-Baseline: measured`, `CLO-Primary-Metric`, `CLO-Primary-After` and `CLO-Schema`, then a fenced metrics block. It
-  carries no `CLO-Experiment`, `CLO-Outcome` or `CLO-Output-Dir` line. Its artifacts sit in
-  `clo/output/<run>/baseline/`, claimed as a run directory named `baseline`, so the manifest and every output identity
-  state `run_id` `baseline`.
-- An abandoned record states `CLO-Outcome: abandoned` and `CLO-Abandoned: <reason>` after a fenced envelope.
-
-The baseline's fenced block is the producer's `clo-metrics` JSON object (`ee12097`,
-`clo/core/metrics_envelope.py`): `metrics_before` is empty for a baseline and `metrics_after` holds the measured
-vector. The reader takes the primary measure from the trailers and never from this block.
+A measured baseline is the first commit of a run branch, with the run's tree. The CLI reports it as the run's
+`baseline` (its commit, primary metric and score, the whole measured vector, and the evidence location when the run
+states one), and the run lists it apart from its experiments. Its artifacts sit in `clo/output/<run>/baseline/`, claimed
+as a run directory named `baseline`, so the manifest and every output identity state `run_id` `baseline`.
 """
 
 import json
 from pathlib import Path
+from typing import Any
 
+from clo_records import shape
 from conftest import git
 from optimus_target_support import (
     COMMIT_IDENTITY,
@@ -31,12 +26,12 @@ from optimus_target_support import (
     RUN_BRANCH_PREFIX,
     ExperimentSpec,
     OptimusTarget,
-    _commit_message,  # pyright: ignore[reportPrivateUsage]
     _manifest,  # pyright: ignore[reportPrivateUsage]
     _status,  # pyright: ignore[reportPrivateUsage]
     build_target,
-    experiment_id,
     png_for,
+    prose,
+    record_experiment,
     sha256,
 )
 
@@ -73,35 +68,33 @@ def begin_measured(
     target: OptimusTarget,
     run: str,
     *,
-    value: float | str = BASELINE_VALUE,
+    value: float | None = BASELINE_VALUE,
+    metrics: dict[str, float] | None = None,
     artifacts: bool = True,
-    marker: str = "measured",
-    stated_run: str | None = None,
     output_dir: str | None = None,
 ) -> str:
-    """A measured baseline commit and, unless `artifacts` is False, its `clo/output/<run>/baseline/` directory, or the
-    directory its `CLO-Output-Dir` line names when `output_dir` is given.
+    """A measured baseline commit, the run's `baseline` in the CLI's records, and, unless `artifacts` is False, its
+    `clo/output/<run>/baseline/` directory (or `output_dir`, which the baseline's evidence then names).
 
-    `stated_run` is the run the commit states, which differs from the branch it sits on when the commit was inherited
-    from another run's branch.
+    `metrics` is the whole measured vector, else the primary metric alone at `value`; a `value` of None states no
+    primary score. The record states the evidence location whether or not the files exist.
     """
-    stated = stated_run or run
-    trailers = "\n".join(
-        [
-            f"CLO-Run: {stated}",
-            f"CLO-Baseline: {marker}",
-            f"CLO-Primary-Metric: {PRIMARY_METRIC}",
-            f"CLO-Primary-After: {value}",
-            "CLO-Schema: 1",
-            *([f"CLO-Output-Dir: {output_dir}"] if output_dir else []),
-        ]
+    commit = _commit_on(target, run, f"Baseline {run}")
+    vector = metrics if metrics is not None else {} if value is None else {PRIMARY_METRIC: value}
+    directory = output_dir or f"{run}/baseline"
+    baseline: dict[str, Any] = shape("runs")[0]["baseline"]
+    baseline.update(
+        run_id=run,
+        commit_sha=commit,
+        primary_metric=PRIMARY_METRIC,
+        primary_score=vector.get(PRIMARY_METRIC),
+        metrics=vector,
+        evidence_ref=f"{OUTPUT_ROOT}/{directory}/{IMAGE_FILE}",
     )
-    payload = json.dumps({"metrics_before": {}, "metrics_after": {PRIMARY_METRIC: value}}, indent=2)
-    block = f"```clo-metrics\n{payload}\n```"
-    commit = _commit_on(target, run, f"clo: baseline {stated}\n\n{trailers}\n\n{block}")
+    target.ledger.run(run)["baseline"] = baseline
+    target.ledger.publish(target.path)
     if artifacts:
-        directory = target.path / OUTPUT_ROOT / output_dir if output_dir else baseline_directory(target, run)
-        write_baseline_artifacts(directory, run)
+        write_baseline_artifacts(target.path / OUTPUT_ROOT / directory, run)
     return commit
 
 
@@ -127,27 +120,25 @@ def write_baseline_artifacts(directory: Path, run: str) -> None:
     (directory / "logs.txt").write_text("")
 
 
-def advance(target: OptimusTarget, run: str, spec: ExperimentSpec) -> str:
-    """Append one real experiment commit, with its artifacts, to the run's branch, leaving the checkout alone."""
-    commit = _commit_on(target, run, _commit_message(run, spec, before=BASELINE_VALUE))
-    image = png_for(run, spec.number)
-    from optimus_target_support import Experiment
-
-    subpath = spec.output_subpath or f"{run}/{experiment_id(spec.number)}"
-    target.experiments[(run, spec.number)] = Experiment(run, spec.number, spec.outcome, commit, image, subpath)
-    if spec.write_artifacts:
-        directory = target.output_directory(run, spec.number)
-        target.image_file(run, spec.number).parent.mkdir(parents=True)
-        target.image_file(run, spec.number).write_bytes(image)
-        (directory / "status.json").write_text(json.dumps(_status(spec), indent=2))
-        (directory / "logs.txt").write_text("")
-        target.write_manifest(run, spec.number, _manifest(spec, image))
+def advance(target: OptimusTarget, run: str, spec: ExperimentSpec, *, parent: str | None = None) -> str:
+    """Append one experiment commit, with its record and artifacts, to the run's branch, leaving the checkout alone."""
+    commit = _commit_on(target, run, prose(spec))
+    record_experiment(target, run, spec, commit, parent=parent)
     return commit
 
 
 def rewind(target: OptimusTarget, run: str, commit: str) -> None:
-    """Move the run's branch back to `commit`, as a reset or a force-push elsewhere would."""
+    """Move the run's branch back to `commit`, as a reset or a force-push elsewhere would; its records follow."""
     git(target.path, "update-ref", f"refs/heads/{RUN_BRANCH_PREFIX}{run}", commit)
+    target.ledger.cut_after(run, commit)
+    target.ledger.publish(target.path)
+
+
+def remove_run(target: OptimusTarget, run: str) -> None:
+    """Delete the run's branch; the CLI no longer lists the run."""
+    git(target.path, "branch", "-D", target.branch(run))
+    target.ledger.drop(run)
+    target.ledger.publish(target.path)
 
 
 def run_with_start(target: OptimusTarget, run: str, specs: list[ExperimentSpec], *, measured: bool) -> None:
@@ -165,6 +156,7 @@ __all__ = [
     "baseline_image",
     "begin_measured",
     "empty_target",
+    "remove_run",
     "rewind",
     "run_with_start",
     "sha256",
