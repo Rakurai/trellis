@@ -1,6 +1,6 @@
 # Make a change on Main
 
-MVP2 planning draft for intake.
+The Studio demo exercises this story with fixtures. Installed execution is a separate verification.
 
 I can ask for a red tint while keeping the inputs and grain control. Show the actual change and what will run. **Apply and run** authorizes one execution and publication on success.
 
