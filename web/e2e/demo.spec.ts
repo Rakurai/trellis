@@ -28,7 +28,8 @@ test("the operator explores the demo in any order, and refresh and reset behave 
   const result = page.getByRole("region", { name: "Result" });
   const card = result.getByRole("region", { name: "Iteration" });
   await expect(card).toBeVisible();
-  const identity = await card.getByLabel("Identity").innerText();
+  const identity = (await card.getByLabel("Identity").textContent()) ?? "";
+  expect(identity).not.toBe("");
   const picture = result.getByRole("img", { name: "Output 1" });
   await expect(picture).toBeVisible();
   expect(await picture.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -50,12 +51,15 @@ test("the operator explores the demo in any order, and refresh and reset behave 
   await page.getByRole("textbox", { name: "Message" }).fill("a quiet harbor at night");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(conversation.getByText("a quiet harbor at night")).toBeVisible();
+  // The operator's message and the scripted reply are the thread's two paragraphs; once both are there the reply has finished.
+  await expect(conversation.getByRole("paragraph")).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Stop reply" })).toHaveCount(0);
 
   // Refresh keeps the project, its conversation and then the other project's selected result.
   await page.reload();
   await expect(sidebar.getByText("Harbor lights")).toBeVisible();
   await expect(conversation.getByText("a quiet harbor at night")).toBeVisible();
+  await expect(conversation.getByRole("paragraph")).toHaveCount(2);
   await sidebar.getByRole("button", { name: "All projects" }).click();
   await page.getByRole("list", { name: "Projects" }).getByRole("button", { name: "Rain study" }).click();
   await page.getByRole("navigation", { name: "Project sidebar" }).getByRole("link", { name: /^Main/ }).click();
