@@ -3,6 +3,7 @@ import { ThemeProvider } from "@mui/material/styles";
 import { useState } from "react";
 import { App } from "../App";
 import { theme } from "../theme";
+import { DemoSessionContext, demoMainPresentation } from "./PrepareMain";
 import { DemoSession } from "./session";
 
 const BAR_HEIGHT = 40;
@@ -35,7 +36,7 @@ function DemoBar({ onReset }: { onReset: () => void }) {
 }
 
 /**
- * The real studio application over the demo's in-memory studio. `storage` holds the session, as the demo entry gives it the
+ * The real studio application over the demo's in-memory studio, presenting Main through the demo's own workbench. `storage` holds the session, as the demo entry gives it the
  * tab's own storage, so a refresh returns to the same project, conversation and result. Reset starts the examples over.
  */
 export function DemoApp({ storage }: { storage: Storage }) {
@@ -51,7 +52,9 @@ export function DemoApp({ storage }: { storage: Storage }) {
       <Box sx={{ "--studio-viewport": `calc(100vh - ${BAR_HEIGHT}px)`, height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <DemoBar onReset={reset} />
         <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-          <App key={starts} api={session.api} iterations={session.iterations} projects={session.directory} />
+          <DemoSessionContext.Provider value={session}>
+            <App key={starts} api={session.api} iterations={session.iterations} projects={session.directory} main={demoMainPresentation} />
+          </DemoSessionContext.Provider>
         </Box>
       </Box>
     </ThemeProvider>

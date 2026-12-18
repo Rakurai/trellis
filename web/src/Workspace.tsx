@@ -14,6 +14,7 @@ import { type ListedFork, useFork, useForkList } from "./forkQueries";
 import { Proposal } from "./Proposal";
 import { useProjectEvents } from "./projectEvents";
 import { References } from "./References";
+import { useMainPresentation } from "./mainPresentation";
 import { RunList, RunsBody, type RunSelection } from "./RunThreads";
 import { useRunList } from "./runQueries";
 import { RevisionPanel, useRevision } from "./MainRevision";
@@ -90,6 +91,7 @@ function StudioWorkspace({
   useProjectEvents();
   // The displayed version is the workspace's to hold: the proposal region shows it and the conversation can open one into it.
   const [selected, setSelected] = useState<string | null>(null);
+  const presentation = useMainPresentation();
   // A fork's location is recorded only once the studio has shown that the fork exists.
   const fork = useFork(forkId ?? null);
   const viewed = forkId === undefined ? location : fork.data ? `forks/${forkId}` : null;
@@ -110,7 +112,7 @@ function StudioWorkspace({
           onToggle={() => setConversationOpen((v) => !v)}
           onOpenVersion={setSelected}
           forkId={forkId}
-          title={fork.data?.title ?? "Integration"}
+          title={fork.data?.title ?? presentation?.name ?? "Integration"}
         />
       )}
     </Box>
@@ -200,6 +202,26 @@ function Sidebar({
   open: boolean;
   onToggle: () => void;
 }) {
+  const presentation = useMainPresentation();
+  // The place where the conversation drafts the next version: Integration in the ordinary workspace, Main's own when one is presented.
+  const workingLink = (
+    <Link
+      component={RouterLink}
+      to="/integration"
+      aria-current={location === "integration" ? "page" : undefined}
+      underline="none"
+      sx={{
+        p: "7px 10px",
+        borderRadius: "7px",
+        bgcolor: location === "integration" ? "#22262D" : "transparent",
+        color: "text.primary",
+        fontSize: 13,
+        fontWeight: 600,
+      }}
+    >
+      {presentation?.workingLabel ?? "Integration"}
+    </Link>
+  );
   return (
     <Box
       component="nav"
@@ -240,49 +262,35 @@ function Sidebar({
           >
             {!project.read_only && (
               <>
-              <Typography sx={{ ...sectionLabel, p: "0 10px 6px" }}>Integration</Typography>
-              <Link
-                component={RouterLink}
-                to="/integration"
-                aria-current={location === "integration" ? "page" : undefined}
-                underline="none"
-                sx={{
-                  p: "7px 10px",
-                  borderRadius: "7px",
-                  bgcolor: location === "integration" ? "#22262D" : "transparent",
-                  color: "text.primary",
-                  fontSize: 13,
-                  fontWeight: 600,
-                }}
-              >
-                Integration
-              </Link>
-              <Typography sx={{ ...sectionLabel, p: "10px 10px 6px" }}>Main</Typography>
-              {project.main.kind === "revisions" ? (
-                <Link
-                  component={RouterLink}
-                  to={`/main/revisions/${project.main.latest_revision}`}
-                  aria-current={location === `${REVISION_PREFIX}${project.main.latest_revision}` ? "page" : undefined}
-                  underline="none"
-                  sx={{
-                    p: "7px 10px",
-                    borderRadius: "7px",
-                    bgcolor: location === `${REVISION_PREFIX}${project.main.latest_revision}` ? "#22262D" : "transparent",
-                    color: "text.primary",
-                    fontSize: 13,
-                    fontWeight: 600,
-                  }}
-                >
-                  {mainWords(project.main)}
-                </Link>
-              ) : (
-                <Typography
-                  role={project.main.kind === "unreadable" ? "alert" : undefined}
-                  sx={{ p: "7px 10px", fontSize: 13, color: project.main.kind === "unreadable" ? "error.main" : "text.secondary" }}
-                >
-                  {mainWords(project.main)}
-                </Typography>
-              )}
+                {presentation === null && <Typography sx={{ ...sectionLabel, p: "0 10px 6px" }}>Integration</Typography>}
+                {presentation === null && workingLink}
+                <Typography sx={{ ...sectionLabel, p: presentation === null ? "10px 10px 6px" : "0 10px 6px" }}>Main</Typography>
+                {presentation !== null && workingLink}
+                {project.main.kind === "revisions" ? (
+                  <Link
+                    component={RouterLink}
+                    to={`/main/revisions/${project.main.latest_revision}`}
+                    aria-current={location === `${REVISION_PREFIX}${project.main.latest_revision}` ? "page" : undefined}
+                    underline="none"
+                    sx={{
+                      p: "7px 10px",
+                      borderRadius: "7px",
+                      bgcolor: location === `${REVISION_PREFIX}${project.main.latest_revision}` ? "#22262D" : "transparent",
+                      color: "text.primary",
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {mainWords(project.main)}
+                  </Link>
+                ) : (
+                  <Typography
+                    role={project.main.kind === "unreadable" ? "alert" : undefined}
+                    sx={{ p: "7px 10px", fontSize: 13, color: project.main.kind === "unreadable" ? "error.main" : "text.secondary" }}
+                  >
+                    {mainWords(project.main)}
+                  </Typography>
+                )}
               </>
             )}
             {!project.read_only && <ForkList openId={forkId} />}
@@ -348,6 +356,7 @@ function Main({
   const report = useReportLocation(readable ? location : null);
   // A browse address is read-only and is no studio location: nothing reports it, and it has no conversation or approval.
   const integration = browse === undefined && resultId === null && revisionNumber === null;
+  const presentation = useMainPresentation();
   if (forkId !== undefined) {
     return (
       <>
@@ -368,7 +377,7 @@ function Main({
         </Typography>
         <Typography sx={{ mb: 1 }}>This project has no location at this address.</Typography>
         <Link component={RouterLink} to="/integration">
-          Integration
+          {presentation?.name ?? "Integration"}
         </Link>
       </Box>
     );
@@ -426,10 +435,14 @@ function Main({
         ) : revisionNumber !== null ? (
           <RevisionPanel revision={revision} />
         ) : resultId === null ? (
-          <>
-            <References />
-            <Proposal selected={selected} onSelect={onSelect} />
-          </>
+          presentation !== null ? (
+            <presentation.Workbench />
+          ) : (
+            <>
+              <References />
+              <Proposal selected={selected} onSelect={onSelect} />
+            </>
+          )
         ) : (
           <ResultView />
         )}

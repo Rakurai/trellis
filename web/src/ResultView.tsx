@@ -7,16 +7,19 @@ import { useIteration } from "./iteration";
 import { RecordedAttemptDetails } from "./RecordedAttemptDetails";
 import { RecordedChecks } from "./RecordedChecks";
 import { useMakeFork } from "./forkQueries";
+import { Disclosure } from "./Disclosure";
+import { useMainPresentation } from "./mainPresentation";
 
 /** The retained result of one attempt, reopened from its stable /results/:attemptId address, hosted in the workspace region. */
 export function ResultView() {
   const { attemptId = null } = useParams();
   const attempt = useAttempt(attemptId);
+  const presentation = useMainPresentation();
 
   return (
     <Box sx={{ p: 3 }}>
       <Link component={RouterLink} to="/integration" sx={{ fontSize: 13 }}>
-        Back to Integration
+        {`Back to ${presentation?.name ?? "Integration"}`}
       </Link>
       {attempt.isPending && <CircularProgress aria-label="Loading result" sx={{ display: "block", mt: 3 }} />}
       {attempt.isError && (
@@ -111,12 +114,25 @@ function IterationEvidence({ attemptId }: { attemptId: string }) {
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result } = attempt;
   const statement = result === null ? null : evidenceStatement(result.evidence);
+  const presented = useMainPresentation() !== null;
+  const position = <Typography sx={{ fontSize: 13, mb: 1 }}>{positionWords(attempt.conversation_position)}</Typography>;
+  const checks =
+    result === null ? null : (
+      <Box component="section" aria-label="Checks" sx={{ mb: 2 }}>
+        <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
+          Checks
+        </Typography>
+        {statement !== null && <Typography sx={{ fontSize: 13 }}>{statement}</Typography>}
+        <RecordedChecks checks={result.checks ?? {}} />
+        <Typography sx={{ fontSize: 13 }}>Evaluation version {result.evaluation_version}</Typography>
+      </Box>
+    );
   return (
     <Box component="section" aria-label="Result" sx={{ mt: 2 }}>
       <Typography component="h1" sx={{ fontSize: 16, fontWeight: 600, mb: 1 }}>
         Result
       </Typography>
-      <Typography sx={{ fontSize: 13, mb: 1 }}>{positionWords(attempt.conversation_position)}</Typography>
+      {!presented && position}
       {attempt.can_fork && <BranchFromHere attemptId={attempt.attempt_id} />}
       {attempt.state === "running" && <Typography sx={{ fontSize: 13 }}>Running</Typography>}
       {attempt.state === "interrupted" && (
@@ -134,16 +150,15 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
       )}
       <IterationEvidence attemptId={attempt.attempt_id} />
       <RecordedAttemptDetails attempt={attempt} />
+      {presented && (
+        <Disclosure label="Checks and record details">
+          {position}
+          {checks}
+        </Disclosure>
+      )}
       {result && (
         <>
-          <Box component="section" aria-label="Checks" sx={{ mb: 2 }}>
-            <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
-              Checks
-            </Typography>
-            {statement !== null && <Typography sx={{ fontSize: 13 }}>{statement}</Typography>}
-            <RecordedChecks checks={result.checks ?? {}} />
-            <Typography sx={{ fontSize: 13 }}>Evaluation version {result.evaluation_version}</Typography>
-          </Box>
+          {!presented && checks}
           {attempt.state === "complete" && result.slots.every((slot) => slot.status === "missing") && (
             <Typography sx={{ fontSize: 13, mb: 2 }}>The run ended without producing any usable output.</Typography>
           )}
