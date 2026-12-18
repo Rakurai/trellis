@@ -25,9 +25,8 @@ A run config states:
 - **Workflow.** The exact runnable ComfyUI workflow in UI format, held as a file in the project repository. The workflow that runs is byte-for-byte the workflow of the approved version.
 - **Reference bindings.** Each binding names a reference, its purpose, and the named input slot of the workflow that it feeds. An image input slot is a `LoadImage` or `LoadImageMask` node, named by its title or, when it has none, by its node type and node identifier. Two slots with the same name, a slot with no binding, and a binding to a slot the workflow lacks each make the run config incomplete. The workflow's outputs are its `SaveImage` nodes.
 - **Intended change.** For a baseline, "baseline only": the starting workflow runs as written, with no optimization iterations.
-- **Evaluation.** The checks and targets that score the outputs, under an evaluation version identifier. A different set of checks is a different evaluation version.
+- **Evaluation.** The score axes and element goals that comfy-opt evaluates, under an evaluation version identifier. A different set is a different evaluation version.
 - **Budget.** The seeds and the number of outputs the execution will produce. Cost is disclosed as that number of renders, with no currency or time estimate.
-- **Constraints.** Limits the execution must respect, stated by the operator or carried from Main.
 
 ### Version identity
 
@@ -40,35 +39,35 @@ A version is complete when all of the following hold. Each missing piece is name
 - The workflow is structurally valid: links resolve, every node type is installed, and every output the evaluation scores exists.
 - Every input slot that needs an image is bound to a reference that exists.
 - Seeds and an output count of at least one are declared.
-- At least one required check exists, and every required check is fully specified.
-- Every declared output is scored by at least one check.
+- At least one score axis exists, because comfy-opt requires one, and every check names what it measures once.
 
 ### Checks
 
-A check has an identifier, a label, a kind and a scope.
+A check has an identifier, a label, a kind and the name of what it measures. Studio sends each one to comfy-opt as part of the goal and keeps no pass or fail rule of its own.
 
-- **Kind.** A required check expresses an explicit constraint. An optional target expresses a preference. Both stay visible when missed. Neither authorizes or prohibits an operator’s selection.
-- **Measure.** What the engine observes. Preserve reported checks and their source. A comparison with a Studio proposal threshold is labeled as such and has no publication authority.
-- **Scope.** Per output means each output is judged alone. Aggregate means the set of outputs is judged together, for example by a median. An aggregate never satisfies a per-output check.
-- **Threshold.** The score or detection state at which the check holds, including its direction. An element the output must not contain is a required check whose threshold holds when the detection is absent.
+- **Score axis.** A scored dimension of the output. It is sent as a goal axis. comfy-opt has no threshold for an axis, so Studio states none and reports no verdict for one.
+- **Required element.** An element the engine must find. It is sent as a required element, and comfy-opt records a check for it.
+- **Forbidden element.** An element the engine must not find. It is sent as a forbidden element, and comfy-opt records a check for it.
+- **Optional element.** A preference. It is sent as an optional element, and comfy-opt records a detection for it and no check. A missed preference never becomes a failure.
 - **Weight.** A Studio check carries none. The engine’s objective and metric weights remain distinct from per-check observations.
-- **Evidence.** The kind of observation that satisfies the check, such as a per-axis score or a detection with a reference to its location in the output. A check with no evidence of that kind is unverified.
+
+Free text from the operator or the agent is never turned into a check. Only the kinds above reach the engine.
 
 ## Result and evidence
 
 A result identifies the run and experiment or standalone evaluation that produced it. Show the applicable workflow, evaluation version, outputs and conversation position wherever recorded. Missing Studio metadata does not invalidate an external experiment.
 
 - **Output slot.** Each declared output has one slot with a stable identity within the attempt. A slot is present or missing. A missing slot is never omitted or renumbered. A present slot refers to a retained artifact that is available or unavailable.
-- **Check result.** For each check, and for each output slot a per-output check covers, the result is passed, failed or unverified. A missing slot, missing evidence, an evaluation that failed before reaching the output, unjudged evidence (an image the evaluator did not judge), unfamiliar evidence (a kind of evaluator Trellis has no reading for), or evidence the engine labels as coming from a placeholder scorer makes that check unverified, never failed and never passed. A low score or a failed check stays visible as such. Placeholder scores stay visible, labeled as such.
+- **Recorded checks.** Studio shows the checks, detections, metrics, reasons and missing evidence exactly as the engine recorded them. A check is passed, failed or unverified, and a detection is present, absent or not judged. These stay distinct: absent, not judged and failed are never merged, and a missing slot, missing evidence or unjudged evidence is never shown as passed. Studio computes no pass or fail result, no count of its own and no overall verdict from them. Placeholder scores stay visible, labeled as such.
 - **Output outcomes.** A standalone render can complete with a valid image and no configured analyst. The image is unjudged. Neither rendering nor evaluation failed. Distinguish that case from a render failure, an evaluator failure with or without an image, and a low score on a valid output.
-- **Qualification.** Qualification summarizes the checks for a result. It is evidence for the operator, never a condition of acceptance. Earlier Studio records can include an overall qualification verdict. Preserve it as a statement about those checks at that time. A failed, unverified or absent verdict cannot prevent operator-directed acceptance.
+- **Warnings.** A failed or unverified recorded check, or an unavailable image, can be reported as a warning beside the evidence it concerns. A warning never prevents operator-directed acceptance.
 
 ## Attempts
 
 An attempt is one execution of one run config version. It is running, complete or interrupted, and a complete or interrupted attempt is terminal.
 
 - **Complete.** The engine reported an end. A run that ended without any usable output is complete, with every slot missing. It is not interrupted.
-- **Interrupted.** The engine's process is gone and its report never became terminal or cannot be read. The attempt keeps the outputs a manifest records, which is none when the engine wrote no manifest, shows every other slot as missing, and marks checks that depend on unavailable evidence as unverified. An unfamiliar evaluator alone cannot establish interruption. A process that is still alive is never interrupted. Trellis never relaunches an interrupted attempt by itself.
+- **Interrupted.** The engine's process is gone and its report never became terminal or cannot be read. The attempt keeps the outputs a manifest records, which is none when the engine wrote no manifest, and shows every other slot as missing. An unfamiliar evaluator alone cannot establish interruption. A process that is still alive is never interrupted. Trellis never relaunches an interrupted attempt by itself.
 - **Retry eligibility.** The latest attempt for a version meets the retry rule if it was interrupted or completed with no scored slot. The existing “failed” label for the latter case applies only to retry eligibility. It says nothing about why a score is absent. An unjudged image and an image retained after evaluator failure can both meet this rule.
 - **Approve and Run again.** Approving a version returns its original attempt, whatever happened to it. Run again requires an eligible attempt and separate operator confirmation. It records a new attempt for the same version. The version's attempts form a chain, and each keeps its own result and retained images. A branch has at most one running attempt.
 - **Conversation position.** An attempt records the position of the Integration thread when the action that created it was taken: the number of records in the thread's turn log, an empty thread, or unknown for an attempt recorded before positions existed. Approve records the position at approval, and Run again records its own, so each attempt of a version can come from a different point.
