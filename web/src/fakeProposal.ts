@@ -63,7 +63,13 @@ function isUiWorkflow(text: string): boolean {
 }
 
 /** Versions are kept newest first, as the studio lists them. Ids are 40 characters, as a commit's are. */
-export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersionSeed[] = [], base = "/api/project/proposal") {
+export function fakeProposal(
+  references: FakeReferenceLike[],
+  seeds: FakeVersionSeed[] = [],
+  base = "/api/project/proposal",
+  /** What the studio reports for a version the operator saves. Incomplete when unset. */
+  saveReadiness?: FakeReadiness,
+) {
   const versions: StoredVersion[] = [];
   const viewOf = (version: StoredVersion): Schemas["VersionView"] => ({
     id: version.id,
@@ -134,7 +140,7 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
       if (workflow === undefined) return refusal("proposal_invalid", "Supply a workflow file to create the proposal.");
       if (!isUiWorkflow(workflow)) return refusal("workflow_invalid", "That file is not a UI-format ComfyUI workflow.");
       const latest = versions[0];
-      const candidate = build(body);
+      const candidate = build(body, saveReadiness);
       if (latest && JSON.stringify(latest.run_config) === JSON.stringify(candidate.run_config) && latest.workflow === workflow)
         return Response.json({ created: false, version: viewOf(latest) } satisfies Schemas["SaveResult"]);
       versions.unshift(candidate);
@@ -148,5 +154,8 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
     return null;
   }
 
-  return { handle, draft };
+  /** The newest stored version, as the studio would read it for a run config. */
+  const latest = () => versions[0];
+
+  return { handle, draft, latest };
 }
