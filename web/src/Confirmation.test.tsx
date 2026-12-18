@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
+import { onlyVersionRoute } from "./fakeProposal";
 
 /*
  * The real-render confirmation. The wire contract these tests fake, which Pydantic
@@ -59,6 +60,8 @@ function studio(runConfig: object, attempts: Record<string, object>) {
     if (path === "/api/project/conversations/integration")
       return Response.json({ id: "integration", title: "Integration", messages: [] });
     if (path === "/api/project/run-config") return Response.json(runConfig);
+    const stored = onlyVersionRoute("v1sha", path);
+    if (stored) return stored;
     if (request.method === "POST") {
       posts.push({ path, body: await request.json() });
       return Response.json(attempt(path.includes("run-again") ? "a2" : "a1"));

@@ -42,6 +42,10 @@ interface Options {
   references?: FakeReference[];
   /** Proposal versions the studio already stores, oldest first. */
   proposal?: FakeVersionSeed[];
+  /** What the studio reports for a version the operator saves; incomplete when unset. */
+  saveReadiness?: Schemas["VersionView"]["readiness"];
+  /** Routes a test adds at the network boundary, tried before the default run config. `latest` reads the newest stored version. */
+  routes?: (path: string, request: Request, latest: () => { id: string; ready: boolean } | undefined) => Response | Promise<Response> | null;
   /** The project the studio already holds when the page loads. */
   project?: { name: string; path: string };
   /** What the studio reports about the recorded or given project that failed to open. */
@@ -178,7 +182,7 @@ export function fakeStudio(options: Options = {}) {
   const references = [...(options.references ?? [])];
   const stops: string[] = [];
   const attachments: { fields: string[]; purpose: string }[] = [];
-  const proposal = fakeProposal(references, options.proposal);
+  const proposal = fakeProposal(references, options.proposal, "/api/project/proposal", options.saveReadiness);
   const events = fakeEventStream();
   const forks = new Map<string, StoredFork>();
   const forkPosts: { request_id: string; attempt_id: string }[] = [];
@@ -427,6 +431,11 @@ export function fakeStudio(options: Options = {}) {
     if (path === "/api/project/references") return Response.json({ references });
     if (/^\/api\/project\/references\/[^/]+\/media$/.test(path))
       return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
+    const added = options.routes?.(path, request, () => {
+      const newest = proposal.latest();
+      return newest && { id: newest.id, ready: newest.readiness.kind === "ready" };
+    });
+    if (added) return added;
     // The run config card of baseline approval reads this; a studio with nothing to approve shows it empty.
     if (path === "/api/project/run-config")
       return Response.json({

@@ -9,11 +9,11 @@ import { type AttemptRef, type AttemptView, attemptKey, runConfigKey, useAttempt
 const panelSx = { m: 3, p: 2, border: "1px solid #23262C", borderRadius: "10px", bgcolor: "#131519" } as const;
 
 /** The run config card on the Integration location: what would run, why it cannot, and the single approval. */
-export function ApprovalPanel() {
+export function ApprovalPanel({ displayed }: { displayed: string | null }) {
   const api = useApi();
   const queries = useQueryClient();
-  const [approved, setApproved] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<"approve" | "run-again" | null>(null);
+  const [approved, setApproved] = useState<{ attemptId: string; version: string } | null>(null);
+  const [confirming, setConfirming] = useState<{ kind: "approve"; version: string } | { kind: "run-again"; version: string; attemptId: string } | null>(null);
 
   const runConfig = useQuery({
     queryKey: runConfigKey,
@@ -33,7 +33,7 @@ export function ApprovalPanel() {
     },
     onSuccess: (attempt) => {
       queries.setQueryData(attemptKey(attempt.attempt_id), attempt);
-      setApproved(attempt.attempt_id);
+      setApproved({ attemptId: attempt.attempt_id, version: attempt.run_config_version });
       void queries.invalidateQueries({ queryKey: runConfigKey });
     },
   });
@@ -49,12 +49,19 @@ export function ApprovalPanel() {
     },
     onSuccess: (attempt) => {
       queries.setQueryData(attemptKey(attempt.attempt_id), attempt);
-      setApproved(attempt.attempt_id);
+      setApproved({ attemptId: attempt.attempt_id, version: attempt.run_config_version });
       void queries.invalidateQueries({ queryKey: runConfigKey });
     },
   });
 
-  const attemptId = approved ?? runConfig.data?.attempt_id ?? null;
+  // The card describes the newest stored version. An attempt submitted for another version is not this card's attempt.
+  const current = runConfig.data?.version === displayed ? runConfig.data : null;
+  // A just-submitted attempt shows at once, until the server's list includes it; from then on the server names the latest attempt.
+  const submitted =
+    current !== null && approved?.version === current.version && !current.attempts.some((each) => each.attempt_id === approved.attemptId)
+      ? approved.attemptId
+      : null;
+  const attemptId = current === null ? null : (submitted ?? current.attempt_id);
   const attempt = useAttempt(attemptId);
 
   // When the shown attempt stops running, the server's answer about Run again and the attempt list may have changed.
@@ -79,58 +86,72 @@ export function ApprovalPanel() {
   const view = runConfig.data;
   if (view === null) return null;
 
+  // A confirmation belongs to the version or attempt it was opened for and to the action the server still permits for it.
+  const stillValid =
+    confirming !== null &&
+    current !== null &&
+    confirming.version === current.version &&
+    (confirming.kind === "approve" ? attemptId === null && current.can_approve : confirming.attemptId === attemptId && current.can_run_again);
+  if (confirming !== null && !stillValid) setConfirming(null);
+
   return (
     <Box component="section" aria-label="Run config" sx={panelSx}>
       <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600, mb: 1 }}>
         Run config
       </Typography>
-      {view.render_count !== null && (
-        <Typography sx={{ fontSize: 13, mb: 1 }}>
-          {view.render_count} {view.render_count === 1 ? "render" : "renders"}
-        </Typography>
-      )}
-      {view.problems.length > 0 && (
-        <Box component="ul" sx={{ m: 0, mb: 1, pl: 2.5 }}>
-          {view.problems.map((problem) => (
-            <Typography component="li" key={`${problem.kind}:${problem.message}`} sx={{ fontSize: 13 }}>
-              {problem.message}
-            </Typography>
-          ))}
-        </Box>
-      )}
-      {approve.isError && (
-        <Alert severity="error" sx={{ mb: 1 }}>
-          {approve.error.message}
-        </Alert>
-      )}
-      {runAgain.isError && (
-        <Alert severity="error" sx={{ mb: 1 }}>
-          {runAgain.error.message}
-        </Alert>
-      )}
-      {attemptId !== null ? (
-        <AttemptSummary
-          attempt={attempt.data}
-          attemptId={attemptId}
-          attempts={view.attempts}
-          canRunAgain={view.can_run_again}
-          running={runAgain.isPending}
-          onRunAgain={() => setConfirming("run-again")}
-        />
+      {current === null ? (
+        <Typography sx={{ fontSize: 13 }}>This run config is for another version than the one displayed.</Typography>
       ) : (
-        view.can_approve && (
-          <Button variant="contained" disabled={approve.isPending} onClick={() => setConfirming("approve")}>
-            Approve and go
-          </Button>
-        )
+        <>
+          {current.render_count !== null && (
+            <Typography sx={{ fontSize: 13, mb: 1 }}>
+              {current.render_count} {current.render_count === 1 ? "render" : "renders"}
+            </Typography>
+          )}
+          {current.problems.length > 0 && (
+            <Box component="ul" sx={{ m: 0, mb: 1, pl: 2.5 }}>
+              {current.problems.map((problem) => (
+                <Typography component="li" key={`${problem.kind}:${problem.message}`} sx={{ fontSize: 13 }}>
+                  {problem.message}
+                </Typography>
+              ))}
+            </Box>
+          )}
+          {approve.isError && (
+            <Alert severity="error" sx={{ mb: 1 }}>
+              {approve.error.message}
+            </Alert>
+          )}
+          {runAgain.isError && (
+            <Alert severity="error" sx={{ mb: 1 }}>
+              {runAgain.error.message}
+            </Alert>
+          )}
+          {attemptId !== null ? (
+            <AttemptSummary
+              attempt={attempt.data}
+              attemptId={attemptId}
+              attempts={current.attempts}
+              canRunAgain={current.can_run_again}
+              running={runAgain.isPending}
+              onRunAgain={() => setConfirming({ kind: "run-again", version: current.version, attemptId })}
+            />
+          ) : (
+            current.can_approve && (
+              <Button variant="contained" disabled={approve.isPending} onClick={() => setConfirming({ kind: "approve", version: current.version })}>
+                Approve and go
+              </Button>
+            )
+          )}
+        </>
       )}
       <RealRenderConfirmation
-        open={confirming !== null}
+        open={stillValid}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
-          if (approve.isPending || runAgain.isPending) return;
-          if (confirming === "approve") approve.mutate(view.version);
-          else if (confirming === "run-again" && attemptId !== null) runAgain.mutate(attemptId);
+          if (!stillValid || approve.isPending || runAgain.isPending) return;
+          if (confirming.kind === "approve") approve.mutate(confirming.version);
+          else runAgain.mutate(confirming.attemptId);
           setConfirming(null);
         }}
       />

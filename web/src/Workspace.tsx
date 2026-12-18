@@ -423,7 +423,7 @@ function Main({
         />
         )}
       </Box>
-      {integration && <ApprovalPanel />}
+      {integration && <ApprovalPanel displayed={selected} />}
       {report.isError && (
         <Alert severity="error" sx={{ m: 2 }}>
           {report.error.message}

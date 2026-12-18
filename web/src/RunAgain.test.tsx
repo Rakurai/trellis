@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
+import { onlyVersionRoute } from "./fakeProposal";
 
 /*
  * Run again beside a failed or interrupted attempt. The wire contract these tests fake, which
@@ -76,6 +77,8 @@ function studio(state: State, runAgain: { next?: string; refusal?: { kind: strin
     if (path === "/api/project/conversations/integration")
       return Response.json({ id: "integration", title: "Integration", messages: [] });
     if (path === "/api/project/run-config") return Response.json(runConfig(state));
+    const stored = onlyVersionRoute("v1sha", path);
+    if (stored) return stored;
     const rerun = path.match(/^\/api\/project\/attempts\/([^/]+)\/run-again$/);
     if (rerun && request.method === "POST") {
       posts.push(rerun[1] ?? "");
