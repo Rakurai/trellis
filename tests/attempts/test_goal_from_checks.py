@@ -1,4 +1,4 @@
-"""An approved run config's checks reach the engine as the goal it supports (live baseline slice 1), through real routes
+"""An approved run config's checks reach the engine as the goal it supports, through real routes
 with the substitute engine as a separate process. Score axes are the goal's axes; a required, optional or forbidden
 element goes to the goal field of that name, never to the axes, so the engine judges it and records the outcome."""
 

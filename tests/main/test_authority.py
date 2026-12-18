@@ -1,10 +1,10 @@
-"""Only the operator's acceptance advances Main, and a revision outlives the engine's files (slice #182, R1, R2, R7),
+"""Only the operator's acceptance advances Main, and a revision outlives the engine's files,
 through real routes and real Git, with the substitute engine shaped to report real scores and the Studio Agent a fake.
 No real render.
 
-R1 is a whole-studio drive that never accepts. The routes it drives are recorded, so the test fails when a mutating
-route exists that the drive does not reach, and the only mutating route it leaves out is the acceptance command. A new
-route therefore has to be driven here, and shown not to move Main, before the suite passes.
+One test is a whole-studio drive that never accepts. The routes it drives are recorded, so the test fails when a
+mutating route exists that the drive does not reach, and the only mutating route it leaves out is the acceptance
+command. A new route therefore has to be driven here, and shown not to move Main, before the suite passes.
 """
 
 import json
@@ -129,7 +129,7 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
         attempt_id = str(run_again(studio, failed).json()["attempt_id"])
         await_complete(studio, attempt_id)
 
-        # Viewing: the result, its image (R7: it needs no acceptance), the review, a revision that does not exist,
+        # Viewing: the result, its image, the review, a revision that does not exist,
         # the recorded locations, the project, and the two project routes that refuse while a project is open.
         image = studio.get(f"/api/project/attempts/{attempt_id}/outputs/output-1/image")
         assert (image.status_code, image.content) == (200, fake_png(1234))

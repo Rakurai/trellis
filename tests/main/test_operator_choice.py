@@ -1,5 +1,5 @@
-"""The operator may accept a valid baseline whose checks failed, are unverified or whose image is gone (slice #256, S6.1
-to S6.3), through real routes and real Git, with the substitute engine shaped to report real scores. No real render.
+"""The operator may accept a valid baseline whose checks failed, are unverified or whose image is gone,
+through real routes and real Git, with the substitute engine shaped to report real scores. No real render.
 
 Contract added to `main_support`'s wire: the review's `evidence.warnings` lists `{kind, message, check, slot_id}` with
 `kind` one of `check_failed`, `check_unverified` (a check the engine recorded as such, named as it recorded it) and

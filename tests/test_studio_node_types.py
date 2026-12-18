@@ -1,4 +1,4 @@
-"""The studio composes `ComfyUIInspector` as its source of installed node types (slice #120, R4), so a complete version
+"""The studio composes `ComfyUIInspector` as its source of installed node types, so a complete version
 reads as ready in the real studio and an incomplete one never does. ComfyUI is a fake HTTP server on loopback, the
 boundary the studio would otherwise reach."""
 

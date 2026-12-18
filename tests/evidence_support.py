@@ -107,7 +107,7 @@ def judged_attempt(
     config: dict[str, object] | None = None,
     workflow: bytes | None = None,
 ) -> tuple[str, str]:
-    """A version and its complete attempt, judged against the thresholds. Returns (version, attempt id)."""
+    """A version and its complete attempt. Returns (version, attempt id)."""
     launched = engine.launch_count()
     version = baseline.commit(config, workflow) if workflow is not None else baseline.commit(config)
     attempt_id = str(approve(studio, version).json()["attempt_id"])

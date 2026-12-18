@@ -1,4 +1,4 @@
-"""One attributable retained image per record, or an explained absence (slice #234, S1.3, R4), on real routes and Git.
+"""One attributable retained image per record, or an explained absence, on real routes and Git.
 
 The image comes only from the output location the record's `CLO-Output-Dir` names, inside the target's output
 directory, and only when the file is the one the manifest found there records by digest. A similar filename, an

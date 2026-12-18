@@ -1,4 +1,4 @@
-"""Reading Main's revisions and viewing one as a location (slice #169, R8 and R9), through real routes and real Git. The
+"""Reading Main's revisions and viewing one as a location, through real routes and real Git. The
 revisions are committed here with plain Git in the documented layout (`main_support.plumb_revision`), so the reader is
 tested without the acceptance that writes them. No real render.
 """

@@ -1,4 +1,4 @@
-"""Reading a producer's retained outputs across replicas (slice #239, S2.1 and S2.2, R4), offline, through
+"""Reading a producer's retained outputs across replicas, offline, through
 `EngineAdapter.read` on a disposable run directory in the producer's layout (`standalone_support`).
 
 Interface these tests fix, in `trellis_studio.engine_adapter`; anything else is the implementor's choice:

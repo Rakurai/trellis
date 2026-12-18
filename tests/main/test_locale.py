@@ -1,4 +1,4 @@
-"""A working-file conflict is classified the same under any operator locale (slice #182, R5), against real Git.
+"""A working-file conflict is classified the same under any operator locale, against real Git.
 
 Git translates its messages when it has message catalogs and the operator's locale names a language. The Git on a test
 machine may have no catalogs, so a `git` ahead of it on `PATH` runs the real Git and then, as gettext would, rewrites

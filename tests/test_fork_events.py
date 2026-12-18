@@ -1,5 +1,5 @@
-"""Creating a fork is announced on the project event stream and a reconnecting client converges on durable state
-(slice #170, R11), over a real server and a real event stream, with the engine a substitute process.
+"""Creating a fork is announced on the project event stream and a reconnecting client converges on durable state,
+over a real server and a real event stream, with the engine a substitute process.
 
 Wire contract. The stream gains an event named `fork` whose data is `{"fork_id": str}`, sent once when a fork becomes
 visible. The `ready` event and the thread and proposal events are unchanged. After a reconnect the client reads the

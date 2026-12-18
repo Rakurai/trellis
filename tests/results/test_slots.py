@@ -1,6 +1,6 @@
-"""Image input slots and outputs as the run config contract names them, from approval to the engine launch (slice #120,
-R3). A slot is a `LoadImage` or `LoadImageMask` node named by its title or, with none, by its type and node id; the
-outputs are `SaveImage` nodes. The studio's source of node types is the production `ComfyUIInspector` over a fake
+"""Image input slots and outputs as the run config contract names them, from approval to the engine launch.
+A slot is a `LoadImage` or `LoadImageMask` node named by its title or, with none, by its type and node id;
+the outputs are `SaveImage` nodes. The studio's source of node types is the production `ComfyUIInspector` over a fake
 ComfyUI, so no second rule for slots or outputs can stand in for the completeness rule."""
 
 import json

@@ -1,4 +1,4 @@
-"""Comparison of workflow sources: real-style edits, ambiguity, and safe reading (slice #252, task #253, R3 and R6).
+"""Comparison of workflow sources: real-style edits, ambiguity, and safe reading.
 
 Wire contract: `browse_compare_support`. The expected edits are stated from the inputs each commit was written with.
 Safe reading is exercised on the source reader directly with offline bytes; nothing executes and nothing is written.

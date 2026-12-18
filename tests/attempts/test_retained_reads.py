@@ -1,4 +1,4 @@
-"""The retained read every consumer of an attempt's output image shares (slice #276, task #278), against the attempt
+"""The retained read every consumer of an attempt's output image shares, against the attempt
 store alone with synthetic bytes.
 
 `AttemptStore.read_retained_image(attempt_id, slot_id)` answers a `RetainedImage` (`content`, `sha256`, `media_type`)

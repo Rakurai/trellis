@@ -1,4 +1,4 @@
-"""Accepting a result as Main revision 1 (slice #169, R3, R5, R6, R8 to R10), through real routes and real
+"""Accepting a result as Main revision 1, through real routes and real
 Git, with the substitute engine shaped to report real scores. The wire contract is in `main_support`. No real render.
 """
 
@@ -203,8 +203,6 @@ def test_two_interleaved_accepts_of_different_results_produce_one_revision_and_t
 def test_a_result_when_main_already_has_a_revision_is_refused_in_words_and_main_is_left_alone(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    # Slice #256 retires the `unqualified` case of the former parametrized test: quality warns and no longer refuses
-    # (see `test_operator_choice`). The `main_has_revision` case is kept with the same assertions.
     with open_studio(baseline.path, engine) as studio:
         _, earlier = finished_result(studio, baseline, engine)
         accept(studio, earlier, reviewed_token(studio, earlier)).raise_for_status()

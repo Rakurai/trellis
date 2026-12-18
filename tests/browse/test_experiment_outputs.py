@@ -1,4 +1,4 @@
-"""Every retained output of an external experiment, each verified alone (slice #244, S3.1 and S3.2, R4 and R6).
+"""Every retained output of an external experiment, each verified alone.
 
 Real routes and real Git on a disposable target built in the producer's layout. The wire contract these tests fix,
 in addition to `browse_support`'s; anything else is the implementor's choice:

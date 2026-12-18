@@ -1,5 +1,4 @@
-"""A selection follows its commit while history advances, and a run's baseline and abandonments are told apart
-(slice #248, S4.1 to S4.4, R1, R2 and R6).
+"""A selection follows its commit while history advances, and a run's baseline and abandonments are told apart.
 
 Wire contract added to the browse routes, in addition to `browse_support`'s:
 
@@ -81,7 +80,7 @@ def _baseline_detail(client: TestClient, target: OptimusTarget, run: str) -> dic
     return detail
 
 
-# --- Selection follows its commit while history advances (S4.1; passes today) ---------------------------------------
+# --- Selection follows its commit while history advances ---------------------------------------
 
 
 def test_an_earlier_selection_keeps_its_commit_outputs_and_subject_when_the_branch_gains_a_commit(
@@ -161,7 +160,7 @@ def test_a_commit_the_branch_no_longer_reaches_is_unavailable_and_never_replaced
     assert gone.status_code == 404 and error_kind(gone) == "run_not_found"
 
 
-# --- A measured baseline is shown separately, from the producer's own marker (S4.3) -----------------------------------
+# --- A measured baseline is shown separately, from the producer's own marker -----------------------------------
 
 
 def test_a_measured_baseline_is_listed_beside_its_run_with_its_primary_measure_and_not_as_an_experiment(
@@ -296,7 +295,7 @@ def test_a_run_with_neither_record_has_an_absent_baseline_and_still_lists_its_ex
         assert available_image(client, detail) == chosen.image
 
 
-# --- Abandonment is distinct from missing media (S4.3) ---------------------------------------------------------------
+# --- Abandonment is distinct from missing media ---------------------------------------------------------------
 
 
 def test_an_abandoned_record_states_its_recorded_reason_apart_from_the_missing_media(
@@ -336,7 +335,7 @@ def test_an_experiment_in_a_run_with_a_baseline_keeps_its_own_commit_identity_wh
     assert crossed.status_code == 404 and error_kind(crossed) == "experiment_not_found"
 
 
-# --- Browsing the baseline stays passive (S4.4, R6) ---------------------------------------------------------------
+# --- Browsing the baseline stays passive ---------------------------------------------------------------
 
 
 def test_browsing_the_baseline_and_an_advance_change_nothing_in_the_target_and_launch_nothing(

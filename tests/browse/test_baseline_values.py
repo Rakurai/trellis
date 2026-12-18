@@ -1,4 +1,4 @@
-"""A baseline's recorded measure and an abandonment reason are read as stated (slice #248, S4.3; slice #276, R2b).
+"""A baseline's recorded measure and an abandonment reason are read as stated.
 
 Real routes and real Git on disposable targets; nothing is launched or written to the target.
 """

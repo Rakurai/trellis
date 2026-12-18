@@ -1,4 +1,4 @@
-"""Partial and failed renders shown honestly (slice #96, R1-R4 and R6), through real routes with the substitute engine
+"""Partial and failed renders shown honestly, through real routes with the substitute engine
 as a separate process.
 
 Wire contract (Pydantic owns it). Each entry of a complete attempt's `result.slots`, in slot order, has `slot_id`
@@ -48,9 +48,8 @@ SEEDS = (11, 22, 33)
 def run_to_attempt(
     studio: TestClient, engine: SubstituteEngine, version: str, baseline: BaselineProject
 ) -> tuple[str, dict[str, Any]]:
-    """Approve, let the run finish and read the attempt with its result judged against the thresholds, as a record
-    written before the evaluator kind was retained is; the placeholder scorer's own result is
-    `test_placeholder`."""
+    """Approve, let the run finish and read the attempt with its result as the engine recorded it; the placeholder
+    scorer's own result is `test_placeholder`."""
     attempt_id = approve(studio, version).json()["attempt_id"]
     engine.await_launches(1)
     engine.release_render()

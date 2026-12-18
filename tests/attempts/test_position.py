@@ -1,4 +1,4 @@
-"""The conversation position of an attempt and its result (slice #134, R1 to R3), through real routes and real Git,
+"""The conversation position of an attempt and its result, through real routes and real Git,
 with the thread run by the real IntegrationThread and the fake agent, and the engine a substitute process. No real
 render.
 
@@ -19,9 +19,9 @@ Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript t
   installed node types is still in flight is after the approval and is not in the position. It is stored once on the
   attempt record and never rewritten. Approving the same version again, and Run again on an attempt that already has a
   successor, answer the attempt recorded earlier with the position it recorded.
-- R2 (flagged for the lead): Run again records its own position, the thread tip when Run again arrived, on the new
+- Run again records its own position, the thread tip when Run again arrived, on the new
   attempt. The earlier attempt keeps its own.
-- R3: a thread record that cannot be read fails an approval or Run again that would launch with
+- A thread record that cannot be read fails an approval or Run again that would launch with
   `thread_unreadable` (500, the thread's own explanation) and launches and records nothing. An approval that would
   be refused for another reason is refused for that reason first, and one that returns an attempt already recorded
   never reads the thread.

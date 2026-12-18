@@ -1,4 +1,4 @@
-"""The baseline attempt's progress and retained result (slice #65, R7 and R8), against the substitute engine."""
+"""The baseline attempt's progress and retained result, against the substitute engine."""
 
 import shutil
 from typing import Any

@@ -1,5 +1,5 @@
 """ComfyUI being unreachable while a run config is checked keeps its own explanation, and is never read as "no node
-types installed" (slices #65 and #120, R4). The source is the production `ComfyUIInspector` over a fake ComfyUI at the
+types installed". The source is the production `ComfyUIInspector` over a fake ComfyUI at the
 HTTP boundary."""
 
 import httpx

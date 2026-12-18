@@ -1,8 +1,7 @@
 """Helpers for the Main acceptance tests: producing a finished result, reading Main with real Git, and capturing the
 repository so a refusal can be shown to have changed nothing.
 
-Wire contract of Main acceptance (slice #169; Pydantic owns the exact shapes and the generated OpenAPI document and
-TypeScript types are regenerated, never edited). The tests under `tests/main/` state the behavior; this is the
+Wire contract of Main acceptance. The tests under `tests/main/` state the behavior; this is the
 vocabulary they share.
 
 - `GET /api/project/attempts/{attempt_id}/acceptance` answers the review of one result, which changes nothing:

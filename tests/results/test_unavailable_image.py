@@ -1,4 +1,4 @@
-"""A retained image that has gone missing from the project shows as unavailable (slice #96, R5).
+"""A retained image that has gone missing from the project shows as unavailable.
 
 Wire contract: a slot's `image` is `{kind: "available", url}` while the retained file can be read and
 `{kind: "unavailable"}` once it cannot. The rest of the attempt, including every other slot, its scores and the

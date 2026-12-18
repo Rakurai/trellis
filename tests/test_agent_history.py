@@ -1,4 +1,4 @@
-"""The agent module renders a fork's prior turns into the first query of a new session (slice #184, R2).
+"""The agent module renders a fork's prior turns into the first query of a new session.
 
 The typed input is `ReplyRequest.history`, a tuple of `PriorOperatorMessage(text)` and
 `PriorAgentReply(text, cut_off, saved_versions)` in `trellis_studio.agent.runtime`, and

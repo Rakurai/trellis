@@ -1,5 +1,4 @@
-"""The engine adapter reads liveness of the process it launched (slice #109, R3, R4, R5, A11, A12; live baseline
-slice 1), against the real substitute engine process.
+"""The engine adapter reads liveness of the process it launched, against the real substitute engine process.
 
 What these tests fix beyond `tests/test_engine_adapter_contract.py`, all of it in the adapter module:
 

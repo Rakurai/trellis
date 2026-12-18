@@ -1,4 +1,4 @@
-"""The attempt store reads only what lies under the Git directory (slice #276, task #278, revision 1), against the store
+"""The attempt store reads only what lies under the Git directory, against the store
 alone with synthetic bytes.
 
 The Git directory is the anchor. A link at `trellis-studio`, `attempts`, an attempt's directory or its `attempt.json` is

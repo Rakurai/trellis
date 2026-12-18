@@ -1,6 +1,6 @@
 """A reference is attached with the operator's own purpose and its file, and the purpose and file details reach the
-operator, the agent and the binding as written, for a new reference and for one attached earlier (project-content
-R1). Real routes and real Git, the runtime a fake. Only synthetic images and text.
+operator, the agent and the binding as written, for a new reference and for one attached earlier.
+Real routes and real Git, the runtime a fake. Only synthetic images and text.
 """
 
 import json

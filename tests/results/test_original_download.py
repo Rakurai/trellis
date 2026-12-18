@@ -1,12 +1,12 @@
-"""Saving one original retained Studio image (slice #283, R3 and R4), through real routes and real Git, the engine a
+"""Saving one original retained Studio image, through real routes and real Git, the engine a
 substitute process that retains synthetic PNGs carrying prompt and workflow text. The wire contract is in
 `download_support`.
 
-- R3: each retained image downloads as its exact bytes, text chunks included, from its own slot, after the project is
+- Each retained image downloads as its exact bytes, text chunks included, from its own slot, after the project is
   reopened and the engine's files are gone, whether it was scored well, scored badly or failed evaluation, and
   whether or not anything was accepted. A neighbor with no image offers nothing and leaves the others usable. A record
   written before digests were kept still offers its file.
-- R3 and R4: a file replaced after the operator saw the link is refused by its digest or by the record's, a direct
+- A file replaced after the operator saw the link is refused by its digest or by the record's, a direct
   request meets the same project and file checks, and neither the view nor a download changes the project, starts a run
   or names a file from project data.
 """

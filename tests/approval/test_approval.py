@@ -1,4 +1,4 @@
-"""Approving a baseline run config (slice #65, R1-R6; slice #120, R2): real routes and real Git, with the substitute
+"""Approving a baseline run config: real routes and real Git, with the substitute
 engine as a separate process and a fake source of installed ComfyUI node types. A version is a commit on the proposal
 ref. No real render."""
 

@@ -1,9 +1,9 @@
-"""Surviving a restart and showing an interrupted attempt (slice #109, R1-R7), through real routes. The substitute
+"""Surviving a restart and showing an interrupted attempt, through real routes. The substitute
 engine is a separate process that outlives each studio; a studio is closed and reopened with `open_studio`.
 
 Wire contract (Pydantic owns it). `state` gains a terminal value, `interrupted`, beside `running` and `complete`. An
 interrupted attempt has a `result` of the same shape as a complete attempt's. The engine reports
-neither progress nor finished outputs before its manifest (live baseline slice 1), so an interrupted attempt keeps no
+neither progress nor finished outputs before its manifest, so an interrupted attempt keeps no
 outputs and every declared slot is `missing`. The result's `evaluation_version` is the one the approved run config
 declares, because no manifest reported one. Approving the same version again returns the
 interrupted attempt. It is terminal, so it does not hold the branch, and it is never relaunched.
@@ -17,8 +17,7 @@ Assumptions (PROVISIONAL, all of them kept at the adapter):
 - A12. The report is read after the process is observed gone, never before. A manifest decides finished whatever the
   process is doing, and a terminal `failed` status with no manifest is a run that ended without output whatever the
   process is doing. Only a run with neither, whose process is gone, is interrupted. A status or manifest in a shape the
-  adapter does not know is a typed failure while the process is alive; when the process is gone it is interrupted
-  (slice #138).
+  adapter does not know is a typed failure while the process is alive; when the process is gone it is interrupted.
 """
 
 import json

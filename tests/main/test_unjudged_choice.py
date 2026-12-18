@@ -1,5 +1,5 @@
-"""A retained result the evaluator did not judge, or judged on a scale Trellis does not know, may still be chosen
-(slice #256, S6.1), through real routes and real Git. The engine's own unverified checks are warnings beside the
+"""A retained result the evaluator did not judge, or judged on a scale Trellis does not know, may still be chosen,
+through real routes and real Git. The engine's own unverified checks are warnings beside the
 retained image and slot status, never a reason to refuse. No real render.
 """
 

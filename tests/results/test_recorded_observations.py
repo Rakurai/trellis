@@ -1,4 +1,4 @@
-"""The engine's optional per-output observations, carried as recorded (slice #276, task #278, revision 1), offline with
+"""The engine's optional per-output observations, carried as recorded, offline with
 synthetic data.
 
 Contract these tests fix:

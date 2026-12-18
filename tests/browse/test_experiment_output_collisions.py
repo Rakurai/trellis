@@ -1,4 +1,4 @@
-"""The record-level `image` of a multi-slot record (slice #244 rework, S3.2, R4).
+"""The record-level `image` of a multi-slot record.
 
 A multi-slot record's single `image` is unavailable (`unsupported_layout`) and its old singular route refuses, so
 neither is an ambiguous first result. Each slot is read through its own link.

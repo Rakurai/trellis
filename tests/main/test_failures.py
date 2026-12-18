@@ -1,4 +1,4 @@
-"""A failed acceptance leaves Main, the index and the working tree as they were and can be retried (slice #169, R7),
+"""A failed acceptance leaves Main, the index and the working tree as they were and can be retried,
 through real routes and real Git. The refusal of a working file the advance would overwrite is in `test_checkout`.
 """
 
@@ -55,10 +55,9 @@ def test_a_changed_source_result_is_refused_and_the_operator_can_review_again_an
 def test_a_vanished_retained_image_is_refused_as_a_changed_review_and_the_same_acceptance_succeeds_once_it_is_back(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    # Amended by slice #256. Before: kind `acceptance_output_unavailable` and "Output 1" in the message. Now an image
-    # the review saw and the acceptance does not is a changed review (`acceptance_source_changed`); an image already
-    # gone at review time is a warning (`test_operator_choice`). The stale refusal, the unchanged repository and the
-    # retry after restoring the image are kept.
+    # An image the review saw and the acceptance does not is a changed review (`acceptance_source_changed`); an image
+    # already gone at review time is a warning (`test_operator_choice`). The stale refusal, the unchanged repository
+    # and the retry after restoring the image are kept.
     with open_studio(baseline.path, engine) as studio:
         _, attempt_id = finished_result(studio, baseline, engine)
         token = reviewed_token(studio, attempt_id)

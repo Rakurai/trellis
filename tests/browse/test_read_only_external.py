@@ -1,5 +1,5 @@
-"""An external Optimus target is read-only through every route, and a marked Studio project keeps its actions
-(slice #260, S7.1 to S7.3, R1, R2, R6), through real routes and real Git.
+"""An external Optimus target is read-only through every route, and a marked Studio project keeps its actions,
+through real routes and real Git.
 
 The whole `.git` directory is part of the comparison, so a lock file, a state directory, a reference, a new ref or a
 rewritten index is a failure. The Studio Agent is a fake that records any reply it is asked to start, the engine
@@ -173,7 +173,7 @@ def test_cold_open_browse_attempted_writes_and_a_restart_leave_every_file_ref_an
 
 
 def test_a_message_to_an_external_target_never_contacts_the_agent(tmp_path: Path) -> None:
-    """The fake-agent probe of slice #234, now showing refusal on an external target (S7.3)."""
+    """The fake-agent probe, showing refusal on an external target."""
     target = two_runs(tmp_path / "target")
     harness = Harness(target.path, tmp_path)
     before = observable_state(target.path)

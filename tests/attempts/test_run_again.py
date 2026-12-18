@@ -1,4 +1,4 @@
-"""Run again after a failed or interrupted attempt (slice #130, R1-R4 and R6), through real routes and real Git, with
+"""Run again after a failed or interrupted attempt, through real routes and real Git, with
 the substitute engine as a separate process. No real render.
 
 Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript types are regenerated, never edited).

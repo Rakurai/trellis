@@ -1,4 +1,4 @@
-"""Placeholder evidence (live baseline slice 2, R3 to R5), through real routes with the substitute engine as a separate
+"""Placeholder evidence, through real routes with the substitute engine as a separate
 process. The substitute reports the placeholder scorer's kind, `stub`, as the engine does.
 
 Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript types are regenerated, never edited).

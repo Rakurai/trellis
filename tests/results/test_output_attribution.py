@@ -1,5 +1,5 @@
 """An output's image is attributed to it only by its own file and digest, and a scored output with no image is
-retained with its scores and identity (slice #239 task 240, S2.2, R4). Offline, on disposable run directories."""
+retained with its scores and identity. Offline, on disposable run directories."""
 
 from pathlib import Path
 

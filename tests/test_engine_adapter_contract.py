@@ -1,4 +1,4 @@
-"""The engine adapter reads the engine's real status and manifest (live baseline slice 1, R3, R4, R5).
+"""The engine adapter reads the engine's real status and manifest.
 
 The files are the engine's shapes in `tests/engine_shapes/`. A run's files are
 `<run dir>/evaluations/<run id>/status.json` and `manifest.json`, and its images are named relative to that directory.

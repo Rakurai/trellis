@@ -1,4 +1,4 @@
-"""The image route and the attribution guards beyond the designer's cases (slice #234, task #236, S1.3, R4).
+"""The image route and the attribution guards beyond the designer's cases.
 
 Real routes and real Git. A commit message is prose an optimizer authored, so a line in it that looks like a trailer
 must not move an image from one record to another, and a record whose identity lines disagree attributes nothing.

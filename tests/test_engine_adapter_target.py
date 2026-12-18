@@ -1,6 +1,4 @@
-"""The engine adapter builds each attempt's import target and launches the real commands (live baseline slice 1).
-
-Requirements R1 and R2.
+"""The engine adapter builds each attempt's import target and launches the real commands.
 
 The interface these tests fix, all in `trellis_studio.engine_adapter`:
 

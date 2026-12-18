@@ -1,4 +1,4 @@
-"""Disposable Optimus histories with real workflow sources, for the revision comparison of slice #252.
+"""Disposable Optimus histories with real workflow sources, for the revision comparison.
 
 Wire contract the comparison route must satisfy (designer-stated; the producers add nothing):
 

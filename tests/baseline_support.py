@@ -323,7 +323,7 @@ def open_studio(
 ) -> Iterator[TestClient]:
     """The real application on `project`, with the substitute engine, a source of installed node types and, when a
     test converses, the Studio Agent runtime wired at the root. The default source reports exactly the node types the
-    example workflow uses. `resources` is the source of installed resources the agent reads (slice #215); None leaves
+    example workflow uses. `resources` is the source of installed resources the agent reads; None leaves
     the studio's default, a ComfyUI nothing listens on."""
     from trellis_studio.app import create_app
 

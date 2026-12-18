@@ -1,4 +1,4 @@
-"""The selected experiment is compared with its measured parent or a chosen base (slice #252, S5.1 to S5.3, R3).
+"""The selected experiment is compared with its measured parent or a chosen base.
 
 Wire contract: `browse_compare_support`. Real routes and real Git on disposable targets; the expected edits are
 stated here from the inputs each commit was written with, never read back through the reader. Nothing is launched

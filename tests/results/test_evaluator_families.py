@@ -1,5 +1,4 @@
-"""Standalone results across evaluator versions, through real routes with the substitute engine as a separate process
-(slice #239, S2.1 and S2.3, R4 and R6).
+"""Standalone results across evaluator versions, through real routes with the substitute engine as a separate process.
 
 Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript types are regenerated, never edited).
 A complete result's `evidence` is a discriminated value on `kind`:
@@ -112,7 +111,7 @@ def test_an_unjudged_pipeline_result_keeps_its_image_apart_from_both_scored_and_
 def test_a_reopened_prior_project_serves_the_same_result_image_and_fork_without_rewriting_or_launching(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    """Protection: passes before the slice and must keep passing (S2.3). The prior result is the old stub kind."""
+    """Protection: passes before the slice and must keep passing. The prior result is the old stub kind."""
     version = baseline.commit(config_with(check("floor", "aesthetic")))
     with open_studio(baseline.path, engine) as first:
         attempt_id = finish_attempt(first, engine, version)

@@ -1,4 +1,4 @@
-"""Run branches are selectable threads, and a selection names one immutable experiment (slice #234, S1.2, R2)."""
+"""Run branches are selectable threads, and a selection names one immutable experiment."""
 
 from pathlib import Path
 

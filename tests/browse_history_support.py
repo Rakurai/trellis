@@ -1,4 +1,4 @@
-"""Disposable Optimus targets whose run branches advance and begin with a baseline record (slice #248).
+"""Disposable Optimus targets whose run branches advance and begin with a baseline record.
 
 Commits are made with Git plumbing on the run branch without a checkout, so the target's `HEAD`, index and working
 files stay as a viewer finds them, as when the producer appends to a branch while another checkout is in use.

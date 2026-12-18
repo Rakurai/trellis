@@ -1,4 +1,4 @@
-"""The attempt view's recorded evidence and the image preview's integrity (slice #276, task #278), through real routes
+"""The attempt view's recorded evidence and the image preview's integrity, through real routes
 with the substitute engine as a separate process.
 
 Wire contract (Pydantic owns it). A slot has a `checks` key, `[{name, status, reason}]`, only when the engine recorded

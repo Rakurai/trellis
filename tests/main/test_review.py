@@ -1,4 +1,4 @@
-"""Reviewing a result before accepting it as Main (slice #169, R1 and R2), through real routes and real Git, with the
+"""Reviewing a result before accepting it as Main, through real routes and real Git, with the
 substitute engine shaped to report real scores. The wire contract is in `main_support`. No real render.
 
 The substitute reports `aesthetic` 0.8125 and `adherence` 0.5 for its one output. Trellis computes no verdict: the
@@ -156,8 +156,7 @@ def test_checks_the_engine_recorded_as_failed_or_unverified_warn_by_name_and_slo
 def test_a_present_slot_whose_retained_image_is_gone_is_acceptable_with_a_warning_and_never_claims_an_image(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    # Superseded by slice #256: the old test expected one `output_unavailable` refusal for this slot. The missing image
-    # is now evidence to explain (S6.1), and the slot must not claim an image it does not have.
+    # The missing image is evidence to explain, and the slot must not claim an image it does not have.
     with open_studio(baseline.path, engine) as studio:
         _, attempt_id = finished_result(studio, baseline, engine)
         attempt_image(baseline.path, attempt_id).unlink()

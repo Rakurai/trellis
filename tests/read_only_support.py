@@ -1,4 +1,4 @@
-"""Shared helpers for the read-only external target tests (slice #260, S7.1 to S7.3).
+"""Shared helpers for the read-only external target tests.
 
 The wire contract these tests state, independent of the studio's own models:
 

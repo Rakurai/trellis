@@ -1,4 +1,4 @@
-"""Opening an Optimus target made outside Studio (slice #234, S1.1, R1), through real routes and real Git."""
+"""Opening an Optimus target made outside Studio, through real routes and real Git."""
 
 from pathlib import Path
 

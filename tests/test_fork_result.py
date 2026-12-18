@@ -2,7 +2,7 @@
 thread and the fake agent, and the engine a substitute process. No real render. The wire contract is stated in
 `fork_support`.
 
-A result is forkable when its attempt has a retained result, complete or interrupted, qualifying or not; a running
+A result is forkable when its attempt has a retained result, complete or interrupted; a running
 attempt is refused and the same request works once it ends. The fork holds the run config version the attempt ran,
 handles to the output slots and reference bindings by identity, and copies no image bytes and no scores. Its turn log is
 the source's first N records verbatim, then one divider; an empty position forks from the start.
@@ -58,13 +58,13 @@ def attempt_view(studio: TestClient, attempt_id: str) -> dict[str, Any]:
     return body
 
 
-@pytest.mark.parametrize("kind", ["qualifying", "failed", "interrupted"])
-def test_a_retained_result_is_forkable_whether_or_not_it_qualifies_or_finished(
+@pytest.mark.parametrize("kind", ["scored", "failed", "interrupted"])
+def test_a_retained_result_is_forkable_whether_or_not_it_finished(
     baseline: BaselineProject, engine: SubstituteEngine, kind: str
 ) -> None:
     version = baseline.commit()
     with open_studio(baseline.path, engine) as studio:
-        make = {"qualifying": finish_attempt, "failed": failed_attempt, "interrupted": interrupt_attempt}[kind]
+        make = {"scored": finish_attempt, "failed": failed_attempt, "interrupted": interrupt_attempt}[kind]
         attempt_id = make(studio, engine, version)
         assert attempt_view(studio, attempt_id)["can_fork"] is True
 

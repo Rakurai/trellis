@@ -1,8 +1,8 @@
-"""A branch is released when its engine died leaving an unreadable report (slice #138, R1-R3), through real routes and
+"""A branch is released when its engine died leaving an unreadable report, through real routes and
 real Git, with the substitute engine as a separate process and killed. No real render.
 
 The wire contract is unchanged: an attempt whose engine process is gone and whose `status.json` or `manifest.json` is
-malformed or unreadable is recorded as `interrupted` exactly as one whose engine died with no report (slice #109):
+malformed or unreadable is recorded as `interrupted` exactly as one whose engine died with no report:
 a `result` in which every declared slot is `missing`, the evaluation version the approved run config
 declares, no retained image, and no relaunch. The branch is released, so Approve and Run again judge it as any
 interrupted attempt. Reading the attempt, reading the run config, Approve and Run again each reconcile it, so each is
