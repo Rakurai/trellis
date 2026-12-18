@@ -1,0 +1,39 @@
+{
+    "run_id": "run-hist",
+    "experiment_id": "exp-003",
+    "outcome": "measured",
+    "hypothesis": "hypothesis C",
+    "metrics_before": {
+        "score": 0.7,
+        "latency": 5.0
+    },
+    "metrics_after": {
+        "score": 0.6,
+        "latency": 6.0
+    },
+    "lesson": "lesson C",
+    "primary_metric": "score",
+    "primary_before": 0.7,
+    "primary_after": 0.6,
+    "commit_sha": "a5e6c021c2d3acb6f570cd324d2bf767e88ec79f",
+    "abandon_reason": "",
+    "abandon_attempts": 0,
+    "check_retries": 0,
+    "repairs": 0,
+    "measured_parent": "ec5a1e15df87a7fa57a4675a7d05a6c2f4764ccd",
+    "output_subpath": "run-hist/exp-003/attempt-001",
+    "schema_version": 1,
+    "constraints": {
+        "safety": "passed"
+    },
+    "evidence_ref": "clo/output/run-hist/exp-003/attempt-001/render.png",
+    "abandon_stage": null,
+    "eligible": true,
+    "evidence_available": false,
+    "changed_paths": [
+        "surfaces/c.yaml",
+        "surfaces/sampler.yaml",
+        "surfaces/state.yaml"
+    ],
+    "diff": "diff --git a/surfaces/c.yaml b/surfaces/c.yaml\nnew file mode 100644\nindex 0000000..47aa665\n--- /dev/null\n+++ b/surfaces/c.yaml\n@@ -0,0 +1 @@\n+c: 1\ndiff --git a/surfaces/sampler.yaml b/surfaces/sampler.yaml\nindex c85849f..a92d92e 100644\n--- a/surfaces/sampler.yaml\n+++ b/surfaces/sampler.yaml\n@@ -1 +1 @@\n-steps: 20\n+steps: 7\ndiff --git a/surfaces/state.yaml b/surfaces/state.yaml\nindex d3a86e5..c7b3ba6 100644\n--- a/surfaces/state.yaml\n+++ b/surfaces/state.yaml\n@@ -1,4 +1,4 @@\n-score: 0.7\n-metric.latency: 5.0\n+score: 0.6\n+metric.latency: 6.0\n constraint.safety: passed\n-evidence: clo/output/run-hist/exp-001/attempt-001/result.bin\n+evidence: clo/output/run-hist/exp-003/attempt-001/render.png"
+}

@@ -783,9 +783,10 @@ export interface components {
             status: "unavailable";
             /**
              * Reason
-             * @enum {string}
+             * @default unresolved_parent
+             * @constant
              */
-            reason: "no_measured_parent" | "unresolved_parent";
+            reason: "unresolved_parent";
         };
         /** BaselineNotRecorded */
         BaselineNotRecorded: {
@@ -903,8 +904,7 @@ export interface components {
         };
         /**
          * ComparisonView
-         * @description One experiment against its comparison base, from the project's Git records alone. Nothing here is commit
-         *     prose: no hypothesis, change or lesson text passes through.
+         * @description One experiment against its comparison base. Nothing here is commit prose.
          */
         ComparisonView: {
             selected: components["schemas"]["ComparedRecord"];
@@ -1151,6 +1151,8 @@ export interface components {
             experiment: string;
             /** Outcome */
             outcome: string;
+            /** Eligible */
+            eligible: boolean | null;
         };
         /**
          * ExperimentOutput
@@ -1182,9 +1184,15 @@ export interface components {
             experiment: string;
             /** Outcome */
             outcome: string;
+            /** Eligible */
+            eligible: boolean | null;
+            /** Hypothesis */
+            hypothesis: string | null;
+            /** Lesson */
+            lesson: string | null;
+            /** Metrics */
+            metrics: components["schemas"]["Metric"][];
             abandonment: components["schemas"]["Abandonment"] | null;
-            /** Message */
-            message: string;
             manifest: components["schemas"]["RecordedManifest"] | null;
             /** Image */
             image: components["schemas"]["trellis_studio__retained_image__AvailableImage"] | components["schemas"]["trellis_studio__retained_image__UnavailableImage"];
@@ -1466,8 +1474,7 @@ export interface components {
         };
         /**
          * MeasuredParent
-         * @description The automatic base: named by a valid `CLO-Measured-Parent` trailer (`recorded`) or derived as the producer
-         *     derives it (`derived`).
+         * @description The automatic base: the commit the record names as its measured parent, when its run records it.
          */
         MeasuredParent: {
             /**
@@ -1487,9 +1494,10 @@ export interface components {
             kind: "experiment" | "baseline";
             /**
              * Basis
-             * @enum {string}
+             * @default recorded
+             * @constant
              */
-            basis: "recorded" | "derived";
+            basis: "recorded";
         };
         /** MessageAccepted */
         MessageAccepted: {
@@ -1497,6 +1505,18 @@ export interface components {
             message_id: string;
             /** Reply Id */
             reply_id: string;
+        };
+        /**
+         * Metric
+         * @description One metric of the record, before and after, over the names either of its two sets states.
+         */
+        Metric: {
+            /** Name */
+            name: string;
+            /** Before */
+            before: components["schemas"]["MeasureTaken"] | components["schemas"]["MeasureUnavailable"];
+            /** After */
+            after: components["schemas"]["MeasureTaken"] | components["schemas"]["MeasureUnavailable"];
         };
         /**
          * MissingOutput

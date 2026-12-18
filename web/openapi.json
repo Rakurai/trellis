@@ -3029,17 +3029,12 @@
           },
           "reason": {
             "type": "string",
-            "enum": [
-              "no_measured_parent",
-              "unresolved_parent"
-            ],
-            "title": "Reason"
+            "const": "unresolved_parent",
+            "title": "Reason",
+            "default": "unresolved_parent"
           }
         },
         "type": "object",
-        "required": [
-          "reason"
-        ],
         "title": "BaseUnavailable"
       },
       "BaselineNotRecorded": {
@@ -3417,7 +3412,7 @@
           "evidence_ref"
         ],
         "title": "ComparisonView",
-        "description": "One experiment against its comparison base, from the project's Git records alone. Nothing here is commit\nprose: no hypothesis, change or lesson text passes through."
+        "description": "One experiment against its comparison base. Nothing here is commit prose."
       },
       "ConstraintCheck": {
         "properties": {
@@ -4016,13 +4011,25 @@
           "outcome": {
             "type": "string",
             "title": "Outcome"
+          },
+          "eligible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligible"
           }
         },
         "type": "object",
         "required": [
           "commit",
           "experiment",
-          "outcome"
+          "outcome",
+          "eligible"
         ],
         "title": "ExperimentEntry"
       },
@@ -4102,6 +4109,46 @@
             "type": "string",
             "title": "Outcome"
           },
+          "eligible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligible"
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "lesson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "type": "array",
+            "title": "Metrics"
+          },
           "abandonment": {
             "anyOf": [
               {
@@ -4111,10 +4158,6 @@
                 "type": "null"
               }
             ]
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
           },
           "manifest": {
             "anyOf": [
@@ -4158,8 +4201,11 @@
           "commit",
           "experiment",
           "outcome",
+          "eligible",
+          "hypothesis",
+          "lesson",
+          "metrics",
           "abandonment",
-          "message",
           "manifest",
           "image",
           "outputs"
@@ -4920,11 +4966,9 @@
           },
           "basis": {
             "type": "string",
-            "enum": [
-              "recorded",
-              "derived"
-            ],
-            "title": "Basis"
+            "const": "recorded",
+            "title": "Basis",
+            "default": "recorded"
           }
         },
         "type": "object",
@@ -4932,11 +4976,10 @@
           "run",
           "commit",
           "experiment",
-          "kind",
-          "basis"
+          "kind"
         ],
         "title": "MeasuredParent",
-        "description": "The automatic base: named by a valid `CLO-Measured-Parent` trailer (`recorded`) or derived as the producer\nderives it (`derived`)."
+        "description": "The automatic base: the commit the record names as its measured parent, when its run records it."
       },
       "MessageAccepted": {
         "properties": {
@@ -4955,6 +4998,58 @@
           "reply_id"
         ],
         "title": "MessageAccepted"
+      },
+      "Metric": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasureTaken"
+              },
+              {
+                "$ref": "#/components/schemas/MeasureUnavailable"
+              }
+            ],
+            "title": "Before",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "measured": "#/components/schemas/MeasureTaken",
+                "unavailable": "#/components/schemas/MeasureUnavailable"
+              }
+            }
+          },
+          "after": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasureTaken"
+              },
+              {
+                "$ref": "#/components/schemas/MeasureUnavailable"
+              }
+            ],
+            "title": "After",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "measured": "#/components/schemas/MeasureTaken",
+                "unavailable": "#/components/schemas/MeasureUnavailable"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "before",
+          "after"
+        ],
+        "title": "Metric",
+        "description": "One metric of the record, before and after, over the names either of its two sets states."
       },
       "MissingOutput": {
         "properties": {

@@ -16,9 +16,9 @@ from browse_compare_support import (
     TEMPLATE,
     compare_target,
     comparison_url,
-    measured_baseline,
     record,
 )
+from browse_history_support import begin_measured
 from browse_support import open_listed
 from optimus_target_support import OLDER, PRIMARY_METRIC
 from trellis_studio.workflow_sources import SourceMissing, SourceUnreadable, summarize_edits
@@ -38,15 +38,16 @@ def test_a_modified_sampler_surface_an_added_template_input_and_a_removed_connec
     client: TestClient, tmp_path: Path
 ) -> None:
     target = compare_target(tmp_path / "target")
-    measured_baseline(target, OLDER, {PRIMARY_METRIC: 0.4})
+    start = begin_measured(target, OLDER, metrics={PRIMARY_METRIC: 0.4})
     wired = START_INPUTS | {"model": ["4", 0]}
-    first = record(target, OLDER, 1, files={TEMPLATE: _template(wired)})
+    first = record(target, OLDER, 1, files={TEMPLATE: _template(wired)}, measured_parent=start)
     second = record(
         target,
         OLDER,
         2,
         inputs={"steps": 30, "cfg": 7.0, "denoise": 1.0},
         files={TEMPLATE: _template(START_INPUTS | {"scheduler": "karras"})},
+        measured_parent=first,
     )
     run = open_listed(client, target)[target.branch(OLDER)]
 
@@ -63,22 +64,6 @@ def test_a_modified_sampler_surface_an_added_template_input_and_a_removed_connec
         ],
     }
     assert '-      "model": [' in body["diff"]["text"] and "+  steps: 30" in body["diff"]["text"]
-
-
-def test_a_record_whose_identity_lines_disagree_leaves_the_parent_unresolved_instead_of_being_skipped(
-    client: TestClient, tmp_path: Path
-) -> None:
-    target = compare_target(tmp_path / "target")
-    measured_baseline(target, OLDER, {PRIMARY_METRIC: 0.4})
-    record(target, OLDER, 1, inputs={"steps": 21, "cfg": 7.0, "denoise": 1.0})
-    record(target, OLDER, 2, inputs={"steps": 24, "cfg": 7.0, "denoise": 1.0}, hypothesis="CLO-Outcome: revise")
-    third = record(target, OLDER, 3, inputs={"steps": 26, "cfg": 7.0, "denoise": 1.0})
-    run = open_listed(client, target)[target.branch(OLDER)]
-
-    body = client.get(comparison_url(run, third)).json()
-
-    assert body["base"] == {"status": "unavailable", "reason": "unresolved_parent"}
-    assert body["edits"] == {"status": "unavailable", "reason": "base_missing"}
 
 
 def _sources(template: str | bytes, surface: str | bytes | None = "'3':\n  steps: 20\n") -> dict[str, bytes | None]:
