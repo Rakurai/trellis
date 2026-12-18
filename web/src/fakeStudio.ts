@@ -58,6 +58,13 @@ interface Options {
   forks?: FakeForkSeed[];
   /** What Main holds and how accepting answers. Without it Main is empty and no result has an acceptance review. */
   main?: FakeMain;
+  /**
+   * What a new fork starts with beyond its origin and outputs, from the result it is made from and the Integration thread as it
+   * stands: a composition's own title, the conversation prefix and divider. Left out, a fork starts as the studio makes it.
+   */
+  forkStart?: (source: AttemptView, integration: readonly FakeEntry[]) => ForkStart;
+  /** Locations beyond the studio's own that the project holds, such as a composition's reviews. */
+  places?: (location: string) => boolean;
 }
 
 /** A fork workspace the studio already stores. */
@@ -75,6 +82,12 @@ export interface FakeForkSeed {
   /** Versions saved on the fork's line after the inherited one, oldest first. */
   laterVersions?: FakeVersionSeed[];
 }
+
+/** What a composition decides about a new fork: everything but its identity, its origin and its outputs, which the studio makes. */
+export type ForkStart = Partial<Omit<FakeForkSeed, "fork_id" | "origin" | "outputs">>;
+
+/** A stored fork as a seed that restores it. */
+export type StoredForkSeed = Required<Pick<FakeForkSeed, "fork_id" | "title" | "origin" | "outputs" | "references" | "prefix" | "entries">>;
 
 type ListedFork = Schemas["ForkList"]["forks"][number];
 
@@ -177,7 +190,8 @@ export function fakeStudio(options: Options = {}) {
     location === "integration" ||
     (location.startsWith("results/") && location.slice("results/".length) in attempts) ||
     (location.startsWith("main/revisions/") && Number(location.slice("main/revisions/".length)) in revisions) ||
-    (location.startsWith("forks/") && forks.has(location.slice("forks/".length)));
+    (location.startsWith("forks/") && forks.has(location.slice("forks/".length))) ||
+    (options.places?.(location) ?? false);
   const entries: FakeEntry[] = [...(options.entries ?? [])];
   const references = [...(options.references ?? [])];
   const stops: string[] = [];
@@ -258,6 +272,7 @@ export function fakeStudio(options: Options = {}) {
               ? { state: "available", attempt_id: source.attempt_id, slot_id: slot.slot_id, index: slot.index, image_url: slot.image.url }
               : { state: "unavailable", attempt_id: source.attempt_id, slot_id: slot.slot_id, index: slot.index },
           ),
+          ...options.forkStart?.(source, entries),
         },
         body.request_id,
       );
@@ -542,6 +557,18 @@ export function fakeStudio(options: Options = {}) {
           return version;
         },
       };
+    },
+    /** Every fork the studio stores, as seeds that restore them: what a composition keeps to reopen the project with the same forks. */
+    snapshot(): StoredForkSeed[] {
+      return [...forks.values()].map((fork) => ({
+        fork_id: fork.fork_id,
+        title: fork.title,
+        origin: fork.origin,
+        outputs: structuredClone(fork.outputs),
+        references: structuredClone(fork.references),
+        prefix: structuredClone(fork.prefix),
+        entries: structuredClone(fork.entries),
+      }));
     },
     /** Another window renames the fork: the stored title changes, and the studio announces it unless `announce` is false. */
     renameElsewhere(forkId: string, title: string, { announce = true }: { announce?: boolean } = {}) {

@@ -1,4 +1,5 @@
 import { Box, Chip, Link, Typography } from "@mui/material";
+import type { ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { Disclosure } from "./Disclosure";
 import { card, quiet } from "./MainDraft";
@@ -78,12 +79,28 @@ function Side({ picture }: { picture: ComparedPicture }) {
 }
 
 /** Two pictures side by side, the earlier first, with what actually differs between them on request. `label` says what they are compared with, and names the region. */
-export function PictureComparison({ label, earlier, current, differences }: { label: string; earlier: ComparedPicture; current: ComparedPicture; differences: string[] }) {
+export function PictureComparison({
+  label,
+  earlier,
+  current,
+  differences,
+  control,
+}: {
+  label: string;
+  earlier: ComparedPicture;
+  current: ComparedPicture;
+  differences: string[];
+  /** A way to change what the comparison is with, shown beside its heading. */
+  control?: ReactNode;
+}) {
   return (
     <Box component="section" aria-label={label} sx={{ ...card, p: 1.5 }}>
-      <Typography component="h3" sx={{ fontSize: 13.5, fontWeight: 600, mb: 1 }}>
-        {label}
-      </Typography>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, mb: 1 }}>
+        <Typography component="h3" sx={{ fontSize: 13.5, fontWeight: 600 }}>
+          {label}
+        </Typography>
+        {control}
+      </Box>
       <Box sx={{ display: "flex", gap: 1.5 }}>
         <Side picture={earlier} />
         <Side picture={current} />

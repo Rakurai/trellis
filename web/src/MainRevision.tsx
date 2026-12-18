@@ -52,7 +52,9 @@ export function RevisionPanel({ revision }: { revision: ReturnType<typeof useRev
 
 function Revision({ revision }: { revision: RevisionView }) {
   const heading = `Main revision ${revision.number}`;
-  const presented = useMainPresentation() !== null;
+  const presentation = useMainPresentation();
+  const presented = presentation !== null;
+  const Origin = presentation?.integrations?.Revision;
   const evaluation = <Typography sx={{ fontSize: 13 }}>Evaluation version {revision.evaluation_version}</Typography>;
   const position = <Typography sx={{ fontSize: 13, mb: 1 }}>{positionWords(revision.source.conversation_position)}</Typography>;
   const workflow = (
@@ -91,6 +93,7 @@ function Revision({ revision }: { revision: RevisionView }) {
       <Link component={RouterLink} to={revision.source.link} sx={{ fontSize: 13 }}>
         Open the source result
       </Link>
+      {Origin && <Origin number={revision.number} />}
       {presented ? (
         <Disclosure label="Workflow, checks and record details">
           {evaluation}

@@ -1,7 +1,8 @@
 import { Alert, Box, Button, CircularProgress, Link, TextField, Typography } from "@mui/material";
 import { type FormEvent, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { type ForkView, useFork, useRenameFork } from "./forkQueries";
+import { type ForkView, useFork, useRenameFork, useThread } from "./forkQueries";
+import { useMainPresentation } from "./mainPresentation";
 import { Readiness, Summary } from "./ProposalSummary";
 import { shortId, useVersion, useVersionList } from "./proposalQueries";
 
@@ -50,11 +51,12 @@ function InheritedVersion({ forkId, versionId }: { forkId: string; versionId: st
 }
 
 function Content({ fork }: { fork: ForkView }) {
+  const named = useMainPresentation()?.resultName?.(fork.origin.attempt_id);
   return (
     <Box sx={{ flex: 1, minHeight: 0, overflow: "auto", p: 3, display: "flex", flexDirection: "column", gap: 3 }}>
       <Box>
         <Link component={RouterLink} to={fork.origin.link} sx={{ fontSize: 13 }}>
-          {`Forked from ${fork.origin.attempt_id}`}
+          {`Forked from ${named ?? fork.origin.attempt_id}`}
         </Link>
         <Typography sx={{ ...note, mt: 0.5 }}>{fork.prefix.words}</Typography>
       </Box>
@@ -146,6 +148,9 @@ function ForkTitle({ fork }: { fork: ForkView }) {
 /** The idle fork workspace: its title and status, the origin, and what it inherited. It offers nothing that runs. */
 export function ForkMain({ forkId, projectName }: { forkId: string; projectName: string }) {
   const fork = useFork(forkId);
+  const Body = useMainPresentation()?.Fork;
+  // A composition's body opens together with the conversation beside it, so the two never show one without the other.
+  const thread = useThread(forkId, Body !== undefined);
   return (
     <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, display: "flex", flexDirection: "column", bgcolor: "#16181C" }}>
       {fork.isPending && <CircularProgress aria-label="Loading fork" sx={{ m: 3 }} />}
@@ -165,7 +170,13 @@ export function ForkMain({ forkId, projectName }: { forkId: string; projectName:
           <Box sx={{ flex: "none", minHeight: 56, px: 3, py: "10px", display: "flex", alignItems: "center", gap: "12px", borderBottom: "1px solid #23262C" }}>
             <ForkTitle fork={fork.data} />
           </Box>
-          <Content fork={fork.data} />
+          {Body ? (
+            <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+              {thread.isPending ? <CircularProgress aria-label="Loading fork" sx={{ m: 3 }} /> : <Body fork={fork.data} />}
+            </Box>
+          ) : (
+            <Content fork={fork.data} />
+          )}
         </>
       )}
     </Box>

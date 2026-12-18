@@ -1,6 +1,7 @@
 import type { components } from "../api/schema";
 import type { IterationRecord, Observation } from "../iteration";
 import { type Draft, samplerLabel } from "./draft";
+import { withEffects } from "./effects";
 import { rainStudyImage } from "./landscape";
 import { illustrate, pictureById, tinted } from "./pictures";
 
@@ -14,13 +15,15 @@ type Schemas = components["schemas"];
 
 /** How a run on established Main began: from which revision, by which way, and what it changed. */
 export interface RunOrigin {
-  kind: "apply" | "again" | "elsewhere";
+  kind: "apply" | "again" | "elsewhere" | "adapt";
   /** The revision it began from. */
   base: number;
   /** The result that revision came from. */
   from: string;
   /** What it changed, in words. Run again changes nothing. */
   change: string[];
+  /** The seed the run took effect with, where it is the one of the result it was adapted from. */
+  seed?: string;
 }
 
 /** One approved attempt as the session keeps it: the draft exactly as it was approved. */
@@ -58,6 +61,7 @@ const identityKey = (attempt: StoredAttempt) => (attempt.run ? `${attempt.finger
 /** The seed the attempt took effect with: the typed one, kept as a number, or a draw of its own for a random policy. */
 export function effectiveSeed(attempt: StoredAttempt): string {
   const { draft } = attempt;
+  if (attempt.run?.seed !== undefined) return attempt.run.seed;
   if (draft.seedPolicy === "fixed") return draft.seed.trim().replace(/^0+(?=\d)/, "");
   return String(parseInt(hash(identityKey(attempt)), 16) % 1_000_000);
 }
@@ -74,7 +78,7 @@ export function pictureOf(draft: Draft, seed: number): string {
           grain: draft.grain === null ? 0 : Number(draft.grain),
           seed,
         });
-  return draft.tint ? tinted(picture) : picture;
+  return withEffects(draft.tint ? tinted(picture) : picture, draft.adapted ?? {});
 }
 
 /** The picture an approved draft produced, or null for a run that failed. */
@@ -107,7 +111,9 @@ export function recordOf(attempt: StoredAttempt, number: number, observations: O
       text: run
         ? run.kind === "again"
           ? `Run again from Main revision ${run.base} with its settings.`
-          : `${run.kind === "elsewhere" ? "Simulated competing change on Main revision" : "Directed on Main revision"} ${run.base}: ${words.join("; ")}.`
+          : run.kind === "adapt"
+            ? `Adapted onto Main revision ${run.base}: ${words.join("; ")}.`
+            : `${run.kind === "elsewhere" ? "Simulated competing change on Main revision" : "Directed on Main revision"} ${run.base}: ${words.join("; ")}.`
         : `Prepared on Main: ${labels.map((each) => each.label).join(", ")}.`,
     },
     parent: parent === null ? { kind: "empty_origin" } : { kind: "iteration", id: parent, workflow_version: RUN_CONFIG_VERSION },
@@ -149,7 +155,8 @@ function graphOf(draft: Draft): Schemas["WorkflowGraph"] {
 
 export const linkOf = (attemptId: string) => `/results/${attemptId}`;
 
-export function attemptView(attempt: StoredAttempt): Schemas["AttemptView"] {
+/** `branchable`: the result may be branched from, which the demo offers once Main has a revision and the run kept a picture. */
+export function attemptView(attempt: StoredAttempt, branchable = false): Schemas["AttemptView"] {
   const slot = slotOf(attempt);
   return {
     attempt_id: attempt.id,
@@ -161,7 +168,7 @@ export function attemptView(attempt: StoredAttempt): Schemas["AttemptView"] {
     bindings: [],
     link: linkOf(attempt.id),
     conversation_position: positionOf(attempt),
-    can_fork: false,
+    can_fork: branchable && attempt.failed !== true,
     error_details: attempt.failed ? { state: "recorded", phase: "render", code: "simulated_failure", message: FAILURE, node_id: null, prose: null } : { state: "not_recorded" },
     explanation: null,
     result: { evaluation_version: EVALUATION_VERSION, evidence: { kind: "unrecorded" }, slots: [slot], conversation_position: positionOf(attempt), checks: {} },
@@ -185,15 +192,19 @@ export function revisionView(attempt: StoredAttempt, number: number): Schemas["R
   };
 }
 
+/** The review of a result Main already has a revision beside: refused with the studio's own reason, so the result is only retained. */
+export function retainedReview(attemptId: string, position: number, mainRevision: number): Schemas["AcceptanceReview"] {
+  return {
+    attempt_id: attemptId,
+    source: { attempt_id: attemptId, link: linkOf(attemptId), conversation_position: { kind: "at_revision", revision: position } },
+    offer: { kind: "refused", refusals: [{ kind: "main_has_revision", revision: mainRevision, message: `Main already has revision ${mainRevision}, so this result cannot be accepted.` }] },
+    evidence: null,
+  };
+}
+
 /** The acceptance review: offered while Main has no revision, refused with the studio's own reason once it has one. `mainRevision` is the revision the result stands at: the one it made, or else the latest. */
 export function acceptanceOf(attempt: StoredAttempt, mainRevision: number | null): Schemas["AcceptanceReview"] {
-  if (mainRevision !== null)
-    return {
-      attempt_id: attempt.id,
-      source: sourceOf(attempt),
-      offer: { kind: "refused", refusals: [{ kind: "main_has_revision", revision: mainRevision, message: `Main already has revision ${mainRevision}, so this result cannot be accepted.` }] },
-      evidence: null,
-    };
+  if (mainRevision !== null) return retainedReview(attempt.id, attempt.position, mainRevision);
   return {
     attempt_id: attempt.id,
     source: sourceOf(attempt),

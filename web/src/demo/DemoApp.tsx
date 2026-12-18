@@ -1,10 +1,11 @@
 import { Box, Button, Checkbox, Chip, FormControlLabel, Typography } from "@mui/material";
 import { ThemeProvider } from "@mui/material/styles";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { App } from "../App";
 import { theme } from "../theme";
 import { demoMainPresentation } from "./PrepareMain";
-import { DemoSession, type Script } from "./session";
+import { createUnsentStore, UnsentContext } from "../unsent";
+import { type Clock, DemoSession, type Script } from "./session";
 import { DemoSessionContext } from "./sessionContext";
 
 const BAR_HEIGHT = 40;
@@ -64,12 +65,27 @@ function DemoBar({ session, onReset }: { session: DemoSession; onReset: () => vo
   );
 }
 
+/** The demo's own pace: one simulated arrival about every second and a half. */
+export const slowClock: Clock = {
+  every: (callback) => {
+    const timer = window.setInterval(callback, 1500);
+    return () => window.clearInterval(timer);
+  },
+};
+
 /**
  * The real studio application over the demo's in-memory studio, presenting Main through the demo's own workbench. `storage` holds the session, as the demo entry gives it the
  * tab's own storage, so a refresh returns to the same project, conversation and result. Reset starts the examples over.
  */
-export function DemoApp({ storage }: { storage: Storage }) {
+export function DemoApp({ storage, clock = slowClock }: { storage: Storage; clock?: Clock }) {
   const [session] = useState(() => new DemoSession(storage));
+  const [unsent] = useState(createUnsentStore);
+  const presentation = useMemo(() => demoMainPresentation(session), [session]);
+  // The session follows the clock only while work is running, and lets it go when the demo closes.
+  useEffect(() => {
+    session.attach(clock);
+    return () => session.detach();
+  }, [session, clock]);
   const [starts, setStarts] = useState(0);
   function reset() {
     session.reset();
@@ -82,7 +98,9 @@ export function DemoApp({ storage }: { storage: Storage }) {
         <DemoBar session={session} onReset={reset} />
         <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
           <DemoSessionContext.Provider value={session}>
-            <App key={starts} api={session.api} events={session.events} iterations={session.iterations} projects={session.directory} main={demoMainPresentation} />
+            <UnsentContext.Provider value={unsent}>
+              <App key={starts} api={session.api} events={session.events} iterations={session.iterations} projects={session.directory} main={presentation} />
+            </UnsentContext.Provider>
           </DemoSessionContext.Provider>
         </Box>
       </Box>
