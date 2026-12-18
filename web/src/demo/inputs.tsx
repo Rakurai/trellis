@@ -28,9 +28,10 @@ export function inputsOf(draft: Draft, session: DemoSession, removable = false):
 }
 
 /** The draft's settings as the reusable controls take them, each edit kept as it is made. */
-export function DraftSettings({ draft, session }: { draft: Draft; session: DemoSession }) {
+export function DraftSettings({ draft, session, compact = false }: { draft: Draft; session: DemoSession; compact?: boolean }) {
   return (
     <SettingsControls
+      compact={compact}
       grain={draft.grain}
       grainValid={draft.grain === null || grainValid(draft.grain)}
       sampler={draft.sampler}

@@ -84,7 +84,7 @@ function Slot({ input, onChoose, compact }: { input: ImageInput; onChoose: (role
           {input.purpose}
         </Typography>
         {input.remove && (
-          <Button size="small" color="inherit" onClick={input.remove.onRemove} sx={{ ml: "auto", color: "text.secondary", fontSize: 12, textTransform: "none" }}>
+          <Button size="small" variant="outlined" color="inherit" onClick={input.remove.onRemove} sx={{ ml: "auto", fontSize: 12, textTransform: "none" }}>
             {input.remove.label}
           </Button>
         )}
@@ -126,6 +126,8 @@ export interface SettingsProps {
   onSampler: (sampler: string) => void;
   onSeedPolicy: (policy: "fixed" | "random") => void;
   onSeed: (seed: string) => void;
+  /** Drop the explanatory lines under the fields, for a narrow column. */
+  compact?: boolean;
 }
 
 export function SettingsControls(props: SettingsProps) {
@@ -144,7 +146,7 @@ export function SettingsControls(props: SettingsProps) {
             value={props.grain}
             onChange={(event) => props.onGrain(event.target.value)}
             error={!props.grainValid}
-            helperText={props.grainValid ? "0 is none, 1 is heavy" : "Use a number from 0 to 1"}
+            helperText={props.grainValid ? (props.compact ? undefined : "0 is none, 1 is heavy") : "Use a number from 0 to 1"}
             slotProps={{ htmlInput: { min: 0, max: 1, step: 0.05 } }}
             sx={{ flex: "1 1 150px" }}
           />
@@ -156,7 +158,7 @@ export function SettingsControls(props: SettingsProps) {
           value={props.sampler}
           onChange={(event) => props.onSampler(event.target.value)}
           slotProps={{ select: { native: true } }}
-          helperText="How the picture is worked out"
+          helperText={props.compact ? undefined : "How the picture is worked out"}
           sx={{ flex: "1 1 150px" }}
         >
           {props.samplers.map((each) => (
@@ -179,7 +181,7 @@ export function SettingsControls(props: SettingsProps) {
           disabled={!seedFixed}
           onChange={(event) => props.onSeed(event.target.value)}
           error={seedFixed && !props.seedValid}
-          helperText={seedFixed ? "Zero is a seed like any other" : undefined}
+          helperText={seedFixed && !props.compact ? "Zero is a seed like any other" : undefined}
           slotProps={{ htmlInput: { min: 0, step: 1 } }}
           sx={{ mt: 0.5, width: 190 }}
         />

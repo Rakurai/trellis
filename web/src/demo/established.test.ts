@@ -49,6 +49,13 @@ test("the agent on established Main prepares only the change the message names, 
   const suggested = directedReply(suggestionFor(chosen), chosen, 2);
   expect(suggested.draft).toMatchObject({ tint: true, grain: "0.6", drop: [] });
   expect(suggested.text).toMatch(/red tint.*film grain 0\.6.*Apply and run/);
+  const tinted = { ...chosen, tint: true };
+  expect(suggestionFor(tinted)).toBe("Remove the Texture and make the film grain heavier.");
+  const again = directedReply(suggestionFor(tinted), tinted, 2);
+  expect(again.draft).toMatchObject({ tint: true, grain: "0.6", drop: ["Texture"] });
+  const settled = { ...tinted, grain: "0.6", drop: ["Texture"] };
+  expect(suggestionFor(settled)).toBe("Remove the red tint.");
+  expect(directedReply(suggestionFor(settled), settled, 2).draft).toMatchObject({ tint: false });
   expect(directedReply("Remove the Texture please", chosen, 2).draft?.drop).toEqual(["Texture"]);
   const unclear = directedReply("Make it nicer", chosen, 2);
   expect(unclear.draft).toBeNull();

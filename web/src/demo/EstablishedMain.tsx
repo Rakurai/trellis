@@ -87,6 +87,7 @@ export function EstablishedWorkspace({ session, now }: { session: DemoSession; n
               </Box>
               {waiting && <Typography sx={{ ...quiet, fontSize: 12 }}>Apply or discard the change below before running again.</Typography>}
             </Box>
+            <DraftSettings draft={draft} session={session} compact />
             {waiting && (
               <>
                 <DraftReview
@@ -112,7 +113,6 @@ export function EstablishedWorkspace({ session, now }: { session: DemoSession; n
             )}
             <Removals draft={draft} session={session} />
             <ImageInputs inputs={inputsOf(draft, session, true)} onChoose={session.choose.bind(session)} compact />
-            <DraftSettings draft={draft} session={session} />
             <WorkflowDetails steps={settled.steps.map((each) => ({ title: each.title, detail: each.type }))} notes={[`Main revision ${now.revision}`]} />
           </>
         }

@@ -167,23 +167,39 @@ export function scriptedReply(message: string): { text: string; draft: Draft | n
   };
 }
 
-/** What the conversation offers to say once Main has a revision: a change worth trying with what its workflow has, in the words an operator might use. */
-export const suggestionFor = (draft: Draft | null) => (draft !== null && draft.grain !== null ? "Add a red tint and make the film grain heavier." : "Add a red tint to the picture.");
+const HEAVY_GRAIN = "0.6";
+
+/**
+ * What the conversation offers to say once Main has a revision: a change worth trying with what its workflow has, in the words an operator
+ * might use. It leaves out what the draft already has, so a tinted draft is offered a different change and never the same one again.
+ */
+export function suggestionFor(draft: Draft | null): string {
+  const heavier = draft !== null && draft.grain !== null && draft.grain !== HEAVY_GRAIN;
+  if (draft === null || !draft.tint) return heavier ? "Add a red tint and make the film grain heavier." : "Add a red tint to the picture.";
+  if (draft.roles.includes("Texture") && !draft.drop.includes("Texture")) return heavier ? "Remove the Texture and make the film grain heavier." : "Remove the Texture.";
+  if (heavier) return "Make the film grain heavier.";
+  return "Remove the red tint.";
+}
 
 /**
  * What the scripted agent says to a message once Main has a revision, and the draft it leaves for review. It reads the three changes the demo
- * can make (a red tint, a heavier or lighter film grain, and removing Texture) and prepares only what the message names. Nothing it says runs anything.
+ * can make (a red tint or its removal, a heavier or lighter film grain, and removing Texture) and prepares only what the message names. Nothing it says runs anything.
  */
 export function directedReply(message: string, draft: Draft, revision: number): { text: string; draft: Draft | null } {
   const said = message.toLowerCase();
   const words: string[] = [];
   let next = draft;
-  if (/\b(tint|red)\b/.test(said) && !draft.tint) {
+  if (/(remove|without|drop|no)\W+(the\W+)?(red\W+)?tint/.test(said)) {
+    if (draft.tint) {
+      next = { ...next, tint: false };
+      words.push("the red tint removed");
+    }
+  } else if (/\b(tint|red)\b/.test(said) && !draft.tint) {
     next = { ...next, tint: true };
     words.push("a red tint");
   }
   if (draft.grain !== null && /grain/.test(said)) {
-    const grain = /heav|more|strong|increas|coarse/.test(said) ? "0.6" : /light|less|soft|reduc|fine/.test(said) ? "0.1" : null;
+    const grain = /heav|more|strong|increas|coarse/.test(said) ? HEAVY_GRAIN : /light|less|soft|reduc|fine/.test(said) ? "0.1" : null;
     if (grain !== null && grain !== draft.grain) {
       next = { ...next, grain };
       words.push(`film grain ${grain}`);
