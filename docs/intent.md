@@ -60,7 +60,7 @@ Closing the browser or restarting the Trellis server leaves the same attempt run
 
 Optimus supplies project and iteration history. Producer records locate media and measurements. Trellis retains only what its own operations need, such as drafts, conversations, selection, explicit approvals and recovery information. A cache can be discarded without losing the ability to browse existing history.
 
-Before an execution target is released, its referenced commits, artifacts and evidence are retained in the project. A missing artifact has a visible unavailable state. The operator can download an individual output, inspect its origin, and export or open a selected workflow in ComfyUI independently of Main acceptance.
+Before an execution target is released, its referenced commits, artifacts and evidence are retained in the project. A missing artifact has a visible unavailable state. The operator can inspect a selected workflow, export or open it in ComfyUI, and download an original output with its metadata independently of Main acceptance. None of these actions renders an image.
 
 ## Studio Agent
 
