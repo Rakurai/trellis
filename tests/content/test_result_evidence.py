@@ -242,7 +242,7 @@ def test_a_record_written_before_details_were_kept_reopens_unchanged_and_says_no
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     older_result = {"evaluation_version", "outputs", "aggregates", "explanation", "evaluator_kind"}
-    older_output = {"slot_id", "index", "status", "scores", "detections", "identity"}
+    older_output = {"slot_id", "index", "status", "scores", "detections", "identity", "sha256"}
 
     def as_written_before(record: dict[str, Any]) -> None:
         result = record["result"]

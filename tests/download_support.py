@@ -7,8 +7,9 @@ The wire contract the tests state, as the operator's browser and a direct reques
   `filename` is a Studio-generated `.png` name made of safe characters. An `unavailable` image carries no download.
 - `GET /api/project/attempts/{id}/outputs/{slot}/download`, with the `sha256` query or without it, answers 200 with the
   retained bytes unchanged, as `image/png`, `Content-Disposition: attachment` naming the listed filename and
-  `Cache-Control: no-store`. It answers 404 `attempt_not_found` or `output_not_found` when the attempt, the slot or a
-  trustworthy retained file is missing, and 409 `output_changed` when `sha256` is not the digest measured now.
+  `Cache-Control: no-store`. It answers 404 `attempt_not_found` or `output_not_found` when the attempt, the slot or the
+  retained file is missing, replaced, or has no recorded digest. It answers 409 `output_changed` only when the file is
+  valid and the `sha256` query is not the digest measured now.
 """
 
 import hashlib

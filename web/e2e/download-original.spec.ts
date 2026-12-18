@@ -11,10 +11,10 @@ test.use({ viewport: { width: 1440, height: 1200 } });
  * The operator saves one original retained image with the browser's own download. The project and
  * its finished attempt are plain Git and PNG files written before the studio opens the project, as accept-main.spec.ts
  * does; no engine, model or render runs. The retained image is a valid synthetic PNG whose tEXt chunks carry a prompt and a
- * workflow, and its output kept no score. The attempt's record keeps no output digest, as one written before digests
- * were kept. The first test saves it with a click and proves the saved bytes are the retained ones, the neighbor offers
- * nothing and the studio wrote nothing. The second saves it from the keyboard. The third replaces the retained file after
- * the link was shown and proves the stale link is refused while a fresh view offers the replacement.
+ * workflow, and its output kept no score. The attempt's record keeps the digest of that original. The first test saves it
+ * with a click and proves the saved bytes are the retained ones, the neighbor offers nothing and the studio wrote nothing.
+ * The second saves it from the keyboard. The third replaces the retained file after the link was shown and proves the
+ * stale link is refused and a fresh view offers no image and no download for the replacement.
  */
 
 const PROMPT = '{"3":{"class_type":"KSampler"}} SYNTHETIC-PROMPT-5d2b';
@@ -131,10 +131,10 @@ test("the Download link is reached with the keyboard and Enter saves the same by
   expect(page.url()).toBe(`${studio.url}/results/${seeded.attemptId}`);
 });
 
-test("a link shown before the retained file was replaced is refused and a fresh view saves the replacement", async ({
+test("a link shown before the retained file was replaced is refused and a fresh view offers no image for the replacement", async ({
   page,
   studio,
-}, testInfo) => {
+}) => {
   const original = withMetadata(PIXEL_PNG, PROMPT, WORKFLOW);
   const replacement = withMetadata(PIXEL_PNG, "SYNTHETIC-PROMPT-REPLACED", WORKFLOW);
   const seeded = seedUnverifiedResult(join(studio.scratch, "lighthouse"), { retainImage: true, imageBytes: original });
@@ -147,15 +147,11 @@ test("a link shown before the retained file was replaced is refused and a fresh 
   writeFileSync(join(seeded.project, ".git", "trellis-studio", "attempts", seeded.attemptId, "outputs", "output-1.png"), replacement);
 
   const stale = await page.request.get(`${studio.url}${staleUrl}`);
-  expect(stale.status()).toBe(409);
+  expect(stale.status()).toBe(404);
   expect((await stale.body()).includes(Buffer.from(PROMPT))).toBe(false);
 
   await page.reload();
-  const fresh = page.getByRole("region", { name: "Result" }).getByRole("link", { name: /^Download Output 1/ });
-  await expect(fresh).toBeVisible();
-  expect(await fresh.getAttribute("href")).not.toBe(staleUrl);
-  const [download] = await Promise.all([page.waitForEvent("download"), fresh.click()]);
-  const saved = testInfo.outputPath("replacement.png");
-  await download.saveAs(saved);
-  expect(readFileSync(saved).equals(replacement)).toBe(true);
+  const result = page.getByRole("region", { name: "Result" });
+  await expect(result.getByText("Image unavailable")).toBeVisible();
+  await expect(result.getByRole("link", { name: /^Download/ })).toHaveCount(0);
 });

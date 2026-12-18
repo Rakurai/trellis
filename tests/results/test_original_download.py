@@ -5,10 +5,10 @@ substitute process that retains synthetic PNGs carrying prompt and workflow text
 - Each retained image downloads as its exact bytes, text chunks included, from its own slot, after the project is
   reopened and the engine's files are gone, whether it was scored well, scored badly or failed evaluation, and
   whether or not anything was accepted. A neighbor with no image offers nothing and leaves the others usable. A record
-  written before digests were kept still offers its file.
-- A file replaced after the operator saw the link is refused by its digest or by the record's, a direct
-  request meets the same project and file checks, and neither the view nor a download changes the project, starts a run
-  or names a file from project data.
+  that kept no digest for its image offers nothing, whatever file is on disk.
+- A file replaced after the operator saw the link is refused by the record's digest, and a reloaded view offers no
+  image for it; a direct request meets the same project and file checks, and neither the view nor a download changes
+  the project, starts a run or names a file from project data.
 """
 
 import hashlib
@@ -99,7 +99,6 @@ def test_the_listed_digest_is_the_measured_digest_of_the_bytes_a_download_serves
     version = baseline.commit()
     with open_studio(baseline.path, engine) as studio:
         attempt_id = finish_attempt(studio, engine, version)
-        as_archived_without_digests(baseline.path, attempt_id)  # no historical digest to lean on
         download = slot_images(studio, attempt_id)["output-1"]["download"]
         listed = studio.get(download["url"])
         bare = studio.get(download_route(attempt_id, "output-1"))
@@ -111,7 +110,7 @@ def test_the_listed_digest_is_the_measured_digest_of_the_bytes_a_download_serves
     assert listed.content == bare.content == expected
 
 
-def test_a_stale_link_is_refused_when_the_file_was_replaced_and_a_fresh_view_offers_the_new_bytes(
+def test_a_stale_link_is_refused_when_the_file_was_replaced_and_a_fresh_view_offers_no_image(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     engine.report(outputs=[UNSCORED])
@@ -119,19 +118,30 @@ def test_a_stale_link_is_refused_when_the_file_was_replaced_and_a_fresh_view_off
     replacement = metadata_png(77, 5)
     with open_studio(baseline.path, engine) as studio:
         attempt_id = finish_attempt(studio, engine, version)
-        as_archived_without_digests(baseline.path, attempt_id)
         seen = slot_images(studio, attempt_id)["output-1"]["download"]
         retained_file(baseline.path, attempt_id, "output-1").write_bytes(replacement)
         stale = studio.get(seen["url"])
-        wrong = studio.get(f"{download_route(attempt_id, 'output-1')}?sha256={'0' * 64}")
-        fresh = slot_images(studio, attempt_id)["output-1"]["download"]
-        saved = studio.get(fresh["url"])
+        fresh = slot_images(studio, attempt_id)["output-1"]
 
-    assert (stale.status_code, error_kind(stale)) == (409, "output_changed")
-    assert (wrong.status_code, error_kind(wrong)) == (409, "output_changed")
+    assert (stale.status_code, error_kind(stale)) == (404, "output_not_found")
     assert stale.content != replacement and PROMPT_TEXT.encode() not in stale.content
-    assert fresh["sha256"] != seen["sha256"]
-    assert saved.content == replacement
+    assert fresh["kind"] == "unavailable" and "download" not in fresh
+
+
+def test_a_record_without_a_digest_offers_no_image_or_download_though_the_file_is_a_png(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    engine.report(outputs=[UNSCORED])
+    version = baseline.commit()
+    with open_studio(baseline.path, engine) as studio:
+        attempt_id = finish_attempt(studio, engine, version)
+        as_archived_without_digests(baseline.path, attempt_id)
+        image = slot_images(studio, attempt_id)["output-1"]
+        refused = studio.get(download_route(attempt_id, "output-1"))
+
+    assert retained_file(baseline.path, attempt_id, "output-1").read_bytes() == metadata_png(1234, 0)
+    assert image["kind"] == "unavailable" and "download" not in image
+    assert (refused.status_code, error_kind(refused)) == (404, "output_not_found")
 
 
 def test_a_replaced_or_missing_file_is_refused_where_the_record_kept_a_digest_and_the_neighbor_still_saves(

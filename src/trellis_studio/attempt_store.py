@@ -30,7 +30,6 @@ from trellis_studio.recorded_evidence import (
 
 _LOG = logging.getLogger(__name__)
 _SLOT_ID = re.compile(r"[A-Za-z0-9_-]+")
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 class AttemptState(StrEnum):
@@ -226,8 +225,7 @@ class RetainedUnavailable(StrEnum):
 
 @dataclass(frozen=True)
 class RetainedImage:
-    """A retained output image after every check: `sha256` is the digest of the bytes, which match the record's digest
-    where it kept one and are a PNG where it kept none."""
+    """A retained output image after every check: `sha256` is the digest of the bytes, which match the record's."""
 
     attempt_id: str
     slot_id: str
@@ -550,8 +548,9 @@ class AttemptStore:
         """One slot's retained image, read only from the attempt's own directory and judged on its own.
 
         The attempt record must name the slot and the slot must hold an image. The file is the one fixed path of that
-        slot, reached through no link, a regular file whose digest is the record's, or whose bytes are a PNG where the
-        record kept no digest. Nothing is written. An unreadable attempt record raises AttemptRecordInvalid.
+        slot, reached through no link, a regular file whose digest is the one the record kept. A record that kept no
+        digest for the slot's image serves none; no digest is inferred from the disk. Nothing is written. An unreadable
+        attempt record raises AttemptRecordInvalid.
         """
         attempt = self.read(attempt_id)
         if attempt is None:
@@ -586,13 +585,13 @@ class AttemptStore:
         recorded = outputs[positions[0]]
         if recorded.status not in (SlotStatus.SCORED, SlotStatus.EVALUATION_FAILED_WITH_IMAGE):
             return RetainedUnavailable.UNAVAILABLE
+        if recorded.sha256 is None:
+            return RetainedUnavailable.UNAVAILABLE
         content = self._own_file_bytes(attempt.attempt_id, slot_id)
         if content is None:
             return RetainedUnavailable.UNAVAILABLE
         digest = hashlib.sha256(content).hexdigest()
-        # A record without a digest vouches for nothing but the file being a PNG.
-        intact = content.startswith(_PNG_SIGNATURE) if recorded.sha256 is None else digest == recorded.sha256.lower()
-        if not intact:
+        if digest != recorded.sha256.lower():
             return RetainedUnavailable.UNAVAILABLE
         return RetainedImage(attempt.attempt_id, slot_id, content, digest)
 

@@ -35,7 +35,6 @@ from thread_support import PNG
 
 FLOOR = check("floor", "aesthetic")
 SECRET = b"\x89PNG\r\n\x1a\nSECRET-OUTSIDE-9f2c"
-OLDER_OUTPUT = {"slot_id", "index", "status", "scores", "detections", "identity"}
 SAMPLES = {
     "image/png": PNG,
     "image/jpeg": b"\xff\xd8\xff\xe0" + bytes(range(256)) * 4,
@@ -367,27 +366,28 @@ def test_a_retained_image_that_is_missing_changed_or_linked_outside_the_project_
     assert described(linked)["reason"] == "unavailable"
 
 
-def test_a_record_written_before_digests_were_kept_still_serves_an_intact_png_and_refuses_anything_else(
+def test_a_record_without_a_digest_is_unavailable_though_its_file_is_a_png_and_a_current_image_still_reads(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    def as_written_before(record: dict[str, Any]) -> None:
+    def without_digest(record: dict[str, Any]) -> None:
         for item in record["result"]["outputs"]:
-            for key in set(item) - OLDER_OUTPUT:
-                del item[key]
+            item.pop("sha256", None)
 
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent) as studio:
         reply = conversing(studio, agent)
-        _, attempt_id = judged_attempt(studio, baseline, engine)
-        edit_record(baseline, attempt_id, as_written_before)
+        _, undigested = judged_attempt(studio, baseline, engine)
+        _, current = judged_attempt(studio, baseline, engine)
+        edit_record(baseline, undigested, without_digest)
+        kept = retained_file(baseline, undigested).read_bytes()
 
-        intact = reply.call_through_sdk("read_image", output(attempt_id))
-        retained_file(baseline, attempt_id).write_bytes(b"not a png, whatever the record says")
-        damaged = reply.call("read_image", output(attempt_id))
+        refused = reply.call("read_image", output(undigested))
+        readable = reply.call_through_sdk("read_image", output(current))
 
-    (image,) = image_blocks(intact)
+    assert kept == fake_png(1234, 0)
+    assert refused.refused is True and refused.content["reason"] == "unavailable"
+    (image,) = image_blocks(readable)
     assert base64.b64decode(image.data) == fake_png(1234, 0)
-    assert damaged.refused is True and damaged.content["reason"] == "unavailable"
 
 
 def test_reading_images_starts_no_run_and_changes_no_project_record(
