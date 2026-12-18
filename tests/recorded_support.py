@@ -30,20 +30,46 @@ sampler `steps` 20, `cfg` 7.0. Each record's edit is to the sampler surface:
 
 C's Git parent is B, as the producer's chronology leaves it, but its tree is A's with its own edit, so `git diff A C`
 is exactly C's edit and `git diff B C` also undoes B's. `leave_incomplete` makes a separate case of a record.
+
+The measured baseline keeps its media in `run-hist/baseline/attempt-001`, which its `evidence_ref` names as that
+directory (`baseline_evidence="directory"`) or through the picture inside it (`"file"`).
+
+The browser specs (`web/e2e`) build the same scenario through this module's command line, so a studio started on it
+finds the stand-in `clo` first on its `PATH` and reads the same records:
+
+    python tests/recorded_support.py build DIRECTORY [--slots single|two|damaged] [--abandoned-media]
+        [--baseline-evidence directory|file] [--marked]
+    python tests/recorded_support.py advance DIRECTORY
+    python tests/recorded_support.py clone DIRECTORY DESTINATION [--with-media]
+
+`build` makes the project, adds the later run (`add_later_run`), and prints what a spec expects as JSON: the commits,
+the run ids and branches, and the expected picture of every record with media as base64 PNG bytes. `advance` appends
+exp-007 to the project `build` made, as the producer does while a viewer is open, and prints its commit and picture.
+`clone` makes a Git clone of it with its records and, with `--with-media`, its ignored output (`RecordedProject.clone`).
 """
 
+import argparse
+import base64
 import json
 import shutil
+import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import clo_records
 from browse_compare_support import START_INPUTS, SURFACE, compare_target, surface_text, tree_with
-from browse_history_support import _commit_on  # pyright: ignore[reportPrivateUsage]
+from browse_history_support import (
+    _commit_on,  # pyright: ignore[reportPrivateUsage]
+    baseline_image,
+    write_baseline_artifacts,
+)
+from browse_output_support import slot_file, slot_image, slot_record
 from clo_records import records_directory, shape, show_entry, write_records
-from conftest import git
+from conftest import MARKER_FILE, git
 from optimus_target_support import (
+    COMMIT_IDENTITY,
     IMAGE_FILE,
     OUTPUT_ROOT,
     ExperimentSpec,
@@ -51,6 +77,7 @@ from optimus_target_support import (
     _manifest,  # pyright: ignore[reportPrivateUsage]
     _status,  # pyright: ignore[reportPrivateUsage]
     png_for,
+    sha256,
 )
 
 RUN = "run-hist"
@@ -58,6 +85,24 @@ BRANCH = f"clo/experiments/{RUN}"
 SCORE = "score"
 LATENCY = "latency"
 STALE_ATTEMPT_NUMBER = 90
+LATER_RUN = "run-later"
+LATER_BRANCH = f"clo/experiments/{LATER_RUN}"
+LATER_IMAGE_NUMBER = 91
+WRONG_DIGEST_NUMBER = 92
+BASELINE_ATTEMPT = f"{RUN}/baseline/attempt-001"
+
+Slot = tuple[int, str, int]
+"""One output of a record: replica, node and output index."""
+DAMAGED_SLOTS: dict[Slot, str] = {
+    (0, "9", 0): "good",
+    (0, "9", 1): "missing-file",
+    (0, "12", 0): "good",
+    (1, "9", 0): "good",
+    (1, "9", 1): "wrong-digest",
+    (1, "12", 0): "good",
+}
+"""Two replicas repeating the same node and output indices, one file never written and one digest that is wrong."""
+TWO_SLOTS: dict[Slot, str] = {(0, "9", 0): "good", (1, "9", 0): "good"}
 
 
 def inputs(**changes: object) -> dict[str, object]:
@@ -102,6 +147,52 @@ class RecordedProject:
         self.other[run] = ([entry], {"exp-001": show_entry(self.path, entry)})
         self.publish()
         return commit
+
+    def add_later_run(self, run: str = LATER_RUN) -> str:
+        """A later run the CLI lists with no measured baseline and one measured experiment that states no measured
+        parent, whose own commit (on a branch of its own, `steps` 22) and own retained picture are the run's. Its
+        experiment id repeats exp-001's. Returns that experiment's commit."""
+        main = git(self.path, "rev-parse", "main")
+        tree = tree_with(self.target, main, {SURFACE: surface_text(inputs(steps=22))})
+        commit = _commit_on(self.target, run, f"{run}: more steps", tree)
+        summary = shape("runs")[0]
+        summary.update(run_id=run, ref=f"clo/experiments/{run}", measured=1, abandoned=0, baseline=None)
+        entry = history_entry("exp-001", commit, parent=None, before=(None, None), after=(0.3, 2.0), eligible=True)
+        entry["run_id"] = run
+        entry["output_subpath"] = f"{run}/exp-001/attempt-001"
+        write_artifacts(self.path, 1, entry["output_subpath"], 0.3, image_number=LATER_IMAGE_NUMBER)
+        self.runs.append(summary)
+        self.other[run] = ([entry], {"exp-001": show_entry(self.path, entry)})
+        self.publish()
+        return commit
+
+    def lay_out_slots(self, experiment: str, slots: dict[Slot, str]) -> None:
+        """Replace a record's single output with a slot per identity, each with its own file, as a producer lays out
+        several replicas. A `missing-file` slot's file is never written and a `wrong-digest` slot's manifest states
+        another picture's digest."""
+        number = int(experiment.removeprefix("exp-"))
+        entry = next(item for item in self.history if item["experiment_id"] == experiment)
+        directory = self.path / OUTPUT_ROOT / entry["output_subpath"]
+        shutil.rmtree(directory / "outputs")
+        replicas: dict[int, list[dict[str, Any]]] = {}
+        for identity, kind in slots.items():
+            if kind != "missing-file":
+                file = directory / slot_file(*identity)
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(slot_image(RUN, number, identity))
+            stated = png_for(RUN, WRONG_DIGEST_NUMBER) if kind == "wrong-digest" else slot_image(RUN, number, identity)
+            record = slot_record(RUN, number, identity, sha256=sha256(stated))
+            replicas.setdefault(identity[0], []).append(record)
+        manifest = json.loads((directory / "manifest.json").read_text())
+        manifest["replicas"] = [
+            {"replica_index": index, "seeds": {"3": index}, "outputs": outputs} for index, outputs in replicas.items()
+        ]
+        (directory / "manifest.json").write_text(json.dumps(manifest, indent=2))
+
+    def give_abandoned_media(self) -> None:
+        """One retained picture for exp-006, which has none in the scenario."""
+        entry = next(item for item in self.history if item["experiment_id"] == "exp-006")
+        write_artifacts(self.path, 6, entry["output_subpath"], 0.0)
 
     def leave_incomplete(self, experiment: str) -> None:
         """Make a measured record's CLI answers incomplete, as no current CLI writes one: no `eligible`, and the primary
@@ -214,10 +305,16 @@ def history_entry(
     )
 
 
-def recorded_project(path: Path) -> RecordedProject:
-    """The scenario in the module docstring, with media for every record but exp-006 and, for exp-003, a stale earlier
-    attempt beside the recorded one."""
+def recorded_project(path: Path, *, baseline_evidence: str = "directory", marked: bool = False) -> RecordedProject:
+    """The scenario in the module docstring, with media for the baseline and every record but exp-006 and, for
+    exp-003, a stale earlier attempt beside the recorded one. The baseline's `evidence_ref` names its attempt directory
+    or, for `baseline_evidence="file"`, the picture inside it. `marked` commits Trellis's project marker to `main`, so
+    every run starts from a Studio project instead of an external target."""
     target = compare_target(path)
+    if marked:
+        (path / MARKER_FILE).write_text('{"format": 1}\n')
+        git(path, "add", MARKER_FILE)
+        git(path, *COMMIT_IDENTITY, "commit", "-m", "Mark the project")
     baseline = _commit_on(target, RUN, f"baseline {RUN}")
     commits = {"baseline": baseline}
     commits["exp-001"] = commit_record(target, "exp-001", inputs(steps=12), "hypothesis A")
@@ -229,7 +326,16 @@ def recorded_project(path: Path) -> RecordedProject:
 
     run = shape("runs")[0]
     run.update(measured=5, abandoned=1)
-    run["baseline"].update(commit_sha=baseline, primary_score=0.5, metrics={SCORE: 0.5, LATENCY: 9.0}, eligible=True)
+    evidence = f"{OUTPUT_ROOT}/{BASELINE_ATTEMPT}" + (f"/{IMAGE_FILE}" if baseline_evidence == "file" else "")
+    run["baseline"].update(
+        commit_sha=baseline,
+        primary_score=0.5,
+        metrics={SCORE: 0.5, LATENCY: 9.0},
+        eligible=True,
+        evidence_ref=evidence,
+        evidence_available=True,
+    )
+    write_baseline_artifacts(path / OUTPUT_ROOT / BASELINE_ATTEMPT, RUN)
     entries = [
         history_entry("exp-001", commits["exp-001"], parent=baseline, before=(0.5, 9.0), after=(0.7, 5.0),
                       hypothesis="hypothesis A", lesson="lesson A"),
@@ -255,3 +361,109 @@ def recorded_project(path: Path) -> RecordedProject:
     project = RecordedProject(target, commits, [run], entries, shows)
     project.publish()
     return project
+
+
+# --- The command line the browser specs build their projects with -------------------------------------------------
+
+
+def _encoded(image: bytes) -> str:
+    return base64.b64encode(image).decode("ascii")
+
+
+def _scenario_file(path: Path) -> Path:
+    return path.parent / f"{path.name}.scenario.json"
+
+
+def describe(project: RecordedProject, slots: dict[Slot, str] | None, later_commit: str) -> dict[str, Any]:
+    """What a spec expects of the project: commits, runs and the expected picture of every record with media."""
+    with_media = [
+        entry["experiment_id"]
+        for entry in project.history
+        if (project.path / OUTPUT_ROOT / entry["output_subpath"] / "manifest.json").is_file()
+    ]
+    return {
+        "path": str(project.path),
+        "run": project.runs[0]["run_id"],
+        "branch": BRANCH,
+        "commits": project.commits,
+        "images": {
+            name: _encoded(png_for(RUN, int(name.removeprefix("exp-"))))
+            for name in with_media
+            if not (name == "exp-001" and slots is not None)
+        },
+        "stale_image": _encoded(png_for(RUN, STALE_ATTEMPT_NUMBER)),
+        "baseline_image": _encoded(baseline_image(RUN)),
+        "slots": [
+            {
+                "replica": replica,
+                "node": node,
+                "index": index,
+                "kind": kind,
+                "image": _encoded(slot_image(RUN, 1, (replica, node, index))),
+            }
+            for (replica, node, index), kind in (slots or {}).items()
+        ],
+        "later": {
+            "run": LATER_RUN,
+            "branch": LATER_BRANCH,
+            "commit": later_commit,
+            "image": _encoded(png_for(RUN, LATER_IMAGE_NUMBER)),
+        },
+    }
+
+
+def reopen(path: Path) -> RecordedProject:
+    """The project `build` made, read back from what it left: the records the CLI serves and the commits it noted."""
+    records = records_directory(path)
+    runs: list[dict[str, Any]] = json.loads((records / "runs.json").read_text())
+    histories = {run["run_id"]: json.loads((records / "history" / f"{run['run_id']}.json").read_text()) for run in runs}
+    shows = {
+        run: {file.stem: json.loads(file.read_text()) for file in (records / "show" / run).glob("*.json")}
+        for run in histories
+    }
+    noted = json.loads(_scenario_file(path).read_text())
+    other = {run: (histories[run], shows[run]) for run in histories if run != RUN}
+    return RecordedProject(OptimusTarget(path, {}), noted["commits"], runs, histories[RUN], shows[RUN], other)
+
+
+def main(arguments: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
+    commands = parser.add_subparsers(dest="command", required=True)
+    build = commands.add_parser("build", help="make the scenario in a new directory and print what a spec expects")
+    build.add_argument("directory", type=Path)
+    build.add_argument("--slots", choices=("single", "two", "damaged"), default="single")
+    build.add_argument("--abandoned-media", action="store_true")
+    build.add_argument("--marked", action="store_true")
+    build.add_argument("--baseline-evidence", choices=("directory", "file"), default="directory")
+    advance = commands.add_parser("advance", help="append exp-007 to a project `build` made")
+    advance.add_argument("directory", type=Path)
+    clone = commands.add_parser("clone", help="clone a project `build` made, with its records and, if asked, its media")
+    clone.add_argument("directory", type=Path)
+    clone.add_argument("destination", type=Path)
+    clone.add_argument("--with-media", action="store_true")
+    parsed = parser.parse_args(arguments)
+    path: Path = parsed.directory.resolve()
+    if parsed.command == "build":
+        project = recorded_project(path, baseline_evidence=parsed.baseline_evidence, marked=parsed.marked)
+        later = project.add_later_run()
+        slots = {"single": None, "two": TWO_SLOTS, "damaged": DAMAGED_SLOTS}[parsed.slots]
+        if slots is not None:
+            project.lay_out_slots("exp-001", slots)
+        if parsed.abandoned_media:
+            project.give_abandoned_media()
+        description = describe(project, slots, later)
+        _scenario_file(path).write_text(json.dumps({"commits": project.commits}))
+    elif parsed.command == "clone":
+        cloned = reopen(path).clone(parsed.destination.resolve(), with_media=parsed.with_media)
+        description = {"path": str(cloned), "branch": f"origin/{BRANCH}"}
+    else:
+        project = reopen(path)
+        commit = project.advance()
+        _scenario_file(path).write_text(json.dumps({"commits": project.commits}))
+        description = {"experiment": "exp-007", "commit": commit, "image": _encoded(png_for(RUN, 7))}
+    sys.stdout.write(json.dumps(description))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
