@@ -35,5 +35,8 @@ export function ResultsOfProject({ session, current }: { session: DemoSession; c
 
 /** The strip above an open result. */
 export function ResultsAbove({ current }: { current: string }) {
-  return <ResultsOfProject session={useSession()} current={current} />;
+  const session = useSession();
+  // An iteration an exploration brought is not one of Main's results, so Main's strip has no place to mark it.
+  const ofMain = useSyncExternalStore(session.subscribe, () => session.results().some((each) => each.id === current));
+  return ofMain ? <ResultsOfProject session={session} current={current} /> : null;
 }

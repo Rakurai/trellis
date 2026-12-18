@@ -171,6 +171,7 @@ function ForkList({ openId }: { openId: string | undefined }) {
 }
 
 function ForkItem({ fork, open }: { fork: ListedFork; open: boolean }) {
+  const named = useMainPresentation()?.resultName?.(fork.origin.attempt_id);
   return (
     <Box component="li">
       <Link
@@ -181,7 +182,7 @@ function ForkItem({ fork, open }: { fork: ListedFork; open: boolean }) {
         sx={{ p: "7px 10px", borderRadius: "7px", display: "flex", flexDirection: "column", bgcolor: open ? "#22262D" : "transparent", color: "text.primary" }}
       >
         <Typography noWrap sx={{ fontSize: 13, fontWeight: 600 }}>{fork.title}</Typography>
-        <Typography noWrap sx={{ fontSize: 11.5, color: "text.secondary" }}>{`From result ${fork.origin.attempt_id.slice(0, ORIGIN_ID_LENGTH)}`}</Typography>
+        <Typography noWrap sx={{ fontSize: 11.5, color: "text.secondary" }}>{named ? `From ${named}` : `From result ${fork.origin.attempt_id.slice(0, ORIGIN_ID_LENGTH)}`}</Typography>
       </Link>
     </Box>
   );

@@ -16,6 +16,7 @@ import {
   suggestionFor,
 } from "./draft";
 import { EstablishedWorkspace } from "./EstablishedMain";
+import { ForkExplore } from "./ForkExplore";
 import { DraftSettings, inputsOf } from "./inputs";
 import { MeasureResult } from "./Measure";
 import { illustrate, picturesFor } from "./pictures";
@@ -199,12 +200,14 @@ function Suggestion({ onUse }: { onUse: (text: string) => void }) {
   );
 }
 
-/** How the demo presents Main: its name, its working place and the message the composer can be filled with. */
-export const demoMainPresentation: MainPresentation = {
+/** How the demo presents Main: its name, its working place, the message the composer can be filled with, and a fork's body and the words for results. */
+export const demoMainPresentation = (session: DemoSession): MainPresentation => ({
   name: "Main",
   workingLabel: "Next version",
   Workbench: PrepareMain,
   Results: ResultsAbove,
   Measure: MeasureResult,
   Suggestion,
-};
+  Fork: ForkExplore,
+  resultName: (attemptId) => session.resultName(attemptId),
+});

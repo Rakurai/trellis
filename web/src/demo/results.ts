@@ -149,7 +149,8 @@ function graphOf(draft: Draft): Schemas["WorkflowGraph"] {
 
 export const linkOf = (attemptId: string) => `/results/${attemptId}`;
 
-export function attemptView(attempt: StoredAttempt): Schemas["AttemptView"] {
+/** `branchable`: the result may be branched from, which the demo offers once Main has a revision and the run kept a picture. */
+export function attemptView(attempt: StoredAttempt, branchable = false): Schemas["AttemptView"] {
   const slot = slotOf(attempt);
   return {
     attempt_id: attempt.id,
@@ -161,7 +162,7 @@ export function attemptView(attempt: StoredAttempt): Schemas["AttemptView"] {
     bindings: [],
     link: linkOf(attempt.id),
     conversation_position: positionOf(attempt),
-    can_fork: false,
+    can_fork: branchable && attempt.failed !== true,
     error_details: attempt.failed ? { state: "recorded", phase: "render", code: "simulated_failure", message: FAILURE, node_id: null, prose: null } : { state: "not_recorded" },
     explanation: null,
     result: { evaluation_version: EVALUATION_VERSION, evidence: { kind: "unrecorded" }, slots: [slot], conversation_position: positionOf(attempt), checks: {} },
@@ -185,15 +186,19 @@ export function revisionView(attempt: StoredAttempt, number: number): Schemas["R
   };
 }
 
+/** The review of a result Main already has a revision beside: refused with the studio's own reason, so the result is only retained. */
+export function retainedReview(attemptId: string, position: number, mainRevision: number): Schemas["AcceptanceReview"] {
+  return {
+    attempt_id: attemptId,
+    source: { attempt_id: attemptId, link: linkOf(attemptId), conversation_position: { kind: "at_revision", revision: position } },
+    offer: { kind: "refused", refusals: [{ kind: "main_has_revision", revision: mainRevision, message: `Main already has revision ${mainRevision}, so this result cannot be accepted.` }] },
+    evidence: null,
+  };
+}
+
 /** The acceptance review: offered while Main has no revision, refused with the studio's own reason once it has one. `mainRevision` is the revision the result stands at: the one it made, or else the latest. */
 export function acceptanceOf(attempt: StoredAttempt, mainRevision: number | null): Schemas["AcceptanceReview"] {
-  if (mainRevision !== null)
-    return {
-      attempt_id: attempt.id,
-      source: sourceOf(attempt),
-      offer: { kind: "refused", refusals: [{ kind: "main_has_revision", revision: mainRevision, message: `Main already has revision ${mainRevision}, so this result cannot be accepted.` }] },
-      evidence: null,
-    };
+  if (mainRevision !== null) return retainedReview(attempt.id, attempt.position, mainRevision);
   return {
     attempt_id: attempt.id,
     source: sourceOf(attempt),

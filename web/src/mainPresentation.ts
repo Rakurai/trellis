@@ -1,4 +1,5 @@
 import { createContext, useContext, type ComponentType } from "react";
+import type { ForkView } from "./forkQueries";
 
 /**
  * How a composition presents Main's working place, supplied through `App` like `projects` and `iterations`. Where one is supplied the
@@ -20,6 +21,10 @@ export interface MainPresentation {
   Measure?: ComponentType<{ attemptId: string }>;
   /** Shown beside the composer, when supplied: a ready-made message the composition offers, to be sent as it stands. `onUse` fills the composer with it. */
   Suggestion?: ComponentType<{ onUse: (text: string) => void }>;
+  /** A fork's body, when supplied, in place of the inherited proposal, outputs and reference bindings. The fork's title and rename stay. */
+  Fork?: ComponentType<{ fork: ForkView }>;
+  /** A result named in words for the fork list, a fork's origin link and the conversation divider, in place of its identifier. */
+  resultName?: (attemptId: string) => string;
 }
 
 export const MainPresentationContext = createContext<MainPresentation | null>(null);

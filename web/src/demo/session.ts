@@ -1,7 +1,7 @@
 import { createApiClient } from "../api/client";
 import type { EventStreamLike, OpenEventStream } from "../api/events";
 import type { components } from "../api/schema";
-import { fakeStudio, type FakeEntry } from "../fakeStudio";
+import { fakeStudio, type FakeEntry, type ForkStart, type StoredForkSeed } from "../fakeStudio";
 import type { IterationRecord, IterationSource } from "../iteration";
 import type { ListedProject, ProjectDirectory } from "../projects";
 import {
@@ -19,9 +19,10 @@ import {
   type SeedPolicy,
   settle,
 } from "./draft";
+import { explored, type ExploredEntry, exploredView, GOAL, SCRIPT } from "./explore";
 import { MEASUREMENTS, observationsFor } from "./measurements";
 import { pictureById } from "./pictures";
-import { acceptanceOf, attemptView, differences, linkOf, recordOf, resultPicture, revisionView, type RunOrigin, type StoredAttempt } from "./results";
+import { acceptanceOf, attemptView, differences, linkOf, recordOf, resultPicture, retainedReview, revisionView, type RunOrigin, type StoredAttempt } from "./results";
 import { EXAMPLE_NAME, EXAMPLE_SUMMARY, rainStudy } from "./seed";
 
 type Schemas = components["schemas"];
@@ -49,7 +50,32 @@ interface DemoProject {
   script: Script;
   /** A run that began from a revision Main has since left, until its change is applied again or set aside. */
   overtaken: Overtaken | null;
+  /** The forks branched from this project's results, as the studio stores them, oldest first. */
+  forks: StoredForkSeed[];
+  /** What each fork's exploration has been asked and has done, by fork identifier. */
+  explorations: Record<string, Exploration>;
 }
+
+/** What an idle fork has been asked to explore, and where the work and the operator's attention are. */
+export interface Exploration {
+  goal: string;
+  /** The measurement asked for on each iteration. */
+  measure: string;
+  /** `brief` until approved; then `running` until the script is done (`finished`) or the operator stops it (`stopped`). */
+  state: "brief" | "running" | "stopped" | "finished";
+  /** How many of the script's iterations have arrived. */
+  arrived: number;
+  /** The iteration the operator selected, and what its comparison is with: another iteration, or the starting picture when null. */
+  selected: string | null;
+  compare: string | null;
+}
+
+/** The clock the demo's work follows: `every` calls back once for each arrival and returns the function that stops it. */
+export interface Clock {
+  every(callback: () => void): () => void;
+}
+
+const startingExploration = (): Exploration => ({ goal: GOAL, measure: "distortion", state: "brief", arrived: 0, selected: null, compare: null });
 
 /** A run that began from a revision Main has since left: where it began, where Main is now and the result the run kept. */
 interface Overtaken {
@@ -65,7 +91,13 @@ export interface Script {
 }
 
 /** A project's demo-only state before anything has been scripted, measured or overtaken. */
-const quiet = (): Pick<DemoProject, "measured" | "script" | "overtaken"> => ({ measured: {}, script: { fail: false, moved: false }, overtaken: null });
+const quiet = (): Pick<DemoProject, "measured" | "script" | "overtaken" | "forks" | "explorations"> => ({
+  measured: {},
+  script: { fail: false, moved: false },
+  overtaken: null,
+  forks: [],
+  explorations: {},
+});
 
 /** One result of the open project as Main's strip lists it. */
 export interface ResultEntry {
@@ -115,6 +147,8 @@ interface Held {
   main: { revisions: Record<number, object>; reviews: Record<string, object>; creates?: object };
   records: Map<string, IterationRecord>;
   results: ResultEntry[];
+  /** The iterations each fork's exploration has brought, by fork identifier, in the order they arrived. */
+  explored: Map<string, ExploredEntry[]>;
 }
 
 interface DemoState {
@@ -200,7 +234,12 @@ function isProject(value: unknown): value is DemoProject {
     "moved" in value.script &&
     typeof value.script.moved === "boolean" &&
     "overtaken" in value &&
-    (value.overtaken === null || (typeof value.overtaken === "object" && "result" in value.overtaken && typeof value.overtaken.result === "string"))
+    (value.overtaken === null || (typeof value.overtaken === "object" && "result" in value.overtaken && typeof value.overtaken.result === "string")) &&
+    "forks" in value &&
+    Array.isArray(value.forks) &&
+    "explorations" in value &&
+    typeof value.explorations === "object" &&
+    value.explorations !== null
   );
 }
 
@@ -235,6 +274,8 @@ export class DemoSession {
   private now: { version: number; value: MainNow | null } | null = null;
   private version = 0;
   private readonly streams = new Set<Map<string, ((event: MessageEvent<string>) => void)[]>>();
+  private clock: Clock | null = null;
+  private stopClock: (() => void) | null = null;
 
   /** For `useSyncExternalStore`: the draft changes whenever the operator edits it, the agent prepares it or another project opens. */
   readonly subscribe = (listener: () => void) => {
@@ -310,6 +351,7 @@ export class DemoSession {
     this.state = startingState();
     this.notify();
   }
+
 
   /** Replaces the open project's draft, or removes it, and keeps the change as it is made. */
   setDraft(draft: Draft | null) {
@@ -463,7 +505,109 @@ export class DemoSession {
 
   private notify() {
     this.version += 1;
+    this.followClock();
     for (const listener of this.listeners) listener();
+  }
+
+  /** Starts following the clock for the work the open project has running, and stops following it once there is none. */
+  attach(clock: Clock) {
+    this.clock = clock;
+    this.followClock();
+  }
+
+  /** Closing the demo: the clock is let go, with whatever it was bringing. */
+  detach() {
+    this.stopClock?.();
+    this.stopClock = null;
+    this.clock = null;
+  }
+
+  /** The clock is subscribed only while work is running, so an idle demo holds nothing. */
+  private followClock() {
+    const running = this.active !== null && Object.values(this.active.project.explorations).some((each) => each.state === "running");
+    if (running && this.clock && !this.stopClock) this.stopClock = this.clock.every(() => this.arrive());
+    else if (!running && this.stopClock) {
+      this.stopClock();
+      this.stopClock = null;
+    }
+  }
+
+  /** One call of the clock: every exploration that is running brings its next iteration, and the last one finishes it. */
+  private arrive() {
+    const { active } = this;
+    if (!active) return;
+    for (const each of Object.values(active.project.explorations)) {
+      if (each.state !== "running") continue;
+      each.arrived += 1;
+      if (each.arrived >= SCRIPT.length) each.state = "finished";
+    }
+    this.rebuild(active);
+    this.save();
+    this.notify();
+  }
+
+  /** What a fork has been asked to explore. The same object until it changes. */
+  exploration(forkId: string): Exploration {
+    const { active } = this;
+    if (!active) return NO_EXPLORATION;
+    return (active.project.explorations[forkId] ??= startingExploration());
+  }
+
+  /** The iteration record of a result or an explored iteration, or null. The same object until the results are next rebuilt. */
+  record(attemptId: string): IterationRecord | null {
+    return this.active?.records.get(attemptId) ?? null;
+  }
+
+  /** The iterations a fork's exploration has brought, in the order they arrived. The same array until one arrives or one is measured. */
+  exploredOf(forkId: string): ExploredEntry[] {
+    return this.active?.explored.get(forkId) ?? NO_EXPLORED;
+  }
+
+  private change(forkId: string, change: Partial<Exploration>) {
+    if (!this.active) return;
+    const current = this.exploration(forkId);
+    this.active.project.explorations[forkId] = { ...current, ...change };
+    this.save();
+    this.notify();
+  }
+
+  setGoal(forkId: string, goal: string) {
+    if (this.exploration(forkId).state === "brief") this.change(forkId, { goal });
+  }
+
+  setMeasure(forkId: string, measure: string) {
+    if (this.exploration(forkId).state === "brief") this.change(forkId, { measure });
+  }
+
+  /** Approving the brief is the one way work starts; it starts the exploration once. */
+  approveExploration(forkId: string) {
+    if (this.exploration(forkId).state === "brief") this.change(forkId, { state: "running" });
+  }
+
+  /** Stops the exploration: what arrived is kept and nothing more comes. */
+  stopExploration(forkId: string) {
+    if (this.exploration(forkId).state === "running") this.change(forkId, { state: "stopped" });
+  }
+
+  /** Selecting an iteration keeps it selected, and the comparison starts again from the starting picture. */
+  select(forkId: string, id: string) {
+    if (this.exploredOf(forkId).some((each) => each.id === id)) this.change(forkId, { selected: id, compare: null });
+  }
+
+  compareWith(forkId: string, id: string | null) {
+    this.change(forkId, { compare: id });
+  }
+
+  /** The words for a result: Main's revision it made, its label, or the iteration and run it came from. */
+  resultName(id: string): string {
+    const { active } = this;
+    const main = active?.results.find((each) => each.id === id);
+    if (main) return main.revision !== null ? `Main revision ${main.revision}` : main.label;
+    for (const entries of active?.explored.values() ?? []) {
+      const found = entries.find((each) => each.id === id);
+      if (found) return `${found.name}, run ${found.run}`;
+    }
+    return "an earlier result";
   }
 
   /** Tells the open workspace that Main changed, as the studio's event stream does. */
@@ -489,8 +633,16 @@ export class DemoSession {
     const attempts: Record<string, object> = project.example ? structuredClone(rainStudy.attempts) : {};
     // Main's revisions are rebuilt from the attempts they came from, so a reload keeps each exactly.
     const main: Held["main"] = { revisions: revisionViews(project), reviews: project.example ? { ...rainStudy.main.reviews } : {} };
-    const studio = fakeStudio({ project: { name, path: "demo session" }, entries: structuredClone(project.entries), location: project.location, attempts, main });
-    const held: Held = { project, studio, attempts, main, records: new Map(), results: [] };
+    const studio = fakeStudio({
+      project: { name, path: "demo session" },
+      entries: structuredClone(project.entries),
+      location: project.location,
+      attempts,
+      main,
+      forks: structuredClone(project.forks),
+      forkStart: (source, integration) => this.forkStart(source, integration),
+    });
+    const held: Held = { project, studio, attempts, main, records: new Map(), results: [], explored: new Map() };
     this.active = held;
     this.rebuild(held);
     // Once Main has a revision the working place edits from it, with nothing waiting.
@@ -604,10 +756,27 @@ export class DemoSession {
       const parent = stored.run ? (held.results.find((each) => each.id === stored.run?.from)?.record.id ?? null) : null;
       const record = recordOf(stored, number, observationsFor(project.measured[stored.id] ?? []), parent);
       const revision = tagged(stored.id);
-      held.attempts[stored.id] = attemptView(stored);
+      held.attempts[stored.id] = attemptView(stored, latest !== null);
       held.main.reviews[stored.id] = acceptanceOf(stored, revision ?? latest);
       held.records.set(stored.id, record);
       held.results.push({ id: stored.id, label: `Result ${number}`, link: linkOf(stored.id), picture: resultPicture(stored), record, revision, failed: stored.failed === true, simulated: stored.run?.kind === "elsewhere" });
+    }
+    // Each fork's exploration, in the order the forks were made: an iteration can be the origin of a later fork.
+    held.explored.clear();
+    for (const fork of project.forks) {
+      const origin = held.records.get(fork.origin);
+      const state = this.exploration(fork.fork_id);
+      const entries: ExploredEntry[] = [];
+      held.explored.set(fork.fork_id, entries);
+      if (!origin) continue;
+      const position = held.attempts[fork.origin] as { conversation_position?: Schemas["AttemptView"]["conversation_position"] } | undefined;
+      for (let index = 0; index < state.arrived; index += 1) {
+        const entry = explored(fork.fork_id, index, origin, this.resultName(fork.origin), state.goal, state.measure);
+        entries.push(entry);
+        held.records.set(entry.id, entry.record);
+        held.attempts[entry.id] = exploredView(entry, position?.conversation_position ?? { kind: "empty" });
+        held.main.reviews[entry.id] = retainedReview(entry.id, position?.conversation_position?.kind === "at_revision" ? position.conversation_position.revision : 0, latest ?? 0);
+      }
     }
     Object.assign(held.main.revisions, revisionViews(project));
     for (const [number, view] of Object.entries(revisionViews(project))) if (Number(number) > 1) held.studio.main.addRevisionQuietly(Number(number), view);
@@ -633,8 +802,37 @@ export class DemoSession {
     return response;
   }
 
+  /** What a new fork starts with: its title in words after its origin, the Main conversation up to the origin's position, and the divider. */
+  private forkStart(source: Schemas["AttemptView"], integration: readonly FakeEntry[]): ForkStart {
+    const at = source.conversation_position.kind === "at_revision" ? Math.min(source.conversation_position.revision, integration.length) : 0;
+    const copied = integration.slice(0, at);
+    const records = copied.length;
+    const prefix: Schemas["ForkView"]["prefix"] =
+      records === 0
+        ? { kind: "empty", words: "The fork starts before any message of the Main conversation." }
+        : { kind: "copied", records, words: `Copied the first ${records} ${records === 1 ? "record" : "records"} of the Main conversation, up to this result.` };
+    const name = this.resultName(source.attempt_id);
+    const taken = (this.active?.studio.forks.snapshot() ?? []).filter((fork) => fork.origin === source.attempt_id).length;
+    return {
+      title: taken === 0 ? name : `${name} (${taken + 1})`,
+      prefix,
+      entries: [
+        ...copied.map(forkEntryOf),
+        {
+          kind: "fork_divider",
+          origin: { attempt_id: source.attempt_id, link: `/results/${source.attempt_id}` },
+          position: records === 0 ? { kind: "empty" } : { kind: "at_revision", revision: records },
+          prefix,
+        },
+      ],
+    };
+  }
+
   private save() {
-    if (this.active) this.active.project.entries = structuredClone(this.active.studio.entries);
+    if (this.active) {
+      this.active.project.entries = structuredClone(this.active.studio.entries);
+      this.active.project.forks = this.active.studio.forks.snapshot();
+    }
     this.storage.setItem(STORAGE_KEY, JSON.stringify(this.state));
   }
 
@@ -668,9 +866,19 @@ export class DemoSession {
     const accepting = request.method === "POST" ? /^\/api\/project\/attempts\/([^/]+)\/acceptance$/.exec(pathname)?.[1] : undefined;
     if (accepting !== undefined) return this.accept(active, decodeURIComponent(accepting), request);
     const said = pathname === MESSAGES && request.method === "POST" ? ((await request.clone().json()) as { text: string }).text : null;
+    const forkSaid = request.method === "POST" ? /^\/api\/project\/forks\/([^/]+)\/messages$/.exec(pathname)?.[1] : undefined;
     const viewed = pathname === "/api/project/location" && request.method === "PUT" ? ((await request.clone().json()) as { location: string }).location : null;
     const response = await active.studio.fetch(request);
     if (viewed !== null && response.ok) active.project.location = viewed;
+    if (forkSaid !== undefined && response.status === 202) {
+      // A message sent in a fork is answered there, to the end, and stays in the fork.
+      const thread = active.studio.forks.thread(forkSaid);
+      thread.stream(forkReply(this.exploration(forkSaid).state));
+      thread.end("completed");
+      this.save();
+      this.notify();
+      return response;
+    }
     if (said !== null && response.status === 202) {
       const main = this.mainNow();
       const { project } = active;
@@ -711,6 +919,30 @@ function describe(project: DemoProject): ListedProject {
   return { name: project.name, summary: project.example ? EXAMPLE_SUMMARY : project.revisions.length > 0 ? startedSummary(project.revisions.length) : STARTED_SUMMARY };
 }
 
+type ForkEntry = Schemas["ForkThreadView"]["entries"][number];
+
+/** A Main conversation record as the fork copies it. */
+function forkEntryOf(entry: FakeEntry): ForkEntry {
+  if (entry.kind === "operator") return { kind: "operator", id: entry.id, text: entry.text, subject: { kind: "integration" }, sent_at: "2026-12-15T12:00:00Z" };
+  return { kind: "agent", id: entry.id, message_id: entry.message_id ?? "", text: entry.text, state: entry.state ?? "completed", failure: null, notes: entry.notes ?? [] };
+}
+
+/** What the scripted agent says in a fork, by how far its exploration has come. */
+function forkReply(state: Exploration["state"]): string {
+  switch (state) {
+    case "brief":
+      return "This exploration has not started. Edit the brief and approve it when it reads right; nothing runs before then.";
+    case "running":
+      return "The exploration is running. Select an iteration to inspect it; more will arrive without changing what you have selected.";
+    case "stopped":
+      return "The exploration was stopped. What arrived is kept; select one to inspect it, or branch from it to try something else.";
+    case "finished":
+      return "The exploration is finished. Select an iteration to inspect it and compare it with the starting picture or another iteration.";
+  }
+}
+
+const NO_EXPLORATION: Exploration = startingExploration();
+const NO_EXPLORED: ExploredEntry[] = [];
 const NO_RESULTS: ResultEntry[] = [];
 const NONE_ASKED: readonly string[] = [];
 const NO_SCRIPT: Script = { fail: false, moved: false };

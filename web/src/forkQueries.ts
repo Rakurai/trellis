@@ -33,6 +33,23 @@ export function useFork(forkId: string | null) {
   });
 }
 
+/** The Integration thread, or the thread of the fork `forkId` names. Every reader of one thread shares one read. */
+export function useThread(forkId: string | undefined, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId),
+    enabled,
+    queryFn: async () => {
+      const { data, error } =
+        forkId === undefined
+          ? await api.GET("/api/project/conversations/integration")
+          : await api.GET("/api/project/forks/{fork_id}/conversation", { params: { path: { fork_id: forkId } } });
+      if (error || !data) throw new Error(failureMessage(error, "The conversation did not load."));
+      return data;
+    },
+  });
+}
+
 /**
  * Makes a workspace from a recorded result. The request identifier names one operator action: it is generated when the
  * action first starts, a retry or a second press reuses it, and success releases it so the next action is a new one.
