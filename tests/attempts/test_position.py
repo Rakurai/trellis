@@ -7,8 +7,7 @@ Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript t
 - `AttemptView.conversation_position` and, once the attempt has a result, `AttemptView.result.conversation_position`
   carry the same value, one of:
   - `{"kind": "at_revision", "revision": N}`: the Integration thread had N records when the position was taken;
-  - `{"kind": "empty"}`: the thread had no record at all, which is a position and is not unknown;
-  - `{"kind": "unknown"}`: an attempt recorded before positions existed; nothing is guessed for it.
+  - `{"kind": "empty"}`: the thread had no record at all, which is a position.
 - A17 (PROVISIONAL, flagged for the lead, kept in one module `trellis_studio/conversation_position.py`): `docs/model.md`
   says "the tip of the thread when the operator approved" and names no identifier. The thread's entry ids are uuids and
   one agent entry grows while it streams, so an entry id cannot say how much of a reply was there. The one measure that

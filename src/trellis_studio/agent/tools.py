@@ -82,8 +82,8 @@ _MAIN_DESCRIPTION = (
     "empty while Main has none. read_main_revision reads one in detail."
 )
 _FORKS_DESCRIPTION = (
-    "List the forks. Returns {forks: [...]} where a readable fork is {state: 'ready', fork_id, title (as the operator "
-    "sees it), origin_attempt_id, run_config_version, created_at} and a damaged one is {state: 'damaged', fork_id}."
+    "List the forks. Returns {forks: [...]} where a fork is {fork_id, title (as the operator sees it), "
+    "origin_attempt_id, run_config_version, created_at}."
 )
 _INSTALLED_DESCRIPTION = (
     "List what ComfyUI has installed, by name. kind is 'node_types', 'models' or null for both. Returns "

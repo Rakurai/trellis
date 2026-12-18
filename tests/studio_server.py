@@ -13,7 +13,7 @@ import uvicorn
 
 from fake_agent import FakeAgent
 from trellis_studio.app import create_app
-from trellis_studio.node_types import NodeTypeSource
+from trellis_studio.completeness import NodeTypeSource
 
 
 class EventStream:

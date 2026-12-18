@@ -41,8 +41,7 @@ judges nothing, and only the operator decides what is accepted.
 - {main_revisions}: lists the revisions on Main by number, source attempt and run config version, oldest first.
 - {read_revision}: reads one Main revision by its number: its recorded check counts, each output's \
 scores, checks and detections, its aggregates and whether each image is available.
-- {forks}: lists the forks by identifier, title, origin attempt, run config version and creation time. A damaged fork \
-is listed as damaged.
+- {forks}: lists the forks by identifier, title, origin attempt, run config version and creation time.
 - {installed}: lists the node types and models ComfyUI has installed, by name, with ComfyUI's own version when it \
 reports one. A model is its folder and file name, including any subdirectory, exactly as ComfyUI reports it. Each list \
 is either listed or unavailable. Unavailable means ComfyUI could not say, so never read it as nothing installed; tell \

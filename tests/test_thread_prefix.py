@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from trellis_studio.thread import PrefixHeld, PrefixShort, PrefixUnreadable, Thread, read_prefix
+from trellis_studio.thread import PrefixHeld, PrefixUnreadable, Thread, read_prefix
 
 MESSAGE = '{"kind":"operator_message","id":"m1","text":"hi","sent_at":"2026-12-14T10:00:00Z"}\n'
 START = '{"kind":"reply_started","reply_id":"r1","message_id":"m1","started_at":"2026-12-14T10:00:01Z"}\n'
@@ -38,19 +38,20 @@ def test_the_prefix_is_the_verbatim_first_lines_and_a_torn_tail_and_the_files_ar
     assert [path.name for path in directory.iterdir()] == ["turns.jsonl"]
 
 
-def test_a_prefix_reaching_a_torn_tail_holds_only_the_complete_records_and_says_how_many(tmp_path: Path) -> None:
+def test_a_prefix_reaching_a_torn_tail_is_unreadable_and_leaves_the_log_alone(tmp_path: Path) -> None:
     directory = log_in(tmp_path, MESSAGE + START + DELTA + TORN)
 
-    found = read_prefix(directory, 4)
+    with pytest.raises(PrefixUnreadable):
+        read_prefix(directory, 4)
 
-    assert found == PrefixShort(held=3)
     assert (directory / "turns.jsonl").read_text().endswith(TORN)
 
 
-def test_a_missing_log_holds_nothing_and_a_prefix_of_nothing_never_opens_it(tmp_path: Path) -> None:
+def test_a_prefix_of_nothing_never_opens_the_log_and_a_missing_log_has_no_prefix_beyond_it(tmp_path: Path) -> None:
     directory = tmp_path / "absent"
 
-    assert read_prefix(directory, 2) == PrefixShort(held=0)
+    with pytest.raises(PrefixUnreadable):
+        read_prefix(directory, 2)
     assert read_prefix(directory, 0) == PrefixHeld([], [])
     assert not directory.exists()
 

@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Chip, CircularProgress, Link, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Link, TextField, Typography } from "@mui/material";
 import { type FormEvent, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { type ForkView, useFork, useRenameFork } from "./forkQueries";
@@ -111,7 +111,6 @@ function ForkTitle({ fork }: { fork: ForkView }) {
       <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em" }}>
         {fork.title}
       </Typography>
-      <Chip label={fork.status_words} size="small" sx={{ height: 22, fontSize: 11.5, fontWeight: 500 }} />
       {!editing && (
         <Button size="small" onClick={open}>
           Rename fork

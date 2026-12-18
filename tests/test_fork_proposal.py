@@ -1,4 +1,4 @@
-"""The agent in a fork works on the fork's proposal line and cannot launch anything (slice #184, R3 and R5), through
+"""The agent in a fork works on the fork's proposal line and cannot launch anything, through
 real routes and real Git, with the engine a substitute process and the Studio Agent runtime a fake. No real agent call.
 
 - Reads address the fork's newest version, never the Integration tip. A draft saves a version whose parent is the

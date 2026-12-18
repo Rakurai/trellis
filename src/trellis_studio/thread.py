@@ -127,21 +127,7 @@ class ForkPrefixEmpty(BaseModel):
     kind: Literal["empty"] = "empty"
 
 
-class ForkPrefixUnknownPosition(BaseModel):
-    kind: Literal["unknown_position"] = "unknown_position"
-
-
-class ForkPrefixBeyondLog(BaseModel):
-    """The recorded position is larger than the source log holds, so records were lost."""
-
-    kind: Literal["beyond_log"] = "beyond_log"
-    recorded: int
-    held: int
-
-
-ForkPrefix = Annotated[
-    ForkPrefixCopied | ForkPrefixEmpty | ForkPrefixUnknownPosition | ForkPrefixBeyondLog, Field(discriminator="kind")
-]
+ForkPrefix = Annotated[ForkPrefixCopied | ForkPrefixEmpty, Field(discriminator="kind")]
 """What a fork did with its source's recorded position. The stored shape: the sentence is derived, never stored."""
 
 
@@ -153,18 +139,7 @@ class ForkPrefixEmptyView(ForkPrefixEmpty):
     words: str
 
 
-class ForkPrefixUnknownPositionView(ForkPrefixUnknownPosition):
-    words: str
-
-
-class ForkPrefixBeyondLogView(ForkPrefixBeyondLog):
-    words: str
-
-
-ForkPrefixView = Annotated[
-    ForkPrefixCopiedView | ForkPrefixEmptyView | ForkPrefixUnknownPositionView | ForkPrefixBeyondLogView,
-    Field(discriminator="kind"),
-]
+ForkPrefixView = Annotated[ForkPrefixCopiedView | ForkPrefixEmptyView, Field(discriminator="kind")]
 
 
 def prefix_view(prefix: ForkPrefix) -> ForkPrefixView:
@@ -177,18 +152,6 @@ def prefix_view(prefix: ForkPrefix) -> ForkPrefixView:
         case ForkPrefixEmpty():
             words = "The conversation was empty when the result was approved, so this workspace starts afresh."
             return ForkPrefixEmptyView(words=words)
-        case ForkPrefixUnknownPosition():
-            words = (
-                "Where the conversation stood when the result was approved is unknown, "
-                "so this workspace starts afresh."
-            )
-            return ForkPrefixUnknownPositionView(words=words)
-        case ForkPrefixBeyondLog(recorded=recorded, held=held):
-            words = (
-                f"The result was approved at record {recorded} of the conversation, but the conversation now holds "
-                f"only {held}, so this workspace starts afresh."
-            )
-            return ForkPrefixBeyondLogView(recorded=recorded, held=held, words=words)
 
 
 class ForkOrigin(BaseModel):
@@ -426,20 +389,13 @@ class PrefixHeld:
     records: list[Record]
 
 
-@dataclass(frozen=True)
-class PrefixShort:
-    """The log holds fewer complete records than were asked for."""
-
-    held: int
-
-
 class PrefixUnreadable(Exception):
     """A record inside the prefix is malformed, the prefix does not fold as a log, or the log cannot be read.
 
     Carries no text of the cause: a parser's or the filesystem's own words are never shown or logged."""
 
 
-def read_prefix(directory: Path, count: int) -> PrefixHeld | PrefixShort:
+def read_prefix(directory: Path, count: int) -> PrefixHeld:
     """The first `count` complete records of the turn log in `directory`, without writing anything.
 
     The file is opened read-only and at most `count` lines are read; a final line with no newline is a torn record, is
@@ -462,7 +418,7 @@ def read_prefix(directory: Path, count: int) -> PrefixHeld | PrefixShort:
     except (ValidationError, _LogMalformed):
         raise PrefixUnreadable from None
     if len(lines) < count:
-        return PrefixShort(held=len(lines))
+        raise PrefixUnreadable from None
     return PrefixHeld(lines, records)
 
 
@@ -498,11 +454,6 @@ class Thread:
         self._log: BinaryIO | None = None
         self._live: dict[str, _LiveReply] = {}
         self._subscribers: set[asyncio.Event] = set()
-
-    @property
-    def subscribers(self) -> int:
-        """How many event streams are open on this thread."""
-        return len(self._subscribers)
 
     async def view(self) -> ThreadView:
         """The thread as a conversation with no fork divider, which is how the Integration thread reads."""

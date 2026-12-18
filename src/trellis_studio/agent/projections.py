@@ -141,8 +141,7 @@ class RevisionReading(_Projection):
     checks: dict[str, CheckSummary]
 
 
-class ReadyForkListing(_Projection):
-    state: Literal["ready"] = "ready"
+class ForkListing(_Projection):
     fork_id: StoredIdentifier
     title: str
     origin_attempt_id: StoredIdentifier
@@ -150,9 +149,3 @@ class ReadyForkListing(_Projection):
     created_at: AwareDatetime
 
 
-class DamagedForkListing(_Projection):
-    state: Literal["damaged"] = "damaged"
-    fork_id: str
-
-
-ForkListing = ReadyForkListing | DamagedForkListing

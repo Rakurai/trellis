@@ -15,7 +15,7 @@ from fake_agent import FakeAgent, FakeReply
 from proposal_support import prompt_check, style_target
 from studio_server import Studio
 from thread_support import send
-from trellis_studio.node_types import NodeTypeSource
+from trellis_studio.completeness import NodeTypeSource
 
 StartServer = Callable[..., Studio]
 

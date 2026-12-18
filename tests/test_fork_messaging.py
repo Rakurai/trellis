@@ -1,4 +1,4 @@
-"""Messaging in a fork (slice #184, R1 and the failure part of R6), through real routes and real Git, with the engine a
+"""Messaging in a fork, through real routes and real Git, with the engine a
 substitute process and the Studio Agent runtime a fake. No real agent call. The contract is in `fork_support`.
 
 - A message in a fork is recorded in the fork's own log, answered, streamed and stoppable as in the Integration thread:

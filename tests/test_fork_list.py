@@ -1,11 +1,6 @@
-"""The project lists its forks (slice #198, R1 and the server side of R5), through real routes and real files, with the
-engine a substitute process. The contract is in `fork_support`.
-
-- The list holds each fork's title, origin and status words, links it at `/forks/<fork_id>`, and agrees with the fork's
-  own view. Its order is stable: oldest first, so a new fork appends and moves no other entry.
-- It is read from the records on disk each time, so a fork made or renamed after an earlier read, or before a restart,
-  is in it. Reading it writes nothing.
-- A directory with no record is not a fork and is not listed.
+"""The project lists its forks, through real routes and real files, with the engine a substitute process. The listing
+reads the records on disk each time, oldest first, and agrees with each fork's own view; a directory with no record is
+not a fork. The contract is in `fork_support`.
 """
 
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
@@ -34,7 +29,7 @@ def test_a_project_with_no_forks_lists_none(baseline: BaselineProject, engine: S
     assert (shown.status_code, shown.json()) == (200, {"forks": []})
 
 
-def test_each_fork_is_listed_with_its_title_origin_and_status_in_words_oldest_first(
+def test_each_fork_is_listed_with_its_title_and_origin_oldest_first(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     version = baseline.commit()
@@ -54,13 +49,9 @@ def test_each_fork_is_listed_with_its_title_origin_and_status_in_words_oldest_fi
         assert [entry["fork_id"] for entry in entries] == [older, newer]
         for entry in entries:
             view = get_fork(studio, entry["fork_id"]).json()
-            assert entry["state"] == "ready"
             assert entry["link"] == f"/forks/{entry['fork_id']}"
             assert entry["origin"] == {"attempt_id": attempt_id, "link": f"/results/{attempt_id}"}
             assert entry["title"] == view["title"] and attempt_id[:8] in entry["title"]
-            assert entry["status"] == "idle" and view["status"] == "idle"
-            assert "idle" in entry["status_words"].lower()
-            assert entry["status_words"] == view["status_words"]
         assert listed(studio) == entries
 
 

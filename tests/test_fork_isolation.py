@@ -1,4 +1,4 @@
-"""A fork only reads its source and moves nothing but its own ref (slice #170, R5 and R6), through real routes and real
+"""A fork only reads its source and moves nothing but its own ref, through real routes and real
 Git, with the engine a substitute process.
 
 - R5: the fork reads the source thread's first N records and writes nothing to the source, including the torn-tail

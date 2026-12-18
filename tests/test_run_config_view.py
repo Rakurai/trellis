@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from baseline_support import BaselineProject
 from conftest import LOOPBACK_BASE_URL
 from proposal_support import FakeNodeTypes
-from trellis_studio.node_types import NodeTypeSource
+from trellis_studio.completeness import NodeTypeSource
 
 
 @contextmanager

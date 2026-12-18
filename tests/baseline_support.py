@@ -28,8 +28,8 @@ from conftest import LOOPBACK_BASE_URL, make_project
 from proposal_support import PROPOSAL_REF, RUN_CONFIG_FILE, FakeNodeTypes
 from substitute_engine import SCORES
 from trellis_studio.agent.runtime import AgentRuntime
+from trellis_studio.completeness import NodeTypeSource
 from trellis_studio.engine_adapter import EngineCommands, ProcessIdentity
-from trellis_studio.node_types import NodeTypeSource
 
 PROPOSED_WORKFLOW = "workflows/baseline.json"
 ENGINE_WORKFLOW_FILE = "workflow.json"

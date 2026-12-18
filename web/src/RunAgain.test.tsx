@@ -32,7 +32,7 @@ const attempt = (id: string, over: object = {}) => ({
   output_count: 1,
   bindings: [],
   link: `/results/${id}`,
-  conversation_position: { kind: "unknown" },
+  conversation_position: { kind: "empty" },
   error_details: { state: "not_recorded" },
   result: { evaluation_version: "ev-1", slots: [missing], checks: {}, evidence: { kind: "unrecorded" }, },
   ...over,

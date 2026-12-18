@@ -43,6 +43,7 @@ from trellis_studio.agent.operations import (
     READ_PROPOSAL_VERSION,
     READ_RESULT,
     READ_WORKFLOW_TEXT,
+    AgentOperations,
     ImageBlock,
     OperationResult,
     Refusal,
@@ -94,28 +95,8 @@ DraftRecorder = Callable[[DraftOutcome], Awaitable[None]]
 """Records a draft's outcome in the thread. It has returned before the operation does."""
 
 
-class ReplyOperations(Protocol):
+class ReplyOperations(AgentOperations, Protocol):
     """One reply's operations and how the thread ends them."""
-
-    async def list_references(self) -> OperationResult: ...
-
-    async def read_proposal_version(self, arguments: object) -> OperationResult: ...
-
-    async def draft_run_config(self, arguments: object) -> OperationResult: ...
-
-    async def read_result(self, arguments: object) -> OperationResult: ...
-
-    async def list_main_revisions(self) -> OperationResult: ...
-
-    async def list_forks(self) -> OperationResult: ...
-
-    async def list_installed_resources(self, arguments: object) -> OperationResult: ...
-
-    async def read_workflow_text(self, arguments: object) -> OperationResult: ...
-
-    async def read_main_revision(self, arguments: object) -> OperationResult: ...
-
-    async def read_image(self, arguments: object) -> OperationResult: ...
 
     def end(self) -> None:
         """Refuse every call from now on."""

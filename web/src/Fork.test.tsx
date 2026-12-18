@@ -5,16 +5,16 @@ import type { components } from "./api/schema";
 import { fakeStudio, type FakeForkSeed } from "./fakeStudio";
 
 /*
- * Idle fork views (slice #170, R1, R8, R9, R10, R11). The wire contract these tests fake, which Pydantic owns:
+ * Idle fork views. The wire contract these tests fake, which Pydantic owns:
  *   attempt.can_fork       the server's verdict on whether Branch from here is offered
  *   POST /api/project/forks { request_id, attempt_id } -> fork view, the same for a retry of one request id
- *   fork view              { fork_id, title, link: "/forks/<id>", status: "idle", origin: { attempt_id, link },
+ *   fork view              { fork_id, title, link: "/forks/<id>", origin: { attempt_id, link },
  *                            proposal_version, outputs, references, prefix }
  *   prefix                 every variant carries the sentence the operator reads in `words`
- * The copy fixed here: the offer reads "Branch from here", the status "Idle", the origin link "Forked from <title of origin>"
+ * The copy fixed here: the offer reads "Branch from here", the origin link "Forked from <title of origin>"
  * is the attempt id, an unavailable output "Image unavailable", and a missing slot "Missing" with its reason.
  *
- * Messaging in a fork (slice #184, R1 and R3): the composer is the Integration thread's, sending to
+ * Messaging in a fork: the composer is the Integration thread's, sending to
  *   POST /api/project/forks/{fork_id}/messages { text } -> 202 { message_id, reply_id }, 409 reply_in_progress
  *   POST /api/project/forks/{fork_id}/replies/{reply_id}/stop -> 202 { reply_id, state: "stopping" }
  * and the project event stream names the fork in `thread` events: { thread: <fork id>, revision }. The fork's conversation
@@ -51,9 +51,7 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
 });
 
 const copied = { kind: "copied", records: 2, words: "The first 2 records of the conversation were copied into this fork." } as const;
-const unknown = { kind: "unknown_position", words: "This result did not record where in the conversation it came from, so the fork starts from the beginning." } as const;
 const empty = { kind: "empty", words: "This result was made before any message was sent, so the fork starts from the beginning." } as const;
-const beyond = { kind: "beyond_log", recorded: 9, held: 4, words: "This result recorded a position beyond the 4 records the conversation holds, so the fork starts from the beginning." } as const;
 
 const seed = (over: Partial<FakeForkSeed> = {}): FakeForkSeed => ({ fork_id: forkId, origin: "a1", title: "Fork of a1", prefix: copied, ...over });
 
@@ -92,7 +90,7 @@ describe("the offer", () => {
     expect(new Set(studio.forks.posts.map((post) => post.request_id)).size).toBe(1);
     expect(studio.forks.posts.every((post) => post.attempt_id === "a1")).toBe(true);
     expect(studio.forks.count).toBe(1);
-    expect(await (await workspace()).findByText("Idle")).toBeVisible();
+    expect(await (await workspace()).findByRole("heading", { level: 1, name: "Fork of a1" })).toBeVisible();
   });
 
   test("a failure shows the studio's words and leaves the button usable, and the retry reuses the request id", async () => {
@@ -122,7 +120,7 @@ describe("the workspace", () => {
     { state: "missing", attempt_id: "a1", slot_id: "output-3", index: 3, status: "missing" },
   ] as const;
 
-  test("it shows the title, Idle, one origin link to the result, the inherited version, outputs and reference bindings", async () => {
+  test("it shows the title, one origin link to the result, the inherited version, outputs and reference bindings", async () => {
     open(`/forks/${forkId}`, {
       forks: [
         seed({
@@ -138,7 +136,6 @@ describe("the workspace", () => {
     const main = await workspace();
 
     expect(await main.findByRole("heading", { name: "Fork of a1" })).toBeVisible();
-    expect(main.getByText("Idle")).toBeVisible();
     const origin = main.getAllByRole("link", { name: /Forked from/ });
     expect(origin).toHaveLength(1);
     expect(origin[0]).toHaveAccessibleName("Forked from a1");
@@ -158,7 +155,7 @@ describe("the workspace", () => {
 
   test("it offers no approval or run control, and the conversation has the composer a thread has", async () => {
     open(`/forks/${forkId}`, { forks: [seed({ outputs: [...outputs] })] });
-    await (await workspace()).findByText("Idle");
+    await (await workspace()).findByRole("heading", { level: 1, name: "Fork of a1" });
 
     expect(screen.queryByRole("button", { name: /approve|run/i })).toBeNull();
     const conversation = screen.getByRole("complementary", { name: "Conversation" });
@@ -190,11 +187,8 @@ describe("the workspace", () => {
     expect(order.findIndex((text) => text.includes("Here is a lighthouse."))).toBeLessThan(order.findIndex((text) => text.includes(copied.words)));
   });
 
-  test.each([
-    ["unknown position", unknown],
-    ["empty position", empty],
-    ["position beyond the log", beyond],
-  ])("%s: the divider carries the studio's notice in its own words", async (_name, prefix) => {
+  test("an empty position: the divider carries the studio's notice in its own words", async () => {
+    const prefix = empty;
     open(`/forks/${forkId}`, { forks: [seed({ prefix })] });
     const conversation = await screen.findByRole("complementary", { name: "Conversation" });
 
@@ -208,7 +202,6 @@ describe("the workspace", () => {
 
     expect(await main.findByText("This project has no fork at that address.")).toBeVisible();
     expect(main.getByRole("link", { name: "Integration" })).toHaveAttribute("href", "/integration");
-    expect(main.queryByText("Idle")).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Conversation" })).toBeNull();
   });
 });
@@ -216,7 +209,7 @@ describe("the workspace", () => {
 describe("location and convergence", () => {
   test("opening a fork records it as the viewed location", async () => {
     const studio = open(`/forks/${forkId}`, { forks: [seed()] });
-    await (await workspace()).findByText("Idle");
+    await (await workspace()).findByRole("heading", { level: 1, name: "Fork of a1" });
     await waitFor(() => expect(studio.viewed).toContain(`forks/${forkId}`));
   });
 
@@ -228,7 +221,7 @@ describe("location and convergence", () => {
 
   test("the root address redirects to the recorded fork location", async () => {
     open("/", { forks: [seed()], location: `forks/${forkId}` });
-    expect(await (await workspace()).findByText("Idle")).toBeVisible();
+    expect(await (await workspace()).findByRole("heading", { level: 1, name: "Fork of a1" })).toBeVisible();
     await waitFor(() => expect(window.location.pathname).toBe(`/forks/${forkId}`));
   });
 

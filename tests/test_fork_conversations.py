@@ -1,4 +1,4 @@
-"""A fork's conversation and its parent's never share a later message (slice #184, R4), through real routes and real
+"""A fork's conversation and its parent's never share a later message, through real routes and real
 Git, with the engine a substitute process and the Studio Agent runtime a fake. The contract is in `fork_support`.
 
 A message sent in the parent after the fork point never appears in the fork, including while a reply in either thread

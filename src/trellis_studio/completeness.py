@@ -76,12 +76,16 @@ class NodeTypesUnavailable:
 NodeTypeAvailability = NodeTypesInstalled | NodeTypesUnavailable
 
 
-class CompletenessSources(Protocol):
+class NodeTypeSource(Protocol):
+    """Where the installed ComfyUI node types come from. The studio is composed with a source."""
+
+    async def installed_node_types(self) -> NodeTypeAvailability: ...
+
+
+class CompletenessSources(NodeTypeSource, Protocol):
     """What the rule needs from outside. Injected at the composition root, so the rule inspects no real ComfyUI."""
 
     async def read_workflow(self, path: str) -> WorkflowRead: ...
-
-    async def installed_node_types(self) -> NodeTypeAvailability: ...
 
     async def reference_ids(self) -> Collection[str]: ...
 

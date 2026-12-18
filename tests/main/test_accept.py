@@ -118,7 +118,7 @@ def test_the_revision_holds_no_image_bytes_engine_text_or_engine_path(
         assert b"substitute-image" not in content
 
 
-def test_a_revision_records_the_conversation_position_the_result_came_from_and_unknown_stays_unknown(
+def test_a_revision_records_the_conversation_position_the_result_came_from(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     agent = FakeAgent()
@@ -134,20 +134,6 @@ def test_a_revision_records_the_conversation_position_the_result_came_from_and_u
             "kind": "at_revision",
             "revision": 4,
         }
-
-    unknown_project = BaselineProject(baseline.path.parent / "unknown-position")
-    with open_studio(unknown_project.path, engine) as studio:
-        _, attempt_id = finished_result(studio, unknown_project, engine)
-        record = unknown_project.path / ".git" / "trellis-studio" / "attempts" / attempt_id / "attempt.json"
-        document = json.loads(record.read_text())
-        del document["conversation_position"]
-        record.write_text(json.dumps(document))
-
-        accept(studio, attempt_id, reviewed_token(studio, attempt_id)).raise_for_status()
-
-    assert json.loads(blob(unknown_project.path, "refs/heads/main", REVISION_RECORD))["conversation_position"] == {
-        "kind": "unknown"
-    }
 
 
 def test_retrying_acceptance_returns_the_same_revision_after_a_double_click_a_restart_and_a_renamed_project(

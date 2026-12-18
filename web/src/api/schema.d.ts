@@ -750,7 +750,7 @@ export interface components {
             /** Failed */
             failed: boolean;
             /** Conversation Position */
-            conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            conversation_position: components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
             /** Can Fork */
             can_fork: boolean;
             explanation: components["schemas"]["ExplanationView"] | null;
@@ -936,21 +936,6 @@ export interface components {
             /** Directory */
             directory: string;
         };
-        /**
-         * DamagedFork
-         * @description A listed fork whose record exists and cannot be used. It has no link and is never rewritten.
-         */
-        DamagedFork: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            state: "damaged";
-            /** Fork Id */
-            fork_id: string;
-            /** Words */
-            words: string;
-        };
         /** DiffAvailable */
         DiffAvailable: {
             /**
@@ -1042,7 +1027,7 @@ export interface components {
         };
         /**
          * EmptyPosition
-         * @description The thread had no record at all, which is a position and is not unknown.
+         * @description The thread had no record at all.
          */
         EmptyPosition: {
             /**
@@ -1092,7 +1077,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_read_only" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "output_changed" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "run_not_found" | "experiment_not_found" | "baseline_not_found" | "base_not_found";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_read_only" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "output_changed" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_not_found" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "run_not_found" | "experiment_not_found" | "baseline_not_found" | "base_not_found";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1243,14 +1228,14 @@ export interface components {
             kind: "fork_divider";
             origin: components["schemas"]["ForkOrigin"];
             /** Position */
-            position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            position: components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
             /** Prefix */
-            prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"] | components["schemas"]["ForkPrefixUnknownPositionView"] | components["schemas"]["ForkPrefixBeyondLogView"];
+            prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"];
         };
         /** ForkList */
         ForkList: {
             /** Forks */
-            forks: (components["schemas"]["ReadyFork"] | components["schemas"]["DamagedFork"])[];
+            forks: components["schemas"]["ReadyFork"][];
         };
         /** ForkOrigin */
         ForkOrigin: {
@@ -1258,20 +1243,6 @@ export interface components {
             attempt_id: string;
             /** Link */
             link: string;
-        };
-        /** ForkPrefixBeyondLogView */
-        ForkPrefixBeyondLogView: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "beyond_log";
-            /** Recorded */
-            recorded: number;
-            /** Held */
-            held: number;
-            /** Words */
-            words: string;
         };
         /** ForkPrefixCopiedView */
         ForkPrefixCopiedView: {
@@ -1292,16 +1263,6 @@ export interface components {
              * @enum {string}
              */
             kind: "empty";
-            /** Words */
-            words: string;
-        };
-        /** ForkPrefixUnknownPositionView */
-        ForkPrefixUnknownPositionView: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "unknown_position";
             /** Words */
             words: string;
         };
@@ -1351,14 +1312,6 @@ export interface components {
             title: string;
             /** Link */
             link: string;
-            /**
-             * Status
-             * @default idle
-             * @constant
-             */
-            status: "idle";
-            /** Status Words */
-            status_words: string;
             origin: components["schemas"]["ForkOrigin"];
             /** Proposal Version */
             proposal_version: string;
@@ -1367,7 +1320,7 @@ export interface components {
             /** References */
             references: components["schemas"]["ForkReference"][];
             /** Prefix */
-            prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"] | components["schemas"]["ForkPrefixUnknownPositionView"] | components["schemas"]["ForkPrefixBeyondLogView"];
+            prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"];
         };
         /** GraphLink */
         GraphLink: {
@@ -1531,7 +1484,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "experiment" | "baseline" | "start";
+            kind: "experiment" | "baseline";
             /**
              * Basis
              * @enum {string}
@@ -1676,30 +1629,14 @@ export interface components {
              */
             kind: "ready";
         };
-        /**
-         * ReadyFork
-         * @description A listed fork whose record reads.
-         */
+        /** ReadyFork */
         ReadyFork: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            state: "ready";
             /** Fork Id */
             fork_id: string;
             /** Title */
             title: string;
             /** Link */
             link: string;
-            /**
-             * Status
-             * @default idle
-             * @constant
-             */
-            status: "idle";
-            /** Status Words */
-            status_words: string;
             origin: components["schemas"]["ForkOrigin"];
         };
         /**
@@ -1822,7 +1759,7 @@ export interface components {
             /** Slots */
             slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
             /** Conversation Position */
-            conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            conversation_position: components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
             /** Checks */
             checks?: {
                 [key: string]: components["schemas"]["CheckSummary"];
@@ -1850,7 +1787,7 @@ export interface components {
             /** Link */
             link: string;
             /** Conversation Position */
-            conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            conversation_position: components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
         };
         /** RevisionView */
         RevisionView: {
@@ -1956,7 +1893,7 @@ export interface components {
             /** Branch */
             branch: string;
             /** Baseline */
-            baseline: components["schemas"]["MeasuredBaseline"] | components["schemas"]["UnmeasuredStart"] | components["schemas"]["BaselineNotRecorded"];
+            baseline: components["schemas"]["MeasuredBaseline"] | components["schemas"]["BaselineNotRecorded"];
             /** Experiments */
             experiments: components["schemas"]["ExperimentEntry"][];
         };
@@ -2040,7 +1977,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "experiment" | "baseline" | "start";
+            kind: "experiment" | "baseline";
         };
         /** SendRequest */
         SendRequest: {
@@ -2125,27 +2062,6 @@ export interface components {
              * @enum {string}
              */
             kind: "unjudged";
-        };
-        /**
-         * UnknownPosition
-         * @description An attempt recorded before positions existed; nothing is guessed for it.
-         */
-        UnknownPosition: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "unknown";
-        };
-        /** UnmeasuredStart */
-        UnmeasuredStart: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "unmeasured_start";
-            /** Commit */
-            commit: string;
         };
         /** Unreadable */
         Unreadable: {
@@ -3119,15 +3035,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
         };
     };
     fork_conversation_api_project_forks__fork_id__conversation_get: {
@@ -4035,15 +3942,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

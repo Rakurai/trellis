@@ -156,7 +156,7 @@ function PanelToggle({ label, expanded, direction, onToggle }: { label: string; 
   );
 }
 
-/** The project's forks, in the studio's order, each marked while open. A damaged one is the studio's words and no link. */
+/** The project's forks, in the studio's order, each marked while open. */
 function ForkList({ openId }: { openId: string | undefined }) {
   const forks = useForkList();
   if (forks.isError) return <Typography role="alert" sx={{ p: "7px 10px", fontSize: 13, color: "error.main" }}>{forks.error.message}</Typography>;
@@ -174,12 +174,6 @@ function ForkList({ openId }: { openId: string | undefined }) {
 }
 
 function ForkItem({ fork, open }: { fork: ListedFork; open: boolean }) {
-  if (fork.state === "damaged")
-    return (
-      <Box component="li">
-        <Typography sx={{ p: "7px 10px", fontSize: 12.5, color: "error.main" }}>{fork.words}</Typography>
-      </Box>
-    );
   return (
     <Box component="li">
       <Link
@@ -191,7 +185,6 @@ function ForkItem({ fork, open }: { fork: ListedFork; open: boolean }) {
       >
         <Typography noWrap sx={{ fontSize: 13, fontWeight: 600 }}>{fork.title}</Typography>
         <Typography noWrap sx={{ fontSize: 11.5, color: "text.secondary" }}>{`From result ${fork.origin.attempt_id.slice(0, ORIGIN_ID_LENGTH)}`}</Typography>
-        <Typography sx={{ fontSize: 11.5, color: "text.secondary" }}>{fork.status_words}</Typography>
       </Link>
     </Box>
   );

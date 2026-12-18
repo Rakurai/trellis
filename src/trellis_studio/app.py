@@ -24,6 +24,7 @@ from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.approval import ApprovalService, AttemptView
 from trellis_studio.attempt_store import AttemptStore
 from trellis_studio.comfyui import ComfyUIInspector, address_from_environment
+from trellis_studio.completeness import NodeTypeSource
 from trellis_studio.engine_adapter import EngineAdapter, EngineCommands
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
 from trellis_studio.fork import REQUEST_ID_PATTERN, ForkList, ForkService, ForkView
@@ -32,9 +33,7 @@ from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.main_acceptance import AcceptanceRequest, AcceptanceReview, AcceptanceService
 from trellis_studio.main_revision import RevisionView, read_revision
 from trellis_studio.main_store import MainChanged, MainStore
-from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.project_store import (
-    FORK_LOCATION,
     HeldProject,
     ProjectView,
     create_project,
@@ -113,9 +112,7 @@ _STATUS = {
     ErrorKind.FORK_RUN_CONFIG_UNREADABLE: 422,
     ErrorKind.FORK_SOURCE_LOG_UNREADABLE: 500,
     ErrorKind.FORK_WRITE_FAILED: 500,
-    ErrorKind.FORK_REQUEST_CONFLICT: 409,
     ErrorKind.FORK_NOT_FOUND: 404,
-    ErrorKind.FORK_DAMAGED: 500,
     ErrorKind.FORK_TITLE_INVALID: 422,
     ErrorKind.REVISION_NOT_FOUND: 404,
     ErrorKind.MAIN_UNREADABLE: 500,
@@ -618,8 +615,6 @@ def create_app(
             ErrorKind.FORK_RUN_CONFIG_UNREADABLE,
             ErrorKind.FORK_SOURCE_LOG_UNREADABLE,
             ErrorKind.FORK_WRITE_FAILED,
-            ErrorKind.FORK_REQUEST_CONFLICT,
-            ErrorKind.FORK_DAMAGED,
         ),
     )
     async def make_fork(request: ForkRequest) -> ForkView:
@@ -641,7 +636,6 @@ def create_app(
         responses=_declared_failures(
             ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
-            ErrorKind.FORK_DAMAGED,
             ErrorKind.FORK_TITLE_INVALID,
             ErrorKind.FORK_WRITE_FAILED,
             ErrorKind.ATTEMPT_NOT_FOUND,
@@ -657,7 +651,6 @@ def create_app(
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
-            ErrorKind.FORK_DAMAGED,
             ErrorKind.ATTEMPT_NOT_FOUND,
             ErrorKind.FORK_RUN_CONFIG_UNREADABLE,
         ),
@@ -669,7 +662,7 @@ def create_app(
         "/api/project/forks/{fork_id}/conversation",
         dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.FORK_DAMAGED, ErrorKind.THREAD_UNREADABLE
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.THREAD_UNREADABLE
         ),
     )
     async def fork_conversation(fork_id: str) -> ForkThreadView:
@@ -682,7 +675,6 @@ def create_app(
         responses=_declared_failures(
             ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
-            ErrorKind.FORK_DAMAGED,
             ErrorKind.REPLY_IN_PROGRESS,
             ErrorKind.THREAD_UNREADABLE,
         ),
@@ -697,7 +689,6 @@ def create_app(
         responses=_declared_failures(
             ErrorKind.PROJECT_READ_ONLY, ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
-            ErrorKind.FORK_DAMAGED,
             ErrorKind.REPLY_NOT_FOUND,
             ErrorKind.REPLY_NOT_ACTIVE,
             ErrorKind.THREAD_UNREADABLE,
@@ -710,7 +701,7 @@ def create_app(
         "/api/project/forks/{fork_id}/proposal/versions",
         dependencies=[Depends(refuse_read_only)],
         responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.FORK_DAMAGED, ErrorKind.PROPOSAL_UNREADABLE
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.FORK_NOT_FOUND, ErrorKind.PROPOSAL_UNREADABLE
         ),
     )
     async def fork_proposal_versions(fork_id: str) -> VersionList:
@@ -722,7 +713,6 @@ def create_app(
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.FORK_NOT_FOUND,
-            ErrorKind.FORK_DAMAGED,
             ErrorKind.PROPOSAL_VERSION_NOT_FOUND,
             ErrorKind.PROPOSAL_UNREADABLE,
         ),
@@ -904,14 +894,11 @@ def create_app(
 
     @app.put(
         "/api/project/location",
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.LOCATION_NOT_FOUND, ErrorKind.FORK_DAMAGED),
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.LOCATION_NOT_FOUND),
     )
     async def view_location(request: LocationRequest) -> LocationView:
         if held is None:
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
-        fork_location = FORK_LOCATION.fullmatch(request.location)
-        if fork_location is not None:
-            await open_forks().exists(fork_location.group(1))
         await record_location(held, request.location)
         return LocationView(location=request.location)
 

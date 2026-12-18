@@ -16,11 +16,9 @@ from pydantic import ValidationError
 
 from trellis_studio.agent.projections import (
     AvailableImage,
-    DamagedForkListing,
     ForkListing,
     MainRevisionListing,
     OutputImage,
-    ReadyForkListing,
     ResultBody,
     ResultOutput,
     ResultReading,
@@ -47,22 +45,17 @@ UNREADABLE = (AttemptRecordInvalid, MainUnreadable, StudioError, ValidationError
 
 
 @dataclass(frozen=True)
-class ReadyForkRecord:
+class ForkRecordSummary:
     fork_id: str
     origin_attempt_id: str
     run_config_version: str
     created_at: datetime
-    title: str | None = None
-    """The title the operator sees. A record that states none is listed as damaged."""
-
-
-@dataclass(frozen=True)
-class DamagedForkRecord:
-    fork_id: str
+    title: str
+    """The title the operator sees."""
 
 
 class ForkRecords(Protocol):
-    async def fork_records(self) -> list[ReadyForkRecord | DamagedForkRecord]:
+    async def fork_records(self) -> list[ForkRecordSummary]:
         """Every fork the records name, in the order of the fork list."""
         ...
 
@@ -147,20 +140,14 @@ class EvidenceReader:
         return [_fork_listing(record) for record in await self._forks().fork_records()]
 
 
-def _fork_listing(record: ReadyForkRecord | DamagedForkRecord) -> ForkListing:
-    """A fork whose record is not a whole, valid one is listed as damaged under the name the record has."""
-    if isinstance(record, DamagedForkRecord) or record.title is None:
-        return DamagedForkListing(fork_id=record.fork_id)
-    try:
-        return ReadyForkListing(
-            fork_id=record.fork_id,
-            title=record.title,
-            origin_attempt_id=record.origin_attempt_id,
-            run_config_version=record.run_config_version,
-            created_at=record.created_at,
-        )
-    except ValidationError:
-        return DamagedForkListing(fork_id=record.fork_id)
+def _fork_listing(record: ForkRecordSummary) -> ForkListing:
+    return ForkListing(
+        fork_id=record.fork_id,
+        title=record.title,
+        origin_attempt_id=record.origin_attempt_id,
+        run_config_version=record.run_config_version,
+        created_at=record.created_at,
+    )
 
 
 def _body(attempt: Attempt, readable: set[str]) -> ResultBody:

@@ -22,6 +22,7 @@ from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from trellis_studio.completeness import (
     NodeTypeAvailability,
+    NodeTypeSource,
     Problem,
     WorkflowFound,
     WorkflowNotFound,
@@ -32,7 +33,6 @@ from trellis_studio.completeness import (
 )
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import run_git
-from trellis_studio.node_types import NodeTypeSource
 from trellis_studio.references import ReferenceStore
 from trellis_studio.run_config import (
     BaselineOnly,

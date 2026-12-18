@@ -17,7 +17,7 @@ from uuid import uuid4
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
-from trellis_studio.conversation_position import ConversationPosition, UnknownPosition
+from trellis_studio.conversation_position import ConversationPosition
 from trellis_studio.explanations import Explanation
 from trellis_studio.recorded_evidence import (
     CheckSummary,
@@ -99,7 +99,7 @@ class OutputRecord(BaseModel):
 
     slot_id: str
     index: int
-    status: SlotStatus = SlotStatus.SCORED  # a record written before statuses existed holds only scored outputs
+    status: SlotStatus
     scores: dict[str, float] | None  # None: the slot has no scores, which is absence and not an empty map
     checks: list[RecordedCheck] | None = None  # None: the engine recorded none for the slot; []: it recorded no check
     # The engine's own observation of each element (present, absent, not_judged). None: the engine stated none.
@@ -111,16 +111,16 @@ class OutputRecord(BaseModel):
 
 
 class RetainedOutput(OutputRecord):
-    identity: RetainedIdentity | None = None  # None: a missing slot, or a record written before identities were kept
-    sha256: str | None = None  # the retained image's digest; None: no image, or a record written before digests
+    identity: RetainedIdentity | None = None  # None: a missing slot
+    sha256: str | None = None  # the retained image's digest; None: no image
 
 
 class RetainedResult(BaseModel):
     evaluation_version: str
     outputs: list[RetainedOutput]
     aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
-    explanation: Explanation | None = None  # None: not a failure, or a record written before explanations existed
-    evaluator_kind: str | None = None  # None: no manifest was reported, or a record written before the kind was kept
+    explanation: Explanation | None = None  # None: not a failure
+    evaluator_kind: str | None = None  # None: no manifest was reported
     checks: dict[str, CheckSummary] | None = None  # None: the engine recorded no check counts for the run
     error_details: RecordedFailure | None = None  # None: the engine recorded no failure fields or prose
     unreadable_evidence: list[str] = Field(default_factory=list)  # run records stated in a form not read
@@ -166,8 +166,7 @@ class Attempt(BaseModel):
     created_at: AwareDatetime
     result: RetainedResult | None = None
     rerun_of: str | None = None  # the attempt a Run again followed; absent reads as an original
-    # Where the Integration conversation stood at approval; absent reads as unknown and is never rewritten.
-    conversation_position: ConversationPosition = Field(default_factory=UnknownPosition)
+    conversation_position: ConversationPosition  # where the Integration conversation stood at approval
 
 
 class BranchHasActiveAttempt(Exception):
@@ -302,7 +301,7 @@ class AttemptStore:
         output_count: int,
         bindings: list[Binding],
         launch: Callable[[str], EngineRun],
-        conversation_position: ConversationPosition | None = None,
+        conversation_position: ConversationPosition,
     ) -> tuple[Attempt, bool]:
         """The version's existing attempt, else a new one launched by `launch(attempt_id)`; the flag marks a new one.
 
@@ -336,7 +335,7 @@ class AttemptStore:
         output_count: int,
         bindings: list[Binding],
         launch: Callable[[str], EngineRun],
-        conversation_position: ConversationPosition | None = None,
+        conversation_position: ConversationPosition,
     ) -> tuple[Attempt, bool]:
         """The attempt that already follows `after_attempt_id`, else a new one launched by `launch(attempt_id)`.
 
@@ -373,7 +372,7 @@ class AttemptStore:
         output_count: int,
         bindings: list[Binding],
         launch: Callable[[str], EngineRun],
-        conversation_position: ConversationPosition | None,
+        conversation_position: ConversationPosition,
         rerun_of: str | None,
     ) -> Attempt:
         for attempt in attempts:
@@ -392,7 +391,7 @@ class AttemptStore:
                 state=AttemptState.RUNNING,
                 created_at=self._clock(),
                 rerun_of=rerun_of,
-                conversation_position=conversation_position or UnknownPosition(),
+                conversation_position=conversation_position,
             )
             self._write(created)
         except BaseException:

@@ -4,16 +4,12 @@ import { App } from "./App";
 import { fakeStudio, type FakeForkSeed } from "./fakeStudio";
 
 /*
- * Listing and renaming forks (slice #198, R1, R2, R3, R5). The wire contract these tests fake, which Pydantic owns:
- *   GET /api/project/forks             { forks: [ready | damaged] }, in the order the studio decides
- *     ready                            { state: "ready", fork_id, title, link: "/forks/<id>", status, status_words, origin: { attempt_id, link } }
- *     damaged                          { state: "damaged", fork_id, words }
+ * Listing and renaming forks. The wire contract these tests fake, which Pydantic owns:
+ *   GET /api/project/forks             { forks: [{ fork_id, title, link: "/forks/<id>", origin: { attempt_id, link } }] }, in the order the studio decides
  *   PUT /api/project/forks/{id}/title  { title } -> the fork view with the new title, or 422 fork_title_invalid in the studio's words
- *   fork view                          gains status_words, the sentence the studio shows for the status
  *   `fork` event                       { fork_id }: sent when a fork is made or renamed, and every fork query then refetches
  * The copy fixed here: the sidebar's forks are a list named "Forks" under the Integration entry, each a link that holds
- * the title, "From result <first 8 characters of the attempt id>" and the studio's status words, and a damaged fork is a
- * list item that holds the studio's words and is no link. In a fork's header, "Rename fork" opens a textbox named
+ * the title and "From result <first 8 characters of the attempt id>". In a fork's header, "Rename fork" opens a textbox named
  * "Fork title" with "Save title" and "Cancel"; Enter saves and Escape cancels.
  */
 
@@ -34,11 +30,11 @@ const sidebar = async () => within(await screen.findByRole("navigation", { name:
 const forkList = async () => within(await (await sidebar()).findByRole("list", { name: "Forks" }));
 
 describe("the sidebar lists forks", () => {
-  test("each fork is listed beneath Integration with its title, origin and status in words, in the studio's order, linking to its address", async () => {
+  test("each fork is listed beneath Integration with its title and origin, in the studio's order, linking to its address", async () => {
     open("/integration", {
       forks: [
-        seed({ title: "Warmer palette", origin: "a1b2c3d4e5f6", status_words: "Idle, nothing is running" }),
-        seed({ fork_id: otherForkId, title: "Cooler palette", origin: "9z8y7x6w5v4u", status_words: "Idle, nothing is running" }),
+        seed({ title: "Warmer palette", origin: "a1b2c3d4e5f6" }),
+        seed({ fork_id: otherForkId, title: "Cooler palette", origin: "9z8y7x6w5v4u" }),
       ],
     });
     const forks = await forkList();
@@ -51,7 +47,6 @@ describe("the sidebar lists forks", () => {
     const link = forks.getByRole("link", { name: /Warmer palette/ });
     expect(link).toHaveAttribute("href", `/forks/${forkId}`);
     expect(within(link).getByText("From result a1b2c3d4")).toBeVisible();
-    expect(within(link).getByText("Idle, nothing is running")).toBeVisible();
     const nav = await sidebar();
     const integration = nav.getByRole("link", { name: "Integration" });
     expect(integration.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -70,25 +65,6 @@ describe("the sidebar lists forks", () => {
     open("/integration");
     await (await sidebar()).findByRole("link", { name: "Integration" });
     expect(screen.queryByRole("list", { name: "Forks" })).toBeNull();
-  });
-
-  test("a damaged fork is named in the studio's words and is no link, and the other forks stay listed and open", async () => {
-    const words = `The fork ${otherForkId} has a damaged record, so it cannot be opened. The other forks are not affected.`;
-    open("/integration", { forks: [seed(), seed({ fork_id: otherForkId, damaged: words })] });
-    const forks = await forkList();
-
-    expect(await forks.findByText(words)).toBeVisible();
-    expect(forks.getAllByRole("link")).toHaveLength(1);
-    expect(forks.getByRole("link", { name: /Warmer palette/ })).toHaveAttribute("href", `/forks/${forkId}`);
-  });
-
-  test("the status is the studio's words in the sidebar and in the workspace, which hard-code none", async () => {
-    open(`/forks/${forkId}`, { forks: [seed({ status_words: "Resting, nothing is running" })] });
-    const main = within(await screen.findByRole("main"));
-
-    expect(await main.findByText("Resting, nothing is running")).toBeVisible();
-    expect((await forkList()).getByText("Resting, nothing is running")).toBeVisible();
-    expect(screen.queryByText("Idle")).toBeNull();
   });
 });
 

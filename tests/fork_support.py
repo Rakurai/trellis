@@ -1,24 +1,22 @@
-"""Helpers for the idle fork tests (slice #170): attempts in each terminal state, the fork command, and byte-exact
-snapshots of the project's durable state.
+"""Helpers for the idle fork tests: attempts in each terminal state, the fork command, and byte-exact snapshots of the
+project's durable state.
 
 The fork wire contract the tests share is stated once here and is independent of the studio's own models.
 
 - `POST /api/project/forks` takes `{"request_id": str, "attempt_id": str}` and answers 200 with a fork view, whether the
   request made the workspace or found it. `GET /api/project/forks/{fork_id}` answers the same view.
 - A fork view holds `fork_id`, `title` (it names the origin: it contains the first eight characters of the origin
-  attempt's id), `link` (`/forks/<fork_id>`), `status` (`"idle"`), `origin` (`attempt_id` and `link`
-  `/results/<attempt_id>`), `proposal_version` (the commit the fork's line was created at), `outputs`, `references` and
-  `prefix`. It has no approval or run field of any kind.
+  attempt's id), `link` (`/forks/<fork_id>`), `origin` (`attempt_id` and `link` `/results/<attempt_id>`),
+  `proposal_version` (the commit the fork's line was created at), `outputs`, `references` and `prefix`. It has no
+  approval or run field of any kind.
 - `outputs` has one entry per slot of the source result, in slot order, and carries handles and never scores or bytes:
   `{"state": "available", attempt_id, slot_id, index, image_url}`,
   `{"state": "unavailable", attempt_id, slot_id, index}` for a slot whose retained image is gone, and
-  `{"state": "missing", attempt_id, slot_id, index, status}` for a slot that never had
-  an image (`status` is the slot's own closed vocabulary value).
+  `{"state": "missing", attempt_id, slot_id, index, status}` for a slot that never had an image.
 - `references` has one entry per reference binding of the inherited run config: `{reference_id, slot, purpose, state}`
   with `state` `"available"` or `"unavailable"` (the media file is gone). Nothing is substituted.
 - `prefix` says what the fork did with the recorded position, and every variant carries `words`, the sentence the
-  operator reads: `{"kind": "copied", records: N}`, `{"kind": "empty"}`, `{"kind": "unknown_position"}` and
-  `{"kind": "beyond_log", recorded: N, held: M}`.
+  operator reads: `{"kind": "copied", records: N}` or `{"kind": "empty"}`.
 - `GET /api/project/forks/{fork_id}/conversation` is a thread view whose `id` is the fork id and whose `revision`
   counts the fork's own turn log. After the copied entries comes one entry
   `{"kind": "fork_divider", origin: {attempt_id, link}, position, prefix}` where `position` is the position as the
@@ -27,22 +25,18 @@ The fork wire contract the tests share is stated once here and is independent of
   with the same shapes as the Integration routes.
 - Failures use the studio's error body. Kinds and statuses: `attempt_not_found` 404 (not a recorded result),
   `fork_source_running` 409, `fork_run_config_unreadable` 422, `fork_source_log_unreadable` 500,
-  `fork_write_failed` 500, `fork_request_conflict` 409, `fork_not_found` 404 and `fork_is_idle` 409.
+  `fork_write_failed` 500, `fork_not_found` 404 and `fork_is_idle` 409.
 - The workspace id derives from the request id as `fork_id_for` below. It is a persisted address, so the derivation is
   part of the contract. The fork's own paths are `.git/trellis-studio/threads/<fork_id>/` (holding `turns.jsonl` and,
   written last, `fork.json`) and the ref `refs/trellis/proposal/<fork_id>`.
 - The divider's stored record is `{"kind": "fork_divider", "origin_attempt_id", "position", "prefix"}` where `prefix` is
-  `{"kind": "copied", "records": N}`, `{"kind": "empty"}`, `{"kind": "unknown_position"}` or
-  `{"kind": "beyond_log", "recorded": N, "held": M}`.
-
-Slice #184 adds the fork's conversation to the contract.
-
+  `{"kind": "copied", "records": N}` or `{"kind": "empty"}`.
 - `POST /api/project/forks/{fork_id}/messages` takes `{"text": str}` and answers 202 `{"message_id", "reply_id"}`, and
   `POST /api/project/forks/{fork_id}/replies/{reply_id}/stop` answers 202 `{"reply_id", "state": "stopping"}`. Both
   behave as the Integration routes do, with the same error kinds: `reply_in_progress` 409, `reply_not_found` 404,
-  `reply_not_active` 409, `thread_unreadable` 500, and `fork_not_found` 404 for an address naming no fork. A reply
-  ends as Integration's does and is worded identically, and `thread` events name the fork: after each change of a fork's
-  thread the project event stream sends `thread` with `{"thread": <fork_id>, "revision": <the fork's record count>}`.
+  `reply_not_active` 409, `thread_unreadable` 500, and `fork_not_found` 404 for an address naming no fork. After each
+  change of a fork's thread the project event stream sends `thread` with
+  `{"thread": <fork_id>, "revision": <the fork's record count>}`.
 - A fork's thread appends to its own log. The agent runtime receives a `ReplyRequest` for it whose `session_id` is the
   fork's own and whose `history` is empty when the fork's session is established or its thread holds nothing before the
   message, and otherwise holds the fork's earlier turns in order. `history_of` below reads a turn as it is stated here,
@@ -51,27 +45,15 @@ Slice #184 adds the fork's conversation to the contract.
   created). A reply with no text and no saved version is not a turn. Divider records are never turns.
 - The agent's operations in a fork address the fork's line: `read_proposal_version` with no id reads the fork's newest
   version and `draft_run_config` saves on the fork's ref with the same compare-and-swap as Integration.
-
-Slice #198 adds the listing, the rename and the damaged record to the contract.
-
-- `GET /api/project/forks` answers 200 `{"forks": [...]}`, read from the fork records on disk on every request. A
-  readable fork is `{"state": "ready", fork_id, title, link, status, status_words, origin}` where `link` is
-  `/forks/<fork_id>`, `status` is `"idle"`, `status_words` is the sentence the operator reads for it and `origin` is
-  `{attempt_id, link}` as in the fork view. The fork view gains the same `status_words`. Ready forks come first, oldest
-  `created_at` first with the fork id breaking a tie, so a new fork appends. A fork whose record is damaged follows,
-  ordered by fork id, as `{"state": "damaged", fork_id, words}` where `words` names the fork id and says the record is
-  damaged. A directory with no `fork.json` at all is not listed.
+- `GET /api/project/forks` answers 200 `{"forks": [...]}`, read from the fork records on disk on every request. A fork
+  is `{fork_id, title, link, origin}` where `link` is `/forks/<fork_id>` and `origin` is `{attempt_id, link}` as in the
+  fork view. Forks are oldest `created_at` first with the fork id breaking a tie, so a new fork appends. A directory
+  with no `fork.json` is not listed.
 - `PUT /api/project/forks/{fork_id}/title` takes `{"title": str}` and answers 200 with the fork view carrying the new
-  title. The title is trimmed and must then hold 1 to 80 characters (characters, not bytes) and no control character.
-  Otherwise it answers 422 `fork_title_invalid` with words saying why and changes nothing. Only `title` in `fork.json`
-  changes. A title equal to the one the fork shows (after trimming, so the default title counts) answers 200, changes
-  and announces nothing, and leaves `fork.json` unwritten. Any other change announces `fork` with `{"fork_id": str}`,
-  the event a new fork sends. An unknown fork is 404 `fork_not_found` and a write that cannot be made is 500
-  `fork_write_failed`.
-- A `fork.json` that exists but cannot be read or validated, or whose request id does not derive its directory's fork
-  id, is damaged. Every route that addresses that fork, including the fork command with its request id and the
-  location `forks/<fork_id>`, answers 500 `fork_damaged` with words naming the fork id. Nothing under a damaged fork's
-  directory is written by any of them. The other forks and the project work as before.
+  title. The title is trimmed and must then hold 1 to 80 characters. Otherwise it answers 422 `fork_title_invalid` and
+  changes nothing. Only `title` in `fork.json` changes. A title equal to the one the fork shows answers 200, changes
+  and announces nothing. Any other change announces `fork` with `{"fork_id": str}`, the event a new fork sends. An
+  unknown fork is 404 `fork_not_found` and a write that cannot be made is 500 `fork_write_failed`.
 """
 
 import hashlib

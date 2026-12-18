@@ -903,16 +903,6 @@
               }
             },
             "description": "Unprocessable Content"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Internal Server Error"
           }
         }
       }
@@ -2081,16 +2071,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -2939,9 +2919,6 @@
           "conversation_position": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UnknownPosition"
-              },
-              {
                 "$ref": "#/components/schemas/EmptyPosition"
               },
               {
@@ -2953,8 +2930,7 @@
               "propertyName": "kind",
               "mapping": {
                 "at_revision": "#/components/schemas/RevisionPosition",
-                "empty": "#/components/schemas/EmptyPosition",
-                "unknown": "#/components/schemas/UnknownPosition"
+                "empty": "#/components/schemas/EmptyPosition"
               }
             }
           },
@@ -3479,31 +3455,6 @@
         ],
         "title": "CreateProjectRequest"
       },
-      "DamagedFork": {
-        "properties": {
-          "state": {
-            "type": "string",
-            "const": "damaged",
-            "title": "State",
-            "default": "damaged"
-          },
-          "fork_id": {
-            "type": "string",
-            "title": "Fork Id"
-          },
-          "words": {
-            "type": "string",
-            "title": "Words"
-          }
-        },
-        "type": "object",
-        "required": [
-          "fork_id",
-          "words"
-        ],
-        "title": "DamagedFork",
-        "description": "A listed fork whose record exists and cannot be used. It has no link and is never rewritten."
-      },
       "DiffAvailable": {
         "properties": {
           "status": {
@@ -3664,7 +3615,7 @@
         },
         "type": "object",
         "title": "EmptyPosition",
-        "description": "The thread had no record at all, which is a position and is not unknown."
+        "description": "The thread had no record at all."
       },
       "ErrorBody": {
         "properties": {
@@ -3819,9 +3770,7 @@
           "fork_run_config_unreadable",
           "fork_source_log_unreadable",
           "fork_write_failed",
-          "fork_request_conflict",
           "fork_not_found",
-          "fork_damaged",
           "fork_title_invalid",
           "revision_not_found",
           "main_unreadable",
@@ -4294,9 +4243,6 @@
           "position": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UnknownPosition"
-              },
-              {
                 "$ref": "#/components/schemas/EmptyPosition"
               },
               {
@@ -4308,8 +4254,7 @@
               "propertyName": "kind",
               "mapping": {
                 "at_revision": "#/components/schemas/RevisionPosition",
-                "empty": "#/components/schemas/EmptyPosition",
-                "unknown": "#/components/schemas/UnknownPosition"
+                "empty": "#/components/schemas/EmptyPosition"
               }
             }
           },
@@ -4320,22 +4265,14 @@
               },
               {
                 "$ref": "#/components/schemas/ForkPrefixEmptyView"
-              },
-              {
-                "$ref": "#/components/schemas/ForkPrefixUnknownPositionView"
-              },
-              {
-                "$ref": "#/components/schemas/ForkPrefixBeyondLogView"
               }
             ],
             "title": "Prefix",
             "discriminator": {
               "propertyName": "kind",
               "mapping": {
-                "beyond_log": "#/components/schemas/ForkPrefixBeyondLogView",
                 "copied": "#/components/schemas/ForkPrefixCopiedView",
-                "empty": "#/components/schemas/ForkPrefixEmptyView",
-                "unknown_position": "#/components/schemas/ForkPrefixUnknownPositionView"
+                "empty": "#/components/schemas/ForkPrefixEmptyView"
               }
             }
           }
@@ -4353,21 +4290,7 @@
         "properties": {
           "forks": {
             "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/ReadyFork"
-                },
-                {
-                  "$ref": "#/components/schemas/DamagedFork"
-                }
-              ],
-              "discriminator": {
-                "propertyName": "state",
-                "mapping": {
-                  "damaged": "#/components/schemas/DamagedFork",
-                  "ready": "#/components/schemas/ReadyFork"
-                }
-              }
+              "$ref": "#/components/schemas/ReadyFork"
             },
             "type": "array",
             "title": "Forks"
@@ -4396,35 +4319,6 @@
           "link"
         ],
         "title": "ForkOrigin"
-      },
-      "ForkPrefixBeyondLogView": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "beyond_log",
-            "title": "Kind",
-            "default": "beyond_log"
-          },
-          "recorded": {
-            "type": "integer",
-            "title": "Recorded"
-          },
-          "held": {
-            "type": "integer",
-            "title": "Held"
-          },
-          "words": {
-            "type": "string",
-            "title": "Words"
-          }
-        },
-        "type": "object",
-        "required": [
-          "recorded",
-          "held",
-          "words"
-        ],
-        "title": "ForkPrefixBeyondLogView"
       },
       "ForkPrefixCopiedView": {
         "properties": {
@@ -4468,25 +4362,6 @@
           "words"
         ],
         "title": "ForkPrefixEmptyView"
-      },
-      "ForkPrefixUnknownPositionView": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "unknown_position",
-            "title": "Kind",
-            "default": "unknown_position"
-          },
-          "words": {
-            "type": "string",
-            "title": "Words"
-          }
-        },
-        "type": "object",
-        "required": [
-          "words"
-        ],
-        "title": "ForkPrefixUnknownPositionView"
       },
       "ForkReference": {
         "properties": {
@@ -4604,16 +4479,6 @@
             "type": "string",
             "title": "Link"
           },
-          "status": {
-            "type": "string",
-            "const": "idle",
-            "title": "Status",
-            "default": "idle"
-          },
-          "status_words": {
-            "type": "string",
-            "title": "Status Words"
-          },
           "origin": {
             "$ref": "#/components/schemas/ForkOrigin"
           },
@@ -4652,22 +4517,14 @@
               },
               {
                 "$ref": "#/components/schemas/ForkPrefixEmptyView"
-              },
-              {
-                "$ref": "#/components/schemas/ForkPrefixUnknownPositionView"
-              },
-              {
-                "$ref": "#/components/schemas/ForkPrefixBeyondLogView"
               }
             ],
             "title": "Prefix",
             "discriminator": {
               "propertyName": "kind",
               "mapping": {
-                "beyond_log": "#/components/schemas/ForkPrefixBeyondLogView",
                 "copied": "#/components/schemas/ForkPrefixCopiedView",
-                "empty": "#/components/schemas/ForkPrefixEmptyView",
-                "unknown_position": "#/components/schemas/ForkPrefixUnknownPositionView"
+                "empty": "#/components/schemas/ForkPrefixEmptyView"
               }
             }
           }
@@ -4677,7 +4534,6 @@
           "fork_id",
           "title",
           "link",
-          "status_words",
           "origin",
           "proposal_version",
           "outputs",
@@ -5058,8 +4914,7 @@
             "type": "string",
             "enum": [
               "experiment",
-              "baseline",
-              "start"
+              "baseline"
             ],
             "title": "Kind"
           },
@@ -5462,12 +5317,6 @@
       },
       "ReadyFork": {
         "properties": {
-          "state": {
-            "type": "string",
-            "const": "ready",
-            "title": "State",
-            "default": "ready"
-          },
           "fork_id": {
             "type": "string",
             "title": "Fork Id"
@@ -5480,16 +5329,6 @@
             "type": "string",
             "title": "Link"
           },
-          "status": {
-            "type": "string",
-            "const": "idle",
-            "title": "Status",
-            "default": "idle"
-          },
-          "status_words": {
-            "type": "string",
-            "title": "Status Words"
-          },
           "origin": {
             "$ref": "#/components/schemas/ForkOrigin"
           }
@@ -5499,11 +5338,9 @@
           "fork_id",
           "title",
           "link",
-          "status_words",
           "origin"
         ],
-        "title": "ReadyFork",
-        "description": "A listed fork whose record reads."
+        "title": "ReadyFork"
       },
       "RecordedCheck": {
         "properties": {
@@ -5887,9 +5724,6 @@
           "conversation_position": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UnknownPosition"
-              },
-              {
                 "$ref": "#/components/schemas/EmptyPosition"
               },
               {
@@ -5901,8 +5735,7 @@
               "propertyName": "kind",
               "mapping": {
                 "at_revision": "#/components/schemas/RevisionPosition",
-                "empty": "#/components/schemas/EmptyPosition",
-                "unknown": "#/components/schemas/UnknownPosition"
+                "empty": "#/components/schemas/EmptyPosition"
               }
             }
           },
@@ -5963,9 +5796,6 @@
           "conversation_position": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UnknownPosition"
-              },
-              {
                 "$ref": "#/components/schemas/EmptyPosition"
               },
               {
@@ -5977,8 +5807,7 @@
               "propertyName": "kind",
               "mapping": {
                 "at_revision": "#/components/schemas/RevisionPosition",
-                "empty": "#/components/schemas/EmptyPosition",
-                "unknown": "#/components/schemas/UnknownPosition"
+                "empty": "#/components/schemas/EmptyPosition"
               }
             }
           }
@@ -6284,9 +6113,6 @@
                 "$ref": "#/components/schemas/MeasuredBaseline"
               },
               {
-                "$ref": "#/components/schemas/UnmeasuredStart"
-              },
-              {
                 "$ref": "#/components/schemas/BaselineNotRecorded"
               }
             ],
@@ -6295,8 +6121,7 @@
               "propertyName": "status",
               "mapping": {
                 "measured": "#/components/schemas/MeasuredBaseline",
-                "not_recorded": "#/components/schemas/BaselineNotRecorded",
-                "unmeasured_start": "#/components/schemas/UnmeasuredStart"
+                "not_recorded": "#/components/schemas/BaselineNotRecorded"
               }
             }
           },
@@ -6545,8 +6370,7 @@
             "type": "string",
             "enum": [
               "experiment",
-              "baseline",
-              "start"
+              "baseline"
             ],
             "title": "Kind"
           }
@@ -6763,38 +6587,6 @@
         },
         "type": "object",
         "title": "UnjudgedEvidence"
-      },
-      "UnknownPosition": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "unknown",
-            "title": "Kind",
-            "default": "unknown"
-          }
-        },
-        "type": "object",
-        "title": "UnknownPosition",
-        "description": "An attempt recorded before positions existed; nothing is guessed for it."
-      },
-      "UnmeasuredStart": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "unmeasured_start",
-            "title": "Status",
-            "default": "unmeasured_start"
-          },
-          "commit": {
-            "type": "string",
-            "title": "Commit"
-          }
-        },
-        "type": "object",
-        "required": [
-          "commit"
-        ],
-        "title": "UnmeasuredStart"
       },
       "Unreadable": {
         "properties": {

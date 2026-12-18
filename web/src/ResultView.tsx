@@ -72,8 +72,6 @@ export function positionWords(position: AttemptView["conversation_position"]): s
       return `Conversation position: after ${position.revision} ${position.revision === 1 ? "record" : "records"} of the Integration conversation`;
     case "empty":
       return "Conversation position: the start, before any message was sent";
-    case "unknown":
-      return "Conversation position: not recorded";
   }
 }
 

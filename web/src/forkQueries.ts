@@ -52,7 +52,7 @@ export function useMakeFork(attemptId: string, onMade: (fork: ForkView) => void)
   });
 }
 
-/** The project's forks in the order the studio decides: ready ones, then damaged ones named in the studio's words. */
+/** The project's forks in the order the studio decides: oldest first. */
 export function useForkList() {
   const api = useApi();
   return useQuery({
