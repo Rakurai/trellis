@@ -783,9 +783,10 @@ export interface components {
             status: "unavailable";
             /**
              * Reason
-             * @enum {string}
+             * @default unresolved_parent
+             * @constant
              */
-            reason: "no_measured_parent" | "unresolved_parent";
+            reason: "unresolved_parent";
         };
         /** BaselineNotRecorded */
         BaselineNotRecorded: {
@@ -1493,9 +1494,10 @@ export interface components {
             kind: "experiment" | "baseline";
             /**
              * Basis
-             * @enum {string}
+             * @default recorded
+             * @constant
              */
-            basis: "recorded" | "derived";
+            basis: "recorded";
         };
         /** MessageAccepted */
         MessageAccepted: {

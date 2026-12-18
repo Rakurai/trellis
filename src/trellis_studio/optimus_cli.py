@@ -69,8 +69,11 @@ class CliRecord(_Stated):
 
 class CliShown(_Stated):
     """What `clo show` adds to the record: the paths and Git patch from the measured parent. Both are absent when the
-    parent is unresolved, and an empty change has no patch."""
+    parent is unresolved, and an empty change has no patch. `commit_sha` and `measured_parent` identify the record the
+    answer is about, so a caller can tell an answer for another commit."""
 
+    commit_sha: Commit | None = None
+    measured_parent: str | None = None
     changed_paths: list[str] | None = None
     diff: str | None = None
 

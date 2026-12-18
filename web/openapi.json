@@ -3029,17 +3029,12 @@
           },
           "reason": {
             "type": "string",
-            "enum": [
-              "no_measured_parent",
-              "unresolved_parent"
-            ],
-            "title": "Reason"
+            "const": "unresolved_parent",
+            "title": "Reason",
+            "default": "unresolved_parent"
           }
         },
         "type": "object",
-        "required": [
-          "reason"
-        ],
         "title": "BaseUnavailable"
       },
       "BaselineNotRecorded": {
@@ -4971,11 +4966,9 @@
           },
           "basis": {
             "type": "string",
-            "enum": [
-              "recorded",
-              "derived"
-            ],
-            "title": "Basis"
+            "const": "recorded",
+            "title": "Basis",
+            "default": "recorded"
           }
         },
         "type": "object",
@@ -4983,8 +4976,7 @@
           "run",
           "commit",
           "experiment",
-          "kind",
-          "basis"
+          "kind"
         ],
         "title": "MeasuredParent",
         "description": "The automatic base: the commit the record names as its measured parent, when its run records it."

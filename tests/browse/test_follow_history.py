@@ -208,7 +208,7 @@ def test_the_baseline_shows_its_own_verified_image_and_not_an_experiments(client
     assert older["primary_value"] == BASELINE_VALUE and older["primary_metric"] == PRIMARY_METRIC
 
 
-def test_a_measured_baseline_keeps_its_measure_when_its_evidence_leads_to_no_manifest_and_says_why(
+def test_a_measured_baseline_keeps_its_measure_when_its_recorded_location_holds_no_media_and_says_why(
     client: TestClient, tmp_path: Path
 ) -> None:
     target = empty_target(tmp_path / "target")
@@ -219,7 +219,7 @@ def test_a_measured_baseline_keeps_its_measure_when_its_evidence_leads_to_no_man
 
     assert detail["primary_value"] == BASELINE_VALUE
     image = detail["image"]
-    assert isinstance(image, dict) and image["status"] == "unavailable" and image["reason"] == "not_recorded"
+    assert isinstance(image, dict) and image["status"] == "unavailable" and image["reason"] == "missing_file"
     assert image["message"]
 
 

@@ -355,23 +355,32 @@ def read_experiment_output(project: Path, run_id: str, commit: str, replica: int
     return _bytes(_output_record(project, run_id, commit), (replica, node, index))
 
 
-def _baseline_directory(project: Path, baseline: CliBaseline) -> str | None:
-    """The output directory the baseline's evidence names: the nearest directory above the evidence file, under the
-    output root, that holds a manifest. Nothing else is a location, so a baseline with no evidence, or evidence that
-    leads to no manifest, has none."""
+def _baseline_record(project: Path, baseline: CliBaseline) -> RecordedResult | ImageUnavailableReason:
+    """The manifest of the location the baseline's evidence names, and never of another.
+
+    No evidence, or evidence outside the output root, names no location: `not_recorded`. Evidence that is a directory
+    is the location itself and must hold the manifest. Any other evidence, a file whether or not it is still there, is
+    read through the nearest directory above it, under the output root, that holds one. A named location with no
+    manifest is recorded but without media: `missing_file`, and no neighbour or earlier attempt stands in.
+    """
     if baseline.evidence_ref is None:
-        return None
+        return ImageUnavailableReason.NOT_RECORDED
     path = Path(baseline.evidence_ref)
     try:
         relative = path.relative_to(OUTPUT_ROOT)
     except ValueError:
-        return None
-    if path.is_absolute() or ".." in relative.parts:
-        return None
-    for directory in relative.parents:
-        if directory != Path(".") and (project / OUTPUT_ROOT / directory / "manifest.json").is_file():
-            return directory.as_posix()
-    return None
+        return ImageUnavailableReason.NOT_RECORDED
+    if path.is_absolute() or ".." in relative.parts or relative == Path("."):
+        return ImageUnavailableReason.NOT_RECORDED
+    located = project / OUTPUT_ROOT / relative
+    if located.is_dir():
+        candidates = [relative]
+    else:
+        candidates = [directory for directory in relative.parents if directory != Path(".")]
+    for directory in candidates:
+        if (project / OUTPUT_ROOT / directory / "manifest.json").is_file():
+            return read_output_record(project, directory.as_posix())
+    return ImageUnavailableReason.MISSING_FILE
 
 
 def _measured(project: Path, run_id: str) -> tuple[CliRun, CliBaseline]:
@@ -385,7 +394,7 @@ def _measured(project: Path, run_id: str) -> tuple[CliRun, CliBaseline]:
 def read_baseline(project: Path, run_id: str) -> BaselineView:
     run, baseline = _measured(project, run_id)
     image, outputs = _shown_outputs(
-        read_output_record(project, _baseline_directory(project, baseline)),
+        _baseline_record(project, baseline),
         f"/api/project/runs/{_run_id(run.run_id)}/baseline",
     )
     return BaselineView(
@@ -401,13 +410,13 @@ def read_baseline(project: Path, run_id: str) -> BaselineView:
 def read_baseline_image(project: Path, run_id: str) -> bytes:
     """The PNG bytes of a one-slot baseline, or output_not_found when it has no single verified image."""
     _, baseline = _measured(project, run_id)
-    return _bytes(read_output_record(project, _baseline_directory(project, baseline)), None)
+    return _bytes(_baseline_record(project, baseline), None)
 
 
 def read_baseline_output(project: Path, run_id: str, replica: int, node: str, index: int) -> bytes:
     """The PNG bytes of one baseline output slot, verified again now, or output_not_found."""
     _, baseline = _measured(project, run_id)
-    return _bytes(read_output_record(project, _baseline_directory(project, baseline)), (replica, node, index))
+    return _bytes(_baseline_record(project, baseline), (replica, node, index))
 
 
 BaseKind = Literal["experiment", "baseline"]
@@ -423,7 +432,7 @@ class MeasuredParent(BaseModel):
     commit: str
     experiment: str | None
     kind: BaseKind
-    basis: Literal["recorded", "derived"]
+    basis: Literal["recorded"] = "recorded"
 
 
 class SelectedBase(BaseModel):
@@ -436,7 +445,7 @@ class SelectedBase(BaseModel):
 
 class BaseUnavailable(BaseModel):
     status: Literal["unavailable"] = "unavailable"
-    reason: Literal["no_measured_parent", "unresolved_parent"]
+    reason: Literal["unresolved_parent"] = "unresolved_parent"
 
 
 ComparisonBase = Annotated[MeasuredParent | SelectedBase | BaseUnavailable, Field(discriminator="status")]
@@ -508,7 +517,7 @@ class _Anchor:
     """The base record's after-set: the experiment's `metrics_after` or the baseline's own metrics."""
 
 
-_UNRESOLVED = BaseUnavailable(reason="unresolved_parent")
+_UNRESOLVED = BaseUnavailable()
 
 
 def _anchor_of(run: CliRun, records: list[CliRecord], commit: str, *, besides: str | None = None) -> _Anchor | None:
@@ -621,7 +630,12 @@ def _chosen(project: Path, runs: list[CliRun], run: CliRun, records: list[CliRec
 def _recorded_diff(project: Path, run: CliRun, record: CliRecord) -> ComparisonDiff:
     """The CLI's own patch from the measured parent, verbatim."""
     shown = read_shown(project, run.run_id, record.experiment_id)
-    if isinstance(shown, DiffTooLarge) or len((shown.diff or "").encode()) > MAX_DIFF_BYTES:
+    if isinstance(shown, DiffTooLarge):
+        return DiffUnavailable(reason="diff_too_large")
+    if shown.commit_sha != record.commit_sha or shown.measured_parent != record.measured_parent:
+        # The run changed between `history` and `show`: this patch is another commit's, or from another parent.
+        raise StudioError(ErrorKind.EXPERIMENT_NOT_FOUND, "That run no longer records that experiment as it was read.")
+    if len((shown.diff or "").encode()) > MAX_DIFF_BYTES:
         return DiffUnavailable(reason="diff_too_large")
     if shown.changed_paths is None:
         return DiffUnavailable()
@@ -655,7 +669,7 @@ def read_comparison(project: Path, run_id: str, commit: str, base: str | None) -
             SelectedBase(run=reference, commit=anchor.commit, experiment=anchor.experiment, kind=anchor.kind)
             if base is not None
             else MeasuredParent(
-                run=reference, commit=anchor.commit, experiment=anchor.experiment, kind=anchor.kind, basis="recorded"
+                run=reference, commit=anchor.commit, experiment=anchor.experiment, kind=anchor.kind
             )
         )
         edits = _edits(project, anchor.commit, commit)
