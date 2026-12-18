@@ -30,6 +30,9 @@ from trellis_studio.recorded_evidence import (
 
 _LOG = logging.getLogger(__name__)
 _SLOT_ID = re.compile(r"[A-Za-z0-9_-]+")
+MANIFEST_NAME = "manifest.json"
+# What the engine's import leaves that is scaffolding and not the runnable definition.
+IMPORT_SCAFFOLDING = frozenset({"AGENTS.md", ".gitignore", "input/.gitkeep"})
 
 
 class AttemptState(StrEnum):
@@ -448,12 +451,14 @@ class AttemptStore:
         checks: dict[str, CheckSummary] | None = None,
         error_details: RecordedFailure | None = None,
         unreadable_evidence: Sequence[str] = (),
+        manifest: Path | None = None,
     ) -> Attempt:
         """Copy the outputs' images into the attempt and mark it complete; a terminal attempt is returned unchanged.
 
         Idempotent under concurrent callers: the check, the copies and the record are one decision. Each image is
         written to a temporary name and then replaced, so an interrupted copy leaves nothing half written, and the
-        record is written last, so an attempt is never complete without its images.
+        record is written last, so an attempt is never complete without its images. The producer's `manifest`, when the
+        engine reported one, is copied byte for byte beside them, and the target the launch ran is kept with them.
         """
         return self._finish(
             attempt_id,
@@ -466,6 +471,7 @@ class AttemptStore:
             checks,
             error_details,
             unreadable_evidence,
+            manifest,
         )
 
     def interrupt(
@@ -510,6 +516,7 @@ class AttemptStore:
         checks: dict[str, CheckSummary] | None,
         error_details: RecordedFailure | None,
         unreadable_evidence: Sequence[str],
+        manifest: Path | None = None,
     ) -> Attempt:
         with self._lock:
             attempt = self.read(attempt_id)
@@ -525,6 +532,9 @@ class AttemptStore:
                     content = output.source.read_bytes()
                     write_bytes_atomically(self._image(attempt_id, output.slot_id), content)
                     digests[output.slot_id] = hashlib.sha256(content).hexdigest()
+            if manifest is not None:
+                write_bytes_atomically(self._root / attempt_id / MANIFEST_NAME, manifest.read_bytes())
+            self._retain_target(attempt_id)
             result = RetainedResult(
                 evaluation_version=evaluation_version,
                 outputs=[_retained(o, digests.get(o.slot_id)) for o in outputs],
@@ -538,6 +548,36 @@ class AttemptStore:
             finished = attempt.model_copy(update={"state": state, "result": result})
             self._write(finished)
             return finished
+
+    def _retain_target(self, attempt_id: str) -> None:
+        """Keep the definition the launch ran under the attempt's own `launched/` directory, so it outlives the
+        temporary target. Import scaffolding, Git data and links are not part of it."""
+        source = self.target_directory(attempt_id)
+        if not source.is_dir():
+            return
+        for current, directories, files in os.walk(source):
+            directories[:] = [name for name in directories if name != ".git"]
+            for name in files:
+                path = Path(current) / name
+                relative = path.relative_to(source).as_posix()
+                if relative not in IMPORT_SCAFFOLDING and not path.is_symlink():
+                    write_bytes_atomically(self._launched(attempt_id) / relative, path.read_bytes())
+
+    def read_launched(self, attempt_id: str) -> dict[str, bytes] | None:
+        """The retained launched definition, path to bytes; None when the attempt kept none. A link is a failure."""
+        root = self._launched(attempt_id)
+        if not self._store_present() or not _plain_directory(root.parent) or not _plain_directory(root):
+            return None
+        found: dict[str, bytes] = {}
+        for current, directories, files in os.walk(root):
+            for directory in directories:
+                _plain_directory(Path(current) / directory)
+            for name in files:
+                path = Path(current) / name
+                content = _read_unlinked(path)
+                if content is not None:
+                    found[path.relative_to(root).as_posix()] = content
+        return found
 
     def read_image(self, attempt_id: str, slot_id: str) -> bytes | None:
         """The slot's retained PNG bytes, or None for every reason `read_retained_image` gives."""
@@ -612,6 +652,9 @@ class AttemptStore:
             return None
         finally:
             os.close(descriptor)
+
+    def _launched(self, attempt_id: str) -> Path:
+        return self._root / attempt_id / "launched"
 
     def _record(self, attempt_id: str) -> Path:
         return self._root / attempt_id / "attempt.json"

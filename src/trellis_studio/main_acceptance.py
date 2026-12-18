@@ -48,10 +48,12 @@ from trellis_studio.recorded_evidence import CheckSummary
 logger = logging.getLogger("trellis_studio")
 
 _PRESENT_WITH_IMAGE = {SlotStatus.SCORED, SlotStatus.EVALUATION_FAILED_WITH_IMAGE}
-_REPLACED = (WORKFLOW_FILE, RUN_CONFIG_FILE, REVISION_RECORD, EVIDENCE_RECORD)
+_TARGET_MANIFEST = "clo/manifest.json"
+_OUTPUT_ROOT = "output_root"
 _QUOTED = re.compile(r"'([^']+)'")
 _MAIN_CHANGED = "Main has changed since this result was reviewed. Review it again."
 _WRITE_FAILED = "Main could not be updated, so nothing was changed. Accept the result again."
+_TARGET_UNAVAILABLE = "The runnable target of this result can no longer be read, so it cannot be applied to Main."
 
 
 class AcceptanceRequest(BaseModel):
@@ -172,6 +174,17 @@ def _warnings(snapshot: _Snapshot) -> list[AcceptanceWarning]:
         for slot_id in snapshot.missing_images
     )
     return found
+
+
+def _published_target(target: dict[str, bytes]) -> dict[str, bytes]:
+    """The launched definition as Main holds it: the manifest less the output location, which named temporary
+    execution storage. Every other file is byte for byte."""
+    try:
+        manifest = json.loads(target[_TARGET_MANIFEST])
+        manifest["platform_config"].pop(_OUTPUT_ROOT, None)
+        return {**target, _TARGET_MANIFEST: (json.dumps(manifest, indent=2) + "\n").encode()}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise StudioError(ErrorKind.RUN_CONFIG_MISSING, _TARGET_UNAVAILABLE) from None
 
 
 def _main_has_revision(number: int) -> MainHasRevisionRefusal:
@@ -296,13 +309,16 @@ class AcceptanceService:
         except ValueError:
             return None
 
-    async def _blobs(self, attempt: Attempt) -> tuple[bytes, bytes]:
-        """The approved version's workflow and run config, byte for byte."""
+    async def _blobs(self, attempt: Attempt) -> tuple[bytes, bytes, dict[str, bytes]]:
+        """The approved version's workflow and run config, byte for byte, and the target its launch ran."""
         workflow = await self._proposal.workflow_bytes(attempt.run_config_version)
         run_config = await asyncio.to_thread(self._proposal.blob, attempt.run_config_version, RUN_CONFIG_FILE)
         if workflow is None or run_config is None:
             raise StudioError(ErrorKind.RUN_CONFIG_MISSING, "The run config of this version can no longer be read.")
-        return workflow, run_config
+        target = await asyncio.to_thread(self._attempts.read_launched, attempt.attempt_id)
+        if not target or _TARGET_MANIFEST not in target:
+            raise StudioError(ErrorKind.RUN_CONFIG_MISSING, _TARGET_UNAVAILABLE)
+        return workflow, run_config, _published_target(target)
 
     async def _snapshot(self, attempt: Attempt) -> _Snapshot | None:
         """The evidence a retained result would publish, None while it has no retained result."""
@@ -356,7 +372,7 @@ class AcceptanceService:
 
     # Publishing: Git plumbing only, on a worker thread under the Main writer.
 
-    def _publish(self, snapshot: _Snapshot, number: int, blobs: tuple[bytes, bytes]) -> None:
+    def _publish(self, snapshot: _Snapshot, number: int, blobs: tuple[bytes, bytes, dict[str, bytes]]) -> None:
         attempt, tip = snapshot.attempt, snapshot.tip
         record = RevisionRecord(
             format=1,
@@ -367,38 +383,54 @@ class AcceptanceService:
             conversation_position=attempt.conversation_position,
         )
         files = {
+            **blobs[2],
             WORKFLOW_FILE: blobs[0],
             RUN_CONFIG_FILE: blobs[1],
             REVISION_RECORD: record.model_dump_json().encode(),
             EVIDENCE_RECORD: snapshot.evidence.model_dump_json().encode(),
         }
-        replaced = {name.encode() for name in files}
-        entries = [entry for entry in self._tree_entries(tip) if entry.partition(b"\t")[2] not in replaced]
-        for name, content in files.items():
-            stored = self._git("hash-object", "-w", "--no-filters", "--stdin", stdin=content, step="blob")
-            entries.append(f"100644 blob {stored.stdout.decode().strip()}\t{name}".encode())
-        tree = self._git("mktree", "-z", stdin=b"".join(entry + b"\0" for entry in entries), step="tree")
+        tree = self._tree_with(self._git("rev-parse", f"{tip}^{{tree}}", step="tree").stdout.decode().strip(), files)
         commit = self._git(
             "commit-tree",
-            tree.stdout.decode().strip(),
+            tree,
             "-p",
             tip,
             "-m",
             f"Main revision {number}: result {attempt.attempt_id}",
             step="commit",
         ).stdout.decode().strip()
-        self._advance(tip, commit)
+        self._advance(tip, commit, set(files))
 
-    def _tree_entries(self, tip: str) -> list[bytes]:
-        listed = self._git("ls-tree", "-z", tip, step="tree").stdout
-        return [entry for entry in listed.split(b"\0") if entry]
+    def _tree_with(self, base: str | None, files: dict[str, bytes]) -> str:
+        """`base`'s tree with each file written at its path, nested folders included. What is not named stays."""
+        entries: dict[str, bytes] = {}
+        if base is not None:
+            listed = self._git("ls-tree", "-z", base, step="tree").stdout
+            for entry in listed.split(b"\0"):
+                if entry:
+                    meta, _, name = entry.partition(b"\t")
+                    entries[name.decode()] = meta
+        folders: dict[str, dict[str, bytes]] = {}
+        for path, content in files.items():
+            head, separator, rest = path.partition("/")
+            if separator:
+                folders.setdefault(head, {})[rest] = content
+                continue
+            stored = self._git("hash-object", "-w", "--no-filters", "--stdin", stdin=content, step="blob")
+            entries[head] = f"100644 blob {stored.stdout.decode().strip()}".encode()
+        for head, inner in folders.items():
+            existing = entries.get(head, b"").split()
+            below = existing[2].decode() if len(existing) == 3 and existing[1] == b"tree" else None
+            entries[head] = f"040000 tree {self._tree_with(below, inner)}".encode()
+        listing = b"".join(meta + b"\t" + name.encode() + b"\0" for name, meta in entries.items())
+        return self._git("mktree", "-z", stdin=listing, step="tree").stdout.decode().strip()
 
-    def _advance(self, tip: str, commit: str) -> None:
+    def _advance(self, tip: str, commit: str, published: set[str]) -> None:
         checked_out = self._run("symbolic-ref", "-q", "HEAD")
         if checked_out.returncode == 0 and checked_out.stdout.decode().strip() == MAIN_REF:
             dry = self._run("read-tree", "-m", "-u", "-n", tip, commit)
             if dry.returncode != 0:
-                raise self._refused_checkout(dry)
+                raise self._refused_checkout(dry, published)
             self._move_ref(tip, commit)
             if self._run("read-tree", "-m", "-u", tip, commit).returncode != 0:
                 self._run("update-ref", MAIN_REF, tip, commit)
@@ -417,12 +449,12 @@ class AcceptanceService:
         raise StudioError(ErrorKind.MAIN_WRITE_FAILED, _WRITE_FAILED)
 
     @staticmethod
-    def _refused_checkout(dry: subprocess.CompletedProcess[bytes]) -> StudioError:
+    def _refused_checkout(dry: subprocess.CompletedProcess[bytes], published: set[str]) -> StudioError:
         text = dry.stderr.decode(errors="replace")
         if "would be overwritten" not in text and "not uptodate" not in text:
             logger.error("main write failed step=working-tree-check")
             return StudioError(ErrorKind.MAIN_WRITE_FAILED, _WRITE_FAILED)
-        names = sorted({name for name in _QUOTED.findall(text) if name in _REPLACED})
+        names = sorted({name for name in _QUOTED.findall(text) if name in published})
         files = ", ".join(names) if names else "a file"
         logger.warning("acceptance refused: a working file would be overwritten")
         return StudioError(

@@ -665,6 +665,7 @@ class ApprovalService:
             checks=checks,
             error_details=details,
             unreadable_evidence=unreadable,
+            manifest=report.manifest if isinstance(report, Finished) else None,
         )
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:

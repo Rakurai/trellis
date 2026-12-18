@@ -237,6 +237,7 @@ class Finished:
     checks: dict[str, CheckSummary] | None = field(default=None, compare=False)  # None: the manifest recorded none
     details: RecordedFailure | None = field(default=None, compare=False, repr=False)  # None: no failure or prose
     unreadable: tuple[str, ...] = field(default=(), compare=False)  # run records stated in a form not read
+    manifest: Path | None = field(default=None, compare=False)  # the engine's manifest file, for retention
 
 
 @dataclass(frozen=True)
@@ -441,7 +442,7 @@ def _decide(run: LaunchedRun, expected_outputs: int, gone: bool) -> EngineReport
             raise MalformedReport(MANIFEST_FILE) from None
         record = None
     if record is not None:
-        return _finished(record, expected_outputs)
+        return _finished(record, expected_outputs, evaluation / MANIFEST_FILE)
     status = _read_status(evaluation / STATUS_FILE)
     if status is None:
         return Interrupted(None) if gone else NotYetReported()
@@ -474,7 +475,7 @@ def _details(failure: StatedFailure | None, prose: dict[str, JsonValue] | None) 
     return details if details.model_dump(exclude_none=True) else None
 
 
-def _finished(record: RecordedResult, expected_outputs: int) -> Finished:
+def _finished(record: RecordedResult, expected_outputs: int, manifest: Path) -> Finished:
     """The reader has checked the manifest's structure; each output is judged on its own."""
     if len(record.outputs) != expected_outputs:
         raise MalformedReport(MANIFEST_FILE)
@@ -488,6 +489,7 @@ def _finished(record: RecordedResult, expected_outputs: int) -> Finished:
         record.checks,
         _details(record.failure, record.prose),
         record.unreadable,
+        manifest,
     )
 
 
