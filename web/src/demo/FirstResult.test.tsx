@@ -315,3 +315,56 @@ test("starting another project leaves earlier results with their project, and Re
   await screen.findByRole("list", { name: "Projects" });
   expect(screen.queryByRole("button", { name: "Harbor lights" })).toBeNull();
 });
+
+test("the result chosen as Main says it was accepted as Main revision 1 and links it, the other result is retained with no refusal, and a refresh keeps both", async () => {
+  const user = userEvent.setup();
+  const view = launch();
+  await startProject(user, "Harbor lights");
+  await sendExample(user);
+  await prepare(user, [0, 0, 0], "0");
+  await approve(user);
+  const [firstHref] = results();
+  await backToMain(user);
+  await chooseImage(user, "Composition", 1);
+  await fixSeed(user, "7");
+  await approve(user);
+  const secondHref = results().find((href) => href !== firstHref) as string;
+  await backToMain(user);
+
+  const chosen = await openResult(user, firstHref as string);
+  await user.click(chosen.getAllByRole("button", { name: /accept/i })[0] as HTMLElement);
+
+  const standing = async (href: string) => {
+    const region = within((await screen.findByRole("region", { name: "Result" })).querySelector("section[aria-label=Acceptance]") as HTMLElement);
+    await waitFor(() => expect(region.getByRole("link", { name: "Main revision 1" }).getAttribute("href")).toBe("/main/revisions/1"));
+    const text = region.getByRole("heading", { name: "Acceptance" }).parentElement?.textContent ?? "";
+    expect(text, href).not.toMatch(/cannot be accepted|already has revision/i);
+    expect(region.queryByRole("button", { name: /accept/i }), href).toBeNull();
+    return text;
+  };
+
+  // Straight after accepting, and again after a refresh, the chosen result is the accepted one.
+  expect(await standing(firstHref as string)).toMatch(/accepted as\s*Main revision 1/i);
+  refresh(view);
+  expect(await standing(firstHref as string)).toMatch(/accepted as\s*Main revision 1/i);
+
+  // The other result is positively retained, points at Main's revision and its own source, and offers no second publication.
+  await user.click(await screen.findByRole("link", { name: /back to main/i }));
+  await screen.findByRole("radiogroup", { name: /composition/i });
+  await openResult(user, secondHref);
+  const other = await standing(secondHref);
+  expect(other).toMatch(/retained/i);
+  expect(other).not.toMatch(/accepted as/i);
+  expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === firstHref && /another result/i.test(link.textContent ?? ""))).toBe(true);
+  expect(revisions()).toEqual(["/main/revisions/1"]);
+});
+
+test("the example project's result is shown as accepted as Main revision 1 with a link to it", async () => {
+  const user = userEvent.setup();
+  launch();
+  await user.click(await within(await screen.findByRole("list", { name: "Projects" })).findByRole("button", { name: "Rain study" }));
+  const region = within(await screen.findByRole("region", { name: "Acceptance" }));
+  await waitFor(() => expect(region.getByRole("link", { name: "Main revision 1" }).getAttribute("href")).toBe("/main/revisions/1"));
+  expect(region.getByText(/accepted as/i)).toBeVisible();
+  expect(region.queryByText(/cannot be accepted|already has revision/i)).toBeNull();
+});

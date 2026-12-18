@@ -4,7 +4,8 @@ import { createContext, useContext, type ComponentType } from "react";
  * How a composition presents Main's working place, supplied through `App` like `projects` and `iterations`. Where one is supplied the
  * workspace calls the place by its name, offers it in the sidebar under that name, keeps raw records and evaluation vocabulary
  * behind disclosures and shows `Workbench` in place of the references and the proposal. Left out, the ordinary Integration
- * workspace stays exactly as it is.
+ * workspace stays exactly as it is. Once Main holds a revision, a result's acceptance says whether Main came from it or the result is
+ * retained, in place of the studio's refusal.
  */
 export interface MainPresentation {
   /** What the conversation, the way back from a result and the place's own heading call Main's working place. */
