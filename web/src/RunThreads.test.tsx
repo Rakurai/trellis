@@ -2,10 +2,12 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
+import type { components } from "./api/schema";
+import { experimentEntry, experimentView, measured, notMeasured } from "./recordedFixtures";
 
 /*
  * Browsing an Optimus target. The wire contract these tests fake, which Pydantic owns:
- *   GET /api/project/runs                                   { runs: [{ id, branch, experiments: [{ commit, experiment, outcome }] }] }
+ *   GET /api/project/runs                                   { runs: [{ id, branch, experiments: [{ commit, experiment, outcome, eligible }] }] }
  *   GET /api/project/runs/{id}/experiments/{commit}         { run: { id, branch }, commit, experiment, outcome, image }
  *   Each run also has `baseline` (see RunBaseline.test.tsx) and each experiment `abandonment: null`.
  *     image                                                 { status: "available", media_type, url }
@@ -29,22 +31,22 @@ const runs = [
   {
     ...OLDER,
     baseline: NOT_RECORDED,
-    experiments: [1, 2, 3].map((number) => ({
-      commit: commit("a", number),
-      experiment: experimentId(number),
-      outcome: number === 2 ? "revise" : "success",
-    })),
+    // B (exp-002) is measured and not eligible, between the eligible A and C.
+    experiments: [1, 2, 3].map((number) =>
+      experimentEntry(commit("a", number), experimentId(number), { outcome: number === 2 ? "revise" : "success", eligible: number !== 2 }),
+    ),
   },
   {
     ...NEWER,
     baseline: NOT_RECORDED,
-    experiments: [1, 2].map((number) => ({ commit: commit("b", number), experiment: experimentId(number), outcome: "success" })),
+    experiments: [experimentEntry(commit("b", 1), experimentId(1)), experimentEntry(commit("b", 2), experimentId(2), { eligible: null })],
   },
 ];
 
-type Image = { status: "available"; media_type: string; url: string } | { status: "unavailable"; reason: string; message: string };
+type Image = components["schemas"]["ExperimentView"]["image"];
+type Detail = Partial<components["schemas"]["ExperimentView"]>;
 
-function fakeTarget(images: Record<string, Image> = {}) {
+function fakeTarget(images: Record<string, Image> = {}, details: Record<string, Detail> = {}) {
   let project: unknown = null;
   const requested: string[] = [];
   const fetch = async (input: Request | string | URL, init?: RequestInit): Promise<Response> => {
@@ -73,7 +75,7 @@ function fakeTarget(images: Record<string, Image> = {}) {
       const found = run?.experiments.find((candidate) => candidate.commit === selected[2]);
       if (!run || !found) return Response.json({ error: { kind: "experiment_not_found", message: "No such experiment." } }, { status: 404 });
       const image = images[found.commit] ?? { status: "available", media_type: "image/png", url: `${path}/image` };
-      return Response.json({ run: { id: run.id, branch: run.branch }, ...found, abandonment: null, image, message: "", manifest: null, outputs: [] });
+      return Response.json(experimentView({ run: { id: run.id, branch: run.branch }, ...found, image, ...details[found.commit] }));
     }
     return new Response(null, { status: 404 });
   };
@@ -144,4 +146,101 @@ test("an experiment without a retained image stays visible and the studio's expl
   expect(main.getByText("revise")).toBeVisible();
   expect(main.getByText(words)).toBeVisible();
   expect(main.queryByRole("img", { name: "Output of exp-002" })).toBeNull();
+});
+
+async function openRun(studio: ReturnType<typeof fakeTarget>, runId: string, search = "") {
+  window.history.replaceState(null, "", "/");
+  render(<App api={studio.api} />);
+  const user = userEvent.setup();
+  await openTarget(user);
+  window.history.pushState(null, "", `/runs/${runId}${search}`);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  return { user, main: within(await screen.findByRole("main")) };
+}
+
+test("an ineligible experiment is listed in its place between its neighbours, outcome and eligibility as separate statements", async () => {
+  const { main } = await openRun(fakeTarget(), OLDER.id);
+
+  const items = within(await main.findByRole("list", { name: "Experiments" })).getAllByRole("listitem");
+  expect(items.map((item) => item.textContent)).toEqual([
+    "exp-001successeligible",
+    "exp-002revisenot eligible",
+    "exp-003successeligible",
+  ]);
+  expect(within(items[1]!).getByText("revise")).toBeVisible();
+  expect(within(items[1]!).getByText("not eligible")).toBeVisible();
+  expect(within(items[1]!).getByRole("link")).toHaveAttribute("href", `/runs/${OLDER.id}/experiments/${commit("a", 2)}`);
+});
+
+test("an experiment whose record states no eligibility is worded as unknown, not as not eligible", async () => {
+  const { main } = await openRun(fakeTarget(), NEWER.id);
+
+  const second = within(await main.findByRole("link", { name: /exp-002/ }));
+  expect(second.getByText("eligibility not stated")).toBeVisible();
+  expect(second.queryByText("not eligible")).toBeNull();
+  expect(within(await main.findByRole("link", { name: /exp-001/ })).getByText("eligible")).toBeVisible();
+});
+
+test("selecting the ineligible experiment opens it like any other, with its eligibility beside its outcome", async () => {
+  const { main, user } = await openRun(fakeTarget(), OLDER.id);
+
+  await user.click(await main.findByRole("link", { name: /exp-002/ }));
+
+  expect(await main.findByText(commit("a", 2))).toBeVisible();
+  expect(window.location.pathname).toBe(`/runs/${OLDER.id}/experiments/${commit("a", 2)}`);
+  expect(main.getByText("not eligible")).toBeVisible();
+  expect(main.getByText("revise")).toBeVisible();
+  expect(main.getByRole("img", { name: "Output of exp-002" })).toBeInTheDocument();
+});
+
+async function openDetail(details: Detail, number = 1) {
+  window.history.replaceState(null, "", "/");
+  const studio = fakeTarget({}, { [commit("a", number)]: details });
+  render(<App api={studio.api} />);
+  await openTarget(userEvent.setup());
+  window.history.pushState(null, "", `/runs/${OLDER.id}/experiments/${commit("a", number)}`);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  return within(await screen.findByRole("main"));
+}
+
+test("the hypothesis and lesson a record states are shown as written", async () => {
+  const main = await openDetail({ hypothesis: "A <b>lower</b> step count\nkeeps detail.", lesson: "It lost the glow." });
+
+  const hypothesis = within(await main.findByRole("region", { name: "Hypothesis" }));
+  expect(hypothesis.getByText(/A <b>lower<\/b> step count/)).toBeVisible();
+  expect(within(main.getByRole("region", { name: "Lesson" })).getByText("It lost the glow.")).toBeVisible();
+  expect(main.queryByText("No hypothesis recorded")).toBeNull();
+  expect(main.queryByText("No lesson recorded")).toBeNull();
+});
+
+test("a record with no hypothesis or lesson says so plainly and never reads as no edits", async () => {
+  const main = await openDetail({});
+
+  expect(await main.findByText("No hypothesis recorded")).toBeVisible();
+  expect(main.getByText("No lesson recorded")).toBeVisible();
+  expect(main.queryByText(/no edits|no workflow edits/i)).toBeNull();
+});
+
+test("the metrics table lists before and after for every name, a finite zero as 0 and a missing value as not measured", async () => {
+  const main = await openDetail({
+    metrics: [
+      { name: "weighted_blend", before: measured(0.5), after: measured(0) },
+      { name: "sharpness", before: notMeasured, after: measured(0.25) },
+      { name: "glow", before: measured(1), after: notMeasured },
+    ],
+  });
+
+  const table = within(await main.findByRole("table", { name: "Recorded metrics" }));
+  const row = (name: string) => within(table.getByRole("row", { name: new RegExp(name) }));
+  expect(row("weighted_blend").getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["0.5", "0"]);
+  expect(row("sharpness").getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["not measured", "0.25"]);
+  expect(row("glow").getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["1", "not measured"]);
+  expect(table.getAllByRole("columnheader").map((heading) => heading.textContent)).toEqual(["Metric", "Before", "After"]);
+});
+
+test("a record that states no metric says so instead of showing an empty table", async () => {
+  const main = await openDetail({});
+
+  expect(await main.findByText("This record states no metrics.")).toBeVisible();
+  expect(main.queryByRole("table", { name: "Recorded metrics" })).toBeNull();
 });

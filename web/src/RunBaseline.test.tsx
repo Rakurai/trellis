@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
+import { experimentEntry, experimentView } from "./recordedFixtures";
 
 /*
  * A run's baseline, abandoned records and a selection that survives a refetch. The wire contract
@@ -10,7 +11,7 @@ import { createApiClient } from "./api/client";
  *   GET /api/project/runs                    each run adds baseline:
  *     { status: "measured", commit, primary_metric, primary_value }   either measure may be null
  *     { status: "not_recorded" }
- *   GET /api/project/runs/{id}/experiments/{commit}   adds abandonment: { reason } or null
+ *   GET /api/project/runs/{id}/experiments/{commit}   adds abandonment: { reason } or null; the record's own words, never the commit's
  *   GET /api/project/runs/{id}/baseline      { run: { id, branch }, commit, primary_metric, primary_value, image, outputs }
  *                                            or 404 { error: { kind: "baseline_not_found", message } }
  * The copy fixed here: a run's page has a section named "Baseline" before its "Experiments" list. It says "Measured baseline"
@@ -29,7 +30,7 @@ const MEDIA_WORDS = "The producer recorded no image for this experiment.";
 type Baseline =
   | { status: "measured"; commit: string; primary_metric: string | null; primary_value: number | null }
   | { status: "not_recorded" };
-type Entry = { commit: string; experiment: string; outcome: string; abandonment?: { reason: string }; media?: boolean };
+type Entry = { commit: string; experiment: string; outcome: string; abandonment?: { reason: string | null }; media?: boolean };
 type Run = { id: string; branch: string; baseline: Baseline; experiments: Entry[] };
 
 const ok = (digit: string): Entry => ({ commit: HEX(digit), experiment: `exp-00${digit}`, outcome: "success" });
@@ -50,7 +51,7 @@ function fakeTarget(initial: Run[], options: { baselineResponse?: Response } = {
     if (path === "/api/project/conversations/integration") return Response.json({ id: "integration", title: "Integration", revision: 0, entries: [] });
     if (path === "/api/project/forks") return Response.json({ forks: [] });
     if (path === "/api/project/runs")
-      return Response.json({ runs: state.runs.map((run) => ({ ...run, experiments: run.experiments.map(({ commit, experiment, outcome }) => ({ commit, experiment, outcome })) })) });
+      return Response.json({ runs: state.runs.map((run) => ({ ...run, experiments: run.experiments.map(({ commit, experiment, outcome }) => experimentEntry(commit, experiment, { outcome })) })) });
     const baseline = /^\/api\/project\/runs\/([^/]+)\/baseline$/.exec(path);
     if (baseline) {
       if (options.baselineResponse) return options.baselineResponse.clone();
@@ -73,19 +74,18 @@ function fakeTarget(initial: Run[], options: { baselineResponse?: Response } = {
       if (!run || !found) return Response.json({ error: { kind: "experiment_not_found", message: "No such experiment." } }, { status: 404 });
       const image =
         found.media === false
-          ? { status: "unavailable", reason: "missing", message: MEDIA_WORDS }
-          : { status: "available", media_type: "image/png", url: `${path}/image` };
-      return Response.json({
-        run: { id: run.id, branch: run.branch },
-        commit: found.commit,
-        experiment: found.experiment,
-        outcome: found.outcome,
-        abandonment: found.abandonment ?? null,
-        message: "",
-        manifest: null,
-        image,
-        outputs: [],
-      });
+          ? ({ status: "unavailable", reason: "not_recorded", message: MEDIA_WORDS } as const)
+          : ({ status: "available", media_type: "image/png", url: `${path}/image` } as const);
+      return Response.json(
+        experimentView({
+          run: { id: run.id, branch: run.branch },
+          commit: found.commit,
+          experiment: found.experiment,
+          outcome: found.outcome,
+          abandonment: found.abandonment ?? null,
+          image,
+        }),
+      );
     }
     return new Response(null, { status: 404 });
   };
@@ -218,4 +218,14 @@ test("a refetch that adds an experiment leaves the open experiment, its image an
   expect(main.queryByText(HEX("2"))).toBeNull();
   expect(main.getByRole("img", { name: "Output of exp-001" }).getAttribute("src")).toBe(source);
   expect(within(main.getByRole("region", { name: "Message subject" })).getByText(OLDER.branch)).toBeVisible();
+});
+
+test("an abandoned record that states no reason says so, apart from its missing media, and shows no image", async () => {
+  const abandoned: Entry = { ...ok("2"), outcome: "abandoned", abandonment: { reason: null }, media: false };
+  const { main } = await openAt(`/runs/${OLDER.id}/experiments/${abandoned.commit}`, fakeTarget([{ ...OLDER, baseline: measured(0.4), experiments: [abandoned] }]));
+
+  expect(await main.findByText("Abandoned")).toBeVisible();
+  expect(main.getByText("The record states no reason.")).toBeVisible();
+  expect(main.getByText(MEDIA_WORDS)).toBeVisible();
+  expect(main.queryByRole("img")).toBeNull();
 });

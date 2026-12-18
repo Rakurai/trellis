@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
+import { experimentEntry, experimentView } from "./recordedFixtures";
 
 /*
  * Every retained output of an external experiment. The wire contract these tests fake, which Pydantic owns,
@@ -59,14 +60,10 @@ function fakeTarget(outputs: Slot[]) {
       return Response.json({ id: "integration", title: "Integration", revision: 0, entries: [] });
     if (path === "/api/project/forks") return Response.json({ forks: [] });
     if (path === "/api/project/runs")
-      return Response.json({ runs: [{ ...RUN, baseline: { status: "not_recorded" }, experiments: [{ commit: COMMIT, experiment: "exp-001", outcome: "success" }] }] });
+      return Response.json({ runs: [{ ...RUN, baseline: { status: "not_recorded" }, experiments: [experimentEntry(COMMIT, "exp-001")] }] });
     if (path === `/api/project/runs/${RUN.id}/experiments/${COMMIT}`)
       return Response.json({
-        run: RUN,
-        commit: COMMIT,
-        experiment: "exp-001",
-        outcome: "success",
-        abandonment: null,
+        ...experimentView({ run: RUN, commit: COMMIT, experiment: "exp-001" }),
         image: { status: "unavailable", reason: "ambiguous", message: "This record holds several outputs." },
         outputs: served.map((slot) => ({ evidence: NO_EVIDENCE, ...slot })),
       });
