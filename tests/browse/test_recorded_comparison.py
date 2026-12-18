@@ -3,25 +3,25 @@
 The facts come from the installed Optimus read commands (`clo runs`, `clo history`, `clo show`), here the stand-in
 `tests/fake_clo.py` serving the examples of `tests/engine_shapes/clo.*.json` for the repository `recorded_support`
 builds. Real routes and real Git. The scenario is in `recorded_support`'s docstring: exp-001 is A (eligible), exp-002 is
-B (measured, not eligible, a `cfg` edit of its own) and exp-003 is C, measured from A.
+B (measured, not eligible, a `cfg` edit of its own) and exp-003 is C (eligible), measured from A.
 
 Wire contract these tests fix, in addition to `browse_support` and `browse_compare_support`:
 
 - A run's `branch` is the CLI's `ref`, its `baseline` is `measured` (the CLI's `commit_sha`, `primary_metric`,
   `primary_score`) or `{"status": "not_recorded"}` when the CLI states none, and `experiments` follow the CLI's order.
-  Each experiment lists `commit` (`commit_sha`), `experiment`, `outcome` and `eligible`: `true`, `false` or `null` when
-  the CLI states none, never `false` for an unknown.
-- An experiment detail adds `eligible`, `hypothesis` and `lesson` (`null` when the CLI states an empty text), and
-  `metrics`: `[{"name", "before", "after"}]` ordered by name, over the union of the names the record's two sets state,
-  each side `{"status": "measured", "value"}` (zero included) or `{"status": "unavailable"}` for a missing value.
-  `abandonment` is `{"reason"}` from the CLI's `abandon_reason` (`null` reason when empty) for an abandoned record.
+  Each experiment lists `commit` (`commit_sha`), `experiment`, `outcome` and `eligible`: the CLI's boolean, or `null`
+  for an incomplete record that states none, never `false` for an unknown and never inferred from constraints.
+- An experiment detail adds `eligible`, `hypothesis` and `lesson` (`null` when the record omits it), and `metrics`:
+  `[{"name", "before", "after"}]` ordered by name, over the union of the names the record's two sets state, each side
+  `{"status": "measured", "value"}` (zero included) or `{"status": "unavailable"}` for a metric its set omits.
+  `abandonment` is `{"reason"}` from the CLI's `abandon_reason` (`null` reason when omitted) for an abandoned record.
 - The comparison's automatic base is the record's `measured_parent` when it is a commit the run records, as the
   `measured_parent` base with basis `recorded`; any other, or none, is `unavailable` with reason `unresolved_parent`.
   Nothing is inferred from order or outcomes. The default `diff` is the CLI's `show` diff, verbatim. `edits`, and the
   `diff` of a chosen `base`, come from the commits' own sources in Git. `measures` come from each record's after-set
   and `checks` from its constraints in the CLI's order.
 - The studio reads no commit message and no run branch: a run is whatever the CLI lists, in a clone as much as in the
-  repository it came from. A project whose records are only in the superseded commit format is not a target.
+  repository it came from. A repository for which the CLI lists no runs is not a target (`test_open_external_target`).
 """
 
 import re
@@ -33,13 +33,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from browse_compare_support import comparison_url
-from browse_support import RUNS, available_image, error_kind, experiment_url, open_target, unavailable_reason
+from browse_support import RUNS, available_image, experiment_url, open_target, unavailable_reason
 from conftest import git
-from optimus_target_support import COMMIT_IDENTITY, RUN_BRANCH_PREFIX, observable_state, png_for
+from optimus_target_support import observable_state, png_for
 from recorded_support import BRANCH, RUN, STALE_ATTEMPT_NUMBER, RecordedProject, recorded_project
 
 FULL_COMMIT = re.compile(r"[0-9a-f]{40}")
-WORKFLOW_SOURCES = ("surfaces/", "template.json")
 
 
 @pytest.fixture
@@ -88,7 +87,7 @@ def _metrics(detail: dict[str, Any]) -> dict[str, tuple[dict[str, Any], dict[str
 
 
 def _git_diff(project: RecordedProject, base: str, selected: str) -> str:
-    return git(project.path, "diff", "--no-ext-diff", "--no-color", base, selected, "--", *WORKFLOW_SOURCES)
+    return git(project.path, "diff", "--no-ext-diff", "--no-color", base, selected)
 
 
 def measured(value: float) -> dict[str, object]:
@@ -116,9 +115,9 @@ def test_the_run_lists_its_baseline_and_every_experiment_in_the_clis_order_with_
         ("exp-001", "measured", True),
         ("exp-002", "measured", False),
         ("exp-003", "measured", True),
-        ("exp-004", "measured", None),
+        ("exp-004", "measured", False),
         ("exp-005", "measured", True),
-        ("exp-006", "abandoned", None),
+        ("exp-006", "abandoned", False),
     ]
     assert [e["commit"] for e in run["experiments"]] == [project.commits[f"exp-00{n}"] for n in range(1, 7)]
 
@@ -166,7 +165,6 @@ def test_listing_and_reading_every_record_changes_nothing_and_asks_only_the_inst
     for item in run["experiments"]:
         assert client.get(experiment_url(run, item["commit"])).status_code == 200
         assert client.get(comparison_url(run, item["commit"])).status_code == 200
-    client.get(f"{RUNS}/{run['id']}/baseline")
 
     assert observable_state(project.path) == before
     calls = project.invocations()
@@ -174,27 +172,6 @@ def test_listing_and_reading_every_record_changes_nothing_and_asks_only_the_inst
     assert all(call[call.index("-o") + 1] == "json" for call in calls)
     assert all(Path(call[call.index("-d") + 1]).resolve() == project.path.resolve() for call in calls)
     assert any(call[0] == "history" and call[call.index("--run") + 1] == RUN for call in calls)
-
-
-def test_a_repository_recording_only_the_superseded_commit_format_is_not_a_target(
-    client: TestClient, tmp_path: Path
-) -> None:
-    old = tmp_path / "old-format"
-    old.mkdir()
-    git(old, "init", "-b", "main")
-    (old / "README.md").write_text("an old project\n")
-    git(old, "add", "README.md")
-    git(old, *COMMIT_IDENTITY, "commit", "-m", "First")
-    git(old, "checkout", "-b", f"{RUN_BRANCH_PREFIX}run-old")
-    trailers = "CLO-Run: run-old\nCLO-Experiment: exp-001\nCLO-Outcome: success\nCLO-Primary-Metric: score\n"
-    git(old, *COMMIT_IDENTITY, "commit", "--allow-empty", "-m", f"clo-exp: old\n\nChange.\n\n{trailers}CLO-Schema: 1")
-    git(old, "checkout", "main")
-    before = observable_state(old)
-
-    response = open_target(client, old)
-
-    assert response.status_code == 422 and error_kind(response) == "not_a_trellis_project"
-    assert observable_state(old) == before
 
 
 # --- An experiment the optimizer passed over, and the one built from its parent ----------------------------------
@@ -274,8 +251,9 @@ def test_a_parent_the_record_does_not_state_stays_unresolved_even_when_the_prece
 def test_a_parent_commit_the_run_does_not_record_is_unresolved_and_is_not_replaced(
     client: TestClient, project: RecordedProject
 ) -> None:
-    project.history[2]["measured_parent"] = "0" * 40
-    project.shows["exp-003"]["measured_parent"] = "0" * 40
+    for record in (project.history[2], project.shows["exp-003"]):
+        record["measured_parent"] = "0" * 40
+    del project.shows["exp-003"]["changed_paths"], project.shows["exp-003"]["diff"]
     project.publish()
     run = _run(_list(client, project))
 
@@ -288,7 +266,7 @@ def test_a_parent_commit_the_run_does_not_record_is_unresolved_and_is_not_replac
 # --- The full measurements and what they do and do not say --------------------------------------------------------
 
 
-def test_both_complete_metric_sets_keep_a_finite_zero_and_a_missing_value_apart(
+def test_both_complete_metric_sets_keep_a_finite_zero_primary_as_a_measured_value(
     client: TestClient, project: RecordedProject
 ) -> None:
     run = _run(_list(client, project))
@@ -296,42 +274,38 @@ def test_both_complete_metric_sets_keep_a_finite_zero_and_a_missing_value_apart(
     c = _detail(client, run, "exp-003")
     d = _detail(client, run, "exp-004")
 
+    assert c["eligible"] is True
     assert _metrics(c) == {"latency": (measured(5.0), measured(6.0)), "score": (measured(0.7), measured(0.0))}
-    assert _metrics(d) == {"latency": (measured(6.0), measured(5.5)), "score": (measured(0.0), NOT_MEASURED)}
+    assert _metrics(d) == {"latency": (measured(6.0), measured(5.5)), "score": (measured(0.0), measured(0.2))}
 
 
-def test_eligibility_is_its_own_statement_and_an_unknown_one_is_neither_eligible_nor_ineligible(
+def test_an_incomplete_measured_record_has_unknown_eligibility_and_a_missing_primary_that_is_not_a_zero(
     client: TestClient, project: RecordedProject
 ) -> None:
+    project.leave_incomplete("exp-004")
     run = _run(_list(client, project))
 
-    states = {name: _detail(client, run, name)["eligible"] for name in ("exp-001", "exp-002", "exp-004")}
+    listed = next(item for item in run["experiments"] if item["experiment"] == "exp-004")
+    detail = _detail(client, run, "exp-004")
+    comparison = _compare(client, run, "exp-004")
 
-    assert states == {"exp-001": True, "exp-002": False, "exp-004": None}
-    assert _metrics(_detail(client, run, "exp-002"))["score"][1] == measured(0.9)
+    assert (listed["outcome"], listed["eligible"]) == ("measured", None)
+    assert (detail["outcome"], detail["eligible"]) == ("measured", None)
+    assert _metrics(detail) == {"latency": (measured(6.0), measured(5.5)), "score": (measured(0.0), NOT_MEASURED)}
+    sides = {m["name"]: (m["selected"], m["base"]) for m in comparison["measures"]}
+    assert sides == {"latency": (measured(5.5), measured(6.0)), "score": (NOT_MEASURED, measured(0.0))}
+    assert [m["name"] for m in comparison["measures"]] == ["latency", "score"]
 
 
-def test_a_comparison_states_each_record_after_set_and_the_zero_and_the_missing_value_stay_distinct(
+def test_an_unverified_constraint_is_reported_as_unverified_beside_the_passed_one_on_an_ineligible_record(
     client: TestClient, project: RecordedProject
 ) -> None:
     run = _run(_list(client, project))
 
     comparison = _compare(client, run, "exp-004")
 
-    sides = {m["name"]: (m["selected"], m["base"]) for m in comparison["measures"]}
-    assert sides == {"latency": (measured(5.5), measured(6.0)), "score": (NOT_MEASURED, measured(0.0))}
-    assert [m["name"] for m in comparison["measures"]] == ["latency", "score"]
-
-
-def test_an_unverified_constraint_is_reported_as_unverified_beside_the_passed_one_with_the_evidence_reference(
-    client: TestClient, project: RecordedProject
-) -> None:
-    run = _run(_list(client, project))
-
-    comparison = _compare(client, run, "exp-003")
-
     assert comparison["checks"] == [{"name": "safety", "status": "passed"}, {"name": "style", "status": "unverified"}]
-    assert comparison["evidence_ref"] == "clo/output/run-hist/exp-003/attempt-002/render.png"
+    assert _detail(client, run, "exp-004")["eligible"] is False
 
 
 def test_a_record_without_a_hypothesis_or_lesson_still_shows_its_real_workflow_edit(
@@ -354,11 +328,14 @@ def test_an_abandonment_states_the_recorded_reason_and_the_missing_media_stays_a
     run = _run(_list(client, project))
 
     detail = _detail(client, run, "exp-006")
+    comparison = _compare(client, run, "exp-006")
 
     assert detail["outcome"] == "abandoned"
     assert detail["abandonment"] == {"reason": "no viable change"}
     assert unavailable_reason(detail) in {"missing_file", "not_recorded"}
-    assert detail["hypothesis"] == "hypothesis F" and detail["eligible"] is None
+    assert detail["hypothesis"] == "hypothesis F" and detail["eligible"] is False
+    assert comparison["base"]["commit"] == project.commits["exp-001"]
+    assert _changes(comparison) == []
 
 
 # --- The recorded execution's media, and a clone without it --------------------------------------------------------
@@ -372,6 +349,7 @@ def test_each_record_shows_the_image_of_the_attempt_it_recorded_even_with_an_ear
     served = available_image(client, _detail(client, run, "exp-003"))
 
     assert served == png_for(RUN, 3) and served != png_for(RUN, STALE_ATTEMPT_NUMBER)
+    assert _compare(client, run, "exp-003")["evidence_ref"] == "clo/output/run-hist/exp-003/attempt-002/render.png"
 
 
 def test_a_clone_without_media_keeps_the_history_the_measures_and_the_comparison_and_is_left_untouched(

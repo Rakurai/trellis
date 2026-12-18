@@ -12,9 +12,9 @@ directory `<PROJECT>.clo-records` beside the project, never anything inside it:
 - `runs.json`, `history/<run id>.json`, `show/<run id>/<experiment id>.json`: the stdout, byte for byte;
 - `invocations.jsonl`: one line per call, appended, holding its argument list.
 
-No records directory means the project records no runs: nothing on stdout and exit 2, as a non-Optimus repository
-does (an assumption to confirm against the installed CLI). A missing run or experiment exits 1. The files are written
-by `tests/recorded_support.py`, from the shapes of `tests/engine_shapes/clo.*.json`.
+No records directory means the repository records no runs: `runs` prints `[]` and exits 0, as the installed CLI does in
+an empty Git repository, and a run or experiment is absent (exit 1, as for a missing record). The files are written by
+`tests/recorded_support.py`, from the shapes of `tests/engine_shapes/clo.*.json`.
 """
 
 import json
@@ -35,12 +35,15 @@ def main(arguments: list[str]) -> int:
         sys.stderr.write("usage: clo runs|history|show ... -d PROJECT -o json\n")
         return USAGE
     records = Path(project + ".clo-records")
+    command, run = arguments[0], _option(arguments, "--run")
     if not records.is_dir():
-        sys.stderr.write("not an Optimus project\n")
-        return 2
+        if command == "runs" and len(arguments) == 5:
+            sys.stdout.write("[]")
+            return 0
+        sys.stderr.write("no such record\n")
+        return 1
     with (records / "invocations.jsonl").open("a") as log:
         log.write(json.dumps(arguments) + "\n")
-    command, run = arguments[0], _option(arguments, "--run")
     if command == "runs" and len(arguments) == 5:
         source = records / "runs.json"
     elif command == "history" and run is not None and len(arguments) == 7:
