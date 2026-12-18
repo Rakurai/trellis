@@ -2,22 +2,23 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
+import { experimentEntry, experimentView } from "./recordedFixtures";
 
 /*
  * The text and evidence a record stored, read through the existing experiment page. The wire contract these
  * tests fake, which Pydantic owns, adds to `GET /api/project/runs/{id}/experiments/{commit}`:
  *   abandonment   { reason: string | null }  the record's own words, null when it states none
- *   message       the record's full commit text
+ *   hypothesis    the record's own narrative or null; the commit's text is never read
  *   manifest      { failure, prose } as the manifest states them, or null when it cannot be read
  *   outputs[]     each adds evidence { scores, checks, detections, error }, whatever the state of its image
- * The copy fixed here: a control named "Recorded details" opens the commit text and the manifest's failure and prose as plain
+ * The copy fixed here: a control named "Recorded details" opens the manifest's failure and prose as plain
  * text. Each output lists its recorded evidence in a group named "Recorded evidence · <slot>".
  */
 
 const RUN = { id: "r-older", branch: "clo/experiments/run-20261201-101500" };
 const COMMIT = "a".repeat(40);
 const REASON = 'the <b>sampler</b> change had "no viable" effect & more';
-const MESSAGE = 'clo-abandoned: exp-002\n\n<script>window.injected = true</script>\nHypothesis:\nSwap the <i>scheduler</i>';
+const HYPOTHESIS = 'Swap the <i>scheduler</i>\n<script>window.injected = true</script>';
 const PROSE = { note: "manifest <u>note</u>", outputs: { "replica-0/9-0": "render ran out of <em>memory</em>", "replica-1/9-0": "a second replica's error" } };
 const FAILURE = { phase: "runtime", code: "node_error", message: "failed on <strong>node 9</strong>", node_id: "9" };
 const NO_IMAGE = { status: "unavailable", reason: "missing_file", message: "The record names an image location, but the manifest or the image file is not there." };
@@ -44,18 +45,20 @@ function fakeTarget(experiment: Record<string, unknown>) {
     if (path === "/api/project/conversations/integration") return Response.json({ id: "integration", title: "Integration", revision: 0, entries: [] });
     if (path === "/api/project/forks") return Response.json({ forks: [] });
     if (path === "/api/project/runs")
-      return Response.json({ runs: [{ ...RUN, baseline: { status: "not_recorded" }, experiments: [{ commit: COMMIT, experiment: "exp-002", outcome: "abandoned" }] }] });
+      return Response.json({ runs: [{ ...RUN, baseline: { status: "not_recorded" }, experiments: [experimentEntry(COMMIT, "exp-002", { outcome: "abandoned", eligible: null })] }] });
     if (path === `/api/project/runs/${RUN.id}/experiments/${COMMIT}`)
       return Response.json({
-        run: RUN,
-        commit: COMMIT,
-        experiment: "exp-002",
-        outcome: "abandoned",
-        abandonment: { reason: REASON },
-        message: MESSAGE,
-        manifest: { failure: FAILURE, prose: PROSE },
-        image: NO_IMAGE,
-        outputs: [],
+        ...experimentView({
+          run: RUN,
+          commit: COMMIT,
+          experiment: "exp-002",
+          outcome: "abandoned",
+          eligible: null,
+          hypothesis: HYPOTHESIS,
+          abandonment: { reason: REASON },
+          manifest: { failure: FAILURE, prose: PROSE },
+          image: NO_IMAGE as never,
+        }),
         ...experiment,
       });
     return new Response(null, { status: 404 });
@@ -91,30 +94,39 @@ test("a record that states no abandonment reason says so", async () => {
   expect(await main.findByText("The record states no reason.")).toBeVisible();
 });
 
-test("the commit text and the manifest's failure and prose open as plain text from one control", async () => {
+test("the manifest's failure and prose open as plain text from one control", async () => {
   const { main, user, view } = await openExperiment({});
   const details = await main.findByRole("button", { name: "Recorded details" });
   expect(details).toHaveAttribute("aria-expanded", "false");
-  expect(main.queryByText(/Swap the/)).toBeNull();
+  expect(main.queryByText(/failed on/)).toBeNull();
 
   await user.click(details);
 
   expect(details).toHaveAttribute("aria-expanded", "true");
-  expect(main.getByText(/Swap the <i>scheduler<\/i>/)).toBeVisible();
-  expect(main.getByText(/<script>window.injected = true<\/script>/)).toBeVisible();
   expect(main.getByText(/failed on <strong>node 9<\/strong>/)).toBeVisible();
   expect(main.getByText(/manifest <u>note<\/u>/)).toBeVisible();
-  expect(view.container.querySelector("script, i, u, strong, em")).toBeNull();
+  expect(view.container.querySelector("strong, u, em")).toBeNull();
+});
+
+test("the record's hypothesis is shown as written, markup uninterpreted, and no commit text is offered", async () => {
+  const { main, user, view } = await openExperiment({});
+
+  expect(await main.findByText(/Swap the <i>scheduler<\/i>/)).toBeVisible();
+  expect(main.getByText(/<script>window.injected = true<\/script>/)).toBeVisible();
+  await user.click(main.getByRole("button", { name: "Recorded details" }));
+  expect(main.queryByText("Commit text")).toBeNull();
+  expect(view.container.querySelector("script, i")).toBeNull();
   expect((window as { injected?: boolean }).injected).toBeUndefined();
 });
 
-test("a record whose manifest cannot be read still opens its commit text", async () => {
+test("a record whose manifest cannot be read opens details that say it states no failure or prose", async () => {
   const { main, user } = await openExperiment({ manifest: null });
 
   await user.click(await main.findByRole("button", { name: "Recorded details" }));
 
-  expect(main.getByText(/Swap the/)).toBeVisible();
+  expect(main.getByText("The manifest states no failure or prose.")).toBeVisible();
   expect(main.queryByText("Manifest prose")).toBeNull();
+  expect(main.getByText(/Swap the/)).toBeVisible();
 });
 
 test("the evidence of an output is shown with the studio's words when its image is not available", async () => {

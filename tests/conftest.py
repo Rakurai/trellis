@@ -45,6 +45,18 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return home
 
 
+@pytest.fixture(autouse=True)
+def installed_clo(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """`clo` on the search path is the stand-in for the installed read commands (`fake_clo`), whatever a developer has
+    installed, so no test reads a project's runs through anything else. The commands it answers are in its docstring."""
+    directory = tmp_path_factory.mktemp("clo-bin")
+    shim = directory / "clo"
+    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{Path(__file__).with_name("fake_clo.py")}" "$@"\n')
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ.get('PATH', '')}")
+    return shim
+
+
 @pytest.fixture
 def make_client(home: Path) -> Iterator[Callable[..., TestClient]]:
     from trellis_studio.app import create_app

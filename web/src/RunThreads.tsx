@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Box, Button, Chip, CircularProgress, Link, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, CircularProgress, Link, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
 import { mono, recordedText, sectionLabel } from "./browseStyles";
 import { ExperimentComparison } from "./Comparison";
@@ -11,6 +11,7 @@ import {
   type RetainedOutput,
   type RunBaseline,
   type RunThread,
+  type RecordedMetric,
   useBaseline,
   useExperiment,
   useRunList,
@@ -103,7 +104,7 @@ function RunExperiments({ run }: { run: RunThread }) {
       <BaselineSection run={run} />
       <Typography sx={{ ...sectionLabel, pb: "6px" }}>Experiments</Typography>
       {run.experiments.length === 0 && <Typography sx={{ fontSize: 13, color: "text.secondary", pb: "6px" }}>This run records no experiments yet.</Typography>}
-      <Box component="ul" aria-label="Experiments" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "4px", maxWidth: 520 }}>
+      <Box component="ul" aria-label="Experiments" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "4px", maxWidth: 640 }}>
         {run.experiments.map((experiment) => (
           <Box component="li" key={experiment.commit}>
             <Link
@@ -124,13 +125,24 @@ function RunExperiments({ run }: { run: RunThread }) {
               }}
             >
               <span>{experiment.experiment}</span>
-              <Chip label={experiment.outcome} size="small" sx={{ height: 22, fontSize: 11.5, fontWeight: 500, border: "1px solid #3A3F47", bgcolor: "transparent" }} />
+              <Box sx={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
+                <Chip label={experiment.outcome} size="small" sx={{ height: 22, fontSize: 11.5, fontWeight: 500, border: "1px solid #3A3F47", bgcolor: "transparent" }} />
+                <Typography component="span" sx={{ fontSize: 12, color: "text.secondary" }}>
+                  {eligibilityWords(experiment.eligible)}
+                </Typography>
+              </Box>
             </Link>
           </Box>
         ))}
       </Box>
     </Box>
   );
+}
+
+/** Eligibility as the record states it, apart from its outcome. A record that states none is unknown, never not eligible. */
+export function eligibilityWords(eligible: boolean | null): string {
+  if (eligible === null) return "eligibility not stated";
+  return eligible ? "eligible" : "not eligible";
 }
 
 /** Whether the run recorded a measured baseline, in words. */
@@ -225,23 +237,32 @@ function Experiment({ page }: { page: ExperimentPage }) {
   const pictures = page.outputs.length > 1 ? <Outputs outputs={page.outputs} thumb /> : <SingleOutput page={page} alt={`Output of ${page.experiment}`} thumb />;
   return (
     <Box component="section" aria-label={page.experiment} sx={{ mt: 2 }}>
-      <Typography component="h2" sx={{ fontSize: 16, fontWeight: 600, mb: 0.5 }}>
-        {page.experiment}
-      </Typography>
-      <Box sx={{ display: "flex", alignItems: "center", gap: "12px", mb: 1.5 }}>
+      <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: "12px", mb: 1.5 }}>
+        <Typography component="h2" sx={{ fontSize: 16, fontWeight: 600 }}>
+          {page.experiment}
+        </Typography>
         <Chip label={page.outcome} size="small" sx={{ height: 22, fontSize: 11.5, fontWeight: 500, border: "1px solid #3A3F47", bgcolor: "transparent" }} />
+        <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{eligibilityWords(page.eligible)}</Typography>
       </Box>
-      <MessageSubject branch={page.run.branch} commit={page.commit} />
+      {/* The subject and the record's own narrative share one row, so the comparison below starts high on the page. */}
+      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", alignItems: "start", mb: 2 }}>
+        <MessageSubject branch={page.run.branch} commit={page.commit} />
+        <RecordedProse label="Hypothesis" text={page.hypothesis} absent="No hypothesis recorded" />
+        <RecordedProse label="Lesson" text={page.lesson} absent="No lesson recorded" />
+      </Box>
       {page.abandonment !== null && (
-        <Box sx={{ mb: 2, maxWidth: 480 }}>
+        <Box sx={{ mb: 2, maxWidth: 720 }}>
           <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Abandoned</Typography>
-          <Typography sx={{ fontSize: 13, color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+          <Typography tabIndex={0} sx={{ fontSize: 13, color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere", ...BOUNDED }}>
             {page.abandonment.reason === null ? "The record states no reason." : `Reason: ${page.abandonment.reason}`}
           </Typography>
         </Box>
       )}
       <RecordedDetails page={page} />
       <ExperimentComparison key={page.commit} run={page.run} commit={page.commit} experiment={page.experiment} selectedImages={pictures} />
+      <Box sx={{ mt: 3 }}>
+        <MetricsTable metrics={page.metrics} />
+      </Box>
     </Box>
   );
 }
@@ -258,9 +279,64 @@ function SingleOutput({ page, alt, thumb = false }: { page: { image: RetainedIma
   );
 }
 
+/** Long recorded text and long metric lists scroll inside a bounded box, keyboard reachable, so the comparison stays in view. */
+const BOUNDED = { maxHeight: 140, overflow: "auto" } as const;
+
+/** A narrative the record states, as written, or the plain words that it states none. An absent narrative says nothing about edits. */
+function RecordedProse({ label, text, absent }: { label: string; text: string | null; absent: string }) {
+  return (
+    <Box component="section" aria-label={label} sx={{ minWidth: 0 }}>
+      <Typography sx={{ ...sectionLabel, pb: "4px" }}>{label}</Typography>
+      {text === null ? (
+        <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{absent}</Typography>
+      ) : (
+        // A long narrative scrolls inside its own bounded box, so it cannot push the images and diff out of view.
+        <Box role="group" tabIndex={0} aria-label={`${label} text`} sx={BOUNDED}>
+          <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{text}</Typography>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
+/** Before and after for every metric name the record states. A finite zero is `0`; a value its set omits is `not measured`. */
+function MetricsTable({ metrics }: { metrics: RecordedMetric[] }) {
+  return (
+    <Box component="section" aria-label="Metrics" sx={{ maxWidth: 720 }}>
+      <Typography sx={{ ...sectionLabel, pb: "4px" }}>Metrics</Typography>
+      {metrics.length === 0 ? (
+        <Typography sx={{ fontSize: 13, color: "text.secondary" }}>This record states no metrics.</Typography>
+      ) : (
+        <TableContainer tabIndex={0} aria-label="Recorded metrics scroll area" sx={{ maxHeight: 220 }}>
+          <Table size="small" stickyHeader aria-label="Recorded metrics">
+            <TableHead>
+              <TableRow>
+                <TableCell>Metric</TableCell>
+                <TableCell>Before</TableCell>
+                <TableCell>After</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {metrics.map((metric) => (
+                <TableRow key={metric.name}>
+                  <TableCell component="th" scope="row" sx={{ overflowWrap: "anywhere" }}>
+                    {metric.name}
+                  </TableCell>
+                  <TableCell>{metric.before.status === "measured" ? String(metric.before.value) : "not measured"}</TableCell>
+                  <TableCell>{metric.after.status === "measured" ? String(metric.after.value) : "not measured"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+    </Box>
+  );
+}
+
 /**
- * The text the record stored: its commit message and what its manifest states of the result, as ordinary text. It opens from a
- * control so the page stays compact, and it only displays what was recorded.
+ * What the record's manifest states of the result, as ordinary text. It opens from a control so the page stays compact, and
+ * it only displays what was recorded.
  */
 function RecordedDetails({ page }: { page: ExperimentPage }) {
   const [open, setOpen] = useState(false);
@@ -275,8 +351,7 @@ function RecordedDetails({ page }: { page: ExperimentPage }) {
       </Button>
       {open && (
         <Box id="recorded-details" sx={{ mt: 1 }}>
-          <Typography sx={{ ...sectionLabel, pb: "4px" }}>Commit text</Typography>
-          <Box component="pre" sx={recordedText}>{page.message}</Box>
+          {stated.every(([, value]) => !value) && <Typography sx={{ fontSize: 13, color: "text.secondary" }}>The manifest states no failure or prose.</Typography>}
           {stated.map(([name, value]) =>
             value ? (
               <Box key={name} sx={{ mt: 1 }}>
@@ -297,7 +372,7 @@ function RecordedDetails({ page }: { page: ExperimentPage }) {
  */
 function MessageSubject({ branch, commit }: { branch: string; commit: string }) {
   return (
-    <Box component="section" aria-label="Message subject" sx={{ mb: 2, p: "8px 12px", maxWidth: 480, border: "1px solid #2A2E35", borderRadius: "8px" }}>
+    <Box component="section" aria-label="Message subject" sx={{ minWidth: 0, p: "8px 12px", border: "1px solid #2A2E35", borderRadius: "8px" }}>
       <Typography sx={{ ...sectionLabel, pb: "4px" }}>Message subject (read only)</Typography>
       <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>{branch}</Typography>
       <Typography sx={mono}>{commit}</Typography>

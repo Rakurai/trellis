@@ -6,25 +6,27 @@ Real routes and real Git on disposable targets; nothing is launched or written t
 import json
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
 from browse_history_support import (
-    _commit_on,  # pyright: ignore[reportPrivateUsage]
     advance,
     baseline_directory,
+    baseline_image,
     begin_measured,
     empty_target,
 )
-from browse_support import RUNS, available_image, error_kind, experiment_url, open_listed
+from browse_support import RUNS, available_image, error_kind, experiment_url, open_listed, unavailable_reason
+from conftest import git
 from optimus_target_support import (
     IMAGE_FILE,
     NEWER,
     OLDER,
+    OUTPUT_ROOT,
     PRIMARY_METRIC,
     ExperimentSpec,
+    OptimusTarget,
     png_for,
-    recorded_abandon_note,
+    recorded_hypothesis,
     sha256,
 )
 
@@ -40,12 +42,11 @@ def test_a_measured_zero_is_a_value_and_not_an_absence(client: TestClient, tmp_p
     assert detail["primary_value"] == 0.0 and detail["primary_metric"] == PRIMARY_METRIC
 
 
-@pytest.mark.parametrize("stated", ["N/A", "nan", "inf", "soon"])
-def test_a_measure_the_record_does_not_state_as_a_number_is_an_explicit_absence_and_the_baseline_stays(
-    client: TestClient, tmp_path: Path, stated: str
+def test_a_baseline_that_states_no_primary_score_has_an_explicit_absence_and_stays(
+    client: TestClient, tmp_path: Path
 ) -> None:
     target = empty_target(tmp_path / "target")
-    commit = begin_measured(target, OLDER, value=stated)
+    commit = begin_measured(target, OLDER, value=None)
 
     run = open_listed(client, target)[target.branch(OLDER)]
     detail = client.get(f"{RUNS}/{run['id']}/baseline").json()
@@ -92,6 +93,57 @@ def test_every_verified_output_of_a_four_output_baseline_is_retrievable_from_its
     assert [error_kind(client.get(f"{RUNS}/{run['id']}/baseline/outputs/5/7/0/image"))] == ["output_not_found"]
 
 
+def _name_evidence(target: OptimusTarget, evidence_ref: str | None) -> None:
+    """The CLI's baseline now states `evidence_ref` as given, whatever the files hold."""
+    target.ledger.run(OLDER)["baseline"]["evidence_ref"] = evidence_ref
+    target.ledger.publish(target.path)
+
+
+def test_a_baseline_whose_evidence_is_the_directory_holding_its_manifest_serves_every_slot(
+    client: TestClient, tmp_path: Path
+) -> None:
+    target = empty_target(tmp_path / "target")
+    begin_measured(target, OLDER, output_dir=f"{OLDER}/baseline/attempt-001")
+    _name_evidence(target, f"{OUTPUT_ROOT}/{OLDER}/baseline/attempt-001")
+
+    run = open_listed(client, target)[target.branch(OLDER)]
+    detail = client.get(f"{RUNS}/{run['id']}/baseline").json()
+
+    assert available_image(client, detail) == baseline_image(OLDER)
+    assert client.get(f"{RUNS}/{run['id']}/baseline/image").content == baseline_image(OLDER)
+    slot = detail["outputs"][0]
+    assert available_image(client, slot) == baseline_image(OLDER)
+
+
+def test_a_directory_evidence_never_borrows_a_manifest_from_another_attempt(client: TestClient, tmp_path: Path) -> None:
+    target = empty_target(tmp_path / "target")
+    begin_measured(target, OLDER, output_dir=f"{OLDER}/baseline/attempt-001")
+    (target.path / OUTPUT_ROOT / OLDER / "baseline" / "attempt-002").mkdir()
+    _name_evidence(target, f"{OUTPUT_ROOT}/{OLDER}/baseline/attempt-002")
+
+    run = open_listed(client, target)[target.branch(OLDER)]
+    detail = client.get(f"{RUNS}/{run['id']}/baseline").json()
+
+    assert unavailable_reason(detail) == "missing_file" and detail["outputs"] == []
+    assert error_kind(client.get(f"{RUNS}/{run['id']}/baseline/image")) == "output_not_found"
+
+
+def test_a_baseline_without_evidence_is_not_recorded_while_a_missing_location_is_missing(
+    client: TestClient, tmp_path: Path
+) -> None:
+    target = empty_target(tmp_path / "target")
+    begin_measured(target, OLDER, output_dir=f"{OLDER}/baseline/attempt-001")
+    _name_evidence(target, None)
+    run = open_listed(client, target)[target.branch(OLDER)]
+    unrecorded = client.get(f"{RUNS}/{run['id']}/baseline").json()
+
+    _name_evidence(target, f"{OUTPUT_ROOT}/{OLDER}/baseline/attempt-009")
+    missing = client.get(f"{RUNS}/{run['id']}/baseline").json()
+
+    assert unavailable_reason(unrecorded) == "not_recorded"
+    assert unavailable_reason(missing) == "missing_file"
+
+
 def test_an_abandonment_reason_is_read_exactly_as_the_record_states_it(client: TestClient, tmp_path: Path) -> None:
     target = empty_target(tmp_path / "target")
     begin_measured(target, OLDER)
@@ -103,7 +155,7 @@ def test_an_abandonment_reason_is_read_exactly_as_the_record_states_it(client: T
     reply = client.get(experiment_url(run, commit))
 
     assert reply.json()["abandonment"] == {"reason": reason}
-    assert recorded_abandon_note(OLDER, 2) in reply.text
+    assert recorded_hypothesis(OLDER, 2) in reply.text
 
 
 def test_the_run_list_stays_light_while_the_experiment_detail_carries_the_recorded_prose(
@@ -115,18 +167,15 @@ def test_the_run_list_stays_light_while_the_experiment_detail_carries_the_record
     commit = advance(target, OLDER, ExperimentSpec(2, "abandoned"))
     run = open_listed(client, target)[target.branch(OLDER)]
 
-    assert recorded_abandon_note(OLDER, 2) not in client.get(RUNS).text
-    assert recorded_abandon_note(OLDER, 2) in client.get(experiment_url(run, commit)).text
+    assert recorded_hypothesis(OLDER, 2) not in client.get(RUNS).text
+    assert recorded_hypothesis(OLDER, 2) in client.get(experiment_url(run, commit)).text
 
 
 def test_an_abandoned_record_that_states_no_reason_has_an_absent_one(client: TestClient, tmp_path: Path) -> None:
     target = empty_target(tmp_path / "target")
     begin_measured(target, OLDER)
     advance(target, OLDER, ExperimentSpec(1))
-    message = (
-        f"clo-abandoned: exp-002\n\nCLO-Run: {OLDER}\nCLO-Experiment: exp-002\nCLO-Outcome: abandoned\nCLO-Schema: 1"
-    )
-    commit = _commit_on(target, OLDER, message)
+    commit = advance(target, OLDER, ExperimentSpec(2, "abandoned", abandon_reason=""))
     run = open_listed(client, target)[target.branch(OLDER)]
 
     reply = client.get(experiment_url(run, commit)).json()
@@ -134,12 +183,12 @@ def test_an_abandoned_record_that_states_no_reason_has_an_absent_one(client: Tes
     assert reply["outcome"] == "abandoned" and reply["abandonment"] == {"reason": None}
 
 
-def test_a_run_with_only_a_measured_baseline_is_listed_beside_runs_that_have_nothing_recorded(
+def test_a_run_with_only_a_measured_baseline_is_a_listed_thread_and_a_branch_the_cli_does_not_list_is_not(
     client: TestClient, tmp_path: Path
 ) -> None:
     target = empty_target(tmp_path / "target")
     begin_measured(target, OLDER)
-    _commit_on(target, NEWER, "An unrelated commit")
+    git(target.path, "branch", target.branch(NEWER))
 
     runs = open_listed(client, target)
 

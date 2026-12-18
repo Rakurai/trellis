@@ -1,11 +1,11 @@
 """The images a recorded experiment retains, each verified alone, or the reason one cannot be shown.
 
-The record's `CLO-Output-Dir` trailer names the project-relative directory, under the target's `clo/output`, that holds
-its manifest and media. It is read as written: Optimus gives each execution its own directory, so the name says nothing
-about the experiment id and is never compared with one. The shared reader (`recorded_evidence.read_record`) decodes
-the manifest and checks every named file against the producer's digest; this module only presents that to history.
-Nothing is guessed from filenames or directory listings, and nothing is written. The rest of the studio sees only
-`ImageUnavailableReason`.
+The record's `output_subpath` (from `clo history`) names the project-relative directory, under the target's
+`clo/output`, that holds its manifest and media. It is read as written: Optimus gives each execution its own
+directory, so the name says nothing about the experiment id and is never compared with one. The shared reader
+(`recorded_evidence.read_record`) decodes the manifest and checks every named file against the producer's digest; this
+module only presents that to history. Nothing is guessed from filenames or directory listings, and nothing is written.
+The rest of the studio sees only `ImageUnavailableReason`.
 """
 
 from pathlib import Path

@@ -19,6 +19,9 @@ export type RetainedOutput = components["schemas"]["ExperimentOutput"];
 /** What the record's manifest states about the whole result. */
 export type RecordedManifest = components["schemas"]["RecordedManifest"];
 
+/** One metric of the record: its name and the before and after values, each measured or not measured. */
+export type RecordedMetric = components["schemas"]["Metric"];
+
 export type ExperimentPage = components["schemas"]["ExperimentView"];
 
 /** A run's measured baseline in the shape of an experiment page, with the same image and output-slot cases. */
