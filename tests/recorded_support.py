@@ -40,12 +40,12 @@ finds the stand-in `clo` first on its `PATH` and reads the same records:
     python tests/recorded_support.py build DIRECTORY [--slots single|two|damaged] [--abandoned-media]
         [--baseline-evidence directory|file] [--marked]
     python tests/recorded_support.py advance DIRECTORY
-    python tests/recorded_support.py clone DIRECTORY DESTINATION [--with-media]
+    python tests/recorded_support.py clone DIRECTORY DESTINATION
 
 `build` makes the project, adds the later run (`add_later_run`), and prints what a spec expects as JSON: the commits,
 the run ids and branches, and the expected picture of every record with media as base64 PNG bytes. `advance` appends
-exp-007 to the project `build` made, as the producer does while a viewer is open, and prints its commit and picture.
-`clone` makes a Git clone of it with its records and, with `--with-media`, its ignored output (`RecordedProject.clone`).
+exp-007 to the project `build` made, as the producer does while a viewer is open, and prints its commit. `clone` makes a
+Git clone of it with its records and without its ignored output (`RecordedProject.clone` with `with_media=False`).
 """
 
 import argparse
@@ -440,7 +440,6 @@ def main(arguments: Sequence[str]) -> int:
     clone = commands.add_parser("clone", help="clone a project `build` made, with its records and, if asked, its media")
     clone.add_argument("directory", type=Path)
     clone.add_argument("destination", type=Path)
-    clone.add_argument("--with-media", action="store_true")
     parsed = parser.parse_args(arguments)
     path: Path = parsed.directory.resolve()
     if parsed.command == "build":
@@ -454,13 +453,13 @@ def main(arguments: Sequence[str]) -> int:
         description = describe(project, slots, later)
         _scenario_file(path).write_text(json.dumps({"commits": project.commits}))
     elif parsed.command == "clone":
-        cloned = reopen(path).clone(parsed.destination.resolve(), with_media=parsed.with_media)
+        cloned = reopen(path).clone(parsed.destination.resolve(), with_media=False)
         description = {"path": str(cloned), "branch": f"origin/{BRANCH}"}
     else:
         project = reopen(path)
         commit = project.advance()
         _scenario_file(path).write_text(json.dumps({"commits": project.commits}))
-        description = {"experiment": "exp-007", "commit": commit, "image": _encoded(png_for(RUN, 7))}
+        description = {"commit": commit}
     sys.stdout.write(json.dumps(description))
     return 0
 

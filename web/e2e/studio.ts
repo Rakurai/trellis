@@ -17,8 +17,8 @@ export interface Studio {
   recorded(name: string, options?: RecordedOptions): Recorded;
   /** Appends exp-007 to a built scenario's run, as the producer does while a viewer is open. */
   advance(recorded: Recorded): Advanced;
-  /** A Git clone of a built scenario with its records, and its media only when asked. */
-  clone(recorded: Recorded, name: string, options?: { withMedia?: boolean }): ClonedProject;
+  /** A Git clone of a built scenario with its records and without its media. */
+  clone(recorded: Recorded, name: string): ClonedProject;
 }
 
 export interface RecordedOptions {
@@ -61,9 +61,7 @@ export interface Recorded {
 }
 
 export interface Advanced {
-  experiment: string;
   commit: string;
-  image: Buffer;
 }
 
 export interface ClonedProject {
@@ -188,12 +186,8 @@ export const test = base.extend<{ studio: Studio }>({
             later: { ...printed.later, image: picture(printed.later.image) },
           };
         },
-        advance: (recorded) => {
-          const printed = scenario(env, "advance", recorded.path) as { experiment: string; commit: string; image: string };
-          return { ...printed, image: Buffer.from(printed.image, "base64") };
-        },
-        clone: (recorded, name, options = {}) =>
-          scenario(env, "clone", recorded.path, join(scratch, name), ...(options.withMedia ? ["--with-media"] : [])) as ClonedProject,
+        advance: (recorded) => scenario(env, "advance", recorded.path) as Advanced,
+        clone: (recorded, name) => scenario(env, "clone", recorded.path, join(scratch, name)) as ClonedProject,
       });
     } finally {
       await stop();
