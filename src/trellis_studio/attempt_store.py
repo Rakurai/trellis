@@ -241,11 +241,9 @@ def _chain(attempts: list[Attempt], run_config_version: str) -> list[Attempt]:
     of_version = [a for a in attempts if a.run_config_version == run_config_version]
     by_predecessor = {a.rerun_of: a for a in of_version}
     chain: list[Attempt] = []
-    seen: set[str] = set()
     link = by_predecessor.get(None)
-    while link is not None and link.attempt_id not in seen:
+    while link is not None:
         chain.append(link)
-        seen.add(link.attempt_id)
         link = by_predecessor.get(link.attempt_id)
     return chain
 
@@ -555,8 +553,6 @@ class AttemptStore:
         slot, reached through no link, a regular file whose digest is the record's, or whose bytes are a PNG where the
         record kept no digest. Nothing is written. An unreadable attempt record raises AttemptRecordInvalid.
         """
-        if not _SLOT_ID.fullmatch(attempt_id):
-            return RetainedUnavailable.NO_ATTEMPT
         attempt = self.read(attempt_id)
         if attempt is None:
             return RetainedUnavailable.NO_ATTEMPT
@@ -579,7 +575,7 @@ class AttemptStore:
         return set(self.readable_digests(attempt))
 
     def _retained_image(self, attempt: Attempt, slot_id: str) -> RetainedImage | RetainedUnavailable:
-        outputs = [] if attempt.result is None or not _SLOT_ID.fullmatch(slot_id) else attempt.result.outputs
+        outputs = [] if attempt.result is None else attempt.result.outputs
         positions = [position for position, output in enumerate(outputs) if output.slot_id == slot_id]
         if not positions:
             return RetainedUnavailable.NO_SLOT

@@ -3,7 +3,6 @@
 import asyncio
 import logging
 import re
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -79,15 +78,6 @@ def _invalid(directory: str, reason: str) -> StudioError:
     return StudioError(ErrorKind.INVALID_DIRECTORY, f"{directory} {reason}. Choose a different directory.")
 
 
-def _first_missing_ancestor(path: Path) -> Path | None:
-    missing = None
-    for candidate in (path, *path.parents):
-        if candidate.exists():
-            break
-        missing = candidate
-    return missing
-
-
 def _create(directory: str) -> HeldProject:
     if not directory or not Path(directory).is_absolute():
         raise _invalid(directory, "is not an absolute path")
@@ -107,12 +97,9 @@ def _create(directory: str) -> HeldProject:
                 ErrorKind.DIRECTORY_NOT_EMPTY,
                 f"{directory} already contains files. Choose a different directory or stop.",
             )
-    made = _first_missing_ancestor(path)
     try:
         path.mkdir(parents=True, exist_ok=True)
     except OSError as error:
-        if made is not None:
-            shutil.rmtree(made, ignore_errors=True)
         raise _invalid(directory, "cannot be created") from error
     lock: FileLock | None = None
     try:
@@ -125,7 +112,6 @@ def _create(directory: str) -> HeldProject:
     except (OSError, Timeout, subprocess.CalledProcessError) as error:
         if lock is not None:
             lock.release()
-        _remove_made(path, made)
         raise StudioError(
             ErrorKind.PROJECT_CREATION_FAILED, f"Could not create a project in {directory}."
         ) from error
@@ -216,7 +202,7 @@ def _location_file(path: Path) -> Path:
 
 
 def _read_location(path: Path) -> str:
-    """The stored location, or the default when the file is missing or unusable (logged, repaired by viewing)."""
+    """The stored location, or the default when the file is missing or unusable."""
     file = _location_file(path)
     try:
         stored = StoredLocation.model_validate_json(file.read_bytes())
@@ -224,9 +210,6 @@ def _read_location(path: Path) -> str:
         return DEFAULT_LOCATION
     except (OSError, ValidationError) as error:
         logger.warning("Ignoring the location file %s: %s", file, error)
-        return DEFAULT_LOCATION
-    if not location_exists(path, stored.location):
-        logger.warning("Ignoring the location file %s: %s no longer resolves", file, stored.location)
         return DEFAULT_LOCATION
     return stored.location
 
@@ -258,17 +241,6 @@ def _write_location(path: Path, location: str) -> None:
         write_json_atomically(_location_file(path), StoredLocation(format=1, location=location))
     except OSError:
         logger.exception("Could not record the location in %s", _location_file(path))
-
-
-def _remove_made(path: Path, made: Path | None) -> None:
-    if made is not None:
-        shutil.rmtree(made, ignore_errors=True)
-        return
-    for entry in path.iterdir():
-        if entry.is_dir() and not entry.is_symlink():
-            shutil.rmtree(entry, ignore_errors=True)
-        else:
-            entry.unlink(missing_ok=True)
 
 
 async def create_project(directory: str) -> HeldProject:
