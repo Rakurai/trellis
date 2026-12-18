@@ -31,8 +31,17 @@ export type IterationOutput =
   | { state: "unavailable"; identity: string }
   | { state: "none" };
 
-/** Only ever absent in the first milestone: an unmeasured image is not a failure. */
-export type IterationAssessment = { kind: "absent" };
+/** What one measurement said: a score (zero is a score), that the evaluator kept the image and judged nothing, or that the assessment itself failed. */
+export type ObservationOutcome = { kind: "scored"; value: number } | { kind: "unjudged" } | { kind: "failed"; reason: string };
+
+/** One requested measurement of a retained output, named by what it measured. */
+export interface Observation {
+  name: string;
+  outcome: ObservationOutcome;
+}
+
+/** Absent until a measurement is requested: an unmeasured image is not a failure. Observations accumulate and keep their order. */
+export type IterationAssessment = { kind: "absent" } | { kind: "observed"; observations: Observation[] };
 
 /** The frontend's reading of one iteration; the producer's wire format is not fixed by this type. */
 export interface IterationRecord {
@@ -57,6 +66,9 @@ export interface IterationSource {
 /** The supplied source, or null while no producer is connected. */
 export const IterationContext = createContext<IterationSource | null>(null);
 
+/** The query key of an attempt's iteration record, for a composition that changes a record and needs it read again. */
+export const iterationKey = ["iteration"] as const;
+
 /**
  * The attempt's iteration record. With no source supplied the query stays disabled: nothing is read, shown or reported.
  * A supplied source that fails reports its error.
@@ -64,7 +76,7 @@ export const IterationContext = createContext<IterationSource | null>(null);
 export function useIteration(attemptId: string | null) {
   const source = useContext(IterationContext);
   return useQuery({
-    queryKey: ["iteration", attemptId ?? ""],
+    queryKey: [...iterationKey, attemptId ?? ""],
     enabled: source !== null && attemptId !== null,
     queryFn: () => {
       if (source === null) throw new Error("No iteration source is connected.");

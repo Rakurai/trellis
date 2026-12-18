@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Box, Typography } from "@mui/material";
 import { mono } from "./browseStyles";
 import { Disclosure } from "./Disclosure";
-import type { IterationChange, IterationRecord, IterationSetting } from "./iteration";
+import type { IterationChange, IterationRecord, IterationSetting, Observation } from "./iteration";
 
 const label = { fontSize: 12, fontWeight: 600, letterSpacing: ".06em", textTransform: "uppercase", color: "text.secondary", mb: 0.5 } as const;
 const text = { fontSize: 13, overflowWrap: "anywhere" } as const;
@@ -47,6 +47,18 @@ function settingWords({ requested, effective }: IterationSetting): string {
   return requested === effective ? effective : `Requested ${requested}, effective ${effective}`;
 }
 
+/** What one observation says, in the words the result page uses elsewhere: a zero is a score, unjudged and a failed assessment are neither. */
+function observationWords({ name, outcome }: Observation): string {
+  switch (outcome.kind) {
+    case "scored":
+      return `${name}: ${outcome.value}`;
+    case "unjudged":
+      return `${name}: Unjudged. The evaluator kept the image but scored nothing.`;
+    case "failed":
+      return `${name}: Evaluation failed. ${outcome.reason}`;
+  }
+}
+
 function Output({ record, imageName, identity }: { record: IterationRecord; imageName: string; identity: boolean }) {
   const { output } = record;
   return (
@@ -74,10 +86,21 @@ function Output({ record, imageName, identity }: { record: IterationRecord; imag
 
 /**
  * One iteration, read from a typed record: the output, how it ended and what changed first, then the request and the exact
- * identities beneath. It is read-only: it never offers to render, measure, publish or approve. An absent assessment is
- * plainly unmeasured, never a failure.
+ * identities beneath. It is read-only: it never offers to render, publish or approve, and it measures only through `measure`,
+ * which a composition supplies and which appears with the assessment. An absent assessment is plainly unmeasured, never a failure;
+ * once measured it lists each observation and makes no such claim.
  */
-export function IterationCard({ record, identitiesCollapsed = false, imageName }: { record: IterationRecord; identitiesCollapsed?: boolean; imageName?: string }) {
+export function IterationCard({
+  record,
+  identitiesCollapsed = false,
+  imageName,
+  measure,
+}: {
+  record: IterationRecord;
+  identitiesCollapsed?: boolean;
+  imageName?: string;
+  measure?: ReactNode;
+}) {
   const { execution, parent } = record;
   // A collapsed card keeps the exact identities behind one disclosure; the ordinary card shows them where they belong.
   const exactly = !identitiesCollapsed;
@@ -113,7 +136,18 @@ export function IterationCard({ record, identitiesCollapsed = false, imageName }
             {execution.status === "failed" && <Typography sx={text}>{execution.summary}</Typography>}
           </Part>
           <Part name="Assessment">
-            <Typography sx={text}>Not measured</Typography>
+            {record.assessment.kind === "absent" ? (
+              <Typography sx={text}>Not measured</Typography>
+            ) : (
+              <Box component="ul" aria-label="Observations" sx={list}>
+                {record.assessment.observations.map((observation, position) => (
+                  <Typography component="li" key={position} sx={{ ...text, mb: 0.5 }}>
+                    {observationWords(observation)}
+                  </Typography>
+                ))}
+              </Box>
+            )}
+            {measure}
           </Part>
           <Box component="section" aria-label="Changes" sx={{ mb: 2 }}>
             <Changes name="Requested" changes={record.changes.requested} none="Nothing was requested." />

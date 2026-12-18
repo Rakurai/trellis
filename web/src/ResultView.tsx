@@ -1,4 +1,5 @@
 import { Alert, AlertTitle, Box, Button, CircularProgress, Link, Typography } from "@mui/material";
+import type { ReactNode } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { AcceptanceRegion } from "./AcceptanceRegion";
 import { type AttemptView, useAttempt } from "./attempts";
@@ -100,7 +101,17 @@ function BranchFromHere({ attemptId }: { attemptId: string }) {
 }
 
 /** The attempt's iteration card when a source supplies it. A source that fails is reported with its reason; with none supplied nothing shows. */
-function IterationEvidence({ iteration, presented, imageName }: { iteration: ReturnType<typeof useIteration>; presented: boolean; imageName?: string }) {
+function IterationEvidence({
+  iteration,
+  presented,
+  imageName,
+  measure,
+}: {
+  iteration: ReturnType<typeof useIteration>;
+  presented: boolean;
+  imageName?: string;
+  measure?: ReactNode;
+}) {
   if (iteration.isError)
     return (
       <Alert severity="warning" sx={{ mb: 2, maxWidth: 560 }}>
@@ -108,13 +119,15 @@ function IterationEvidence({ iteration, presented, imageName }: { iteration: Ret
         <Typography sx={{ fontSize: 13 }}>{iteration.error.message}</Typography>
       </Alert>
     );
-  return iteration.data ? <IterationCard record={iteration.data} identitiesCollapsed={presented} imageName={imageName} /> : null;
+  return iteration.data ? <IterationCard record={iteration.data} identitiesCollapsed={presented} imageName={imageName} measure={measure} /> : null;
 }
 
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result } = attempt;
   const statement = result === null ? null : evidenceStatement(result.evidence);
-  const presented = useMainPresentation() !== null;
+  const presentation = useMainPresentation();
+  const presented = presentation !== null;
+  const Measure = presentation?.Measure;
   const iteration = useIteration(attempt.attempt_id);
   // On Main the card carries the first retained picture as that output, so its slot shows no second copy; any other result keeps its slot images.
   const cardSlot =
@@ -154,7 +167,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
       {attempt.explanation && (
         <Typography sx={{ fontSize: 13, mb: 2 }}>{attempt.explanation.text}</Typography>
       )}
-      <IterationEvidence iteration={iteration} presented={presented} imageName={cardSlot && `Output ${cardSlot.index}`} />
+      <IterationEvidence iteration={iteration} presented={presented} imageName={cardSlot && `Output ${cardSlot.index}`} measure={Measure && <Measure attemptId={attempt.attempt_id} />} />
       <RecordedAttemptDetails attempt={attempt} />
       {presented && (
         <Disclosure label="Checks and record details">

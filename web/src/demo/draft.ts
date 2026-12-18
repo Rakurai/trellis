@@ -60,6 +60,14 @@ export interface Draft {
   seedLocation: string | null;
   /** Whether the draft shows the drawn expected output. */
   expected: boolean;
+  /** A red tint over the picture: a directed change, tried first and applied with its run. */
+  tint?: boolean;
+  /** Inputs whose removal is waiting to be applied. Until it is, the input and its image stay in the draft. */
+  drop?: string[];
+  /** Inputs already removed from Main's workflow, so a picture is drawn without what depended on them. */
+  without?: string[];
+  /** The ready-made example project's own workflow, which has no images to choose and draws its own picture. */
+  fixture?: "rain-study";
 }
 
 const step = (title: string, type: string): DraftStep => ({ title, type, known: CATALOG.includes(type) });
@@ -69,7 +77,14 @@ export function exampleDraft(): Draft {
   return {
     origin: "example",
     fileName: null,
-    steps: [step("Composition", "LoadImage"), step("Palette", "LoadImage"), step("Texture", "LoadImage"), step("Film grain", "FilmGrain"), step("Save image", "SaveImage")],
+    steps: [
+      step("Composition", "LoadImage"),
+      step("Palette", "LoadImage"),
+      step("Texture", "LoadImage"),
+      step("Texture overlay", "ImageBlend"),
+      step("Film grain", "FilmGrain"),
+      step("Save image", "SaveImage"),
+    ],
     roles: ["Composition", "Palette", "Texture"],
     choices: {},
     grain: DEFAULT_GRAIN,
@@ -78,6 +93,24 @@ export function exampleDraft(): Draft {
     sampler: DEFAULT_SAMPLER,
     seedLocation: "Film grain",
     expected: true,
+  };
+}
+
+/** The ready-made example project's workflow, as it stands on its Main: no images to choose, one seed and the sampler. */
+export function rainDraft(): Draft {
+  return {
+    origin: "example",
+    fileName: null,
+    steps: [step("Empty latent", "EmptyLatentImage"), step("Sampler", "KSampler"), step("Save image", "SaveImage")],
+    roles: [],
+    choices: {},
+    grain: null,
+    seed: "0",
+    seedPolicy: "fixed",
+    sampler: DEFAULT_SAMPLER,
+    seedLocation: "Sampler",
+    expected: false,
+    fixture: "rain-study",
   };
 }
 
@@ -139,7 +172,7 @@ export const seedValid = (draft: Draft) => draft.seedPolicy === "random" || /^\d
 /** What still stands between the draft and a review the operator can approve, in the order to do it. */
 export function needs(draft: Draft): string[] {
   return [
-    ...draft.roles.filter((role) => draft.choices[role] === undefined).map((role) => `Choose an image for ${role}`),
+    ...draft.roles.filter((role) => !(draft.drop ?? []).includes(role) && draft.choices[role] === undefined).map((role) => `Choose an image for ${role}`),
     ...missingSteps(draft).map((each) => `${each.type} is not available here`),
     ...(draft.grain !== null && !grainValid(draft.grain) ? ["Set film grain between 0 and 1"] : []),
     ...(seedValid(draft) ? [] : ["Give the seed as a whole number"]),
@@ -163,6 +196,8 @@ export function reviewOf(draft: Draft, purposeOf: (role: string, pictureId: stri
 
 /** What makes two drafts the same candidate: the images, grain, sampler and how the seed is chosen. Approving an unchanged draft is the same request. */
 export function fingerprint(draft: Draft): string {
+  // What only a directed change sets is added only when it is set, so a draft without one keeps the fingerprint it always had.
+  const directed = [...(draft.tint ? ["tint"] : []), ...(draft.drop ?? []).map((role) => `drop ${role}`), ...(draft.without ?? []).map((role) => `without ${role}`)];
   return JSON.stringify([
     draft.origin,
     draft.fileName,
@@ -170,8 +205,91 @@ export function fingerprint(draft: Draft): string {
     draft.grain === null ? null : Number(draft.grain),
     draft.sampler,
     draft.seedPolicy === "fixed" ? draft.seed.trim() : "random",
+    ...(directed.length === 0 ? [] : [directed]),
   ]);
 }
 
 /** Whether the draft can be approved now: every image chosen and every setting valid. */
 export const approvable = (draft: Draft) => needs(draft).length === 0;
+
+/** Whether an input has a step that exists only for it: its own, or one named for it, such as "Texture overlay" for Texture. */
+const dependsOn = (role: string, step: DraftStep) => step.title === role || step.title.startsWith(`${role} `);
+
+/** The steps that go with an input when it is removed, apart from the input itself. */
+export const dependentSteps = (draft: Draft, role: string): DraftStep[] => draft.steps.filter((each) => each.title !== role && dependsOn(role, each));
+
+/** The draft once its waiting removals are applied: those inputs, their images and what depended on them are gone. */
+export function settle(draft: Draft): Draft {
+  const gone = draft.drop ?? [];
+  if (gone.length === 0) return draft;
+  return {
+    ...draft,
+    roles: draft.roles.filter((role) => !gone.includes(role)),
+    choices: Object.fromEntries(Object.entries(draft.choices).filter(([role]) => !gone.includes(role))),
+    steps: draft.steps.filter((each) => !gone.some((role) => dependsOn(role, each))),
+    without: [...(draft.without ?? []), ...gone],
+    drop: [],
+  };
+}
+
+/** Whether the draft asks for something its basis, the version Main holds, does not have. */
+export const changed = (basis: Draft, draft: Draft) => fingerprint(basis) !== fingerprint(draft);
+
+/** What applying the draft to its basis would change, in plain words and in the order an operator thinks of it. Replacing an image and removing its input read differently. */
+export function changesOf(basis: Draft, draft: Draft, nameOf: (pictureId: string) => string): string[] {
+  const words: string[] = [];
+  if (draft.tint && !basis.tint) words.push("Add a red tint to the picture");
+  if (!draft.tint && basis.tint) words.push("Take the red tint off the picture");
+  for (const role of draft.roles) {
+    if ((draft.drop ?? []).includes(role)) {
+      const goes = dependentSteps(draft, role).map((each) => each.title);
+      words.push(`Remove ${role}: its input${goes.length === 0 ? "" : ` and ${goes.join(", ")}`} leave${goes.length === 0 ? "s" : ""} the workflow`);
+      continue;
+    }
+    const before = basis.choices[role];
+    const after = draft.choices[role];
+    if (after === undefined || before === after) continue;
+    words.push(before === undefined ? `Choose ${nameOf(after)} for ${role}` : `Replace the ${role} image: ${nameOf(before)} becomes ${nameOf(after)}. The input stays`);
+  }
+  for (const role of basis.roles) if (!draft.roles.includes(role)) words.push(`${role} is no longer an input`);
+  if (draft.grain !== basis.grain && draft.grain !== null) words.push(`Film grain ${basis.grain ?? "none"} becomes ${draft.grain}`);
+  if (draft.sampler !== basis.sampler) words.push(`Sampler ${samplerLabel(basis.sampler)} becomes ${samplerLabel(draft.sampler)}`);
+  if (draft.seedPolicy !== basis.seedPolicy) words.push(draft.seedPolicy === "random" ? "Seed: a random draw for each render replaces the fixed seed" : `Seed: use ${draft.seed.trim()} every time`);
+  else if (draft.seedPolicy === "fixed" && draft.seed.trim() !== basis.seed.trim()) words.push(`Seed ${basis.seed.trim()} becomes ${draft.seed.trim()}`);
+  return words;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The operator's waiting change laid over a basis that has moved: whatever the operator changed from the basis they started from is
+ * kept, and everything else is the new basis's own, so the other change is not undone by applying this one.
+ */
+export function rebase(was: Draft, mine: Draft, now: Draft): Draft {
+  const keep = <Key extends keyof Draft>(key: Key): Draft[Key] => (same(mine[key], was[key]) ? now[key] : mine[key]);
+  return {
+    ...now,
+    tint: keep("tint"),
+    drop: (keep("drop") ?? []).filter((role) => now.roles.includes(role)),
+    choices: Object.fromEntries(
+      now.roles.flatMap((role) => {
+        const picked = same(mine.choices[role], was.choices[role]) ? now.choices[role] : mine.choices[role];
+        return picked === undefined ? [] : [[role, picked]];
+      }),
+    ),
+    grain: keep("grain"),
+    sampler: keep("sampler"),
+    seed: keep("seed"),
+    seedPolicy: keep("seedPolicy"),
+  };
+}
+
+/** What someone else changing Main while a run is in progress does, so that the run's own base is no longer Main's: a different grain, or a different sampler where there is no grain. */
+export function elsewhereChange(basis: Draft): { draft: Draft; words: string } {
+  if (basis.grain !== null) {
+    const grain = Number(basis.grain) >= 0.5 ? "0.2" : "0.6";
+    return { draft: { ...basis, grain }, words: `Film grain ${basis.grain} becomes ${grain}` };
+  }
+  const sampler = basis.sampler === "uni_pc" ? DEFAULT_SAMPLER : "uni_pc";
+  return { draft: { ...basis, sampler }, words: `Sampler ${samplerLabel(basis.sampler)} becomes ${samplerLabel(sampler)}` };
+}

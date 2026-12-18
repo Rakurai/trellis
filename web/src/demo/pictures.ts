@@ -167,7 +167,8 @@ const SURFACES: Record<string, () => { body: string; defs: string }> = {
 export interface IllustrationChoices {
   composition: string | undefined;
   palette: string | undefined;
-  texture: string | undefined;
+  /** The texture picture's id; undefined draws the first, and null draws no surface at all because the input was removed. */
+  texture: string | null | undefined;
   /** Film grain, 0 to 1; a value outside that or not a number draws none. */
   grain: number;
   /** Varies only the grain's pattern, so a different seed draws a different but alike picture. */
@@ -182,9 +183,9 @@ export interface IllustrationChoices {
 export function illustrate(choices: IllustrationChoices): string {
   const composition = choices.composition && SCENES[choices.composition] ? choices.composition : "composition-harbor";
   const palette = choices.palette && PALETTES[choices.palette] ? choices.palette : "palette-dusk";
-  const texture = choices.texture && SURFACES[choices.texture] ? choices.texture : "texture-fine-grain";
+  const texture = choices.texture === null ? null : choices.texture && SURFACES[choices.texture] ? choices.texture : "texture-fine-grain";
   const scene = (SCENES[composition] ?? SCENES["composition-harbor"])?.(PALETTES[palette] ?? []);
-  const surface = SURFACES[texture]?.();
+  const surface = texture === null ? undefined : SURFACES[texture]?.();
   const strength = Number.isFinite(choices.grain) ? Math.min(1, Math.max(0, choices.grain)) : 0;
   const noise = Math.abs(Math.trunc(choices.seed ?? 3)) % 997;
   const film =
@@ -195,4 +196,21 @@ export function illustrate(choices: IllustrationChoices): string {
           body: `<rect width="${W}" height="${H}" filter="url(#film)" opacity="${(strength * 0.95).toFixed(2)}" style="mix-blend-mode:overlay"/>`,
         };
   return svg((scene?.body ?? "") + (surface?.body ?? "") + film.body, (scene?.defs ?? "") + (surface?.defs ?? "") + film.defs);
+}
+
+const SVG_ADDRESS = "data:image/svg+xml;charset=utf-8,";
+
+/** The wash a red tint lays over a picture: strong enough to read as red at a glance and to show in a count of its red share. */
+const RED_WASH = `<rect x="-5000" y="-5000" width="10000" height="10000" fill="#e0262e" fill-opacity=".42"/>`;
+
+/**
+ * The same synthetic picture under a red tint: one more layer over everything it draws. A picture that is not one of the demo's
+ * own inline drawings is returned as it is.
+ */
+export function tinted(src: string): string {
+  if (!src.startsWith(SVG_ADDRESS)) return src;
+  const drawing = decodeURIComponent(src.slice(SVG_ADDRESS.length));
+  const end = drawing.lastIndexOf("</svg>");
+  if (end < 0) return src;
+  return `${SVG_ADDRESS}${encodeURIComponent(drawing.slice(0, end) + RED_WASH + drawing.slice(end))}`;
 }

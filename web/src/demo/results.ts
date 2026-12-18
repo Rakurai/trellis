@@ -1,7 +1,8 @@
 import type { components } from "../api/schema";
-import type { IterationRecord } from "../iteration";
+import type { IterationRecord, Observation } from "../iteration";
 import { type Draft, samplerLabel } from "./draft";
-import { illustrate, pictureById } from "./pictures";
+import { rainStudyImage } from "./landscape";
+import { illustrate, pictureById, tinted } from "./pictures";
 
 /**
  * What approving a prepared draft leaves behind in the demo, and how each surface reads it. An approved attempt is one simulated
@@ -11,6 +12,17 @@ import { illustrate, pictureById } from "./pictures";
 
 type Schemas = components["schemas"];
 
+/** How a run on established Main began: from which revision, by which way, and what it changed. */
+export interface RunOrigin {
+  kind: "apply" | "again" | "elsewhere";
+  /** The revision it began from. */
+  base: number;
+  /** The result that revision came from. */
+  from: string;
+  /** What it changed, in words. Run again changes nothing. */
+  change: string[];
+}
+
 /** One approved attempt as the session keeps it: the draft exactly as it was approved. */
 export interface StoredAttempt {
   id: string;
@@ -18,6 +30,10 @@ export interface StoredAttempt {
   fingerprint: string;
   /** How many conversation records existed when it was approved. */
   position: number;
+  /** Present for a run on established Main; a draft approved while Main was empty has none. */
+  run?: RunOrigin;
+  /** The simulated render failed: the attempt keeps its record and no picture. */
+  failed?: boolean;
 }
 
 const RUN_CONFIG_VERSION = "demo-config";
@@ -36,58 +52,89 @@ export const filenameFor = (role: string) => `${role.toLowerCase().replace(/[^a-
 /** The identity of the chosen picture's bytes. */
 export const identityOf = (pictureId: string) => `demo-bytes:${hash(pictureById(pictureId)?.src ?? pictureId)}`;
 
-/** The seed the attempt took effect with: the typed one, kept as a number, or a repeatable draw for a random policy. */
-export function effectiveSeed(draft: Draft, fingerprint: string): string {
+/** What makes a run its own: the request alone for a draft approved on empty Main, and the run itself for each one made on established Main. */
+const identityKey = (attempt: StoredAttempt) => (attempt.run ? `${attempt.fingerprint}#${attempt.id}` : attempt.fingerprint);
+
+/** The seed the attempt took effect with: the typed one, kept as a number, or a draw of its own for a random policy. */
+export function effectiveSeed(attempt: StoredAttempt): string {
+  const { draft } = attempt;
   if (draft.seedPolicy === "fixed") return draft.seed.trim().replace(/^0+(?=\d)/, "");
-  return String(parseInt(hash(fingerprint), 16) % 1_000_000);
+  return String(parseInt(hash(identityKey(attempt)), 16) % 1_000_000);
 }
 
-/** The picture an approved draft produced. */
-export function resultPicture(attempt: StoredAttempt): string {
-  const { draft } = attempt;
-  return illustrate({
-    composition: draft.choices["Composition"],
-    palette: draft.choices["Palette"],
-    texture: draft.choices["Texture"],
-    grain: draft.grain === null ? 0 : Number(draft.grain),
-    seed: Number(effectiveSeed(draft, attempt.fingerprint)),
-  });
+/** The picture a set of choices draws: the workflow's own, tinted when the tint is on. */
+export function pictureOf(draft: Draft, seed: number): string {
+  const picture =
+    draft.fixture === "rain-study"
+      ? rainStudyImage
+      : illustrate({
+          composition: draft.choices["Composition"],
+          palette: draft.choices["Palette"],
+          texture: (draft.without ?? []).includes("Texture") || (draft.drop ?? []).includes("Texture") ? null : draft.choices["Texture"],
+          grain: draft.grain === null ? 0 : Number(draft.grain),
+          seed,
+        });
+  return draft.tint ? tinted(picture) : picture;
+}
+
+/** The picture an approved draft produced, or null for a run that failed. */
+export function resultPicture(attempt: StoredAttempt): string | null {
+  return attempt.failed ? null : pictureOf(attempt.draft, Number(effectiveSeed(attempt)));
 }
 
 const choiceName = (role: string, pictureId: string) => pictureById(pictureId)?.name ?? `${role} ${pictureId}`;
 
-/** The iteration record the card and the Main strip read. */
-export function recordOf(attempt: StoredAttempt, number: number): IterationRecord {
-  const { draft } = attempt;
+const FAILURE = "The simulated render failed. Nothing was published and Main is unchanged.";
+
+/** What the rain study's own record says besides the seed, which a run of its workflow carries over unchanged. */
+const RAIN_SETTINGS = [
+  { name: "steps", requested: "28", effective: "28" },
+  { name: "size", requested: "1024 × 640", effective: "1024 × 640" },
+];
+
+/** The iteration record the card and the Main strip read. `parent` is the identity of the record the run began from, when it began from one. */
+export function recordOf(attempt: StoredAttempt, number: number, observations: Observation[] = [], parent = attempt.run ? `it-${attempt.run.from}` : null): IterationRecord {
+  const { draft, run } = attempt;
   const chosen = draft.roles.flatMap((role) => (draft.choices[role] === undefined ? [] : [{ role, id: draft.choices[role] }]));
   const labels = [...chosen.map(({ role, id }) => ({ label: `${role}: ${choiceName(role, id)}` })), ...(draft.grain === null ? [] : [{ label: `Film grain ${draft.grain}` }])];
-  const seed = effectiveSeed(draft, attempt.fingerprint);
+  const seed = effectiveSeed(attempt);
+  const words = run?.kind === "again" ? ["Run again with the same settings"] : (run?.change ?? []);
+  const picture = resultPicture(attempt);
   return {
     id: `it-${attempt.id}`,
     title: `Result ${number}`,
-    request: { text: `Prepared on Main: ${labels.map((each) => each.label).join(", ")}.` },
-    parent: { kind: "empty_origin" },
-    changes: { requested: labels, applied: labels },
+    request: {
+      text: run
+        ? run.kind === "again"
+          ? `Run again from Main revision ${run.base} with its settings.`
+          : `${run.kind === "elsewhere" ? "Made elsewhere on Main revision" : "Directed on Main revision"} ${run.base}: ${words.join("; ")}.`
+        : `Prepared on Main: ${labels.map((each) => each.label).join(", ")}.`,
+    },
+    parent: parent === null ? { kind: "empty_origin" } : { kind: "iteration", id: parent, workflow_version: RUN_CONFIG_VERSION },
+    changes: run ? { requested: words.map((label) => ({ label })), applied: failedOr(attempt, words) } : { requested: labels, applied: labels },
     inputs: chosen.map(({ role, id }) => ({ role, identity: identityOf(id), filename: filenameFor(role) })),
     settings: [
       { name: "sampler", requested: samplerLabel(draft.sampler), effective: samplerLabel(draft.sampler) },
       ...(draft.grain === null ? [] : [{ name: "grain", requested: draft.grain, effective: draft.grain }]),
+      ...(draft.tint ? [{ name: "tint", requested: "red", effective: "red" }] : []),
       { name: "seed", requested: draft.seedPolicy === "fixed" ? draft.seed.trim() : "random draw", effective: seed },
+      ...(draft.fixture === "rain-study" ? RAIN_SETTINGS : []),
     ],
-    execution: { status: "succeeded" },
-    output: { state: "retained", identity: `demo-output:${hash(attempt.fingerprint)}`, url: resultPicture(attempt) },
-    assessment: { kind: "absent" },
+    execution: attempt.failed ? { status: "failed", summary: FAILURE } : { status: "succeeded" },
+    output: picture === null ? { state: "none" } : { state: "retained", identity: `demo-output:${hash(identityKey(attempt))}`, url: picture },
+    assessment: observations.length === 0 ? { kind: "absent" } : { kind: "observed", observations },
   };
 }
 
-const slotOf = (attempt: StoredAttempt) =>
-  ({
-    slot_id: "output-1",
-    index: 1,
-    status: "scored",
-    scores: {},
-    image: { kind: "available", url: resultPicture(attempt) },
-  }) satisfies Schemas["ScoredSlot"];
+/** What a failed run applied: nothing. */
+const failedOr = (attempt: StoredAttempt, words: string[]) => (attempt.failed ? [] : words.map((label) => ({ label })));
+
+/** The attempt's one output: scored with its picture, or a render that failed and made none. */
+function slotOf(attempt: StoredAttempt): Schemas["ScoredSlot"] | Schemas["RenderFailedSlot"] {
+  const picture = resultPicture(attempt);
+  if (picture === null) return { slot_id: "output-1", index: 1, status: "render_failed" };
+  return { slot_id: "output-1", index: 1, status: "scored", scores: {}, image: { kind: "available", url: picture } };
+}
 
 const positionOf = (attempt: StoredAttempt) => ({ kind: "at_revision", revision: attempt.position }) as const;
 
@@ -107,15 +154,15 @@ export function attemptView(attempt: StoredAttempt): Schemas["AttemptView"] {
   return {
     attempt_id: attempt.id,
     state: "complete",
-    failed: false,
+    failed: attempt.failed === true,
     run_config_version: RUN_CONFIG_VERSION,
-    seeds: [Number(effectiveSeed(attempt.draft, attempt.fingerprint))],
+    seeds: [Number(effectiveSeed(attempt))],
     output_count: 1,
     bindings: [],
     link: linkOf(attempt.id),
     conversation_position: positionOf(attempt),
     can_fork: false,
-    error_details: { state: "not_recorded" },
+    error_details: attempt.failed ? { state: "recorded", phase: "render", code: "simulated_failure", message: FAILURE, node_id: null, prose: null } : { state: "not_recorded" },
     explanation: null,
     result: { evaluation_version: EVALUATION_VERSION, evidence: { kind: "unrecorded" }, slots: [slot], conversation_position: positionOf(attempt), checks: {} },
   };
@@ -138,7 +185,7 @@ export function revisionView(attempt: StoredAttempt, number: number): Schemas["R
   };
 }
 
-/** The acceptance review: offered while Main has no revision, refused with the studio's own reason once it has one. */
+/** The acceptance review: offered while Main has no revision, refused with the studio's own reason once it has one. `mainRevision` is the revision the result stands at: the one it made, or else the latest. */
 export function acceptanceOf(attempt: StoredAttempt, mainRevision: number | null): Schemas["AcceptanceReview"] {
   if (mainRevision !== null)
     return {

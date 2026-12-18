@@ -38,6 +38,8 @@ export interface ImageInput {
   purpose: string;
   pictures: Picture[];
   chosen: string | undefined;
+  /** Taking the input out of the workflow, offered beside the input it affects. Choosing another image replaces it and keeps the input. */
+  remove?: { label: string; onRemove: () => void };
 }
 
 function Choice({ picture, checked, role, onChoose }: { picture: Picture; checked: boolean; role: string; onChoose: () => void }) {
@@ -81,6 +83,11 @@ function Slot({ input, onChoose }: { input: ImageInput; onChoose: (role: string,
         <Typography component="span" sx={quiet}>
           {input.purpose}
         </Typography>
+        {input.remove && (
+          <Button size="small" color="inherit" onClick={input.remove.onRemove} sx={{ ml: "auto", color: "text.secondary", fontSize: 12, textTransform: "none" }}>
+            {input.remove.label}
+          </Button>
+        )}
       </Box>
       <Box role="radiogroup" aria-label={role} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
         {input.pictures.map((picture) => (
@@ -182,7 +189,20 @@ export function SettingsControls(props: SettingsProps) {
 }
 
 /** The picture the choices would draw, as they stand. Once the draft has been approved as it is, the result holds that picture instead. */
-export function DraftPreview({ src, approved }: { src: string; approved: Destination | null }) {
+export function DraftPreview({
+  src,
+  approved,
+  alt = "Expected output of this workflow",
+  caption = "Expected output: your Composition's layout in your Palette, with your Texture and film grain.",
+  width,
+}: {
+  src: string;
+  approved: Destination | null;
+  alt?: string;
+  caption?: string;
+  /** A narrower picture than the column, for a preview that sits beside other things. */
+  width?: number | string;
+}) {
   if (approved)
     return (
       <Box sx={{ ...card, p: 1.5 }}>
@@ -194,9 +214,9 @@ export function DraftPreview({ src, approved }: { src: string; approved: Destina
     );
   return (
     <Box component="figure" sx={{ ...card, m: 0, p: 1 }}>
-      <Box component="img" src={src} alt="Expected output of this workflow" sx={{ width: "100%", borderRadius: "6px", display: "block" }} />
+      <Box component="img" src={src} alt={alt} sx={{ width: width ?? "100%", maxWidth: "100%", borderRadius: "6px", display: "block" }} />
       <Typography component="figcaption" sx={{ ...quiet, p: "5px 4px 1px", fontSize: 12 }}>
-        Expected output: your Composition's layout in your Palette, with your Texture and film grain.
+        {caption}
       </Typography>
     </Box>
   );
@@ -213,15 +233,35 @@ export interface ReviewProps {
   /** The line under the approval. */
   note: string;
   onApprove: () => void;
+  /** What the approval is called. */
+  approveLabel?: string;
+  /** What this version changes from the one it started from, when it is a change to existing work. */
+  changes?: string[];
+  /** Something the operator should know before approving, such as a base that has moved. */
+  notice?: string;
 }
 
 /** What the draft would use, the cost, and the one thing to do next, together: the approval is here, beside the cost. */
-export function DraftReview({ bindings, settings, cost, next, approved, note, onApprove }: ReviewProps) {
+export function DraftReview({ bindings, settings, cost, next, approved, note, onApprove, approveLabel = "Approve this version", changes = [], notice }: ReviewProps) {
   return (
     <Box component="section" aria-label="What this version will run" sx={{ ...card, display: "flex", flexDirection: "column", gap: 1, p: 1.5, borderColor: next === null ? "rgba(107,214,168,.45)" : "#2A2E35" }}>
       <Typography component="h3" sx={heading}>
         What this version will run
       </Typography>
+      {notice && (
+        <Typography role="note" sx={{ fontSize: 12.5, color: "warning.main" }}>
+          {notice}
+        </Typography>
+      )}
+      {changes.length > 0 && (
+        <Box component="ul" aria-label="Changes to make" sx={{ m: 0, p: 0, pl: 2, display: "flex", flexDirection: "column", gap: 0.25 }}>
+          {changes.map((change) => (
+            <Typography component="li" key={change} sx={{ fontSize: 12.5 }}>
+              {change}
+            </Typography>
+          ))}
+        </Box>
+      )}
       <Box component="dl" aria-label="Images" sx={{ m: 0, display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 1.25, rowGap: 0.25, fontSize: 12.5 }}>
         {bindings.map((binding) => (
           <Fragment key={binding.slot}>
@@ -254,7 +294,7 @@ export function DraftReview({ bindings, settings, cost, next, approved, note, on
           </Link>
         ) : next === null ? (
           <Button variant="contained" size="small" onClick={onApprove}>
-            Approve this version
+            {approveLabel}
           </Button>
         ) : (
           <Typography role="status" sx={{ ...quiet, textAlign: "right", color: "warning.main" }}>{`Next: ${next}`}</Typography>

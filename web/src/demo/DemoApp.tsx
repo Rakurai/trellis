@@ -3,8 +3,9 @@ import { ThemeProvider } from "@mui/material/styles";
 import { useState } from "react";
 import { App } from "../App";
 import { theme } from "../theme";
-import { DemoSessionContext, demoMainPresentation } from "./PrepareMain";
+import { demoMainPresentation } from "./PrepareMain";
 import { DemoSession } from "./session";
+import { DemoSessionContext } from "./sessionContext";
 
 const BAR_HEIGHT = 40;
 
@@ -53,7 +54,7 @@ export function DemoApp({ storage }: { storage: Storage }) {
         <DemoBar onReset={reset} />
         <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
           <DemoSessionContext.Provider value={session}>
-            <App key={starts} api={session.api} iterations={session.iterations} projects={session.directory} main={demoMainPresentation} />
+            <App key={starts} api={session.api} events={session.events} iterations={session.iterations} projects={session.directory} main={demoMainPresentation} />
           </DemoSessionContext.Provider>
         </Box>
       </Box>

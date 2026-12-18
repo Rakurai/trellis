@@ -7,7 +7,8 @@ export interface ResultItem {
   id: string;
   label: string;
   link: string;
-  picture: string;
+  /** The result's picture, or null for a run that made none. */
+  picture: string | null;
   tag: { text: string; accepted: boolean } | null;
 }
 
@@ -49,7 +50,12 @@ export function ResultsStrip({ results, current, change }: { results: ResultItem
                   "&:hover": { bgcolor: "#22262D" },
                 }}
               >
-                {!open && <Box component="img" src={result.picture} alt="" sx={{ width: 56, height: 35, objectFit: "cover", borderRadius: "4px", display: "block" }} />}
+                {!open &&
+                  (result.picture === null ? (
+                    <Box aria-hidden sx={{ width: 56, height: 35, borderRadius: "4px", border: "1px dashed #3A3F47", flex: "none" }} />
+                  ) : (
+                    <Box component="img" src={result.picture} alt="" sx={{ width: 56, height: 35, objectFit: "cover", borderRadius: "4px", display: "block" }} />
+                  ))}
                 <Box component="span" sx={{ display: "flex", flexDirection: "column", lineHeight: 1.25 }}>
                   <Box component="span" sx={{ fontSize: 12.5, fontWeight: 600 }}>
                     {result.label}
