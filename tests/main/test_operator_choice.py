@@ -82,8 +82,9 @@ def test_accepting_a_result_with_failed_or_unverified_checks_publishes_its_evide
     assert evidence["outputs"][0]["image"]["sha256"] == sha256(fake_png(1234))
     assert set(evidence) == {"format", "evaluation_version", "checks", "outputs", "aggregates"}
     assert blob(baseline.path, tip, "run-config.json") == blob(baseline.path, version, "run-config.json")
-    assert tree_names(baseline.path, tip) == sorted(
-        ["trellis-project.json", "workflow.json", "run-config.json", "main-revision.json", EVIDENCE_RECORD]
+    # Main also holds the launched target beside these records; `test_accepted_root` pins that tree exactly.
+    assert {"trellis-project.json", "workflow.json", "run-config.json", "main-revision.json", EVIDENCE_RECORD} <= set(
+        tree_names(baseline.path, tip)
     )
     assert [slot["image"]["kind"] for slot in revision["outputs"]] == ["available"]
     assert git(baseline.path, "status", "--porcelain") == ""

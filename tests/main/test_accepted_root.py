@@ -49,7 +49,7 @@ from substitute_engine import fake_png
 
 REVISION = "/api/project/main/revisions/1"
 SEED_ZERO = complete_run_config(budget={"seeds": [0], "output_count": 1})
-IMPORTED_SETTINGS: dict[str, object] = {"request_timeout": 90}
+IMPORTED_SETTINGS: dict[str, object] = {"run_timeout_s": 90}
 
 
 def test_accepting_publishes_the_launched_target_at_the_root_beside_revision_one(
@@ -199,6 +199,31 @@ def test_an_operator_file_the_target_would_overwrite_refuses_acceptance_by_name_
         retried = accept(studio, attempt_id, token)
 
         assert retried.status_code == 200 and retried.json()["number"] == 1
+    assert git(baseline.path, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+@pytest.mark.parametrize("name", ["template.json", "clo/manifest.json"])
+def test_an_operator_file_committed_on_main_at_a_target_path_is_never_silently_replaced(
+    baseline: BaselineProject, engine: SubstituteEngine, name: str
+) -> None:
+    """Unlike a working file, a committed one leaves a clean tree, so only the published tree can show the overwrite."""
+    content = "the operator's committed file\n"
+    (baseline.path / name).parent.mkdir(exist_ok=True)
+    commit_on_main(baseline.path, name, content)
+    with open_studio(baseline.path, engine) as studio:
+        _, attempt_id = finished_result(studio, baseline, engine, SEED_ZERO)
+        token = reviewed_token(studio, attempt_id)
+        before = capture(baseline.path)
+
+        refused = accept(studio, attempt_id, token)
+
+        assert refused.status_code == 409
+        assert name in error_of(refused)[1]
+        assert capture(baseline.path) == before
+        assert revision_commits(baseline.path) == []
+    tip = git(baseline.path, "rev-parse", "refs/heads/main")
+    assert blob(baseline.path, tip, name) == content.encode()
+    assert (baseline.path / name).read_text() == content
     assert git(baseline.path, "status", "--porcelain", "--untracked-files=all") == ""
 
 
