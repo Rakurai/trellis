@@ -33,7 +33,7 @@ export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (
   const api = useApi();
   const queries = useQueryClient();
   const [draft, setDraft] = useState("");
-  const example = useMainPresentation()?.example ?? null;
+  const Suggestion = useMainPresentation()?.Suggestion;
 
   const thread = useQuery({
     queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId),
@@ -112,7 +112,7 @@ export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (
       >
         <Box sx={{ mt: "auto" }} />
         {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
-        {thread.data && entries.length === 0 && example === null && <Typography sx={muted}>No messages yet</Typography>}
+        {thread.data && entries.length === 0 && Suggestion === undefined && <Typography sx={muted}>No messages yet</Typography>}
         {entries.map((entry) => {
           if (entry.kind === "operator") return <OperatorTurn key={entry.id} text={entry.text} />;
           if (entry.kind === "fork_divider") return <ForkDivider key="fork-divider" entry={entry} />;
@@ -130,13 +130,7 @@ export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (
         {refused && <Alert severity="info">A reply is still in progress. Send your message when it finishes, or stop the reply.</Alert>}
         {send.isError && <Alert severity="error">{send.error.message}</Alert>}
         {stop.isError && <Alert severity="error">{stop.error.message}</Alert>}
-        {example !== null && forkId === undefined && (
-          <Box>
-            <Button size="small" variant="text" onClick={() => setDraft(example.text)} sx={{ textTransform: "none", fontSize: 12.5, px: 0.5 }}>
-              {example.label}
-            </Button>
-          </Box>
-        )}
+        {Suggestion && forkId === undefined && <Suggestion onUse={setDraft} />}
         <TextField
           size="small"
           label="Message"

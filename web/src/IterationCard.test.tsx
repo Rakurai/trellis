@@ -107,3 +107,30 @@ test("the card offers no action that renders, measures, publishes or approves", 
   expect(card.queryAllByRole("button")).toEqual([]);
   expect(card.queryByRole("link", { name: /run|measure|accept|approve|publish/i })).toBeNull();
 });
+
+test("observations list each measurement apart: a zero, an unjudged image and a failed assessment read differently, and none claims the image is unmeasured", () => {
+  const card = open({
+    assessment: {
+      kind: "observed",
+      observations: [
+        { name: "Silhouette match", outcome: { kind: "scored", value: 0 } },
+        { name: "Palette distance", outcome: { kind: "unjudged" } },
+        { name: "Fine detail", outcome: { kind: "failed", reason: "The measurement could not be completed." } },
+      ],
+    },
+  });
+  const items = within(card.getByRole("region", { name: "Assessment" })).getAllByRole("listitem");
+  expect(items.map((item) => item.textContent)).toEqual([
+    "Silhouette match: 0",
+    "Palette distance: Unjudged. The evaluator kept the image but scored nothing.",
+    "Fine detail: Evaluation failed. The measurement could not be completed.",
+  ]);
+  expect(card.queryByText("Not measured")).toBeNull();
+});
+
+test("a measurement the presentation supplies appears with the assessment, and an unmeasured card keeps saying so", () => {
+  render(<IterationCard record={iterationRecord()} measure={<button type="button">Measure something</button>} />);
+  const assessment = within(within(screen.getByRole("region", { name: "Iteration" })).getByRole("region", { name: "Assessment" }));
+  expect(assessment.getByText("Not measured")).toBeVisible();
+  expect(assessment.getByRole("button", { name: "Measure something" })).toBeVisible();
+});

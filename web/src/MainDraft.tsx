@@ -38,14 +38,16 @@ export interface ImageInput {
   purpose: string;
   pictures: Picture[];
   chosen: string | undefined;
+  /** Taking the input out of the workflow, offered beside the input it affects. Choosing another image replaces it and keeps the input. */
+  remove?: { label: string; onRemove: () => void };
 }
 
-function Choice({ picture, checked, role, onChoose }: { picture: Picture; checked: boolean; role: string; onChoose: () => void }) {
+function Choice({ picture, checked, role, onChoose, compact }: { picture: Picture; checked: boolean; role: string; onChoose: () => void; compact: boolean }) {
   return (
     <Box
       component="label"
       sx={{
-        width: 104,
+        width: compact ? 88 : 104,
         display: "flex",
         flexDirection: "column",
         gap: 0.5,
@@ -60,7 +62,7 @@ function Choice({ picture, checked, role, onChoose }: { picture: Picture; checke
       }}
     >
       <Box component="input" type="radio" name={`image-${role}`} checked={checked} onChange={onChoose} sx={hidden} />
-      <Box component="img" src={picture.src} alt="" sx={{ width: "100%", height: 58, objectFit: "cover", borderRadius: "5px", display: "block" }} />
+      <Box component="img" src={picture.src} alt="" sx={{ width: "100%", height: compact ? 48 : 58, objectFit: "cover", borderRadius: "5px", display: "block" }} />
       <Typography component="span" sx={{ fontSize: 12, lineHeight: 1.3, fontWeight: checked ? 600 : 400 }}>
         {picture.name}
       </Typography>
@@ -69,22 +71,27 @@ function Choice({ picture, checked, role, onChoose }: { picture: Picture; checke
 }
 
 /** One image input: what it contributes, the pictures to choose from side by side, and what the chosen one is for. */
-function Slot({ input, onChoose }: { input: ImageInput; onChoose: (role: string, pictureId: string) => void }) {
+function Slot({ input, onChoose, compact }: { input: ImageInput; onChoose: (role: string, pictureId: string) => void; compact: boolean }) {
   const { role } = input;
   const chosen = input.pictures.find((picture) => picture.id === input.chosen);
   return (
     <Box component="section" aria-labelledby={`slot-${role}`} sx={{ ...card, p: 1.5 }}>
-      <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 1 }}>
+      <Box sx={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: 1, mb: 1 }}>
         <Typography id={`slot-${role}`} component="h3" sx={heading}>
           {role}
         </Typography>
         <Typography component="span" sx={quiet}>
           {input.purpose}
         </Typography>
+        {input.remove && (
+          <Button size="small" variant="outlined" color="inherit" onClick={input.remove.onRemove} sx={{ ml: "auto", fontSize: 12, textTransform: "none" }}>
+            {input.remove.label}
+          </Button>
+        )}
       </Box>
       <Box role="radiogroup" aria-label={role} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
         {input.pictures.map((picture) => (
-          <Choice key={picture.id} picture={picture} role={role} checked={picture.id === chosen?.id} onChoose={() => onChoose(role, picture.id)} />
+          <Choice key={picture.id} picture={picture} role={role} checked={picture.id === chosen?.id} onChoose={() => onChoose(role, picture.id)} compact={compact} />
         ))}
       </Box>
       <Typography sx={{ ...quiet, mt: 1, color: chosen ? "text.primary" : "warning.main" }}>{chosen ? `${chosen.name}: ${chosen.purpose}` : "Choose an image"}</Typography>
@@ -92,13 +99,13 @@ function Slot({ input, onChoose }: { input: ImageInput; onChoose: (role: string,
   );
 }
 
-/** The images as parallel inputs to one generation: side by side in meaning, none feeding another. */
-export function ImageInputs({ inputs, onChoose }: { inputs: ImageInput[]; onChoose: (role: string, pictureId: string) => void }) {
+/** The images as parallel inputs to one generation: side by side in meaning, none feeding another. `compact` fits three choices across a narrow column. */
+export function ImageInputs({ inputs, onChoose, compact = false }: { inputs: ImageInput[]; onChoose: (role: string, pictureId: string) => void; compact?: boolean }) {
   return (
     <Box component="section" aria-label="Image inputs" sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       {inputs.length > 0 && <Typography sx={quiet}>{`${inputs.length === 1 ? "This image shapes" : "These images each shape"} one result, together with the settings below.`}</Typography>}
       {inputs.map((input) => (
-        <Slot key={input.role} input={input} onChoose={onChoose} />
+        <Slot key={input.role} input={input} onChoose={onChoose} compact={compact} />
       ))}
       {inputs.length === 0 && <Typography sx={quiet}>This workflow takes no images.</Typography>}
     </Box>
@@ -119,6 +126,8 @@ export interface SettingsProps {
   onSampler: (sampler: string) => void;
   onSeedPolicy: (policy: "fixed" | "random") => void;
   onSeed: (seed: string) => void;
+  /** Drop the explanatory lines under the fields, for a narrow column. */
+  compact?: boolean;
 }
 
 export function SettingsControls(props: SettingsProps) {
@@ -137,7 +146,7 @@ export function SettingsControls(props: SettingsProps) {
             value={props.grain}
             onChange={(event) => props.onGrain(event.target.value)}
             error={!props.grainValid}
-            helperText={props.grainValid ? "0 is none, 1 is heavy" : "Use a number from 0 to 1"}
+            helperText={props.grainValid ? (props.compact ? undefined : "0 is none, 1 is heavy") : "Use a number from 0 to 1"}
             slotProps={{ htmlInput: { min: 0, max: 1, step: 0.05 } }}
             sx={{ flex: "1 1 150px" }}
           />
@@ -149,7 +158,7 @@ export function SettingsControls(props: SettingsProps) {
           value={props.sampler}
           onChange={(event) => props.onSampler(event.target.value)}
           slotProps={{ select: { native: true } }}
-          helperText="How the picture is worked out"
+          helperText={props.compact ? undefined : "How the picture is worked out"}
           sx={{ flex: "1 1 150px" }}
         >
           {props.samplers.map((each) => (
@@ -172,7 +181,7 @@ export function SettingsControls(props: SettingsProps) {
           disabled={!seedFixed}
           onChange={(event) => props.onSeed(event.target.value)}
           error={seedFixed && !props.seedValid}
-          helperText={seedFixed ? "Zero is a seed like any other" : undefined}
+          helperText={seedFixed && !props.compact ? "Zero is a seed like any other" : undefined}
           slotProps={{ htmlInput: { min: 0, step: 1 } }}
           sx={{ mt: 0.5, width: 190 }}
         />
@@ -182,7 +191,20 @@ export function SettingsControls(props: SettingsProps) {
 }
 
 /** The picture the choices would draw, as they stand. Once the draft has been approved as it is, the result holds that picture instead. */
-export function DraftPreview({ src, approved }: { src: string; approved: Destination | null }) {
+export function DraftPreview({
+  src,
+  approved,
+  alt = "Expected output of this workflow",
+  caption = "Expected output: your Composition's layout in your Palette, with your Texture and film grain.",
+  width,
+}: {
+  src: string;
+  approved: Destination | null;
+  alt?: string;
+  caption?: string;
+  /** A narrower picture than the column, for a preview that sits beside other things. */
+  width?: number | string;
+}) {
   if (approved)
     return (
       <Box sx={{ ...card, p: 1.5 }}>
@@ -194,9 +216,9 @@ export function DraftPreview({ src, approved }: { src: string; approved: Destina
     );
   return (
     <Box component="figure" sx={{ ...card, m: 0, p: 1 }}>
-      <Box component="img" src={src} alt="Expected output of this workflow" sx={{ width: "100%", borderRadius: "6px", display: "block" }} />
+      <Box component="img" src={src} alt={alt} sx={{ width: width ?? "100%", maxWidth: "100%", borderRadius: "6px", display: "block" }} />
       <Typography component="figcaption" sx={{ ...quiet, p: "5px 4px 1px", fontSize: 12 }}>
-        Expected output: your Composition's layout in your Palette, with your Texture and film grain.
+        {caption}
       </Typography>
     </Box>
   );
@@ -213,15 +235,37 @@ export interface ReviewProps {
   /** The line under the approval. */
   note: string;
   onApprove: () => void;
+  /** What the approval is called. */
+  approveLabel?: string;
+  /** What this version changes from the one it started from, when it is a change to existing work. */
+  changes?: string[];
+  /** Something the operator should know before approving, such as a base that has moved. */
+  notice?: string;
+  /** Setting the draft aside instead of approving it, offered beside the approval while it can still be approved. */
+  discard?: { label: string; onDiscard: () => void };
 }
 
 /** What the draft would use, the cost, and the one thing to do next, together: the approval is here, beside the cost. */
-export function DraftReview({ bindings, settings, cost, next, approved, note, onApprove }: ReviewProps) {
+export function DraftReview({ bindings, settings, cost, next, approved, note, onApprove, approveLabel = "Approve this version", changes = [], notice, discard }: ReviewProps) {
   return (
     <Box component="section" aria-label="What this version will run" sx={{ ...card, display: "flex", flexDirection: "column", gap: 1, p: 1.5, borderColor: next === null ? "rgba(107,214,168,.45)" : "#2A2E35" }}>
       <Typography component="h3" sx={heading}>
         What this version will run
       </Typography>
+      {notice && (
+        <Typography role="note" sx={{ fontSize: 12.5, color: "warning.main" }}>
+          {notice}
+        </Typography>
+      )}
+      {changes.length > 0 && (
+        <Box component="ul" aria-label="Changes to make" sx={{ m: 0, p: 0, pl: 2, display: "flex", flexDirection: "column", gap: 0.25 }}>
+          {changes.map((change) => (
+            <Typography component="li" key={change} sx={{ fontSize: 12.5 }}>
+              {change}
+            </Typography>
+          ))}
+        </Box>
+      )}
       <Box component="dl" aria-label="Images" sx={{ m: 0, display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 1.25, rowGap: 0.25, fontSize: 12.5 }}>
         {bindings.map((binding) => (
           <Fragment key={binding.slot}>
@@ -246,19 +290,26 @@ export function DraftReview({ bindings, settings, cost, next, approved, note, on
           </Box>
         ))}
       </Box>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, pt: 0.5, borderTop: "1px solid #2A2E35" }}>
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1, pt: 0.75, borderTop: "1px solid #2A2E35" }}>
         <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{cost}</Typography>
-        {approved ? (
-          <Link component={RouterLink} to={approved.link} sx={{ fontSize: 13 }}>
-            {`Approved as ${approved.label}`}
-          </Link>
-        ) : next === null ? (
-          <Button variant="contained" size="small" onClick={onApprove}>
-            Approve this version
-          </Button>
-        ) : (
-          <Typography role="status" sx={{ ...quiet, textAlign: "right", color: "warning.main" }}>{`Next: ${next}`}</Typography>
-        )}
+        <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+          {approved ? (
+            <Link component={RouterLink} to={approved.link} sx={{ fontSize: 13 }}>
+              {`Approved as ${approved.label}`}
+            </Link>
+          ) : next === null ? (
+            <Button variant="contained" size="small" onClick={onApprove}>
+              {approveLabel}
+            </Button>
+          ) : (
+            <Typography role="status" sx={{ ...quiet, color: "warning.main" }}>{`Next: ${next}`}</Typography>
+          )}
+          {discard && !approved && (
+            <Button variant="outlined" color="inherit" size="small" onClick={discard.onDiscard}>
+              {discard.label}
+            </Button>
+          )}
+        </Box>
       </Box>
       <Typography sx={{ ...quiet, fontSize: 12 }}>{note}</Typography>
     </Box>

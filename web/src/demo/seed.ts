@@ -75,7 +75,7 @@ const entries: FakeEntry[] = [
     kind: "agent",
     id: "reply-1",
     message_id: "message-1",
-    text: "The retained result is Main revision 1. Its image and iteration record are open in the workspace. To prepare the next version, tell me which images to borrow from, or use the example description.",
+    text: "The retained result is Main revision 1. Its image and iteration record are open in the workspace. To change it, tell me what to try, such as a red tint, or use the suggested change.",
     state: "completed",
   },
 ];

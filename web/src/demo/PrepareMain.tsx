@@ -1,9 +1,8 @@
 import { Alert, Box, Button, Typography } from "@mui/material";
-import { createContext, useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
-import { DraftLayout, DraftPreview, DraftReview, ImageInputs, type ImageInput, SettingsControls, WorkflowDetails, card, hidden, quiet } from "../MainDraft";
+import { DraftLayout, DraftPreview, DraftReview, ImageInputs, WorkflowDetails, card, hidden, quiet } from "../MainDraft";
 import type { MainPresentation } from "../mainPresentation";
-import { ResultsStrip } from "../MainResults";
 import {
   alternativesFor,
   type Draft,
@@ -13,30 +12,18 @@ import {
   missingSteps,
   needs,
   reviewOf,
-  SAMPLERS,
   samplerLabel,
-  seedValid,
+  suggestionFor,
 } from "./draft";
+import { EstablishedWorkspace } from "./EstablishedMain";
+import { DraftSettings, inputsOf } from "./inputs";
+import { MeasureResult } from "./Measure";
 import { illustrate, picturesFor } from "./pictures";
+import { ResultsAbove, ResultsOfProject } from "./ProjectResults";
 import type { DemoSession } from "./session";
-
-/** The session the workbench edits. The demo entry provides it above the real app. */
-export const DemoSessionContext = createContext<DemoSession | null>(null);
+import { useSession } from "./sessionContext";
 
 const heading = { fontSize: 13.5, fontWeight: 600 } as const;
-
-/** What each input role asks of its image, in the words an operator would use. */
-const ROLE_PURPOSE: Record<string, string> = {
-  Composition: "Sets the layout and framing",
-  Palette: "Sets the colours",
-  Texture: "Sets the surface and grain feel",
-};
-
-function useSession(): DemoSession {
-  const session = useContext(DemoSessionContext);
-  if (!session) throw new Error("The demo workbench needs the demo session.");
-  return session;
-}
 
 /** Steps the demo lacks, apart from the empty image slots, with what it has instead. Nothing is replaced for the operator. */
 function Missing({ draft }: { draft: Draft }) {
@@ -64,7 +51,6 @@ function DraftView({ draft, session }: { draft: Draft; session: DemoSession }) {
   const { Composition, Palette, Texture } = draft.choices;
   const grain = draft.grain !== null && grainValid(draft.grain) ? Number(draft.grain) : 0;
   const picture = useMemo(() => illustrate({ composition: Composition, palette: Palette, texture: Texture, grain }), [Composition, Palette, Texture, grain]);
-  const inputs: ImageInput[] = draft.roles.map((role) => ({ role, purpose: ROLE_PURPOSE[role] ?? "Reference image", pictures: picturesFor(role), chosen: draft.choices[role] }));
   const open = needs(draft);
   const config = reviewOf(draft, (role, id) => picturesFor(role).find((each) => each.id === id)?.purpose ?? "");
   const destination = approved && { label: approved.label, link: approved.link };
@@ -73,20 +59,8 @@ function DraftView({ draft, session }: { draft: Draft; session: DemoSession }) {
       choosing={
         <>
           <Missing draft={draft} />
-          <ImageInputs inputs={inputs} onChoose={session.choose.bind(session)} />
-          <SettingsControls
-            grain={draft.grain}
-            grainValid={draft.grain === null || grainValid(draft.grain)}
-            sampler={draft.sampler}
-            samplers={SAMPLERS}
-            seedPolicy={draft.seedPolicy}
-            seed={draft.seed}
-            seedValid={seedValid(draft)}
-            onGrain={session.setGrain.bind(session)}
-            onSampler={session.setSampler.bind(session)}
-            onSeedPolicy={session.setSeedPolicy.bind(session)}
-            onSeed={session.setSeed.bind(session)}
-          />
+          <ImageInputs inputs={inputsOf(draft, session)} onChoose={session.choose.bind(session)} />
+          <DraftSettings draft={draft} session={session} />
         </>
       }
       summary={
@@ -174,40 +148,18 @@ function Starters({ session, onProblem, compact }: { session: DemoSession; onPro
   );
 }
 
-/** The project's results as the reusable strip lists them: the one Main came from is marked, and once Main has a revision the others are marked as retained. */
-function ResultsOfProject({ session, current }: { session: DemoSession; current?: string }) {
-  const results = useSyncExternalStore(session.subscribe, session.results);
-  const compared = useSyncExternalStore(session.subscribe, () => session.comparison());
-  const mainHeld = results.some((result) => result.accepted);
-  return (
-    <ResultsStrip
-      current={current}
-      results={results.map((result) => ({
-        id: result.id,
-        label: result.label,
-        link: result.link,
-        picture: result.picture,
-        tag: result.accepted ? { text: "Main 1", accepted: true } : mainHeld ? { text: "Retained", accepted: false } : null,
-      }))}
-      change={compared && current === undefined ? { earlier: compared.earlier.label, latest: compared.latest.label, differences: compared.differences } : null}
-    />
-  );
-}
-
-/** The strip above an open result. */
-function ResultsAbove({ current }: { current: string }) {
-  return <ResultsOfProject session={useSession()} current={current} />;
-}
-
 /**
- * Main's working place in the demo: start a draft from the conversation, a workflow file or the ready-made workflow, choose an
- * image for each input, set grain, sampler and seed, and approve the result once it is ready. Results so far sit above the draft.
- * Every edit is kept as it is made.
+ * Main's working place in the demo while Main is empty: start a draft from the conversation, a workflow file or the ready-made
+ * workflow, choose an image for each input, set grain, sampler and seed, and approve the result once it is ready. Results so far
+ * sit above the draft. Every edit is kept as it is made. Once Main has a revision, `EstablishedWorkspace` takes its place.
  */
 export function PrepareMain() {
   const session = useSession();
   const draft = useSyncExternalStore(session.subscribe, session.draft);
+  const now = useSyncExternalStore(session.subscribe, () => session.mainNow());
   const [problem, setProblem] = useState<string | null>(null);
+  // Once Main has a revision the working place is the established one: it opens on what Main holds, with its ways to change it.
+  if (now) return <EstablishedWorkspace session={session} now={now} />;
   return (
     <Box sx={{ p: 2.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
@@ -232,11 +184,27 @@ export function PrepareMain() {
   );
 }
 
-/** How the demo presents Main: its name, its working place and the description the composer can be filled with. */
+/** The message the composer can be filled with: the example description while Main is empty, a change to try once it has a revision. */
+function Suggestion({ onUse }: { onUse: (text: string) => void }) {
+  const session = useSession();
+  const established = useSyncExternalStore(session.subscribe, () => session.mainNow() !== null);
+  const draft = useSyncExternalStore(session.subscribe, session.draft);
+  const [label, text] = established ? ["Suggest a change", suggestionFor(draft)] : ["Use the example description", EXAMPLE_DESCRIPTION];
+  return (
+    <Box>
+      <Button size="small" variant="text" onClick={() => onUse(text)} sx={{ textTransform: "none", fontSize: 12.5, px: 0.5 }}>
+        {label}
+      </Button>
+    </Box>
+  );
+}
+
+/** How the demo presents Main: its name, its working place and the message the composer can be filled with. */
 export const demoMainPresentation: MainPresentation = {
   name: "Main",
   workingLabel: "Next version",
   Workbench: PrepareMain,
   Results: ResultsAbove,
-  example: { label: "Use the example description", text: EXAMPLE_DESCRIPTION },
+  Measure: MeasureResult,
+  Suggestion,
 };
