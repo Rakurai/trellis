@@ -245,7 +245,7 @@ test("a record that states no metric says so instead of showing an empty table",
   expect(main.queryByRole("table", { name: "Recorded metrics" })).toBeNull();
 });
 
-test("a long narrative and many metrics sit in keyboard-reachable bounded boxes with the comparison and its images after them", async () => {
+test("a long narrative and many metrics sit in keyboard-reachable bounded boxes, the narrative above the comparison and the metrics table after it", async () => {
   const long = "A long recorded hypothesis. ".repeat(200);
   const metrics = Array.from({ length: 60 }, (_, number) => ({ name: `metric_${number}`, before: measured(number), after: notMeasured }));
   const main = await openDetail({ hypothesis: long, metrics });
@@ -258,4 +258,5 @@ test("a long narrative and many metrics sit in keyboard-reachable bounded boxes 
   expect(within(table).getAllByRole("row")).toHaveLength(61);
   const comparison = main.getByRole("region", { name: "Comparison" });
   expect(text.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(comparison.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

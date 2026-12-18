@@ -237,19 +237,21 @@ function Experiment({ page }: { page: ExperimentPage }) {
   const pictures = page.outputs.length > 1 ? <Outputs outputs={page.outputs} thumb /> : <SingleOutput page={page} alt={`Output of ${page.experiment}`} thumb />;
   return (
     <Box component="section" aria-label={page.experiment} sx={{ mt: 2 }}>
-      <Typography component="h2" sx={{ fontSize: 16, fontWeight: 600, mb: 0.5 }}>
-        {page.experiment}
-      </Typography>
-      <Box sx={{ display: "flex", alignItems: "center", gap: "12px", mb: 1.5 }}>
+      <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: "12px", mb: 1.5 }}>
+        <Typography component="h2" sx={{ fontSize: 16, fontWeight: 600 }}>
+          {page.experiment}
+        </Typography>
         <Chip label={page.outcome} size="small" sx={{ height: 22, fontSize: 11.5, fontWeight: 500, border: "1px solid #3A3F47", bgcolor: "transparent" }} />
         <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{eligibilityWords(page.eligible)}</Typography>
       </Box>
-      <MessageSubject branch={page.run.branch} commit={page.commit} />
-      <RecordedProse label="Hypothesis" text={page.hypothesis} absent="No hypothesis recorded" />
-      <RecordedProse label="Lesson" text={page.lesson} absent="No lesson recorded" />
-      <MetricsTable metrics={page.metrics} />
+      {/* The subject and the record's own narrative share one row, so the comparison below starts high on the page. */}
+      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", alignItems: "start", mb: 2 }}>
+        <MessageSubject branch={page.run.branch} commit={page.commit} />
+        <RecordedProse label="Hypothesis" text={page.hypothesis} absent="No hypothesis recorded" />
+        <RecordedProse label="Lesson" text={page.lesson} absent="No lesson recorded" />
+      </Box>
       {page.abandonment !== null && (
-        <Box sx={{ mb: 2, maxWidth: 480 }}>
+        <Box sx={{ mb: 2, maxWidth: 720 }}>
           <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Abandoned</Typography>
           <Typography tabIndex={0} sx={{ fontSize: 13, color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere", ...BOUNDED }}>
             {page.abandonment.reason === null ? "The record states no reason." : `Reason: ${page.abandonment.reason}`}
@@ -258,6 +260,9 @@ function Experiment({ page }: { page: ExperimentPage }) {
       )}
       <RecordedDetails page={page} />
       <ExperimentComparison key={page.commit} run={page.run} commit={page.commit} experiment={page.experiment} selectedImages={pictures} />
+      <Box sx={{ mt: 3 }}>
+        <MetricsTable metrics={page.metrics} />
+      </Box>
     </Box>
   );
 }
@@ -280,7 +285,7 @@ const BOUNDED = { maxHeight: 140, overflow: "auto" } as const;
 /** A narrative the record states, as written, or the plain words that it states none. An absent narrative says nothing about edits. */
 function RecordedProse({ label, text, absent }: { label: string; text: string | null; absent: string }) {
   return (
-    <Box component="section" aria-label={label} sx={{ mb: 2, maxWidth: 720 }}>
+    <Box component="section" aria-label={label} sx={{ minWidth: 0 }}>
       <Typography sx={{ ...sectionLabel, pb: "4px" }}>{label}</Typography>
       {text === null ? (
         <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{absent}</Typography>
@@ -297,7 +302,7 @@ function RecordedProse({ label, text, absent }: { label: string; text: string | 
 /** Before and after for every metric name the record states. A finite zero is `0`; a value its set omits is `not measured`. */
 function MetricsTable({ metrics }: { metrics: RecordedMetric[] }) {
   return (
-    <Box component="section" aria-label="Metrics" sx={{ mb: 2, maxWidth: 720 }}>
+    <Box component="section" aria-label="Metrics" sx={{ maxWidth: 720 }}>
       <Typography sx={{ ...sectionLabel, pb: "4px" }}>Metrics</Typography>
       {metrics.length === 0 ? (
         <Typography sx={{ fontSize: 13, color: "text.secondary" }}>This record states no metrics.</Typography>
@@ -367,7 +372,7 @@ function RecordedDetails({ page }: { page: ExperimentPage }) {
  */
 function MessageSubject({ branch, commit }: { branch: string; commit: string }) {
   return (
-    <Box component="section" aria-label="Message subject" sx={{ mb: 2, p: "8px 12px", maxWidth: 480, border: "1px solid #2A2E35", borderRadius: "8px" }}>
+    <Box component="section" aria-label="Message subject" sx={{ minWidth: 0, p: "8px 12px", border: "1px solid #2A2E35", borderRadius: "8px" }}>
       <Typography sx={{ ...sectionLabel, pb: "4px" }}>Message subject (read only)</Typography>
       <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>{branch}</Typography>
       <Typography sx={mono}>{commit}</Typography>
