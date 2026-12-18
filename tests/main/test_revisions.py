@@ -80,8 +80,7 @@ def test_a_revision_reads_by_number_with_its_workflow_checks_source_and_outputs_
         assert revision["evaluation_version"] == "ev-1"
         assert [node["type"] for node in revision["workflow"]["nodes"]] == ["LoadImage", "SaveImage"]
         assert revision["workflow"]["image_slots"] == [SLOT]
-        assert revision["verdicts"] == evidence_document(attempt_id)["verdicts"]
-        assert revision["missed_optional_targets"] == []
+        assert revision["checks"] == evidence_document(attempt_id)["checks"]
         assert revision["source"] == {
             "attempt_id": attempt_id,
             "link": f"/results/{attempt_id}",
@@ -93,6 +92,8 @@ def test_a_revision_reads_by_number_with_its_workflow_checks_source_and_outputs_
             "scored",
             {"aesthetic": 0.8125, "adherence": 0.5},
         )
+        assert output["checks"] == [{"name": "required.hat", "status": "failed", "reason": "No hat was visible."}]
+        assert output["detections"] == {"hat": "absent"}
         assert studio.get(output["image"]["url"]).content == fake_png(1234)
         assert main_of(shown) == {"kind": "revisions", "revision_count": 1, "latest_revision": 1}
         assert studio.get(f"{REVISIONS}/2").status_code == 404
@@ -115,7 +116,7 @@ def test_a_revision_survives_the_engines_files_and_an_image_that_is_gone_reads_a
     assert with_files_gone.json()["outputs"][0]["image"]["kind"] == "available"
     assert without_image.status_code == 200
     assert without_image.json()["outputs"][0]["image"] == {"kind": "unavailable"}
-    assert without_image.json()["verdicts"] == with_files_gone.json()["verdicts"]
+    assert without_image.json()["checks"] == with_files_gone.json()["checks"]
     assert without_image.json()["workflow"] == with_files_gone.json()["workflow"]
 
 

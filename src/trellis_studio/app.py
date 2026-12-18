@@ -306,7 +306,7 @@ def create_app(
                 proposal = ProposalStore(Path(held.view.path), references, node_source)
                 main = MainStore(Path(held.view.path))
                 attempts = AttemptStore(Path(held.view.path) / ".git")
-                evidence = EvidenceReader(attempts, main, proposal, open_forks)
+                evidence = EvidenceReader(attempts, main, open_forks)
                 thread = Thread(
                     state / "threads" / THREAD_ID,
                     state / "agent",

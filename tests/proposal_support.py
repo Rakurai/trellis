@@ -42,11 +42,8 @@ def prompt_check() -> dict[str, object]:
     return {
         "id": "prompt-adherence",
         "label": "Follows the prompt",
-        "kind": "required",
-        "scope": "per_output",
+        "kind": "score_axis",
         "measure": "prompt_adherence",
-        "threshold": {"kind": "score", "value": 0.7, "direction": "at_least"},
-        "evidence": "axis_score",
     }
 
 
@@ -54,11 +51,8 @@ def style_target() -> dict[str, object]:
     return {
         "id": "style-median",
         "label": "Median style match",
-        "kind": "optional_target",
-        "scope": "aggregate",
+        "kind": "optional_element",
         "measure": "style_match",
-        "threshold": {"kind": "score", "value": 0.6, "direction": "at_least"},
-        "evidence": "axis_score",
     }
 
 
@@ -68,7 +62,6 @@ def save_body(
     checks: Iterable[dict[str, object]] = (),
     seeds: Iterable[int] = (),
     output_count: int | None = None,
-    constraints: Iterable[str] = (),
 ) -> dict[str, object]:
     """A save request. `workflow` None keeps the previous version's workflow. Bindings are (reference id, slot)."""
     return {
@@ -77,7 +70,6 @@ def save_body(
         "checks": list(checks),
         "seeds": list(seeds),
         "output_count": output_count,
-        "constraints": list(constraints),
     }
 
 

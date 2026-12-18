@@ -3,7 +3,7 @@ real Git, with the substitute engine as a separate process and killed. No real r
 
 The wire contract is unchanged: an attempt whose engine process is gone and whose `status.json` or `manifest.json` is
 malformed or unreadable is recorded as `interrupted` exactly as one whose engine died with no report (slice #109):
-`progress` null, a `result` in which every declared slot is `missing`, the evaluation version the approved run config
+a `result` in which every declared slot is `missing`, the evaluation version the approved run config
 declares, no retained image, and no relaunch. The branch is released, so Approve and Run again judge it as any
 interrupted attempt. Reading the attempt, reading the run config, Approve and Run again each reconcile it, so each is
 tried as the first request to meet it. While the engine process is alive an unreadable report stays a typed failure
@@ -54,9 +54,7 @@ def test_an_engine_that_died_leaving_an_unreadable_report_is_interrupted_and_rel
         approved_again = seen.approve(version)
 
     assert shown["state"] == "interrupted"
-    assert shown["progress"] is None
     assert shown["result"]["slots"] == [{"slot_id": "output-1", "index": 1, "status": "missing"}]
-    assert shown["result"]["qualification"]["qualifies"] is False
     assert approved_again.status_code == 200
     if first_request == "run_again":
         assert config["attempt_id"] != attempt_id  # the successor is now the latest

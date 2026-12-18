@@ -52,7 +52,7 @@ WRITES: tuple[Write, ...] = (
         "save a draft",
         "POST",
         "/api/project/proposal/versions",
-        {"workflow": None, "bindings": [], "checks": [], "seeds": [], "output_count": None, "constraints": []},
+        {"workflow": None, "bindings": [], "checks": [], "seeds": [], "output_count": None},
     ),
     Write("create a fork", "POST", "/api/project/forks", {"request_id": REQUEST_ID, "attempt_id": UNKNOWN}),
     Write("rename a fork", "PUT", "/api/project/forks/fork-1/title", {"title": "Renamed"}),

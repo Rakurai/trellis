@@ -7,15 +7,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, computed_field
 
-from trellis_studio.run_config import (
-    Check,
-    CheckKind,
-    CheckScope,
-    DetectionThreshold,
-    EvidenceKind,
-    RunConfig,
-    ScoreThreshold,
-)
+from trellis_studio.run_config import CheckKind, RunConfig
 
 
 class ProblemCode(StrEnum):
@@ -30,11 +22,10 @@ class ProblemCode(StrEnum):
     REFERENCE_MISSING = "reference_missing"
     SEEDS_MISSING = "seeds_missing"
     OUTPUT_COUNT_INVALID = "output_count_invalid"
-    NO_REQUIRED_CHECK = "no_required_check"
+    NO_SCORE_AXIS = "no_score_axis"
     CHECK_ID_DUPLICATE = "check_id_duplicate"
     CHECK_UNDERSPECIFIED = "check_underspecified"
-    CHECK_EVIDENCE_MISMATCH = "check_evidence_mismatch"
-    OUTPUT_UNSCORED = "output_unscored"
+    CHECK_MEASURE_DUPLICATE = "check_measure_duplicate"
 
 
 class Problem(BaseModel):
@@ -252,61 +243,33 @@ def _output_count_valid(config: RunConfig) -> bool:
     return count is not None and count >= 1
 
 
-def _missing_pieces(check: Check) -> list[str]:
-    pieces = {
-        "measure": check.measure is not None and bool(check.measure.strip()),
-        "threshold": check.threshold is not None,
-        "evidence": check.evidence is not None,
-    }
-    return [name for name, stated in pieces.items() if not stated]
-
-
-def _evidence_consistent(check: Check) -> bool:
-    match check.threshold, check.evidence:
-        case ScoreThreshold(), evidence if evidence is not None:
-            return evidence == EvidenceKind.AXIS_SCORE
-        case DetectionThreshold(), evidence if evidence is not None:
-            return evidence == EvidenceKind.DETECTION
-        case _:
-            return True
-
-
-def _scores_outputs(check: Check) -> bool:
-    return check.scope == CheckScope.PER_OUTPUT and not _missing_pieces(check) and _evidence_consistent(check)
-
-
 def _check_problems(config: RunConfig) -> list[Problem]:
     checks = config.evaluation.checks
     problems: list[Problem] = []
-    if not any(check.kind == CheckKind.REQUIRED for check in checks):
-        problems.append(_problem(ProblemCode.NO_REQUIRED_CHECK, "evaluation", "No check is required."))
+    if not any(check.kind == CheckKind.SCORE_AXIS for check in checks):
+        message = "The engine needs at least one score axis to score outputs."
+        problems.append(_problem(ProblemCode.NO_SCORE_AXIS, "evaluation", message))
     ids = [check.id for check in checks]
     problems += [
         _problem(ProblemCode.CHECK_ID_DUPLICATE, check_id, f"More than one check is named {check_id}.")
         for check_id in sorted({i for i in ids if ids.count(i) > 1})
     ]
     for check in checks:
-        if check.kind == CheckKind.REQUIRED:
-            problems += [
-                _problem(ProblemCode.CHECK_UNDERSPECIFIED, f"{check.id}.{piece}", f"Check {check.id} lacks {piece}.")
-                for piece in _missing_pieces(check)
-            ]
-        if not _evidence_consistent(check):
-            message = f"Check {check.id} threshold and evidence differ."
-            problems.append(_problem(ProblemCode.CHECK_EVIDENCE_MISMATCH, check.id, message))
-    return problems
-
-
-def _unscored_output_problems(config: RunConfig) -> list[Problem]:
-    count = config.budget.output_count
-    if count is None or not _output_count_valid(config):
-        return []
-    if any(_scores_outputs(check) for check in config.evaluation.checks):
-        return []
-    return [
-        _problem(ProblemCode.OUTPUT_UNSCORED, str(slot), f"Output {slot} is not scored.")
-        for slot in range(1, count + 1)
+        if check.measure is None or not check.measure.strip():
+            problems.append(
+                _problem(ProblemCode.CHECK_UNDERSPECIFIED, f"{check.id}.measure", f"Check {check.id} lacks measure.")
+            )
+    # The engine refuses a goal that lists an axis or an element twice; elements share one namespace.
+    measures = [
+        (check.kind == CheckKind.SCORE_AXIS, check.measure.strip())
+        for check in checks
+        if check.measure and check.measure.strip()
     ]
+    problems += [
+        _problem(ProblemCode.CHECK_MEASURE_DUPLICATE, name, f"More than one check measures {name}.")
+        for _, name in sorted({m for m in measures if measures.count(m) > 1})
+    ]
+    return problems
 
 
 async def assess(config: RunConfig, sources: CompletenessSources) -> Completeness:
@@ -319,6 +282,5 @@ async def assess(config: RunConfig, sources: CompletenessSources) -> Completenes
         *_reference_problems(config, references),
         *_budget_problems(config),
         *_check_problems(config),
-        *_unscored_output_problems(config),
     ]
     return Completeness(problems=problems)

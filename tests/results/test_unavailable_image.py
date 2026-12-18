@@ -2,7 +2,7 @@
 
 Wire contract: a slot's `image` is `{kind: "available", url}` while the retained file can be read and
 `{kind: "unavailable"}` once it cannot. The rest of the attempt, including every other slot, its scores and the
-verdicts, is unchanged and opens with a 200. The image route answers `output_not_found` for the lost image.
+checks, is unchanged and opens with a 200. The image route answers `output_not_found` for the lost image.
 That the images stay available after the engine's working files
 are gone is covered by `test_result.py` and `test_partial.py`.
 """
@@ -22,7 +22,6 @@ from baseline_support import (
     open_studio,
     wait_until,
 )
-from qualification_support import at_least
 from substitute_engine import fake_png
 
 
@@ -44,7 +43,7 @@ def test_a_retained_image_that_has_gone_missing_is_unavailable_and_the_rest_of_t
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     allow_outputs(2, monkeypatch, engine)
-    version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
+    version = baseline.commit(batch_config(check("floor", "aesthetic"), seeds=(11, 22)))
     with open_studio(baseline.path, engine) as studio:
         attempt_id, before = complete_attempt(studio, engine, version)
         retained_image(baseline.path, attempt_id, "output-1").unlink()
@@ -60,7 +59,6 @@ def test_a_retained_image_that_has_gone_missing_is_unavailable_and_the_rest_of_t
     assert first["scores"] == before["result"]["slots"][0]["scores"]
     assert second == before["result"]["slots"][1]
     assert kept.content == fake_png(11, 1)
-    assert after["result"]["verdicts"] == before["result"]["verdicts"]
-    assert after["result"]["qualification"] == before["result"]["qualification"]
+    assert after["result"]["checks"] == before["result"]["checks"]
     assert lost.status_code == 404
     assert lost.json()["error"]["kind"] == "output_not_found"

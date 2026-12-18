@@ -14,7 +14,7 @@ Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript t
     `attempt_not_failed` (409, new). A refusal launches nothing and records nothing.
 - A16 (PROVISIONAL, kept in one place in the attempt store): an attempt is *failed* when it is complete and none of its
   slots is scored, which is the run that ended without usable output (A9) and also a run whose every output failed to
-  render. A complete attempt with at least one scored slot is a successful finish even when it does not qualify. An
+  render. A complete attempt with at least one scored slot is a successful finish even when a check failed. An
   interrupted attempt is eligible too. The lead has not defined "failed"; the story says "failed or interrupted".
 - `AttemptView` gains `failed: bool`, true only for a complete attempt that is failed by A16. An interrupted attempt has
   `state` `interrupted` and `failed` false.
@@ -56,7 +56,6 @@ from baseline_support import (
     open_studio,
 )
 from conftest import git
-from qualification_support import at_least
 
 
 def links(config: dict[str, Any]) -> list[tuple[str, str]]:
@@ -138,7 +137,7 @@ def test_run_again_on_an_interrupted_attempt_keeps_its_result_and_record_as_they
 ) -> None:
     allow_outputs(3, monkeypatch, engine)
     engine.report(ending="crash")
-    version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5))))
+    version = baseline.commit(batch_config(check("floor", "aesthetic")))
     with open_studio(baseline.path, engine) as studio:
         first_id, _, run_id = started_attempt(studio, engine, version)
         engine.release_render()
@@ -165,15 +164,16 @@ def test_run_again_on_an_interrupted_attempt_keeps_its_result_and_record_as_they
     assert engine.launch_count() == 2
 
 
-@pytest.mark.parametrize("case", ["does not qualify", "partial batch"])
-def test_run_again_is_refused_for_an_attempt_that_finished_successfully_even_when_it_does_not_qualify(
+@pytest.mark.parametrize("case", ["a check failed", "partial batch"])
+def test_run_again_is_refused_for_an_attempt_that_finished_successfully_even_when_a_check_failed(
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
-    if case == "does not qualify":
-        config = config_with(check("floor", "aesthetic", at_least(0.99)))
+    if case == "a check failed":
+        config = config_with(check("floor", "aesthetic"))
+        engine.report(outputs=[{"checks": {"required.hat": "failed"}}])
     else:
         allow_outputs(3, monkeypatch, engine)
-        config = batch_config(check("floor", "aesthetic", at_least(0.5)))
+        config = batch_config(check("floor", "aesthetic"))
         engine.report(outputs=[{}, {"status": "render_failed"}, {"status": "missing"}])
     version = baseline.commit(config)
     with open_studio(baseline.path, engine) as studio:
@@ -187,7 +187,6 @@ def test_run_again_is_refused_for_an_attempt_that_finished_successfully_even_whe
         shown = studio.get(RUN_CONFIG).json()
 
     assert finished["failed"] is False
-    assert finished["result"]["qualification"]["qualifies"] is False
     assert refused.status_code == 409
     assert error_kind(refused) == "attempt_not_failed"
     assert "finished successfully" in refused.json()["error"]["message"]

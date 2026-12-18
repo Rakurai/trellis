@@ -24,15 +24,9 @@ from trellis_studio.run_config import (
     Budget,
     Check,
     CheckKind,
-    CheckScope,
-    DetectionState,
-    DetectionThreshold,
-    Direction,
     Evaluation,
-    EvidenceKind,
     ReferenceBinding,
     RunConfig,
-    ScoreThreshold,
     WorkflowRef,
 )
 
@@ -65,38 +59,16 @@ def workflow_document() -> dict[str, object]:
 
 def prompt_check() -> Check:
     return Check(
-        id="prompt-adherence",
-        label="Follows the prompt",
-        kind=CheckKind.REQUIRED,
-        scope=CheckScope.PER_OUTPUT,
-        measure="prompt_adherence",
-        threshold=ScoreThreshold(value=0.7, direction=Direction.AT_LEAST),
-        evidence=EvidenceKind.AXIS_SCORE,
+        id="prompt-adherence", label="Follows the prompt", kind=CheckKind.SCORE_AXIS, measure="prompt_adherence"
     )
 
 
 def no_watermark_check() -> Check:
-    return Check(
-        id="no-watermark",
-        label="Has no watermark",
-        kind=CheckKind.REQUIRED,
-        scope=CheckScope.PER_OUTPUT,
-        measure="watermark",
-        threshold=DetectionThreshold(holds_when=DetectionState.ABSENT),
-        evidence=EvidenceKind.DETECTION,
-    )
+    return Check(id="no-watermark", label="Has no watermark", kind=CheckKind.FORBIDDEN_ELEMENT, measure="watermark")
 
 
-def median_style_target() -> Check:
-    return Check(
-        id="style-median",
-        label="Median style match",
-        kind=CheckKind.OPTIONAL_TARGET,
-        scope=CheckScope.AGGREGATE,
-        measure="style_match",
-        threshold=ScoreThreshold(value=0.6, direction=Direction.AT_LEAST),
-        evidence=EvidenceKind.AXIS_SCORE,
-    )
+def style_preference() -> Check:
+    return Check(id="style", label="Matches the style", kind=CheckKind.OPTIONAL_ELEMENT, measure="style_match")
 
 
 def complete_config() -> RunConfig:
@@ -104,7 +76,7 @@ def complete_config() -> RunConfig:
         workflow=WorkflowRef(path=WORKFLOW_PATH),
         bindings=[ReferenceBinding(reference_id=REFERENCE_ID, purpose="structure", slot="Structure")],
         intended_change=BaselineOnly(),
-        evaluation=Evaluation(version="eval-1", checks=[prompt_check(), no_watermark_check(), median_style_target()]),
+        evaluation=Evaluation(version="eval-1", checks=[prompt_check(), no_watermark_check(), style_preference()]),
         budget=Budget(seeds=[11, 12], output_count=2),
     )
 

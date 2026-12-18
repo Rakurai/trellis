@@ -13,8 +13,7 @@ What it reads is the contract comfy-opt keeps (the shapes are in `tests/engine_s
   carried as recorded, apart from the fixed `Explanation`. So is each output's optional `detections` (element to
   `present`, `absent` or `not_judged`), `missing_evidence` (`[{kind, target}]`, no target for a whole-output entry)
   and `metrics` (name to number). None of it is logged. An optional record stated in a form not known is named as
-  unreadable beside what it belongs to; it never refuses the manifest or the output's image, and the output's
-  `detections` stay the engine-found elements.
+  unreadable beside what it belongs to; it never refuses the manifest or the output's image.
 - A manifest or status in a shape this module does not know is unrecognized: a typed `MalformedReport` while the
   engine process lives (it may be half written) and `Interrupted` with `Explanation.RESULT_UNRECOGNIZED` once it is
   gone. A failed manifest or status carries the fixed `Explanation` its failure's phase and code choose.
@@ -24,10 +23,9 @@ What it reads is the contract comfy-opt keeps (the shapes are in `tests/engine_s
   ever signalled, waited on or cleaned up.
 - Liveness is observed first and the files are read after, so a run that finishes and exits between the two is
   never called interrupted.
-- A14. (PROVISIONAL; the merge worker's reading, raised with the lead.) `docs/model.md` does not say how an optional
-  check with no `measure` reaches the engine. The launch sends the engine only the checks that have a measure, as the
-  goal's axes; a check without one is unverified in qualification, so it never passes and never disqualifies.
-  Callers pass every configured check and this launch is the one place that decides.
+- The goal's score axes are the axes; the required, optional and forbidden elements are written to the goal's
+  `required_elements`, `optional_elements` and `forbidden_elements`. The engine judges them and records the outcome.
+  Trellis keeps no threshold and no verdict of its own.
 """
 
 import asyncio
@@ -110,9 +108,13 @@ class SlotBinding:
 
 
 @dataclass(frozen=True)
-class Check:
-    id: str
-    measure: str | None
+class Goal:
+    """What the engine is asked to measure: the score axes, and the elements it judges or only observes."""
+
+    axes: tuple[str, ...]
+    required_elements: tuple[str, ...] = ()
+    optional_elements: tuple[str, ...] = ()
+    forbidden_elements: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -126,7 +128,7 @@ class LaunchRequest:
     workflow: bytes
     seed: int
     bindings: tuple[SlotBinding, ...]
-    checks: tuple[Check, ...]
+    goal: Goal
 
 
 @dataclass(frozen=True)
@@ -149,17 +151,7 @@ class NotYetReported:
 
 @dataclass(frozen=True)
 class Running:
-    completed: int
-    total: int
-
-
-@dataclass(frozen=True)
-class Detection:
-    """An element found in an output, with an opaque reference to where in the output. The engine reports none; its
-    `detections` observation is carried apart, as `RecordedObservations`."""
-
-    element: str
-    evidence: str
+    """The engine reports no progress count."""
 
 
 @dataclass(frozen=True)
@@ -167,7 +159,6 @@ class FinishedOutput:
     slot: int  # zero-based position across replicas in replica order, then the manifest's order within a replica
     image_path: Path | None  # None: the output's own file is unusable or does not match its digest; scores are kept
     scores: dict[str, float]
-    detections: tuple[Detection, ...] | None = None  # found elements with their evidence; the engine reports none
     identity: OutputIdentity | None = field(default=None, compare=False)
     checks: tuple[RecordedCheck, ...] | None = field(default=None, compare=False)  # None: the output states none
     observed: RecordedObservations | None = field(default=None, compare=False)  # None: the output states none
@@ -297,14 +288,19 @@ class EngineAdapter:
         slots = {slot.name: slot.node_id for slot in image_slots(json.loads(request.workflow))}
         pinned = _pinned_inputs(json.loads((target / TEMPLATE_FILE).read_text()), request.seed)
         # JSON is valid YAML, so the engine reads these files without Trellis taking a YAML dependency.
-        goal = {
+        goal: dict[str, Any] = {
             "task_type": "text_to_image",
-            "axes": [
-                {"name": measure, "description": measure, "weight": 1} for measure in _measures(request.checks)
-            ],
+            "axes": [{"name": axis, "description": axis, "weight": 1} for axis in request.goal.axes],
             "pinned_inputs": pinned,
             "input_slots": [{"name": binding.slot, "node_id": slots[binding.slot]} for binding in request.bindings],
         }
+        for key, elements in (
+            ("required_elements", request.goal.required_elements),
+            ("optional_elements", request.goal.optional_elements),
+            ("forbidden_elements", request.goal.forbidden_elements),
+        ):
+            if elements:
+                goal[key] = [{"name": element} for element in elements]
         write_bytes_atomically(target / GOAL_FILE, _json_bytes(goal))
         write_bytes_atomically(target / BINDINGS_FILE, _json_bytes({"bindings": self._copy_references(request)}))
         manifest_file = target / TARGET_MANIFEST
@@ -336,11 +332,6 @@ class EngineAdapter:
 
 def _json_bytes(content: object) -> bytes:
     return (json.dumps(content, indent=2) + "\n").encode()
-
-
-def _measures(checks: Sequence[Check]) -> list[str]:
-    """The distinct measures of the checks that have one, in first-seen order (A14)."""
-    return list(dict.fromkeys(check.measure for check in checks if check.measure))
 
 
 def _pinned_inputs(template: object, seed: int) -> list[dict[str, Any]]:
@@ -426,7 +417,7 @@ def _decide(run: LaunchedRun, expected_outputs: int, gone: bool) -> EngineReport
         case "failed":
             return EndedWithoutOutput(_explanation(status.failure), _details(status.failure, None))
         case "running":
-            return Interrupted(None) if gone else Running(completed=0, total=1)
+            return Interrupted(None) if gone else Running()
         case _:  # the engine writes the manifest before a complete status
             raise MalformedReport(STATUS_FILE)
 

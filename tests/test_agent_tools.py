@@ -144,7 +144,6 @@ def test_a_tool_call_runs_the_operation_with_the_agents_arguments_and_returns_it
         "checks": [],
         "seeds": [3],
         "output_count": 1,
-        "constraints": [],
     }
 
     saved, listed, refused = calls(
@@ -171,7 +170,7 @@ def test_an_operation_that_raises_is_reported_without_its_text_and_logged_by_cla
     caplog.set_level(logging.DEBUG)
     operations = RecordingOperations(draft=RuntimeError("RAW-RUNNER-TEXT /home/me/secret"))
 
-    (result,) = calls(operations, (DRAFT_RUN_CONFIG, {"based_on": None, "constraints": ["CANARY-ARG-9"]}))
+    (result,) = calls(operations, (DRAFT_RUN_CONFIG, {"based_on": "CANARY-ARG-9"}))
 
     assert result.is_error is True
     assert "RAW-RUNNER-TEXT" not in text_of(result) and "/home/me" not in text_of(result)

@@ -36,7 +36,6 @@ from download_support import (
     slot_images,
     tree_state,
 )
-from qualification_support import at_least
 from substitute_engine import PROMPT_TEXT, WORKFLOW_TEXT, metadata_png
 
 SEEDS = (11, 22, 33)
@@ -45,7 +44,7 @@ UNSCORED: dict[str, object] = {"png": "metadata", "status": "evaluator_failed_wi
 
 
 def config() -> dict[str, object]:
-    return batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=SEEDS)
+    return batch_config(check("floor", "aesthetic"), seeds=SEEDS)
 
 
 def download_route(attempt_id: str, slot_id: str) -> str:
@@ -74,7 +73,6 @@ def test_each_retained_image_saves_as_its_exact_bytes_after_reopening_without_th
     assert first != second
     for text in (PROMPT_TEXT, WORKFLOW_TEXT):
         assert text.encode() in first  # the fixture carries the embedded prompt and workflow text
-    assert view["result"]["qualification"]["qualifies"] is False
     assert list(slots) == ["output-1", "output-2", "output-3"]
     assert slots["output-3"]["status"] == "render_failed"
     assert "image" not in slots["output-3"] and "download" not in slots["output-3"]
@@ -225,7 +223,7 @@ def test_viewing_and_saving_leave_the_project_its_refs_and_selection_unchanged_a
 ) -> None:
     allow_outputs(2, monkeypatch, engine)
     engine.report(outputs=[SCORED_BADLY, UNSCORED])
-    version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
+    version = baseline.commit(batch_config(check("floor", "aesthetic"), seeds=(11, 22)))
     with open_studio(baseline.path, engine) as studio:
         attempt_id = finish_attempt(studio, engine, version)
         images = slot_images(studio, attempt_id)  # the view settles whatever it records on first reading

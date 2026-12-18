@@ -3,7 +3,7 @@ with the substitute engine as a separate process.
 
 Wire contract (Pydantic owns it). A slot has a `checks` key, `[{name, status, reason}]`, only when the engine recorded
 at least one check for it; a result's `checks` maps each check name to `{status, passed, failed, unverified}` and is
-`{}` when the engine recorded none. Both sit beside the verdicts and never change them. An image URL answers the
+`{}` when the engine recorded none. An image URL answers the
 retained bytes only while they are the bytes retained for that slot: the record's digest decides where it kept one.
 """
 
@@ -27,7 +27,7 @@ RECORDED = {
 }
 
 
-def test_a_slots_recorded_checks_and_the_runs_counts_are_in_the_view_beside_unchanged_verdicts(
+def test_a_slots_recorded_checks_and_the_runs_counts_are_in_the_view_as_recorded(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     with open_studio(baseline.path, engine) as studio:
@@ -44,7 +44,6 @@ def test_a_slots_recorded_checks_and_the_runs_counts_are_in_the_view_beside_unch
     assert shown["checks"]["engine-tone"] == {"status": "unverified", "passed": 0, "failed": 0, "unverified": 1}
     assert shown["checks"]["engine-sharp"] == {"status": "failed", "passed": 0, "failed": 1, "unverified": 0}
     assert "checks" not in unchecked["slots"][0] and unchecked["checks"] == {}
-    assert shown["verdicts"] == unchecked["verdicts"] and shown["qualification"] == unchecked["qualification"]
 
 
 def test_the_view_of_an_attempt_that_kept_no_details_or_checks_reopens_unchanged_and_the_record_is_not_rewritten(
@@ -125,7 +124,7 @@ def test_the_engines_recorded_text_stays_out_of_the_log_while_the_view_carries_i
     assert DIAGNOSTIC not in caplog.text and "analyst_not_configured" not in caplog.text
 
 
-def test_a_failed_unjudged_slot_states_what_the_engine_observed_beside_unchanged_verdicts(
+def test_a_failed_unjudged_slot_states_what_the_engine_observed(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     observed = {
@@ -141,12 +140,11 @@ def test_a_failed_unjudged_slot_states_what_the_engine_observed_beside_unchanged
         unobserved = studio.get(f"{ATTEMPT}/{plain}").json()["result"]
 
     slot = shown["slots"][0]
-    assert slot["recorded_detections"] == {"glasses": "not_judged", "hat": "absent"}
+    assert slot["detections"] == {"glasses": "not_judged", "hat": "absent"}
     assert slot["missing_evidence"] == [{"kind": "analyst_not_configured", "target": "glasses"}]
     assert slot["metrics"] == {"sharpness": 0.25} and "unreadable_evidence" not in slot
     assert slot["image"]["kind"] == "available"
-    assert "recorded_detections" not in unobserved["slots"][0]
-    assert shown["verdicts"] == unobserved["verdicts"] and shown["qualification"] == unobserved["qualification"]
+    assert "detections" not in unobserved["slots"][0]
 
 
 def test_a_record_the_engine_stated_in_an_unknown_form_is_named_on_the_slot_and_the_image_stays(

@@ -69,16 +69,13 @@ _RESULT_DESCRIPTION = (
     "words, or null), error_details, result}. error_details is {state: 'recorded', phase, code, message, node_id, "
     "prose} with each field the engine did not state null, or {state: 'not_recorded'}. result is null while the "
     "attempt has none, else {evidence ('placeholder', 'unrecorded', 'measured', 'unjudged' or 'unfamiliar'), "
-    "qualifies, aggregates (axis to number, or null), checks (the engine's counts by check name: {status, passed, "
-    "failed, unverified}), outputs, verdicts}. Each output is {slot_id, index, status, scores, detections "
-    "([{element, evidence}] or null), checks ([{name, status, reason}] the engine recorded for the output: null "
-    "when it recorded none, [] when it recorded an empty list), "
-    "image}, where image is {state: 'available', attempt_id, slot_id} for read_image or {state: 'unavailable'}. An "
-    "output also carries recorded_detections (element to 'present', 'absent' or 'not_judged'), missing_evidence "
-    "([{kind, target}]), metrics and unreadable_evidence when the engine recorded them. Each verdict is {check_id, "
-    "label, kind, scope, measure, threshold, slot_id, verdict, score}, where score is the number measured when the "
-    "check is judged on a score. The engine's checks and observations are evidence beside the verdicts and change "
-    "none of them. Refused when no attempt has the identifier."
+    "aggregates (axis to number, or null), checks (the engine's counts by check name: {status, passed, failed, "
+    "unverified}), outputs}. Each output is {slot_id, index, status, scores, checks ([{name, status, reason}] the "
+    "engine recorded for the output: null when it recorded none, [] when it recorded an empty list), image}, where "
+    "image is {state: 'available', attempt_id, slot_id} for read_image or {state: 'unavailable'}. An output also "
+    "carries detections (element to 'present', 'absent' or 'not_judged'), missing_evidence ([{kind, target}]), "
+    "metrics and unreadable_evidence when the engine recorded them. Everything is as the engine recorded it; Trellis "
+    "judges nothing. Refused when no attempt has the identifier."
 )
 _MAIN_DESCRIPTION = (
     "List the revisions on Main, oldest first. Returns {revisions: [{number, source_attempt, run_config_version}]}, "
@@ -104,8 +101,8 @@ _WORKFLOW_TEXT_DESCRIPTION = (
 )
 _MAIN_REVISION_DESCRIPTION = (
     "Read one revision on Main by its number, as list_main_revisions gives it. Returns {kind: 'revision', number, "
-    "source_attempt, run_config_version, evaluation_version, verdicts: [{check_id, label, kind, scope, slot_id, "
-    "verdict}], outputs: [{slot_id, index, status, scores, detections, image}], aggregates}, where image is "
+    "source_attempt, run_config_version, evaluation_version, outputs: [{slot_id, index, status, scores, checks, "
+    "detections, image}], aggregates, checks}, where image is "
     "{state: 'available', attempt_id, slot_id} for read_image or {state: 'unavailable'}. Refused when Main has no "
     "such revision."
 )

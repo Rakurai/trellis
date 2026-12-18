@@ -19,53 +19,26 @@
       {
         "id": "prompt-adherence",
         "label": "Follows the prompt",
-        "kind": "required",
-        "scope": "per_output",
-        "measure": "prompt_adherence",
-        "threshold": {
-          "kind": "score",
-          "value": 0.7,
-          "direction": "at_least"
-        },
-        "evidence": "axis_score"
+        "kind": "score_axis",
+        "measure": "prompt_adherence"
       },
       {
         "id": "no-watermark",
         "label": "Has no watermark",
-        "kind": "required",
-        "scope": "per_output",
-        "measure": "watermark",
-        "threshold": {
-          "kind": "detection",
-          "holds_when": "absent"
-        },
-        "evidence": "detection"
+        "kind": "forbidden_element",
+        "measure": "watermark"
       },
       {
         "id": "artifact-level",
         "label": "Few artifacts",
-        "kind": "optional_target",
-        "scope": "aggregate",
-        "measure": "artifact_level",
-        "threshold": {
-          "kind": "score",
-          "value": 0.3,
-          "direction": "at_most"
-        },
-        "evidence": "axis_score"
+        "kind": "score_axis",
+        "measure": "artifact_level"
       },
       {
-        "id": "style-median",
-        "label": "Median style match",
-        "kind": "optional_target",
-        "scope": "aggregate",
-        "measure": "style_match",
-        "threshold": {
-          "kind": "score",
-          "value": 0.6,
-          "direction": "at_least"
-        },
-        "evidence": "axis_score"
+        "id": "style-match",
+        "label": "Matches the style",
+        "kind": "optional_element",
+        "measure": "style_match"
       }
     ]
   },
@@ -75,6 +48,5 @@
       12
     ],
     "output_count": 2
-  },
-  "constraints": []
+  }
 }

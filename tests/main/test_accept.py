@@ -1,4 +1,4 @@
-"""Accepting a qualifying result as Main revision 1 (slice #169, R3, R5, R6, R8 to R10), through real routes and real
+"""Accepting a result as Main revision 1 (slice #169, R3, R5, R6, R8 to R10), through real routes and real
 Git, with the substitute engine shaped to report real scores. The wire contract is in `main_support`. No real render.
 """
 
@@ -88,27 +88,17 @@ def test_accepting_publishes_revision_one_as_one_commit_with_the_documented_tree
         "source_attempt": attempt_id,
         "conversation_position": {"kind": "empty"},
     }
-    assert json.loads(blob(baseline.path, tip, EVIDENCE_RECORD)) == {
-        "format": 1,
-        "evaluation_version": "ev-1",
-        "verdicts": review["evidence"]["verdicts"],
-        "outputs": [
-            {
-                "slot_id": "output-1",
-                "index": 1,
-                "status": "scored",
-                "scores": {"aesthetic": 0.8125},
-                "detections": None,
-                "image": {"attempt_id": attempt_id, "slot_id": "output-1", "sha256": sha256(fake_png(1234))},
-            }
-        ],
-        "aggregates": {"aesthetic": 0.8125, "weighted_blend": 0.0},
-    }
+    evidence = json.loads(blob(baseline.path, tip, EVIDENCE_RECORD))
+    assert (evidence["format"], evidence["evaluation_version"], evidence["checks"]) == (1, "ev-1", {})
+    assert evidence["aggregates"] == {"aesthetic": 0.8125, "weighted_blend": 0.0}
+    (output,) = evidence["outputs"]
+    assert (output["slot_id"], output["status"]) == ("output-1", "scored")
+    assert output["scores"] == {"aesthetic": 0.8125}
+    assert output["image"] == {"attempt_id": attempt_id, "slot_id": "output-1", "sha256": sha256(fake_png(1234))}
     assert git(baseline.path, "status", "--porcelain") == ""
     assert revision["number"] == 1
     assert revision["source"] == review["source"]
     assert revision["workflow"] == review["evidence"]["workflow"]
-    assert revision["verdicts"] == review["evidence"]["verdicts"]
     assert [slot["image"]["kind"] for slot in revision["outputs"]] == ["available"]
     assert engine.launch_count() == 1
 

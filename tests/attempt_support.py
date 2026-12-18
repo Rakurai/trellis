@@ -95,21 +95,8 @@ def fail_attempt(studio: TestClient, engine: SubstituteEngine, version: str) -> 
     return attempt_id
 
 
-def check(
-    id_: str, measure: str, threshold: dict[str, object], *, kind: str = "required", scope: str = "per_output"
-) -> dict[str, object]:
-    label = id_.capitalize()
-    kind = "optional_target" if kind == "optional" else kind
-    evidence = "detection" if threshold["kind"] == "detection" else "axis_score"
-    return {
-        "id": id_,
-        "label": label,
-        "kind": kind,
-        "scope": scope,
-        "measure": measure,
-        "threshold": threshold,
-        "evidence": evidence,
-    }
+def check(id_: str, measure: str, kind: str = "score_axis") -> dict[str, object]:
+    return {"id": id_, "label": id_.capitalize(), "kind": kind, "measure": measure}
 
 
 def config_with(*checks: dict[str, object]) -> dict[str, object]:

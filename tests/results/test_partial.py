@@ -35,13 +35,11 @@ from baseline_support import (
     BaselineProject,
     SubstituteEngine,
     allow_outputs,
-    as_retained_before_evaluator_kinds,
     batch_config,
     open_studio,
     wait_until,
 )
 from download_support import available_image
-from qualification_support import at_least
 from substitute_engine import DIAGNOSTIC, fake_png
 
 SEEDS = (11, 22, 33)
@@ -57,17 +55,8 @@ def run_to_attempt(
     engine.await_launches(1)
     engine.release_render()
     wait_until(lambda: studio.get(f"{ATTEMPT}/{attempt_id}").json()["state"] == "complete", "the attempt to complete")
-    as_retained_before_evaluator_kinds(baseline.path, attempt_id)
     body: dict[str, Any] = studio.get(f"{ATTEMPT}/{attempt_id}").json()
     return attempt_id, body
-
-
-def verdicts_of(result: dict[str, Any], check_id: str) -> dict[str | None, str]:
-    return {v["slot_id"]: v["verdict"] for v in result["verdicts"] if v["check_id"] == check_id}
-
-
-def reasons_of(result: dict[str, Any]) -> list[tuple[str, str | None, str]]:
-    return [(r["check_id"], r["slot_id"], r["cause"]) for r in result["qualification"]["reasons"]]
 
 
 def test_every_failure_kind_and_a_low_score_are_distinct_and_an_evaluation_failure_with_an_image_keeps_it(
@@ -83,7 +72,7 @@ def test_every_failure_kind_and_a_low_score_are_distinct_and_an_evaluation_failu
             {},
         ]
     )
-    version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22, 33, 44, 55)))
+    version = baseline.commit(batch_config(check("floor", "aesthetic"), seeds=(11, 22, 33, 44, 55)))
     with open_studio(baseline.path, engine) as studio:
         attempt_id, before = run_to_attempt(studio, engine, version, baseline)
         (launch,) = engine.invocations()
@@ -110,19 +99,6 @@ def test_every_failure_kind_and_a_low_score_are_distinct_and_an_evaluation_failu
     assert slots[1] == {"slot_id": "output-2", "index": 2, "status": "render_failed"}
     assert slots[3] == {"slot_id": "output-4", "index": 4, "status": "evaluation_failed_without_image"}
     assert kept.content == fake_png(11, 2)
-    assert verdicts_of(after["result"], "floor") == {
-        "output-1": "failed",
-        "output-2": "unverified",
-        "output-3": "unverified",
-        "output-4": "unverified",
-        "output-5": "passed",
-    }
-    assert reasons_of(after["result"]) == [
-        ("floor", "output-1", "failed"),
-        ("floor", "output-2", "missing_evidence"),
-        ("floor", "output-3", "missing_evidence"),
-        ("floor", "output-4", "missing_evidence"),
-    ]
 
 
 @pytest.mark.parametrize(
@@ -132,7 +108,7 @@ def test_every_failure_kind_and_a_low_score_are_distinct_and_an_evaluation_failu
         pytest.param("manifest_failed", id="the manifest is failed and every output is missing"),
     ],
 )
-def test_a_run_that_ends_without_usable_outputs_shows_every_declared_slot_as_missing_and_does_not_qualify(
+def test_a_run_that_ends_without_usable_outputs_shows_every_declared_slot_as_missing(
     baseline: BaselineProject,
     engine: SubstituteEngine,
     monkeypatch: pytest.MonkeyPatch,
@@ -140,21 +116,17 @@ def test_a_run_that_ends_without_usable_outputs_shows_every_declared_slot_as_mis
 ) -> None:
     allow_outputs(2, monkeypatch, engine)
     engine.report(ending=ending)
-    version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
+    version = baseline.commit(batch_config(check("floor", "aesthetic"), seeds=(11, 22)))
     with open_studio(baseline.path, engine) as studio:
         _, attempt = run_to_attempt(studio, engine, version, baseline)
 
     result = attempt["result"]
     assert attempt["state"] == "complete"
-    assert attempt["progress"] is None
     assert result["slots"] == [
         {"slot_id": "output-1", "index": 1, "status": "missing"},
         {"slot_id": "output-2", "index": 2, "status": "missing"},
     ]
     assert result["evaluation_version"] == EVALUATION_VERSION
-    assert verdicts_of(result, "floor") == {"output-1": "unverified", "output-2": "unverified"}
-    assert result["qualification"]["qualifies"] is False
-    assert reasons_of(result) == [("floor", "output-1", "missing_evidence"), ("floor", "output-2", "missing_evidence")]
 
 
 @pytest.mark.parametrize(
@@ -180,7 +152,7 @@ def test_the_engines_text_about_a_failure_is_in_the_attempts_recorded_details_an
     allow_outputs(2, monkeypatch, engine)
     engine.report(**report)
     caplog.set_level("DEBUG")
-    version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
+    version = baseline.commit(batch_config(check("floor", "aesthetic"), seeds=(11, 22)))
     with open_studio(baseline.path, engine) as studio:
         attempt_id, attempt = run_to_attempt(studio, engine, version, baseline)
         responses = [json.dumps(attempt), studio.get(f"{ATTEMPT}/{attempt_id}").text]
@@ -202,7 +174,7 @@ def test_a_manifest_with_an_unknown_output_status_is_a_malformed_report_that_rep
     engine.linger_after_finishing()  # the process stays alive, so the unreadable manifest is a failure and not a death
     engine.report(outputs=[{}, {"status": f"exploded: {DIAGNOSTIC}"}])
     caplog.set_level("DEBUG")
-    version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5)), seeds=(11, 22)))
+    version = baseline.commit(batch_config(check("floor", "aesthetic"), seeds=(11, 22)))
     with open_studio(baseline.path, engine) as studio:
         attempt_id = approve(studio, version).json()["attempt_id"]
         (launch,) = engine.await_launches(1)

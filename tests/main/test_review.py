@@ -1,15 +1,13 @@
 """Reviewing a result before accepting it as Main (slice #169, R1 and R2), through real routes and real Git, with the
 substitute engine shaped to report real scores. The wire contract is in `main_support`. No real render.
 
-The substitute reports `aesthetic` 0.8125 and `adherence` 0.5 for its one output, so the default run config (an
-aesthetic floor of 0.7) qualifies. A real baseline cannot qualify yet because its scorer is a placeholder.
+The substitute reports `aesthetic` 0.8125 and `adherence` 0.5 for its one output. Trellis computes no verdict: the
+review shows the checks the engine recorded, and the operator may choose any result.
 """
 
 from typing import Any
 
-import pytest
-
-from attempt_support import approve, await_state, check, config_with, started_attempt
+from attempt_support import approve, await_state, started_attempt
 from baseline_support import SLOT, BaselineProject, SubstituteEngine, open_studio
 from conftest import git
 from main_support import (
@@ -21,7 +19,6 @@ from main_support import (
     review_of,
     sha256,
 )
-from qualification_support import at_least
 from substitute_engine import fake_png
 
 
@@ -29,7 +26,7 @@ def kinds(review: dict[str, Any]) -> list[str]:
     return [refusal["kind"] for refusal in review["offer"].get("refusals", [])]
 
 
-def test_a_qualifying_result_reviews_as_acceptable_with_what_accepting_would_publish_and_changes_nothing(
+def test_a_result_reviews_as_acceptable_with_what_accepting_would_publish_and_changes_nothing(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     with open_studio(baseline.path, engine) as studio:
@@ -55,20 +52,10 @@ def test_a_qualifying_result_reviews_as_acceptable_with_what_accepting_would_pub
             {"id": "2", "type": "SaveImage", "title": None},
         ]
         assert evidence["workflow"]["image_slots"] == [SLOT]
-        assert evidence["verdicts"] == [
-            {
-                "check_id": "aesthetic-floor",
-                "label": "Aesthetic floor",
-                "kind": "required",
-                "scope": "per_output",
-                "slot_id": "output-1",
-                "verdict": "passed",
-            }
-        ]
         assert [slot["status"] for slot in evidence["slots"]] == ["scored"]
         assert evidence["slots"][0]["scores"] == {"aesthetic": 0.8125}
         assert evidence["slots"][0]["image"]["kind"] == "available"
-        assert evidence["missed_optional_targets"] == []
+        assert evidence["warnings"] == []
         assert isinstance(evidence["review_token"], str) and evidence["review_token"]
         assert review_of(studio, attempt_id).json() == review
         # Reading changes nothing, and the output can still be downloaded without accepting.
@@ -132,31 +119,17 @@ def test_an_interrupted_result_is_refused_because_the_engine_never_reported_an_e
     assert "interrupted" in message.lower() and "end" in message.lower()
 
 
-@pytest.mark.parametrize(
-    ("threshold", "cause", "warning_kind", "scores"),
-    [
-        # The substitute engine, like the real adapter, scores one goal axis per check measure.
-        pytest.param(at_least(0.9), "failed", "check_failed", {"aesthetic": 0.8125}, id="a required check fails"),
-        pytest.param(
-            None, "missing_evidence", "check_unverified", {"watermark": 0.0}, id="a required check is unverified"
-        ),
-    ],
-)
-def test_a_result_that_does_not_qualify_is_acceptable_with_a_warning_naming_the_check_and_the_slot(
-    baseline: BaselineProject,
-    engine: SubstituteEngine,
-    threshold: dict[str, object] | None,
-    cause: str,
-    warning_kind: str,
-    scores: dict[str, float],
+def test_checks_the_engine_recorded_as_failed_or_unverified_warn_by_name_and_slot_and_never_refuse(
+    baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    # Superseded by slice #256: a failed or unverified required check warns and no longer refuses (S6.1). The old
-    # assertions were `offer.kind == "refused"` with one `not_qualified` refusal carrying these reasons.
-    absent: dict[str, object] = {"kind": "detection", "holds_when": "absent"}
-    required = check("floor", "aesthetic", threshold) if threshold else check("clean", "watermark", absent)
-    label = "Floor" if threshold else "Clean"
+    recorded = {
+        "required.hat": {"status": "failed", "reason": "No hat was visible."},
+        "forbidden.watermark": "unverified",
+        "required.scarf": True,
+    }
+    engine.report(outputs=[{"checks": recorded}])
     with open_studio(baseline.path, engine) as studio:
-        _, attempt_id = finished_result(studio, baseline, engine, config_with(required))
+        _, attempt_id = finished_result(studio, baseline, engine)
         before = capture(baseline.path)
 
         review = review_of(studio, attempt_id).json()
@@ -164,37 +137,20 @@ def test_a_result_that_does_not_qualify_is_acceptable_with_a_warning_naming_the_
         assert capture(baseline.path) == before
 
     assert review["offer"] == {"kind": "acceptable"}
-    (warning,) = review["evidence"]["warnings"]
-    assert {key: warning[key] for key in ("kind", "check_id", "label", "slot_id", "cause")} == {
-        "kind": warning_kind,
-        "check_id": required["id"],
-        "label": label,
-        "slot_id": "output-1",
-        "cause": cause,
-    }
-    assert label in warning["message"] and "Output 1" in warning["message"]
-    assert warning["message"].endswith(".")
-    # The observations the warning rests on stay visible exactly as qualification judged them.
-    assert review["evidence"]["verdicts"][0]["verdict"] in {"failed", "unverified"}
-    assert review["evidence"]["slots"][0]["scores"] == scores
-    assert review["evidence"]["slots"][0]["image"]["kind"] == "available"
-
-
-def test_a_missed_optional_target_is_shown_on_the_review_and_does_not_refuse_it(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    config = config_with(
-        check("floor", "aesthetic", at_least(0.7)), check("polish", "aesthetic", at_least(0.95), kind="optional")
-    )
-    with open_studio(baseline.path, engine) as studio:
-        _, attempt_id = finished_result(studio, baseline, engine, config)
-
-        review = review_of(studio, attempt_id).json()
-
-    assert review["offer"] == {"kind": "acceptable"}
-    assert review["evidence"]["missed_optional_targets"] == [
-        {"check_id": "polish", "label": "Polish", "slot_id": "output-1", "cause": "failed"}
+    warnings = review["evidence"]["warnings"]
+    assert [(w["kind"], w["check"], w["slot_id"]) for w in warnings] == [
+        ("check_failed", "required.hat", "output-1"),
+        ("check_unverified", "forbidden.watermark", "output-1"),
     ]
+    assert warnings[0]["message"] == "required.hat failed for Output 1. No hat was visible."
+    # The statuses the warnings repeat stay visible as the engine recorded them, passed ones included.
+    (slot,) = review["evidence"]["slots"]
+    assert [(c["name"], c["status"]) for c in slot["checks"]] == [
+        ("required.hat", "failed"),
+        ("forbidden.watermark", "unverified"),
+        ("required.scarf", "passed"),
+    ]
+    assert slot["scores"] == {"aesthetic": 0.8125} and slot["image"]["kind"] == "available"
 
 
 def test_a_present_slot_whose_retained_image_is_gone_is_acceptable_with_a_warning_and_never_claims_an_image(

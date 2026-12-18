@@ -38,7 +38,7 @@ def test_a_scored_output_with_no_image_is_retained_with_its_scores_identity_and_
     attempt, _ = create(store, "v1")
     identity = RetainedIdentity(run_id=RUN_ID, replica_index=1, node_id="9", output_index=1)
 
-    done = store.retain(attempt.attempt_id, "e1", [OutputToRetain("output-1", 1, {"a": 0.2}, None, None, identity)])
+    done = store.retain(attempt.attempt_id, "e1", [OutputToRetain("output-1", 1, {"a": 0.2}, None, identity)])
 
     assert done.result is not None
     kept = done.result.outputs[0]

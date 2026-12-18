@@ -49,7 +49,7 @@ def test_a_workflow_that_is_not_ui_format_json_is_refused_in_words_and_creates_n
     assert repository_state(project) == before
 
 
-def test_bindings_take_the_reference_own_purpose_and_the_save_stores_checks_seeds_outputs_and_constraints(
+def test_bindings_take_the_reference_own_purpose_and_the_save_stores_checks_seeds_and_outputs(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     project = make_project(tmp_path / "project")
@@ -65,14 +65,12 @@ def test_bindings_take_the_reference_own_purpose_and_the_save_stores_checks_seed
             checks=checks,
             seeds=[3, 4, 5],
             output_count=3,
-            constraints=["no text in the image"],
         ),
     )
 
     config = stored_run_config(project, str(version["id"]))
     assert config["bindings"] == [{"reference_id": reference["id"], "purpose": "structure", "slot": "Structure"}]
     assert config["budget"] == {"seeds": [3, 4, 5], "output_count": 3}
-    assert config["constraints"] == ["no text in the image"]
     evaluation = config["evaluation"]
     assert isinstance(evaluation, dict)
     assert evaluation["checks"] == checks

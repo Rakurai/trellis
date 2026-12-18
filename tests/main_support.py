@@ -1,4 +1,4 @@
-"""Helpers for the Main acceptance tests: producing a qualifying result, reading Main with real Git, and capturing the
+"""Helpers for the Main acceptance tests: producing a finished result, reading Main with real Git, and capturing the
 repository so a refusal can be shown to have changed nothing.
 
 Wire contract of Main acceptance (slice #169; Pydantic owns the exact shapes and the generated OpenAPI document and
@@ -11,16 +11,16 @@ vocabulary they share.
        offer: {kind: "acceptable"} | {kind: "refused", refusals: [Refusal, ...]},
        evidence: null | {run_config_version, evaluation_version,
                          workflow: {nodes: [{id, type, title}], links: [...], image_slots: [...]},
-                         verdicts: [{check_id, label, kind, scope, slot_id, verdict}],
+                         checks: {<check name>: {status, passed, failed, unverified}},
                          slots: [<the result's slots>],
-                         missed_optional_targets: [{check_id, label, slot_id, cause}],
+                         warnings: [{kind, message, check, slot_id}],
                          review_token}}
 
   `evidence` is null while the attempt has no retained result (it is running). `Refusal` always carries `message`, a
   sentence in words, and one of these `kind`s, a closed vocabulary: `running`, `interrupted`, `workflow_unavailable` and
   `main_has_revision` (with `revision`: the number of the existing revision). Failed, unverified and unavailable-image
-  evidence are `evidence.warnings`, never refusals; a warning message names the check by its label and the slot as
-  `Output <n>` or `All outputs`. An attempt with no record is
+  evidence are `evidence.warnings`, never refusals; a warning message names the check as the engine recorded it and the
+  slot as `Output <n>` or `All outputs`. An attempt with no record is
   `attempt_not_found` (404). The review token is opaque to a client: it changes with the evidence snapshot and with
   Main's tip, and is the same for the same evidence and tip.
 - `POST /api/project/attempts/{attempt_id}/acceptance` with `{review_token}` accepts the result and answers the
@@ -33,7 +33,7 @@ vocabulary they share.
 - `GET /api/project/main/revisions/{number}` answers the revision view, or `revision_not_found` (404) for a number that
   names no revision and `main_unreadable` (500) when a revision record in Main cannot be read:
 
-      {number, commit, run_config_version, evaluation_version, workflow, verdicts, missed_optional_targets,
+      {number, commit, run_config_version, evaluation_version, workflow, checks,
        source: {attempt_id, link, conversation_position}, outputs: [<the result's slots>]}
 
   A slot's image is `{kind: "available", url}` or `{kind: "unavailable"}` from the attempt's retained images now.
@@ -44,9 +44,9 @@ vocabulary they share.
 
 Files committed to `main`, field names fixed here: `main-revision.json` is `{format: 1, number, run_config_version,
 evaluation_version, source_attempt, conversation_position}` and `main-evidence.json` is `{format: 1,
-evaluation_version, verdicts, outputs, aggregates}` where each output is `{slot_id, index, status, scores, detections,
-image: {attempt_id, slot_id, sha256} | null}`, nulls written as null. The revision commit's message is
-`Main revision <n>: result <attempt id>`.
+evaluation_version, checks, outputs, aggregates}` where each output is `{slot_id, index, status, scores, checks,
+detections, missing_evidence, metrics, unreadable_evidence, image: {attempt_id, slot_id, sha256} | null}`, nulls written
+as null. The revision commit's message is `Main revision <n>: result <attempt id>`.
 """
 
 import hashlib
@@ -68,7 +68,6 @@ from baseline_support import (
     WORKFLOW_BYTES,
     BaselineProject,
     SubstituteEngine,
-    as_retained_before_evaluator_kinds,
     plumb,
 )
 from conftest import git
@@ -110,8 +109,6 @@ def finished_result(
     engine.await_launches(launched + 1)
     engine.release_render()
     await_complete(studio, attempt_id)
-    # The substitute reports only the placeholder scorer, which is never judged; acceptance needs a judged result.
-    as_retained_before_evaluator_kinds(baseline.path, attempt_id)
     return version, attempt_id
 
 
@@ -222,28 +219,20 @@ def revision_files(project: Path, ref: str = "refs/heads/main") -> Iterator[tupl
 
 
 def evidence_document(attempt_id: str, image: bytes | None = None) -> dict[str, object]:
-    """The evidence a revision of the default qualifying result holds, written out here, not derived from the studio."""
+    """The evidence a revision of the default result holds, written out here, not derived from the studio."""
     seed_one_image = fake_png(1234) if image is None else image
     return {
         "format": 1,
         "evaluation_version": "ev-1",
-        "verdicts": [
-            {
-                "check_id": "aesthetic-floor",
-                "label": "Aesthetic floor",
-                "kind": "required",
-                "scope": "per_output",
-                "slot_id": "output-1",
-                "verdict": "passed",
-            }
-        ],
+        "checks": {"required.hat": {"status": "failed", "passed": 0, "failed": 1, "unverified": 0}},
         "outputs": [
             {
                 "slot_id": "output-1",
                 "index": 1,
                 "status": "scored",
                 "scores": {"aesthetic": 0.8125, "adherence": 0.5},
-                "detections": None,
+                "checks": [{"name": "required.hat", "status": "failed", "reason": "No hat was visible."}],
+                "detections": {"hat": "absent"},
                 "image": {"attempt_id": attempt_id, "slot_id": "output-1", "sha256": sha256(seed_one_image)},
             }
         ],

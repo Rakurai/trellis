@@ -4,14 +4,13 @@
 Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript types are regenerated, never edited).
 A complete result's `evidence` is a discriminated value on `kind`:
 
-- `placeholder` (unchanged): the manifest's evaluator kind is `stub`. Every check is unverified.
-- `unrecorded` (unchanged): the record holds no evaluator kind.
-- `measured`: the kind is `pipeline` and at least one output is `scored`. Checks are judged as they are for any scores,
-  so a low score or a failed check is a verdict beside the image, never a reason to hide it.
+- `placeholder`: the manifest's evaluator kind is `stub`.
+- `unrecorded`: the record holds no evaluator kind.
+- `measured`: the kind is `pipeline` and at least one output is `scored`. A low score is shown beside the image, never
+  a reason to hide it.
 - `unjudged`: the kind is `pipeline` and no output is `scored`. Each retained image stays with the slot status
-  `evaluation_failed_with_image`; nothing is scored and no check passes. It is distinct from `placeholder`.
-- `unfamiliar`: any other kind. Scores and images are shown; the scale is unknown, so every check is unverified.
-  (A design choice within the approved revision, flagged for the lead in the handoff.)
+  `evaluation_failed_with_image`; nothing is scored. It is distinct from `placeholder`.
+- `unfamiliar`: any other kind. Scores and images are shown; the scale is unknown.
 
 A result with any of these ends `complete`, never `interrupted`. The producer's recorded prose and failure message are
 the attempt's `error_details`, in the attempt view and in what the project keeps; its host paths are in neither.
@@ -33,7 +32,6 @@ from attempt_support import (
 )
 from baseline_support import BaselineProject, SubstituteEngine, open_studio, wait_until
 from fork_support import finish_attempt, post_fork
-from qualification_support import at_least
 from substitute_engine import DIAGNOSTIC
 
 
@@ -52,11 +50,11 @@ def image_bytes(studio: TestClient, shown: dict[str, Any], position: int = 0) ->
     return response.content
 
 
-def test_a_scored_pipeline_result_keeps_its_image_and_a_low_score_is_a_failed_verdict_beside_it(
+def test_a_scored_pipeline_result_keeps_its_image_and_a_low_score_is_shown_beside_it(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     engine.report(outputs=[{"status": "scored", "scores": {"aesthetic": 0.1}}], evaluator_kind="pipeline")
-    version = baseline.commit(config_with(check("floor", "aesthetic", at_least(0.5))))
+    version = baseline.commit(config_with(check("floor", "aesthetic")))
     with open_studio(baseline.path, engine) as studio:
         shown = complete(studio, engine, version)
         assert shown.get("state") == "complete"
@@ -66,15 +64,14 @@ def test_a_scored_pipeline_result_keeps_its_image_and_a_low_score_is_a_failed_ve
     assert result["evidence"] == {"kind": "measured"}
     assert result["slots"][0]["status"] == "scored"
     assert result["slots"][0]["scores"] == {"aesthetic": 0.1}
-    assert [(v["check_id"], v["verdict"]) for v in result["verdicts"]] == [("floor", "failed")]
     assert kept.startswith(b"\x89PNG")
 
 
-def test_an_unfamiliar_evaluator_shows_its_scores_and_image_and_claims_no_verdict(
+def test_an_unfamiliar_evaluator_shows_its_scores_and_image(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     engine.report(outputs=[{"status": "scored", "scores": {"aesthetic": 0.9}}], evaluator_kind="clip-aesthetic-9")
-    version = baseline.commit(config_with(check("floor", "aesthetic", at_least(0.5))))
+    version = baseline.commit(config_with(check("floor", "aesthetic")))
     with open_studio(baseline.path, engine) as studio:
         shown = complete(studio, engine, version)
         assert shown.get("state") == "complete"
@@ -83,7 +80,6 @@ def test_an_unfamiliar_evaluator_shows_its_scores_and_image_and_claims_no_verdic
     result = shown["result"]
     assert result["evidence"] == {"kind": "unfamiliar"}
     assert result["slots"][0]["scores"] == {"aesthetic": 0.9}
-    assert [(v["check_id"], v["verdict"]) for v in result["verdicts"]] == [("floor", "unverified")]
     assert kept.startswith(b"\x89PNG")
 
 
@@ -91,7 +87,7 @@ def test_an_unjudged_pipeline_result_keeps_its_image_apart_from_both_scored_and_
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     engine.report(outputs=[{"status": "evaluator_failed_with_image"}], aggregates={}, evaluator_kind="pipeline")
-    version = baseline.commit(config_with(check("floor", "aesthetic", at_least(0.5))))
+    version = baseline.commit(config_with(check("floor", "aesthetic")))
     with open_studio(baseline.path, engine) as studio:
         shown = complete(studio, engine, version)
         assert shown.get("state") == "complete"
@@ -101,7 +97,6 @@ def test_an_unjudged_pipeline_result_keeps_its_image_apart_from_both_scored_and_
     result = shown["result"]
     assert result["evidence"] == {"kind": "unjudged"}
     assert result["slots"][0]["status"] == "evaluation_failed_with_image"
-    assert [(v["check_id"], v["verdict"]) for v in result["verdicts"]] == [("floor", "unverified")]
     assert kept.startswith(b"\x89PNG")
     assert shown["error_details"] == {
         "state": "recorded",
@@ -118,7 +113,7 @@ def test_a_reopened_prior_project_serves_the_same_result_image_and_fork_without_
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     """Protection: passes before the slice and must keep passing (S2.3). The prior result is the old stub kind."""
-    version = baseline.commit(config_with(check("floor", "aesthetic", at_least(0.5))))
+    version = baseline.commit(config_with(check("floor", "aesthetic")))
     with open_studio(baseline.path, engine) as first:
         attempt_id = finish_attempt(first, engine, version)
         before = view(first, attempt_id)
@@ -146,7 +141,7 @@ def test_a_new_kind_is_retained_with_the_result_and_reads_the_same_after_a_resta
     baseline: BaselineProject, engine: SubstituteEngine, kind: str
 ) -> None:
     engine.report(outputs=[{"status": "scored", "scores": {"aesthetic": 0.7}}], evaluator_kind=kind)
-    version = baseline.commit(config_with(check("floor", "aesthetic", at_least(0.5))))
+    version = baseline.commit(config_with(check("floor", "aesthetic")))
     with open_studio(baseline.path, engine) as first:
         before = complete(first, engine, version)
         assert before.get("state") == "complete"

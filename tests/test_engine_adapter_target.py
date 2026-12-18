@@ -6,9 +6,10 @@ The interface these tests fix, all in `trellis_studio.engine_adapter`:
 
 - `EngineCommands(import_command, evaluate_command)`: the command prefixes that run `comfy-opt import` and
   `clo evaluate`. `EngineAdapter(commands, comfyui_address)` passes the address to both as `COMFYUI_URL`.
-- `LaunchRequest(run_id, target_dir, run_dir, workflow, seed, bindings, checks)`. `workflow` is the approved UI-format
-  bytes, `seed` the approval's seed, `bindings` `SlotBinding(slot, reference_file, purpose)` and `checks`
-  `Check(id, measure)`. `target_dir` does not exist yet, and `run_dir` is the engine's output root.
+- `LaunchRequest(run_id, target_dir, run_dir, workflow, seed, bindings, goal)`. `workflow` is the approved UI-format
+  bytes, `seed` the approval's seed, `bindings` `SlotBinding(slot, reference_file, purpose)` and `goal`
+  `Goal(axes, required_elements, optional_elements, forbidden_elements)`. `target_dir` does not exist yet, and
+  `run_dir` is the engine's output root.
 - `launch` writes the workflow beside the target as `workflow.json` and imports it with
   `<import command> import <workflow.json> <target_dir>`. It then overwrites `goal.yaml` and writes `bindings.yaml`
   (both as JSON, which is YAML), copies each bound reference under `input/`, sets
@@ -31,9 +32,9 @@ import pytest
 
 from baseline_support import SubstituteEngine
 from trellis_studio.engine_adapter import (
-    Check,
     EngineAdapter,
     EngineUnavailable,
+    Goal,
     LaunchRequest,
     SlotBinding,
 )
@@ -70,7 +71,12 @@ def request(tmp_path: Path) -> LaunchRequest:
             SlotBinding("style_ref", tmp_path / "style.png", "structure"),
             SlotBinding("LoadImageMask 12", tmp_path / "mask.png", "mask"),
         ),
-        checks=(Check("c1", "aesthetic"), Check("c2", None), Check("c3", "adherence"), Check("c4", "aesthetic")),
+        goal=Goal(
+            axes=("aesthetic", "adherence"),
+            required_elements=("hat",),
+            optional_elements=("scarf",),
+            forbidden_elements=("watermark",),
+        ),
     )
 
 
@@ -107,6 +113,9 @@ def test_launch_imports_the_approved_workflow_into_a_new_target_and_writes_the_g
             {"node_id": "5", "key": "Rand_Seed", "value": 1234},
         ],
         "input_slots": [{"name": "style_ref", "node_id": "1"}, {"name": "LoadImageMask 12", "node_id": "12"}],
+        "required_elements": [{"name": "hat"}],
+        "optional_elements": [{"name": "scarf"}],
+        "forbidden_elements": [{"name": "watermark"}],
     }
     assert run.run_id == asked.run_id
     assert run.run_dir == asked.run_dir

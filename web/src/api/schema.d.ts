@@ -649,12 +649,12 @@ export interface components {
             /** Evaluation Version */
             evaluation_version: string;
             workflow: components["schemas"]["WorkflowGraph"] | null;
-            /** Verdicts */
-            verdicts: components["schemas"]["CheckVerdictView"][];
+            /** Checks */
+            checks: {
+                [key: string]: components["schemas"]["CheckSummary"];
+            };
             /** Slots */
             slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
-            /** Missed Optional Targets */
-            missed_optional_targets: components["schemas"]["ReasonView"][];
             /** Warnings */
             warnings: components["schemas"]["AcceptanceWarning"][];
             /** Review Token */
@@ -686,13 +686,10 @@ export interface components {
             kind: "check_failed" | "check_unverified" | "image_unavailable";
             /** Message */
             message: string;
-            /** Check Id */
-            check_id: string | null;
-            /** Label */
-            label: string | null;
+            /** Check */
+            check: string | null;
             /** Slot Id */
             slot_id: string | null;
-            cause: components["schemas"]["Cause"] | null;
         };
         /** AgentEntry */
         AgentEntry: {
@@ -747,7 +744,6 @@ export interface components {
             output_count: number;
             /** Bindings */
             bindings: components["schemas"]["Binding"][];
-            progress: components["schemas"]["Progress"] | null;
             /** Link */
             link: string;
             result: components["schemas"]["ResultView"] | null;
@@ -862,13 +858,9 @@ export interface components {
             output_count?: number | null;
         };
         /**
-         * Cause
-         * @enum {string}
-         */
-        Cause: "failed" | "missing_evidence";
-        /**
          * Check
-         * @description `measure`, `threshold` and `evidence` are None while a draft has not stated them yet.
+         * @description `measure` names the axis or element and is None while a draft has not stated it yet. Trellis sets no threshold
+         *     and judges nothing: the engine reports each outcome.
          */
         Check: {
             /** Id */
@@ -876,23 +868,17 @@ export interface components {
             /** Label */
             label: string;
             kind: components["schemas"]["CheckKind"];
-            scope: components["schemas"]["CheckScope"];
             /** Measure */
             measure?: string | null;
-            /** Threshold */
-            threshold?: (components["schemas"]["ScoreThreshold"] | components["schemas"]["DetectionThreshold"]) | null;
-            evidence?: components["schemas"]["EvidenceKind"] | null;
         };
         /**
          * CheckKind
+         * @description What a check asks of the engine. A score axis is a preference the engine scores. A required or forbidden
+         *     element is an explicit search constraint the engine judges and reports. An optional element is a preference: the
+         *     engine reports its detection and makes no check of it.
          * @enum {string}
          */
-        CheckKind: "required" | "optional_target";
-        /**
-         * CheckScope
-         * @enum {string}
-         */
-        CheckScope: "per_output" | "aggregate";
+        CheckKind: "score_axis" | "required_element" | "optional_element" | "forbidden_element";
         /**
          * CheckSummary
          * @description One check name across the run's outputs: its overall status and how many outputs passed, failed or were
@@ -907,26 +893,6 @@ export interface components {
             failed: number;
             /** Unverified */
             unverified: number;
-        };
-        /** CheckVerdictView */
-        CheckVerdictView: {
-            /** Check Id */
-            check_id: string;
-            /** Label */
-            label: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "required" | "optional";
-            /**
-             * Scope
-             * @enum {string}
-             */
-            scope: "per_output" | "aggregate";
-            /** Slot Id */
-            slot_id: string | null;
-            verdict: components["schemas"]["Verdict"];
         };
         /** ComparedRecord */
         ComparedRecord: {
@@ -985,23 +951,6 @@ export interface components {
             /** Words */
             words: string;
         };
-        /**
-         * DetectionState
-         * @enum {string}
-         */
-        DetectionState: "present" | "absent";
-        /**
-         * DetectionThreshold
-         * @description Holds when the detection is in the stated state. A forbidden element holds when it is absent.
-         */
-        DetectionThreshold: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "detection";
-            holds_when: components["schemas"]["DetectionState"];
-        };
         /** DiffAvailable */
         DiffAvailable: {
             /**
@@ -1026,11 +975,6 @@ export interface components {
              */
             reason: "base_missing" | "diff_too_large";
         };
-        /**
-         * Direction
-         * @enum {string}
-         */
-        Direction: "at_least" | "at_most";
         /**
          * DraftRefusedNote
          * @description Trellis's own report, in words, of a draft that made no version.
@@ -1168,8 +1112,8 @@ export interface components {
             index: number;
             /** Checks */
             checks?: components["schemas"]["RecordedCheck"][];
-            /** Recorded Detections */
-            recorded_detections?: {
+            /** Detections */
+            detections?: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
             /** Missing Evidence */
@@ -1196,8 +1140,8 @@ export interface components {
             index: number;
             /** Checks */
             checks?: components["schemas"]["RecordedCheck"][];
-            /** Recorded Detections */
-            recorded_detections?: {
+            /** Detections */
+            detections?: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
             /** Missing Evidence */
@@ -1214,11 +1158,6 @@ export interface components {
              */
             status: "evaluation_failed_without_image";
         };
-        /**
-         * EvidenceKind
-         * @enum {string}
-         */
-        EvidenceKind: "axis_score" | "detection";
         /** ExperimentEntry */
         ExperimentEntry: {
             /** Commit */
@@ -1633,8 +1572,8 @@ export interface components {
             index: number;
             /** Checks */
             checks?: components["schemas"]["RecordedCheck"][];
-            /** Recorded Detections */
-            recorded_detections?: {
+            /** Detections */
+            detections?: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
             /** Missing Evidence */
@@ -1717,14 +1656,7 @@ export interface components {
          * ProblemCode
          * @enum {string}
          */
-        ProblemCode: "workflow_unreadable" | "link_unresolved" | "node_type_not_installed" | "node_types_unavailable" | "no_output_node" | "slot_name_ambiguous" | "slot_unbound" | "binding_slot_unknown" | "reference_missing" | "seeds_missing" | "output_count_invalid" | "no_required_check" | "check_id_duplicate" | "check_underspecified" | "check_evidence_mismatch" | "output_unscored";
-        /** Progress */
-        Progress: {
-            /** Completed */
-            completed: number;
-            /** Total */
-            total: number;
-        };
+        ProblemCode: "workflow_unreadable" | "link_unresolved" | "node_type_not_installed" | "node_types_unavailable" | "no_output_node" | "slot_name_ambiguous" | "slot_unbound" | "binding_slot_unknown" | "reference_missing" | "seeds_missing" | "output_count_invalid" | "no_score_axis" | "check_id_duplicate" | "check_underspecified" | "check_measure_duplicate";
         /** ProjectView */
         ProjectView: {
             /** Name */
@@ -1735,13 +1667,6 @@ export interface components {
             main: components["schemas"]["EmptyMain"] | components["schemas"]["RevisionsMain"] | components["schemas"]["UnreadableMain"];
             /** Read Only */
             read_only: boolean;
-        };
-        /** QualificationView */
-        QualificationView: {
-            /** Qualifies */
-            qualifies: boolean;
-            /** Reasons */
-            reasons: components["schemas"]["ReasonView"][];
         };
         /** Ready */
         Ready: {
@@ -1776,16 +1701,6 @@ export interface components {
             /** Status Words */
             status_words: string;
             origin: components["schemas"]["ForkOrigin"];
-        };
-        /** ReasonView */
-        ReasonView: {
-            /** Check Id */
-            check_id: string;
-            /** Label */
-            label: string;
-            /** Slot Id */
-            slot_id: string | null;
-            cause: components["schemas"]["Cause"];
         };
         /**
          * RecordedCheck
@@ -1875,8 +1790,8 @@ export interface components {
             index: number;
             /** Checks */
             checks?: components["schemas"]["RecordedCheck"][];
-            /** Recorded Detections */
-            recorded_detections?: {
+            /** Detections */
+            detections?: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
             /** Missing Evidence */
@@ -1906,9 +1821,6 @@ export interface components {
             evidence: components["schemas"]["PlaceholderEvidence"] | components["schemas"]["UnrecordedEvidence"] | components["schemas"]["MeasuredEvidence"] | components["schemas"]["UnjudgedEvidence"] | components["schemas"]["UnfamiliarEvidence"];
             /** Slots */
             slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
-            /** Verdicts */
-            verdicts: components["schemas"]["CheckVerdictView"][];
-            qualification: components["schemas"]["QualificationView"];
             /** Conversation Position */
             conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
             /** Checks */
@@ -1951,10 +1863,10 @@ export interface components {
             /** Evaluation Version */
             evaluation_version: string;
             workflow: components["schemas"]["WorkflowGraph"];
-            /** Verdicts */
-            verdicts: components["schemas"]["CheckVerdictView"][];
-            /** Missed Optional Targets */
-            missed_optional_targets: components["schemas"]["ReasonView"][];
+            /** Checks */
+            checks: {
+                [key: string]: components["schemas"]["CheckSummary"];
+            };
             source: components["schemas"]["RevisionSource"];
             /** Outputs */
             outputs: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
@@ -1993,8 +1905,6 @@ export interface components {
             intended_change: components["schemas"]["BaselineOnly"];
             evaluation: components["schemas"]["Evaluation"];
             budget: components["schemas"]["Budget"];
-            /** Constraints */
-            constraints?: string[];
         };
         /**
          * RunConfigProblem
@@ -2075,28 +1985,12 @@ export interface components {
             seeds: number[];
             /** Output Count */
             output_count: number | null;
-            /** Constraints */
-            constraints: string[];
         };
         /** SaveResult */
         SaveResult: {
             /** Created */
             created: boolean;
             version: components["schemas"]["VersionView"];
-        };
-        /**
-         * ScoreThreshold
-         * @description Holds when the measured score is on the stated side of `value`.
-         */
-        ScoreThreshold: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "score";
-            /** Value */
-            value: number;
-            direction: components["schemas"]["Direction"];
         };
         /** ScoredSlot */
         ScoredSlot: {
@@ -2106,8 +2000,8 @@ export interface components {
             index: number;
             /** Checks */
             checks?: components["schemas"]["RecordedCheck"][];
-            /** Recorded Detections */
-            recorded_detections?: {
+            /** Detections */
+            detections?: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
             /** Missing Evidence */
@@ -2294,11 +2188,6 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
-        /**
-         * Verdict
-         * @enum {string}
-         */
-        Verdict: "passed" | "failed" | "unverified";
         /** VersionList */
         VersionList: {
             /** Versions */

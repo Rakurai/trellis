@@ -150,18 +150,17 @@ def test_a_position_recorded_mid_reply_carries_that_reply_as_cut_off_and_the_for
 
 
 def agent_draft(baseline: BaselineProject) -> dict[str, Any]:
-    """A draft that revises the committed version by adding one constraint, so it saves a ready version."""
+    """A draft that revises the committed version by relabelling its check, so it saves a ready version."""
     config = complete_run_config()
-    draft = draft_input(
+    checks = [{**check, "label": "Keep it calm"} for check in config["evaluation"]["checks"]]  # type: ignore[index]
+    return draft_input(
         based_on=baseline.newest(),
         workflow=json.loads(WORKFLOW_BYTES),
         bindings=[(REFERENCE, SLOT)],
-        checks=config["evaluation"]["checks"],  # type: ignore[index]
+        checks=checks,
         seeds=[1234],
         output_count=1,
     )
-    draft["constraints"] = ["Keep it calm"]
-    return draft
 
 
 def test_a_saved_draft_in_the_prefix_is_carried_as_the_version_it_made_and_a_refused_one_is_not(

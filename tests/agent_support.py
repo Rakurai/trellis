@@ -79,7 +79,6 @@ def draft_input(
         "checks": list(checks),
         "seeds": list(seeds),
         "output_count": output_count,
-        "constraints": [],
     }
 
 

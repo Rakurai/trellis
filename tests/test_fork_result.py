@@ -51,7 +51,6 @@ from fork_support import (
     stored_lines,
 )
 from position_support import EMPTY, at_revision, converse, thread_revision
-from qualification_support import at_least
 from substitute_engine import fake_png
 from thread_support import THREAD
 
@@ -124,12 +123,12 @@ def test_a_fork_holds_the_attempts_own_version_slot_handles_and_references_never
     baseline: BaselineProject, engine: SubstituteEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     allow_outputs(3, monkeypatch, engine)
-    config = batch_config(check("floor", "aesthetic", at_least(0.5)))
+    config = batch_config(check("floor", "aesthetic"))
     version = baseline.commit(config)
     engine.report(outputs=[{"scores": {"aesthetic": 0.9}}, {"scores": {"aesthetic": 0.9}}, {"status": "missing"}])
     with open_studio(baseline.path, engine) as studio:
         attempt_id = finish_attempt(studio, engine, version)
-        newer = baseline.commit(batch_config(check("ceiling", "aesthetic", at_least(0.1)), seeds=(5, 6, 7)))
+        newer = baseline.commit(batch_config(check("ceiling", "aesthetic"), seeds=(5, 6, 7)))
         assert baseline.newest() == newer != version
 
         first = post_fork(studio, "request-0001", attempt_id).json()

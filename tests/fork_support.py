@@ -107,18 +107,17 @@ FORKS = "/api/project/forks"
 INTEGRATION_REF = "refs/trellis/proposal/integration"
 
 
-def revision(based_on: str | None, constraint: str) -> dict[str, object]:
-    """A draft of the committed run config with one constraint added."""
-    draft = draft_input(
+def revision(based_on: str | None, label: str) -> dict[str, object]:
+    """A draft of the committed run config with its one check relabelled."""
+    checks = [{**check, "label": label} for check in complete_run_config()["evaluation"]["checks"]]  # type: ignore[index]
+    return draft_input(
         based_on=based_on,
         workflow=json.loads(WORKFLOW_BYTES),
         bindings=[(REFERENCE, SLOT)],
-        checks=complete_run_config()["evaluation"]["checks"],  # type: ignore[index]
+        checks=checks,
         seeds=[1234],
         output_count=1,
     )
-    draft["constraints"] = [constraint]
-    return draft
 
 
 def fork_id_for(request_id: str) -> str:

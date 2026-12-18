@@ -2604,12 +2604,12 @@
               }
             ]
           },
-          "verdicts": {
-            "items": {
-              "$ref": "#/components/schemas/CheckVerdictView"
+          "checks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CheckSummary"
             },
-            "type": "array",
-            "title": "Verdicts"
+            "type": "object",
+            "title": "Checks"
           },
           "slots": {
             "items": {
@@ -2644,13 +2644,6 @@
             "type": "array",
             "title": "Slots"
           },
-          "missed_optional_targets": {
-            "items": {
-              "$ref": "#/components/schemas/ReasonView"
-            },
-            "type": "array",
-            "title": "Missed Optional Targets"
-          },
           "warnings": {
             "items": {
               "$ref": "#/components/schemas/AcceptanceWarning"
@@ -2668,9 +2661,8 @@
           "run_config_version",
           "evaluation_version",
           "workflow",
-          "verdicts",
+          "checks",
           "slots",
-          "missed_optional_targets",
           "warnings",
           "review_token"
         ],
@@ -2751,7 +2743,7 @@
             "type": "string",
             "title": "Message"
           },
-          "check_id": {
+          "check": {
             "anyOf": [
               {
                 "type": "string"
@@ -2760,18 +2752,7 @@
                 "type": "null"
               }
             ],
-            "title": "Check Id"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label"
+            "title": "Check"
           },
           "slot_id": {
             "anyOf": [
@@ -2783,26 +2764,14 @@
               }
             ],
             "title": "Slot Id"
-          },
-          "cause": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Cause"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "type": "object",
         "required": [
           "kind",
           "message",
-          "check_id",
-          "label",
-          "slot_id",
-          "cause"
+          "check",
+          "slot_id"
         ],
         "title": "AcceptanceWarning",
         "description": "What the operator should know before choosing this result. A warning never changes the offer."
@@ -2949,16 +2918,6 @@
             "type": "array",
             "title": "Bindings"
           },
-          "progress": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Progress"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "link": {
             "type": "string",
             "title": "Link"
@@ -3040,7 +2999,6 @@
           "seeds",
           "output_count",
           "bindings",
-          "progress",
           "link",
           "result",
           "failed",
@@ -3289,14 +3247,6 @@
         "type": "object",
         "title": "Budget"
       },
-      "Cause": {
-        "type": "string",
-        "enum": [
-          "failed",
-          "missing_evidence"
-        ],
-        "title": "Cause"
-      },
       "Check": {
         "properties": {
           "id": {
@@ -3311,9 +3261,6 @@
           "kind": {
             "$ref": "#/components/schemas/CheckKind"
           },
-          "scope": {
-            "$ref": "#/components/schemas/CheckScope"
-          },
           "measure": {
             "anyOf": [
               {
@@ -3324,41 +3271,6 @@
               }
             ],
             "title": "Measure"
-          },
-          "threshold": {
-            "anyOf": [
-              {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/ScoreThreshold"
-                  },
-                  {
-                    "$ref": "#/components/schemas/DetectionThreshold"
-                  }
-                ],
-                "discriminator": {
-                  "propertyName": "kind",
-                  "mapping": {
-                    "detection": "#/components/schemas/DetectionThreshold",
-                    "score": "#/components/schemas/ScoreThreshold"
-                  }
-                }
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Threshold"
-          },
-          "evidence": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EvidenceKind"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "additionalProperties": false,
@@ -3366,27 +3278,21 @@
         "required": [
           "id",
           "label",
-          "kind",
-          "scope"
+          "kind"
         ],
         "title": "Check",
-        "description": "`measure`, `threshold` and `evidence` are None while a draft has not stated them yet."
+        "description": "`measure` names the axis or element and is None while a draft has not stated it yet. Trellis sets no threshold\nand judges nothing: the engine reports each outcome."
       },
       "CheckKind": {
         "type": "string",
         "enum": [
-          "required",
-          "optional_target"
+          "score_axis",
+          "required_element",
+          "optional_element",
+          "forbidden_element"
         ],
-        "title": "CheckKind"
-      },
-      "CheckScope": {
-        "type": "string",
-        "enum": [
-          "per_output",
-          "aggregate"
-        ],
-        "title": "CheckScope"
+        "title": "CheckKind",
+        "description": "What a check asks of the engine. A score axis is a preference the engine scores. A required or forbidden\nelement is an explicit search constraint the engine judges and reports. An optional element is a preference: the\nengine reports its detection and makes no check of it."
       },
       "CheckSummary": {
         "properties": {
@@ -3416,58 +3322,6 @@
         ],
         "title": "CheckSummary",
         "description": "One check name across the run's outputs: its overall status and how many outputs passed, failed or were\nunverified."
-      },
-      "CheckVerdictView": {
-        "properties": {
-          "check_id": {
-            "type": "string",
-            "title": "Check Id"
-          },
-          "label": {
-            "type": "string",
-            "title": "Label"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "required",
-              "optional"
-            ],
-            "title": "Kind"
-          },
-          "scope": {
-            "type": "string",
-            "enum": [
-              "per_output",
-              "aggregate"
-            ],
-            "title": "Scope"
-          },
-          "slot_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slot Id"
-          },
-          "verdict": {
-            "$ref": "#/components/schemas/Verdict"
-          }
-        },
-        "type": "object",
-        "required": [
-          "check_id",
-          "label",
-          "kind",
-          "scope",
-          "slot_id",
-          "verdict"
-        ],
-        "title": "CheckVerdictView"
       },
       "ComparedRecord": {
         "properties": {
@@ -3650,34 +3504,6 @@
         "title": "DamagedFork",
         "description": "A listed fork whose record exists and cannot be used. It has no link and is never rewritten."
       },
-      "DetectionState": {
-        "type": "string",
-        "enum": [
-          "present",
-          "absent"
-        ],
-        "title": "DetectionState"
-      },
-      "DetectionThreshold": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "detection",
-            "title": "Kind",
-            "default": "detection"
-          },
-          "holds_when": {
-            "$ref": "#/components/schemas/DetectionState"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "holds_when"
-        ],
-        "title": "DetectionThreshold",
-        "description": "Holds when the detection is in the stated state. A forbidden element holds when it is absent."
-      },
       "DiffAvailable": {
         "properties": {
           "status": {
@@ -3717,14 +3543,6 @@
         },
         "type": "object",
         "title": "DiffUnavailable"
-      },
-      "Direction": {
-        "type": "string",
-        "enum": [
-          "at_least",
-          "at_most"
-        ],
-        "title": "Direction"
       },
       "DraftRefusedNote": {
         "properties": {
@@ -4071,7 +3889,7 @@
             "type": "array",
             "title": "Checks"
           },
-          "recorded_detections": {
+          "detections": {
             "anyOf": [
               {
                 "additionalProperties": {
@@ -4088,7 +3906,7 @@
                 "type": "null"
               }
             ],
-            "title": "Recorded Detections"
+            "title": "Detections"
           },
           "missing_evidence": {
             "anyOf": [
@@ -4168,7 +3986,7 @@
             "type": "array",
             "title": "Checks"
           },
-          "recorded_detections": {
+          "detections": {
             "anyOf": [
               {
                 "additionalProperties": {
@@ -4185,7 +4003,7 @@
                 "type": "null"
               }
             ],
-            "title": "Recorded Detections"
+            "title": "Detections"
           },
           "missing_evidence": {
             "anyOf": [
@@ -4235,14 +4053,6 @@
           "status"
         ],
         "title": "EvaluationFailedWithoutImageSlot"
-      },
-      "EvidenceKind": {
-        "type": "string",
-        "enum": [
-          "axis_score",
-          "detection"
-        ],
-        "title": "EvidenceKind"
       },
       "ExperimentEntry": {
         "properties": {
@@ -5342,7 +5152,7 @@
             "type": "array",
             "title": "Checks"
           },
-          "recorded_detections": {
+          "detections": {
             "anyOf": [
               {
                 "additionalProperties": {
@@ -5359,7 +5169,7 @@
                 "type": "null"
               }
             ],
-            "title": "Recorded Detections"
+            "title": "Detections"
           },
           "missing_evidence": {
             "anyOf": [
@@ -5585,31 +5395,12 @@
           "reference_missing",
           "seeds_missing",
           "output_count_invalid",
-          "no_required_check",
+          "no_score_axis",
           "check_id_duplicate",
           "check_underspecified",
-          "check_evidence_mismatch",
-          "output_unscored"
+          "check_measure_duplicate"
         ],
         "title": "ProblemCode"
-      },
-      "Progress": {
-        "properties": {
-          "completed": {
-            "type": "integer",
-            "title": "Completed"
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          }
-        },
-        "type": "object",
-        "required": [
-          "completed",
-          "total"
-        ],
-        "title": "Progress"
       },
       "ProjectView": {
         "properties": {
@@ -5656,27 +5447,6 @@
           "read_only"
         ],
         "title": "ProjectView"
-      },
-      "QualificationView": {
-        "properties": {
-          "qualifies": {
-            "type": "boolean",
-            "title": "Qualifies"
-          },
-          "reasons": {
-            "items": {
-              "$ref": "#/components/schemas/ReasonView"
-            },
-            "type": "array",
-            "title": "Reasons"
-          }
-        },
-        "type": "object",
-        "required": [
-          "qualifies",
-          "reasons"
-        ],
-        "title": "QualificationView"
       },
       "Ready": {
         "properties": {
@@ -5734,40 +5504,6 @@
         ],
         "title": "ReadyFork",
         "description": "A listed fork whose record reads."
-      },
-      "ReasonView": {
-        "properties": {
-          "check_id": {
-            "type": "string",
-            "title": "Check Id"
-          },
-          "label": {
-            "type": "string",
-            "title": "Label"
-          },
-          "slot_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slot Id"
-          },
-          "cause": {
-            "$ref": "#/components/schemas/Cause"
-          }
-        },
-        "type": "object",
-        "required": [
-          "check_id",
-          "label",
-          "slot_id",
-          "cause"
-        ],
-        "title": "ReasonView"
       },
       "RecordedCheck": {
         "properties": {
@@ -5999,7 +5735,7 @@
             "type": "array",
             "title": "Checks"
           },
-          "recorded_detections": {
+          "detections": {
             "anyOf": [
               {
                 "additionalProperties": {
@@ -6016,7 +5752,7 @@
                 "type": "null"
               }
             ],
-            "title": "Recorded Detections"
+            "title": "Detections"
           },
           "missing_evidence": {
             "anyOf": [
@@ -6148,16 +5884,6 @@
             "type": "array",
             "title": "Slots"
           },
-          "verdicts": {
-            "items": {
-              "$ref": "#/components/schemas/CheckVerdictView"
-            },
-            "type": "array",
-            "title": "Verdicts"
-          },
-          "qualification": {
-            "$ref": "#/components/schemas/QualificationView"
-          },
           "conversation_position": {
             "oneOf": [
               {
@@ -6200,8 +5926,6 @@
           "evaluation_version",
           "evidence",
           "slots",
-          "verdicts",
-          "qualification",
           "conversation_position"
         ],
         "title": "ResultView"
@@ -6288,19 +6012,12 @@
           "workflow": {
             "$ref": "#/components/schemas/WorkflowGraph"
           },
-          "verdicts": {
-            "items": {
-              "$ref": "#/components/schemas/CheckVerdictView"
+          "checks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CheckSummary"
             },
-            "type": "array",
-            "title": "Verdicts"
-          },
-          "missed_optional_targets": {
-            "items": {
-              "$ref": "#/components/schemas/ReasonView"
-            },
-            "type": "array",
-            "title": "Missed Optional Targets"
+            "type": "object",
+            "title": "Checks"
           },
           "source": {
             "$ref": "#/components/schemas/RevisionSource"
@@ -6346,8 +6063,7 @@
           "run_config_version",
           "evaluation_version",
           "workflow",
-          "verdicts",
-          "missed_optional_targets",
+          "checks",
           "source",
           "outputs"
         ],
@@ -6414,13 +6130,6 @@
           },
           "budget": {
             "$ref": "#/components/schemas/Budget"
-          },
-          "constraints": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Constraints"
           }
         },
         "additionalProperties": false,
@@ -6671,13 +6380,6 @@
               }
             ],
             "title": "Output Count"
-          },
-          "constraints": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Constraints"
           }
         },
         "type": "object",
@@ -6686,8 +6388,7 @@
           "bindings",
           "checks",
           "seeds",
-          "output_count",
-          "constraints"
+          "output_count"
         ],
         "title": "SaveRequest",
         "description": "The whole editable state. A `workflow` of None keeps the current version's workflow."
@@ -6709,31 +6410,6 @@
         ],
         "title": "SaveResult"
       },
-      "ScoreThreshold": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "score",
-            "title": "Kind",
-            "default": "score"
-          },
-          "value": {
-            "type": "number",
-            "title": "Value"
-          },
-          "direction": {
-            "$ref": "#/components/schemas/Direction"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "value",
-          "direction"
-        ],
-        "title": "ScoreThreshold",
-        "description": "Holds when the measured score is on the stated side of `value`."
-      },
       "ScoredSlot": {
         "properties": {
           "slot_id": {
@@ -6751,7 +6427,7 @@
             "type": "array",
             "title": "Checks"
           },
-          "recorded_detections": {
+          "detections": {
             "anyOf": [
               {
                 "additionalProperties": {
@@ -6768,7 +6444,7 @@
                 "type": "null"
               }
             ],
-            "title": "Recorded Detections"
+            "title": "Detections"
           },
           "missing_evidence": {
             "anyOf": [
@@ -7209,15 +6885,6 @@
           "type"
         ],
         "title": "ValidationError"
-      },
-      "Verdict": {
-        "type": "string",
-        "enum": [
-          "passed",
-          "failed",
-          "unverified"
-        ],
-        "title": "Verdict"
       },
       "VersionList": {
         "properties": {

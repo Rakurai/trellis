@@ -59,11 +59,8 @@ def complete_run_config(**changes: object) -> dict[str, object]:
                 {
                     "id": "aesthetic-floor",
                     "label": "Aesthetic floor",
-                    "kind": "required",
-                    "scope": "per_output",
+                    "kind": "score_axis",
                     "measure": "aesthetic",
-                    "threshold": {"kind": "score", "direction": "at_least", "value": 0.7},
-                    "evidence": "axis_score",
                 }
             ],
         },
@@ -300,18 +297,6 @@ class SubstituteEngine:
     def await_launches(self, count: int) -> list[Invocation]:
         wait_until(lambda: self.launch_count() >= count, f"{count} engine launches")
         return self.invocations()
-
-
-def as_retained_before_evaluator_kinds(project: Path, attempt_id: str) -> None:
-    """Rewrite a complete attempt's record as one written before the engine's evaluator kind was retained, the one
-    way a routine test reaches a result that is judged against its thresholds: the substitute engine only reports the
-    placeholder scorer's kind, and any other kind is unrecognized. The retained kind is the record's
-    `result.evaluator_kind`; a record that holds none is left as it is."""
-    record = project / ".git" / "trellis-studio" / "attempts" / attempt_id / "attempt.json"
-    body = json.loads(record.read_text())
-    if body.get("result") is not None:
-        body["result"].pop("evaluator_kind", None)
-    record.write_text(json.dumps(body))
 
 
 def live_identity() -> ProcessIdentity:

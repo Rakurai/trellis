@@ -9,10 +9,10 @@ when it has one), never with a directory name. Every path the manifest names mus
 and an image is shown only when its file's sha256 is the producer's digest for that output.
 
 The recorded values travel through retention into the attempt record, the attempt view and the Studio Agent's reads.
-They are evidence beside Studio's own verdicts and never decide one. The vocabularies are the engine's: a check's
-`status` is carried as written (`passed`, `failed` or `unverified`). An optional record stated in a form this module
-does not know is named in an `unreadable` list beside the output or run it belongs to, so it reads as stated and
-unusable, never as absent. It never affects an image or a score.
+They are the engine's judgment as recorded: Studio computes no verdict of its own. The vocabularies are the engine's:
+a check's `status` is carried as written (`passed`, `failed` or `unverified`). An optional record stated in a form
+this module does not know is named in an `unreadable` list beside the output or run it belongs to, so it reads as
+stated and unusable, never as absent. It never affects an image or a score.
 """
 
 import hashlib
@@ -78,7 +78,7 @@ class RecordedMissingEvidence(BaseModel):
 
 class RecordedObservations(BaseModel):
     """What the engine recorded of one output beside its checks: the element-by-element `detections` observation
-    (`present`, `absent` or `not_judged`, kept apart from the positive elements Studio qualifies on), the evidence the
+    (`present`, `absent` or `not_judged`), the evidence the
     output lacked, and its numeric metrics. A field the record does not state is None; `[]` and `{}` are stated empty.
     `unreadable` names every optional record of the output, checks included, stated in a form not read."""
 

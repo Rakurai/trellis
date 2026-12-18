@@ -501,7 +501,6 @@ class StudioOperations:
             checks=draft.checks,
             seeds=draft.seeds,
             output_count=draft.output_count,
-            constraints=draft.constraints,
         )
         try:
             saved = await self._proposal.save(request, "agent", Revising(draft.based_on))

@@ -1,11 +1,11 @@
 """The operator may accept a valid baseline whose checks failed, are unverified or whose image is gone (slice #256, S6.1
 to S6.3), through real routes and real Git, with the substitute engine shaped to report real scores. No real render.
 
-Contract added to `main_support`'s wire: the review's `evidence.warnings` lists `{kind, message, check_id, label,
-slot_id, cause}` with `kind` one of `check_failed`, `check_unverified` (a required check, `cause` `failed` or
-`missing_evidence`) and `image_unavailable` (a present slot whose retained image is gone; check fields null). A warning
-never changes `offer`, which stays `acceptable`. A new refusal `workflow_unavailable` (with a `message`) applies when
-the approved version's workflow cannot be read: the review still answers 200 with its verdicts and slots, and
+Contract added to `main_support`'s wire: the review's `evidence.warnings` lists `{kind, message, check, slot_id}` with
+`kind` one of `check_failed`, `check_unverified` (a check the engine recorded as such, named as it recorded it) and
+`image_unavailable` (a present slot whose retained image is gone; `check` null). A warning never changes `offer`,
+which stays `acceptable`. A new refusal `workflow_unavailable` (with a `message`) applies when
+the approved version's workflow cannot be read: the review still answers 200 with its checks and slots, and
 `evidence.workflow` is null. The Main files keep their documented shape; a slot whose image is gone is recorded with
 `image: null`, never with a digest.
 """
@@ -16,7 +16,6 @@ from typing import Any
 
 import pytest
 
-from attempt_support import check, config_with
 from baseline_support import BaselineProject, SubstituteEngine, complete_run_config, open_studio
 from conftest import git
 from main_support import (
@@ -34,16 +33,14 @@ from main_support import (
     together,
     tree_names,
 )
-from qualification_support import at_least
 from substitute_engine import fake_png
 
 REVISIONS = "/api/project/main/revisions"
-ABSENT: dict[str, object] = {"kind": "detection", "holds_when": "absent"}
-FAILED = ("failed", config_with(check("floor", "aesthetic", at_least(0.9))))
-UNVERIFIED = ("unverified", config_with(check("clean", "watermark", ABSENT)))
+FAILED = {"required.hat": "failed"}
+UNVERIFIED = {"forbidden.watermark": "unverified"}
 WARNED = [
-    pytest.param(FAILED[1], "failed", id="failed check"),
-    pytest.param(UNVERIFIED[1], "unverified", id="unverified check"),
+    pytest.param(FAILED, "failed", id="failed check"),
+    pytest.param(UNVERIFIED, "unverified", id="unverified check"),
 ]
 
 
@@ -60,14 +57,13 @@ def drop_stored_workflow(project: Path, version: str) -> None:
     path.unlink()
 
 
-@pytest.mark.parametrize(("config", "verdict"), WARNED)
-def test_accepting_a_warned_result_publishes_its_evidence_exactly_as_retained(
-    baseline: BaselineProject, engine: SubstituteEngine, config: dict[str, object], verdict: str
+@pytest.mark.parametrize(("recorded", "status"), WARNED)
+def test_accepting_a_result_with_failed_or_unverified_checks_publishes_its_evidence_exactly_as_retained(
+    baseline: BaselineProject, engine: SubstituteEngine, recorded: dict[str, str], status: str
 ) -> None:
-    # The substitute engine, like the real adapter, scores one goal axis per check measure, so each case keeps its own.
-    scores = {"failed": {"aesthetic": 0.8125}, "unverified": {"watermark": 0.0}}[verdict]
+    engine.report(outputs=[{"checks": recorded}])
     with open_studio(baseline.path, engine) as studio:
-        version, attempt_id = finished_result(studio, baseline, engine, config)
+        version, attempt_id = finished_result(studio, baseline, engine)
         review = review_of(studio, attempt_id).json()
         token = token_of(review)
 
@@ -78,11 +74,13 @@ def test_accepting_a_warned_result_publishes_its_evidence_exactly_as_retained(
         assert studio.get(f"{REVISIONS}/1").json() == revision
     tip = git(baseline.path, "rev-parse", "refs/heads/main")
     evidence = json.loads(blob(baseline.path, tip, EVIDENCE_RECORD))
-    assert [v["verdict"] for v in evidence["verdicts"]] == [verdict]
-    assert evidence["verdicts"] == review["evidence"]["verdicts"] == revision["verdicts"]
-    assert evidence["outputs"][0]["scores"] == review["evidence"]["slots"][0]["scores"] == scores
+    assert [c["status"] for c in evidence["outputs"][0]["checks"]] == [status]
+    recorded_checks = evidence["outputs"][0]["checks"]
+    assert recorded_checks == review["evidence"]["slots"][0]["checks"] == revision["outputs"][0]["checks"]
+    assert [(w["kind"], w["check"]) for w in review["evidence"]["warnings"]] == [(f"check_{status}", *recorded)]
+    assert evidence["outputs"][0]["scores"] == review["evidence"]["slots"][0]["scores"] == {"aesthetic": 0.8125}
     assert evidence["outputs"][0]["image"]["sha256"] == sha256(fake_png(1234))
-    assert set(evidence) == {"format", "evaluation_version", "verdicts", "outputs", "aggregates"}
+    assert set(evidence) == {"format", "evaluation_version", "checks", "outputs", "aggregates"}
     assert blob(baseline.path, tip, "run-config.json") == blob(baseline.path, version, "run-config.json")
     assert tree_names(baseline.path, tip) == sorted(
         ["trellis-project.json", "workflow.json", "run-config.json", "main-revision.json", EVIDENCE_RECORD]
@@ -109,7 +107,6 @@ def test_a_result_whose_image_was_already_gone_is_accepted_without_claiming_an_i
     assert output["image"] is None and output["scores"] == {"aesthetic": 0.8125} and output["status"] == "scored"
     (slot,) = revision["outputs"]
     assert slot["image"] == {"kind": "unavailable"} and slot["scores"] == {"aesthetic": 0.8125}
-    assert revision["verdicts"] == review["evidence"]["verdicts"]
     assert revision["workflow"] == review["evidence"]["workflow"]
     assert len(revision_commits(baseline.path)) == 1
 
@@ -142,8 +139,9 @@ def test_an_image_that_comes_back_after_the_warning_makes_the_review_stale_and_a
 def test_a_result_whose_approved_workflow_is_missing_cannot_be_applied_and_keeps_its_evidence_visible(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
+    engine.report(outputs=[{"checks": FAILED}])
     with open_studio(baseline.path, engine) as studio:
-        version, attempt_id = finished_result(studio, baseline, engine, FAILED[1])
+        version, attempt_id = finished_result(studio, baseline, engine)
         drop_stored_workflow(baseline.path, version)
         attempt_image(baseline.path, attempt_id).unlink()
         before = capture(baseline.path)
@@ -158,7 +156,6 @@ def test_a_result_whose_approved_workflow_is_missing_cannot_be_applied_and_keeps
         assert "workflow" in refusal["message"].lower() and refusal["message"].endswith(".")
         evidence = review["evidence"]
         assert evidence["workflow"] is None
-        assert [v["verdict"] for v in evidence["verdicts"]] == ["failed"]
         assert evidence["slots"][0]["scores"] == {"aesthetic": 0.8125}
         assert [w["kind"] for w in evidence["warnings"]] == ["check_failed", "image_unavailable"]
 
@@ -175,7 +172,7 @@ def test_the_engines_disposable_files_are_not_the_approved_workflow(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     with open_studio(baseline.path, engine) as studio:
-        _, attempt_id = finished_result(studio, baseline, engine, UNVERIFIED[1])
+        _, attempt_id = finished_result(studio, baseline, engine)
         (launch,) = engine.invocations()
         for leftover in sorted(launch.run_dir.rglob("*"), reverse=True):
             leftover.unlink() if leftover.is_file() else leftover.rmdir()
@@ -188,12 +185,13 @@ def test_the_engines_disposable_files_are_not_the_approved_workflow(
         assert accept(studio, attempt_id, token_of(review)).status_code == 200
 
 
-@pytest.mark.parametrize(("config", "verdict"), WARNED)
+@pytest.mark.parametrize(("recorded", "status"), WARNED)
 def test_a_warned_result_keeps_the_stale_base_working_file_retry_and_one_revision_safeguards(
-    baseline: BaselineProject, engine: SubstituteEngine, config: dict[str, object], verdict: str
+    baseline: BaselineProject, engine: SubstituteEngine, recorded: dict[str, str], status: str
 ) -> None:
+    engine.report(outputs=[{"checks": recorded}])
     with open_studio(baseline.path, engine) as studio:
-        _, attempt_id = finished_result(studio, baseline, engine, config)
+        _, attempt_id = finished_result(studio, baseline, engine)
         token = token_of(review_of(studio, attempt_id).json())
 
         moved = commit_on_main(baseline.path)
@@ -225,8 +223,9 @@ def test_a_warned_result_keeps_the_stale_base_working_file_retry_and_one_revisio
 def test_a_warned_revision_reads_identically_after_the_studio_restarts(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
+    engine.report(outputs=[{"checks": FAILED}])
     with open_studio(baseline.path, engine) as studio:
-        _, attempt_id = finished_result(studio, baseline, engine, FAILED[1])
+        _, attempt_id = finished_result(studio, baseline, engine)
         accept(studio, attempt_id, token_of(review_of(studio, attempt_id).json())).raise_for_status()
         shown = studio.get(f"{REVISIONS}/1").json()
     tip = git(baseline.path, "rev-parse", "refs/heads/main")
