@@ -59,7 +59,7 @@
 
     <li class="slice" id="s-contract" data-state="delivered">
       <h3>Implement the run config contract</h3>
-      <p>The run config types, the completeness rule and one committed example exist as the contract in <code>docs/model.md</code> defines them. The example covers a UI-format workflow, bound references, required and optional checks with scope and threshold, seeds and an output count.</p>
+      <p>The run config types, the completeness rule and one committed example exist as the contract in <code>docs/model.md</code> defines them. The example covers a UI-format workflow, bound references, score axes and element goals, seeds and an output count.</p>
       <p class="why">Baseline execution plans against this contract, so it merges before the drafting slice.</p>
       <aside>
         <p class="after"><a href="#s-thread">Attach references and keep a persisted Integration thread</a> — the reference identities the bindings name. Merged.</p>
@@ -91,7 +91,6 @@
         <p class="findings">Merged in <a href="https://github.com/Rakurai/trellis/pull/110">PR #110</a>. The agent read references and the current proposal version to draft the next run config. Each draft was saved as a version attributed to the agent.</p>
       </details>
     </li>
-
 
     <li class="slice" id="s-corrective" data-state="delivered">
       <h3>Corrections from the whole-feature review</h3>

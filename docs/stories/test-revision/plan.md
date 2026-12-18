@@ -14,7 +14,7 @@ The suite keeps only the protection the audit judged worth its cost, with every 
 
 Issue #143, children #144 and #145, PR #146. Independent review found it supported.
 
-### Prune qualification, execution and agent tests — Accepted
+### Prune result, execution and agent tests — Accepted
 
 Issue #147, children #148, #149 and #150, PR #151. Review found two recovery-class survivor links the audit missed. The interrupted-attempt-frees-the-branch test and the gone-with-nothing-reported liveness test were restored.
 

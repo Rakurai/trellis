@@ -1,22 +1,20 @@
 # Create and reopen a project in the studio
 
-> **Historical scope.** The opening rule below predates read-only browsing of external Optimus projects. Its marker requirement applies to writable Studio state only.
-
 ## Outcome
 
-The operator creates a Trellis Studio project in the local web studio, leaves, and returns to find the project exactly where they left it. The project has an empty Main and an Integration conversation ready for the next feature. This is the foundation every later feature builds on.
+The operator creates a Trellis Studio project in the local web studio, leaves, and returns to find the project exactly where they left it. The project has an empty Main and an Integration conversation ready for the operator’s first message.
 
 ## Behavior
 
 - Starting the studio serves the web application on the local machine only. The operator opens it in a browser.
 - With no project open, the operator can create a project in a local directory they choose or open an existing project. Only one project is open at a time. The operator chooses a directory by typing its path, with a suggested default location. The studio offers no folder browser.
 - A project is a local Git repository, including its working files. Opening a project means opening that repository. Committed files carry the versioned state, while generated outputs and the studio's own files stay in the working directory. A new project has zero accepted revisions, so Main shows as empty ("Main · empty"), and it has an Integration conversation with no messages.
-- A Trellis project is a Git repository root that holds a Trellis marker file, committed in the project's initial commit when it is created. A Git repository without the marker is not a Trellis project and is refused. Adopting an existing repository is outside this feature.
+- A Trellis project is a Git repository root that holds a Trellis marker file, committed in the project's initial commit when it is created. The marker identifies writable Studio state. [External Optimus projects](../optimus-project/story.md) open read-only without a marker or adoption.
 - The studio records the last open project in a small per-user file under `~/.trellis`, outside any project. Starting the studio with a project path opens that project and takes precedence over the record. Without a path, the root address opens the recorded project.
-- The workspace uses the laptop layout from the Round 2 boards: a collapsible project sidebar listing Integration, a central workspace showing the empty Main state, and a collapsible conversation panel. The conversation panel shows its empty thread and does not yet answer messages.
+- The workspace uses the laptop layout from the Round 2 boards: a collapsible project sidebar listing Integration, a central workspace showing the empty Main state, and a collapsible conversation panel. The [proposal story](../baseline-proposal/story.md) covers the first exchange.
 - Closing the browser, and stopping and restarting the studio, leaves the project unchanged. Reopening the studio returns to the project and to the last location the operator viewed. Each location has a stable URL that reopens the same view.
 - A project that was created but never drafted, or only partly drafted, reopens without loss.
-- A directory that is missing, unreadable, not a Trellis project, or already open in another running studio is reported to the operator in words, with what they can do next. It is never shown as an empty project.
+- A directory that is missing, unreadable, unsupported, or already open in another running studio is reported to the operator in words, with what they can do next. It is never shown as an empty project.
 - Creating a project in a directory that already holds files does not overwrite them. The operator is told and chooses a different directory or stops.
 
 ## Acceptance criteria

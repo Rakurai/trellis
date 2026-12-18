@@ -1,5 +1,7 @@
 # Revise the test suite to its protective core
 
+The [#160 review](https://github.com/Rakurai/trellis/pull/160) is the reference for the test inventory and commands below. The inventory applies to that revision only. Current checks follow the [testing standards](../../TEST_STANDARDS.md).
+
 ## Outcome
 
 The routine Python, component and browser suites keep the tests that guard approved behavior and shed the rest. A smaller suite runs faster, reads more easily and costs less to change, and it leaves no approved rule unasserted. Later features add tests beside the existing ones, so the suite that remains is the pattern they copy.
@@ -7,7 +9,7 @@ The routine Python, component and browser suites keep the tests that guard appro
 ## Behavior
 
 - Authority and idempotent approval stay protected: nothing but an operator action starts a render, and an approval or a retry never starts a second one.
-- Qualification verdicts stay protected: per-output and aggregate results stay distinct, and an unverified output is not reported as a failed one.
+- Protect the distinction between recorded observations for each output and aggregate measures. Preserve failed checks, unverified checks and missing observations separately.
 - Recovery stays protected: an interrupted attempt is told apart from a running one, and recovery never signals a process.
 - Repository integrity stays protected: a refused open or save changes nothing, and the working tree is untouched.
 - Operational diagnostics and the loopback refusal stay protected: logs carry diagnostics only, and the studio listens on loopback only.
@@ -26,7 +28,7 @@ The routine Python, component and browser suites keep the tests that guard appro
 
 ## Scope boundaries
 
-- Excludes product code. Code left unused by the pruning, such as `IntegrationThread.subscribers` in `src/trellis_studio/thread.py` and `src/trellis_studio/examples/baseline/`, is reported to the engineer and left in place.
+- Excludes product code. Report any product code left unused by pruning.
 - Excludes new tests and any reorganization or relocation of the tests that stay.
 - Excludes changing the test standards. `docs/TEST_STANDARDS.md` stays the bar.
 - Excludes running the suite as part of judging value. The audit reasoned statically, and the delivery checks run the suite once per tier.
@@ -43,7 +45,3 @@ The audit judged each of these not worth owning a test for. The engineer can reo
 - UI-level coverage of editing checks, seeds and output count.
 - The unreadable-directory refusal at create time.
 - Panel collapse in `web/src/Panels.test.tsx`, unless the design treats it as a requirement.
-
-## Open questions
-
-None block delivery. The retained test `tests/test_baseline_unmeasured_check.py` rests on provisional assumption A14 and needs rewriting when that assumption settles.

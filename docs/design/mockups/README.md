@@ -5,13 +5,15 @@ Anything left out is listed below.
 
 ## Which boards are the reference
 
+These examples illustrate operator choices, including accepting either measured iteration. The [roadmap](../../../plans/roadmap.html) distinguishes available controls from proposed ones.
+
 The Round 2 boards at laptop size are the visual reference for the studio workspace. They illustrate the layout and the main moments, and the product intent governs where a board differs, for example in example data or wording. The Round 1 boards are earlier exploration kept for history. Round 2 governs where the rounds differ. The `_runtime/` folder only runs the pages in a browser and is not part of the design.
 
 ## Contents
 
 ### Round 2 · B at laptop size
 
-- `R2Mid.dc.html` — Mid-run · reading it. 2 while it. 4 runs
+- `R2Mid.dc.html` — Mid-run · reading iteration 2 while iteration 4 runs
 - `R2Brief.dc.html` — 1a · First brief
 - `R2Baseline.dc.html` — 1b · First baseline
 - `R2Branch.dc.html` — 2 · Branch from iteration 2

@@ -1,6 +1,6 @@
 # Studio project content
 
-[Outcome](story.md) · through `c7fbb21` on `feature/project-content/main`
+[Outcome](story.md) · [Merged #290](https://github.com/Rakurai/trellis/pull/290)
 
 1. [Accepted #271](https://github.com/Rakurai/trellis/pull/275) · **Send project text and attach a reference by purpose.** Verify the conversation, replay and unchanged reference binding. Reconcile guidance and examples with the same behavior.
 2. [Accepted #276](https://github.com/Rakurai/trellis/pull/282) · **Inspect project details.** Use the first slice’s project operations to retrieve complete workflow and evaluation information and request images when needed. Verify exact values through the SDK tool boundary.
