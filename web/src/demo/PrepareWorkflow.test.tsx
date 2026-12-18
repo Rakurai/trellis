@@ -357,11 +357,13 @@ test("the populated example reads as everyday Main: no Integration wording, reco
   };
 
   // The retained result the example opens on, then Main itself.
-  await screen.findByLabelText("Identity");
+  await screen.findByRole("region", { name: "Iteration" });
   const result = await everyday();
+  expect(within(result).getAllByRole("img", { name: "Output 1" })).toHaveLength(1);
+  expect(within(result).queryByLabelText("Identity")).toBeNull();
+  await openDisclosures(user, result);
   const identity = within(result).getByLabelText("Identity").textContent;
   expect(identity).toBeTruthy();
-  await openDisclosures(user, result);
   expect(shown(/evaluation version/i).length).toBeGreaterThan(0);
   expect(within(result).getByLabelText("Identity")).toHaveTextContent(identity ?? "");
 

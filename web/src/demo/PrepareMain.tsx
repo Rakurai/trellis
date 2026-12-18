@@ -32,7 +32,7 @@ const ROLE_PURPOSE: Record<string, string> = {
   Texture: "Sets the surface and grain feel",
 };
 
-const hidden = { position: "absolute", opacity: 0, width: 1, height: 1, m: 0 } as const;
+const hidden = { position: "absolute", opacity: 0, width: "1px", height: "1px", m: 0 } as const;
 
 function useSession(): DemoSession {
   const session = useContext(DemoSessionContext);
@@ -300,6 +300,7 @@ function DraftView({ draft, session }: { draft: Draft; session: DemoSession }) {
         {draft.roles.length === 0 && <Typography sx={quiet}>This workflow takes no images.</Typography>}
       </Box>
       <Box sx={{ flex: "0 0 300px", maxWidth: "100%", display: "flex", flexDirection: "column", gap: 1.5 }}>
+        <Review draft={draft} />
         {draft.expected && (
           <Box component="figure" sx={{ ...card, m: 0, p: 1 }}>
             <Box component="img" src={expectedOutput} alt="Expected output of this workflow" sx={{ width: "100%", borderRadius: "6px", display: "block" }} />
@@ -309,7 +310,6 @@ function DraftView({ draft, session }: { draft: Draft; session: DemoSession }) {
           </Box>
         )}
         <Controls draft={draft} session={session} />
-        <Review draft={draft} />
         <Identities draft={draft} />
       </Box>
     </Box>

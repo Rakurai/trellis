@@ -28,9 +28,11 @@ test("the operator explores the demo in any order, and refresh and reset behave 
   const result = page.getByRole("region", { name: "Result" });
   const card = result.getByRole("region", { name: "Iteration" });
   await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Exact identities" }).click();
   const identity = (await card.getByLabel("Identity").textContent()) ?? "";
   expect(identity).not.toBe("");
   const picture = result.getByRole("img", { name: "Output 1" });
+  await expect(picture).toHaveCount(1);
   await expect(picture).toBeVisible();
   expect(await picture.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   const [pictureBox, cardBox] = await Promise.all([picture.boundingBox(), card.boundingBox()]);
@@ -68,6 +70,7 @@ test("the operator explores the demo in any order, and refresh and reset behave 
   await page.getByRole("navigation", { name: "Project sidebar" }).getByRole("link", { name: /^Main/ }).click();
   await page.locator('main a[href^="/results/"]').first().click();
   await page.reload();
+  await card.getByRole("button", { name: "Exact identities" }).click();
   await expect(card.getByLabel("Identity")).toHaveText(identity);
 
   // Another tab is another session: it starts from the examples and shares nothing with this one.

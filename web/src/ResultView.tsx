@@ -99,7 +99,7 @@ function BranchFromHere({ attemptId }: { attemptId: string }) {
 }
 
 /** The attempt's iteration card when a source supplies it. A source that fails is reported with its reason; with none supplied nothing shows. */
-function IterationEvidence({ attemptId }: { attemptId: string }) {
+function IterationEvidence({ attemptId, presented, imageShown }: { attemptId: string; presented: boolean; imageShown: boolean }) {
   const iteration = useIteration(attemptId);
   if (iteration.isError)
     return (
@@ -108,7 +108,7 @@ function IterationEvidence({ attemptId }: { attemptId: string }) {
         <Typography sx={{ fontSize: 13 }}>{iteration.error.message}</Typography>
       </Alert>
     );
-  return iteration.data ? <IterationCard record={iteration.data} /> : null;
+  return iteration.data ? <IterationCard record={iteration.data} identitiesCollapsed={presented} imageShownElsewhere={presented && imageShown} /> : null;
 }
 
 function Attempt({ attempt }: { attempt: AttemptView }) {
@@ -148,11 +148,10 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
       {attempt.explanation && (
         <Typography sx={{ fontSize: 13, mb: 2 }}>{attempt.explanation.text}</Typography>
       )}
-      <IterationEvidence attemptId={attempt.attempt_id} />
+      <IterationEvidence attemptId={attempt.attempt_id} presented={presented} imageShown={result?.slots.some((slot) => "image" in slot && slot.image.kind === "available") ?? false} />
       <RecordedAttemptDetails attempt={attempt} />
       {presented && (
         <Disclosure label="Checks and record details">
-          {position}
           {checks}
         </Disclosure>
       )}

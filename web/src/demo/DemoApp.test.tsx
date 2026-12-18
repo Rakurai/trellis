@@ -103,10 +103,14 @@ test("the populated example opens to a synthetic image with the shared iteration
 
   const result = await openSourceResult(user);
   const card = within(await result.findByRole("region", { name: "Iteration" }));
+  // The exact identity is kept behind a disclosure until asked for.
+  expect(card.queryByLabelText("Identity")).toBeNull();
+  await user.click(card.getByRole("button", { name: "Exact identities" }));
   const identity = card.getByLabelText("Identity").textContent;
   expect(identity).toBeTruthy();
   // The picture and the card's output are local: a path to the origin would be a request to a server the demo does not have.
   for (const picture of [...result.getAllByRole("img")]) expect(picture.getAttribute("src")).toMatch(/^(data|blob):/);
+  expect(result.getAllByRole("img", { name: "Output 1" })).toHaveLength(1);
   expect(result.getByRole("img", { name: "Output 1" })).toBeVisible();
 
   view.unmount();
@@ -114,7 +118,9 @@ test("the populated example opens to a synthetic image with the shared iteration
   launch();
 
   const recovered = within(await screen.findByRole("region", { name: "Result" }));
-  expect(within(await recovered.findByRole("region", { name: "Iteration" })).getByLabelText("Identity")).toHaveTextContent(identity ?? "");
+  const recoveredCard = within(await recovered.findByRole("region", { name: "Iteration" }));
+  await user.click(recoveredCard.getByRole("button", { name: "Exact identities" }));
+  expect(recoveredCard.getByLabelText("Identity")).toHaveTextContent(identity ?? "");
 });
 
 test("a new project opens on empty Main under an editable unique title and is found again by name", async () => {
