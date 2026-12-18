@@ -1,4 +1,5 @@
 import type { components } from "../api/schema";
+import type { Effects } from "./effects";
 
 /**
  * The draft the demo prepares on Main: the workflow's steps, the images each input role has, grain and the seed. It is the demo's
@@ -62,6 +63,8 @@ export interface Draft {
   expected: boolean;
   /** A red tint over the picture: a directed change, tried first and applied with its run. */
   tint: boolean;
+  /** Effects adapted from an exploration and accepted into Main: kept by every later run of this workflow. */
+  adapted?: Effects;
   /** Inputs whose removal is waiting to be applied. Until it is, the input and its image stay in the draft. */
   drop: string[];
   /** Inputs already removed from Main's workflow, so a picture is drawn without what depended on them. */
@@ -263,6 +266,8 @@ export function fingerprint(draft: Draft): string {
     draft.sampler,
     draft.seedPolicy === "fixed" ? draft.seed.trim() : "random",
     draft.tint,
+    draft.adapted?.glass ?? null,
+    draft.adapted?.rain ?? null,
     draft.drop,
     draft.without,
   ]);
@@ -299,6 +304,8 @@ export function changesOf(basis: Draft, draft: Draft, nameOf: (pictureId: string
   const words: string[] = [];
   if (draft.tint && !basis.tint) words.push("Add a red tint to the picture");
   if (!draft.tint && basis.tint) words.push("Take the red tint off the picture");
+  if (draft.adapted?.glass && draft.adapted.glass !== basis.adapted?.glass) words.push("Lay the adapted glass over the picture");
+  if (draft.adapted?.rain && !basis.adapted?.rain) words.push("Lay the adapted rain over the picture");
   for (const role of draft.roles) {
     if (draft.drop.includes(role)) {
       const goes = dependentSteps(draft, role).map((each) => each.title);

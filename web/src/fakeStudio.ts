@@ -63,6 +63,8 @@ interface Options {
    * stands: a composition's own title, the conversation prefix and divider. Left out, a fork starts as the studio makes it.
    */
   forkStart?: (source: AttemptView, integration: readonly FakeEntry[]) => ForkStart;
+  /** Locations beyond the studio's own that the project holds, such as a composition's reviews. */
+  places?: (location: string) => boolean;
 }
 
 /** A fork workspace the studio already stores. */
@@ -188,7 +190,8 @@ export function fakeStudio(options: Options = {}) {
     location === "integration" ||
     (location.startsWith("results/") && location.slice("results/".length) in attempts) ||
     (location.startsWith("main/revisions/") && Number(location.slice("main/revisions/".length)) in revisions) ||
-    (location.startsWith("forks/") && forks.has(location.slice("forks/".length)));
+    (location.startsWith("forks/") && forks.has(location.slice("forks/".length))) ||
+    (options.places?.(location) ?? false);
   const entries: FakeEntry[] = [...(options.entries ?? [])];
   const references = [...(options.references ?? [])];
   const stops: string[] = [];

@@ -1,5 +1,6 @@
-import { Box, Typography } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import { useSyncExternalStore } from "react";
+import { useNavigate } from "react-router-dom";
 import { CompareWith, ExplorationBrief, ExplorationProgress, ExplorationResults, SelectedResult, StartingPoint } from "../Exploration";
 import { Disclosure } from "../Disclosure";
 import type { ForkView } from "../forkQueries";
@@ -30,6 +31,7 @@ function summaryOf(state: "running" | "stopped" | "finished", arrived: number): 
  */
 export function ForkExplore({ fork }: { fork: ForkView }) {
   const session = useSession();
+  const navigate = useNavigate();
   const forkId = fork.fork_id;
   const exploration = useSyncExternalStore(session.subscribe, () => session.exploration(forkId));
   const arrived = useSyncExternalStore(session.subscribe, () => session.exploredOf(forkId));
@@ -84,7 +86,23 @@ export function ForkExplore({ fork }: { fork: ForkView }) {
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
           {chosen ? (
             <>
-              <SelectedResult status="Selected" parent={{ label: parent, link: parentLink }} open={{ label: "Open full result", link: chosen.link }}>
+              <SelectedResult
+                status="Selected"
+                parent={{ label: parent, link: parentLink }}
+                open={{ label: "Open full result", link: chosen.link }}
+                actions={
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                      const link = session.openIntegration(chosen.id);
+                      if (link) void navigate(link);
+                    }}
+                  >
+                    Adapt on current Main
+                  </Button>
+                }
+              >
                 <IterationCard record={chosen.record} identitiesCollapsed imageName="Output 1" />
               </SelectedResult>
               <PictureComparison

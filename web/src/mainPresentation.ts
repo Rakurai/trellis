@@ -1,6 +1,20 @@
 import { createContext, useContext, type ComponentType } from "react";
 import type { ForkView } from "./forkQueries";
 
+/** How a composition presents an Integration: a review beside current Main, at its own address, apart from Main and the forks. */
+export interface IntegrationPresentation {
+  /** The words that head the conversation beside it, and the page. */
+  title: (integrationId: string) => string;
+  /** The sidebar's entries for the project's integrations; `openId` is the one on screen. */
+  List: ComponentType<{ openId: string | undefined }>;
+  /** The page's body. */
+  Body: ComponentType<{ integrationId: string }>;
+  /** What the conversation beside the page holds. */
+  Notes: ComponentType<{ integrationId: string }>;
+  /** Shown in a Main revision, when supplied: where the revision came from beyond its source result. `number` is the revision. */
+  Revision: ComponentType<{ number: number }>;
+}
+
 /**
  * How a composition presents Main's working place, supplied through `App` like `projects` and `iterations`. Where one is supplied the
  * workspace calls the place by its name, offers it in the sidebar under that name, keeps raw records and evaluation vocabulary
@@ -25,6 +39,8 @@ export interface MainPresentation {
   Fork?: ComponentType<{ fork: ForkView }>;
   /** A result named in words for the fork list, a fork's origin link and the conversation divider, in place of its identifier. */
   resultName?: (attemptId: string) => string;
+  /** Integration reviews, when supplied, at `/integrations/<id>`. */
+  integrations?: IntegrationPresentation;
 }
 
 export const MainPresentationContext = createContext<MainPresentation | null>(null);

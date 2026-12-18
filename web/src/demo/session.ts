@@ -19,7 +19,8 @@ import {
   type SeedPolicy,
   settle,
 } from "./draft";
-import { explored, type ExploredEntry, exploredView, GOAL, SCRIPT } from "./explore";
+import { type AdaptedEntry, type AdaptedTo, adaptedEntry, TOTAL as CANDIDATES } from "./adapt";
+import { type Effect, explored, type ExploredEntry, exploredView, GOAL, SCRIPT } from "./explore";
 import { MEASUREMENTS, observationsFor } from "./measurements";
 import { pictureById } from "./pictures";
 import { acceptanceOf, attemptView, differences, linkOf, recordOf, resultPicture, retainedReview, revisionView, type RunOrigin, type StoredAttempt } from "./results";
@@ -54,6 +55,38 @@ interface DemoProject {
   forks: StoredForkSeed[];
   /** What each fork's exploration has been asked and has done, by fork identifier. */
   explorations: Record<string, Exploration>;
+  /** The Integration reviews opened from an exploration's findings, by identifier. */
+  integrations: Record<string, Adaptation>;
+}
+
+/** One Integration: a finding to adapt onto current Main, and where the review, the work and the operator's decision stand. */
+export interface Adaptation {
+  /** The fork whose exploration brought the finding, and the finding itself. */
+  fork: string;
+  source: string;
+  /** The effects chosen to adapt. */
+  effects: Effect[];
+  /** The Main revision the review is against. Main moving past it needs a fresh review. */
+  reviewed: number;
+  /** The Main revision the approved session was adapted to, or null before approval. */
+  adaptedTo: number | null;
+  /** How many sessions have been approved, so each one's candidates have identities of their own. */
+  round: number;
+  /** `review` until approved; then `running` until the script is done (`finished`) or the operator stops it (`stopped`). */
+  state: "review" | "running" | "stopped" | "finished";
+  arrived: number;
+  selected: string | null;
+  /** The candidate taken into Main, once one is. */
+  accepted: string | null;
+  declined: boolean;
+}
+
+/** An Integration as the sidebar lists it. */
+export interface IntegrationItem {
+  id: string;
+  title: string;
+  link: string;
+  note: string;
 }
 
 /** What an idle fork has been asked to explore, and where the work and the operator's attention are. */
@@ -91,12 +124,13 @@ export interface Script {
 }
 
 /** A project's demo-only state before anything has been scripted, measured or overtaken. */
-const quiet = (): Pick<DemoProject, "measured" | "script" | "overtaken" | "forks" | "explorations"> => ({
+const quiet = (): Pick<DemoProject, "measured" | "script" | "overtaken" | "forks" | "explorations" | "integrations"> => ({
   measured: {},
   script: { fail: false, moved: false },
   overtaken: null,
   forks: [],
   explorations: {},
+  integrations: {},
 });
 
 /** One result of the open project as Main's strip lists it. */
@@ -149,6 +183,8 @@ interface Held {
   results: ResultEntry[];
   /** The iterations each fork's exploration has brought, by fork identifier, in the order they arrived. */
   explored: Map<string, ExploredEntry[]>;
+  /** The candidates each integration's approved session has brought, by integration identifier, in the order they arrived. */
+  adapted: Map<string, AdaptedEntry[]>;
 }
 
 interface DemoState {
@@ -239,7 +275,10 @@ function isProject(value: unknown): value is DemoProject {
     Array.isArray(value.forks) &&
     "explorations" in value &&
     typeof value.explorations === "object" &&
-    value.explorations !== null
+    value.explorations !== null &&
+    "integrations" in value &&
+    typeof value.integrations === "object" &&
+    value.integrations !== null
   );
 }
 
@@ -274,6 +313,7 @@ export class DemoSession {
   private now: { version: number; value: MainNow | null } | null = null;
   private version = 0;
   private readonly streams = new Set<Map<string, ((event: MessageEvent<string>) => void)[]>>();
+  private listed: { version: number; value: IntegrationItem[] } | null = null;
   private clock: Clock | null = null;
   private stopClock: (() => void) | null = null;
 
@@ -524,7 +564,7 @@ export class DemoSession {
 
   /** The clock is subscribed only while work is running, so an idle demo holds nothing. */
   private followClock() {
-    const running = this.active !== null && Object.values(this.active.project.explorations).some((each) => each.state === "running");
+    const running = this.active !== null && [...Object.values(this.active.project.explorations), ...Object.values(this.active.project.integrations)].some((each) => each.state === "running");
     if (running && this.clock && !this.stopClock) this.stopClock = this.clock.every(() => this.arrive());
     else if (!running && this.stopClock) {
       this.stopClock();
@@ -540,6 +580,11 @@ export class DemoSession {
       if (each.state !== "running") continue;
       each.arrived += 1;
       if (each.arrived >= SCRIPT.length) each.state = "finished";
+    }
+    for (const each of Object.values(active.project.integrations)) {
+      if (each.state !== "running") continue;
+      each.arrived += 1;
+      if (each.arrived >= CANDIDATES) each.state = "finished";
     }
     this.rebuild(active);
     this.save();
@@ -598,6 +643,156 @@ export class DemoSession {
     this.change(forkId, { compare: id });
   }
 
+  /** What an integration has been asked and where it stands, or null where there is none. The same object until it changes. */
+  integration(id: string): Adaptation | null {
+    return this.active?.project.integrations[id] ?? null;
+  }
+
+  /** The finding an integration adapts, while its exploration still holds it. */
+  findingOf(id: string): ExploredEntry | null {
+    const review = this.integration(id);
+    return (review && this.active?.explored.get(review.fork)?.find((each) => each.id === review.source)) || null;
+  }
+
+  /** The words an integration is called by. */
+  integrationTitle(id: string): string {
+    return `Adapt “${this.findingOf(id)?.name ?? "a finding"}” on current Main`;
+  }
+
+  /** The project's integrations, oldest first, for the sidebar. The same array until something changes. */
+  integrationList(): IntegrationItem[] {
+    if (this.listed?.version !== this.version) {
+      const items = Object.entries(this.active?.project.integrations ?? {}).map(([id, review]) => ({
+        id,
+        title: this.integrationTitle(id),
+        link: `/integrations/${id}`,
+        note: review.accepted !== null ? "Accepted into Main" : review.declined ? "Declined" : review.state === "review" ? "Awaiting review" : review.state === "running" ? "Adapting" : "Candidates ready",
+      }));
+      this.listed = { version: this.version, value: items };
+    }
+    return this.listed.value;
+  }
+
+  /** The candidates an integration's approved session has brought, in the order they arrived. */
+  adaptedOf(id: string): AdaptedEntry[] {
+    return this.active?.adapted.get(id) ?? NO_ADAPTED;
+  }
+
+  /** Whether the candidate can be accepted now: its session was adapted to the Main that is current, and nothing was decided yet. */
+  acceptable(id: string): boolean {
+    const review = this.integration(id);
+    return review !== null && review.accepted === null && !review.declined && review.adaptedTo !== null && review.adaptedTo === this.mainNow()?.revision;
+  }
+
+  /**
+   * Opens the integration that adapts a finding of an exploration onto current Main, or the one already open for it. It runs nothing.
+   * Returns its address, or null where there is no such finding or Main is empty.
+   */
+  openIntegration(findingId: string): string | null {
+    const { active } = this;
+    const main = this.mainNow();
+    if (!active || !main) return null;
+    for (const [fork, entries] of active.explored) {
+      const found = entries.find((each) => each.id === findingId);
+      if (!found) continue;
+      const id = `adapt-${findingId}`;
+      if (!active.project.integrations[id]) {
+        const evidence = SCRIPT[found.index]?.evidence ?? [];
+        active.project.integrations[id] = { fork, source: findingId, effects: evidence.filter((each) => each === "glass"), reviewed: main.revision, adaptedTo: null, round: 0, state: "review", arrived: 0, selected: null, accepted: null, declined: false };
+        this.save();
+        this.notify();
+      }
+      return `/integrations/${id}`;
+    }
+    return null;
+  }
+
+  private revise(id: string, change: Partial<Adaptation>) {
+    const { active } = this;
+    const review = this.integration(id);
+    if (!active || !review) return;
+    active.project.integrations[id] = { ...review, ...change };
+    this.rebuild(active);
+    this.save();
+    this.notify();
+  }
+
+  /** Whether the effects and the approval can still be changed: the work is not running and nothing was decided. */
+  editable(review: Adaptation) {
+    return !review.declined && review.accepted === null && review.state !== "running" && (review.state === "review" || review.adaptedTo !== review.reviewed);
+  }
+
+  /** Chooses an effect of the finding to adapt, or takes it out again. */
+  chooseEffect(id: string, effect: Effect, on: boolean) {
+    const review = this.integration(id);
+    if (!review || !this.editable(review) || !(SCRIPT[this.findingOf(id)?.index ?? -1]?.evidence ?? []).includes(effect)) return;
+    this.revise(id, { effects: on ? [...new Set([...review.effects, effect])] : review.effects.filter((each) => each !== effect) });
+  }
+
+  /** Brings the review up to the Main that is current, naming its revision. It starts nothing and keeps the candidates. */
+  reviewAgain(id: string) {
+    const main = this.mainNow();
+    if (main) this.revise(id, { reviewed: main.revision });
+  }
+
+  /** Approving is the one way adaptation starts: a fresh session on the Main that was reviewed, and only while that is the current one. */
+  approveAdaptation(id: string) {
+    const review = this.integration(id);
+    if (!review || !this.editable(review) || review.effects.length === 0 || review.reviewed !== this.mainNow()?.revision) return;
+    this.revise(id, { state: "running", adaptedTo: review.reviewed, round: review.round + 1, arrived: 0, selected: null });
+  }
+
+  /** Stops the work: what arrived is kept and nothing more comes. */
+  stopAdaptation(id: string) {
+    if (this.integration(id)?.state === "running") this.revise(id, { state: "stopped" });
+  }
+
+  /** Declining changes nothing in Main. The candidates stay to inspect and none can be accepted. */
+  declineAdaptation(id: string) {
+    const review = this.integration(id);
+    if (review && review.accepted === null && !review.declined) this.revise(id, { declined: true, state: review.state === "running" ? "stopped" : review.state });
+  }
+
+  selectCandidate(id: string, candidate: string) {
+    if (this.adaptedOf(id).some((each) => each.id === candidate)) this.revise(id, { selected: candidate });
+  }
+
+  /** What Main was when `revision`'s result was adapted from a finding: the finding's name and address, or null where it was not. */
+  adoption(revision: number): { label: string; link: string } | null {
+    const made = this.active?.project.revisions[revision - 1];
+    const found = Object.keys(this.active?.project.integrations ?? {}).find((id) => this.integration(id)?.accepted === made);
+    const finding = found === undefined ? null : this.findingOf(found);
+    return finding ? { label: finding.name, link: finding.link } : null;
+  }
+
+  /**
+   * Takes one candidate into Main as its next revision, once: the Main it was adapted to keeps its tint, inputs and settings and gains
+   * the candidate's effects, and the candidate is the result that revision came from. Refused once Main has moved on, or once a
+   * candidate was accepted or the adaptation declined.
+   */
+  acceptCandidate(id: string, candidate: string): boolean {
+    const { active: held } = this;
+    const review = this.integration(id);
+    const entry = this.adaptedOf(id).find((each) => each.id === candidate);
+    if (!held || !review || !entry || !this.acceptable(id) || review.adaptedTo === null) return false;
+    const baseId = held.project.revisions[review.adaptedTo - 1] as string;
+    const basis = this.draftOf(held, baseId);
+    const seed = held.records.get(baseId)?.settings.find((setting) => setting.name === "seed")?.effective;
+    if (!basis) return false;
+    const draft: Draft = { ...structuredClone(basis), adapted: { ...basis.adapted, ...entry.effects } };
+    const run = { kind: "adapt", base: review.adaptedTo, from: baseId, change: entry.applied, ...(seed === undefined ? {} : { seed }) } as const;
+    held.project.attempts.push({ id: entry.id, draft, fingerprint: fingerprint(draft), position: held.studio.entries.length, run });
+    held.project.revisions.push(entry.id);
+    held.project.draft = structuredClone(draft);
+    held.project.overtaken = null;
+    held.project.integrations[id] = { ...review, accepted: entry.id, selected: entry.id, state: review.state === "running" ? "stopped" : review.state };
+    this.rebuild(held);
+    this.save();
+    this.notify();
+    this.announceMain();
+    return true;
+  }
+
   /** The words for a result: Main's revision it made, its label, or the iteration and run it came from. */
   resultName(id: string): string {
     const { active } = this;
@@ -606,6 +801,10 @@ export class DemoSession {
     for (const entries of active?.explored.values() ?? []) {
       const found = entries.find((each) => each.id === id);
       if (found) return `${found.name}, run ${found.run}`;
+    }
+    for (const entries of active?.adapted.values() ?? []) {
+      const found = entries.find((each) => each.id === id);
+      if (found) return `${found.name}, adapted`;
     }
     return "an earlier result";
   }
@@ -641,8 +840,9 @@ export class DemoSession {
       main,
       forks: structuredClone(project.forks),
       forkStart: (source, integration) => this.forkStart(source, integration),
+      places: (location) => location.startsWith("integrations/") && location.slice("integrations/".length) in project.integrations,
     });
-    const held: Held = { project, studio, attempts, main, records: new Map(), results: [], explored: new Map() };
+    const held: Held = { project, studio, attempts, main, records: new Map(), results: [], explored: new Map(), adapted: new Map() };
     this.active = held;
     this.rebuild(held);
     // Once Main has a revision the working place edits from it, with nothing waiting.
@@ -681,7 +881,9 @@ export class DemoSession {
         ? [stored ? "The first result chosen as Main" : "The example's first result"]
         : run?.kind === "again"
           ? [`Made from revision ${run.base} by running it again`]
-          : [`${run?.kind === "elsewhere" ? "A simulated competing change, made from" : "Changed from"} revision ${run?.base ?? latest - 1}`, ...(run?.change ?? [])];
+          : run?.kind === "adapt"
+            ? [`Adapted onto revision ${run.base} from an exploration finding`, ...run.change]
+            : [`${run?.kind === "elsewhere" ? "A simulated competing change, made from" : "Changed from"} revision ${run?.base ?? latest - 1}`, ...(run?.change ?? [])];
     return {
       revision: latest,
       link: `/main/revisions/${latest}`,
@@ -776,6 +978,29 @@ export class DemoSession {
         held.records.set(entry.id, entry.record);
         held.attempts[entry.id] = exploredView(entry, position?.conversation_position ?? { kind: "empty" });
         held.main.reviews[entry.id] = retainedReview(entry.id, position?.conversation_position?.kind === "at_revision" ? position.conversation_position.revision : 0, latest ?? 0);
+      }
+    }
+    // Each integration's candidates, adapted to the Main revision its session was approved against.
+    held.adapted.clear();
+    for (const [id, review] of Object.entries(project.integrations)) {
+      const entries: AdaptedEntry[] = [];
+      held.adapted.set(id, entries);
+      const finding = held.explored.get(review.fork)?.find((each) => each.id === review.source);
+      const base = review.adaptedTo === null ? undefined : held.results.find((each) => each.id === project.revisions[(review.adaptedTo as number) - 1]);
+      if (!finding || !base || base.picture === null || review.adaptedTo === null) continue;
+      const main: AdaptedTo = { revision: review.adaptedTo, name: this.resultName(base.id), picture: base.picture, record: base.record };
+      const position = (held.attempts[base.id] as { conversation_position?: Schemas["AttemptView"]["conversation_position"] } | undefined)?.conversation_position ?? { kind: "empty" as const };
+      for (let index = 0; index < review.arrived; index += 1) {
+        const entry = adaptedEntry(id, review.round, index, review.effects, main, finding.name);
+        // The candidate taken into Main is its result now: it keeps that record and its page.
+        const taken = held.records.get(entry.id);
+        if (taken) entry.record = taken;
+        else {
+          held.records.set(entry.id, entry.record);
+          held.attempts[entry.id] = exploredView(entry, position);
+          held.main.reviews[entry.id] = retainedReview(entry.id, position.kind === "at_revision" ? position.revision : 0, latest ?? 0);
+        }
+        entries.push(entry);
       }
     }
     Object.assign(held.main.revisions, revisionViews(project));
@@ -943,6 +1168,7 @@ function forkReply(state: Exploration["state"]): string {
 
 const NO_EXPLORATION: Exploration = startingExploration();
 const NO_EXPLORED: ExploredEntry[] = [];
+const NO_ADAPTED: AdaptedEntry[] = [];
 const NO_RESULTS: ResultEntry[] = [];
 const NONE_ASKED: readonly string[] = [];
 const NO_SCRIPT: Script = { fail: false, moved: false };

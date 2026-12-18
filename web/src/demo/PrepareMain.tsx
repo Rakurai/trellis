@@ -17,6 +17,7 @@ import {
 } from "./draft";
 import { EstablishedWorkspace } from "./EstablishedMain";
 import { ForkExplore } from "./ForkExplore";
+import { demoIntegrations } from "./IntegrateAdapt";
 import { DraftSettings, inputsOf } from "./inputs";
 import { MeasureResult } from "./Measure";
 import { illustrate, picturesFor } from "./pictures";
@@ -210,4 +211,5 @@ export const demoMainPresentation = (session: DemoSession): MainPresentation => 
   Suggestion,
   Fork: ForkExplore,
   resultName: (attemptId) => session.resultName(attemptId),
+  integrations: demoIntegrations(session),
 });

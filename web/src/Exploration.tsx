@@ -11,6 +11,7 @@ import type { Place } from "./MainCurrent";
  */
 
 const heading = { fontSize: 13.5, fontWeight: 600 } as const;
+const TAKEN = "#6BD6A8";
 
 /** The picture an exploration began from, with the words that say where it came from. */
 export function StartingPoint({ picture, origin, note, width = 320 }: { picture: string; origin: Place; note: string; width?: number }) {
@@ -106,6 +107,15 @@ export function ExplorationBrief({
   );
 }
 
+/** What the progress calls the work, for a composition whose work is not an exploration. */
+export interface ProgressWords {
+  running: string;
+  unit: string;
+  stop: string;
+}
+
+const EXPLORING: ProgressWords = { running: "Exploring", unit: "iterations", stop: "Stop exploration" };
+
 /** How the work stands: the count, the bar and, while it runs, the way to stop it. Stopping keeps what has arrived. */
 export function ExplorationProgress({
   state,
@@ -113,6 +123,7 @@ export function ExplorationProgress({
   total,
   summary,
   onStop,
+  words = EXPLORING,
 }: {
   state: "running" | "stopped" | "finished";
   done: number;
@@ -120,8 +131,9 @@ export function ExplorationProgress({
   /** One line on what has happened and what remains. */
   summary: string;
   onStop: () => void;
+  words?: ProgressWords;
 }) {
-  const title = state === "running" ? "Exploring" : state === "stopped" ? "Stopped" : "Finished";
+  const title = state === "running" ? words.running : state === "stopped" ? "Stopped" : "Finished";
   return (
     <Box component="section" aria-label="Progress" sx={{ ...card, p: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
       <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 0.75 }}>
@@ -129,7 +141,7 @@ export function ExplorationProgress({
           <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>
             {title}
           </Typography>
-          <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{`${done} of ${total} iterations`}</Typography>
+          <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{`${done} of ${total} ${words.unit}`}</Typography>
         </Box>
         <LinearProgress
           variant="determinate"
@@ -142,7 +154,7 @@ export function ExplorationProgress({
       </Box>
       {state === "running" && (
         <Button variant="outlined" color="inherit" onClick={onStop} sx={{ flex: "none" }}>
-          Stop exploration
+          {words.stop}
         </Button>
       )}
     </Box>
@@ -157,6 +169,8 @@ export interface ExploredCard {
   run: number;
   /** What its assessment says, in words. */
   outcome: string;
+  /** Where it was taken to, once it was: marked apart from the others in these words and in colour. */
+  taken?: string;
 }
 
 function ResultCard({ item, selected, onSelect }: { item: ExploredCard; selected: boolean; onSelect: () => void }) {
@@ -171,9 +185,9 @@ function ResultCard({ item, selected, onSelect }: { item: ExploredCard; selected
         gap: 1.25,
         p: "5px 10px 5px 5px",
         borderRadius: "8px",
-        border: `1px solid ${selected ? ACCENT : "#2A2E35"}`,
-        bgcolor: selected ? "rgba(122,167,255,.14)" : "transparent",
-        boxShadow: selected ? `inset 3px 0 0 ${ACCENT}` : "none",
+        border: `1px solid ${item.taken ? TAKEN : selected ? ACCENT : "#2A2E35"}`,
+        bgcolor: item.taken ? "rgba(107,214,168,.12)" : selected ? "rgba(122,167,255,.14)" : "transparent",
+        boxShadow: item.taken ? `inset 3px 0 0 ${TAKEN}` : selected ? `inset 3px 0 0 ${ACCENT}` : "none",
         "&:hover": { bgcolor: selected ? "rgba(122,167,255,.18)" : "#22262D" },
         "&:focus-visible": { outline: `2px solid ${ACCENT}`, outlineOffset: 1 },
       }}
@@ -183,8 +197,8 @@ function ResultCard({ item, selected, onSelect }: { item: ExploredCard; selected
         <Box component="span" sx={{ fontSize: 13, fontWeight: 600 }}>
           {item.name}
         </Box>
-        <Box component="span" sx={{ fontSize: 11.5, color: selected ? ACCENT : "text.secondary" }}>
-          {selected ? `Selected · ${item.outcome}` : `Finished · ${item.outcome}`}
+        <Box component="span" sx={{ fontSize: 11.5, color: item.taken ? TAKEN : selected ? ACCENT : "text.secondary" }}>
+          {item.taken ? `${item.taken} · ${item.outcome}` : selected ? `Selected · ${item.outcome}` : `Finished · ${item.outcome}`}
         </Box>
       </Box>
     </ButtonBase>
@@ -192,17 +206,34 @@ function ResultCard({ item, selected, onSelect }: { item: ExploredCard; selected
 }
 
 /** The work that is going on now: not a result yet, so not something to select. */
-function Underway({ number, total }: { number: number; total: number }) {
+function Underway({ words }: { words: string }) {
   return (
     <Box
       component="li"
       sx={{ listStyle: "none", p: "7px 10px", borderRadius: "8px", border: "1px dashed #3A3F47", display: "flex", flexDirection: "column", gap: 0.75 }}
     >
-      <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>{`Running iteration ${number} of ${total}`}</Typography>
+      <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>{words}</Typography>
       <LinearProgress aria-hidden sx={{ height: 3, borderRadius: 2 }} />
     </Box>
   );
 }
+
+/** What the list of arrivals is called, for work that is not an exploration, and whether it groups them by run. */
+export interface ResultsWords {
+  label: string;
+  heading: string;
+  empty: string;
+  underway: (number: number, total: number) => string;
+  grouped: boolean;
+}
+
+const ITERATIONS: ResultsWords = {
+  label: "Exploration results",
+  heading: "Iterations",
+  empty: "No iteration arrived. Nothing more will run.",
+  underway: (number, total) => `Running iteration ${number} of ${total}`,
+  grouped: true,
+};
 
 /**
  * The iterations that have arrived, grouped by run, each a button that says whether it is selected. Arrivals are added in place and
@@ -214,23 +245,25 @@ export function ExplorationResults({
   onSelect,
   underway,
   total,
+  words = ITERATIONS,
 }: {
   cards: ExploredCard[];
   selected: string | null;
   onSelect: (id: string) => void;
   underway: { number: number; run: number } | null;
   total: number;
+  words?: ResultsWords;
 }) {
   const runs = [...new Set([...cards.map((each) => each.run), ...(underway ? [underway.run] : [])])].sort((a, b) => a - b);
   return (
-    <Box component="section" aria-label="Exploration results" sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+    <Box component="section" aria-label={words.label} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
       <Typography component="h2" sx={heading}>
-        Iterations
+        {words.heading}
       </Typography>
-      {cards.length === 0 && !underway && <Typography sx={quiet}>No iteration arrived. Nothing more will run.</Typography>}
+      {cards.length === 0 && !underway && <Typography sx={quiet}>{words.empty}</Typography>}
       {runs.map((run) => (
-        <Box key={run} role="group" aria-label={`Run ${run}`} sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
-          <Typography sx={{ ...quiet, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".06em", fontSize: 11.5 }}>{`Run ${run}`}</Typography>
+        <Box key={run} role={words.grouped ? "group" : undefined} aria-label={words.grouped ? `Run ${run}` : undefined} sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
+          {words.grouped && <Typography sx={{ ...quiet, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".06em", fontSize: 11.5 }}>{`Run ${run}`}</Typography>}
           <Box component="ul" sx={{ m: 0, p: 0, display: "flex", flexDirection: "column", gap: 0.75 }}>
             {cards
               .filter((each) => each.run === run)
@@ -239,7 +272,7 @@ export function ExplorationResults({
                   <ResultCard item={each} selected={each.id === selected} onSelect={() => onSelect(each.id)} />
                 </Box>
               ))}
-            {underway?.run === run && <Underway number={underway.number} total={total} />}
+            {underway?.run === run && <Underway words={words.underway(underway.number, total)} />}
           </Box>
         </Box>
       ))}

@@ -72,3 +72,15 @@ export function rained(src: string, strength: 1 | 2 | 3): string {
     return `<defs><clipPath id="${id}"><rect width="${width}" height="${height}"/></clipPath></defs><rect width="${width}" height="${height}" fill="#2f5f96" fill-opacity="${0.18 + strength * 0.07}"/><g clip-path="url(#${id})"><path d="${lines}" fill="none" stroke="#dcecff" stroke-opacity=".75" stroke-width="${0.9 + strength * 0.35}" stroke-linecap="round"/></g>`;
   });
 }
+
+/** What an adaptation lays over a picture: a glass look and a shower of rain, from light (1) to the strongest (3). */
+export interface Effects {
+  glass?: GlassLook;
+  rain?: 1 | 2 | 3;
+}
+
+/** The picture with the effects laid over it: rain first, then the glass. No effect returns it as it is. */
+export function withEffects(src: string, effects: Effects): string {
+  const wet = effects.rain ? rained(src, effects.rain) : src;
+  return effects.glass ? glassed(wet, effects.glass) : wet;
+}

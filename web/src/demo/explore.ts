@@ -23,12 +23,17 @@ export const MEASUREMENTS = [
   { value: "none", label: "Do not measure" },
 ];
 
+/** An effect a finding's evidence can show, for an adaptation to carry onto another picture. */
+export type Effect = "glass" | "rain";
+
 interface Step {
   name: string;
   run: number;
   /** The step this one built on, by its number in the script; none means the origin itself. */
   parent: number | null;
   effects: string[];
+  /** The effects its picture shows. */
+  evidence: Effect[];
   picture: (start: string) => string;
   /** The scripted assessment. */
   outcome: Observation["outcome"];
@@ -38,12 +43,12 @@ const apply = (look: GlassLook, rain?: 1 | 2 | 3) => (start: string) => glassed(
 
 /** The six iterations: glass distortion, the strongest rain, rain and glass together, then three variations on the glass. */
 export const SCRIPT: readonly Step[] = [
-  { name: "Glass distortion", run: 1, parent: null, effects: ["Reeded glass laid over the picture"], picture: apply("reeded"), outcome: { kind: "scored", value: 0.41 } },
-  { name: "Strongest rain", run: 1, parent: null, effects: ["Heavy rain streaks and a cool wash"], picture: (start) => rained(start, 3), outcome: { kind: "scored", value: 0.77 } },
-  { name: "Rain and glass together", run: 1, parent: 2, effects: ["Rain streaks", "Reeded glass over the rain"], picture: (start) => glassed(rained(start, 2), "reeded"), outcome: { kind: "scored", value: 0.68 } },
-  { name: "Frosted glass", run: 2, parent: 1, effects: ["Frosted glass in place of reeded"], picture: apply("frosted"), outcome: { kind: "scored", value: 0.52 } },
-  { name: "Wavy glass", run: 2, parent: 1, effects: ["Wavy glass in place of reeded"], picture: apply("wavy"), outcome: { kind: "unjudged" } },
-  { name: "Smoked glass", run: 2, parent: 4, effects: ["Smoked glass over the frosted pane"], picture: (start) => glassed(glassed(start, "frosted"), "smoked"), outcome: { kind: "scored", value: 0.58 } },
+  { name: "Glass distortion", run: 1, parent: null, effects: ["Reeded glass laid over the picture"], evidence: ["glass"], picture: apply("reeded"), outcome: { kind: "scored", value: 0.41 } },
+  { name: "Strongest rain", run: 1, parent: null, effects: ["Heavy rain streaks and a cool wash"], evidence: ["rain"], picture: (start) => rained(start, 3), outcome: { kind: "scored", value: 0.77 } },
+  { name: "Rain and glass together", run: 1, parent: 2, effects: ["Rain streaks", "Reeded glass over the rain"], evidence: ["rain", "glass"], picture: (start) => glassed(rained(start, 2), "reeded"), outcome: { kind: "scored", value: 0.68 } },
+  { name: "Frosted glass", run: 2, parent: 1, effects: ["Frosted glass in place of reeded"], evidence: ["glass"], picture: apply("frosted"), outcome: { kind: "scored", value: 0.52 } },
+  { name: "Wavy glass", run: 2, parent: 1, effects: ["Wavy glass in place of reeded"], evidence: ["glass"], picture: apply("wavy"), outcome: { kind: "unjudged" } },
+  { name: "Smoked glass", run: 2, parent: 4, effects: ["Smoked glass over the frosted pane"], evidence: ["glass"], picture: (start) => glassed(glassed(start, "frosted"), "smoked"), outcome: { kind: "scored", value: 0.58 } },
 ];
 
 export const RUNS = [...new Set(SCRIPT.map((step) => step.run))];
@@ -51,7 +56,7 @@ export const RUNS = [...new Set(SCRIPT.map((step) => step.run))];
 /** What an iteration is made of: its place in the script, so its identity never depends on who asked. */
 export const exploredId = (forkId: string, index: number) => `${forkId}-x${index + 1}`;
 
-const DEMO_CONFIG = "demo-config";
+export const DEMO_CONFIG = "demo-config";
 
 const observationOf = (step: Step, measure: string): Observation[] => (measure === "none" ? [] : [{ name: "Distortion match", outcome: step.outcome }]);
 
@@ -107,7 +112,7 @@ export function explored(forkId: string, index: number, origin: IterationRecord,
 }
 
 /** What the studio serves for an iteration's result page: complete, one scored output, and branchable. */
-export function exploredView(entry: ExploredEntry, position: Schemas["AttemptView"]["conversation_position"]): Schemas["AttemptView"] {
+export function exploredView(entry: Pick<ExploredEntry, "id" | "picture" | "link">, position: Schemas["AttemptView"]["conversation_position"]): Schemas["AttemptView"] {
   const slot = { slot_id: "output-1", index: 1, status: "scored", scores: {}, image: { kind: "available", url: entry.picture } } satisfies Schemas["ScoredSlot"];
   return {
     attempt_id: entry.id,

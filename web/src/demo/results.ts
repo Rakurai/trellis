@@ -1,6 +1,7 @@
 import type { components } from "../api/schema";
 import type { IterationRecord, Observation } from "../iteration";
 import { type Draft, samplerLabel } from "./draft";
+import { withEffects } from "./effects";
 import { rainStudyImage } from "./landscape";
 import { illustrate, pictureById, tinted } from "./pictures";
 
@@ -14,13 +15,15 @@ type Schemas = components["schemas"];
 
 /** How a run on established Main began: from which revision, by which way, and what it changed. */
 export interface RunOrigin {
-  kind: "apply" | "again" | "elsewhere";
+  kind: "apply" | "again" | "elsewhere" | "adapt";
   /** The revision it began from. */
   base: number;
   /** The result that revision came from. */
   from: string;
   /** What it changed, in words. Run again changes nothing. */
   change: string[];
+  /** The seed the run took effect with, where it is the one of the result it was adapted from. */
+  seed?: string;
 }
 
 /** One approved attempt as the session keeps it: the draft exactly as it was approved. */
@@ -58,6 +61,7 @@ const identityKey = (attempt: StoredAttempt) => (attempt.run ? `${attempt.finger
 /** The seed the attempt took effect with: the typed one, kept as a number, or a draw of its own for a random policy. */
 export function effectiveSeed(attempt: StoredAttempt): string {
   const { draft } = attempt;
+  if (attempt.run?.seed !== undefined) return attempt.run.seed;
   if (draft.seedPolicy === "fixed") return draft.seed.trim().replace(/^0+(?=\d)/, "");
   return String(parseInt(hash(identityKey(attempt)), 16) % 1_000_000);
 }
@@ -74,7 +78,7 @@ export function pictureOf(draft: Draft, seed: number): string {
           grain: draft.grain === null ? 0 : Number(draft.grain),
           seed,
         });
-  return draft.tint ? tinted(picture) : picture;
+  return withEffects(draft.tint ? tinted(picture) : picture, draft.adapted ?? {});
 }
 
 /** The picture an approved draft produced, or null for a run that failed. */
@@ -107,7 +111,9 @@ export function recordOf(attempt: StoredAttempt, number: number, observations: O
       text: run
         ? run.kind === "again"
           ? `Run again from Main revision ${run.base} with its settings.`
-          : `${run.kind === "elsewhere" ? "Simulated competing change on Main revision" : "Directed on Main revision"} ${run.base}: ${words.join("; ")}.`
+          : run.kind === "adapt"
+            ? `Adapted onto Main revision ${run.base}: ${words.join("; ")}.`
+            : `${run.kind === "elsewhere" ? "Simulated competing change on Main revision" : "Directed on Main revision"} ${run.base}: ${words.join("; ")}.`
         : `Prepared on Main: ${labels.map((each) => each.label).join(", ")}.`,
     },
     parent: parent === null ? { kind: "empty_origin" } : { kind: "iteration", id: parent, workflow_version: RUN_CONFIG_VERSION },

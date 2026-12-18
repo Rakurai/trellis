@@ -54,6 +54,7 @@ export function StudioGate() {
       <Route path="/" element={<Navigate to={`/${location ?? "integration"}`} replace />} />
       <Route path="/integration" element={<Workspace project={project} location="integration" />} />
       <Route path="/forks/:forkId" element={<ForkRoute project={project} />} />
+      <Route path="/integrations/:integrationId" element={<IntegrationRoute project={project} />} />
       <Route path="/results/:attemptId" element={<ResultWorkspace project={project} />} />
       <Route path="/main/revisions/:number" element={<RevisionWorkspace project={project} />} />
       <Route path="/runs/:runId" element={<Workspace project={project} location={null} browse={browse} />} />
@@ -67,6 +68,11 @@ export function StudioGate() {
 function ForkRoute({ project }: { project: ProjectView }) {
   const { forkId = "" } = useParams();
   return <Workspace key={forkId} project={project} location={null} forkId={forkId} />;
+}
+
+function IntegrationRoute({ project }: { project: ProjectView }) {
+  const { integrationId = "" } = useParams();
+  return <Workspace key={integrationId} project={project} location={null} integrationId={integrationId} />;
 }
 
 function ResultWorkspace({ project }: { project: ProjectView }) {
