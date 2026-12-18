@@ -10,7 +10,7 @@ import { DemoApp } from "./DemoApp";
  *   - the three roles are named Composition, Palette and Texture, and the draft names film grain and a seed;
  *   - each role is a radio group named by the role, one radio per local picture, with at least two to choose between;
  *   - grain and seed are numeric controls (a number field or a slider) named by what they affect;
- *   - the workflow's running order is an ordered list; the expected output is an image whose name says so;
+ *   - the three images are parallel inputs, never an ordered chain of one feeding the next; the expected output is an image whose name says so;
  *   - a button whose name contains "example" fills the composer with the example description for the operator to send;
  *   - the existing "What this version will run" region is the review of what the draft would use;
  *   - supplying a workflow file uses the existing "Workflow file" input; the demo's known node types include LoadImage,
@@ -188,7 +188,7 @@ test("a message that does not say what is wanted is answered with a question and
   expectNothingStarted();
 });
 
-test("the example description, once sent, prepares the three-input draft in running order, ready for images and with its expected output", async () => {
+test("the example description, once sent, prepares the three-input draft with film grain, ready for images and with its expected output", async () => {
   const user = userEvent.setup();
   launch();
   await startProject(user, "Harbor lights");
@@ -205,14 +205,9 @@ test("the example description, once sent, prepares the three-input draft in runn
   expect(numeric(/grain/i).value).not.toBe("");
   expect(await screen.findByRole("img", { name: /expected output/i })).toBeVisible();
 
-  const order = screen
-    .getAllByRole("list")
-    .filter((list) => list.tagName === "OL")
-    .map((list) => list.textContent ?? "")
-    .find((text) => ROLES.every((role) => new RegExp(role, "i").test(text)) && /grain/i.test(text));
-  expect(order).toBeDefined();
-  const at = (pattern: RegExp) => (order ?? "").search(pattern);
-  for (const role of ROLES) expect(at(new RegExp(role, "i"))).toBeLessThan(at(/grain/i));
+  // The three images are parallel inputs to one generation, not stages that feed one another: no ordered chain of them is shown.
+  const chain = screen.queryAllByRole("list").filter((list) => list.tagName === "OL" && ROLES.every((role) => new RegExp(role, "i").test(list.textContent ?? "")));
+  expect(chain).toEqual([]);
 
   expect(conversation().textContent).not.toMatch(UNAVAILABLE_CLAIM);
   expectNothingStarted();

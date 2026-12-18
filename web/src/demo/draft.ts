@@ -23,6 +23,15 @@ const ADJUSTING = ["FilmGrain", "ImageBlend", "ImageScale"];
 export const DEFAULT_GRAIN = "0.25";
 export const DEFAULT_SEED = "1234";
 
+/** The samplers the demo offers, by the value a record keeps and the name an operator reads. */
+export const SAMPLERS = [
+  { value: "euler", label: "Euler" },
+  { value: "dpmpp_2m", label: "DPM++ 2M" },
+  { value: "uni_pc", label: "UniPC" },
+] as const;
+export const DEFAULT_SAMPLER: string = SAMPLERS[0].value;
+export const samplerLabel = (value: string) => SAMPLERS.find((each) => each.value === value)?.label ?? value;
+
 export interface DraftStep {
   title: string;
   /** The step's exact type, shown on request. */
@@ -45,6 +54,8 @@ export interface Draft {
   /** The seed as typed. */
   seed: string;
   seedPolicy: SeedPolicy;
+  /** The sampler, by the value a record keeps. */
+  sampler: string;
   /** The step that applies the seed, or null where this draft does not say. */
   seedLocation: string | null;
   /** Whether the draft shows the drawn expected output. */
@@ -53,7 +64,7 @@ export interface Draft {
 
 const step = (title: string, type: string): DraftStep => ({ title, type, known: CATALOG.includes(type) });
 
-/** The three-input example: three image inputs feeding film grain, then the saved output. */
+/** The three-input example: three image inputs that shape one result, with film grain and the saved output. */
 export function exampleDraft(): Draft {
   return {
     origin: "example",
@@ -64,6 +75,7 @@ export function exampleDraft(): Draft {
     grain: DEFAULT_GRAIN,
     seed: DEFAULT_SEED,
     seedPolicy: "fixed",
+    sampler: DEFAULT_SAMPLER,
     seedLocation: "Film grain",
     expected: true,
   };
@@ -93,6 +105,7 @@ export function draftFromWorkflow(text: string, fileName: string): Draft | strin
     grain: steps.some((each) => each.type === "FilmGrain") ? DEFAULT_GRAIN : null,
     seed: DEFAULT_SEED,
     seedPolicy: "fixed",
+    sampler: DEFAULT_SAMPLER,
     seedLocation: null,
     expected: false,
   };
@@ -107,7 +120,7 @@ export function scriptedReply(message: string): { text: string; draft: Draft | n
       draft: null,
     };
   return {
-    text: "I prepared a draft: three images (Composition, Palette and Texture) feeding an adjustable film grain. Choose an image for each and set the grain next to them. Nothing is rendered.",
+    text: "I prepared a draft: three images (Composition, Palette and Texture) that together shape one result, with an adjustable film grain. Choose an image for each and set the grain next to them. Nothing is rendered until you approve it.",
     draft: exampleDraft(),
   };
 }
@@ -147,3 +160,18 @@ export function reviewOf(draft: Draft, purposeOf: (role: string, pictureId: stri
     budget: { seeds: draft.seedPolicy === "fixed" && /^\d+$/.test(draft.seed.trim()) ? [Number(draft.seed.trim())] : [], output_count: 1 },
   };
 }
+
+/** What makes two drafts the same candidate: the images, grain, sampler and how the seed is chosen. Approving an unchanged draft is the same request. */
+export function fingerprint(draft: Draft): string {
+  return JSON.stringify([
+    draft.origin,
+    draft.fileName,
+    draft.roles.map((role) => [role, draft.choices[role] ?? null]),
+    draft.grain === null ? null : Number(draft.grain),
+    draft.sampler,
+    draft.seedPolicy === "fixed" ? draft.seed.trim() : "random",
+  ]);
+}
+
+/** Whether the draft can be approved now: every image chosen and every setting valid. */
+export const approvable = (draft: Draft) => needs(draft).length === 0;
