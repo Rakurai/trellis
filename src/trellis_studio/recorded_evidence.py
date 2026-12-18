@@ -1,8 +1,9 @@
 """What comfy-opt recorded about a run, read by the one reader both Studio's attempts and external browsing use.
 
 `read_record` decodes a run directory's `manifest.json` (the shapes are in `tests/engine_shapes/`), whether that
-directory is an attempt's evaluation directory or the `clo/output/...` directory a commit's `CLO-Output-Dir` names.
-Callers keep what is theirs: the adapter its process liveness and status file, run history its Git lookup.
+directory is an attempt's evaluation directory or the `clo/output/...` directory an experiment's recorded
+`output_subpath` names. Callers keep what is theirs: the adapter its process liveness and status file, run history its
+Optimus records.
 
 The manifest's own `run_id` and each output's identity are compared with each other (and with the caller's real run id
 when it has one), never with a directory name. Every path the manifest names must resolve inside the caller's `root`,

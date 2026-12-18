@@ -1,7 +1,7 @@
 """The image route and the attribution guards beyond the designer's cases.
 
-Real routes and real Git. A commit message is prose an optimizer authored, so a line in it that looks like a trailer
-must not move an image from one record to another, and a record whose identity lines disagree attributes nothing.
+Real routes and real Git. An experiment's image is where its own record's `output_subpath` says, whatever commit
+history surrounds it.
 """
 
 from pathlib import Path
@@ -9,16 +9,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from browse_support import RUNS, error_kind, listed_experiments, open_listed, unavailable_reason
-from conftest import git
-from optimus_target_support import COMMIT_IDENTITY, NEWER, OLDER, ExperimentSpec, OptimusTarget, build_target, one_run
-
-
-def reword_tip(target: OptimusTarget, run: str, change: str) -> None:
-    """Replace the tip commit's message with `change` applied to it, leaving the branch checked out again as main."""
-    git(target.path, "checkout", target.branch(run))
-    message = git(target.path, "log", "-1", "--format=%B")
-    git(target.path, *COMMIT_IDENTITY, "commit", "--amend", "-m", change.replace("{message}", message))
-    git(target.path, "checkout", "main")
+from optimus_target_support import NEWER, OLDER, ExperimentSpec, OptimusTarget, build_target, one_run
 
 
 def detail_of_only_experiment(client: TestClient, target: OptimusTarget, run: str = OLDER) -> dict[str, object]:
@@ -28,28 +19,6 @@ def detail_of_only_experiment(client: TestClient, target: OptimusTarget, run: st
     assert response.status_code == 200, response.text
     body: dict[str, object] = response.json()
     return body
-
-
-def test_prose_that_repeats_a_trailer_line_with_another_location_attributes_nothing(
-    client: TestClient, tmp_path: Path
-) -> None:
-    target = one_run(tmp_path / "target", ExperimentSpec(1))
-    reword_tip(target, OLDER, f"Prose first.\n\nCLO-Output-Dir: {NEWER}/exp-001\n\n{{message}}")
-
-    detail = detail_of_only_experiment(client, target)
-
-    assert unavailable_reason(detail) == "not_recorded"
-
-
-def test_prose_that_names_an_output_location_when_the_trailer_is_absent_is_not_a_record_of_one(
-    client: TestClient, tmp_path: Path
-) -> None:
-    target = one_run(tmp_path / "target", ExperimentSpec(1, record_output=False))
-    reword_tip(target, OLDER, f"{{message}}\n\nCLO-Output-Dir: {OLDER}/exp-001\nCLO-Output-Dir: elsewhere/exp-001")
-
-    detail = detail_of_only_experiment(client, target)
-
-    assert unavailable_reason(detail) == "not_recorded"
 
 
 def test_a_trailer_that_climbs_out_of_the_output_directory_is_never_followed(

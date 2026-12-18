@@ -43,7 +43,6 @@ const muted = { fontSize: 12.5, color: "text.secondary" } as const;
 
 /** What a missing base means, in the studio's terms and with the way out. */
 const BASE_UNAVAILABLE = {
-  no_measured_parent: "This record has no measured parent: its run has no measured baseline and no earlier passing experiment. Choose a base to compare with.",
   unresolved_parent: "This record's measured parent could not be resolved to one revision of its run, so no base was chosen for it. Choose a base to compare with.",
 } as const;
 
@@ -181,11 +180,9 @@ function BaseStatement({ base }: { base: ComparisonBase }) {
     <Box>
       <Typography sx={{ ...words, fontWeight: 600 }}>{base.status === "measured_parent" ? "Measured parent" : "Selected base"}</Typography>
       <Typography sx={words}>{record}</Typography>
-      {base.status === "measured_parent" && (
-        <Typography sx={muted}>{base.basis === "recorded" ? "Basis: recorded by the record itself" : "Basis: derived from the run's history"}</Typography>
-      )}
-      <Typography sx={muted}>{base.run.branch}</Typography>
-      <Typography sx={mono}>{`Commit ${base.commit}`}</Typography>
+      {base.status === "measured_parent" && <Typography sx={muted}>Recorded by Optimus</Typography>}
+      <Typography sx={{ ...muted, overflowWrap: "anywhere" }}>{base.run.branch}</Typography>
+      <Typography sx={{ ...mono, overflowWrap: "anywhere" }}>{`Commit ${base.commit}`}</Typography>
     </Box>
   );
 }
