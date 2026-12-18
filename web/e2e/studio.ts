@@ -1,9 +1,9 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { test as base } from "@playwright/test";
 
 export interface Studio {
@@ -13,6 +13,61 @@ export interface Studio {
   scratch: string;
   /** Stops the studio process and starts another on the same address and home. */
   restart(): Promise<void>;
+  /** Builds the recorded-comparison scenario of `tests/recorded_support.py` at `<scratch>/<name>`. */
+  recorded(name: string, options?: RecordedOptions): Recorded;
+  /** Appends exp-007 to a built scenario's run, as the producer does while a viewer is open. */
+  advance(recorded: Recorded): Advanced;
+  /** A Git clone of a built scenario with its records and without its media. */
+  clone(recorded: Recorded, name: string): ClonedProject;
+}
+
+export interface RecordedOptions {
+  /** Outputs of exp-001: one (default), two replicas, or six of which one file is missing and one digest is wrong. */
+  slots?: "single" | "two" | "damaged";
+  /** Gives the abandoned record exp-006 a retained picture. */
+  abandonedMedia?: boolean;
+  /** Whether the baseline's `evidence_ref` names its attempt directory (default) or the picture inside it. */
+  baselineEvidence?: "directory" | "file";
+  /** Commits Trellis's project marker, so the project is a Studio project and not an external target. */
+  marked?: boolean;
+}
+
+export interface RecordedSlot {
+  replica: number;
+  node: string;
+  index: number;
+  kind: "good" | "missing-file" | "wrong-digest";
+  /** The picture the slot's record should show, whether or not it can. */
+  image: Buffer;
+}
+
+/** What a spec expects of a built scenario, as `tests/recorded_support.py build` prints it. */
+export interface Recorded {
+  path: string;
+  /** The first run's id and its branch. */
+  run: string;
+  branch: string;
+  /** `baseline` and `exp-001` … `exp-006` to the commit that records each. */
+  commits: Record<string, string>;
+  /** The expected picture of each record with one retained picture, by experiment id. */
+  images: Record<string, Buffer>;
+  /** The earlier attempt of exp-003 that its record does not name. */
+  staleImage: Buffer;
+  baselineImage: Buffer;
+  /** The outputs of exp-001 when the scenario lays out several. */
+  slots: RecordedSlot[];
+  /** A later run: no baseline, one experiment `exp-001` with no measured parent, and its own picture. */
+  later: { run: string; branch: string; commit: string; image: Buffer };
+}
+
+export interface Advanced {
+  commit: string;
+}
+
+export interface ClonedProject {
+  path: string;
+  /** The first run's branch as the clone knows it. */
+  branch: string;
 }
 
 const repositoryRoot = resolve(import.meta.dirname, "..", "..");
@@ -43,6 +98,24 @@ async function waitUntilServing(url: string, process: ChildProcess): Promise<voi
   }
 }
 
+interface RecordedJson {
+  path: string;
+  run: string;
+  branch: string;
+  commits: Record<string, string>;
+  images: Record<string, string>;
+  stale_image: string;
+  baseline_image: string;
+  slots: { replica: number; node: string; index: number; kind: RecordedSlot["kind"]; image: string }[];
+  later: { run: string; branch: string; commit: string; image: string };
+}
+
+/** Runs a command of `tests/recorded_support.py` with the studio's own environment and returns the JSON it prints. */
+function scenario(env: Record<string, string | undefined>, ...command: string[]): unknown {
+  const script = join(repositoryRoot, "tests", "recorded_support.py");
+  return JSON.parse(execFileSync("uv", ["run", "--project", repositoryRoot, "python", script, ...command], { env, encoding: "utf8" }));
+}
+
 /** Starts a real studio process (the built frontend served by the real backend) with an isolated home. */
 export const test = base.extend<{ studio: Studio }>({
   studio: async ({}, use) => {
@@ -50,13 +123,22 @@ export const test = base.extend<{ studio: Studio }>({
     const home = join(root, "home");
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
+    // `clo` first on the studio's PATH is the stand-in for the installed read commands (`tests/fake_clo.py`), so the real
+    // read path runs against the scenario's recorded answers and never against anything a developer has installed.
+    const shims = join(root, "bin");
+    const python = execFileSync("uv", ["run", "--project", repositoryRoot, "python", "-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).trim();
     const env = {
       ...process.env,
       HOME: home,
       GIT_CONFIG_GLOBAL: join(root, "no-such-gitconfig"),
       GIT_CONFIG_NOSYSTEM: "1",
+      PATH: `${shims}${delimiter}${process.env.PATH ?? ""}`,
     };
     await mkdir(home);
+    mkdirSync(shims);
+    writeFileSync(join(shims, "clo"), `#!/bin/sh\nexec "${python}" "${join(repositoryRoot, "tests", "fake_clo.py")}" "$@"\n`);
+    chmodSync(join(shims, "clo"), 0o755);
+    const scratch = join(root, "scratch");
     let child: ChildProcess | null = null;
 
     async function stop(): Promise<void> {
@@ -78,11 +160,34 @@ export const test = base.extend<{ studio: Studio }>({
       await use({
         url,
         home,
-        scratch: join(root, "scratch"),
+        scratch,
         restart: async () => {
           await stop();
           await start();
         },
+        recorded: (name, options = {}) => {
+          const flags = [
+            ...(options.slots ? ["--slots", options.slots] : []),
+            ...(options.abandonedMedia ? ["--abandoned-media"] : []),
+            ...(options.baselineEvidence ? ["--baseline-evidence", options.baselineEvidence] : []),
+            ...(options.marked ? ["--marked"] : []),
+          ];
+          const printed = scenario(env, "build", join(scratch, name), ...flags) as RecordedJson;
+          const picture = (encoded: string) => Buffer.from(encoded, "base64");
+          return {
+            path: printed.path,
+            run: printed.run,
+            branch: printed.branch,
+            commits: printed.commits,
+            images: Object.fromEntries(Object.entries(printed.images).map(([experiment, encoded]) => [experiment, picture(encoded)])),
+            staleImage: picture(printed.stale_image),
+            baselineImage: picture(printed.baseline_image),
+            slots: printed.slots.map((slot) => ({ ...slot, image: picture(slot.image) })),
+            later: { ...printed.later, image: picture(printed.later.image) },
+          };
+        },
+        advance: (recorded) => scenario(env, "advance", recorded.path) as Advanced,
+        clone: (recorded, name) => scenario(env, "clone", recorded.path, join(scratch, name)) as ClonedProject,
       });
     } finally {
       await stop();

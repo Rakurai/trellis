@@ -3,15 +3,16 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
+import { experimentEntry, experimentView } from "./recordedFixtures";
 
 /*
  * The selected experiment beside its comparison base. The wire contract these tests fake, which
  * Pydantic owns, in addition to the ones `RunThreads.test.tsx` and `ExperimentOutputs.test.tsx` document:
  *   GET /api/project/runs/{id}/experiments/{commit}/comparison[?base=<commit>]
  *     { selected: { commit, experiment },
- *       base: { status: "measured_parent", run, commit, experiment | null, kind, basis: "recorded" | "derived" }
+ *       base: { status: "measured_parent", run, commit, experiment | null, kind, basis: "recorded" }
  *           | { status: "selected", run, commit, experiment | null, kind }
- *           | { status: "unavailable", reason: "no_measured_parent" | "unresolved_parent" },
+ *           | { status: "unavailable", reason: "unresolved_parent" },
  *       edits: { status: "available", changes: [{ node, class_type, input, change, before, after }] }
  *            | { status: "unavailable", reason: "base_missing" | "source_missing" | "source_unreadable" },
  *       diff: { status: "available", text } | { status: "unavailable", reason: "base_missing" | "diff_too_large" },
@@ -36,13 +37,14 @@ const ADVANCED = "e".repeat(40);
 const NOT_RECORDED = { status: "not_recorded" } as const;
 
 type Json = Record<string, unknown>;
-const image = (url: string) => ({ status: "available", media_type: "image/png", url });
-const entry = (commit: string, experiment: string) => ({ commit, experiment, outcome: "success" });
+const image = (url: string) => ({ status: "available", media_type: "image/png", url }) as const;
+const entry = (commit: string, experiment: string) => experimentEntry(commit, experiment);
+const page = (run: typeof OLDER, commit: string, experiment: string): Json => experimentView({ run, commit, experiment, image: image(`/img/${commit}`) });
 
 const pages: Record<string, Json> = {
-  [FIRST]: { run: OLDER, commit: FIRST, experiment: "exp-001", outcome: "success", abandonment: null, image: image(`/img/${FIRST}`), outputs: [] },
-  [SECOND]: { run: OLDER, commit: SECOND, experiment: "exp-002", outcome: "success", abandonment: null, image: image(`/img/${SECOND}`), outputs: [] },
-  [OTHER]: { run: NEWER, commit: OTHER, experiment: "exp-001", outcome: "success", abandonment: null, image: image(`/img/${OTHER}`), outputs: [] },
+  [FIRST]: page(OLDER, FIRST, "exp-001"),
+  [SECOND]: page(OLDER, SECOND, "exp-002"),
+  [OTHER]: page(NEWER, OTHER, "exp-001"),
 };
 
 const compared = (commit: string, experiment: string) => ({ commit, experiment });
@@ -52,7 +54,7 @@ const parent = (commit: string, experiment: string | null, kind = "experiment") 
   commit,
   experiment,
   kind,
-  basis: "derived",
+  basis: "recorded",
 });
 const changes = [
   { node: "3", class_type: "KSampler", input: "steps", change: "changed", before: 20, after: 21 },
@@ -153,7 +155,7 @@ test("the selected record and its measured parent are named, each with its own i
   expect(await within(base).findByRole("img", { name: "Base image of exp-001" })).toHaveAttribute("src", expect.stringContaining(`/img/${FIRST}`));
   expect(base).toHaveTextContent("Measured parent");
   expect(base).toHaveTextContent("exp-001");
-  expect(base).toHaveTextContent("Basis: derived");
+  expect(base).toHaveTextContent("Recorded by Optimus");
   expect(base).toHaveTextContent(`Commit ${FIRST}`);
   expect(main.getByRole("region", { name: "Message subject" })).toHaveTextContent(SECOND);
 });
@@ -178,15 +180,15 @@ test("a base with several slots keeps each slot, a missing one included, apart f
     expect(within(slots[1]!).queryByRole("img")).toBeNull();
     expect(main.queryByRole("list", { name: "Outputs" })).toBeNull();
   } finally {
-    pages[FIRST] = { run: OLDER, commit: FIRST, experiment: "exp-001", outcome: "success", abandonment: null, image: image(`/img/${FIRST}`), outputs: [] };
+    pages[FIRST] = page(OLDER, FIRST, "exp-001");
   }
 });
 
-test("a missing base is explained apart from an empty change list, and the selected images and measures stay", async () => {
+test("an unresolved measured parent is explained, with the edit summary and diff unavailable beside it and the selected images and measures staying", async () => {
   comparisons = {
     [SECOND]: {
       ...ordinary,
-      base: { status: "unavailable", reason: "no_measured_parent" },
+      base: { status: "unavailable", reason: "unresolved_parent" },
       edits: { status: "unavailable", reason: "base_missing" },
       diff: { status: "unavailable", reason: "base_missing" },
       measures: [{ name: "weighted_blend", selected: { status: "measured", value: 0.7 }, base: { status: "unavailable" } }],
@@ -195,9 +197,10 @@ test("a missing base is explained apart from an empty change list, and the selec
   const { main } = await openExperiment(SECOND);
 
   const base = await main.findByRole("region", { name: "Base images" });
-  expect(base).toHaveTextContent("no measured parent");
+  expect(base).toHaveTextContent("measured parent could not be resolved");
   expect(base).toHaveTextContent("Choose a base");
   expect(within(base).queryByRole("img")).toBeNull();
+  expect(within(base).queryByText(/^Commit /)).toBeNull();
   expect(main.getByRole("region", { name: "Edit summary" })).toHaveTextContent("because there is no comparison base");
   expect(main.getByRole("region", { name: "Edit summary" })).not.toHaveTextContent("No workflow edits");
   expect(main.getByRole("region", { name: "Source diff" })).toHaveTextContent("no comparison base");
@@ -320,8 +323,8 @@ test("the base picker lists this run's own records first and omits the selected 
   const groups = Array.from(picker.querySelectorAll("optgroup")).map((group) => [group.label, Array.from(group.querySelectorAll("option")).map((option) => option.textContent)]);
   expect(picker.querySelector("option")).toHaveTextContent("Measured parent (automatic)");
   expect(groups).toEqual([
-    [OLDER.branch, ["Run baseline", "exp-001 · success"]],
-    [NEWER.branch, ["exp-001 · success"]],
+    [OLDER.branch, ["Run baseline", "exp-001 · measured"]],
+    [NEWER.branch, ["exp-001 · measured"]],
   ]);
 });
 
@@ -446,7 +449,7 @@ async function openAbandoned(media: Json, search = "") {
   try {
     return await openExperiment(SECOND, OLDER.id, search);
   } finally {
-    pages[SECOND] = { run: OLDER, commit: SECOND, experiment: "exp-002", outcome: "success", abandonment: null, image: image(`/img/${SECOND}`), outputs: [] };
+    pages[SECOND] = page(OLDER, SECOND, "exp-002");
   }
 }
 
@@ -485,4 +488,42 @@ test("an operator-selected base applies to an abandoned record and leaves its se
   expect(window.location.search).toBe(`?base=${OTHER}`);
   expect(window.location.pathname).toBe(`/runs/${OLDER.id}/experiments/${SECOND}`);
   expect(main.getByText("Reason: no_viable_change")).toBeInTheDocument();
+});
+
+test("the producer's measured parent is named by its full commit, in full even when another record is its Git neighbour", async () => {
+  const { main } = await openExperiment(SECOND);
+
+  const base = await main.findByRole("region", { name: "Base images" });
+  expect(await within(base).findByText(`Commit ${FIRST}`)).toBeVisible();
+  expect(within(base).queryByText(`Commit ${FIRST.slice(0, 12)}`)).toBeNull();
+  expect(base).not.toHaveTextContent(/derived|inferred/i);
+});
+
+test("workflow edits are shown beside a record that states no hypothesis or lesson, which does not read as no edits", async () => {
+  const { main } = await openExperiment(SECOND);
+
+  expect(await main.findByText("No hypothesis recorded")).toBeVisible();
+  expect(main.getByText("No lesson recorded")).toBeVisible();
+  const summary = main.getByRole("region", { name: "Edit summary" });
+  expect(within(summary).getAllByRole("row").slice(1)).toHaveLength(3);
+  expect(summary).not.toHaveTextContent("No workflow edits");
+});
+
+test("an unverified check is worded unverified and never as failed", async () => {
+  comparisons = { [SECOND]: { ...ordinary, checks: [{ name: "palette_matches", status: "unverified" }] } };
+  const { main } = await openExperiment(SECOND);
+
+  const checks = await main.findByRole("region", { name: "Checks" });
+  expect(within(checks).getByText("unverified")).toBeVisible();
+  expect(within(checks).queryByText(/failed/i)).toBeNull();
+});
+
+test("a measured zero and a missing value differ in the comparison's measures", async () => {
+  comparisons = {
+    [SECOND]: { ...ordinary, measures: [{ name: "weighted_blend", selected: { status: "measured", value: 0 }, base: { status: "unavailable" } }] },
+  };
+  const { main } = await openExperiment(SECOND);
+
+  const row = within(await main.findByRole("region", { name: "Measures" })).getByRole("row", { name: /weighted_blend/ });
+  expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["0", "not measured"]);
 });

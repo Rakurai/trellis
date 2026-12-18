@@ -1,19 +1,18 @@
 """A disposable Optimus target built with plain Git, standing in for one made at the command line outside Trellis.
 
-The layout is the one the pinned producers write: Optimus `3e068cc` (`clo/core/git_ops.py`, `clo/core/run_loop.py`) and
-the comfy-opt adapter `b370096` (`comfy_opt/core/run_files.py`, `comfy_opt/core/run_record.py`).
+Two halves, as in production. Git holds the commits and the workflow sources, each commit an ordinary prose message with
+no `CLO-` line. The records the installed CLI reports for them (`clo runs`, `clo history`, `clo show`) are the
+target's `ledger`, written beside it for `tests/fake_clo.py` to serve (see `tests/clo_records.py`). Experiment ids
+repeat in every run.
 
-- A run is the branch `clo/experiments/<run id>` with run ids like `run-20261201-101500`. It starts from the checked-out
+- A run is the branch `clo/experiments/<run id>` with run ids like `run-20261201-101500`, starting from the checked-out
   branch.
-- An experiment commit is `clo-exp: <hypothesis>` (or `clo-abandoned: <id> (<reason>)`) whose message carries the
-  `CLO-Run`, `CLO-Experiment` (`exp-001`), `CLO-Outcome` (`success`, `revise` or `abandoned`), `CLO-Primary-*`,
-  `CLO-Schema` and `CLO-Output-Dir` trailers. Experiment ids repeat in every run.
-- The experiment's media sit under the ignored directory `clo/output/<CLO-Output-Dir>/`, by default
+- An experiment's media sit under the ignored directory `clo/output/<output subpath>/`, by default
   `<run id>/<experiment id>`, claimed as a comfy-opt run directory: `status.json`, `manifest.json`, `logs.txt` and
   `outputs/replica-<r>/<node>-<index>/<file>`. The manifest's `run_id`, and each output identity's, is the experiment
   id; the directory's name is a separate fact (a repair is kept in `<run id>/<experiment id>/attempt-<n>`).
 
-Tests state expectations about behavior and never about this syntax, so a correction here changes no assertion.
+Tests state expectations about behavior and never about this layout, so a correction here changes no assertion.
 """
 
 import hashlib
@@ -24,6 +23,7 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from clo_records import Ledger, history_entry
 from conftest import git
 
 OLDER = "run-20261201-101500"
@@ -66,11 +66,6 @@ def recorded_hypothesis(run: str, number: int) -> str:
     return f"{RECORDED_NOTE}-hypothesis-{run}-{experiment_id(number)}"
 
 
-def recorded_abandon_note(run: str, number: int) -> str:
-    """The note in the JSON block `_commit_message` writes for an abandoned record."""
-    return f"{RECORDED_NOTE}-abandon-{run}-{experiment_id(number)}"
-
-
 def recorded_manifest_note(number: int) -> str:
     """The prose note `_manifest` records."""
     return f"{RECORDED_NOTE}-manifest-{experiment_id(number)}"
@@ -79,18 +74,18 @@ def recorded_manifest_note(number: int) -> str:
 @dataclass
 class ExperimentSpec:
     number: int
-    outcome: str = "success"
-    """`success`, `revise` or `abandoned`, the three outcomes the pinned producer commits."""
+    outcome: str = "measured"
+    """`measured` or `abandoned`, the two outcomes the CLI reports. An abandoned record has no after-set."""
     evaluator_kind: str = "stub"
     scores: dict[str, float] = field(default_factory=lambda: {PRIMARY_METRIC: 0.5})
     checks: list[dict[str, object]] = field(default_factory=list)
     record_output: bool = True
-    """False leaves the `CLO-Output-Dir` trailer off the commit, as a record made without an output location does."""
+    """False leaves `output_subpath` null in the record, as a record made without an output location does."""
     output_subpath: str | None = None
-    """What the `CLO-Output-Dir` trailer says, and where the media are kept, instead of `<run>/<experiment>`."""
+    """What the record's `output_subpath` says, and where the media are kept, instead of `<run>/<experiment>`."""
     write_artifacts: bool = True
     abandon_reason: str = "no_viable_change"
-    """What `CLO-Abandoned` states for an abandoned record: a token or plain sentence with spaces."""
+    """What `abandon_reason` states for an abandoned record: a token or plain sentence with spaces, or empty."""
 
 
 @dataclass(frozen=True)
@@ -111,6 +106,8 @@ class Experiment:
 class OptimusTarget:
     path: Path
     experiments: dict[tuple[str, int], Experiment]
+    ledger: Ledger = field(default_factory=Ledger)
+    """What the target's CLI reports. A builder that adds to it publishes it."""
 
     def experiment(self, run: str, number: int) -> Experiment:
         return self.experiments[(run, number)]
@@ -182,51 +179,59 @@ def _status(spec: ExperimentSpec) -> dict[str, object]:
     }
 
 
-def _commit_message(run: str, spec: ExperimentSpec, before: float) -> str:
-    """The message `commit_experiment` or `commit_abandoned` writes.
+def subpath_of(run: str, spec: ExperimentSpec) -> str:
+    return spec.output_subpath if spec.output_subpath is not None else f"{run}/{experiment_id(spec.number)}"
 
-    The producer follows the trailers with a fenced metrics block, so trailers are not the last paragraph. The block's
-    exact fence was not among the supplied provider files; the fenced paragraph below stands in for it, and the reader
-    must neither depend on its content nor on the trailers being last.
-    """
-    name = experiment_id(spec.number)
-    subpath = spec.output_subpath if spec.output_subpath is not None else f"{run}/{name}"
-    output = [f"CLO-Output-Dir: {subpath}"] if spec.record_output else []
-    if spec.outcome == "abandoned":
-        trailers = [
-            f"CLO-Run: {run}",
-            f"CLO-Experiment: {name}",
-            "CLO-Outcome: abandoned",
-            f"CLO-Abandoned: {spec.abandon_reason}",
-            "CLO-Schema: 1",
-            *output,
-        ]
-        note = recorded_abandon_note(run, spec.number)
-        body = f'```json\n{{"reason": "{spec.abandon_reason}", "note": "{note}"}}\n```'
-        return f"clo-abandoned: {name} ({spec.abandon_reason})\n\n{body}\n\n" + "\n".join(trailers)
-    after = spec.scores[PRIMARY_METRIC] if spec.outcome == "success" else None
-    result = f"{PRIMARY_METRIC}: {before} → {after}" if after is not None else "No metrics."
-    hypothesis = recorded_hypothesis(run, spec.number)
-    sections = [
-        f"Hypothesis:\n{hypothesis}",
-        f"Change:\nAdjust the sampler steps for {name}.",
-        f"Result:\n{result}",
-    ]
-    if spec.outcome == "success":
-        sections.append("Lesson:\nMore steps helped.")
-    trailers = [
-        f"CLO-Run: {run}",
-        f"CLO-Experiment: {name}",
-        f"CLO-Outcome: {spec.outcome}",
-        f"CLO-Primary-Metric: {PRIMARY_METRIC}",
-        f"CLO-Primary-Before: {before}",
-        f"CLO-Primary-After: {after if after is not None else 'N/A'}",
-        "CLO-Schema: 1",
-        *output,
-    ]
-    metrics = f'```json\n{{"before": {{"{PRIMARY_METRIC}": {before}}}, "after": {{}}}}\n```'
-    subject = f"clo-exp: {hypothesis[:60]}"
-    return f"{subject}\n\n" + "\n\n".join(sections) + "\n\n" + "\n".join(trailers) + "\n\n" + metrics
+
+def prose(spec: ExperimentSpec) -> str:
+    """An ordinary commit message: nothing in it is read, and nothing in it is a record."""
+    return f"Experiment {experiment_id(spec.number)}: adjust the sampler"
+
+
+def record_experiment(
+    target: OptimusTarget,
+    run: str,
+    spec: ExperimentSpec,
+    commit: str,
+    *,
+    parent: str | None = None,
+    constraints: dict[str, str] | None = None,
+    evidence_ref: str | None = None,
+    before: dict[str, float] | None = None,
+    after: dict[str, float] | None = None,
+) -> None:
+    """Add the experiment to the target's records, with its media when `spec` writes them, and publish. The record's
+    own after-set is the spec's scores unless `after` says otherwise; an abandoned record has none."""
+    abandoned = spec.outcome == "abandoned"
+    states = constraints if constraints is not None else {"safety": "passed"}
+    entry = history_entry(
+        run,
+        experiment_id(spec.number),
+        commit,
+        primary=PRIMARY_METRIC,
+        before={PRIMARY_METRIC: 0.4} if before is None else before,
+        after={} if abandoned else dict(spec.scores) if after is None else after,
+        parent=parent,
+        subpath=subpath_of(run, spec) if spec.record_output else None,
+        outcome=spec.outcome,
+        eligible=not abandoned and all(status == "passed" for status in states.values()),
+        constraints={} if abandoned else states,
+        hypothesis=recorded_hypothesis(run, spec.number),
+        abandon_reason=spec.abandon_reason if abandoned else "",
+        evidence_ref=evidence_ref,
+    )
+    image = png_for(run, spec.number)
+    subpath = subpath_of(run, spec)
+    target.experiments[(run, spec.number)] = Experiment(run, spec.number, spec.outcome, commit, image, subpath)
+    if spec.write_artifacts:
+        directory = target.output_directory(run, spec.number)
+        target.image_file(run, spec.number).parent.mkdir(parents=True)
+        target.image_file(run, spec.number).write_bytes(image)
+        (directory / "status.json").write_text(json.dumps(_status(spec), indent=2))
+        (directory / "logs.txt").write_text("")
+        target.write_manifest(run, spec.number, _manifest(spec, image))
+    target.ledger.add(target.path, entry)
+    target.ledger.publish(target.path)
 
 
 def build_target(
@@ -234,12 +239,10 @@ def build_target(
 ) -> OptimusTarget:
     """A Git repository with an ordinary `main` and, per run, the branch the producer creates from it.
 
-    The producer branches from whatever is checked out. `branch_from` names a run whose branch another run starts from,
-    so the later run's history holds the earlier run's experiment commits and their trailers.
+    The producer branches from whatever is checked out. `branch_from` names a run whose branch another run starts from.
 
-    Each run branch holds the start commit and then that run's experiment commits, so a run's commits are told apart
-    by their trailers and never by position. The output directory is ignored by Git and holds each experiment's status,
-    manifest and image as a producer leaves them. There is no Trellis marker, proposal, attempt, cache or conversation.
+    The output directory is ignored by Git and holds each experiment's status, manifest and image as a producer leaves
+    them. There is no Trellis marker, proposal, attempt, cache or conversation.
     """
     path.mkdir(parents=True)
     git(path, "init", "-b", "main")
@@ -252,24 +255,15 @@ def build_target(
     git(path, "add", ".gitignore", "clo/manifest.json", "clo/policy.yaml", "template.json")
     git(path, *COMMIT_IDENTITY, "commit", "-m", "Prepare the target")
     target = OptimusTarget(path, {})
+    target.ledger.publish(path)
     for run, specs in runs.items():
         base = target.branch((branch_from or {})[run]) if run in (branch_from or {}) else "main"
         git(path, "checkout", "-b", target.branch(run), base)
         for spec in specs:
             (path / "template.json").write_text(json.dumps({"nodes": [], "run": run, "after": spec.number}) + "\n")
             git(path, "add", "template.json")
-            git(path, *COMMIT_IDENTITY, "commit", "-m", _commit_message(run, spec, before=0.4))
-            image = png_for(run, spec.number)
-            subpath = spec.output_subpath or f"{run}/{experiment_id(spec.number)}"
-            experiment = Experiment(run, spec.number, spec.outcome, git(path, "rev-parse", "HEAD"), image, subpath)
-            target.experiments[(run, spec.number)] = experiment
-            if spec.write_artifacts:
-                directory = target.output_directory(run, spec.number)
-                target.image_file(run, spec.number).parent.mkdir(parents=True)
-                target.image_file(run, spec.number).write_bytes(image)
-                (directory / "status.json").write_text(json.dumps(_status(spec), indent=2))
-                (directory / "logs.txt").write_text("")
-                target.write_manifest(run, spec.number, _manifest(spec, image))
+            git(path, *COMMIT_IDENTITY, "commit", "-m", prose(spec))
+            record_experiment(target, run, spec, git(path, "rev-parse", "HEAD"))
     git(path, "checkout", "main")
     return target
 
@@ -279,8 +273,8 @@ def two_runs(path: Path) -> OptimusTarget:
     return build_target(
         path,
         {
-            OLDER: [ExperimentSpec(1, "success"), ExperimentSpec(2, "revise"), ExperimentSpec(3, "success")],
-            NEWER: [ExperimentSpec(1, "revise"), ExperimentSpec(2, "success")],
+            OLDER: [ExperimentSpec(1), ExperimentSpec(2), ExperimentSpec(3)],
+            NEWER: [ExperimentSpec(1), ExperimentSpec(2)],
         },
     )
 

@@ -2,7 +2,7 @@
 
 The manifest is the producer's serialized unjudged pipeline run (`engine_shapes`): no analyst configured, so the image
 is kept and the whole-output `missing_evidence` entry has a null target. It is read once as an attempt's evaluation
-directory and once from the directory a commit's `CLO-Output-Dir` names (a repair under `attempt-2`).
+directory and once from the directory an experiment's recorded `output_subpath` names (a repair under `attempt-2`).
 """
 
 import json
