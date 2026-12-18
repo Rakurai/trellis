@@ -159,3 +159,11 @@ export function fakeProposal(
 
   return { handle, draft, latest };
 }
+
+/** The Integration proposal routes of a studio whose only stored version is `id`, so a card test shows that version as displayed. */
+export function onlyVersionRoute(id: string, path: string): Response | null {
+  const version: Schemas["VersionView"] = { id, saved_at: "2026-12-15T09:00:00Z", source: "operator", readiness: { kind: "ready" }, run_config: null, graph: null };
+  if (path === "/api/project/proposal/versions") return Response.json({ versions: [{ id, saved_at: version.saved_at, source: version.source, readiness: version.readiness }] });
+  if (path === `/api/project/proposal/versions/${id}`) return Response.json(version);
+  return null;
+}

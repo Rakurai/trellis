@@ -32,7 +32,7 @@ const refusal = (status: number, kind: string, message: string) => Response.json
 
 /** The baseline routes of the studio. Every approval and Run again request it receives is recorded. */
 function baseline(seeded: Attempt[]) {
-  const attempts = [...seeded];
+  const attempts = seeded;
   const approvals: unknown[] = [];
   const reruns: string[] = [];
   const view = (attempt: Attempt) => ({
@@ -207,4 +207,23 @@ test("saving a later version after an approved attempt shows its own approval, n
     { version: v2, confirmed_real_render: true },
   ]);
   expect(server.reruns).toEqual([]);
+});
+
+test("a Run again confirmation opened for one attempt closes without sending when another attempt of the same version becomes the latest", async () => {
+  const attempts: Attempt[] = [{ attempt_id: "a1", version: v1, state: "interrupted" }];
+  const { studio, server, user } = await open([{ readiness: ready }], attempts);
+  await user.click(await within(await screen.findByRole("region", { name: "Run config" })).findByRole("button", { name: "Run again" }));
+  expect(dialog()).toBeVisible();
+
+  attempts.push({ attempt_id: "a2", version: v1, state: "interrupted" });
+  studio.events.drop();
+  studio.events.reconnect(1);
+
+  await waitFor(() => expect(dialog()).toBeNull());
+  expect(server.reruns).toEqual([]);
+  expect(server.approvals).toEqual([]);
+
+  await user.click(await cardNow().findByRole("button", { name: "Run again" }));
+  await confirm(user);
+  await waitFor(() => expect(server.reruns).toEqual(["a2"]));
 });
