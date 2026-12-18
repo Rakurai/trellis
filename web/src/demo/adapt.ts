@@ -61,6 +61,9 @@ export interface AdaptedEntry {
   applied: string[];
   /** The result of Main it was adapted to. */
   parent: string;
+  /** The session it came from, and the Main revision that session was adapted to. */
+  round: number;
+  adaptedTo: number;
 }
 
 export const adaptedId = (integrationId: string, round: number, index: number) => `${integrationId}-r${round}-c${index + 1}`;
@@ -85,5 +88,5 @@ export function adaptedEntry(integrationId: string, round: number, index: number
     output: { state: "retained", identity: `demo-output:${id}`, url: picture },
     assessment: { kind: "absent" },
   };
-  return { id, index, link: `/results/${id}`, name, picture, record, effects, applied, parent: main.record.id.replace(/^it-/, "") };
+  return { id, index, link: `/results/${id}`, name, picture, record, effects, applied, parent: main.record.id.replace(/^it-/, ""), round, adaptedTo: main.revision };
 }

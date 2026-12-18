@@ -225,6 +225,8 @@ export interface ResultsWords {
   empty: string;
   underway: (number: number, total: number) => string;
   grouped: boolean;
+  /** The heading of a group, where it is not "Run <n>". */
+  groupLabel?: (run: number) => string;
 }
 
 const ITERATIONS: ResultsWords = {
@@ -262,8 +264,8 @@ export function ExplorationResults({
       </Typography>
       {cards.length === 0 && !underway && <Typography sx={quiet}>{words.empty}</Typography>}
       {runs.map((run) => (
-        <Box key={run} role={words.grouped ? "group" : undefined} aria-label={words.grouped ? `Run ${run}` : undefined} sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
-          {words.grouped && <Typography sx={{ ...quiet, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".06em", fontSize: 11.5 }}>{`Run ${run}`}</Typography>}
+        <Box key={run} role={words.grouped ? "group" : undefined} aria-label={words.grouped ? (words.groupLabel?.(run) ?? `Run ${run}`) : undefined} sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
+          {words.grouped && <Typography sx={{ ...quiet, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".06em", fontSize: 11.5 }}>{words.groupLabel?.(run) ?? `Run ${run}`}</Typography>}
           <Box component="ul" sx={{ m: 0, p: 0, display: "flex", flexDirection: "column", gap: 0.75 }}>
             {cards
               .filter((each) => each.run === run)

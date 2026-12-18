@@ -23,7 +23,7 @@ const WORDS = {
     heading: "Candidates",
     empty: "No candidate arrived. Nothing more will run.",
     underway: (number: number, total: number) => `Adapting candidate ${number} of ${total}`,
-    grouped: false,
+    grouped: true,
   },
 };
 
@@ -66,18 +66,23 @@ function IntegrationBody({ integrationId }: { integrationId: string }) {
   const evidence = SCRIPT[finding.index]?.evidence ?? [];
   const roles = now.source.record.inputs.map((input) => input.role);
   const tinted = now.source.record.settings.some((setting) => setting.name === "tint");
-  const chosenNames = review.effects.map((effect) => EFFECT_NAMES[effect]);
+  // Once a session is approved and not open to change, the effects shown are the ones it ran with.
+  const shownEffects = started && !editable ? review.ran : review.effects;
+  const chosenNames = shownEffects.map((effect) => EFFECT_NAMES[effect]);
   const takenAs = started ? adaptedTo + 1 : null;
+  const current = started && adaptedTo === now.revision;
 
   const status = review.accepted !== null
-    ? `Accepted: one candidate is now Main revision ${takenAs}. Nothing more will be accepted from this session.`
+    ? `Accepted: one candidate is now Main revision ${takenAs}. Nothing more will be accepted from this review.`
     : review.declined
       ? "Declined. Main is unchanged; the source and the candidates stay here to inspect, and none can be accepted."
       : !started
         ? `Nothing has run. Approving starts a fresh simulated session on Main revision ${review.reviewed}.`
         : review.state === "running"
           ? `Adapting to Main revision ${adaptedTo}: ${review.arrived} of ${TOTAL} candidates arrived.`
-          : `Candidates adapted to Main revision ${adaptedTo}. Accept one, or decline.`;
+          : current
+            ? `Candidates adapted to Main revision ${adaptedTo}. Accept one, or decline.`
+            : `Candidates were adapted to Main revision ${adaptedTo} and stay here to inspect. Main is now revision ${now.revision}, so they cannot be accepted; approve again to adapt to it.`;
   const notice = moved && !decided
     ? `Main moved on: this review is of revision ${review.reviewed} and Main is now revision ${now.revision}.${started ? ` The candidates were adapted to revision ${adaptedTo} and cannot be accepted.` : ""} Review again to bring it up to date.`
     : null;
@@ -101,7 +106,7 @@ function IntegrationBody({ integrationId }: { integrationId: string }) {
         link={finding.link}
         picture={finding.picture}
         inputs={roster(finding.record)}
-        effects={evidence.map((effect) => ({ id: effect, label: EFFECT_NAMES[effect], checked: review.effects.includes(effect) }))}
+        effects={evidence.map((effect) => ({ id: effect, label: EFFECT_NAMES[effect], checked: shownEffects.includes(effect) }))}
         onToggle={(effect, on) => session.chooseEffect(integrationId, effect as Effect, on)}
         locked={!editable}
         compact={started}
@@ -119,11 +124,16 @@ function IntegrationBody({ integrationId }: { integrationId: string }) {
     );
   }
 
-  const cards = candidates.map((each) => ({ id: each.id, name: each.name, picture: each.picture, run: 1, outcome: `Adapted to Main ${adaptedTo}`, taken: each.id === review.accepted ? `Now Main revision ${takenAs}` : undefined }));
+  const cards = candidates.map((each) => ({ id: each.id, name: each.name, picture: each.picture, run: each.round, outcome: `Adapted to Main ${each.adaptedTo}`, taken: each.id === review.accepted ? `Accepted as Main revision ${each.adaptedTo + 1}` : undefined }));
+  const adaptedToOf = new Map(candidates.map((each) => [each.round, each.adaptedTo]));
+  const words = { ...WORDS.results, groupLabel: (round: number) => `Adaptation ${round} · adapted to Main revision ${adaptedToOf.get(round) ?? adaptedTo}` };
   const chosen = candidates.find((each) => each.id === review.selected) ?? null;
   const base = chosen ? results.find((each) => each.id === chosen.parent) : undefined;
   const baseName = chosen ? session.resultName(chosen.parent) : "";
-  const underway = review.state === "running" ? { number: review.arrived + 1, run: 1 } : null;
+  const underway = review.state === "running" ? { number: review.arrived + 1, run: review.round } : null;
+  const chosenTints = chosen?.record.settings.some((setting) => setting.name === "tint") ?? false;
+  const chosenRoles = chosen?.record.inputs.map((input) => input.role) ?? [];
+  const live = chosen !== null && session.acceptable(integrationId, chosen.id);
 
   return (
     <Box sx={{ p: 2.5, display: "flex", flexDirection: "column", gap: 2 }}>
@@ -137,16 +147,16 @@ function IntegrationBody({ integrationId }: { integrationId: string }) {
         words={WORDS.progress}
       />
       <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 224px) minmax(0, 1fr)", gap: 2, alignItems: "start" }}>
-        <ExplorationResults cards={cards} selected={chosen?.id ?? null} onSelect={(id) => session.selectCandidate(integrationId, id)} underway={underway} total={TOTAL} words={WORDS.results} />
+        <ExplorationResults cards={cards} selected={chosen?.id ?? null} onSelect={(id) => session.selectCandidate(integrationId, id)} underway={underway} total={TOTAL} words={words} />
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
           {chosen && base?.picture ? (
             <>
               <SelectedResult
-                status={chosen.id === review.accepted ? `Accepted as Main revision ${takenAs}` : "Selected"}
-                parent={{ label: baseName, link: `/main/revisions/${adaptedTo}` }}
+                status={chosen.id === review.accepted ? `Accepted as Main revision ${chosen.adaptedTo + 1}` : "Selected"}
+                parent={{ label: baseName, link: `/main/revisions/${chosen.adaptedTo}` }}
                 open={{ label: "Open full result", link: chosen.link }}
                 actions={
-                  session.acceptable(integrationId) ? (
+                  live ? (
                     <Button
                       size="small"
                       variant="contained"
@@ -154,7 +164,7 @@ function IntegrationBody({ integrationId }: { integrationId: string }) {
                         if (session.acceptCandidate(integrationId, chosen.id)) void navigate("/integration");
                       }}
                     >
-                      {`Accept as Main revision ${takenAs}`}
+                      {`Accept as Main revision ${chosen.adaptedTo + 1}`}
                     </Button>
                   ) : undefined
                 }
@@ -176,14 +186,16 @@ function IntegrationBody({ integrationId }: { integrationId: string }) {
                         {line}
                       </Typography>
                     ))}
-                    <Typography sx={quiet}>{`Keeps ${tinted ? "the red tint and " : ""}${roles.join(" and ")} as on Main revision ${adaptedTo}.`}</Typography>
-                    {!session.acceptable(integrationId) && chosen.id !== review.accepted && (
+                    <Typography sx={quiet}>{`Keeps ${chosenTints ? "the red tint and " : ""}${chosenRoles.join(" and ")} as on Main revision ${chosen.adaptedTo}.`}</Typography>
+                    {!live && chosen.id !== review.accepted && (
                       <Typography sx={{ ...quiet, color: "warning.main" }}>
                         {review.accepted !== null
-                          ? "A candidate of this session was accepted already; it is accepted once."
+                          ? "Another candidate of this review was accepted already; a candidate is accepted once."
                           : review.declined
                             ? "This adaptation was declined, so nothing can be accepted."
-                            : `Adapted to Main revision ${adaptedTo}, and Main is now revision ${now.revision}: it cannot be accepted.`}
+                            : chosen.round !== review.round
+                              ? `From an earlier adaptation, adapted to Main revision ${chosen.adaptedTo}. It is kept as it was to inspect and cannot be accepted.`
+                              : `Adapted to Main revision ${chosen.adaptedTo}, and Main is now revision ${now.revision}: it cannot be accepted.`}
                       </Typography>
                     )}
                   </Box>

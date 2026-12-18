@@ -59,13 +59,25 @@ interface DemoProject {
   integrations: Record<string, Adaptation>;
 }
 
+/** An approved adaptation session as it ended: what it was adapted to and which effects it laid over that Main. */
+export interface AdaptedSession {
+  round: number;
+  adaptedTo: number;
+  effects: Effect[];
+  arrived: number;
+}
+
 /** One Integration: a finding to adapt onto current Main, and where the review, the work and the operator's decision stand. */
 export interface Adaptation {
   /** The fork whose exploration brought the finding, and the finding itself. */
   fork: string;
   source: string;
-  /** The effects chosen to adapt. */
+  /** The effects chosen for the next adaptation. Choosing changes only these, never a session already approved. */
   effects: Effect[];
+  /** The effects of the current session, fixed when it was approved. */
+  ran: Effect[];
+  /** The sessions approved before the current one, each kept exactly as it was: their candidates stay to inspect and are never accepted. */
+  earlier: AdaptedSession[];
   /** The Main revision the review is against. Main moving past it needs a fresh review. */
   reviewed: number;
   /** The Main revision the approved session was adapted to, or null before approval. */
@@ -678,10 +690,11 @@ export class DemoSession {
     return this.active?.adapted.get(id) ?? NO_ADAPTED;
   }
 
-  /** Whether the candidate can be accepted now: its session was adapted to the Main that is current, and nothing was decided yet. */
-  acceptable(id: string): boolean {
+  /** Whether the candidate can be accepted now: it is of the current session, adapted to the Main that is current, and nothing was decided yet. */
+  acceptable(id: string, candidate: string): boolean {
     const review = this.integration(id);
-    return review !== null && review.accepted === null && !review.declined && review.adaptedTo !== null && review.adaptedTo === this.mainNow()?.revision;
+    const entry = this.adaptedOf(id).find((each) => each.id === candidate);
+    return review !== null && entry !== undefined && review.accepted === null && !review.declined && entry.round === review.round && entry.adaptedTo === this.mainNow()?.revision;
   }
 
   /**
@@ -698,7 +711,7 @@ export class DemoSession {
       const id = `adapt-${findingId}`;
       if (!active.project.integrations[id]) {
         const evidence = SCRIPT[found.index]?.evidence ?? [];
-        active.project.integrations[id] = { fork, source: findingId, effects: evidence.filter((each) => each === "glass"), reviewed: main.revision, adaptedTo: null, round: 0, state: "review", arrived: 0, selected: null, accepted: null, declined: false };
+        active.project.integrations[id] = { fork, source: findingId, effects: evidence.filter((each) => each === "glass"), ran: [], earlier: [], reviewed: main.revision, adaptedTo: null, round: 0, state: "review", arrived: 0, selected: null, accepted: null, declined: false };
         this.save();
         this.notify();
       }
@@ -739,7 +752,9 @@ export class DemoSession {
   approveAdaptation(id: string) {
     const review = this.integration(id);
     if (!review || !this.editable(review) || review.effects.length === 0 || review.reviewed !== this.mainNow()?.revision) return;
-    this.revise(id, { state: "running", adaptedTo: review.reviewed, round: review.round + 1, arrived: 0, selected: null });
+    // The session being left stays as it ended, so its candidates keep their pictures, parents and links.
+    const earlier = review.adaptedTo === null ? review.earlier : [...review.earlier, { round: review.round, adaptedTo: review.adaptedTo, effects: review.ran, arrived: review.arrived }];
+    this.revise(id, { state: "running", adaptedTo: review.reviewed, ran: review.effects, earlier, round: review.round + 1, arrived: 0, selected: null });
   }
 
   /** Stops the work: what arrived is kept and nothing more comes. */
@@ -774,13 +789,13 @@ export class DemoSession {
     const { active: held } = this;
     const review = this.integration(id);
     const entry = this.adaptedOf(id).find((each) => each.id === candidate);
-    if (!held || !review || !entry || !this.acceptable(id) || review.adaptedTo === null) return false;
-    const baseId = held.project.revisions[review.adaptedTo - 1] as string;
+    if (!held || !review || !entry || !this.acceptable(id, candidate)) return false;
+    const baseId = held.project.revisions[entry.adaptedTo - 1] as string;
     const basis = this.draftOf(held, baseId);
     const seed = held.records.get(baseId)?.settings.find((setting) => setting.name === "seed")?.effective;
     if (!basis) return false;
     const draft: Draft = { ...structuredClone(basis), adapted: { ...basis.adapted, ...entry.effects } };
-    const run = { kind: "adapt", base: review.adaptedTo, from: baseId, change: entry.applied, ...(seed === undefined ? {} : { seed }) } as const;
+    const run = { kind: "adapt", base: entry.adaptedTo, from: baseId, change: entry.applied, ...(seed === undefined ? {} : { seed }) } as const;
     held.project.attempts.push({ id: entry.id, draft, fingerprint: fingerprint(draft), position: held.studio.entries.length, run });
     held.project.revisions.push(entry.id);
     held.project.draft = structuredClone(draft);
@@ -986,21 +1001,24 @@ export class DemoSession {
       const entries: AdaptedEntry[] = [];
       held.adapted.set(id, entries);
       const finding = held.explored.get(review.fork)?.find((each) => each.id === review.source);
-      const base = review.adaptedTo === null ? undefined : held.results.find((each) => each.id === project.revisions[(review.adaptedTo as number) - 1]);
-      if (!finding || !base || base.picture === null || review.adaptedTo === null) continue;
-      const main: AdaptedTo = { revision: review.adaptedTo, name: this.resultName(base.id), picture: base.picture, record: base.record };
-      const position = (held.attempts[base.id] as { conversation_position?: Schemas["AttemptView"]["conversation_position"] } | undefined)?.conversation_position ?? { kind: "empty" as const };
-      for (let index = 0; index < review.arrived; index += 1) {
-        const entry = adaptedEntry(id, review.round, index, review.effects, main, finding.name);
-        // The candidate taken into Main is its result now: it keeps that record and its page.
-        const taken = held.records.get(entry.id);
-        if (taken) entry.record = taken;
-        else {
-          held.records.set(entry.id, entry.record);
-          held.attempts[entry.id] = exploredView(entry, position);
-          held.main.reviews[entry.id] = retainedReview(entry.id, position.kind === "at_revision" ? position.revision : 0, latest ?? 0);
+      const sessions: AdaptedSession[] = review.adaptedTo === null ? [] : [...review.earlier, { round: review.round, adaptedTo: review.adaptedTo, effects: review.ran, arrived: review.arrived }];
+      for (const session of sessions) {
+        const base = held.results.find((each) => each.id === project.revisions[session.adaptedTo - 1]);
+        if (!finding || !base || base.picture === null) continue;
+        const main: AdaptedTo = { revision: session.adaptedTo, name: this.resultName(base.id), picture: base.picture, record: base.record };
+        const position = (held.attempts[base.id] as { conversation_position?: Schemas["AttemptView"]["conversation_position"] } | undefined)?.conversation_position ?? { kind: "empty" as const };
+        for (let index = 0; index < session.arrived; index += 1) {
+          const entry = adaptedEntry(id, session.round, index, session.effects, main, finding.name);
+          // The candidate taken into Main is its result now: it keeps that record and its page.
+          const taken = held.records.get(entry.id);
+          if (taken) entry.record = taken;
+          else {
+            held.records.set(entry.id, entry.record);
+            held.attempts[entry.id] = exploredView(entry, position);
+            held.main.reviews[entry.id] = retainedReview(entry.id, position.kind === "at_revision" ? position.revision : 0, latest ?? 0);
+          }
+          entries.push(entry);
         }
-        entries.push(entry);
       }
     }
     Object.assign(held.main.revisions, revisionViews(project));
