@@ -89,6 +89,9 @@ test("the operator approves two versions, chooses the earlier as Main 1 and find
   await approve.click();
   await expect(result.getByRole("img", { name: "Output 1" })).toHaveCount(1);
   expect(await result.getByRole("img", { name: "Output 1" }).evaluate((image: HTMLImageElement) => image.src)).not.toBe(firstSource);
+  const secondAddress = new URL(page.url()).pathname;
+  expect(secondAddress).toMatch(/^\/results\//);
+  expect(secondAddress).not.toBe(firstAddress);
 
   // The workspace keeps a usable strip of both results, each reachable and visible at laptop size.
   await page.getByRole("link", { name: /back to main/i }).click();
@@ -115,7 +118,10 @@ test("the operator approves two versions, chooses the earlier as Main 1 and find
   await page.reload();
   await expect(page.getByRole("img", { name: "Output 1" })).toHaveAttribute("src", firstSource);
   await page.getByRole("link", { name: /back to main/i }).click();
-  await expect(results).toHaveCount(2);
+  await expect(results.first()).toBeVisible();
+  // The strip may link a result more than once (for example as Main's source), so count distinct results, not links.
+  const distinctResults = async () => [...new Set(await results.evaluateAll((links) => links.map((link) => link.getAttribute("href")!)))].sort();
+  await expect.poll(distinctResults).toEqual([firstAddress, secondAddress].sort());
   await expect(page.locator('a[href^="/main/revisions/"]')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
