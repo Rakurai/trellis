@@ -1,4 +1,4 @@
-"""The view of one Main revision: its workflow, verdicts, source and outputs, read from the revision commit.
+"""The view of one Main revision: its workflow, source and outputs, read from the revision commit.
 
 The workflow and the evidence are the commit's own files, so the view survives the engine's run files. Whether an
 output's image can be shown comes from the attempt's retained image now.
@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from trellis_studio.approval import CheckVerdictView, ReasonView, ResultSlot, slot_view
+from trellis_studio.approval import ResultSlot, slot_view
 from trellis_studio.attempt_store import AttemptStore, OutputRecord, SlotStatus
 from trellis_studio.conversation_position import ConversationPosition
 from trellis_studio.errors import ErrorKind, StudioError
@@ -23,7 +23,7 @@ from trellis_studio.main_store import (
     Revision,
 )
 from trellis_studio.proposal import WorkflowGraph, workflow_graph
-from trellis_studio.qualification import Cause, Verdict
+from trellis_studio.recorded_evidence import CheckSummary
 
 logger = logging.getLogger("trellis_studio")
 
@@ -43,9 +43,9 @@ class EvidenceOutput(OutputRecord):
 class Evidence(BaseModel):
     format: Literal[1]
     evaluation_version: str
-    verdicts: list[CheckVerdictView]
     outputs: list[EvidenceOutput]
     aggregates: dict[str, float] | None
+    checks: dict[str, CheckSummary]  # the engine's counts of each check, as recorded
 
 
 class RevisionSource(BaseModel):
@@ -60,24 +60,9 @@ class RevisionView(BaseModel):
     run_config_version: str
     evaluation_version: str
     workflow: WorkflowGraph
-    verdicts: list[CheckVerdictView]
-    missed_optional_targets: list[ReasonView]
+    checks: dict[str, CheckSummary]
     source: RevisionSource
     outputs: list[ResultSlot]
-
-
-def missed_optional_targets(verdicts: list[CheckVerdictView]) -> list[ReasonView]:
-    """The optional checks that did not pass, with the cause: failed, or unverified for want of evidence."""
-    return [
-        ReasonView(
-            check_id=v.check_id,
-            label=v.label,
-            slot_id=v.slot_id,
-            cause=Cause.FAILED if v.verdict is Verdict.FAILED else Cause.MISSING_EVIDENCE,
-        )
-        for v in verdicts
-        if v.kind == "optional" and v.verdict is not Verdict.PASSED
-    ]
 
 
 def _unreadable(why: str) -> StudioError:
@@ -150,8 +135,7 @@ def _view(main: MainStore, attempts: AttemptStore, revision: Revision) -> Revisi
         run_config_version=record.run_config_version,
         evaluation_version=record.evaluation_version,
         workflow=graph,
-        verdicts=evidence.verdicts,
-        missed_optional_targets=missed_optional_targets(evidence.verdicts),
+        checks=evidence.checks,
         source=RevisionSource(
             attempt_id=record.source_attempt,
             link=f"/results/{record.source_attempt}",

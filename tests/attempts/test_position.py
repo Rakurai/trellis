@@ -1,4 +1,4 @@
-"""The conversation position of an attempt and its result (slice #134, R1 to R3), through real routes and real Git,
+"""The conversation position of an attempt and its result, through real routes and real Git,
 with the thread run by the real IntegrationThread and the fake agent, and the engine a substitute process. No real
 render.
 
@@ -7,8 +7,7 @@ Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript t
 - `AttemptView.conversation_position` and, once the attempt has a result, `AttemptView.result.conversation_position`
   carry the same value, one of:
   - `{"kind": "at_revision", "revision": N}`: the Integration thread had N records when the position was taken;
-  - `{"kind": "empty"}`: the thread had no record at all, which is a position and is not unknown;
-  - `{"kind": "unknown"}`: an attempt recorded before positions existed; nothing is guessed for it.
+  - `{"kind": "empty"}`: the thread had no record at all, which is a position.
 - A17 (PROVISIONAL, flagged for the lead, kept in one module `trellis_studio/conversation_position.py`): `docs/model.md`
   says "the tip of the thread when the operator approved" and names no identifier. The thread's entry ids are uuids and
   one agent entry grows while it streams, so an entry id cannot say how much of a reply was there. The one measure that
@@ -20,9 +19,9 @@ Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript t
   installed node types is still in flight is after the approval and is not in the position. It is stored once on the
   attempt record and never rewritten. Approving the same version again, and Run again on an attempt that already has a
   successor, answer the attempt recorded earlier with the position it recorded.
-- R2 (flagged for the lead): Run again records its own position, the thread tip when Run again arrived, on the new
+- Run again records its own position, the thread tip when Run again arrived, on the new
   attempt. The earlier attempt keeps its own.
-- R3: a thread record that cannot be read fails an approval or Run again that would launch with
+- A thread record that cannot be read fails an approval or Run again that would launch with
   `thread_unreadable` (500, the thread's own explanation) and launches and records nothing. An approval that would
   be refused for another reason is refused for that reason first, and one that returns an attempt already recorded
   never reads the thread.

@@ -1,5 +1,5 @@
 """Baseline approval reads a version by its commit identifier from the proposal ref, and finds the references the
-studio's own store holds (slice #120, R2 and the reference finding). Real routes and real Git, with the substitute
+studio's own store holds. Real routes and real Git, with the substitute
 engine as a separate process. No real render."""
 
 from typing import Any

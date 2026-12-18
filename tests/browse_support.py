@@ -1,4 +1,4 @@
-"""The browse contract of slice #234, stated as plain JSON independent of the studio's own models.
+"""The browse contract, stated as plain JSON independent of the studio's own models.
 
 `GET /api/project/runs` lists the open project's run threads: `{"runs": [{"id", "branch", "experiments": [...]}]}`.
 `id` is opaque and only ever read back from a response. `branch` is the producer's branch name, a label. Each

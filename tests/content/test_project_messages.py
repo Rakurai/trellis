@@ -1,5 +1,5 @@
 """Project text sent from Integration or a fork reaches the Studio Agent runtime as written and reopens as written,
-and a fork inherits its source's conversation only up to the recorded position (project-content R1). Real
+and a fork inherits its source's conversation only up to the recorded position. Real
 routes and real Git, the engine a substitute process and the runtime a fake. Only synthetic text and files.
 
 The project's state directory also holds an unrelated synthetic file. Sending and reopening leave it untouched.

@@ -4,10 +4,10 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * Browsing an Optimus target (slice #234, S1.1 to S1.3). The wire contract these tests fake, which Pydantic owns:
+ * Browsing an Optimus target. The wire contract these tests fake, which Pydantic owns:
  *   GET /api/project/runs                                   { runs: [{ id, branch, experiments: [{ commit, experiment, outcome }] }] }
  *   GET /api/project/runs/{id}/experiments/{commit}         { run: { id, branch }, commit, experiment, outcome, image }
- *   Slice #248 adds `baseline` to each run (see RunBaseline.test.tsx) and `abandonment: null` to each experiment.
+ *   Each run also has `baseline` (see RunBaseline.test.tsx) and each experiment `abandonment: null`.
  *     image                                                 { status: "available", media_type, url }
  *                                                           or { status: "unavailable", reason, message }, the studio's words
  * The copy fixed here: the sidebar lists run threads in a list named "Runs", each a link named by its branch to
@@ -73,7 +73,7 @@ function fakeTarget(images: Record<string, Image> = {}) {
       const found = run?.experiments.find((candidate) => candidate.commit === selected[2]);
       if (!run || !found) return Response.json({ error: { kind: "experiment_not_found", message: "No such experiment." } }, { status: 404 });
       const image = images[found.commit] ?? { status: "available", media_type: "image/png", url: `${path}/image` };
-      return Response.json({ run: { id: run.id, branch: run.branch }, ...found, abandonment: null, image });
+      return Response.json({ run: { id: run.id, branch: run.branch }, ...found, abandonment: null, image, message: "", manifest: null, outputs: [] });
     }
     return new Response(null, { status: 404 });
   };

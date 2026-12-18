@@ -88,7 +88,7 @@ def test_the_prose_of_a_manifest_with_an_unscored_output_is_read_though_the_run_
     assert [output["status"] for output in body["outputs"]] == ["render_failed"]
 
 
-def test_the_checks_the_engine_recorded_for_an_output_are_read_by_the_agent_and_the_operator_apart_from_the_verdicts(
+def test_the_checks_the_engine_recorded_for_an_output_are_read_by_the_agent_and_the_operator_as_recorded(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     recorded = {
@@ -104,7 +104,6 @@ def test_the_checks_the_engine_recorded_for_an_output_are_read_by_the_agent_and_
         read = reply.call("read_result", {"attempt_id": checked}).content
         plain_read = reply.call("read_result", {"attempt_id": plain}).content
         operator = studio.get(f"{ATTEMPT}/{checked}").json()
-        operator_plain = studio.get(f"{ATTEMPT}/{plain}").json()
 
     expected = [
         {"name": "engine-sharp", "status": "failed", "reason": None},
@@ -122,9 +121,6 @@ def test_the_checks_the_engine_recorded_for_an_output_are_read_by_the_agent_and_
     assert body["checks"] == counted
     assert plain_body["checks"] == {}
     assert operator["result"]["slots"][0]["checks"] == expected
-    assert body["verdicts"] == plain_body["verdicts"]
-    assert operator["result"]["verdicts"] == operator_plain["result"]["verdicts"]
-    assert operator["result"]["qualification"] == operator_plain["result"]["qualification"]
 
 
 def test_an_output_with_no_recorded_checks_is_read_as_null_apart_from_one_recorded_as_an_empty_list(
@@ -148,8 +144,6 @@ def test_an_output_with_no_recorded_checks_is_read_as_null_apart_from_one_record
         "slot_id": "output-1",
     }
     assert unstated_body["outputs"][0]["scores"] == listed_body["outputs"][0]["scores"]
-    assert unstated_body["verdicts"] == listed_body["verdicts"]
-    assert unstated_body["qualifies"] == listed_body["qualifies"]
 
 
 @pytest.mark.parametrize(

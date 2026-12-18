@@ -1,4 +1,4 @@
-"""Opt-in replay of retained standalone results on disposable copies (slice #239, S2.1 and S2.3).
+"""Opt-in replay of retained standalone results on disposable copies.
 
 Set `TRELLIS_REPLAY_COPIES` to a directory holding copies of retained run directories, each laid out as
 `<copy>/evaluations/<run id>/manifest.json`. Without it these tests skip, so CI and routine runs never touch a sample.

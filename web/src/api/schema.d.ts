@@ -649,12 +649,12 @@ export interface components {
             /** Evaluation Version */
             evaluation_version: string;
             workflow: components["schemas"]["WorkflowGraph"] | null;
-            /** Verdicts */
-            verdicts: components["schemas"]["CheckVerdictView"][];
+            /** Checks */
+            checks: {
+                [key: string]: components["schemas"]["CheckSummary"];
+            };
             /** Slots */
             slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
-            /** Missed Optional Targets */
-            missed_optional_targets: components["schemas"]["ReasonView"][];
             /** Warnings */
             warnings: components["schemas"]["AcceptanceWarning"][];
             /** Review Token */
@@ -686,13 +686,10 @@ export interface components {
             kind: "check_failed" | "check_unverified" | "image_unavailable";
             /** Message */
             message: string;
-            /** Check Id */
-            check_id: string | null;
-            /** Label */
-            label: string | null;
+            /** Check */
+            check: string | null;
             /** Slot Id */
             slot_id: string | null;
-            cause: components["schemas"]["Cause"] | null;
         };
         /** AgentEntry */
         AgentEntry: {
@@ -747,14 +744,13 @@ export interface components {
             output_count: number;
             /** Bindings */
             bindings: components["schemas"]["Binding"][];
-            progress: components["schemas"]["Progress"] | null;
             /** Link */
             link: string;
             result: components["schemas"]["ResultView"] | null;
             /** Failed */
             failed: boolean;
             /** Conversation Position */
-            conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            conversation_position: components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
             /** Can Fork */
             can_fork: boolean;
             explanation: components["schemas"]["ExplanationView"] | null;
@@ -862,13 +858,9 @@ export interface components {
             output_count?: number | null;
         };
         /**
-         * Cause
-         * @enum {string}
-         */
-        Cause: "failed" | "missing_evidence";
-        /**
          * Check
-         * @description `measure`, `threshold` and `evidence` are None while a draft has not stated them yet.
+         * @description `measure` names the axis or element and is None while a draft has not stated it yet. Trellis sets no threshold
+         *     and judges nothing: the engine reports each outcome.
          */
         Check: {
             /** Id */
@@ -876,23 +868,17 @@ export interface components {
             /** Label */
             label: string;
             kind: components["schemas"]["CheckKind"];
-            scope: components["schemas"]["CheckScope"];
             /** Measure */
             measure?: string | null;
-            /** Threshold */
-            threshold?: (components["schemas"]["ScoreThreshold"] | components["schemas"]["DetectionThreshold"]) | null;
-            evidence?: components["schemas"]["EvidenceKind"] | null;
         };
         /**
          * CheckKind
+         * @description What a check asks of the engine. A score axis is a preference the engine scores. A required or forbidden
+         *     element is an explicit search constraint the engine judges and reports. An optional element is a preference: the
+         *     engine reports its detection and makes no check of it.
          * @enum {string}
          */
-        CheckKind: "required" | "optional_target";
-        /**
-         * CheckScope
-         * @enum {string}
-         */
-        CheckScope: "per_output" | "aggregate";
+        CheckKind: "score_axis" | "required_element" | "optional_element" | "forbidden_element";
         /**
          * CheckSummary
          * @description One check name across the run's outputs: its overall status and how many outputs passed, failed or were
@@ -907,26 +893,6 @@ export interface components {
             failed: number;
             /** Unverified */
             unverified: number;
-        };
-        /** CheckVerdictView */
-        CheckVerdictView: {
-            /** Check Id */
-            check_id: string;
-            /** Label */
-            label: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "required" | "optional";
-            /**
-             * Scope
-             * @enum {string}
-             */
-            scope: "per_output" | "aggregate";
-            /** Slot Id */
-            slot_id: string | null;
-            verdict: components["schemas"]["Verdict"];
         };
         /** ComparedRecord */
         ComparedRecord: {
@@ -970,38 +936,6 @@ export interface components {
             /** Directory */
             directory: string;
         };
-        /**
-         * DamagedFork
-         * @description A listed fork whose record exists and cannot be used. It has no link and is never rewritten.
-         */
-        DamagedFork: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            state: "damaged";
-            /** Fork Id */
-            fork_id: string;
-            /** Words */
-            words: string;
-        };
-        /**
-         * DetectionState
-         * @enum {string}
-         */
-        DetectionState: "present" | "absent";
-        /**
-         * DetectionThreshold
-         * @description Holds when the detection is in the stated state. A forbidden element holds when it is absent.
-         */
-        DetectionThreshold: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "detection";
-            holds_when: components["schemas"]["DetectionState"];
-        };
         /** DiffAvailable */
         DiffAvailable: {
             /**
@@ -1026,11 +960,6 @@ export interface components {
              */
             reason: "base_missing" | "diff_too_large";
         };
-        /**
-         * Direction
-         * @enum {string}
-         */
-        Direction: "at_least" | "at_most";
         /**
          * DraftRefusedNote
          * @description Trellis's own report, in words, of a draft that made no version.
@@ -1098,7 +1027,7 @@ export interface components {
         };
         /**
          * EmptyPosition
-         * @description The thread had no record at all, which is a position and is not unknown.
+         * @description The thread had no record at all.
          */
         EmptyPosition: {
             /**
@@ -1148,7 +1077,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_read_only" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "output_changed" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_request_conflict" | "fork_not_found" | "fork_damaged" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "run_not_found" | "experiment_not_found" | "baseline_not_found" | "base_not_found";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "project_read_only" | "project_creation_failed" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_marker_invalid" | "project_open_elsewhere" | "location_not_found" | "run_config_missing" | "run_config_invalid" | "run_config_incomplete" | "output_capacity_exceeded" | "real_render_not_confirmed" | "version_not_current" | "fork_is_idle" | "branch_has_active_attempt" | "attempt_not_found" | "attempt_not_failed" | "engine_unavailable" | "comfyui_unreachable" | "engine_report_malformed" | "output_not_found" | "output_changed" | "reference_invalid" | "reference_too_large" | "reference_not_found" | "reference_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "workflow_invalid" | "proposal_invalid" | "proposal_version_not_found" | "proposal_unreadable" | "fork_source_running" | "fork_run_config_unreadable" | "fork_source_log_unreadable" | "fork_write_failed" | "fork_not_found" | "fork_title_invalid" | "revision_not_found" | "main_unreadable" | "acceptance_refused" | "acceptance_source_changed" | "main_changed" | "working_tree_conflict" | "main_write_failed" | "run_not_found" | "experiment_not_found" | "baseline_not_found" | "base_not_found";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1168,8 +1097,8 @@ export interface components {
             index: number;
             /** Checks */
             checks?: components["schemas"]["RecordedCheck"][];
-            /** Recorded Detections */
-            recorded_detections?: {
+            /** Detections */
+            detections?: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
             /** Missing Evidence */
@@ -1196,8 +1125,8 @@ export interface components {
             index: number;
             /** Checks */
             checks?: components["schemas"]["RecordedCheck"][];
-            /** Recorded Detections */
-            recorded_detections?: {
+            /** Detections */
+            detections?: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
             /** Missing Evidence */
@@ -1214,11 +1143,6 @@ export interface components {
              */
             status: "evaluation_failed_without_image";
         };
-        /**
-         * EvidenceKind
-         * @enum {string}
-         */
-        EvidenceKind: "axis_score" | "detection";
         /** ExperimentEntry */
         ExperimentEntry: {
             /** Commit */
@@ -1304,14 +1228,14 @@ export interface components {
             kind: "fork_divider";
             origin: components["schemas"]["ForkOrigin"];
             /** Position */
-            position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            position: components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
             /** Prefix */
-            prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"] | components["schemas"]["ForkPrefixUnknownPositionView"] | components["schemas"]["ForkPrefixBeyondLogView"];
+            prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"];
         };
         /** ForkList */
         ForkList: {
             /** Forks */
-            forks: (components["schemas"]["ReadyFork"] | components["schemas"]["DamagedFork"])[];
+            forks: components["schemas"]["ReadyFork"][];
         };
         /** ForkOrigin */
         ForkOrigin: {
@@ -1319,20 +1243,6 @@ export interface components {
             attempt_id: string;
             /** Link */
             link: string;
-        };
-        /** ForkPrefixBeyondLogView */
-        ForkPrefixBeyondLogView: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "beyond_log";
-            /** Recorded */
-            recorded: number;
-            /** Held */
-            held: number;
-            /** Words */
-            words: string;
         };
         /** ForkPrefixCopiedView */
         ForkPrefixCopiedView: {
@@ -1353,16 +1263,6 @@ export interface components {
              * @enum {string}
              */
             kind: "empty";
-            /** Words */
-            words: string;
-        };
-        /** ForkPrefixUnknownPositionView */
-        ForkPrefixUnknownPositionView: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "unknown_position";
             /** Words */
             words: string;
         };
@@ -1412,14 +1312,6 @@ export interface components {
             title: string;
             /** Link */
             link: string;
-            /**
-             * Status
-             * @default idle
-             * @constant
-             */
-            status: "idle";
-            /** Status Words */
-            status_words: string;
             origin: components["schemas"]["ForkOrigin"];
             /** Proposal Version */
             proposal_version: string;
@@ -1428,7 +1320,7 @@ export interface components {
             /** References */
             references: components["schemas"]["ForkReference"][];
             /** Prefix */
-            prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"] | components["schemas"]["ForkPrefixUnknownPositionView"] | components["schemas"]["ForkPrefixBeyondLogView"];
+            prefix: components["schemas"]["ForkPrefixCopiedView"] | components["schemas"]["ForkPrefixEmptyView"];
         };
         /** GraphLink */
         GraphLink: {
@@ -1592,7 +1484,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "experiment" | "baseline" | "start";
+            kind: "experiment" | "baseline";
             /**
              * Basis
              * @enum {string}
@@ -1633,8 +1525,8 @@ export interface components {
             index: number;
             /** Checks */
             checks?: components["schemas"]["RecordedCheck"][];
-            /** Recorded Detections */
-            recorded_detections?: {
+            /** Detections */
+            detections?: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
             /** Missing Evidence */
@@ -1674,15 +1566,6 @@ export interface components {
              */
             sent_at: string;
         };
-        /** OutputCheck */
-        OutputCheck: {
-            /** Name */
-            name: string;
-            /** Status */
-            status: string;
-            /** Reason */
-            reason?: string | null;
-        };
         /**
          * OutputEvidence
          * @description What the manifest records for one output slot, as stated. Each part is absent where the record has none.
@@ -1693,11 +1576,13 @@ export interface components {
                 [key: string]: number;
             } | null;
             /** Checks */
-            checks: components["schemas"]["OutputCheck"][];
+            checks: components["schemas"]["RecordedCheck"][];
             /** Detections */
             detections: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
+            /** Missing Evidence */
+            missing_evidence: components["schemas"]["RecordedMissingEvidence"][] | null;
             /** Error */
             error: string | null;
         };
@@ -1724,14 +1609,7 @@ export interface components {
          * ProblemCode
          * @enum {string}
          */
-        ProblemCode: "workflow_unreadable" | "link_unresolved" | "node_type_not_installed" | "node_types_unavailable" | "no_output_node" | "slot_name_ambiguous" | "slot_unbound" | "binding_slot_unknown" | "reference_missing" | "seeds_missing" | "output_count_invalid" | "no_required_check" | "check_id_duplicate" | "check_underspecified" | "check_evidence_mismatch" | "output_unscored";
-        /** Progress */
-        Progress: {
-            /** Completed */
-            completed: number;
-            /** Total */
-            total: number;
-        };
+        ProblemCode: "workflow_unreadable" | "link_unresolved" | "node_type_not_installed" | "node_types_unavailable" | "no_output_node" | "slot_name_ambiguous" | "slot_unbound" | "binding_slot_unknown" | "reference_missing" | "seeds_missing" | "output_count_invalid" | "no_score_axis" | "check_id_duplicate" | "check_underspecified" | "check_measure_duplicate";
         /** ProjectView */
         ProjectView: {
             /** Name */
@@ -1743,13 +1621,6 @@ export interface components {
             /** Read Only */
             read_only: boolean;
         };
-        /** QualificationView */
-        QualificationView: {
-            /** Qualifies */
-            qualifies: boolean;
-            /** Reasons */
-            reasons: components["schemas"]["ReasonView"][];
-        };
         /** Ready */
         Ready: {
             /**
@@ -1758,41 +1629,15 @@ export interface components {
              */
             kind: "ready";
         };
-        /**
-         * ReadyFork
-         * @description A listed fork whose record reads.
-         */
+        /** ReadyFork */
         ReadyFork: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            state: "ready";
             /** Fork Id */
             fork_id: string;
             /** Title */
             title: string;
             /** Link */
             link: string;
-            /**
-             * Status
-             * @default idle
-             * @constant
-             */
-            status: "idle";
-            /** Status Words */
-            status_words: string;
             origin: components["schemas"]["ForkOrigin"];
-        };
-        /** ReasonView */
-        ReasonView: {
-            /** Check Id */
-            check_id: string;
-            /** Label */
-            label: string;
-            /** Slot Id */
-            slot_id: string | null;
-            cause: components["schemas"]["Cause"];
         };
         /**
          * RecordedCheck
@@ -1823,13 +1668,14 @@ export interface components {
         };
         /**
          * RecordedMissingEvidence
-         * @description Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written.
+         * @description Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written. An entry
+         *     about the whole output, such as `analyst_not_configured`, has no target.
          */
         RecordedMissingEvidence: {
             /** Kind */
             kind: string;
             /** Target */
-            target: string;
+            target?: string | null;
         };
         /** ReferenceBinding */
         ReferenceBinding: {
@@ -1881,8 +1727,8 @@ export interface components {
             index: number;
             /** Checks */
             checks?: components["schemas"]["RecordedCheck"][];
-            /** Recorded Detections */
-            recorded_detections?: {
+            /** Detections */
+            detections?: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
             /** Missing Evidence */
@@ -1912,11 +1758,8 @@ export interface components {
             evidence: components["schemas"]["PlaceholderEvidence"] | components["schemas"]["UnrecordedEvidence"] | components["schemas"]["MeasuredEvidence"] | components["schemas"]["UnjudgedEvidence"] | components["schemas"]["UnfamiliarEvidence"];
             /** Slots */
             slots: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
-            /** Verdicts */
-            verdicts: components["schemas"]["CheckVerdictView"][];
-            qualification: components["schemas"]["QualificationView"];
             /** Conversation Position */
-            conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            conversation_position: components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
             /** Checks */
             checks?: {
                 [key: string]: components["schemas"]["CheckSummary"];
@@ -1944,7 +1787,7 @@ export interface components {
             /** Link */
             link: string;
             /** Conversation Position */
-            conversation_position: components["schemas"]["UnknownPosition"] | components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
+            conversation_position: components["schemas"]["EmptyPosition"] | components["schemas"]["RevisionPosition"];
         };
         /** RevisionView */
         RevisionView: {
@@ -1957,10 +1800,10 @@ export interface components {
             /** Evaluation Version */
             evaluation_version: string;
             workflow: components["schemas"]["WorkflowGraph"];
-            /** Verdicts */
-            verdicts: components["schemas"]["CheckVerdictView"][];
-            /** Missed Optional Targets */
-            missed_optional_targets: components["schemas"]["ReasonView"][];
+            /** Checks */
+            checks: {
+                [key: string]: components["schemas"]["CheckSummary"];
+            };
             source: components["schemas"]["RevisionSource"];
             /** Outputs */
             outputs: (components["schemas"]["ScoredSlot"] | components["schemas"]["EvaluationFailedWithImageSlot"] | components["schemas"]["EvaluationFailedWithoutImageSlot"] | components["schemas"]["RenderFailedSlot"] | components["schemas"]["MissingOutputSlot"])[];
@@ -1999,8 +1842,6 @@ export interface components {
             intended_change: components["schemas"]["BaselineOnly"];
             evaluation: components["schemas"]["Evaluation"];
             budget: components["schemas"]["Budget"];
-            /** Constraints */
-            constraints?: string[];
         };
         /**
          * RunConfigProblem
@@ -2052,7 +1893,7 @@ export interface components {
             /** Branch */
             branch: string;
             /** Baseline */
-            baseline: components["schemas"]["MeasuredBaseline"] | components["schemas"]["UnmeasuredStart"] | components["schemas"]["BaselineNotRecorded"];
+            baseline: components["schemas"]["MeasuredBaseline"] | components["schemas"]["BaselineNotRecorded"];
             /** Experiments */
             experiments: components["schemas"]["ExperimentEntry"][];
         };
@@ -2081,28 +1922,12 @@ export interface components {
             seeds: number[];
             /** Output Count */
             output_count: number | null;
-            /** Constraints */
-            constraints: string[];
         };
         /** SaveResult */
         SaveResult: {
             /** Created */
             created: boolean;
             version: components["schemas"]["VersionView"];
-        };
-        /**
-         * ScoreThreshold
-         * @description Holds when the measured score is on the stated side of `value`.
-         */
-        ScoreThreshold: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "score";
-            /** Value */
-            value: number;
-            direction: components["schemas"]["Direction"];
         };
         /** ScoredSlot */
         ScoredSlot: {
@@ -2112,8 +1937,8 @@ export interface components {
             index: number;
             /** Checks */
             checks?: components["schemas"]["RecordedCheck"][];
-            /** Recorded Detections */
-            recorded_detections?: {
+            /** Detections */
+            detections?: {
                 [key: string]: "present" | "absent" | "not_judged";
             } | null;
             /** Missing Evidence */
@@ -2152,7 +1977,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "experiment" | "baseline" | "start";
+            kind: "experiment" | "baseline";
         };
         /** SendRequest */
         SendRequest: {
@@ -2238,27 +2063,6 @@ export interface components {
              */
             kind: "unjudged";
         };
-        /**
-         * UnknownPosition
-         * @description An attempt recorded before positions existed; nothing is guessed for it.
-         */
-        UnknownPosition: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "unknown";
-        };
-        /** UnmeasuredStart */
-        UnmeasuredStart: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "unmeasured_start";
-            /** Commit */
-            commit: string;
-        };
         /** Unreadable */
         Unreadable: {
             /**
@@ -2300,11 +2104,6 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
-        /**
-         * Verdict
-         * @enum {string}
-         */
-        Verdict: "passed" | "failed" | "unverified";
         /** VersionList */
         VersionList: {
             /** Versions */
@@ -3236,15 +3035,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
         };
     };
     fork_conversation_api_project_forks__fork_id__conversation_get: {
@@ -4152,15 +3942,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

@@ -21,10 +21,8 @@ from trellis_studio.attempt_store import (
     EngineRun,
     OutputRecord,
     OutputToRetain,
-    RetainedDetection,
     RetainedIdentity,
     RetainedImage,
-    RetainedOutput,
     RetainedResult,
     RetainedUnavailable,
     SlotStatus,
@@ -37,48 +35,39 @@ from trellis_studio.conversation_position import ConversationPosition, RecordCou
 from trellis_studio.engine_adapter import (
     PIPELINE_EVALUATOR_KIND,
     PLACEHOLDER_EVALUATOR_KIND,
-    Check,
     EndedWithoutOutput,
     EngineAdapter,
     EngineUnavailable,
     EvaluationFailed,
     Finished,
     FinishedOutput,
+    Goal,
     Interrupted,
     LaunchedRun,
     LaunchRequest,
     MalformedReport,
-    NotYetReported,
     Output,
-    OutputIdentity,
     ProcessIdentity,
     RenderFailed,
-    Running,
     SlotBinding,
 )
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.explanations import Explanation, explanation_text
 from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject
 from trellis_studio.proposal import Incomplete, ProposalStore, Ready, Unreadable, VersionView
-from trellis_studio.qualification import Cause, MissingSlot, PresentSlot, Verdict, qualify
 from trellis_studio.recorded_evidence import (
     CheckSummary,
     DetectionObservation,
+    OutputIdentity,
     RecordedCheck,
     RecordedFailure,
     RecordedMissingEvidence,
 )
 from trellis_studio.references import ReferenceStore
-from trellis_studio.run_config import Check as ConfiguredCheck
 from trellis_studio.run_config import CheckKind, RunConfig
 from trellis_studio.run_config_view import OUTPUT_CAPACITY_EXCEEDED, AttemptRef, RunConfigProblem, RunConfigView
 
 logger = logging.getLogger("trellis_studio")
-
-
-class Progress(BaseModel):
-    completed: int
-    total: int
 
 
 class ImageDownload(BaseModel):
@@ -104,16 +93,16 @@ SlotImage = AvailableImage | UnavailableImage
 
 
 class _Slot(BaseModel):
-    """What every slot states. `checks` are the engine's own per-output checks as recorded, apart from the verdicts; a
-    slot whose engine recorded none states no `checks` key."""
+    """What every slot states. `checks` are the engine's own per-output checks as recorded; a slot whose engine
+    recorded none states no `checks` key."""
 
     slot_id: str
     index: int
     checks: list[RecordedCheck] = Field(default_factory=list, exclude_if=lambda recorded: not recorded)
-    # The engine's own optional observations, stated only where it recorded them and apart from the verdicts: its
-    # element-by-element `detections` (an absent or not_judged element is not a found one), the evidence the output
-    # lacked, and its metrics. `unreadable_evidence` names a record of the slot stated in a form not read.
-    recorded_detections: dict[str, DetectionObservation] | None = Field(default=None, exclude_if=lambda v: v is None)
+    # The engine's own optional observations, stated only where it recorded them: its element-by-element
+    # `detections` (present, absent or not_judged), the evidence the output lacked, and its metrics.
+    # `unreadable_evidence` names a record of the slot stated in a form not read.
+    detections: dict[str, DetectionObservation] | None = Field(default=None, exclude_if=lambda v: v is None)
     missing_evidence: list[RecordedMissingEvidence] | None = Field(default=None, exclude_if=lambda v: v is None)
     metrics: dict[str, float] | None = Field(default=None, exclude_if=lambda v: v is None)
     unreadable_evidence: list[str] = Field(default_factory=list, exclude_if=lambda recorded: not recorded)
@@ -152,27 +141,6 @@ ResultSlot = Annotated[
 ]
 
 
-class CheckVerdictView(BaseModel):
-    check_id: str
-    label: str
-    kind: Literal["required", "optional"]
-    scope: Literal["per_output", "aggregate"]
-    slot_id: str | None
-    verdict: Verdict
-
-
-class ReasonView(BaseModel):
-    check_id: str
-    label: str
-    slot_id: str | None
-    cause: Cause
-
-
-class QualificationView(BaseModel):
-    qualifies: bool
-    reasons: list[ReasonView]
-
-
 class PlaceholderEvidence(BaseModel):
     kind: Literal["placeholder"] = "placeholder"
 
@@ -203,10 +171,8 @@ class ResultView(BaseModel):
     evaluation_version: str
     evidence: Evidence
     slots: list[ResultSlot]
-    verdicts: list[CheckVerdictView]
-    qualification: QualificationView
     conversation_position: ConversationPosition
-    checks: dict[str, CheckSummary] = Field(default_factory=dict)  # the engine's counts, apart from the verdicts
+    checks: dict[str, CheckSummary] = Field(default_factory=dict)  # the engine's counts of each check
     # Run records (checks, prose) the engine stated in a form not read; absent when none.
     unreadable_evidence: list[str] = Field(default_factory=list, exclude_if=lambda recorded: not recorded)
 
@@ -241,7 +207,6 @@ class AttemptView(BaseModel):
     seeds: list[int]
     output_count: int
     bindings: list[Binding]
-    progress: Progress | None
     link: str
     result: ResultView | None
     failed: bool
@@ -489,7 +454,7 @@ class ApprovalService:
     async def _launch(self, current: "_Current", position: ConversationPosition, rerun_of: str | None) -> Attempt:
         await self._refuse_fork_only(current.version)
         config = current.config
-        evaluation, budget = config.evaluation, config.budget
+        budget = config.budget
         workflow = await self._proposal.workflow_bytes(current.version)
         if budget.output_count is None or workflow is None:
             raise AssertionError("A complete run config declares an output count and a workflow.")
@@ -511,7 +476,7 @@ class ApprovalService:
                 workflow=workflow,
                 seed=seeds[0],  # the adapter's capacity is one output
                 bindings=tuple(slot_bindings),
-                checks=tuple(Check(check.id, check.measure) for check in evaluation.checks),
+                goal=_goal(config),
             )
             run = asyncio.run_coroutine_threadsafe(self._adapter.launch(request), loop).result()
             return EngineRun(
@@ -569,7 +534,6 @@ class ApprovalService:
     async def _attempt_view(self, attempt: Attempt) -> AttemptView:
         """The view derived from the authoritative source: a complete attempt from its record alone, a running one
         from the engine's report, which on a finished report is retained first."""
-        progress = None
         if attempt.state is AttemptState.RUNNING:
             run = LaunchedRun(
                 attempt.engine.run_id,
@@ -586,10 +550,6 @@ class ApprovalService:
                 raise StudioError(
                     ErrorKind.ENGINE_REPORT_MALFORMED, "The render engine's report could not be read."
                 ) from None
-            if isinstance(report, Running):
-                progress = Progress(completed=report.completed, total=report.total)
-            elif isinstance(report, NotYetReported):
-                progress = Progress(completed=0, total=attempt.output_count)
         return AttemptView(
             attempt_id=attempt.attempt_id,
             state=attempt.state,
@@ -597,7 +557,6 @@ class ApprovalService:
             seeds=attempt.seeds,
             output_count=attempt.output_count,
             bindings=attempt.bindings,
-            progress=progress,
             link=f"/results/{attempt.attempt_id}",
             result=await self._result_view(attempt),
             failed=attempt_failed(attempt),
@@ -608,13 +567,11 @@ class ApprovalService:
         )
 
     async def _result_view(self, attempt: Attempt) -> ResultView | None:
-        """The retained result with its verdicts, derived from the checks of the run config version the attempt was
-        approved at (never the branch tip), so a later edit cannot change what an attempt concluded."""
+        """The retained result as the engine recorded it."""
         if attempt.result is None:
             return None
-        evaluation = (await self._proposal.run_config(attempt.run_config_version)).evaluation
         digests = await asyncio.to_thread(self._store.readable_digests, attempt)
-        return result_view(attempt, evaluation.checks, digests.keys(), digests)
+        return result_view(attempt, digests.keys(), digests)
 
     def _retain(
         self, attempt: Attempt, report: Finished | EndedWithoutOutput | Interrupted, declared_version: str
@@ -645,20 +602,13 @@ class ApprovalService:
             slot_id, index = f"output-{position + 1}", position + 1
             match listed.get(position):
                 case FinishedOutput() as scored:
-                    identity = _retained_identity(scored.identity)
-                    detections = (
-                        None
-                        if scored.detections is None
-                        else tuple(RetainedDetection(d.element, d.evidence) for d in scored.detections)
-                    )
                     outputs.append(
                         OutputToRetain(
                             slot_id,
                             index,
                             scored.scores,
                             scored.image_path,
-                            detections,
-                            identity,
+                            _retained_identity(scored.identity),
                             scored.checks,
                             scored.observed,
                         )
@@ -719,6 +669,21 @@ class ApprovalService:
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
         return (await self._proposal.run_config(attempt.run_config_version)).evaluation.version
+
+
+def _goal(config: RunConfig) -> Goal:
+    """The run config's checks as the goal the engine reads: score axes as axes, elements by their role."""
+    named = [(check.kind, check.measure.strip()) for check in config.evaluation.checks if check.measure]
+
+    def of(kind: CheckKind) -> tuple[str, ...]:
+        return tuple(name for check_kind, name in named if check_kind is kind)
+
+    return Goal(
+        axes=of(CheckKind.SCORE_AXIS),
+        required_elements=of(CheckKind.REQUIRED_ELEMENT),
+        optional_elements=of(CheckKind.OPTIONAL_ELEMENT),
+        forbidden_elements=of(CheckKind.FORBIDDEN_ELEMENT),
+    )
 
 
 def _retained_identity(identity: OutputIdentity | None) -> RetainedIdentity | None:
@@ -809,12 +774,10 @@ def slot_view(
 
 
 def _recorded_fields(output: OutputRecord) -> dict[str, Any]:
-    """What the engine recorded of the slot beside its verdicts, as the slot view states it."""
-    if not isinstance(output, RetainedOutput):
-        return {}
+    """What the engine recorded of the slot, as the slot view states it."""
     return {
         "checks": output.checks or [],
-        "recorded_detections": output.recorded_detections,
+        "detections": output.detections,
         "missing_evidence": output.missing_evidence,
         "metrics": output.metrics,
         "unreadable_evidence": output.unreadable_evidence,
@@ -836,49 +799,16 @@ def _evidence(result: RetainedResult) -> Evidence:
 
 
 def result_view(
-    attempt: Attempt, checks: list[ConfiguredCheck], readable: Set[str], digests: Mapping[str, str] | None = None
+    attempt: Attempt, readable: Set[str], digests: Mapping[str, str] | None = None
 ) -> ResultView:
     result = attempt.result
     if result is None:
         raise AssertionError("Only a complete attempt has a result.")
-    evidence = _evidence(result)
-    # Placeholder, unjudged and unfamiliar scores are not a judgment Trellis can read: feed qualification no evidence.
-    judged = evidence.kind in ("measured", "unrecorded")
-    slots = [
-        PresentSlot(
-            output.slot_id,
-            output.scores,
-            None if output.detections is None else frozenset(d.element for d in output.detections),
-        )
-        if output.status is SlotStatus.SCORED and output.scores is not None and judged
-        else MissingSlot(output.slot_id)
-        for output in result.outputs
-    ]
-    qualification = qualify(checks, slots, result.aggregates if judged else None)
-    by_id = {check.id: check for check in checks}
     return ResultView(
         evaluation_version=result.evaluation_version,
-        evidence=evidence,
+        evidence=_evidence(result),
         slots=[slot_view(attempt.attempt_id, output, readable, digests) for output in result.outputs],
-        verdicts=[
-            CheckVerdictView(
-                check_id=v.check_id,
-                label=by_id[v.check_id].label,
-                kind="required" if by_id[v.check_id].kind is CheckKind.REQUIRED else "optional",
-                scope=by_id[v.check_id].scope.value,
-                slot_id=v.slot_id,
-                verdict=v.verdict,
-            )
-            for v in qualification.verdicts
-        ],
         conversation_position=attempt.conversation_position,
         checks=dict(result.checks or {}),
         unreadable_evidence=result.unreadable_evidence,
-        qualification=QualificationView(
-            qualifies=qualification.qualifies,
-            reasons=[
-                ReasonView(check_id=r.check_id, label=by_id[r.check_id].label, slot_id=r.slot_id, cause=r.cause)
-                for r in qualification.reasons
-            ],
-        ),
     )

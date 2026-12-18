@@ -1,6 +1,6 @@
-"""A retained result the evaluator did not judge, or judged on a scale Trellis does not know, may still be chosen
-(slice #256, S6.1), through real routes and real Git. Every required check is unverified there, and each is a warning
-beside the retained image and slot status, never a reason to refuse. No real render.
+"""A retained result the evaluator did not judge, or judged on a scale Trellis does not know, may still be chosen,
+through real routes and real Git. The engine's own unverified checks are warnings beside the
+retained image and slot status, never a reason to refuse. No real render.
 """
 
 import json
@@ -12,7 +12,6 @@ from attempt_support import approve, await_complete, check, config_with
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from conftest import git
 from main_support import EVIDENCE_RECORD, accept, attempt_image, blob, review_of, revision_commits, sha256
-from qualification_support import at_least
 
 REVISIONS = "/api/project/main/revisions"
 CASES = [
@@ -26,7 +25,7 @@ CASES = [
 
 
 @pytest.mark.parametrize(("outputs", "aggregates", "kind", "status"), CASES)
-def test_an_unjudged_or_unfamiliar_result_is_acceptable_with_its_retained_image_and_unverified_warnings(
+def test_an_unjudged_or_unfamiliar_result_is_acceptable_with_its_retained_image_and_the_engines_unverified_checks(
     baseline: BaselineProject,
     engine: SubstituteEngine,
     outputs: list[dict[str, Any]],
@@ -34,8 +33,9 @@ def test_an_unjudged_or_unfamiliar_result_is_acceptable_with_its_retained_image_
     kind: str,
     status: str,
 ) -> None:
+    outputs = [{**output, "checks": {"required.hat": "unverified"}} for output in outputs]
     engine.report(outputs=outputs, aggregates=aggregates, evaluator_kind=kind)
-    version = baseline.commit(config_with(check("floor", "aesthetic", at_least(0.5))))
+    version = baseline.commit(config_with(check("floor", "aesthetic")))
     with open_studio(baseline.path, engine) as studio:
         attempt_id = str(approve(studio, version).json()["attempt_id"])
         engine.await_launches(1)
@@ -47,15 +47,13 @@ def test_an_unjudged_or_unfamiliar_result_is_acceptable_with_its_retained_image_
 
         assert review["offer"] == {"kind": "acceptable"}
         evidence = review["evidence"]
-        assert [v["verdict"] for v in evidence["verdicts"]] == ["unverified"]
         (warning,) = evidence["warnings"]
-        assert (warning["kind"], warning["check_id"], warning["slot_id"], warning["cause"]) == (
+        assert (warning["kind"], warning["check"], warning["slot_id"]) == (
             "check_unverified",
-            "floor",
+            "required.hat",
             "output-1",
-            "missing_evidence",
         )
-        assert "Floor" in warning["message"] and "Output 1" in warning["message"]
+        assert "required.hat" in warning["message"] and "Output 1" in warning["message"]
         assert evidence["slots"][0]["status"] == status and evidence["slots"][0]["image"]["kind"] == "available"
 
         response = accept(studio, attempt_id, str(evidence["review_token"]))
@@ -66,6 +64,6 @@ def test_an_unjudged_or_unfamiliar_result_is_acceptable_with_its_retained_image_
     tip = git(baseline.path, "rev-parse", "refs/heads/main")
     (output,) = json.loads(blob(baseline.path, tip, EVIDENCE_RECORD))["outputs"]
     assert output["status"] == status and output["image"]["sha256"] == sha256(retained)
-    assert revision["verdicts"] == evidence["verdicts"]
+    assert [c["status"] for c in revision["outputs"][0]["checks"]] == ["unverified"]
     assert len(revision_commits(baseline.path)) == 1
     assert engine.launch_count() == 1

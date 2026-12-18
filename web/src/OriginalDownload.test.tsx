@@ -4,7 +4,7 @@ import { App } from "./App";
 import { fakeStudio } from "./fakeStudio";
 
 /*
- * Slice #283, R3 and R4: saving one original retained image from a result. The wire contract these tests fake, which
+ * Saving one original retained image from a result. The wire contract these tests fake, which
  * Pydantic owns (stated in tests/download_support.py): an available slot image may carry
  *   download: { url, sha256, filename }
  * and the server alone decides what is savable. The result shows, inside the figure of each output whose image carries a
@@ -33,7 +33,6 @@ const attempt = {
   seeds: [1234],
   output_count: 4,
   bindings: [],
-  progress: null,
   link: "/results/a1",
   conversation_position: { kind: "unknown" },
   error_details: { state: "not_recorded" },
@@ -46,8 +45,7 @@ const attempt = {
       { slot_id: "output-3", index: 3, status: "scored", scores: { aesthetic: 0.9 }, image: { kind: "unavailable" } },
       { slot_id: "output-4", index: 4, status: "render_failed" },
     ],
-    verdicts: [],
-    qualification: { qualifies: false, reasons: [] },
+    checks: {},
   },
 };
 

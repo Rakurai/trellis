@@ -126,9 +126,9 @@ export interface SeededResult {
 }
 
 /**
- * A disposable Trellis project made with plain Git and nothing else: an approved proposal version holding a required
- * aesthetic check, and a finished attempt whose evaluator kept the picture but scored nothing, so that check is
- * unverified. The files are the ones the studio itself writes; no engine, model or render runs. `retainImage: false`
+ * A disposable Trellis project made with plain Git and nothing else: an approved proposal version with an
+ * aesthetic score axis, and a finished attempt whose evaluator kept the picture but scored nothing, with the engine's
+ * recorded `required.hat` check unverified. The files are the ones the studio itself writes; no engine, model or render runs. `retainImage: false`
  * removes the retained picture afterwards, as a cleared cache would. `imageBytes` replaces the retained picture's bytes.
  * `neighbor` adds a second, scored output whose retained file is absent. The record keeps no output digest, as one written
  * before digests were kept.
@@ -152,13 +152,10 @@ export function seedUnverifiedResult(
       version: "ev-1",
       checks: [
         {
-          id: "aesthetic-floor",
-          label: "Aesthetic floor",
-          kind: "required",
-          scope: "per_output",
+          id: "aesthetic",
+          label: "Aesthetic",
+          kind: "score_axis",
           measure: "aesthetic",
-          threshold: { kind: "score", direction: "at_least", value: 0.7 },
-          evidence: "axis_score",
         },
       ],
     },
@@ -191,10 +188,17 @@ export function seedUnverifiedResult(
       result: {
         evaluation_version: "ev-1",
         outputs: [
-          { slot_id: "output-1", index: 1, status: "evaluation_failed_with_image", scores: null },
+          {
+            slot_id: "output-1",
+            index: 1,
+            status: "evaluation_failed_with_image",
+            scores: null,
+            checks: [{ name: "required.hat", status: "unverified", reason: null }],
+          },
           ...(options.neighbor ? [{ slot_id: "output-2", index: 2, status: "scored", scores: { aesthetic: 0.9 } }] : []),
         ],
         aggregates: null,
+        checks: { "required.hat": { status: "unverified", passed: 0, failed: 0, unverified: 1 } },
       },
       conversation_position: { kind: "empty" },
     }),

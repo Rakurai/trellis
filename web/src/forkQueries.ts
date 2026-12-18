@@ -13,6 +13,8 @@ export const forksKey = ["fork"] as const;
 /** The project's fork list. It sits under `forksKey`, so the `fork` event, a reconnect and a rename all refetch it. */
 export const forkListKey = [...forksKey, "list"] as const;
 export const forkKey = (forkId: string) => [...forksKey, forkId] as const;
+/** The query key of the Integration thread, shared by the conversation and the project event stream. */
+export const threadKey = ["conversation", "integration"] as const;
 /** The fork's thread, under the same root as the Integration thread so a reconnect refetches both. */
 export const forkThreadsKey = ["conversation", "fork"] as const;
 export const forkThreadKey = (forkId: string) => [...forkThreadsKey, forkId] as const;
@@ -52,7 +54,7 @@ export function useMakeFork(attemptId: string, onMade: (fork: ForkView) => void)
   });
 }
 
-/** The project's forks in the order the studio decides: ready ones, then damaged ones named in the studio's words. */
+/** The project's forks in the order the studio decides: oldest first. */
 export function useForkList() {
   const api = useApi();
   return useQuery({

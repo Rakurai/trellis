@@ -4,8 +4,8 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * What the engine recorded of an attempt, beside its verdicts (slice #276, task #281, R2b). The wire contract these tests fake,
- * which Pydantic owns: a slot may carry `checks` [{ name, status, reason }], `recorded_detections` { element: present | absent |
+ * What the engine recorded of an attempt,. The wire contract these tests fake,
+ * which Pydantic owns: a slot may carry `checks` [{ name, status, reason }], `detections` { element: present | absent |
  * not_judged }, `metrics` { name: number }, `missing_evidence` [{ kind, target }] and `unreadable_evidence` [field]; the result may
  * carry `checks` { name: { status, passed, failed, unverified } } and `unreadable_evidence`. Every part is absent where the
  * engine recorded none. The copy fixed here: one control named "Recorded details" opens the failure fields, the nested prose and
@@ -31,7 +31,6 @@ const attempt = (slots: object[], changes: object = {}) => ({
   seeds: [1],
   output_count: slots.length,
   bindings: [],
-  progress: null,
   link: "/results/a1",
   conversation_position: { kind: "unknown" },
   error_details: { state: "not_recorded" },
@@ -39,9 +38,8 @@ const attempt = (slots: object[], changes: object = {}) => ({
   result: {
     evaluation_version: "ev-1",
     slots,
-    verdicts: [{ check_id: "floor", label: "Floor", kind: "required", scope: "per_output", slot_id: "output-1", verdict: "unverified" }],
+    checks: {},
     evidence: { kind: "unjudged" },
-    qualification: { qualifies: false, reasons: [{ check_id: "floor", label: "Floor", slot_id: "output-1", cause: "missing_evidence" }] },
   },
   ...changes,
 });
@@ -67,10 +65,10 @@ async function openResult(body: object) {
   return { result, user: userEvent.setup(), view };
 }
 
-test("an output's recorded detections, metrics and missing evidence open as plain text beside unchanged verdicts", async () => {
+test("an output's recorded detections, metrics and missing evidence open as plain text", async () => {
   const body = attempt([
     slot({
-      recorded_detections: { glasses: "not_judged", hat: "absent", [MARKUP]: "present" },
+      detections: { glasses: "not_judged", hat: "absent", [MARKUP]: "present" },
       metrics: { sharpness: 0.25 },
       missing_evidence: [{ kind: "analyst_not_configured", target: "glasses" }],
     }),
@@ -88,12 +86,10 @@ test("an output's recorded detections, metrics and missing evidence open as plai
   expect(output.getByText(`Detection ${MARKUP}: present`)).toBeVisible();
   expect(output.getByText("Metric sharpness: 0.25")).toBeVisible();
   expect(output.getByText("Missing evidence analyst_not_configured: glasses")).toBeVisible();
-  expect(result.getByText("Floor, required, Output 1: Unverified")).toBeVisible();
-  expect(result.getByText("Floor, Output 1: missing evidence")).toBeVisible();
   expect(view.container.querySelector("b")).toBeNull();
 });
 
-test("recorded output checks show their own status and reason apart from the verdicts, with the run's counts", async () => {
+test("recorded output checks show their own status and reason, apart from the run's counts", async () => {
   const body = attempt(
     [
       slot({
@@ -117,9 +113,8 @@ test("recorded output checks show their own status and reason apart from the ver
   expect(output.getByText("Check engine-sharp: failed")).toBeVisible();
   expect(output.getByText("Check engine-tone: unverified (analyst_not_configured)")).toBeVisible();
   const counts = within(result.getByRole("list", { name: "Recorded checks" }));
-  expect(counts.getByText("Check engine-sharp: failed (0 passed, 1 failed, 0 unverified)")).toBeVisible();
-  expect(counts.getByText("Check engine-tone: unverified (0 passed, 0 failed, 1 unverified)")).toBeVisible();
-  expect(result.getByText("Floor, required, Output 1: Unverified")).toBeVisible();
+  expect(counts.getByText("engine-sharp: failed (0 passed, 1 failed, 0 unverified)")).toBeVisible();
+  expect(counts.getByText("engine-tone: unverified (0 passed, 0 failed, 1 unverified)")).toBeVisible();
 });
 
 test("evidence the adapter could not read is named for its output and for the run, and the image stays", async () => {
@@ -163,6 +158,6 @@ test("a failure with no output opens its fields and nested prose as literal text
 test("an attempt that recorded no details, checks or detections offers no control", async () => {
   const { result } = await openResult(attempt([slot({ image: { kind: "unavailable" } })]));
 
-  expect(await result.findByText("Floor, required, Output 1: Unverified")).toBeVisible();
+  expect(await result.findByText("The engine recorded no checks.")).toBeVisible();
   expect(result.queryByRole("button", { name: "Recorded details" })).toBeNull();
 });

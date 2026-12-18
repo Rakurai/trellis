@@ -82,10 +82,13 @@ class DraftArguments(_Arguments):
         "the version this draft revises, and is refused for a first draft."
     )
     bindings: list[DraftBinding] = Field(description="Which reference feeds which image input. Say all of them.")
-    checks: list[Check] = Field(description="Every check of the proposal. A draft replaces the whole list.")
+    checks: list[Check] = Field(
+        description="Every check of the proposal; a draft replaces the whole list. Each check's measure names a score "
+        "axis the engine scores, or an element the engine looks for. A required or forbidden element is an explicit "
+        "constraint the engine judges; an optional element is only a preference. At least one score axis is needed."
+    )
     seeds: list[int] = Field(description="The seeds to render. Empty while they are not decided.")
     output_count: int | None = Field(description="How many outputs each render declares. Null while undecided.")
-    constraints: list[str] = Field(description="Constraints on the run, one per item. Empty when there are none.")
 
 
 def describe_problems(error: ValidationError) -> str:

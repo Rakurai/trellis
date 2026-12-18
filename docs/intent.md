@@ -7,7 +7,7 @@ The operator decides what to try and what to keep. Optimus searches within the a
 ## Vocabulary
 
 - **Project**: the Optimus Git target and associated artifacts. The operator can also start from a blank Studio workspace. Main identifies the accepted workflow. Existing projects need no Studio-created first revision.
-- **Run config**: a versioned Trellis proposal describing the exact starting workflow, reference bindings, intended change, evaluation, constraints and budget. The baseline proposal includes the runnable graph and how its outputs are scored.
+- **Run config**: a versioned Trellis proposal describing the exact starting workflow, reference bindings, intended change, evaluation and budget. The baseline proposal includes the runnable graph and the score axes and element goals the engine evaluates.
 - **Reference**: an image with a project-local identity and an operator-supplied free-text purpose. A binding names the reference that feeds a workflow input.
 - **Branch**: an Optimus run branch displayed as a thread. A pending fork can have an origin and conversation before a new run exists.
 - **Attempt**: a budgeted execution. An experiment recorded outside Trellis requires no reconstructed approval.
@@ -32,8 +32,8 @@ Show what changed from the workflow the experiment actually used. Keep the order
 1. The operator describes the goal and supplies references or a starting workflow. A short exchange can clarify requirements and prepare the tool inputs.
 2. The operator prepares a baseline run config directly or with the agent. The interface shows what will run, with graph and evaluation detail on demand, and the operator can edit the draft.
 3. **Approve and go** validates that inputs and the execution target are usable, records the proposal commit against the launch, and starts execution.
-4. Baseline execution renders and scores the approved workflow with zero optimization iterations. Its budget covers the declared outputs or replicas. The result shows images, required checks, targets and available evidence. A render failure or incomplete evaluation remains inspectable.
-5. **Accept baseline as Main** establishes revision 1 in a new project when the operator chooses it. Show unmet targets and missing evidence. The operator may instead branch or download an output.
+4. Baseline execution renders and scores the approved workflow with zero optimization iterations. Its budget covers the declared outputs or replicas. The result shows images and the checks, detections and metrics the engine recorded. A render failure or incomplete evaluation remains inspectable.
+5. **Accept baseline as Main** establishes revision 1 in a new project when the operator chooses it. Show failed or unverified checks and missing evidence as the engine recorded them. The operator may instead branch or download an output.
 
 ## Branches and conversations
 
@@ -53,7 +53,7 @@ Branches, including an integration, can have work in flight independently. Each 
 - **Stop** discards the attempt's pending work and requests termination of its active work as soon as supported. The interface shows Stopping until the outcome is known. Completed results and other attempts are preserved.
 - **Stop reply** interrupts only the streaming agent response in that thread.
 
-Closing the browser or restarting the Trellis server leaves the same attempt running. On return, the studio shows its current progress or the outcome it reached while Trellis was offline. If execution is interrupted or its owner is lost, completed work is reconciled and the interruption identified before further execution is allowed. A stale status report never leaves an attempt apparently running indefinitely. Recovery preserves user changes and never terminates unrelated processes or another branch's render.
+Closing the browser or restarting the Trellis server leaves the same attempt running. On return, the studio shows that it is running or the outcome it reached while Trellis was offline. If execution is interrupted or its owner is lost, completed work is reconciled and the interruption identified before further execution is allowed. A stale status report never leaves an attempt apparently running indefinitely. Recovery preserves user changes and never terminates unrelated processes or another branch's render.
 
 ## Integration and acceptance
 
@@ -83,7 +83,7 @@ The studio targets a laptop layout, with a reference viewport of 1440 × 900: a 
 - Integration opens on accepted Main with its revision strip, preserved checks and any pending review. The sidebar lists explorations, fork origins and concise status, and selecting a branch opens its thread. A removable composer chip identifies the result under discussion.
 - The iteration strip and controls are grouped by run. The focused result shows what changed, images and outcome first. Selecting a thumbnail opens the iteration gallery. Scores, evaluator observations, workflow diff and provenance open on demand. Two results can be compared across branches or against Main, with score deltas only where the underlying measures are comparable.
 - The same identifiable input or output slot keeps its place across strip tiles, and a missing slot stays visibly missing. Where stable identity is unavailable, the image is labelled a representative preview.
-- Evidence appears incrementally: work started, outputs arriving, score pending, low score on a valid output, evaluator error with an image, execution error without one. Status is legible in words as well as color. Budget exhaustion is neutral when a qualifying result exists.
+- Evidence appears incrementally: work started, outputs arriving, score pending, low score on a valid output, evaluator error with an image, execution error without one. Status is legible in words as well as color. Budget exhaustion is neutral when a result exists.
 - New activity never moves the reader's selection, scroll position or message subject. Stable URLs reopen a result, and the project root restores the last location. Incorporated source results are marked, and each accepted revision links back to its evidence.
 
 ## Boundaries and open decisions

@@ -5,7 +5,8 @@ import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
 import { positionWords } from "./ResultView";
-import { VerdictList } from "./VerdictList";
+import { RecordedChecks } from "./RecordedChecks";
+import { slotLines } from "./RecordedAttemptDetails";
 
 export type RevisionView = components["schemas"]["RevisionView"];
 
@@ -74,7 +75,7 @@ function Revision({ revision }: { revision: RevisionView }) {
         <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
           Checks
         </Typography>
-        <VerdictList verdicts={revision.verdicts} missed={revision.missed_optional_targets} />
+        <RecordedChecks checks={revision.checks} />
       </Box>
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mt: 2 }}>
         {revision.outputs.map((slot) => (
@@ -85,6 +86,15 @@ function Revision({ revision }: { revision: RevisionView }) {
             {"image" in slot && slot.image.kind === "unavailable" && (
               <Typography sx={{ fontSize: 13, p: 2, border: "1px dashed", borderRadius: "8px" }}>Image unavailable</Typography>
             )}
+            <Box component="figcaption" sx={{ mt: 1 }}>
+              <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
+                {slotLines(slot).map((text, position) => (
+                  <Typography component="li" key={position} sx={{ fontSize: 12.5, color: "text.secondary" }}>
+                    {text}
+                  </Typography>
+                ))}
+              </Box>
+            </Box>
           </Box>
         ))}
       </Box>

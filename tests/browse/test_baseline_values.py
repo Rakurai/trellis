@@ -1,4 +1,4 @@
-"""A baseline's recorded measure and an abandonment reason are read as stated (slice #248, S4.3; slice #276, R2b).
+"""A baseline's recorded measure and an abandonment reason are read as stated.
 
 Real routes and real Git on disposable targets; nothing is launched or written to the target.
 """
@@ -139,7 +139,7 @@ def test_a_run_with_only_a_measured_baseline_is_listed_beside_runs_that_have_not
 ) -> None:
     target = empty_target(tmp_path / "target")
     begin_measured(target, OLDER)
-    _commit_on(target, NEWER, f"clo: start run {NEWER}")
+    _commit_on(target, NEWER, "An unrelated commit")
 
     runs = open_listed(client, target)
 

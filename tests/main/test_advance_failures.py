@@ -1,4 +1,4 @@
-"""The failure branches of advancing Main that slice #169's review found untested (slice #182, R4), against real Git:
+"""The failure branches of advancing Main, against real Git:
 the compare-and-swap losing to an outside ref move after the reviewed tip was checked, the rollback when the final
 `read-tree` fails, and a stale `main.lock` on a checked-out `main`. Each leaves the repository as it was, names its
 cause in words and lets the same acceptance be retried. `test_main_failures` holds the failures found before the

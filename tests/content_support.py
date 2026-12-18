@@ -1,4 +1,4 @@
-"""Helpers for the project-content read tests (slice #276): distinctive stored workflow text, runs that end the way the
+"""Helpers for the project-content read tests: distinctive stored workflow text, runs that end the way the
 tests ask, and reads of every operation through the SDK's own tool boundary.
 
 Expectations here are stated from the planted inputs. The contract of each operation is in `evidence_support` (results

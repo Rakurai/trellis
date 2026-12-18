@@ -17,7 +17,7 @@ from uuid import uuid4
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
-from trellis_studio.conversation_position import ConversationPosition, UnknownPosition
+from trellis_studio.conversation_position import ConversationPosition
 from trellis_studio.explanations import Explanation
 from trellis_studio.recorded_evidence import (
     CheckSummary,
@@ -54,8 +54,8 @@ def attempt_failed(attempt: "Attempt") -> bool:
 
     A16, PROVISIONAL and the lead's open question: the story says "failed or interrupted" and does not define failed.
     This reads it as a run that ended without usable output, which includes a run whose every output failed to render
-    or to evaluate. A complete attempt with any scored slot is a successful finish, qualifying or not. This is the one
-    place the reading lives.
+    or to evaluate. A complete attempt with any scored slot is a successful finish, whatever its checks recorded.
+    This is the one place the reading lives.
     """
     return (
         attempt.state is AttemptState.COMPLETE
@@ -84,14 +84,6 @@ class EngineRun(BaseModel):
     process_started_at: AwareDatetime  # the operating system's start time of the process, to tell it from a reused id
 
 
-@dataclass(frozen=True)
-class RetainedDetection:
-    """An element the engine found in an output, with an opaque reference to where in the output."""
-
-    element: str
-    evidence: str
-
-
 class RetainedIdentity(BaseModel):
     """The producer's identity of an output, kept so a slot's position alone cannot reassign media."""
 
@@ -102,34 +94,33 @@ class RetainedIdentity(BaseModel):
 
 
 class OutputRecord(BaseModel):
-    """What an output's slot says about it. Main's evidence record builds on this alone, so its format is unchanged."""
+    """What an output's slot says about it and what the engine recorded of it, as recorded. Main's evidence record
+    builds on this alone."""
 
     slot_id: str
     index: int
-    status: SlotStatus = SlotStatus.SCORED  # a record written before statuses existed holds only scored outputs
+    status: SlotStatus
     scores: dict[str, float] | None  # None: the slot has no scores, which is absence and not an empty map
-    detections: list[RetainedDetection] | None = None  # None: no evidence reported; []: reported nothing found
-
-
-class RetainedOutput(OutputRecord):
-    identity: RetainedIdentity | None = None  # None: a missing slot, or a record written before identities were kept
-    sha256: str | None = None  # the retained image's digest; None: no image, or a record written before digests
     checks: list[RecordedCheck] | None = None  # None: the engine recorded none for the slot; []: it recorded no check
-    # The engine's own observation of each element (present, absent, not_judged), apart from `detections`, which holds
-    # only elements found: an absent or not_judged element is never one. None: the engine stated none.
-    recorded_detections: dict[str, DetectionObservation] | None = None
+    # The engine's own observation of each element (present, absent, not_judged). None: the engine stated none.
+    detections: dict[str, DetectionObservation] | None = None
     missing_evidence: list[RecordedMissingEvidence] | None = None  # None: stated none; []: stated nothing missing
     metrics: dict[str, float] | None = None  # None: stated none
     # The optional records of the slot (checks, detections, missing_evidence, metrics) stated in a form not read.
     unreadable_evidence: list[str] = Field(default_factory=list)
 
 
+class RetainedOutput(OutputRecord):
+    identity: RetainedIdentity | None = None  # None: a missing slot
+    sha256: str | None = None  # the retained image's digest; None: no image
+
+
 class RetainedResult(BaseModel):
     evaluation_version: str
     outputs: list[RetainedOutput]
     aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
-    explanation: Explanation | None = None  # None: not a failure, or a record written before explanations existed
-    evaluator_kind: str | None = None  # None: no manifest was reported, or a record written before the kind was kept
+    explanation: Explanation | None = None  # None: not a failure
+    evaluator_kind: str | None = None  # None: no manifest was reported
     checks: dict[str, CheckSummary] | None = None  # None: the engine recorded no check counts for the run
     error_details: RecordedFailure | None = None  # None: the engine recorded no failure fields or prose
     unreadable_evidence: list[str] = Field(default_factory=list)  # run records stated in a form not read
@@ -144,7 +135,6 @@ class OutputToRetain:
     index: int
     scores: dict[str, float]
     source: Path | None
-    detections: Sequence[RetainedDetection] | None = None
     identity: RetainedIdentity | None = None
     checks: Sequence[RecordedCheck] | None = None
     observed: RecordedObservations | None = None
@@ -176,8 +166,7 @@ class Attempt(BaseModel):
     created_at: AwareDatetime
     result: RetainedResult | None = None
     rerun_of: str | None = None  # the attempt a Run again followed; absent reads as an original
-    # Where the Integration conversation stood at approval; absent reads as unknown and is never rewritten.
-    conversation_position: ConversationPosition = Field(default_factory=UnknownPosition)
+    conversation_position: ConversationPosition  # where the Integration conversation stood at approval
 
 
 class BranchHasActiveAttempt(Exception):
@@ -206,7 +195,7 @@ def _retained(output: OutputToRetain | UnscoredOutputToRetain, sha256: str | Non
             identity=output.identity,
             sha256=sha256,
             checks=checks,
-            recorded_detections=observed.detections,
+            detections=observed.detections,
             missing_evidence=missing,
             metrics=observed.metrics,
             unreadable_evidence=list(observed.unreadable),
@@ -216,11 +205,10 @@ def _retained(output: OutputToRetain | UnscoredOutputToRetain, sha256: str | Non
         index=output.index,
         status=SlotStatus.SCORED,
         scores=output.scores,
-        detections=None if output.detections is None else list(output.detections),
         identity=output.identity,
         sha256=sha256,
         checks=checks,
-        recorded_detections=observed.detections,
+        detections=observed.detections,
         missing_evidence=missing,
         metrics=observed.metrics,
         unreadable_evidence=list(observed.unreadable),
@@ -253,11 +241,9 @@ def _chain(attempts: list[Attempt], run_config_version: str) -> list[Attempt]:
     of_version = [a for a in attempts if a.run_config_version == run_config_version]
     by_predecessor = {a.rerun_of: a for a in of_version}
     chain: list[Attempt] = []
-    seen: set[str] = set()
     link = by_predecessor.get(None)
-    while link is not None and link.attempt_id not in seen:
+    while link is not None:
         chain.append(link)
-        seen.add(link.attempt_id)
         link = by_predecessor.get(link.attempt_id)
     return chain
 
@@ -313,7 +299,7 @@ class AttemptStore:
         output_count: int,
         bindings: list[Binding],
         launch: Callable[[str], EngineRun],
-        conversation_position: ConversationPosition | None = None,
+        conversation_position: ConversationPosition,
     ) -> tuple[Attempt, bool]:
         """The version's existing attempt, else a new one launched by `launch(attempt_id)`; the flag marks a new one.
 
@@ -347,7 +333,7 @@ class AttemptStore:
         output_count: int,
         bindings: list[Binding],
         launch: Callable[[str], EngineRun],
-        conversation_position: ConversationPosition | None = None,
+        conversation_position: ConversationPosition,
     ) -> tuple[Attempt, bool]:
         """The attempt that already follows `after_attempt_id`, else a new one launched by `launch(attempt_id)`.
 
@@ -384,7 +370,7 @@ class AttemptStore:
         output_count: int,
         bindings: list[Binding],
         launch: Callable[[str], EngineRun],
-        conversation_position: ConversationPosition | None,
+        conversation_position: ConversationPosition,
         rerun_of: str | None,
     ) -> Attempt:
         for attempt in attempts:
@@ -403,7 +389,7 @@ class AttemptStore:
                 state=AttemptState.RUNNING,
                 created_at=self._clock(),
                 rerun_of=rerun_of,
-                conversation_position=conversation_position or UnknownPosition(),
+                conversation_position=conversation_position,
             )
             self._write(created)
         except BaseException:
@@ -567,8 +553,6 @@ class AttemptStore:
         slot, reached through no link, a regular file whose digest is the record's, or whose bytes are a PNG where the
         record kept no digest. Nothing is written. An unreadable attempt record raises AttemptRecordInvalid.
         """
-        if not _SLOT_ID.fullmatch(attempt_id):
-            return RetainedUnavailable.NO_ATTEMPT
         attempt = self.read(attempt_id)
         if attempt is None:
             return RetainedUnavailable.NO_ATTEMPT
@@ -591,7 +575,7 @@ class AttemptStore:
         return set(self.readable_digests(attempt))
 
     def _retained_image(self, attempt: Attempt, slot_id: str) -> RetainedImage | RetainedUnavailable:
-        outputs = [] if attempt.result is None or not _SLOT_ID.fullmatch(slot_id) else attempt.result.outputs
+        outputs = [] if attempt.result is None else attempt.result.outputs
         positions = [position for position, output in enumerate(outputs) if output.slot_id == slot_id]
         if not positions:
             return RetainedUnavailable.NO_SLOT

@@ -1,4 +1,4 @@
-"""Browsing an external target is passive, and agent reads stay confined to the project (slice #234, S1.4, R6).
+"""Browsing an external target is passive, and agent reads stay confined to the project.
 
 Passive includes the Git directory: the snapshot covers every file under `.git`, so a lock file, a studio state
 directory, a rewritten index or a new ref is a failure. Real routes and real Git. The engine commands are a script
@@ -71,7 +71,7 @@ def test_the_calls_the_workspace_makes_when_it_shows_an_opened_target_write_noth
 
 
 def test_agent_reads_name_no_host_path(start_server: StartServer, tmp_path: Path) -> None:
-    # Slice #260: an external target now refuses a message, so the probe runs on a marked project that holds the same
+    # An external target now refuses a message, so the probe runs on a marked project that holds the same
     # records, where the agent can still be started. test_read_only_external covers the external refusal.
     target = marked_with_runs(tmp_path / "target")
     agent = FakeAgent()

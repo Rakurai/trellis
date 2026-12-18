@@ -44,9 +44,9 @@ These standards govern engineering decisions in the Python backend and the TypeS
 
 ## Frontend
 
-- Decode network data once, at the generated client or its query adapter. Update request types, decoders and test fixtures together when a contract changes. Components consume view models that preserve pending, missing and failed as separate states.
+- Decode network data once, at the generated client. Use the generated types directly where a query would only rename their fields, and add a query-side decoder only where it computes something the wire does not carry. Update request types and test fixtures together when a contract changes. Components keep pending, missing and failed as separate states.
 - The server computes what the operator may do. The interface reflects that and does not infer authority from local state.
-- Use Material UI's public components, props and theme tokens. Do not style library internals with deep selectors. Contain assistant-ui and ExternalStoreRuntime in the conversation adapter so message-state conventions stay in one place.
+- Use Material UI's public components, props and theme tokens. Do not style library internals with deep selectors.
 - Prefer TanStack Query for server state and local component state for transient state. Share state at the narrowest boundary that owns its lifetime. Reserve effects for synchronizing with external systems, and clean up what they start.
 - Use semantic controls, accessible names for icon-only actions, keyboard operation and focus return for overlays and drawers. Convey status in words as well as color. Selection, scroll position and the subject of a draft message must not change when background activity arrives.
 

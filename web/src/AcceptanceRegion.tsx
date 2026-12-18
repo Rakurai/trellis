@@ -6,7 +6,7 @@ import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
 import { revisionKey } from "./MainRevision";
 import { studioKey } from "./studio";
-import { VerdictList } from "./VerdictList";
+import { RecordedChecks } from "./RecordedChecks";
 
 export type AcceptanceReview = components["schemas"]["AcceptanceReview"];
 
@@ -79,7 +79,7 @@ export function AcceptanceRegion({ attemptId, state }: { attemptId: string; stat
             </Box>
           )}
           <Typography sx={{ fontSize: 13, mt: 1 }}>Evaluation version {evidence.evaluation_version}</Typography>
-          <VerdictList verdicts={evidence.verdicts} missed={evidence.missed_optional_targets} />
+          <RecordedChecks checks={evidence.checks} />
           {evidence.warnings.length > 0 && (
             <Alert severity="warning" role="region" aria-label="Warnings" sx={{ mt: 1 }}>
               <Typography component="h3" sx={{ fontSize: 13, fontWeight: 600 }}>
@@ -87,13 +87,13 @@ export function AcceptanceRegion({ attemptId, state }: { attemptId: string; stat
               </Typography>
               <Box component="ul" sx={{ m: 0, pl: 2 }}>
                 {evidence.warnings.map((warning) => (
-                  <Typography component="li" key={`${warning.kind}/${warning.check_id}/${warning.slot_id}`} sx={{ fontSize: 13 }}>
+                  <Typography component="li" key={`${warning.kind}/${warning.check}/${warning.slot_id}`} sx={{ fontSize: 13 }}>
                     {warning.message}
                   </Typography>
                 ))}
               </Box>
               <Typography sx={{ fontSize: 13, mt: 0.5 }}>
-                Nothing is rescored or changed. Accepting the result is your decision.
+                These are the engine's own findings. Accepting the result is your decision.
               </Typography>
             </Alert>
           )}

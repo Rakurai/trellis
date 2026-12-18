@@ -4,15 +4,14 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * The wire contract these tests fake (slice #65). Pydantic owns it; the backend tasks publish it in openapi.json.
+ * The wire contract these tests fake. Pydantic owns it; the backend tasks publish it in openapi.json.
  *   GET  /api/project/run-config          -> { branch, version, complete, problems: [{kind, message}], render_count, can_approve, attempt_id | null }
  *   POST /api/project/approvals {version, confirmed_real_render} -> attempt   (Confirmation.test.tsx fixes the confirmation)
  *   GET  /api/project/attempts/{id}       -> attempt
  *   attempt = { attempt_id, state: "running" | "complete", run_config_version, seeds, output_count,
- *               bindings: [{slot, reference, purpose}], progress: {completed, total} | null, link, result | null }
+ *               bindings: [{slot, reference, purpose}], link, result | null }
  *   result  = { evaluation_version, slots: [{ slot_id, index, status: "scored", scores: {axis: number}, image: {kind: "available", url} }],
- *               verdicts, qualification }   (slice #86 adds the last two; Qualification.test.tsx fixes their shape;
- *               slice #96 adds slot `status`, and PartialResult.test.tsx fixes the statuses other than "scored")
+ *               checks }  
  */
 
 interface Problem {
@@ -28,7 +27,7 @@ interface RunConfigView {
   render_count: number;
   can_approve: boolean;
   attempt_id: string | null;
-  /** Slice #130: every attempt of the version, oldest first, and whether the server offers Run again. */
+  /** Every attempt of the version, oldest first, and whether the server offers Run again. */
   attempts: { attempt_id: string; link: string }[];
   can_run_again: boolean;
 }
@@ -40,7 +39,6 @@ const runningAttempt = {
   seeds: [1234],
   output_count: 1,
   bindings: [{ slot: "style_ref", reference: "ref-lighthouse", purpose: "structure" }],
-  progress: { completed: 0, total: 1 },
   link: "/results/a1",
   conversation_position: { kind: "unknown" },
   error_details: { state: "not_recorded" },
@@ -50,7 +48,6 @@ const runningAttempt = {
 const completeAttempt = {
   ...runningAttempt,
   state: "complete",
-  progress: null,
   result: {
     evaluation_version: "ev-1",
     slots: [
@@ -62,17 +59,8 @@ const completeAttempt = {
         image: { kind: "available", url: "/api/project/attempts/a1/outputs/output-1/image" },
       },
     ],
-    verdicts: [
-      {
-        check_id: "aesthetic-floor",
-        label: "Aesthetic floor",
-        kind: "required",
-        scope: "per_output",
-        slot_id: "output-1",
-        verdict: "passed",
-      },
-    ],
-    evidence: { kind: "unrecorded" }, qualification: { qualifies: true, reasons: [] },
+    evidence: { kind: "unrecorded" },
+    checks: {},
   },
 };
 
@@ -131,7 +119,7 @@ test("a complete run config offers Approve and go with the number of renders and
   expect(within(main()).queryByText(/[$€£]|minute|second|hour/i)).toBeNull();
 });
 
-test("approving shows the running attempt with its progress and a link to its result", async () => {
+test("approving shows the running attempt with a link to its result", async () => {
   visit("/integration");
   const studio = baselineStudio(approvable);
   render(<App api={studio.api} />);
@@ -141,7 +129,6 @@ test("approving shows the running attempt with its progress and a link to its re
   await user.click(await screen.findByRole("button", { name: "Start the render" }));
 
   expect(await within(main()).findByText(/Running/)).toBeVisible();
-  expect(within(main()).getByText("0 of 1 outputs")).toBeVisible();
   expect(within(main()).getByRole("link", { name: "Open result" })).toHaveAttribute("href", "/results/a1");
   expect(studio.approvals).toEqual([{ version: "v1sha", confirmed_real_render: true }]);
 });
@@ -166,15 +153,13 @@ test("a running attempt keeps refreshing and stops saying running once the serve
   render(<App api={baselineStudio(approvable, [runningAttempt, runningAttempt, completeAttempt]).api} />);
 
   expect(await within(await screen.findByRole("main")).findByText(/Running/)).toBeVisible();
-  expect(within(main()).getByText("0 of 1 outputs")).toBeVisible();
 
   expect(await screen.findByRole("img", { name: "Output 1" }, { timeout: 5000 })).toBeVisible();
   expect(within(main()).queryByText(/Running/)).toBeNull();
-  expect(within(main()).queryByText("0 of 1 outputs")).toBeNull();
 }, 10000);
 
 /*
- * Slice #120. A project with no proposal version yet has no run config: GET /api/project/run-config answers 404 with
+ * A project with no proposal version yet has no run config: GET /api/project/run-config answers 404 with
  * the declared `run_config_missing` failure. That is an absence, not a failure, so the Integration location shows no
  * run config card and no error alert for it (the Proposal section already says there is no proposal yet). Any other
  * failure to load the run config is still shown in the studio's own words.

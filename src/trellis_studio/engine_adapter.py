@@ -5,14 +5,15 @@ What it reads is the contract comfy-opt keeps (the shapes are in `tests/engine_s
 - A launch builds a per-attempt target with `comfy-opt import`, rewrites its `goal.yaml`, writes `bindings.yaml`,
   points `platform_config.output_root` at the attempt's run directory and starts `clo evaluate` on the target with the
   attempt id as `COMFY_OPT_RUN_ID`. Neither command's output, exit code or stderr is ever read after the import.
-- The run's files are `<run dir>/evaluations/<run id>/status.json` and `manifest.json`. The manifest decides first;
-  else the status. The engine reports no progress. What it recorded of a failure (a status file's
+- The run's files are `<run dir>/evaluations/<run id>/status.json` and `manifest.json`. The manifest decides first,
+  read by `recorded_evidence.read_record`, the one reader external browsing uses too; else the status.
+  The engine reports no progress. What it recorded of a failure (a status file's
   `phase`, `code`, `message` and `node_id`; a manifest's `phase`, `code` and `prose`) and of its checks (each output's
   `[{name, status, reason}]` and the manifest's `checks` map of name to `{status, passed, failed, unverified}`) is
   carried as recorded, apart from the fixed `Explanation`. So is each output's optional `detections` (element to
-  `present`, `absent` or `not_judged`), `missing_evidence` (`[{kind, target}]`) and `metrics` (name to number). None of
-  it is logged. An optional record stated in a form not known is named as unreadable beside what it belongs to; it
-  never refuses the manifest or the output's image, and the output's `detections` stay the engine-found elements.
+  `present`, `absent` or `not_judged`), `missing_evidence` (`[{kind, target}]`, no target for a whole-output entry)
+  and `metrics` (name to number). None of it is logged. An optional record stated in a form not known is named as
+  unreadable beside what it belongs to; it never refuses the manifest or the output's image.
 - A manifest or status in a shape this module does not know is unrecognized: a typed `MalformedReport` while the
   engine process lives (it may be half written) and `Interrupted` with `Explanation.RESULT_UNRECOGNIZED` once it is
   gone. A failed manifest or status carries the fixed `Explanation` its failure's phase and code choose.
@@ -22,14 +23,12 @@ What it reads is the contract comfy-opt keeps (the shapes are in `tests/engine_s
   ever signalled, waited on or cleaned up.
 - Liveness is observed first and the files are read after, so a run that finishes and exits between the two is
   never called interrupted.
-- A14. (PROVISIONAL; the merge worker's reading, raised with the lead.) `docs/model.md` does not say how an optional
-  check with no `measure` reaches the engine. The launch sends the engine only the checks that have a measure, as the
-  goal's axes; a check without one is unverified in qualification, so it never passes and never disqualifies.
-  Callers pass every configured check and this launch is the one place that decides.
+- The goal's score axes are the axes; the required, optional and forbidden elements are written to the goal's
+  `required_elements`, `optional_elements` and `forbidden_elements`. The engine judges them and records the outcome.
+  Trellis keeps no threshold and no verdict of its own.
 """
 
 import asyncio
-import hashlib
 import json
 import logging
 import os
@@ -37,48 +36,78 @@ import re
 import shutil
 import subprocess
 import time
-from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
 import psutil
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
 from trellis_studio.atomic_file import write_bytes_atomically
 from trellis_studio.completeness import image_slots
 from trellis_studio.explanations import Explanation, explanation_for_failure
 from trellis_studio.recorded_evidence import (
+    MANIFEST_FILE,
+    SUPPORTED_LAYOUT,
     CheckSummary,
-    DetectionObservation,
+    ImageUnavailableReason,
+    OutputIdentity,
     RecordedCheck,
     RecordedFailure,
-    RecordedMissingEvidence,
     RecordedObservations,
+    RecordedOutput,
+    RecordedResult,
+    RecordUnavailable,
+    StatedFailure,
+    read_record,
 )
 
 logger = logging.getLogger("trellis_studio")
 
 WORKFLOW_FILE = "workflow.json"
 STATUS_FILE = "status.json"
-MANIFEST_FILE = "manifest.json"
 TEMPLATE_FILE = "template.json"
 GOAL_FILE = "goal.yaml"
 BINDINGS_FILE = "bindings.yaml"
 TARGET_MANIFEST = Path("clo") / "manifest.json"
-LAYOUT_VERSION = 1
 IMPORT_TIMEOUT_SECONDS = 120.0
 _CLOCK_RESOLUTION_SECONDS = 1.0
+_REASON_LIMIT = 400
 _SEED_KEYS = frozenset({"seed", "noise_seed", "rand_seed"})
 
 
 class EngineUnavailable(Exception):
-    """The engine could not be started. The message is fixed and carries no runner output."""
+    """The engine could not be started. The message carries the engine's own reason when it gave a structured one."""
 
-    def __init__(self) -> None:
-        super().__init__("The render engine could not be started.")
+    def __init__(self, reason: str | None = None) -> None:
+        started = "The render engine could not be started"
+        super().__init__(f"{started}: {reason}" if reason else f"{started}.")
+
+
+class _ImportFailed(Exception):
+    def __init__(self, reason: str | None) -> None:
+        super().__init__()
+        self.reason = reason
+
+
+def _import_reason(stderr: bytes, private_paths: Sequence[str]) -> str | None:
+    """The engine's `{code, message, details}` error from stderr, as the operator reads it.
+
+    Only the message is kept, with this attempt's own paths removed. Output that is not that structure is dropped.
+    """
+    try:
+        error = json.loads(stderr.decode())
+    except (UnicodeDecodeError, ValueError):
+        return None
+    message = error.get("message") if isinstance(error, dict) else None
+    if not isinstance(message, str) or not message.strip():
+        return None
+    for path in private_paths:
+        message = message.replace(path, "<path>")
+    message = re.sub(r"(?<![\w.])/[^\s'\"]+", "<path>", message)
+    return message.strip()[:_REASON_LIMIT]
 
 
 class MalformedReport(Exception):
@@ -105,9 +134,13 @@ class SlotBinding:
 
 
 @dataclass(frozen=True)
-class Check:
-    id: str
-    measure: str | None
+class Goal:
+    """What the engine is asked to measure: the score axes, and the elements it judges or only observes."""
+
+    axes: tuple[str, ...]
+    required_elements: tuple[str, ...] = ()
+    optional_elements: tuple[str, ...] = ()
+    forbidden_elements: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -121,7 +154,7 @@ class LaunchRequest:
     workflow: bytes
     seed: int
     bindings: tuple[SlotBinding, ...]
-    checks: tuple[Check, ...]
+    goal: Goal
 
 
 @dataclass(frozen=True)
@@ -144,28 +177,7 @@ class NotYetReported:
 
 @dataclass(frozen=True)
 class Running:
-    completed: int
-    total: int
-
-
-@dataclass(frozen=True)
-class Detection:
-    """An element found in an output, with an opaque reference to where in the output. The engine reports none; its
-    `detections` observation is carried apart, as `RecordedObservations`."""
-
-    element: str
-    evidence: str
-
-
-@dataclass(frozen=True)
-class OutputIdentity:
-    """The producer's identity of one output. It travels to retention so a position alone never reassigns media; it
-    is not part of an output's equality."""
-
-    run_id: str
-    replica_index: int
-    node_id: str
-    output_index: int
+    """The engine reports no progress count."""
 
 
 @dataclass(frozen=True)
@@ -173,7 +185,6 @@ class FinishedOutput:
     slot: int  # zero-based position across replicas in replica order, then the manifest's order within a replica
     image_path: Path | None  # None: the output's own file is unusable or does not match its digest; scores are kept
     scores: dict[str, float]
-    detections: tuple[Detection, ...] | None = None  # found elements with their evidence; the engine reports none
     identity: OutputIdentity | None = field(default=None, compare=False)
     checks: tuple[RecordedCheck, ...] | None = field(default=None, compare=False)  # None: the output states none
     observed: RecordedObservations | None = field(default=None, compare=False)  # None: the output states none
@@ -243,90 +254,11 @@ class _Strict(BaseModel):
     model_config = ConfigDict(strict=True, extra="ignore")  # the engine adds fields additively
 
 
-class _Failure(_Strict):
-    phase: str | None = None
-    code: str | None = None
-    message: str | None = None
-    node_id: str | int | None = None
-
-
 class _Status(_Strict):
     layout_version: int
     run_id: str
     state: Literal["running", "complete", "failed"]
-    failure: _Failure | None = None
-
-
-class _Evaluator(_Strict):
-    kind: str
-
-
-class _Identity(_Strict):
-    run_id: str
-    replica_index: int
-    node_id: str
-    output_index: int
-
-
-class _ManifestOutput(_Strict):
-    identity: _Identity
-    status: Literal[
-        "scored", "render_failed", "evaluator_failed_with_image", "evaluator_failed_without_image", "missing"
-    ]
-    file: str | None = None
-    sha256: str | None = None  # the producer's digest of the file; absent in a record that predates it
-    scores: dict[str, float] | None = None
-    # Optional records are held as written and judged one by one, so one in an unknown form costs only itself.
-    checks: JsonValue = None
-    detections: JsonValue = None
-    missing_evidence: JsonValue = None
-    metrics: JsonValue = None
-
-
-class _Replica(_Strict):
-    replica_index: int
-    outputs: list[_ManifestOutput]
-
-
-class _Manifest(_Strict):
-    layout_version: int
-    run_id: str
-    state: Literal["complete", "failed"]
-    evaluator: _Evaluator
-    replicas: list[_Replica]
-    aggregates: dict[str, float] | None = None
-    checks: JsonValue = None
-    failure: _Failure | None = None
-    prose: JsonValue = None
-
-
-_Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
-_OUTPUT_RECORDS: dict[str, TypeAdapter[Any]] = {
-    "checks": TypeAdapter(list[RecordedCheck]),
-    "detections": TypeAdapter(dict[str, DetectionObservation]),
-    "missing_evidence": TypeAdapter(list[RecordedMissingEvidence]),
-    "metrics": TypeAdapter(dict[str, _Number]),
-}
-_RUN_RECORDS: dict[str, TypeAdapter[Any]] = {
-    "checks": TypeAdapter(dict[str, CheckSummary]),
-    "prose": TypeAdapter(dict[str, JsonValue]),
-}
-
-
-def _stated(
-    adapters: dict[str, TypeAdapter[Any]], written: dict[str, JsonValue], unreadable: list[str]
-) -> dict[str, Any]:
-    """Each stated record in the form the engine's shape gives it; a record in another form is named, not read."""
-    kept: dict[str, Any] = {}
-    for name, adapter in adapters.items():
-        value = written.get(name)
-        if value is None:
-            continue
-        try:
-            kept[name] = adapter.validate_python(value, strict=True)
-        except ValidationError:
-            unreadable.append(name)
-    return kept
+    failure: StatedFailure | None = None
 
 
 class EngineAdapter:
@@ -351,6 +283,9 @@ class EngineAdapter:
         logger.info("engine launch started run=%s", request.run_id)
         try:
             process = self._start(request)
+        except _ImportFailed as failed:
+            logger.error("engine import failed run=%s duration=%.3fs", request.run_id, time.monotonic() - started)
+            raise EngineUnavailable(failed.reason) from None
         except (OSError, ValueError, KeyError, subprocess.SubprocessError):
             logger.error("engine launch failed run=%s duration=%.3fs", request.run_id, time.monotonic() - started)
             raise EngineUnavailable from None
@@ -367,29 +302,33 @@ class EngineAdapter:
         environment = {**os.environ, "COMFYUI_URL": self._address}
         workflow = target.parent / WORKFLOW_FILE
         write_bytes_atomically(workflow, request.workflow)
-        # The import commands' output is not read or kept; their exit status decides the outcome.
         imported = subprocess.run(
             [*self._commands.import_command, "import", str(workflow), str(target)],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             env=environment,
             timeout=IMPORT_TIMEOUT_SECONDS,
             check=False,
         )
         if imported.returncode != 0:
-            raise OSError("The import failed.")
+            raise _ImportFailed(_import_reason(imported.stderr, (str(workflow), str(target))))
         slots = {slot.name: slot.node_id for slot in image_slots(json.loads(request.workflow))}
         pinned = _pinned_inputs(json.loads((target / TEMPLATE_FILE).read_text()), request.seed)
         # JSON is valid YAML, so the engine reads these files without Trellis taking a YAML dependency.
-        goal = {
+        goal: dict[str, Any] = {
             "task_type": "text_to_image",
-            "axes": [
-                {"name": measure, "description": measure, "weight": 1} for measure in _measures(request.checks)
-            ],
+            "axes": [{"name": axis, "description": axis, "weight": 1} for axis in request.goal.axes],
             "pinned_inputs": pinned,
             "input_slots": [{"name": binding.slot, "node_id": slots[binding.slot]} for binding in request.bindings],
         }
+        for key, elements in (
+            ("required_elements", request.goal.required_elements),
+            ("optional_elements", request.goal.optional_elements),
+            ("forbidden_elements", request.goal.forbidden_elements),
+        ):
+            if elements:
+                goal[key] = [{"name": element} for element in elements]
         write_bytes_atomically(target / GOAL_FILE, _json_bytes(goal))
         write_bytes_atomically(target / BINDINGS_FILE, _json_bytes({"bindings": self._copy_references(request)}))
         manifest_file = target / TARGET_MANIFEST
@@ -421,11 +360,6 @@ class EngineAdapter:
 
 def _json_bytes(content: object) -> bytes:
     return (json.dumps(content, indent=2) + "\n").encode()
-
-
-def _measures(checks: Sequence[Check]) -> list[str]:
-    """The distinct measures of the checks that have one, in first-seen order (A14)."""
-    return list(dict.fromkeys(check.measure for check in checks if check.measure))
 
 
 def _pinned_inputs(template: object, seed: int) -> list[dict[str, Any]]:
@@ -479,7 +413,7 @@ def _read(run: LaunchedRun, expected_outputs: int) -> EngineReport:
         return Interrupted(Explanation.RESULT_UNRECOGNIZED)
 
 
-def _read_file[Model: _Strict](path: Path, model: type[Model]) -> Model | None:
+def _read_status(path: Path) -> _Status | None:
     try:
         text = path.read_text()
     except FileNotFoundError:
@@ -487,37 +421,42 @@ def _read_file[Model: _Strict](path: Path, model: type[Model]) -> Model | None:
     except (OSError, UnicodeDecodeError):
         raise MalformedReport(path.name) from None
     try:
-        return model.model_validate_json(text)
+        return _Status.model_validate_json(text)
     except ValidationError:
         raise MalformedReport(path.name) from None
 
 
 def _decide(run: LaunchedRun, expected_outputs: int, gone: bool) -> EngineReport:
     evaluation = run.run_dir / "evaluations" / run.run_id
-    manifest = _read_file(evaluation / MANIFEST_FILE, _Manifest)
-    if manifest is not None:
-        return _finished(run, evaluation, manifest, expected_outputs)
-    status = _read_file(evaluation / STATUS_FILE, _Status)
+    try:
+        record = read_record(evaluation, evaluation.resolve(), run.run_id)
+    except RecordUnavailable as failure:
+        if failure.reason is not ImageUnavailableReason.MISSING_FILE:
+            raise MalformedReport(MANIFEST_FILE) from None
+        record = None
+    if record is not None:
+        return _finished(record, expected_outputs)
+    status = _read_status(evaluation / STATUS_FILE)
     if status is None:
         return Interrupted(None) if gone else NotYetReported()
-    if status.layout_version != LAYOUT_VERSION or status.run_id != run.run_id:
+    if status.layout_version != SUPPORTED_LAYOUT or status.run_id != run.run_id:
         raise MalformedReport(STATUS_FILE)
     match status.state:
         case "failed":
             return EndedWithoutOutput(_explanation(status.failure), _details(status.failure, None))
         case "running":
-            return Interrupted(None) if gone else Running(completed=0, total=1)
+            return Interrupted(None) if gone else Running()
         case _:  # the engine writes the manifest before a complete status
             raise MalformedReport(STATUS_FILE)
 
 
-def _explanation(failure: _Failure | None) -> Explanation:
+def _explanation(failure: StatedFailure | None) -> Explanation:
     if failure is None:
         return Explanation.RESULT_UNRECOGNIZED
     return explanation_for_failure(failure.phase, failure.code)
 
 
-def _details(failure: _Failure | None, prose: dict[str, JsonValue] | None) -> RecordedFailure | None:
+def _details(failure: StatedFailure | None, prose: dict[str, JsonValue] | None) -> RecordedFailure | None:
     """What the engine recorded of a failure, or None when it recorded no failure field and no prose."""
     details = RecordedFailure(
         phase=None if failure is None else failure.phase,
@@ -529,129 +468,37 @@ def _details(failure: _Failure | None, prose: dict[str, JsonValue] | None) -> Re
     return details if details.model_dump(exclude_none=True) else None
 
 
-def _finished(run: LaunchedRun, evaluation: Path, manifest: _Manifest, expected_outputs: int) -> Finished:
-    """The enclosing structure is checked whole and refused when wrong; each output is then judged on its own."""
-    if manifest.layout_version != LAYOUT_VERSION or manifest.run_id != run.run_id:
+def _finished(record: RecordedResult, expected_outputs: int) -> Finished:
+    """The reader has checked the manifest's structure; each output is judged on its own."""
+    if len(record.outputs) != expected_outputs:
         raise MalformedReport(MANIFEST_FILE)
-    if manifest.state == "complete" and manifest.failure is not None:
-        raise MalformedReport(MANIFEST_FILE)
-    indices = [replica.replica_index for replica in manifest.replicas]
-    if len(set(indices)) != len(indices):
-        raise MalformedReport(MANIFEST_FILE)
-    if sum(len(replica.outputs) for replica in manifest.replicas) != expected_outputs:
-        raise MalformedReport(MANIFEST_FILE)
-    root = evaluation.resolve()
-    outputs: list[Output] = []
-    for replica in manifest.replicas:
-        for item, owned in zip(replica.outputs, _owned(run, replica), strict=True):
-            outputs.append(_output(root, len(outputs), item, owned, replica.replica_index, run.run_id))
-    explanation = _explanation(manifest.failure) if manifest.state == "failed" else None
-    aggregates = None if manifest.aggregates is None else dict(manifest.aggregates)
-    unreadable: list[str] = []
-    kept = _stated(_RUN_RECORDS, {"checks": manifest.checks, "prose": manifest.prose}, unreadable)
-    details = _details(manifest.failure, kept.get("prose"))
+    outputs = [_output(slot, item) for slot, item in enumerate(record.outputs)]
+    explanation = _explanation(record.failure) if record.state == "failed" else None
     return Finished(
-        tuple(_unshared(outputs)),
-        aggregates,
+        tuple(outputs),
+        record.aggregates,
         explanation,
-        manifest.evaluator.kind,
-        kept.get("checks"),
-        details,
-        tuple(unreadable),
+        record.evaluator_kind,
+        record.checks,
+        _details(record.failure, record.prose),
+        record.unreadable,
     )
 
 
-def _owned(run: LaunchedRun, replica: _Replica) -> list[bool]:
-    """For each output of the replica, whether its identity belongs where it sits: this run, this replica, and stated
-    once. An identity stated twice is ambiguous, so neither statement is owned."""
-    belongs = [
-        item.identity.run_id == run.run_id and item.identity.replica_index == replica.replica_index
-        for item in replica.outputs
-    ]
-    counts = Counter(
-        (item.identity.node_id, item.identity.output_index)
-        for item, belong in zip(replica.outputs, belongs, strict=True)
-        if belong
-    )
-    return [
-        belong and counts[(item.identity.node_id, item.identity.output_index)] == 1
-        for item, belong in zip(replica.outputs, belongs, strict=True)
-    ]
-
-
-def _image(root: Path, item: _ManifestOutput) -> Path | None:
-    """The output's own file, or None when it is absent, outside the evidence directory, not a file, gone or not the
-    file the producer's digest describes."""
-    if item.file is None:
-        return None
-    try:
-        image = (root / item.file).resolve()
-        if not image.is_relative_to(root) or not image.is_file():
-            return None
-        if item.sha256 is not None and _digest(image) != item.sha256.lower():
-            return None
-    except (OSError, ValueError):
-        return None
-    return image
-
-
-def _digest(file: Path) -> str:
-    sha = hashlib.sha256()
-    with file.open("rb") as stream:
-        while chunk := stream.read(1 << 20):
-            sha.update(chunk)
-    return sha.hexdigest()
-
-
-def _output(root: Path, slot: int, item: _ManifestOutput, owned: bool, replica_index: int, run_id: str) -> Output:
-    if not owned:
-        return MissingOutput(slot)
-    identity = OutputIdentity(run_id, replica_index, item.identity.node_id, item.identity.output_index)
-    unreadable: list[str] = []
-    stated = _stated(
-        _OUTPUT_RECORDS,
-        {
-            "checks": item.checks,
-            "detections": item.detections,
-            "missing_evidence": item.missing_evidence,
-            "metrics": item.metrics,
-        },
-        unreadable,
-    )
-    checks = None if "checks" not in stated else tuple(stated["checks"])
-    missing = None if "missing_evidence" not in stated else tuple(stated["missing_evidence"])
-    metrics = None if "metrics" not in stated else {name: float(value) for name, value in stated["metrics"].items()}
-    observed = RecordedObservations(
-        detections=stated.get("detections"), missing_evidence=missing, metrics=metrics, unreadable=tuple(unreadable)
-    )
+def _output(slot: int, item: RecordedOutput) -> Output:
+    image = item.image if isinstance(item.image, Path) else None
     match item.status:
         case "scored":
             if item.scores is None:
                 raise MalformedReport(MANIFEST_FILE)
             return FinishedOutput(
-                slot, _image(root, item), dict(item.scores), identity=identity, checks=checks, observed=observed
+                slot, image, dict(item.scores), identity=item.identity, checks=item.checks, observed=item.observed
             )
         case "evaluator_failed_with_image":
-            return EvaluationFailed(slot, _image(root, item), identity, checks, observed)
+            return EvaluationFailed(slot, image, item.identity, item.checks, item.observed)
         case "evaluator_failed_without_image":
-            return EvaluationFailed(slot, None, identity, checks, observed)
+            return EvaluationFailed(slot, None, item.identity, item.checks, item.observed)
         case "render_failed":
-            return RenderFailed(slot, identity, checks, observed)
+            return RenderFailed(slot, item.identity, item.checks, item.observed)
         case "missing":
             return MissingOutput(slot)
-
-
-def _unshared(outputs: list[Output]) -> list[Output]:
-    """An image file claimed by two outputs cannot be attributed to either, so neither keeps it."""
-    claims = Counter(
-        output.image_path
-        for output in outputs
-        if isinstance(output, FinishedOutput | EvaluationFailed) and output.image_path is not None
-    )
-    shared = {path for path, count in claims.items() if count > 1}
-    result: list[Output] = []
-    for output in outputs:
-        if isinstance(output, FinishedOutput | EvaluationFailed) and output.image_path in shared:
-            output = replace(output, image_path=None)
-        result.append(output)
-    return result

@@ -1,4 +1,4 @@
-"""A fake ComfyUI at the HTTP boundary for the installed-resources tests (slice #215), and the contract of the agent's
+"""A fake ComfyUI at the HTTP boundary for the installed-resources tests, and the contract of the agent's
 `list_installed_resources` operation. No real ComfyUI is reached.
 
 The contract is the design's and is independent of the studio's own models. The operation takes `{"kind": null |

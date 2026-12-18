@@ -3,7 +3,6 @@ engine a substitute process and the Studio Agent runtime a fake. No real agent c
 in `evidence_support`.
 """
 
-import asyncio
 import json
 import logging
 from datetime import datetime
@@ -15,7 +14,6 @@ from attempt_support import await_complete, fail_attempt, record_of, started_att
 from baseline_support import (
     BaselineProject,
     SubstituteEngine,
-    complete_run_config,
     open_studio,
 )
 from evidence_support import (
@@ -34,9 +32,7 @@ from fork_support import FORKS, fork_directory, parent_send, post_fork, state_di
 from main_support import plumb_revision
 from substitute_engine import DIAGNOSTIC
 from thread_support import THREAD
-from trellis_studio.agent.evidence import DamagedForkRecord, EvidenceReader, ReadyForkRecord
 from trellis_studio.agent.operations import OPERATION_NAMES
-from trellis_studio.agent.prompt import render
 
 SECOND = "cd" * 16
 CREDENTIAL = "PLANT-credential-5b21"
@@ -54,13 +50,6 @@ def refusal(content: dict[str, object]) -> tuple[object, object]:
 
 def assert_in_words(message: object) -> None:
     assert isinstance(message, str) and message.endswith(".") and " " in message
-
-
-def test_the_prompt_names_every_operation() -> None:
-    instructions = render()
-
-    for name in OPERATION_NAMES:
-        assert name in instructions, name
 
 
 def test_a_result_is_read_with_its_scores_aggregates_detections_and_each_checks_recorded_words(
@@ -87,8 +76,7 @@ def test_a_result_is_read_with_its_scores_aggregates_detections_and_each_checks_
         "explanation_text": None,
         "error_details": {"state": "not_recorded"},
         "result": {
-            "evidence": "unrecorded",
-            "qualifies": True,
+            "evidence": "placeholder",
             "aggregates": retained["aggregates"],
             "checks": {},
             "outputs": [
@@ -97,24 +85,9 @@ def test_a_result_is_read_with_its_scores_aggregates_detections_and_each_checks_
                     "index": 1,
                     "status": "scored",
                     "scores": scores,
-                    "detections": [
-                        {"element": PLANTED["detection element"], "evidence": PLANTED["detection evidence"]}
-                    ],
                     "checks": [],
+                    "detections": {PLANTED["detection element"]: "present"},
                     "image": {"state": "available", "attempt_id": attempt_id, "slot_id": "output-1"},
-                }
-            ],
-            "verdicts": [
-                {
-                    "check_id": "aesthetic-floor",
-                    "label": "Aesthetic floor",
-                    "kind": "required",
-                    "scope": "per_output",
-                    "measure": "aesthetic",
-                    "threshold": {"kind": "score", "direction": "at_least", "value": 0.7},
-                    "slot_id": "output-1",
-                    "verdict": "passed",
-                    "score": 0.8125,
                 }
             ],
         },
@@ -147,20 +120,16 @@ def test_a_failed_run_is_read_as_its_explanation_in_words_missing_slots_and_what
         "prose": None,
     }
     body: Any = result.content["result"]
-    assert (body["evidence"], body["qualifies"], body["aggregates"]) == ("unrecorded", False, None)
+    assert (body["evidence"], body["aggregates"]) == ("unrecorded", None)
     assert body["outputs"] == [
         {
             "slot_id": "output-1",
             "index": 1,
             "status": "missing",
             "scores": None,
-            "detections": None,
             "checks": None,
             "image": {"state": "unavailable"},
         }
-    ]
-    assert [(row["check_id"], row["verdict"], row["score"]) for row in body["verdicts"]] == [
-        ("aesthetic-floor", "unverified", None)
     ]
     shown = json.dumps(result.content)
     assert str(tmp_path) not in shown and str(tmp_path.resolve()) not in shown
@@ -185,8 +154,7 @@ def test_an_attempt_still_running_has_a_state_and_no_result_and_a_placeholder_sc
     assert placeholder.content["state"] == "complete"
     result = placeholder.content["result"]
     assert isinstance(result, dict)
-    assert result["evidence"] == "placeholder" and result["qualifies"] is False
-    assert [row["verdict"] for row in result["verdicts"]] == ["unverified"]  # a stub's scores are not a judgment
+    assert result["evidence"] == "placeholder"
 
 
 @pytest.mark.parametrize(
@@ -253,7 +221,6 @@ def test_forks_are_listed_by_identifier_with_their_title_origin_and_creation_tim
     assert len(forks) == 1
     fork = forks[0]
     assert {key: fork[key] for key in fork if key != "created_at"} == {
-        "state": "ready",
         "fork_id": fork_id,
         "title": PLANTED["fork title"],
         "origin_attempt_id": attempt_id,
@@ -279,29 +246,6 @@ def test_a_fork_nobody_renamed_is_listed_under_the_title_the_operator_sees(
     assert shown_to_operator[0].strip()
 
 
-def test_a_damaged_fork_is_named_as_damaged_by_identifier_with_no_raw_error_text_and_the_others_still_list(
-    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level(logging.DEBUG)
-    agent = FakeAgent()
-    with open_studio(baseline.path, engine, agent=agent) as studio:
-        reply = reply_in(studio, agent)
-        _, attempt_id = judged_attempt(studio, baseline, engine)
-        healthy = retitled_fork(studio, attempt_id)
-        damaged = "f" + "0" * 24
-        (fork_directory(baseline.path, damaged)).mkdir(parents=True)
-        (fork_directory(baseline.path, damaged) / "fork.json").write_text("{" + RAW_RECORD)
-
-        listed = reply.call("list_forks")
-
-    assert listed.refused is False
-    forks = listed.content["forks"]
-    assert isinstance(forks, list)
-    assert [(fork["state"], fork["fork_id"]) for fork in forks] == [("ready", healthy), ("damaged", damaged)]
-    assert forks[1] == {"state": "damaged", "fork_id": damaged}
-    assert RAW_RECORD not in json.dumps(listed.content) + caplog.text
-
-
 def test_a_directory_that_is_not_a_fork_does_not_fail_the_list_and_the_forks_beside_it_still_list(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
@@ -320,49 +264,6 @@ def test_a_directory_that_is_not_a_fork_does_not_fail_the_list_and_the_forks_bes
     forks = listed.content["forks"]
     assert isinstance(forks, list)
     assert [fork["fork_id"] for fork in forks] == [healthy]
-
-
-def test_the_reader_lists_a_malformed_fork_record_as_damaged_under_the_name_the_record_has() -> None:
-    class Records:
-        async def fork_records(self) -> list[ReadyForkRecord | DamagedForkRecord]:
-            return [
-                ReadyForkRecord(
-                    "odd ready \u00e9", "ab" * 16, "cd" * 16, datetime.fromisoformat("2026-01-01T00:00:00+00:00")
-                ),
-                DamagedForkRecord("odd damaged " + "z" * 130),
-                DamagedForkRecord("f" + "0" * 24),
-            ]
-
-    reader = EvidenceReader(None, None, None, lambda: Records())  # type: ignore[arg-type]
-
-    listed = [fork.model_dump(mode="json") for fork in asyncio.run(reader.forks())]
-
-    assert listed == [
-        {"state": "damaged", "fork_id": "odd ready \u00e9"},
-        {"state": "damaged", "fork_id": "odd damaged " + "z" * 130},
-        {"state": "damaged", "fork_id": "f" + "0" * 24},
-    ]
-
-
-def test_a_check_id_and_label_with_spaces_and_unicode_are_read_exactly_as_recorded(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    agent = FakeAgent()
-    odd = "caf\u00e9 floor " + "y" * 130
-    config = complete_run_config()
-    config["evaluation"]["checks"][0]["id"] = odd  # type: ignore[index]
-    config["evaluation"]["checks"][0]["label"] = "Aesth\u00e9tic floor \u2014 \u7f8e"  # type: ignore[index]
-    with open_studio(baseline.path, engine, agent=agent) as studio:
-        reply = reply_in(studio, agent)
-        _, attempt_id = judged_attempt(studio, baseline, engine, config)
-
-        result = reply.call("read_result", {"attempt_id": attempt_id})
-
-    assert result.refused is False
-    body: Any = result.content["result"]
-    assert [verdict["check_id"] for verdict in body["verdicts"]] == [odd]
-    assert body["verdicts"][0]["label"] == "Aesth\u00e9tic floor \u2014 \u7f8e"
-    assert body["verdicts"][0]["verdict"] == "passed"
 
 
 def test_a_failure_to_read_what_a_projection_needs_is_a_refusal_in_words_logged_by_class_and_the_project_carries_on(
@@ -394,7 +295,7 @@ def test_a_failure_to_read_what_a_projection_needs_is_a_refusal_in_words_logged_
     assert carried_on.refused is False and thread.status_code == 200
 
 
-def test_a_main_revision_is_read_with_its_recorded_check_labels_scores_detections_and_aggregates(
+def test_a_main_revision_is_read_with_its_recorded_checks_scores_detections_and_aggregates(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     agent = FakeAgent()
@@ -414,27 +315,21 @@ def test_a_main_revision_is_read_with_its_recorded_check_labels_scores_detection
         "source_attempt": attempt_id,
         "run_config_version": version,
         "evaluation_version": "ev-1",
-        "verdicts": [
-            {
-                "check_id": "aesthetic-floor",
-                "label": PLANTED["revision label"],
-                "kind": "required",
-                "scope": "per_output",
-                "slot_id": "output-1",
-                "verdict": "passed",
-            }
-        ],
         "outputs": [
             {
                 "slot_id": "output-1",
                 "index": 1,
                 "status": "scored",
                 "scores": {PLANTED["score axis"]: 0.9},
-                "detections": [{"element": PLANTED["detection element"], "evidence": PLANTED["detection evidence"]}],
+                "checks": [{"name": PLANTED["revision label"], "status": "failed", "reason": None}],
+                "detections": {PLANTED["detection element"]: "present"},
                 "image": {"state": "unavailable"},
             }
         ],
         "aggregates": {PLANTED["score axis"]: 0.9},
+        "checks": {
+            PLANTED["revision label"]: {"status": "failed", "passed": 0, "failed": 1, "unverified": 0}
+        },
     }
     assert (missing.refused, missing.content["reason"]) == (True, "not_found")
     assert (malformed.refused, malformed.content["reason"]) == (True, "invalid_input")

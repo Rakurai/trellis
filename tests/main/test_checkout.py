@@ -1,4 +1,4 @@
-"""Advancing Main with the project's `main` branch checked out or not (slice #169, R3 and R4), against real Git.
+"""Advancing Main with the project's `main` branch checked out or not, against real Git.
 
 Mechanism confirmed in design against Git 2.50. A plumbing-built commit whose parent is the reviewed tip is published by
 `update-ref refs/heads/main <new> <reviewed>` alone when `main` is not the checked-out branch. When it is, the same

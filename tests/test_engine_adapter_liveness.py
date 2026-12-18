@@ -1,5 +1,4 @@
-"""The engine adapter reads liveness of the process it launched (slice #109, R3, R4, R5, A11, A12; live baseline
-slice 1), against the real substitute engine process.
+"""The engine adapter reads liveness of the process it launched, against the real substitute engine process.
 
 What these tests fix beyond `tests/test_engine_adapter_contract.py`, all of it in the adapter module:
 
@@ -50,7 +49,7 @@ async def kill_and_reap(run: LaunchedRun) -> None:
     await asyncio.to_thread(os.waitpid, run.process.pid, 0)  # our child: reaping leaves it wholly gone
 
 
-def test_a_live_process_reporting_running_is_zero_of_one_and_a_killed_one_is_interrupted(
+def test_a_live_process_reporting_running_is_running_and_a_killed_one_is_interrupted(
     engine: SubstituteEngine, tmp_path: Path
 ) -> None:
     adapter = EngineAdapter(engine.commands, "http://127.0.0.1:8188")
@@ -58,7 +57,7 @@ def test_a_live_process_reporting_running_is_zero_of_one_and_a_killed_one_is_int
     async def scenario() -> None:
         run = await adapter.launch(request(tmp_path))
         await reported(adapter, run, Running)
-        assert await adapter.read(run, 1) == Running(completed=0, total=1)
+        assert await adapter.read(run, 1) == Running()
         await kill_and_reap(run)
         assert await reported(adapter, run, Interrupted) == Interrupted(explanation=None)
 

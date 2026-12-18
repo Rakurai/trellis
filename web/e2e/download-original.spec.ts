@@ -8,7 +8,7 @@ import { expect, PIXEL_PNG, seedUnverifiedResult, test } from "./studio";
 test.use({ viewport: { width: 1440, height: 1200 } });
 
 /*
- * Slice #283, R3 and R4: the operator saves one original retained image with the browser's own download. The project and
+ * The operator saves one original retained image with the browser's own download. The project and
  * its finished attempt are plain Git and PNG files written before the studio opens the project, as accept-main.spec.ts
  * does; no engine, model or render runs. The retained image is a valid synthetic PNG whose tEXt chunks carry a prompt and a
  * workflow, and its output kept no score. The attempt's record keeps no output digest, as one written before digests

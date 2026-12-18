@@ -14,8 +14,6 @@ export interface FakeVersionSeed extends Partial<Omit<FakeSave, "checks">> {
   /** Who made the version. A version the operator saved is the default. */
   source?: Source;
   readiness?: FakeReadiness;
-  /** The stored run config cannot be read, so the studio reports the version as unreadable. */
-  unreadable?: boolean;
 }
 
 interface FakeReferenceLike {
@@ -79,7 +77,6 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
   function build(
     request: Omit<FakeSave, "checks"> & { checks: Record<string, unknown>[] },
     readiness?: FakeReadiness,
-    unreadable = false,
     source: Source = "operator",
   ): StoredVersion {
     const workflow = request.workflow ?? versions[0]?.workflow ?? "";
@@ -90,21 +87,16 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
     const version: StoredVersion = {
       id: String(versions.length + 1).repeat(40),
       saved_at: "2026-12-15T09:00:00Z",
-      readiness: unreadable
-        ? { kind: "unreadable", message: "This version's run config cannot be read." }
-        : (readiness ?? incompleteByDefault),
-      run_config: unreadable
-        ? null
-        : {
-            format: 1,
-            workflow: { path: "workflows/baseline.json" },
-            bindings,
-            intended_change: { kind: "baseline_only" },
-            evaluation: { version: "eval-1", checks: request.checks as Schemas["Check"][] },
-            budget: { seeds: request.seeds, output_count: request.output_count },
-            constraints: request.constraints,
-          } satisfies Schemas["RunConfig"],
-      graph: unreadable ? null : graphOf(workflow),
+      readiness: readiness ?? incompleteByDefault,
+      run_config: {
+        format: 1,
+        workflow: { path: "workflows/baseline.json" },
+        bindings,
+        intended_change: { kind: "baseline_only" },
+        evaluation: { version: "eval-1", checks: request.checks as Schemas["Check"][] },
+        budget: { seeds: request.seeds, output_count: request.output_count },
+      } satisfies Schemas["RunConfig"],
+      graph: graphOf(workflow),
       workflow,
       source,
     };
@@ -114,9 +106,8 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
   for (const seed of seeds)
     versions.unshift(
       build(
-        { workflow: sampleWorkflow, bindings: [], checks: [], seeds: [], output_count: null, constraints: [], ...seed },
+        { workflow: sampleWorkflow, bindings: [], checks: [], seeds: [], output_count: null, ...seed },
         seed.readiness,
-        seed.unreadable,
         seed.source,
       ),
     );
@@ -124,9 +115,8 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
   /** The agent drafts a version: the studio stores it as the newest, attributed to the agent. */
   function draft(seed: FakeVersionSeed = {}): StoredVersion {
     const version = build(
-      { workflow: sampleWorkflow, bindings: [], checks: [], seeds: [], output_count: null, constraints: [], ...seed },
+      { workflow: sampleWorkflow, bindings: [], checks: [], seeds: [], output_count: null, ...seed },
       seed.readiness,
-      seed.unreadable,
       "agent",
     );
     versions.unshift(version);

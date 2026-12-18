@@ -1,10 +1,10 @@
-"""A fork only reads its source and moves nothing but its own ref (slice #170, R5 and R6), through real routes and real
+"""A fork only reads its source and moves nothing but its own ref, through real routes and real
 Git, with the engine a substitute process.
 
-- R5: the fork reads the source thread's first N records and writes nothing to the source, including the torn-tail
+- The fork reads the source thread's first N records and writes nothing to the source, including the torn-tail
   repair the thread's first load performs. The source's turn log, thread record and files are byte-identical, and the
   Integration thread's own first load still repairs as it did.
-- R6: `refs/trellis/proposal/<fork-id>` is created at the commit of the version the attempt ran. No other ref, the
+- `refs/trellis/proposal/<fork-id>` is created at the commit of the version the attempt ran. No other ref, the
   working tree, the index or the checked-out branch moves, and the source attempt record is byte-identical.
 """
 

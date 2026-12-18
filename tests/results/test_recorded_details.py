@@ -1,4 +1,4 @@
-"""What the engine adapter carries of the engine's own checks, failure fields and prose (slice #276, task #278),
+"""What the engine adapter carries of the engine's own checks, failure fields and prose,
 offline through `EngineAdapter.read` on a disposable run directory in the producer's layout (`standalone_support`).
 
 Contract these tests fix, in `trellis_studio.engine_adapter` and `trellis_studio.recorded_evidence`:

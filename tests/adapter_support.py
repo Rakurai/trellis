@@ -5,9 +5,9 @@ from pathlib import Path
 
 from baseline_support import PNG, WORKFLOW_BYTES
 from trellis_studio.engine_adapter import (
-    Check,
     EngineAdapter,
     EngineReport,
+    Goal,
     LaunchedRun,
     LaunchRequest,
     SlotBinding,
@@ -24,7 +24,7 @@ def request(tmp_path: Path) -> LaunchRequest:
         workflow=WORKFLOW_BYTES,
         seed=11,
         bindings=(SlotBinding("style_ref", tmp_path / "ref.png", "structure"),),
-        checks=(Check("aesthetic-floor", "aesthetic"),),
+        goal=Goal(axes=("aesthetic",)),
     )
 
 

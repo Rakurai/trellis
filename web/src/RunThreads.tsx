@@ -133,7 +133,7 @@ function RunExperiments({ run }: { run: RunThread }) {
   );
 }
 
-/** Whether and how the run's start was measured, in words. An unmeasured start shows no measure and no image, and a missing one says so. */
+/** Whether the run recorded a measured baseline, in words. */
 function BaselineSection({ run }: { run: RunThread }) {
   return (
     <Box component="section" aria-label="Baseline" sx={{ mb: 2.5, maxWidth: 520 }}>
@@ -144,19 +144,17 @@ function BaselineSection({ run }: { run: RunThread }) {
 }
 
 function BaselineSummary({ baseline, runId }: { baseline: RunBaseline; runId: string }) {
-  switch (baseline.kind) {
+  switch (baseline.status) {
     case "measured":
       return (
         <Box>
           <Typography sx={{ fontSize: 13 }}>Measured baseline</Typography>
-          <Typography sx={{ fontSize: 13, color: "text.secondary", mb: 0.5 }}>{measureWords(baseline.metric, baseline.value)}</Typography>
+          <Typography sx={{ fontSize: 13, color: "text.secondary", mb: 0.5 }}>{measureWords(baseline.primary_metric, baseline.primary_value)}</Typography>
           <Link component={RouterLink} to={`/runs/${runId}/baseline`} sx={{ fontSize: 13 }}>
             Open the baseline
           </Link>
         </Box>
       );
-    case "unmeasured_start":
-      return <Typography sx={{ fontSize: 13 }}>This run's start was not measured, so there is no baseline measure or image.</Typography>;
     case "not_recorded":
       return <Typography sx={{ fontSize: 13 }}>This run records no baseline.</Typography>;
   }
@@ -198,7 +196,7 @@ function Baseline({ page }: { page: BaselinePage }) {
         Baseline
       </Typography>
       <Typography sx={{ fontSize: 12.5, color: "text.secondary", mb: 0.5 }}>{page.run.branch}</Typography>
-      <Typography sx={{ fontSize: 13, mb: 0.5 }}>{measureWords(page.metric, page.value)}</Typography>
+      <Typography sx={{ fontSize: 13, mb: 0.5 }}>{measureWords(page.primary_metric, page.primary_value)}</Typography>
       <Typography sx={{ ...mono, mb: 2 }}>{page.commit}</Typography>
       {page.outputs.length > 1 ? <Outputs outputs={page.outputs} /> : <SingleOutput page={page} alt="Output of the baseline" />}
     </Box>
@@ -234,7 +232,7 @@ function Experiment({ page }: { page: ExperimentPage }) {
         <Chip label={page.outcome} size="small" sx={{ height: 22, fontSize: 11.5, fontWeight: 500, border: "1px solid #3A3F47", bgcolor: "transparent" }} />
       </Box>
       <MessageSubject branch={page.run.branch} commit={page.commit} />
-      {page.abandonment.kind === "abandoned" && (
+      {page.abandonment !== null && (
         <Box sx={{ mb: 2, maxWidth: 480 }}>
           <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Abandoned</Typography>
           <Typography sx={{ fontSize: 13, color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>

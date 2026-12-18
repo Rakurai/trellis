@@ -43,6 +43,7 @@ from trellis_studio.agent.operations import (
     READ_PROPOSAL_VERSION,
     READ_RESULT,
     READ_WORKFLOW_TEXT,
+    AgentOperations,
     ImageBlock,
     OperationResult,
     Refusal,
@@ -94,28 +95,8 @@ DraftRecorder = Callable[[DraftOutcome], Awaitable[None]]
 """Records a draft's outcome in the thread. It has returned before the operation does."""
 
 
-class ReplyOperations(Protocol):
+class ReplyOperations(AgentOperations, Protocol):
     """One reply's operations and how the thread ends them."""
-
-    async def list_references(self) -> OperationResult: ...
-
-    async def read_proposal_version(self, arguments: object) -> OperationResult: ...
-
-    async def draft_run_config(self, arguments: object) -> OperationResult: ...
-
-    async def read_result(self, arguments: object) -> OperationResult: ...
-
-    async def list_main_revisions(self) -> OperationResult: ...
-
-    async def list_forks(self) -> OperationResult: ...
-
-    async def list_installed_resources(self, arguments: object) -> OperationResult: ...
-
-    async def read_workflow_text(self, arguments: object) -> OperationResult: ...
-
-    async def read_main_revision(self, arguments: object) -> OperationResult: ...
-
-    async def read_image(self, arguments: object) -> OperationResult: ...
 
     def end(self) -> None:
         """Refuse every call from now on."""
@@ -173,13 +154,6 @@ class _Done:
     result: OperationResult
     summary: str
     """Outcome and counts for the log. Never arguments, results or text from either."""
-
-
-def _unreadable(what: str, error: Exception) -> _Done:
-    """A record the operation needs cannot be read: fixed words, and the class of the failure only in the log."""
-    logger.warning("Agent operation could not read %s: %s", what, type(error).__name__)
-    message = f"Trellis could not read {what} just now, so it cannot say what it holds. Tell the operator and go on."
-    return _Done(refused(Refusal.UNAVAILABLE, message), "refused (unavailable)")
 
 
 def _image_unavailable(error: Exception | None) -> _Done:
@@ -305,20 +279,14 @@ class StudioOperations:
             attempt_id = ReadResultArguments.model_validate(arguments).attempt_id
         except ValidationError as error:
             return _Done(refused(Refusal.INVALID_INPUT, describe_problems(error)), "refused (invalid_input)")
-        try:
-            reading = await self._evidence.result(attempt_id)
-        except UNREADABLE as error:
-            return _unreadable("the attempt record", error)
+        reading = await self._evidence.result(attempt_id)
         if reading is None:
             return _Done(refused(Refusal.NOT_FOUND, _NO_ATTEMPT), "refused (not_found)")
         content: dict[str, object] = reading.model_dump(mode="json")
         return _Done(OperationResult(refused=False, content=content), f"read ({reading.state.value})")
 
     async def _main_revisions(self) -> _Done:
-        try:
-            revisions = await self._evidence.main_revisions()
-        except UNREADABLE as error:
-            return _unreadable("Main", error)
+        revisions = await self._evidence.main_revisions()
         content: dict[str, object] = {"revisions": [revision.model_dump(mode="json") for revision in revisions]}
         return _Done(OperationResult(refused=False, content=content), f"{len(revisions)} revisions")
 
@@ -330,11 +298,9 @@ class StudioOperations:
         try:
             revision = await self._evidence.main_revision(number)
         except StudioError as error:
-            if error.kind is ErrorKind.REVISION_NOT_FOUND:
-                return _Done(refused(Refusal.NOT_FOUND, _NO_REVISION), "refused (not_found)")
-            return _unreadable("that Main revision", error)
-        except UNREADABLE as error:
-            return _unreadable("that Main revision", error)
+            if error.kind is not ErrorKind.REVISION_NOT_FOUND:
+                raise
+            return _Done(refused(Refusal.NOT_FOUND, _NO_REVISION), "refused (not_found)")
         content: dict[str, object] = revision.model_dump(mode="json")
         return _Done(OperationResult(refused=False, content=content), f"read ({len(revision.outputs)} outputs)")
 
@@ -385,10 +351,7 @@ class StudioOperations:
         return _image_read(description, image.content, image.media_type)
 
     async def _forks(self) -> _Done:
-        try:
-            forks = await self._evidence.forks()
-        except UNREADABLE as error:
-            return _unreadable("the forks", error)
+        forks = await self._evidence.forks()
         content: dict[str, object] = {"forks": [fork.model_dump(mode="json") for fork in forks]}
         return _Done(OperationResult(refused=False, content=content), f"{len(forks)} forks")
 
@@ -501,7 +464,6 @@ class StudioOperations:
             checks=draft.checks,
             seeds=draft.seeds,
             output_count=draft.output_count,
-            constraints=draft.constraints,
         )
         try:
             saved = await self._proposal.save(request, "agent", Revising(draft.based_on))

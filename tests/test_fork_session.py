@@ -1,18 +1,16 @@
-"""A fork's agent session is rebuilt from its turn log (slice #184, R2 and R7), through real routes and real Git, with
+"""A fork's agent session is rebuilt from its turn log, through real routes and real Git, with
 the engine a substitute process and the Studio Agent runtime a fake. No real agent call. The contract is in
 `fork_support`.
 
 - Creating a fork touches no agent session. The fork's first message starts a new session under a fresh id, with no
   resume, carrying the fork's prefix as typed prior turns; later messages resume that session by id with nothing extra,
   including after a restart. The source's session id appears nowhere in what the fork stores or sends.
-- An empty, unknown or out-of-range position carries no prior turns, and the divider is never one.
+- An empty position carries no prior turns, and the divider is never one.
 - A position recorded mid-reply carries that reply as cut off, and a saved draft is carried as its version.
 """
 
 import json
 from typing import Any
-
-import pytest
 
 from agent_support import draft_input
 from baseline_support import (
@@ -27,7 +25,6 @@ from baseline_support import (
 )
 from fake_agent import FakeAgent
 from fork_support import (
-    edit_record,
     finish_attempt,
     fork_converse,
     fork_directory,
@@ -43,7 +40,7 @@ from fork_support import (
     snapshot,
     state_dir,
 )
-from position_support import at_revision, converse, thread_revision
+from position_support import thread_revision
 from thread_support import THREAD
 
 
@@ -102,24 +99,16 @@ def test_a_fork_that_has_not_been_messaged_holds_no_established_session_and_none
     assert all(request.session_id != source for request in agent.requests[2:])
 
 
-@pytest.mark.parametrize("case", ["empty", "unknown", "beyond"])
-def test_an_empty_unknown_or_out_of_range_position_carries_no_prior_turns_and_the_divider_is_not_one(
-    baseline: BaselineProject, engine: SubstituteEngine, case: str
+def test_an_empty_position_carries_no_prior_turns_and_the_divider_is_not_one(
+    baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     agent = FakeAgent()
     version = baseline.commit()
     with open_studio(baseline.path, engine, agent=agent) as studio:
-        if case != "empty":
-            converse(studio, agent, 1, "Before approval")
         attempt_id = finish_attempt(studio, engine, version)
-        if case == "unknown":
-            edit_record(baseline, attempt_id, lambda body: body.pop("conversation_position"))
-        if case == "beyond":
-            edit_record(baseline, attempt_id, lambda body: body.update(conversation_position=at_revision(9)))
         fork_id = str(post_fork(studio, "request-0001", attempt_id).json()["fork_id"])
-        number = len(agent.requests) + 1
 
-        fork_converse(studio, agent, fork_id, number, "First in the fork")
+        fork_converse(studio, agent, fork_id, 1, "First in the fork")
 
         request = agent.requests[-1]
         assert (request.text, request.resume, history_of(request)) == ("First in the fork", False, [])
@@ -150,18 +139,17 @@ def test_a_position_recorded_mid_reply_carries_that_reply_as_cut_off_and_the_for
 
 
 def agent_draft(baseline: BaselineProject) -> dict[str, Any]:
-    """A draft that revises the committed version by adding one constraint, so it saves a ready version."""
+    """A draft that revises the committed version by relabelling its check, so it saves a ready version."""
     config = complete_run_config()
-    draft = draft_input(
+    checks = [{**check, "label": "Keep it calm"} for check in config["evaluation"]["checks"]]  # type: ignore[index]
+    return draft_input(
         based_on=baseline.newest(),
         workflow=json.loads(WORKFLOW_BYTES),
         bindings=[(REFERENCE, SLOT)],
-        checks=config["evaluation"]["checks"],  # type: ignore[index]
+        checks=checks,
         seeds=[1234],
         output_count=1,
     )
-    draft["constraints"] = ["Keep it calm"]
-    return draft
 
 
 def test_a_saved_draft_in_the_prefix_is_carried_as_the_version_it_made_and_a_refused_one_is_not(

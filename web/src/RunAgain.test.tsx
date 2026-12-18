@@ -4,7 +4,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * Run again beside a failed or interrupted attempt (slice #130, R4 and R5). The wire contract these tests fake, which
+ * Run again beside a failed or interrupted attempt. The wire contract these tests fake, which
  * Pydantic owns:
  *   GET  /api/project/run-config  -> adds `attempts: [{attempt_id, link}]` (every attempt of the version, oldest first),
  *                                    `can_run_again: boolean` (the server's answer) and makes `attempt_id` the latest
@@ -31,15 +31,14 @@ const attempt = (id: string, over: object = {}) => ({
   seeds: [1234],
   output_count: 1,
   bindings: [],
-  progress: null,
   link: `/results/${id}`,
-  conversation_position: { kind: "unknown" },
+  conversation_position: { kind: "empty" },
   error_details: { state: "not_recorded" },
-  result: { evaluation_version: "ev-1", slots: [missing], verdicts: [], evidence: { kind: "unrecorded" }, qualification: { qualifies: false, reasons: [] } },
+  result: { evaluation_version: "ev-1", slots: [missing], checks: {}, evidence: { kind: "unrecorded" }, },
   ...over,
 });
 
-const running = (id: string) => attempt(id, { state: "running", failed: false, progress: { completed: 0, total: 1 }, result: null });
+const running = (id: string) => attempt(id, { state: "running", failed: false, result: null });
 const interrupted = (id: string) => attempt(id, { state: "interrupted", failed: false });
 
 interface State {

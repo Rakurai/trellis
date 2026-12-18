@@ -29,16 +29,6 @@ from fork_support import (
 from substitute_engine import fake_png
 from thread_support import THREAD
 from trellis_studio.agent.operations import OPERATION_NAMES
-from trellis_studio.agent.prompt import render
-
-
-def test_the_instructions_tell_the_agent_how_to_read_original_text_images_evidence_and_long_answers() -> None:
-    instructions = render()
-
-    for name in OPERATION_NAMES:
-        assert name in instructions, name
-    for guidance in ("next_offset", "error_details", "reference_id", "attempt_id", "slot_id"):
-        assert guidance in instructions, guidance
 
 
 @pytest.mark.parametrize("session", ["resumed", "rebuilt"])

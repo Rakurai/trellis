@@ -4,7 +4,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * The text and evidence a record stored, read through the existing experiment page (slice #276, R2b). The wire contract these
+ * The text and evidence a record stored, read through the existing experiment page. The wire contract these
  * tests fake, which Pydantic owns, adds to `GET /api/project/runs/{id}/experiments/{commit}`:
  *   abandonment   { reason: string | null }  the record's own words, null when it states none
  *   message       the record's full commit text

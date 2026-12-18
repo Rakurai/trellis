@@ -3,7 +3,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * Partial and failed renders shown honestly (slice #96, R1, R3, R5). The wire contract these tests fake, which
+ * Partial and failed renders shown honestly. The wire contract these tests fake, which
  * Pydantic owns: each result slot, in slot order, has { slot_id, index, status } and the rest depends on the status:
  *   "scored"                          scores, image
  *   "evaluation_failed_with_image"    image
@@ -15,7 +15,7 @@ import { createApiClient } from "./api/client";
  *   render_failed                     "Render failed. The engine could not render this output."
  *   evaluation_failed_with_image      "Evaluation failed. The image was rendered but could not be scored." and the image
  *   evaluation_failed_without_image   "Evaluation failed. The output could not be scored and no image was kept."
- *   scored, a check failed for it     "Low score. A check failed for this output." (derived from the result's verdicts)
+ *   scored, a check failed for it     "The engine recorded a failed check for this output." (from the slot's recorded checks)
  *   image unavailable                 "Image unavailable" in place of the image; the slot's scores and status still show
  * When every slot is missing the result also says "The run ended without producing any usable output."
  */
@@ -30,7 +30,7 @@ const scored = (n: number, image: object = available(n)) => ({
   image,
 });
 
-function attempt(slots: object[], verdicts: object[] = []) {
+function attempt(slots: object[]) {
   return {
     attempt_id: "a1",
     state: "complete",
@@ -38,15 +38,14 @@ function attempt(slots: object[], verdicts: object[] = []) {
     seeds: slots.map((_, i) => i + 1),
     output_count: slots.length,
     bindings: [],
-    progress: null,
     link: "/results/a1",
     conversation_position: { kind: "unknown" },
     error_details: { state: "not_recorded" },
     result: {
       evaluation_version: "ev-1",
       slots,
-      verdicts,
-      evidence: { kind: "unrecorded" }, qualification: { qualifies: false, reasons: [] },
+      checks: {},
+      evidence: { kind: "unrecorded" },
     },
   };
 }
@@ -71,27 +70,19 @@ function renderResult(body: object) {
 
 const figure = async (n: number) => within(await screen.findByRole("figure", { name: `Output ${n}` }));
 
-const failedFloor = {
-  check_id: "floor",
-  label: "Floor",
-  kind: "required",
-  scope: "per_output",
-  slot_id: "output-1",
-  verdict: "failed",
-};
+const failedCheck = [{ name: "required.hat", status: "failed", reason: "no hat" }];
 
 test("every slot keeps its place and each failure kind and a low score is explained in its own words", async () => {
   renderResult(
     attempt(
       [
-        scored(1),
+        { ...scored(1), checks: failedCheck },
         base(2, "render_failed"),
         { ...base(3, "evaluation_failed_with_image"), image: available(3) },
         base(4, "evaluation_failed_without_image"),
         base(5, "missing"),
         scored(6),
       ],
-      [failedFloor],
     ),
   );
 
@@ -104,7 +95,7 @@ test("every slot keeps its place and each failure kind and a low score is explai
     "Output 5",
     "Output 6",
   ]);
-  expect((await figure(1)).getByText("Low score. A check failed for this output.")).toBeVisible();
+  expect((await figure(1)).getByText("The engine recorded a failed check for this output.")).toBeVisible();
   expect((await figure(2)).getByText("Render failed. The engine could not render this output.")).toBeVisible();
   expect(
     (await figure(3)).getByText("Evaluation failed. The image was rendered but could not be scored."),
@@ -113,7 +104,7 @@ test("every slot keeps its place and each failure kind and a low score is explai
     (await figure(4)).getByText("Evaluation failed. The output could not be scored and no image was kept."),
   ).toBeVisible();
   expect((await figure(5)).getByText("Missing. The engine produced no output for this slot.")).toBeVisible();
-  expect((await figure(6)).queryByText(/Low score|failed|Missing/)).toBeNull();
+  expect((await figure(6)).queryByText(/recorded a failed check|failed|Missing/)).toBeNull();
 });
 
 test("an evaluation failure with an image keeps the image, and a slot without one shows no image and no score", async () => {
@@ -147,7 +138,6 @@ test("an image that has gone missing from the project shows as unavailable while
   const third = await figure(3);
   expect(third.getByText("Image unavailable")).toBeVisible();
   expect(third.getByText("Evaluation failed. The image was rendered but could not be scored.")).toBeVisible();
-  expect(screen.getByText("Not every required check passed")).toBeVisible();
 });
 
 test("a result with at least one produced slot does not claim the run produced nothing", async () => {

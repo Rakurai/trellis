@@ -5,7 +5,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * Every retained output of an external experiment (slice #244, S3.1). The wire contract these tests fake, which Pydantic owns,
+ * Every retained output of an external experiment. The wire contract these tests fake, which Pydantic owns,
  * in addition to the one `RunThreads.test.tsx` documents:
  *   GET /api/project/runs/{id}/experiments/{commit}   adds outputs: [{ replica, node, index, result, image }]
  *     result   the producer's status label as stated (`scored`, `missing`, ...)

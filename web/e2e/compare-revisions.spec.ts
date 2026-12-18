@@ -9,8 +9,7 @@ import { expect, test } from "./studio";
 test.use({ viewport: { width: 1440, height: 1200 } });
 
 /*
- * Slice #252, task #254, S5: the selected experiment beside its comparison base. Authored by a worker that does not run
- * browsers; the independent reviewer's run is its first execution. Everything is built with real Git and PNGs in a directory the
+ * The selected experiment beside its comparison base. Everything is built with real Git and PNGs in a directory the
  * test owns, with the producer's source layout (`surfaces/sampler.yaml` with a single-quoted node key and indented inputs, and
  * `template.json` mapping the node to its class and inputs). The target is read through the application only. The one write
  * is the test's own commit on a disposable branch, made with Git plumbing so the target's checkout stays as the viewer found it.
@@ -242,7 +241,6 @@ function buildTarget(path: string): Built {
   const older1 = appendExperiment(path, OLDER, "exp-001", 21, 0.6, TWO_SLOTS);
   const older2 = appendExperiment(path, OLDER, "exp-002", 26, 0.7, ONE_SLOT);
 
-  commitOnBranch(path, NEWER, `clo: start run ${NEWER}`);
   const newer1 = appendExperiment(path, NEWER, "exp-001", 22, 0.5, ONE_SLOT);
   const newer2 = appendExperiment(path, NEWER, "exp-002", 27, 0.55, ONE_SLOT);
   return { path, baseline, older1, older2, newer1, newer2 };

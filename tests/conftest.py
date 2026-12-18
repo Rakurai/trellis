@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from baseline_support import BaselineProject, SubstituteEngine
     from fake_agent import FakeAgent
     from studio_server import Studio
-    from trellis_studio.node_types import NodeTypeSource
+    from trellis_studio.completeness import NodeTypeSource
 
 LOOPBACK_BASE_URL = "http://127.0.0.1:8000"
 

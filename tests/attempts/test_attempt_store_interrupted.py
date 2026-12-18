@@ -1,4 +1,4 @@
-"""The attempt store records an interrupted attempt (slice #109, R3, R4, R7 as the store sees them).
+"""The attempt store records an interrupted attempt.
 
 The interface these tests fix, in the store module:
 

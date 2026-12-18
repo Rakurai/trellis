@@ -1,4 +1,4 @@
-"""A read of an external target never acts on state left under its `.git` (slice #260, S7.2, R6).
+"""A read of an external target never acts on state left under its `.git`.
 
 A target can hold Studio state it did not create here: a recorded attempt that still reads as running, or a file
 left in the state directory. A Studio project reconciles such an attempt with the engine's report and writes what it

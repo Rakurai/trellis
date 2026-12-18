@@ -1,20 +1,20 @@
-"""The engine adapter builds each attempt's import target and launches the real commands (live baseline slice 1).
-
-Requirements R1 and R2.
+"""The engine adapter builds each attempt's import target and launches the real commands.
 
 The interface these tests fix, all in `trellis_studio.engine_adapter`:
 
 - `EngineCommands(import_command, evaluate_command)`: the command prefixes that run `comfy-opt import` and
   `clo evaluate`. `EngineAdapter(commands, comfyui_address)` passes the address to both as `COMFYUI_URL`.
-- `LaunchRequest(run_id, target_dir, run_dir, workflow, seed, bindings, checks)`. `workflow` is the approved UI-format
-  bytes, `seed` the approval's seed, `bindings` `SlotBinding(slot, reference_file, purpose)` and `checks`
-  `Check(id, measure)`. `target_dir` does not exist yet, and `run_dir` is the engine's output root.
+- `LaunchRequest(run_id, target_dir, run_dir, workflow, seed, bindings, goal)`. `workflow` is the approved UI-format
+  bytes, `seed` the approval's seed, `bindings` `SlotBinding(slot, reference_file, purpose)` and `goal`
+  `Goal(axes, required_elements, optional_elements, forbidden_elements)`. `target_dir` does not exist yet, and
+  `run_dir` is the engine's output root.
 - `launch` writes the workflow beside the target as `workflow.json` and imports it with
   `<import command> import <workflow.json> <target_dir>`. It then overwrites `goal.yaml` and writes `bindings.yaml`
   (both as JSON, which is YAML), copies each bound reference under `input/`, sets
   `platform_config.output_root` in `clo/manifest.json` to `run_dir`, and starts
   `<evaluate command> evaluate -d <target_dir> -o json` with `COMFY_OPT_RUN_ID` set to the run id.
-- A failed import raises `EngineUnavailable` and starts nothing. Nothing the commands print is carried or logged.
+- A failed import raises `EngineUnavailable` and starts nothing. The engine's structured stderr message is carried;
+  other output is dropped, and nothing the commands print is logged.
 
 The stand-in commands are the substitute engine (`tests/substitute_engine.py`), given the template below as its
 import's template: three seed inputs (`3.seed`, `4.noise_seed` and `5.Rand_Seed`, since comfy-opt compares seed keys
@@ -24,16 +24,15 @@ word seed.
 
 import asyncio
 import json
-import logging
 from pathlib import Path
 
 import pytest
 
 from baseline_support import SubstituteEngine
 from trellis_studio.engine_adapter import (
-    Check,
     EngineAdapter,
     EngineUnavailable,
+    Goal,
     LaunchRequest,
     SlotBinding,
 )
@@ -70,7 +69,12 @@ def request(tmp_path: Path) -> LaunchRequest:
             SlotBinding("style_ref", tmp_path / "style.png", "structure"),
             SlotBinding("LoadImageMask 12", tmp_path / "mask.png", "mask"),
         ),
-        checks=(Check("c1", "aesthetic"), Check("c2", None), Check("c3", "adherence"), Check("c4", "aesthetic")),
+        goal=Goal(
+            axes=("aesthetic", "adherence"),
+            required_elements=("hat",),
+            optional_elements=("scarf",),
+            forbidden_elements=("watermark",),
+        ),
     )
 
 
@@ -107,6 +111,9 @@ def test_launch_imports_the_approved_workflow_into_a_new_target_and_writes_the_g
             {"node_id": "5", "key": "Rand_Seed", "value": 1234},
         ],
         "input_slots": [{"name": "style_ref", "node_id": "1"}, {"name": "LoadImageMask 12", "node_id": "12"}],
+        "required_elements": [{"name": "hat"}],
+        "optional_elements": [{"name": "scarf"}],
+        "forbidden_elements": [{"name": "watermark"}],
     }
     assert run.run_id == asked.run_id
     assert run.run_dir == asked.run_dir
@@ -156,13 +163,34 @@ def test_launch_starts_evaluate_on_the_target_with_the_run_id_and_the_address_af
     assert started.has_import_record is True
 
 
-def test_a_failed_import_is_an_unavailable_engine_that_starts_nothing_and_shows_none_of_its_output(
-    tmp_path: Path, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture
+def test_a_failed_import_shows_the_engines_structured_message_without_this_attempts_paths_and_starts_nothing(
+    tmp_path: Path, engine: SubstituteEngine
+) -> None:
+    asked = request(tmp_path)
+    engine.fail_import(
+        json.dumps(
+            {
+                "code": "bad_workflow",
+                "message": f"Cannot read {asked.target_dir}: no nodes in /private/var/x/y",
+                "details": {},
+            }
+        )
+    )
+
+    with pytest.raises(EngineUnavailable) as raised:
+        asyncio.run(adapter(engine).launch(asked))
+
+    assert str(raised.value) == "The render engine could not be started: Cannot read <path>: no nodes in <path>"
+    assert engine.launch_count() == 0
+
+
+def test_a_failed_import_without_a_structured_error_keeps_the_fixed_message(
+    tmp_path: Path, engine: SubstituteEngine
 ) -> None:
     engine.fail_import(STDERR_MARKER)
 
-    with caplog.at_level(logging.DEBUG), pytest.raises(EngineUnavailable) as raised:
+    with pytest.raises(EngineUnavailable) as raised:
         asyncio.run(adapter(engine).launch(request(tmp_path)))
 
-    assert STDERR_MARKER not in str(raised.value) + caplog.text
+    assert STDERR_MARKER not in str(raised.value)
     assert engine.launch_count() == 0

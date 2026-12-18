@@ -1,4 +1,4 @@
-"""Shared builders and readers for the external experiment output slot tests (slice #244)."""
+"""Shared builders and readers for the external experiment output slot tests."""
 
 import shutil
 from pathlib import Path

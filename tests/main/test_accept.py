@@ -1,4 +1,4 @@
-"""Accepting a qualifying result as Main revision 1 (slice #169, R3, R5, R6, R8 to R10), through real routes and real
+"""Accepting a result as Main revision 1, through real routes and real
 Git, with the substitute engine shaped to report real scores. The wire contract is in `main_support`. No real render.
 """
 
@@ -88,27 +88,17 @@ def test_accepting_publishes_revision_one_as_one_commit_with_the_documented_tree
         "source_attempt": attempt_id,
         "conversation_position": {"kind": "empty"},
     }
-    assert json.loads(blob(baseline.path, tip, EVIDENCE_RECORD)) == {
-        "format": 1,
-        "evaluation_version": "ev-1",
-        "verdicts": review["evidence"]["verdicts"],
-        "outputs": [
-            {
-                "slot_id": "output-1",
-                "index": 1,
-                "status": "scored",
-                "scores": {"aesthetic": 0.8125},
-                "detections": None,
-                "image": {"attempt_id": attempt_id, "slot_id": "output-1", "sha256": sha256(fake_png(1234))},
-            }
-        ],
-        "aggregates": {"aesthetic": 0.8125, "weighted_blend": 0.0},
-    }
+    evidence = json.loads(blob(baseline.path, tip, EVIDENCE_RECORD))
+    assert (evidence["format"], evidence["evaluation_version"], evidence["checks"]) == (1, "ev-1", {})
+    assert evidence["aggregates"] == {"aesthetic": 0.8125, "weighted_blend": 0.0}
+    (output,) = evidence["outputs"]
+    assert (output["slot_id"], output["status"]) == ("output-1", "scored")
+    assert output["scores"] == {"aesthetic": 0.8125}
+    assert output["image"] == {"attempt_id": attempt_id, "slot_id": "output-1", "sha256": sha256(fake_png(1234))}
     assert git(baseline.path, "status", "--porcelain") == ""
     assert revision["number"] == 1
     assert revision["source"] == review["source"]
     assert revision["workflow"] == review["evidence"]["workflow"]
-    assert revision["verdicts"] == review["evidence"]["verdicts"]
     assert [slot["image"]["kind"] for slot in revision["outputs"]] == ["available"]
     assert engine.launch_count() == 1
 
@@ -128,7 +118,7 @@ def test_the_revision_holds_no_image_bytes_engine_text_or_engine_path(
         assert b"substitute-image" not in content
 
 
-def test_a_revision_records_the_conversation_position_the_result_came_from_and_unknown_stays_unknown(
+def test_a_revision_records_the_conversation_position_the_result_came_from(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     agent = FakeAgent()
@@ -144,20 +134,6 @@ def test_a_revision_records_the_conversation_position_the_result_came_from_and_u
             "kind": "at_revision",
             "revision": 4,
         }
-
-    unknown_project = BaselineProject(baseline.path.parent / "unknown-position")
-    with open_studio(unknown_project.path, engine) as studio:
-        _, attempt_id = finished_result(studio, unknown_project, engine)
-        record = unknown_project.path / ".git" / "trellis-studio" / "attempts" / attempt_id / "attempt.json"
-        document = json.loads(record.read_text())
-        del document["conversation_position"]
-        record.write_text(json.dumps(document))
-
-        accept(studio, attempt_id, reviewed_token(studio, attempt_id)).raise_for_status()
-
-    assert json.loads(blob(unknown_project.path, "refs/heads/main", REVISION_RECORD))["conversation_position"] == {
-        "kind": "unknown"
-    }
 
 
 def test_retrying_acceptance_returns_the_same_revision_after_a_double_click_a_restart_and_a_renamed_project(
@@ -227,8 +203,6 @@ def test_two_interleaved_accepts_of_different_results_produce_one_revision_and_t
 def test_a_result_when_main_already_has_a_revision_is_refused_in_words_and_main_is_left_alone(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    # Slice #256 retires the `unqualified` case of the former parametrized test: quality warns and no longer refuses
-    # (see `test_operator_choice`). The `main_has_revision` case is kept with the same assertions.
     with open_studio(baseline.path, engine) as studio:
         _, earlier = finished_result(studio, baseline, engine)
         accept(studio, earlier, reviewed_token(studio, earlier)).raise_for_status()

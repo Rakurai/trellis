@@ -1,4 +1,4 @@
-"""The operator's confirmation of the real render (live baseline slice 2, R1 and R2), through real routes and real
+"""The operator's confirmation of the real render, through real routes and real
 Git, with the substitute engine as a separate process. No real render.
 
 Wire contract (Pydantic owns it; the generated OpenAPI document and TypeScript types are regenerated, never edited).

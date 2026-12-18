@@ -1,12 +1,13 @@
 import { Box, Typography } from "@mui/material";
 import { sectionLabel } from "./browseStyles";
+import { missingEvidenceLine } from "./RecordedAttemptDetails";
 import type { OutputEvidence, RetainedImage, RetainedOutput } from "./runQueries";
 
 /** One retained image, or the studio's words for why there is none. Both sides of a comparison use it. */
 export function RetainedPicture({ image, alt, thumb = false }: { image: RetainedImage; alt: string; thumb?: boolean }) {
   const size = thumb ? THUMB : 480;
-  if (image.kind !== "available") {
-    return <Typography sx={{ fontSize: 13, p: 2, maxWidth: size, border: "1px dashed #3A3F47", borderRadius: "8px" }}>{image.words}</Typography>;
+  if (image.status !== "available") {
+    return <Typography sx={{ fontSize: 13, p: 2, maxWidth: size, border: "1px dashed #3A3F47", borderRadius: "8px" }}>{image.message}</Typography>;
   }
   const picture = <Box component="img" src={image.url} alt={alt} sx={{ maxWidth: size, width: "100%", borderRadius: "8px", display: "block" }} />;
   // A thumbnail is a way in to the full image, which opens as it was retained.
@@ -22,14 +23,15 @@ export function RetainedPicture({ image, alt, thumb = false }: { image: Retained
 const evidenceText = { fontSize: 12.5, color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 
 /**
- * What the manifest records for one slot, as ordinary text: scores, checks, detections and the recorded error. Each part appears
+ * What the manifest records for one slot, as ordinary text: scores, checks, detections, missing evidence and the recorded error. Each part appears
  * only where the record has it, and none depends on the slot's image. The lines sit in a labeled group, so the surrounding
  * output list keeps one list item per slot.
  */
 export function OutputEvidenceDetails({ evidence, label }: { evidence: OutputEvidence; label: string }) {
   const scores = evidence.scores ? Object.entries(evidence.scores) : [];
   const detections = evidence.detections ? Object.entries(evidence.detections) : [];
-  if (scores.length === 0 && evidence.checks.length === 0 && detections.length === 0 && evidence.error === null) return null;
+  const missing = evidence.missing_evidence ?? [];
+  if (scores.length === 0 && evidence.checks.length === 0 && detections.length === 0 && missing.length === 0 && evidence.error === null) return null;
   return (
     <Box role="group" aria-label={`Recorded evidence · ${label}`} sx={{ mt: 0.5 }}>
       {scores.map(([axis, value]) => (
@@ -42,6 +44,9 @@ export function OutputEvidenceDetails({ evidence, label }: { evidence: OutputEvi
       ))}
       {detections.map(([element, verdict]) => (
         <Typography component="p" key={`detection ${element}`} sx={{ ...evidenceText, m: 0 }}>{`Detection ${element}: ${verdict}`}</Typography>
+      ))}
+      {missing.map((entry, position) => (
+        <Typography component="p" key={`missing ${position}`} sx={{ ...evidenceText, m: 0 }}>{missingEvidenceLine(entry)}</Typography>
       ))}
       {evidence.error !== null && <Typography component="p" sx={{ ...evidenceText, m: 0 }}>{`Error: ${evidence.error}`}</Typography>}
     </Box>
@@ -69,7 +74,7 @@ export function Outputs({ outputs, label = "Outputs", side = "", thumb = false }
       }
     >
       {outputs.map((output, position) => {
-        const corrupt = output.image.kind === "unavailable" && output.image.reason === "identity_mismatch";
+        const corrupt = output.image.status === "unavailable" && output.image.reason === "identity_mismatch";
         const slot = `Replica ${output.replica} · node ${output.node} · output ${output.index}`;
         const name = `${side}${corrupt ? `Unverified manifest entry · ${slot}` : slot}`;
         return (

@@ -1,7 +1,7 @@
 """Reviewing a result and accepting it as a Main revision.
 
 Git supplies objects, the ref compare-and-swap and the index and working tree update. The attempt store supplies the
-retained record and images, and qualification and the proposal blobs are the existing providers. This module supplies
+retained record and images, and the proposal blobs are the existing providers. This module supplies
 only what is acceptable, the evidence snapshot with its digest, and idempotency. Nothing here contacts ComfyUI, the
 engine or an attempt launch, and no Git or engine text reaches a response or a log.
 """
@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from trellis_studio.approval import CheckVerdictView, ReasonView, ResultSlot, ResultView, result_view
+from trellis_studio.approval import ResultSlot, ResultView, result_view
 from trellis_studio.attempt_store import Attempt, AttemptState, AttemptStore, SlotStatus
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import run_git
@@ -28,7 +28,6 @@ from trellis_studio.main_revision import (
     EvidenceOutput,
     RevisionSource,
     RevisionView,
-    missed_optional_targets,
     read_revision,
 )
 from trellis_studio.main_store import (
@@ -44,7 +43,7 @@ from trellis_studio.main_store import (
     RevisionRecord,
 )
 from trellis_studio.proposal import RUN_CONFIG_FILE, ProposalStore, WorkflowGraph, workflow_graph
-from trellis_studio.qualification import Cause
+from trellis_studio.recorded_evidence import CheckSummary
 
 logger = logging.getLogger("trellis_studio")
 
@@ -103,19 +102,16 @@ class AcceptanceWarning(BaseModel):
 
     kind: Literal["check_failed", "check_unverified", "image_unavailable"]
     message: str
-    check_id: str | None
-    label: str | None
+    check: str | None  # the engine's name for the check, as recorded
     slot_id: str | None
-    cause: Cause | None
 
 
 class AcceptanceEvidence(BaseModel):
     run_config_version: str
     evaluation_version: str
     workflow: WorkflowGraph | None
-    verdicts: list[CheckVerdictView]
+    checks: dict[str, CheckSummary]
     slots: list[ResultSlot]
-    missed_optional_targets: list[ReasonView]
     warnings: list[AcceptanceWarning]
     review_token: str
 
@@ -151,28 +147,27 @@ def _where(view: ResultView, slot_id: str | None) -> str:
 
 
 def _warnings(snapshot: _Snapshot) -> list[AcceptanceWarning]:
-    """The failed or unverified required checks, then the images already gone. Words only; nothing is rescored."""
+    """The checks the engine recorded as failed or unverified, then the images already gone. Words only; the
+    engine's statuses are repeated and nothing is judged here."""
     view = snapshot.view
     found = [
         AcceptanceWarning(
-            kind="check_failed" if reason.cause is Cause.FAILED else "check_unverified",
-            message=f"{reason.label} {'failed' if reason.cause is Cause.FAILED else 'could not be verified'} "
-            f"for {_where(view, reason.slot_id)}.",
-            check_id=reason.check_id,
-            label=reason.label,
-            slot_id=reason.slot_id,
-            cause=reason.cause,
+            kind="check_failed" if check.status == "failed" else "check_unverified",
+            message=f"{check.name} {'failed' if check.status == 'failed' else 'could not be verified'} "
+            f"for {_where(view, slot.slot_id)}." + (f" {check.reason}" if check.reason else ""),
+            check=check.name,
+            slot_id=slot.slot_id,
         )
-        for reason in view.qualification.reasons
+        for slot in view.slots
+        for check in slot.checks
+        if check.status in ("failed", "unverified")
     ]
     found.extend(
         AcceptanceWarning(
             kind="image_unavailable",
             message=f"The retained image of {_where(view, slot_id)} is no longer available.",
-            check_id=None,
-            label=None,
+            check=None,
             slot_id=slot_id,
-            cause=None,
         )
         for slot_id in snapshot.missing_images
     )
@@ -207,9 +202,8 @@ class AcceptanceService:
                 run_config_version=attempt.run_config_version,
                 evaluation_version=snapshot.view.evaluation_version,
                 workflow=workflow,
-                verdicts=snapshot.view.verdicts,
+                checks=snapshot.view.checks,
                 slots=snapshot.view.slots,
-                missed_optional_targets=missed_optional_targets(snapshot.view.verdicts),
                 warnings=_warnings(snapshot),
                 review_token=snapshot.token,
             )
@@ -315,24 +309,19 @@ class AcceptanceService:
         result = attempt.result
         if result is None:
             return None
-        config = await self._proposal.run_config(attempt.run_config_version)
         images = await asyncio.to_thread(self._images, attempt)
         try:
             tip = await asyncio.to_thread(self._main.tip)
         except MainUnreadable:
             raise StudioError(ErrorKind.MAIN_UNREADABLE, UNREADABLE_MESSAGE) from None
-        view = result_view(attempt, config.evaluation.checks, set(images))
+        view = result_view(attempt, set(images))
         evidence = Evidence(
             format=1,
             evaluation_version=result.evaluation_version,
-            verdicts=view.verdicts,
+            checks=view.checks,
             outputs=[
                 EvidenceOutput(
-                    slot_id=output.slot_id,
-                    index=output.index,
-                    status=output.status,
-                    scores=output.scores,
-                    detections=output.detections,
+                    **output.model_dump(exclude={"identity", "sha256"}),
                     image=EvidenceImage(
                         attempt_id=attempt.attempt_id,
                         slot_id=output.slot_id,

@@ -12,14 +12,8 @@ from typing import Annotated, Literal, Protocol
 from pydantic import BaseModel, Field
 
 
-class UnknownPosition(BaseModel):
-    """An attempt recorded before positions existed; nothing is guessed for it."""
-
-    kind: Literal["unknown"] = "unknown"
-
-
 class EmptyPosition(BaseModel):
-    """The thread had no record at all, which is a position and is not unknown."""
+    """The thread had no record at all."""
 
     kind: Literal["empty"] = "empty"
 
@@ -31,7 +25,7 @@ class RevisionPosition(BaseModel):
     revision: int
 
 
-ConversationPosition = Annotated[UnknownPosition | EmptyPosition | RevisionPosition, Field(discriminator="kind")]
+ConversationPosition = Annotated[EmptyPosition | RevisionPosition, Field(discriminator="kind")]
 
 
 class RecordCounted(Protocol):

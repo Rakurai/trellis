@@ -4,8 +4,8 @@ import { App } from "./App";
 import { fakeStudio } from "./fakeStudio";
 
 /*
- * Slice #165, R1-R5. A result opens in the workspace region of the sidebar, workspace and conversation layout. Its
- * content is unchanged and is covered by the Result tests that already exist (Qualification, PartialResult, Position,
+ * A result opens in the workspace region of the sidebar, workspace and conversation layout. Its
+ * content is unchanged and is covered by the Result tests that already exist (PartialResult, Position,
  * Interrupted); only its placement is claimed here. The location identifier of a result is `results/<attemptId>`, and
  * the backend decides that it exists (tests/test_result_location.py); this fake answers as the backend does.
  */
@@ -19,7 +19,6 @@ const attempt = {
   seeds: [1234],
   output_count: 1,
   bindings: [],
-  progress: null,
   link: "/results/a1",
   conversation_position: { kind: "unknown" },
   error_details: { state: "not_recorded" },
@@ -35,10 +34,7 @@ const attempt = {
         image: { kind: "available", url: "/api/project/attempts/a1/outputs/output-1/image" },
       },
     ],
-    verdicts: [
-      { check_id: "aesthetic-floor", label: "Aesthetic floor", kind: "required", scope: "per_output", slot_id: "output-1", verdict: "passed" },
-    ],
-    qualification: { qualifies: true, reasons: [] },
+    checks: { "required.hat": { status: "passed", passed: 1, failed: 0, unverified: 0 } },
   },
 };
 
@@ -67,7 +63,7 @@ test("the result opens in the workspace region between the sidebar and the conve
   expect(sidebar.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(workspace.compareDocumentPosition(conversation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(conversation).getByRole("heading", { name: "Integration" })).toBeVisible();
-  expect(within(result).getByText("All required checks passed")).toBeVisible();
+  expect(within(result).getByText("required.hat: passed (1 passed, 0 failed, 0 unverified)")).toBeVisible();
   expect(within(result).getByRole("img", { name: "Output 1" })).toBeVisible();
 });
 

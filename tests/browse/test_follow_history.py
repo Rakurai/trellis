@@ -1,11 +1,9 @@
-"""A selection follows its commit while history advances, and a run's baseline and abandonments are told apart
-(slice #248, S4.1 to S4.4, R1, R2 and R6).
+"""A selection follows its commit while history advances, and a run's baseline and abandonments are told apart.
 
 Wire contract added to the browse routes, in addition to `browse_support`'s:
 
 - Each run in `GET /api/project/runs` has `baseline`: `{"status": "measured", "commit", "primary_metric",
-  "primary_value"}` for a commit stating `CLO-Baseline: measured` and this run, `{"status": "unmeasured_start",
-  "commit"}` for the pinned producer's trailer-free `clo: start run <run>` commit, and `{"status": "not_recorded"}`
+  "primary_value"}` for a commit stating `CLO-Baseline: measured` and this run, and `{"status": "not_recorded"}`
   otherwise. The baseline is never an entry of `experiments`.
 - `GET /api/project/runs/{run id}/baseline` is the measured baseline: `{"run", "commit", "primary_metric",
   "primary_value", "image", "outputs"}` shaped as an experiment's, with the same image and output-slot unions. A run
@@ -31,7 +29,6 @@ from browse_history_support import (
     baseline_directory,
     baseline_image,
     begin_measured,
-    begin_unmeasured,
     empty_target,
     rewind,
     run_with_start,
@@ -83,7 +80,7 @@ def _baseline_detail(client: TestClient, target: OptimusTarget, run: str) -> dic
     return detail
 
 
-# --- Selection follows its commit while history advances (S4.1; passes today) ---------------------------------------
+# --- Selection follows its commit while history advances ---------------------------------------
 
 
 def test_an_earlier_selection_keeps_its_commit_outputs_and_subject_when_the_branch_gains_a_commit(
@@ -163,7 +160,7 @@ def test_a_commit_the_branch_no_longer_reaches_is_unavailable_and_never_replaced
     assert gone.status_code == 404 and error_kind(gone) == "run_not_found"
 
 
-# --- A measured baseline is shown separately, from the producer's own marker (S4.3) -----------------------------------
+# --- A measured baseline is shown separately, from the producer's own marker -----------------------------------
 
 
 def test_a_measured_baseline_is_listed_beside_its_run_with_its_primary_measure_and_not_as_an_experiment(
@@ -229,20 +226,6 @@ def test_a_measured_baseline_keeps_its_measure_when_its_media_is_missing_and_say
     assert image["message"]
 
 
-@pytest.mark.parametrize("manifest_run_id", ["exp-001", "run-20261201-101500", "other-baseline"])
-def test_a_baseline_manifest_that_does_not_state_baseline_is_not_attributed_to_the_run(
-    client: TestClient, tmp_path: Path, manifest_run_id: str
-) -> None:
-    target = empty_target(tmp_path / "target")
-    begin_measured(target, OLDER, manifest_run_id=manifest_run_id)
-    advance(target, OLDER, ExperimentSpec(1))
-
-    detail = _baseline_detail(client, target, OLDER)
-
-    image = detail["image"]
-    assert isinstance(image, dict) and image["status"] == "unavailable" and image["reason"] == "identity_mismatch"
-
-
 def test_a_baseline_directory_that_escapes_the_output_root_is_unsafe_and_serves_nothing(
     client: TestClient, tmp_path: Path
 ) -> None:
@@ -257,7 +240,7 @@ def test_a_baseline_directory_that_escapes_the_output_root_is_unsafe_and_serves_
 
     image = detail["image"]
     assert isinstance(image, dict) and image["status"] == "unavailable"
-    assert image["reason"] in {"unsafe_path", "identity_mismatch"}
+    assert image["reason"] == "unsafe_path"
 
 
 @pytest.mark.parametrize("marker", ["", "estimated", "Measured"])
@@ -293,21 +276,6 @@ def test_a_baseline_inherited_from_the_run_this_one_branched_from_is_not_this_ru
     assert [item["experiment"] for item in runs[target.branch(NEWER)]["experiments"]] == ["exp-002"]  # type: ignore[attr-defined]
 
 
-def test_the_pinned_producers_trailer_free_run_start_is_an_unmeasured_start_with_no_measure_or_image(
-    client: TestClient, tmp_path: Path
-) -> None:
-    target = empty_target(tmp_path / "target")
-    start = begin_unmeasured(target, OLDER)
-    advance(target, OLDER, ExperimentSpec(1))
-
-    runs = open_listed(client, target)
-    run = runs[target.branch(OLDER)]
-    reply = client.get(f"{RUNS}/{run['id']}/baseline")
-
-    assert run["baseline"] == {"status": "unmeasured_start", "commit": start}
-    assert reply.status_code == 404 and error_kind(reply) == "baseline_not_found"
-
-
 def test_a_run_with_neither_record_has_an_absent_baseline_and_still_lists_its_experiments_across_runs_that_repeat_ids(
     client: TestClient, tmp_path: Path
 ) -> None:
@@ -327,7 +295,7 @@ def test_a_run_with_neither_record_has_an_absent_baseline_and_still_lists_its_ex
         assert available_image(client, detail) == chosen.image
 
 
-# --- Abandonment is distinct from missing media (S4.3) ---------------------------------------------------------------
+# --- Abandonment is distinct from missing media ---------------------------------------------------------------
 
 
 def test_an_abandoned_record_states_its_recorded_reason_apart_from_the_missing_media(
@@ -367,7 +335,7 @@ def test_an_experiment_in_a_run_with_a_baseline_keeps_its_own_commit_identity_wh
     assert crossed.status_code == 404 and error_kind(crossed) == "experiment_not_found"
 
 
-# --- Browsing the baseline stays passive (S4.4, R6) ---------------------------------------------------------------
+# --- Browsing the baseline stays passive ---------------------------------------------------------------
 
 
 def test_browsing_the_baseline_and_an_advance_change_nothing_in_the_target_and_launch_nothing(

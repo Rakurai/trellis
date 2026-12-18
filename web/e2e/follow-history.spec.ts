@@ -9,7 +9,7 @@ import { expect, test } from "./studio";
 test.use({ viewport: { width: 1440, height: 1200 } });
 
 /*
- * Slice #248, S4.1, S4.3 and S4.4: an earlier experiment and its message subject stay put while the run's branch advances and
+ * An earlier experiment and its message subject stay put while the run's branch advances and
  * the page reloads with a cold viewer cache. Everything is built here with real Git and PNGs in a directory the test owns. The
  * target is read through the application only; the one write is the test's own commit on a disposable branch, made with Git
  * plumbing so the target's checkout stays as the viewer found it. The helpers repeat those of `browse-outputs.spec.ts`,
@@ -227,7 +227,6 @@ function buildTarget(path: string, marked = false): Built {
   const earlier = appendExperiment(path, OLDER, "exp-001", TWO_SLOTS);
   const abandoned = commitOnBranch(path, OLDER, experimentMessage(OLDER, "exp-002", "abandoned"));
 
-  commitOnBranch(path, NEWER, `clo: start run ${NEWER}`);
   appendExperiment(path, NEWER, "exp-001", ONE_SLOT);
   return { path, earlier, abandoned, baseline };
 }
@@ -289,11 +288,11 @@ test("an earlier experiment, its image and its message subject stay selected whe
   }
   expect(new Set(suffixes).size).toBe(2);
 
-  // The earlier run's start is a measured baseline of zero; the later run's start was not measured.
+  // The earlier run's baseline is a measured zero; the later run recorded none.
   await runs.getByRole("link", { name: `${BRANCH_PREFIX}${NEWER}`, exact: true }).click();
   const main = page.getByRole("main");
   const unmeasured = main.getByRole("region", { name: "Baseline" });
-  await expect(unmeasured).toContainText("not measured");
+  await expect(unmeasured).toContainText("records no baseline");
   await expect(unmeasured.getByRole("link")).toHaveCount(0);
   await expect(unmeasured).not.toContainText(METRIC);
 

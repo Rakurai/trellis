@@ -1,9 +1,9 @@
-"""One attributable retained image per record, or an explained absence (slice #234, S1.3, R4), on real routes and Git.
+"""One attributable retained image per record, or an explained absence, on real routes and Git.
 
-The image comes only from the output location the record names, inside the target's output directory, and only when
-the manifest found there carries the record's identity. A similar filename, an evaluator label or a low score
-decides nothing. The producer's manifest and output identities carry the experiment id, which repeats in every run,
-so the run is told apart by where the record locates the output.
+The image comes only from the output location the record's `CLO-Output-Dir` names, inside the target's output
+directory, and only when the file is the one the manifest found there records by digest. A similar filename, an
+evaluator label or a low score decides nothing, and the location's name is not compared with an experiment id: a
+repair kept under `<run>/<experiment>/attempt-2` reads like any other.
 """
 
 import json
@@ -14,7 +14,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from browse_history_support import baseline_image, begin_measured, empty_target
 from browse_support import (
+    RUNS,
     available_image,
     open_listed,
     read_experiment,
@@ -31,7 +33,6 @@ from optimus_target_support import (
     one_run,
     png_for,
     sha256,
-    two_runs,
 )
 
 OUTSIDE = png_for("outside-the-output-directory", 0)
@@ -55,29 +56,15 @@ def detail_of(
     return body
 
 
-@pytest.mark.parametrize(
-    "spec",
-    [
-        ExperimentSpec(1, evaluator_kind="stub"),
-        ExperimentSpec(1, evaluator_kind="pipeline"),
-        ExperimentSpec(
-            1,
-            evaluator_kind="pipeline",
-            scores={"weighted_blend": 0.0},
-            checks=[{"name": "detail", "status": "failed"}],
-        ),
-        ExperimentSpec(1, "revise", checks=[{"name": "detail", "status": "unverified"}]),
-    ],
-    ids=[
-        "the pinned stub evaluator",
-        "a later evaluator label",
-        "a later evaluator label, zero score and a failed check",
-        "a revise outcome with an unverified check",
-    ],
-)
 def test_the_evaluator_label_a_low_score_and_a_failed_check_do_not_hide_a_valid_image(
-    client: TestClient, tmp_path: Path, spec: ExperimentSpec
+    client: TestClient, tmp_path: Path
 ) -> None:
+    spec = ExperimentSpec(
+        1,
+        evaluator_kind="pipeline",
+        scores={"weighted_blend": 0.0},
+        checks=[{"name": "detail", "status": "failed"}],
+    )
     target = one_run(tmp_path / "target", spec)
 
     detail = detail_of(client, target)
@@ -179,13 +166,7 @@ def test_a_path_that_leaves_the_output_directory_is_isolated_and_nothing_outside
     assert all(name not in shown for name in ("secret.png", "outside.png", "outside-directory", str(tmp_path)))
 
 
-def manifest_of_another_experiment(target: OptimusTarget) -> None:
-    manifest = target.read_manifest(OLDER, 1)
-    manifest["run_id"] = "exp-002"
-    target.write_manifest(OLDER, 1, manifest)
-
-
-def output_identity_of_another_experiment(target: OptimusTarget) -> None:
+def output_identity_of_another_run(target: OptimusTarget) -> None:
     manifest = target.read_manifest(OLDER, 1)
     manifest["replicas"][0]["outputs"][0]["identity"]["run_id"] = "exp-002"  # type: ignore[index]
     target.write_manifest(OLDER, 1, manifest)
@@ -198,8 +179,7 @@ def image_replaced_after_the_manifest(target: OptimusTarget) -> None:
 @pytest.mark.parametrize(
     "arrange",
     [
-        pytest.param(manifest_of_another_experiment, id="a manifest that states another experiment"),
-        pytest.param(output_identity_of_another_experiment, id="an output identity that states another experiment"),
+        pytest.param(output_identity_of_another_run, id="an output identity that disagrees with its manifest"),
         pytest.param(image_replaced_after_the_manifest, id="an image whose digest is not the manifest's"),
     ],
 )
@@ -214,24 +194,29 @@ def test_an_image_whose_identity_does_not_match_the_record_is_isolated(
     assert unavailable_reason(detail) == "identity_mismatch"
 
 
-def test_a_manifest_and_image_that_are_valid_for_the_same_experiment_id_of_another_run_are_not_adopted(
+def test_each_execution_shows_the_images_of_its_own_recorded_directory_and_a_leftover_attempt_never_stands_in(
     client: TestClient, tmp_path: Path
 ) -> None:
-    """Both runs hold exp-001 with a manifest and identities that read `exp-001`. Only the location tells them apart."""
+    """A selected repair is kept beside the first execution under its own directory. Both attempts hold a valid
+    manifest and their images differ; each record shows the bytes of the directory it names."""
     target = build_target(
         tmp_path / "target",
         {
-            OLDER: [ExperimentSpec(1, output_subpath=f"{NEWER}/exp-001")],
-            NEWER: [ExperimentSpec(1)],
+            OLDER: [
+                ExperimentSpec(1, output_subpath=f"{OLDER}/exp-001/attempt-1"),
+                ExperimentSpec(2, output_subpath=f"{OLDER}/exp-001/attempt-2"),
+            ]
         },
     )
-
     runs = open_listed(client, target)
-    wrongly_located = detail_of(client, target, OLDER, 1, runs)
-    own = detail_of(client, target, NEWER, 1, runs)
 
-    assert unavailable_reason(wrongly_located) == "identity_mismatch"
-    assert available_image(client, own) == target.experiment(NEWER, 1).image
+    first = detail_of(client, target, OLDER, 1, runs)
+    repair = detail_of(client, target, OLDER, 2, runs)
+
+    assert target.output_directory(OLDER, 1).is_dir()  # the first attempt is still present
+    assert available_image(client, first) == target.experiment(OLDER, 1).image
+    assert available_image(client, repair) == target.experiment(OLDER, 2).image
+    assert target.experiment(OLDER, 1).image != target.experiment(OLDER, 2).image
 
 
 def test_a_layout_this_studio_does_not_support_is_isolated_and_the_record_stays_visible(
@@ -247,21 +232,6 @@ def test_a_layout_this_studio_does_not_support_is_isolated_and_the_record_stays_
     assert unavailable_reason(detail) == "unsupported_layout"
 
 
-def test_an_experiment_never_shows_the_image_of_another_run_even_when_its_output_directory_points_there(
-    client: TestClient, tmp_path: Path
-) -> None:
-    target = two_runs(tmp_path / "target")
-    shutil.rmtree(target.output_directory(OLDER, 1))
-    target.output_directory(OLDER, 1).symlink_to(target.output_directory(NEWER, 1), target_is_directory=True)
-
-    runs = open_listed(client, target)
-    detail = detail_of(client, target, OLDER, 1, runs)
-
-    unavailable_reason(detail)
-    other = detail_of(client, target, NEWER, 1, runs)
-    assert available_image(client, other) == target.experiment(NEWER, 1).image
-
-
 def test_a_damaged_experiment_does_not_affect_the_others_in_its_run(client: TestClient, tmp_path: Path) -> None:
     target = build_target(tmp_path / "target", {OLDER: [ExperimentSpec(1), ExperimentSpec(2), ExperimentSpec(3)]})
     target.image_file(OLDER, 2).unlink()
@@ -273,3 +243,13 @@ def test_a_damaged_experiment_does_not_affect_the_others_in_its_run(client: Test
         shown[number] = detail["image"]["status"]
 
     assert shown == {1: "available", 2: "unavailable", 3: "available"}
+
+
+def test_a_baseline_reads_from_the_directory_its_record_names(client: TestClient, tmp_path: Path) -> None:
+    target = empty_target(tmp_path / "target")
+    begin_measured(target, OLDER, output_dir=f"{OLDER}/baseline/attempt-2")
+    run = open_listed(client, target)[target.branch(OLDER)]
+
+    detail = client.get(f"{RUNS}/{run['id']}/baseline").json()
+
+    assert available_image(client, detail) == baseline_image(OLDER)

@@ -10,13 +10,7 @@ interface CheckDraft {
   id: string;
   label: string;
   kind: Check["kind"];
-  scope: Check["scope"];
   measure: string;
-  threshold: "" | "score" | "detection";
-  value: string;
-  direction: "" | "at_least" | "at_most";
-  holdsWhen: "" | "present" | "absent";
-  evidence: "" | "axis_score" | "detection";
 }
 
 interface Draft {
@@ -24,23 +18,10 @@ interface Draft {
   checks: CheckDraft[];
   seeds: string;
   outputCount: string;
-  constraints: string;
 }
 
 function checkDraft(check: Check): CheckDraft {
-  const { threshold } = check;
-  return {
-    id: check.id,
-    label: check.label,
-    kind: check.kind,
-    scope: check.scope,
-    measure: check.measure ?? "",
-    threshold: threshold?.kind ?? "",
-    value: threshold?.kind === "score" ? String(threshold.value) : "",
-    direction: threshold?.kind === "score" ? threshold.direction : "",
-    holdsWhen: threshold?.kind === "detection" ? threshold.holds_when : "",
-    evidence: check.evidence ?? "",
-  };
+  return { id: check.id, label: check.label, kind: check.kind, measure: check.measure ?? "" };
 }
 
 /** The form starts from the displayed version, or empty before the first save. */
@@ -51,28 +32,11 @@ function draftOf(version: VersionView | undefined): Draft {
     checks: (config?.evaluation.checks ?? []).map(checkDraft),
     seeds: (config?.budget.seeds ?? []).join(", "),
     outputCount: config?.budget.output_count == null ? "" : String(config.budget.output_count),
-    constraints: (config?.constraints ?? []).join("\n"),
   };
-}
-
-/** A draft threshold that is not fully stated is saved as no threshold, and readiness names the check. */
-function thresholdOf(draft: CheckDraft): Check["threshold"] {
-  if (draft.threshold === "score" && draft.value.trim() !== "" && draft.direction !== "")
-    return { kind: "score", value: Number(draft.value), direction: draft.direction };
-  if (draft.threshold === "detection" && draft.holdsWhen !== "") return { kind: "detection", holds_when: draft.holdsWhen };
-  return null;
 }
 
 function checkOf(draft: CheckDraft): Check {
-  return {
-    id: draft.id,
-    label: draft.label,
-    kind: draft.kind,
-    scope: draft.scope,
-    measure: draft.measure.trim() || null,
-    threshold: thresholdOf(draft),
-    evidence: draft.evidence || null,
-  };
+  return { id: draft.id, label: draft.label, kind: draft.kind, measure: draft.measure.trim() || null };
 }
 
 const wholeNumber = /^\d+$/;
@@ -91,7 +55,6 @@ function requestOf(draft: Draft): Save["request"] | string {
     checks: draft.checks.map(checkOf),
     seeds: seedWords.map(Number),
     output_count: count === "" ? null : Number(count),
-    constraints: draft.constraints.split("\n").map((line) => line.trim()).filter((line) => line !== ""),
   };
 }
 
@@ -152,73 +115,13 @@ function CheckFields({
         value={draft.kind}
         onChange={(kind) => onChange({ kind: kind as Check["kind"] })}
         choices={[
-          ["required", "Required"],
-          ["optional_target", "Optional target"],
-        ]}
-      />
-      <Select
-        label="Scope"
-        value={draft.scope}
-        onChange={(scope) => onChange({ scope: scope as Check["scope"] })}
-        choices={[
-          ["per_output", "Each output"],
-          ["aggregate", "Set of outputs"],
+          ["score_axis", "Score axis"],
+          ["required_element", "Required element"],
+          ["optional_element", "Optional element"],
+          ["forbidden_element", "Forbidden element"],
         ]}
       />
       <TextField size="small" label="Measure" value={draft.measure} onChange={(event) => onChange({ measure: event.target.value })} />
-      <Select
-        label="Threshold type"
-        value={draft.threshold}
-        onChange={(threshold) => onChange({ threshold: threshold as CheckDraft["threshold"] })}
-        choices={[
-          ["", "Not set"],
-          ["score", "Score"],
-          ["detection", "Detection"],
-        ]}
-      />
-      {draft.threshold === "score" && (
-        <>
-          <TextField
-            size="small"
-            type="number"
-            label="Threshold value"
-            value={draft.value}
-            onChange={(event) => onChange({ value: event.target.value })}
-          />
-          <Select
-            label="Direction"
-            value={draft.direction}
-            onChange={(direction) => onChange({ direction: direction as CheckDraft["direction"] })}
-            choices={[
-              ["", "Not set"],
-              ["at_least", "At least"],
-              ["at_most", "At most"],
-            ]}
-          />
-        </>
-      )}
-      {draft.threshold === "detection" && (
-        <Select
-          label="Holds when"
-          value={draft.holdsWhen}
-          onChange={(holdsWhen) => onChange({ holdsWhen: holdsWhen as CheckDraft["holdsWhen"] })}
-          choices={[
-            ["", "Not set"],
-            ["present", "Present"],
-            ["absent", "Absent"],
-          ]}
-        />
-      )}
-      <Select
-        label="Evidence"
-        value={draft.evidence}
-        onChange={(evidence) => onChange({ evidence: evidence as CheckDraft["evidence"] })}
-        choices={[
-          ["", "Unverified"],
-          ["axis_score", "Per-axis score"],
-          ["detection", "Detection"],
-        ]}
-      />
       <Button size="small" onClick={onRemove}>
         {`Remove check ${number}`}
       </Button>
@@ -290,18 +193,7 @@ export function ProposalForm({
               ...draft,
               checks: [
                 ...draft.checks,
-                {
-                  id: nextCheckId(draft.checks),
-                  label: "",
-                  kind: "required",
-                  scope: "per_output",
-                  measure: "",
-                  threshold: "",
-                  value: "",
-                  direction: "",
-                  holdsWhen: "",
-                  evidence: "",
-                },
+                { id: nextCheckId(draft.checks), label: "", kind: "score_axis", measure: "" },
               ],
             })
           }
@@ -319,15 +211,6 @@ export function ProposalForm({
           onChange={(event) => setDraft({ ...draft, outputCount: event.target.value })}
         />
       </Box>
-      <TextField
-        size="small"
-        multiline
-        minRows={2}
-        label="Constraints"
-        helperText="One per line."
-        value={draft.constraints}
-        onChange={(event) => setDraft({ ...draft, constraints: event.target.value })}
-      />
       {problem && <Alert severity="error">{problem}</Alert>}
       <Box>
         <Button type="submit" variant="contained" disabled={pending}>

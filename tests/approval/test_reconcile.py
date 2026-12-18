@@ -1,4 +1,4 @@
-"""A finished attempt releases its branch without anyone having to open it (slice #65, R5, review finding D1)."""
+"""A finished attempt releases its branch without anyone having to open it."""
 
 from attempt_support import approve
 from baseline_support import BaselineProject, SubstituteEngine, complete_run_config, open_studio, wait_until

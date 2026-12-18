@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from trellis_studio.attempt_store import Attempt, AttemptStore, Binding, EngineRun
+from trellis_studio.conversation_position import EmptyPosition
 
 STARTED = datetime(2026, 1, 1, 12, 30, tzinfo=UTC)
 
@@ -30,4 +31,5 @@ def create(
         output_count=2,
         bindings=BINDINGS,
         launch=launcher,
+        conversation_position=EmptyPosition(),
     )

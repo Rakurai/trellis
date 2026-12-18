@@ -4,7 +4,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * A failed or unrecognized run explains itself in words (live baseline slice 1, R4 and R5). The wire contract these
+ * A failed or unrecognized run explains itself in words. The wire contract these
  * tests fake, which Pydantic owns: an attempt view has `explanation`, null or `{ code, text }`. `code` is one of a
  * closed set the server owns and `text` is the fixed plain-words sentence the server chose; the page shows `text` as
  * given in the Result region, for a failed (complete, no scored slot) attempt and for an interrupted one, and shows
@@ -20,7 +20,6 @@ const attempt = (state: "complete" | "interrupted", explanation: object | null) 
   seeds: [1],
   output_count: 1,
   bindings: [],
-  progress: null,
   link: "/results/a1",
   failed: state === "complete",
   conversation_position: { kind: "unknown" },
@@ -29,8 +28,8 @@ const attempt = (state: "complete" | "interrupted", explanation: object | null) 
   result: {
     evaluation_version: "ev-1",
     slots: [{ slot_id: "output-1", index: 1, status: "missing" }],
-    verdicts: [],
-    evidence: { kind: "unrecorded" }, qualification: { qualifies: false, reasons: [] },
+    checks: {},
+    evidence: { kind: "unrecorded" },
   },
 });
 

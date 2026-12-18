@@ -12,38 +12,33 @@ nothing the agent sent.
       {"kind": "result", "attempt_id", "state", "run_config_version", "explanation", "explanation_text",
        "error_details": {"state": "not_recorded"}
                         | {"state": "recorded", "phase", "code", "message", "node_id", "prose"},
-       "result": null | {"evidence", "qualifies", "aggregates", "checks",
-                         "outputs": [{"slot_id", "index", "status", "scores", "detections", "checks", "image"}],
-                         "verdicts": [{"check_id", "label", "kind", "scope", "measure", "threshold", "slot_id",
-                                       "verdict", "score"}]}}
+       "result": null | {"evidence", "aggregates", "checks",
+                         "outputs": [{"slot_id", "index", "status", "scores", "checks", "image"}]}}
 
   `state` is `running`, `complete` or `interrupted`. `explanation` is the closed code of a failed run and
   `explanation_text` its words, both null otherwise. `error_details` is what the engine recorded of a failure or of
   unscored outputs, each field null where the record states none: the failure's `phase`, `code`, `message` and
   `node_id` and the manifest's `prose` object. `not_recorded` says the attempt kept none. `aggregates`, each output's
-  `scores` (axis to number) and `detections` (`[{"element", "evidence"}]`) are what the attempt retained, null where it
-  retained none. An output's `checks` is the engine's own per-output checks as the manifest recorded them,
-  `[{"name", "status", "reason"}]` with `status` `passed`, `failed` or `unverified` and `reason` null where none was
+  `scores` (axis to number) are what the attempt retained, null where it retained none. An output's `checks` is the
+  engine's own per-output checks as the manifest recorded them, `[{"name", "status", "reason"}]` with `status`
+  `passed`, `failed` or `unverified` and `reason` null where none was
   recorded (an unverified check may say why, as `analyst_not_configured`), `[]` where the engine recorded an empty list
   for the output and null where the output states no checks or is missing. The result's own `checks` is the manifest's
   aggregate map, each check name to `{"status", "passed", "failed", "unverified"}` with the last three the engine's
-  counts, `{}` where it recorded none. Both are evidence apart from the Studio `verdicts` and change none of them.
-  `image` is
+  counts, `{}` where it recorded none. Studio computes no verdict. An output also carries `detections` (element to
+  `present`, `absent` or `not_judged`), `missing_evidence` and `metrics` where the engine recorded them. `image` is
   `{"state": "available", "attempt_id", "slot_id"}` when `read_image` can return the slot's retained image and
-  `{"state": "unavailable"}` otherwise. A verdict row carries its check's recorded
-  `label`, `kind`, `scope`, `measure` and `threshold` beside the `verdict` (`passed`, `failed` or `unverified`) and
-  the `score` the check's measure scored when it is judged on a score and the result is not placeholder evidence. An
-  id that names no attempt, or is not shaped like one, is refused with reason `not_found`, and arguments that do not
-  validate with `invalid_input`.
+  `{"state": "unavailable"}` otherwise. An id that names no attempt, or is not shaped like one, is refused with reason
+  `not_found`, and arguments that do not validate with `invalid_input`.
 - `list_main_revisions` (no arguments) answers `{"revisions": [{"number", "source_attempt", "run_config_version"}]}`
   oldest first, and `{"revisions": []}` while Main is empty.
 - `read_main_revision` takes `{"number": int}` and answers `{"kind": "revision", "number", "source_attempt",
-  "run_config_version", "evaluation_version", "verdicts": [{"check_id", "label", "kind", "scope", "slot_id",
-  "verdict"}], "outputs": [{"slot_id", "index", "status", "scores", "detections", "image"}], "aggregates"}` from the
+  "run_config_version", "evaluation_version", "outputs": [{"slot_id", "index", "status", "scores", "checks",
+  "detections", "image"}], "aggregates", "checks"}` from the
   revision's recorded evidence. A number with no revision is refused with `not_found`.
-- `list_forks` (no arguments) answers `{"forks": [...]}` in the order of the fork list route: a readable fork is
-  `{"state": "ready", "fork_id", "title", "origin_attempt_id", "run_config_version", "created_at"}` where `title` is the
-  one the operator sees, and a damaged one is `{"state": "damaged", "fork_id"}`.
+- `list_forks` (no arguments) answers `{"forks": [...]}` in the order of the fork list route: a fork is
+  `{"fork_id", "title", "origin_attempt_id", "run_config_version", "created_at"}` where `title` is the
+  one the operator sees.
 - A failure to read what an operation needs (an unreadable attempt record, an unreadable Main) is a refusal with reason
   `unavailable` in words, and the reply and the project carry on.
 """
@@ -60,7 +55,6 @@ from baseline_support import (
     SLOT,
     BaselineProject,
     SubstituteEngine,
-    as_retained_before_evaluator_kinds,
     complete_run_config,
 )
 from fork_support import FORKS, edit_record, post_fork, state_dir
@@ -72,7 +66,6 @@ FILENAME = "PLANT-filename-71d2.png"
 FORK_TITLE = "PLANT-fork-title-71d2"
 AXIS = "PLANT-axis-71d2"
 ELEMENT = "PLANT-element-71d2"
-EVIDENCE = "PLANT-evidence-71d2"
 WIDGET_TEXT = "PLANT-widget-71d2"
 LABEL = "PLANT-label-71d2"
 RAW_RECORD = "PLANT-raw-record-71d2"
@@ -81,7 +74,6 @@ PLANTED = {
     "fork title": FORK_TITLE,
     "score axis": AXIS,
     "detection element": ELEMENT,
-    "detection evidence": EVIDENCE,
     "widget text": WIDGET_TEXT,
     "revision label": LABEL,
     "engine message": DIAGNOSTIC,
@@ -115,50 +107,41 @@ def judged_attempt(
     config: dict[str, object] | None = None,
     workflow: bytes | None = None,
 ) -> tuple[str, str]:
-    """A version and its complete attempt, judged against the thresholds. Returns (version, attempt id)."""
+    """A version and its complete attempt. Returns (version, attempt id)."""
     launched = engine.launch_count()
     version = baseline.commit(config, workflow) if workflow is not None else baseline.commit(config)
     attempt_id = str(approve(studio, version).json()["attempt_id"])
     engine.await_launches(launched + 1)
     engine.release_render()
     await_complete(studio, attempt_id)
-    as_retained_before_evaluator_kinds(baseline.path, attempt_id)
     return version, attempt_id
 
 
 def plant_result(baseline: BaselineProject, attempt_id: str) -> None:
-    """Put an engine-authored score axis, detection element and evidence reference in the retained result."""
+    """Put an engine-authored score axis and detection element in the retained result."""
 
     def change(record: dict[str, Any]) -> None:
         output = record["result"]["outputs"][0]
         output["scores"][AXIS] = 0.25
-        output["detections"] = [{"element": ELEMENT, "evidence": EVIDENCE}]
+        output["detections"] = {ELEMENT: "present"}
 
     edit_record(baseline, attempt_id, change)
 
 
 def plant_revision_evidence(attempt_id: str) -> dict[str, object]:
-    """Main's evidence for a result, whose check label and score axes are text the studio kept."""
+    """Main's evidence for a result, whose check name, detection element and score axes are text the studio kept."""
     evidence: dict[str, object] = {
         "format": 1,
         "evaluation_version": "ev-1",
-        "verdicts": [
-            {
-                "check_id": "aesthetic-floor",
-                "label": LABEL,
-                "kind": "required",
-                "scope": "per_output",
-                "slot_id": "output-1",
-                "verdict": "passed",
-            }
-        ],
+        "checks": {LABEL: {"status": "failed", "passed": 0, "failed": 1, "unverified": 0}},
         "outputs": [
             {
                 "slot_id": "output-1",
                 "index": 1,
                 "status": "scored",
                 "scores": {AXIS: 0.9},
-                "detections": [{"element": ELEMENT, "evidence": EVIDENCE}],
+                "checks": [{"name": LABEL, "status": "failed", "reason": None}],
+                "detections": {ELEMENT: "present"},
                 "image": None,
             }
         ],

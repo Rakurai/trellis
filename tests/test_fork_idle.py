@@ -1,13 +1,9 @@
-"""A fork is idle and has no execution path (slice #170, R9), through real routes and real Git, with the engine a
-substitute process whose launches are counted and a node type source that counts how often ComfyUI is asked.
+"""A fork is idle and has no execution path, through real routes and real Git, with the engine a substitute process
+whose launches are counted and a node type source that counts how often ComfyUI is asked.
 
-- The fork command reads and writes without launching: no engine launch, no question to ComfyUI and no agent
-  request. Viewing the fork, its conversation, its proposal line and its location launches nothing either.
-- A version that exists only on a fork's line is refused by approve and by Run again, in words, with the reason
-  `fork_is_idle` (409), before any currency or completeness check. Nothing launches.
-- The studio's exact set of mutating routes grows by the fork command, in slice #184 the fork's message and stop
-  routes, in slice #198 the title route, which rewrites one field of a fork's own record, and Main acceptance's accept
-  route (#169), and nothing else, so no new route can start a render.
+Forking and viewing a fork launch nothing, and a version that exists only on a fork's line is refused by approve and by
+Run again with `fork_is_idle` before any currency or completeness check. The studio's set of mutating routes is fixed,
+so no new route can start a render.
 """
 
 from pathlib import Path
@@ -44,14 +40,13 @@ MUTATING = {
     ("POST", "/api/project/forks"),
     ("POST", "/api/project/forks/{fork_id}/messages"),
     ("POST", "/api/project/forks/{fork_id}/replies/{reply_id}/stop"),
-    # Accepting only reads the retained attempt, the proposal blobs and Main; it never reaches the engine (#169).
     ("POST", "/api/project/attempts/{attempt_id}/acceptance"),
     ("PUT", "/api/project/forks/{fork_id}/title"),
 }
 
 
 def fork_only_version(project: Path, fork_id: str, inherited: str) -> str:
-    """A version on the fork's line that the Integration line does not hold, as a later slice's save will make."""
+    """A version on the fork's line that the Integration line does not hold, as a later save will make."""
     tree = git(project, "rev-parse", f"{inherited}^{{tree}}")
     identity = ("-c", "user.name=t", "-c", "user.email=t@example.com")
     child = git(project, *identity, "commit-tree", tree, "-p", inherited, "-m", "A later version on the fork")
@@ -97,9 +92,7 @@ def test_approving_or_running_again_a_version_that_exists_only_on_a_forks_line_i
         again = run_again(studio, attempt_id)
 
         for refused in (approval, again):
-            status, kind, message = error_of(refused)
-            assert (status, kind) == (409, "fork_is_idle")
-            assert len(message.split()) >= 4
+            assert error_of(refused)[:2] == (409, "fork_is_idle")
     assert engine.launch_count() == 1
 
 
@@ -133,7 +126,7 @@ def test_the_forks_inherited_version_is_still_the_integration_versions_and_appro
     assert engine.launch_count() == 1
 
 
-def test_the_only_new_mutating_routes_are_the_fork_command_its_conversation_and_title_and_start_no_render() -> None:
+def test_the_mutating_routes_are_a_fixed_set_and_none_starts_a_render_for_a_fork() -> None:
     mutating = {
         (method, route.path)
         for route in create_app().routes

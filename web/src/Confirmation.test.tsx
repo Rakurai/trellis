@@ -4,7 +4,7 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * The real-render confirmation (live baseline slice 2, R1 and R2). The wire contract these tests fake, which Pydantic
+ * The real-render confirmation. The wire contract these tests fake, which Pydantic
  * owns:
  *   POST /api/project/approvals {version, confirmed_real_render}                    -> the attempt view
  *   POST /api/project/attempts/{id}/run-again {confirmed_real_render}               -> the attempt view
@@ -25,7 +25,6 @@ const attempt = (id: string, over: object = {}) => ({
   seeds: [1234],
   output_count: 1,
   bindings: [],
-  progress: { completed: 0, total: 1 },
   link: `/results/${id}`,
   conversation_position: { kind: "unknown" },
   error_details: { state: "not_recorded" },
@@ -36,13 +35,11 @@ const attempt = (id: string, over: object = {}) => ({
 const failedAttempt = attempt("a1", {
   state: "complete",
   failed: true,
-  progress: null,
   result: {
     evaluation_version: "ev-1",
     slots: [{ slot_id: "output-1", index: 1, status: "missing" }],
-    verdicts: [],
+    checks: {},
     evidence: { kind: "unrecorded" },
-    qualification: { qualifies: false, reasons: [] },
   },
 });
 

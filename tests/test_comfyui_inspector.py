@@ -1,6 +1,6 @@
 """The production source of installed node types, against a fake ComfyUI at the HTTP boundary (no real ComfyUI).
 
-Slice #120, R4: `ComfyUIInspector` is the `NodeTypeSource` the studio composes. It answers which node types ComfyUI
+`ComfyUIInspector` is the `NodeTypeSource` the studio composes. It answers which node types ComfyUI
 has installed and nothing else; links, node types, slot names and outputs are judged by the completeness rule.
 """
 

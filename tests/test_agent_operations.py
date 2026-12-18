@@ -40,7 +40,7 @@ INCOMPLETE = {
     ("slot_unbound", "Structure"),
     ("seeds_missing", "seeds"),
     ("output_count_invalid", "output count"),
-    ("no_required_check", "evaluation"),
+    ("no_score_axis", "evaluation"),
 }
 
 
@@ -370,7 +370,6 @@ def test_nothing_the_agent_sends_or_reads_is_logged_beyond_operation_names_and_c
     document = workflow_document()
     document["nodes"][0]["widgets_values"] = ["CANARY-WIDGET-77"]  # type: ignore[index]
     draft = complete_draft(reference, workflow=document)
-    draft["constraints"] = ["CANARY-CONSTRAINT-77"]
     draft["checks"][0]["label"] = "CANARY-LABEL-77"  # type: ignore[index]
 
     session.reply.call("list_references")

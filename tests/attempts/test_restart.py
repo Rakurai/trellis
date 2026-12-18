@@ -1,12 +1,11 @@
-"""Surviving a restart and showing an interrupted attempt (slice #109, R1-R7), through real routes. The substitute
+"""Surviving a restart and showing an interrupted attempt, through real routes. The substitute
 engine is a separate process that outlives each studio; a studio is closed and reopened with `open_studio`.
 
 Wire contract (Pydantic owns it). `state` gains a terminal value, `interrupted`, beside `running` and `complete`. An
-interrupted attempt has `progress` null and a `result` of the same shape as a complete attempt's. The engine reports
-neither progress nor finished outputs before its manifest (live baseline slice 1), so an interrupted attempt keeps no
+interrupted attempt has a `result` of the same shape as a complete attempt's. The engine reports
+neither progress nor finished outputs before its manifest, so an interrupted attempt keeps no
 outputs and every declared slot is `missing`. The result's `evaluation_version` is the one the approved run config
-declares, because no manifest reported one. Qualification is derived as for any result, so a check over a missing slot
-is `unverified` (`missing_evidence`) and the result does not qualify. Approving the same version again returns the
+declares, because no manifest reported one. Approving the same version again returns the
 interrupted attempt. It is terminal, so it does not hold the branch, and it is never relaunched.
 
 Assumptions (PROVISIONAL, all of them kept at the adapter):
@@ -18,8 +17,7 @@ Assumptions (PROVISIONAL, all of them kept at the adapter):
 - A12. The report is read after the process is observed gone, never before. A manifest decides finished whatever the
   process is doing, and a terminal `failed` status with no manifest is a run that ended without output whatever the
   process is doing. Only a run with neither, whose process is gone, is interrupted. A status or manifest in a shape the
-  adapter does not know is a typed failure while the process is alive; when the process is gone it is interrupted
-  (slice #138).
+  adapter does not know is a typed failure while the process is alive; when the process is gone it is interrupted.
 """
 
 import json
@@ -29,7 +27,6 @@ import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -49,22 +46,16 @@ from baseline_support import (
     BaselineProject,
     SubstituteEngine,
     allow_outputs,
-    as_retained_before_evaluator_kinds,
     batch_config,
     complete_run_config,
     open_studio,
     wait_until,
 )
 from download_support import available_image
-from qualification_support import at_least
 from substitute_engine import SCORES, fake_png
 
 
-def reasons(attempt: dict[str, Any]) -> list[tuple[str, str | None, str]]:
-    return [(r["check_id"], r["slot_id"], r["cause"]) for r in attempt["result"]["qualification"]["reasons"]]
-
-
-def test_a_restart_while_the_engine_runs_shows_the_same_attempt_and_its_progress_and_launches_nothing(
+def test_a_restart_while_the_engine_runs_shows_the_same_attempt_and_launches_nothing(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     version = baseline.commit()
@@ -76,7 +67,6 @@ def test_a_restart_while_the_engine_runs_shows_the_same_attempt_and_its_progress
 
         assert shown["attempt_id"] == attempt_id
         assert shown["state"] == "running"
-        assert shown["progress"] == {"completed": 0, "total": 1}
         assert shown["result"] is None
         assert approve(reopened, version).json()["attempt_id"] == attempt_id
         assert engine.launch_count() == 1
@@ -104,12 +94,10 @@ def test_an_engine_that_finishes_while_the_studio_is_offline_shows_its_retained_
 
     with open_studio(baseline.path, engine) as reopened:
         view(reopened, attempt_id)  # the first read retains the finished result
-        as_retained_before_evaluator_kinds(baseline.path, attempt_id)
         shown = view(reopened, attempt_id)
         image = reopened.get(shown["result"]["slots"][0]["image"]["url"])
 
     assert shown["state"] == "complete"
-    assert shown["progress"] is None
     assert shown["result"]["slots"] == [
         {
             "slot_id": "output-1",
@@ -119,8 +107,6 @@ def test_an_engine_that_finishes_while_the_studio_is_offline_shows_its_retained_
             "image": available_image(attempt_id, "output-1", fake_png(1234)),
         }
     ]
-    assert [(v["check_id"], v["verdict"]) for v in shown["result"]["verdicts"]] == [("aesthetic-floor", "passed")]
-    assert shown["result"]["qualification"] == {"qualifies": True, "reasons": []}
     assert image.content == fake_png(1234)
     assert engine.launch_count() == 1
     if lingers:
@@ -149,12 +135,8 @@ def test_an_engine_that_is_gone_before_any_terminal_report_is_interrupted_and_ne
 
     assert shown["state"] == "interrupted"
     assert shown["attempt_id"] == attempt_id
-    assert shown["progress"] is None
     assert shown["result"]["evaluation_version"] == EVALUATION_VERSION
     assert shown["result"]["slots"] == [{"slot_id": "output-1", "index": 1, "status": "missing"}]
-    assert shown["result"]["qualification"]["qualifies"] is False
-    assert reasons(shown) == [("aesthetic-floor", "output-1", "missing_evidence")]
-    assert [v["verdict"] for v in shown["result"]["verdicts"]] == ["unverified"]
     assert again.status_code == 200
     assert again.json() == shown
     assert config["attempt_id"] == attempt_id and config["can_approve"] is False
@@ -207,7 +189,7 @@ def test_an_interrupted_batch_keeps_no_outputs_because_the_engine_reports_no_pro
 ) -> None:
     allow_outputs(3, monkeypatch, engine)
     engine.report(ending="crash")
-    version = baseline.commit(batch_config(check("floor", "aesthetic", at_least(0.5))))
+    version = baseline.commit(batch_config(check("floor", "aesthetic")))
     with open_studio(baseline.path, engine) as first:
         attempt_id, run_dir, run_id = started_attempt(first, engine, version)
         engine.release_render()
@@ -223,10 +205,6 @@ def test_an_interrupted_batch_keeps_no_outputs_because_the_engine_reports_no_pro
     assert shown["state"] == "interrupted"
     assert after == shown
     assert slots == [{"slot_id": f"output-{n}", "index": n, "status": "missing"} for n in (1, 2, 3)]
-    verdicts = {v["slot_id"]: v["verdict"] for v in shown["result"]["verdicts"]}
-    assert verdicts == {"output-1": "unverified", "output-2": "unverified", "output-3": "unverified"}
-    assert shown["result"]["qualification"]["qualifies"] is False
-    assert reasons(shown) == [("floor", f"output-{n}", "missing_evidence") for n in (1, 2, 3)]
     assert engine.launch_count() == 1
 
 

@@ -1,4 +1,4 @@
-"""The whole fork surface starts no render (slice #198, R6), through real routes and real Git, with the engine a
+"""The whole fork surface starts no render, through real routes and real Git, with the engine a
 substitute process whose launches are counted and the Studio Agent runtime a fake.
 
 One drive uses everything a fork offers: the fork command, the view, the listing, the conversation, the proposal line,

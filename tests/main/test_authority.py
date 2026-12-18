@@ -1,10 +1,10 @@
-"""Only the operator's acceptance advances Main, and a revision outlives the engine's files (slice #182, R1, R2, R7),
+"""Only the operator's acceptance advances Main, and a revision outlives the engine's files,
 through real routes and real Git, with the substitute engine shaped to report real scores and the Studio Agent a fake.
 No real render.
 
-R1 is a whole-studio drive that never accepts. The routes it drives are recorded, so the test fails when a mutating
-route exists that the drive does not reach, and the only mutating route it leaves out is the acceptance command. A new
-route therefore has to be driven here, and shown not to move Main, before the suite passes.
+One test is a whole-studio drive that never accepts. The routes it drives are recorded, so the test fails when a
+mutating route exists that the drive does not reach, and the only mutating route it leaves out is the acceptance
+command. A new route therefore has to be driven here, and shown not to move Main, before the suite passes.
 """
 
 import json
@@ -22,7 +22,6 @@ from attempt_support import approve, await_complete, run_again
 from baseline_support import (
     BaselineProject,
     SubstituteEngine,
-    as_retained_before_evaluator_kinds,
     open_studio,
     wait_until,
 )
@@ -118,7 +117,7 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
         agent.reply(3)
         stop(http, entries(http)[-1]["id"])
 
-        # Approval, a retried approval, a failed run and Run again, then a result that qualifies.
+        # Approval, a retried approval, a failed run and Run again, then a finished result.
         version = baseline.commit()
         engine.report(ending="failed")
         failed = str(approve(studio, version).json()["attempt_id"])
@@ -129,9 +128,8 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
         engine.report()
         attempt_id = str(run_again(studio, failed).json()["attempt_id"])
         await_complete(studio, attempt_id)
-        as_retained_before_evaluator_kinds(baseline.path, attempt_id)
 
-        # Viewing: the result, its image (R7: it needs no acceptance), the review, a revision that does not exist,
+        # Viewing: the result, its image, the review, a revision that does not exist,
         # the recorded locations, the project, and the two project routes that refuse while a project is open.
         image = studio.get(f"/api/project/attempts/{attempt_id}/outputs/output-1/image")
         assert (image.status_code, image.content) == (200, fake_png(1234))
@@ -173,7 +171,7 @@ def test_driving_the_whole_studio_through_a_baseline_without_accepting_leaves_ma
     assert git(baseline.path, "rev-parse", "refs/heads/main") == marker_commit
 
 
-def test_a_qualifying_result_is_accepted_after_the_engines_run_directory_is_gone_and_its_revision_reads_in_full(
+def test_a_result_is_accepted_after_the_engines_run_directory_is_gone_and_its_revision_reads_in_full(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     with open_studio(baseline.path, engine) as studio:
@@ -190,9 +188,6 @@ def test_a_qualifying_result_is_accepted_after_the_engines_run_directory_is_gone
     assert revision["evaluation_version"] == "ev-1"
     assert revision["source"]["link"] == f"/results/{attempt_id}"
     assert [node["type"] for node in revision["workflow"]["nodes"]] == ["LoadImage", "SaveImage"]
-    assert [(check["check_id"], check["verdict"]) for check in revision["verdicts"]] == [
-        ("aesthetic-floor", "passed")
-    ]
     (output,) = revision["outputs"]
     assert output["scores"] == {"aesthetic": 0.8125} and output["image"]["kind"] == "available"
     tip = git(baseline.path, "rev-parse", "refs/heads/main")
@@ -220,8 +215,8 @@ def test_a_removed_retained_image_reads_as_unavailable_with_its_evidence_and_dig
     (output,) = gone.json()["outputs"]
     assert output["image"] == {"kind": "unavailable"}
     assert output["scores"] == {"aesthetic": 0.8125} and output["status"] == "scored"
-    assert {key: gone.json()[key] for key in ("verdicts", "workflow", "source")} == {
-        key: shown[key] for key in ("verdicts", "workflow", "source")
+    assert {key: gone.json()[key] for key in ("checks", "workflow", "source")} == {
+        key: shown[key] for key in ("checks", "workflow", "source")
     }
     assert blob(baseline.path, tip, EVIDENCE_RECORD) == evidence_before
     assert json.loads(evidence_before)["outputs"][0]["image"]["sha256"] == sha256(fake_png(1234))

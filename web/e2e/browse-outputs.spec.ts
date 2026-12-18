@@ -166,7 +166,6 @@ function buildTarget(path: string): Built {
   ];
   for (const { run, experiments } of runs) {
     git(path, "checkout", "-b", `clo/experiments/${run}`, "main");
-    git(path, "commit", "--allow-empty", "-m", `clo: start run ${run}`);
     for (const experiment of experiments) {
       write(join(path, "template.json"), `${JSON.stringify({ nodes: [], run, after: experiment.id })}\n`);
       git(path, "add", "template.json");

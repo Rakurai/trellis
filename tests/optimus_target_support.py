@@ -4,13 +4,14 @@ The layout is the one the pinned producers write: Optimus `3e068cc` (`clo/core/g
 the comfy-opt adapter `b370096` (`comfy_opt/core/run_files.py`, `comfy_opt/core/run_record.py`).
 
 - A run is the branch `clo/experiments/<run id>` with run ids like `run-20261201-101500`. It starts from the checked-out
-  branch with an empty `clo: start run <run id>` commit that carries no trailers.
+  branch.
 - An experiment commit is `clo-exp: <hypothesis>` (or `clo-abandoned: <id> (<reason>)`) whose message carries the
   `CLO-Run`, `CLO-Experiment` (`exp-001`), `CLO-Outcome` (`success`, `revise` or `abandoned`), `CLO-Primary-*`,
-  `CLO-Schema` and `CLO-Output-Dir` (`<run id>/<experiment id>`) trailers. Experiment ids repeat in every run.
-- The experiment's media sit under the ignored directory `clo/output/<run id>/<experiment id>/`, claimed as a comfy-opt
-  run directory: `status.json`, `manifest.json`, `logs.txt` and `outputs/replica-<r>/<node>-<index>/<file>`. The
-  manifest's `run_id`, and each output identity's, is the experiment id (the directory's name), not the outer run id.
+  `CLO-Schema` and `CLO-Output-Dir` trailers. Experiment ids repeat in every run.
+- The experiment's media sit under the ignored directory `clo/output/<CLO-Output-Dir>/`, by default
+  `<run id>/<experiment id>`, claimed as a comfy-opt run directory: `status.json`, `manifest.json`, `logs.txt` and
+  `outputs/replica-<r>/<node>-<index>/<file>`. The manifest's `run_id`, and each output identity's, is the experiment
+  id; the directory's name is a separate fact (a repair is kept in `<run id>/<experiment id>/attempt-<n>`).
 
 Tests state expectations about behavior and never about this syntax, so a correction here changes no assertion.
 """
@@ -86,7 +87,7 @@ class ExperimentSpec:
     record_output: bool = True
     """False leaves the `CLO-Output-Dir` trailer off the commit, as a record made without an output location does."""
     output_subpath: str | None = None
-    """What the `CLO-Output-Dir` trailer says, when it differs from the experiment's own directory."""
+    """What the `CLO-Output-Dir` trailer says, and where the media are kept, instead of `<run>/<experiment>`."""
     write_artifacts: bool = True
     abandon_reason: str = "no_viable_change"
     """What `CLO-Abandoned` states for an abandoned record: a token or plain sentence with spaces."""
@@ -99,6 +100,7 @@ class Experiment:
     outcome: str
     commit: str
     image: bytes
+    output_dir: str = ""
 
     @property
     def identifier(self) -> str:
@@ -117,7 +119,8 @@ class OptimusTarget:
         return f"{RUN_BRANCH_PREFIX}{run}"
 
     def output_directory(self, run: str, number: int) -> Path:
-        return self.path / OUTPUT_ROOT / run / experiment_id(number)
+        recorded = self.experiments.get((run, number))
+        return self.path / OUTPUT_ROOT / (recorded.output_dir if recorded else f"{run}/{experiment_id(number)}")
 
     def manifest_file(self, run: str, number: int) -> Path:
         return self.output_directory(run, number) / "manifest.json"
@@ -252,13 +255,13 @@ def build_target(
     for run, specs in runs.items():
         base = target.branch((branch_from or {})[run]) if run in (branch_from or {}) else "main"
         git(path, "checkout", "-b", target.branch(run), base)
-        git(path, *COMMIT_IDENTITY, "commit", "--allow-empty", "-m", f"clo: start run {run}")
         for spec in specs:
             (path / "template.json").write_text(json.dumps({"nodes": [], "run": run, "after": spec.number}) + "\n")
             git(path, "add", "template.json")
             git(path, *COMMIT_IDENTITY, "commit", "-m", _commit_message(run, spec, before=0.4))
             image = png_for(run, spec.number)
-            experiment = Experiment(run, spec.number, spec.outcome, git(path, "rev-parse", "HEAD"), image)
+            subpath = spec.output_subpath or f"{run}/{experiment_id(spec.number)}"
+            experiment = Experiment(run, spec.number, spec.outcome, git(path, "rev-parse", "HEAD"), image, subpath)
             target.experiments[(run, spec.number)] = experiment
             if spec.write_artifacts:
                 directory = target.output_directory(run, spec.number)

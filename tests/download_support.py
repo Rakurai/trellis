@@ -1,4 +1,4 @@
-"""Shared setup for saving one original retained Studio image (slice #283, R3 and R4).
+"""Shared setup for saving one original retained Studio image.
 
 The wire contract the tests state, as the operator's browser and a direct request meet it:
 

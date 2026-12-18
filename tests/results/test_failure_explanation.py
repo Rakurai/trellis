@@ -1,4 +1,4 @@
-"""A run that fails or is not recognized explains itself in fixed plain words (live baseline slice 1, R4 and R5),
+"""A run that fails or is not recognized explains itself in fixed plain words,
 through real routes and real Git, with the substitute engine as a separate process. No real render.
 
 Wire contract (Pydantic owns it). An attempt view has `explanation`, `null` or `{code, text}`: `code` is one of the
@@ -8,7 +8,7 @@ attempt as its recorded error details: the attempt view's `error_details` (`{"st
 `{"state": "recorded", "phase", "code", "message", "node_id", "prose"}`, each field null where the record states none)
 and the Studio Agent's reads (`tests/content/test_result_evidence.py`) carry them. It reaches no log and no error, and
 the fixed `explanation` text is never built from it. The explanation is retained with the result, so it survives a
-restart and the removal of the engine's files, and a record written before the field existed reads as no explanation.
+restart and the removal of the engine's files.
 
 State mapping (no new attempt state). A failed manifest or a terminal failed status is a `complete` attempt with every
 slot `missing` and `failed` true. A shape the adapter does not recognize is a typed `engine_report_malformed` error
@@ -16,10 +16,8 @@ while the engine process lives and an `interrupted` attempt with the explanation
 gone. Run again is offered in each case.
 """
 
-import json
 import logging
 import shutil
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -209,7 +207,7 @@ def test_a_manifest_the_adapter_does_not_recognize_is_a_typed_error_and_none_of_
     assert DIAGNOSTIC_MARKER not in caplog.text
 
 
-def test_the_explanation_survives_a_restart_and_the_removal_of_the_engine_files_and_an_old_record_has_none(
+def test_the_explanation_survives_a_restart_and_the_removal_of_the_engine_files(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     version = baseline.commit()
@@ -225,17 +223,6 @@ def test_the_explanation_survives_a_restart_and_the_removal_of_the_engine_files_
     kept = explanation_of(before)
     assert kept is not None and kept["code"] == "workflow_rejected"
     assert after == before
-
-    record = json.loads(record_of(baseline, before["attempt_id"]).read_text())
-    del record["result"]["explanation"]
-    record_path: Path = record_of(baseline, before["attempt_id"])
-    record_path.write_text(json.dumps(record))
-
-    with open_studio(baseline.path, engine) as reopened:
-        old = view(reopened, before["attempt_id"])
-
-    assert old["explanation"] is None
-    assert old["state"] == "complete" and old["failed"] is True
 
 
 def test_a_successful_run_has_no_explanation(baseline: BaselineProject, engine: SubstituteEngine) -> None:

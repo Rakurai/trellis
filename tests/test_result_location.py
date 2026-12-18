@@ -1,4 +1,4 @@
-"""A recorded result is a workspace location (slice #165, R3), decided by the backend, through real routes and Git.
+"""A recorded result is a workspace location, decided by the backend, through real routes and Git.
 
 Wire contract (no model change). A result's location identifier is `results/<attemptId>` in the `location` of
 `PUT /api/project/location`, of its response, and of `GET /api/studio`, so the root address redirects to it. It exists

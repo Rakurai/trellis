@@ -39,10 +39,6 @@ logger = logging.getLogger("trellis_studio")
 SERVER = "trellis"
 ALLOWED_TOOLS = [f"mcp__{SERVER}__{name}" for name in OPERATION_NAMES]
 
-_FAILED = (
-    '{"kind": "refused", "reason": "unavailable", "message": "Trellis could not complete this operation because of '
-    'an internal error. Read the proposal again to see whether anything changed before you continue."}'
-)
 _NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.\-]")
 _MAX_NAME = 80
 
@@ -69,24 +65,21 @@ _RESULT_DESCRIPTION = (
     "words, or null), error_details, result}. error_details is {state: 'recorded', phase, code, message, node_id, "
     "prose} with each field the engine did not state null, or {state: 'not_recorded'}. result is null while the "
     "attempt has none, else {evidence ('placeholder', 'unrecorded', 'measured', 'unjudged' or 'unfamiliar'), "
-    "qualifies, aggregates (axis to number, or null), checks (the engine's counts by check name: {status, passed, "
-    "failed, unverified}), outputs, verdicts}. Each output is {slot_id, index, status, scores, detections "
-    "([{element, evidence}] or null), checks ([{name, status, reason}] the engine recorded for the output: null "
-    "when it recorded none, [] when it recorded an empty list), "
-    "image}, where image is {state: 'available', attempt_id, slot_id} for read_image or {state: 'unavailable'}. An "
-    "output also carries recorded_detections (element to 'present', 'absent' or 'not_judged'), missing_evidence "
-    "([{kind, target}]), metrics and unreadable_evidence when the engine recorded them. Each verdict is {check_id, "
-    "label, kind, scope, measure, threshold, slot_id, verdict, score}, where score is the number measured when the "
-    "check is judged on a score. The engine's checks and observations are evidence beside the verdicts and change "
-    "none of them. Refused when no attempt has the identifier."
+    "aggregates (axis to number, or null), checks (the engine's counts by check name: {status, passed, failed, "
+    "unverified}), outputs}. Each output is {slot_id, index, status, scores, checks ([{name, status, reason}] the "
+    "engine recorded for the output: null when it recorded none, [] when it recorded an empty list), image}, where "
+    "image is {state: 'available', attempt_id, slot_id} for read_image or {state: 'unavailable'}. An output also "
+    "carries detections (element to 'present', 'absent' or 'not_judged'), missing_evidence ([{kind, target}]), "
+    "metrics and unreadable_evidence when the engine recorded them. Everything is as the engine recorded it; Trellis "
+    "judges nothing. Refused when no attempt has the identifier."
 )
 _MAIN_DESCRIPTION = (
     "List the revisions on Main, oldest first. Returns {revisions: [{number, source_attempt, run_config_version}]}, "
     "empty while Main has none. read_main_revision reads one in detail."
 )
 _FORKS_DESCRIPTION = (
-    "List the forks. Returns {forks: [...]} where a readable fork is {state: 'ready', fork_id, title (as the operator "
-    "sees it), origin_attempt_id, run_config_version, created_at} and a damaged one is {state: 'damaged', fork_id}."
+    "List the forks. Returns {forks: [...]} where a fork is {fork_id, title (as the operator sees it), "
+    "origin_attempt_id, run_config_version, created_at}."
 )
 _INSTALLED_DESCRIPTION = (
     "List what ComfyUI has installed, by name. kind is 'node_types', 'models' or null for both. Returns "
@@ -104,8 +97,8 @@ _WORKFLOW_TEXT_DESCRIPTION = (
 )
 _MAIN_REVISION_DESCRIPTION = (
     "Read one revision on Main by its number, as list_main_revisions gives it. Returns {kind: 'revision', number, "
-    "source_attempt, run_config_version, evaluation_version, verdicts: [{check_id, label, kind, scope, slot_id, "
-    "verdict}], outputs: [{slot_id, index, status, scores, detections, image}], aggregates}, where image is "
+    "source_attempt, run_config_version, evaluation_version, outputs: [{slot_id, index, status, scores, checks, "
+    "detections, image}], aggregates, checks}, where image is "
     "{state: 'available', attempt_id, slot_id} for read_image or {state: 'unavailable'}. Refused when Main has no "
     "such revision."
 )
@@ -139,14 +132,12 @@ def _wire(result: OperationResult) -> dict[str, Any]:
 
 
 def _handler(
-    name: str, call: Callable[[Any], Awaitable[OperationResult]]
+    call: Callable[[Any], Awaitable[OperationResult]],
 ) -> Callable[[Any], Awaitable[dict[str, Any]]]:
+    """The operations already refuse in words when they fail, so nothing is caught here."""
+
     async def handle(arguments: Any) -> dict[str, Any]:
-        try:
-            return _wire(await call(arguments))
-        except Exception as error:
-            logger.error("agent tool %s failed: %s", name, type(error).__name__)
-            return {"content": [{"type": "text", "text": _FAILED}], "is_error": True}
+        return _wire(await call(arguments))
 
     return handle
 
@@ -165,34 +156,34 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
 
     tools: list[SdkMcpTool[Any]] = [
         tool(LIST_REFERENCES, _LIST_DESCRIPTION, {"type": "object", "properties": {}})(
-            _handler(LIST_REFERENCES, list_references)
+            _handler(list_references)
         ),
         tool(READ_PROPOSAL_VERSION, _READ_DESCRIPTION, _schema(ReadArguments))(
-            _handler(READ_PROPOSAL_VERSION, operations.read_proposal_version)
+            _handler(operations.read_proposal_version)
         ),
         tool(DRAFT_RUN_CONFIG, _DRAFT_DESCRIPTION, _schema(DraftArguments))(
-            _handler(DRAFT_RUN_CONFIG, operations.draft_run_config)
+            _handler(operations.draft_run_config)
         ),
         tool(READ_RESULT, _RESULT_DESCRIPTION, _schema(ReadResultArguments))(
-            _handler(READ_RESULT, operations.read_result)
+            _handler(operations.read_result)
         ),
         tool(LIST_MAIN_REVISIONS, _MAIN_DESCRIPTION, {"type": "object", "properties": {}})(
-            _handler(LIST_MAIN_REVISIONS, list_main_revisions)
+            _handler(list_main_revisions)
         ),
         tool(LIST_FORKS, _FORKS_DESCRIPTION, {"type": "object", "properties": {}})(
-            _handler(LIST_FORKS, list_forks)
+            _handler(list_forks)
         ),
         tool(LIST_INSTALLED_RESOURCES, _INSTALLED_DESCRIPTION, _schema(InstalledResourcesArguments))(
-            _handler(LIST_INSTALLED_RESOURCES, operations.list_installed_resources)
+            _handler(operations.list_installed_resources)
         ),
         tool(READ_WORKFLOW_TEXT, _WORKFLOW_TEXT_DESCRIPTION, _schema(ReadWorkflowTextArguments))(
-            _handler(READ_WORKFLOW_TEXT, operations.read_workflow_text)
+            _handler(operations.read_workflow_text)
         ),
         tool(READ_MAIN_REVISION, _MAIN_REVISION_DESCRIPTION, _schema(ReadMainRevisionArguments))(
-            _handler(READ_MAIN_REVISION, operations.read_main_revision)
+            _handler(operations.read_main_revision)
         ),
         tool(READ_IMAGE, _IMAGE_DESCRIPTION, _schema(ReadImageArguments))(
-            _handler(READ_IMAGE, operations.read_image)
+            _handler(operations.read_image)
         ),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)

@@ -33,7 +33,7 @@ from fork_support import edit_record, refs_of, snapshot
 from substitute_engine import fake_png
 from thread_support import PNG
 
-FLOOR = check("floor", "aesthetic", {"kind": "score", "direction": "at_least", "value": 0.5})
+FLOOR = check("floor", "aesthetic")
 SECRET = b"\x89PNG\r\n\x1a\nSECRET-OUTSIDE-9f2c"
 OLDER_OUTPUT = {"slot_id", "index", "status", "scores", "detections", "identity"}
 SAMPLES = {

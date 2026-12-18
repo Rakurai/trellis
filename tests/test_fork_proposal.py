@@ -1,4 +1,4 @@
-"""The agent in a fork works on the fork's proposal line and cannot launch anything (slice #184, R3 and R5), through
+"""The agent in a fork works on the fork's proposal line and cannot launch anything, through
 real routes and real Git, with the engine a substitute process and the Studio Agent runtime a fake. No real agent call.
 
 - Reads address the fork's newest version, never the Integration tip. A draft saves a version whose parent is the
@@ -62,7 +62,7 @@ def test_a_draft_in_the_fork_saves_one_version_on_the_forks_line_and_changes_not
     with open_studio(baseline.path, engine, agent=agent) as studio:
         converse(studio, agent, 1, "Make it brighter")
         attempt_id = finish_attempt(studio, engine, version)
-        newer = baseline.commit(complete_run_config(constraints=["A later integration edit"]))
+        newer = baseline.commit(complete_run_config(budget={"seeds": [4321], "output_count": 1}))
         fork_id = str(post_fork(studio, "request-0001", attempt_id).json()["fork_id"])
         launches, state = engine.launch_count(), project_state(baseline, attempt_id)
         integration, refs = integration_versions(studio), refs_of(baseline.path)

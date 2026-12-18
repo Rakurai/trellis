@@ -2,21 +2,21 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { fakeStudio } from "./fakeStudio";
-import { failedWarning, missedPolish, passed, refused, review, revision, unavailableImageWarning, unverifiedWarning } from "./mainFixtures";
+import { failedWarning, recordedChecks, refused, review, revision, unavailableImageWarning, unverifiedWarning } from "./mainFixtures";
 
 /*
- * Slice #169, R1, R2, R7 and R10: the result view offers Accept baseline as Main only when the studio says the result is
+ * The result view offers Accept baseline as Main only when the studio says the result is
  * acceptable, shows what accepting would publish first, and says in the studio's words when it cannot or did not. The
  * wire contract these tests fake is in tests/main_support.py and the studio's route tests prove it.
  *
  * Copy fixed here. The result view gains a region named "Acceptance" below the result. It shows the workflow's node types
- * under the heading "Workflow", "Evaluation version <v>", each check as "<label>, <kind>, <Output n | All outputs>:
- * <Passed | Failed | Unverified>", each missed optional target as "Missed optional target: <label>, <Output n | All
- * outputs>: <failed | missing evidence>", and, when the offer is acceptable, a button named "Accept baseline as Main". A
+ * under the heading "Workflow", "Evaluation version <v>", each check the engine recorded as "<name>: <status> (<n>
+ * passed, <n> failed, <n> unverified)", and, when the offer is acceptable, a button named "Accept baseline as Main". A
  * refusal shows each refusal's `message` in a list and no button. After accepting, the region shows a link named "Main
  * revision <n>" to /main/revisions/<n> in place of the button.
  */
 
+const RECORDED = "required.hat: passed (1 passed, 0 failed, 0 unverified)";
 const lighthouse = { name: "lighthouse", path: "/projects/lighthouse" };
 
 const attempt = {
@@ -26,7 +26,6 @@ const attempt = {
   seeds: [1234],
   output_count: 1,
   bindings: [],
-  progress: null,
   link: "/results/a1",
   conversation_position: { kind: "at_revision", revision: 4 },
   error_details: { state: "not_recorded" },
@@ -42,10 +41,7 @@ const attempt = {
         image: { kind: "available", url: "/api/project/attempts/a1/outputs/output-1/image" },
       },
     ],
-    verdicts: [
-      { check_id: "aesthetic-floor", label: "Aesthetic floor", kind: "required", scope: "per_output", slot_id: "output-1", verdict: "passed" },
-    ],
-    qualification: { qualifies: true, reasons: [] },
+    checks: recordedChecks,
   },
 };
 
@@ -74,7 +70,7 @@ test("an acceptable result shows the workflow, evaluation version and evidence b
   expect(region.getByText(/LoadImage/)).toBeVisible();
   expect(region.getByText(/SaveImage/)).toBeVisible();
   expect(region.getByText("Evaluation version ev-1")).toBeVisible();
-  expect(region.getByText("Aesthetic floor, required, Output 1: Passed")).toBeVisible();
+  expect(region.getByText(RECORDED)).toBeVisible();
   expect(region.getByRole("button", { name: "Accept baseline as Main" })).toBeEnabled();
   expect(studio.main.accepted).toEqual([]);
 });
@@ -117,25 +113,29 @@ test("a workflow that can no longer be read shows the evidence without a Workflo
   const region = await acceptance();
 
   expect(region.getByText(message)).toBeVisible();
-  expect(region.getByText("Aesthetic floor, required, Output 1: Passed")).toBeVisible();
+  expect(region.getByText(RECORDED)).toBeVisible();
   expect(region.queryByRole("heading", { name: "Workflow" })).not.toBeInTheDocument();
   expect(region.queryByRole("button", { name: "Accept baseline as Main" })).not.toBeInTheDocument();
 });
 
 test.each([
-  ["a failed required check", failedWarning, "failed", "Aesthetic floor, required, Output 1: Failed"],
-  ["an unverified required check", unverifiedWarning, "unverified", "Aesthetic floor, required, Output 1: Unverified"],
-  ["an image that is no longer retained", unavailableImageWarning, "passed", "Aesthetic floor, required, Output 1: Passed"],
-])("%s is shown by the studio's message beside the verdicts and the action is still offered", async (_name, warning, verdict, verdictLine) => {
+  ["a check the engine recorded as failed", failedWarning, "required.hat: failed (0 passed, 1 failed, 0 unverified)"],
+  ["a check the engine recorded as unverified", unverifiedWarning, "required.hat: unverified (0 passed, 0 failed, 1 unverified)"],
+  ["an image that is no longer retained", unavailableImageWarning, RECORDED],
+])("%s is shown by the studio's message beside the recorded checks and the action is still offered", async (_name, warning, line) => {
   const base = review("a1");
-  const evidence = { ...base.evidence, verdicts: [{ ...passed, verdict }], warnings: [warning] };
-  const studio = openResult({ ...base, evidence });
+  const [status, counts] = line.slice("required.hat: ".length).split(" ");
+  const checks = {
+    "required.hat": { status, passed: status === "passed" ? 1 : 0, failed: status === "failed" ? 1 : 0, unverified: status === "unverified" ? 1 : 0 },
+  };
+  expect(counts).toBeDefined();
+  const studio = openResult({ ...base, evidence: { ...base.evidence, checks, warnings: [warning] } });
 
   const region = await acceptance();
 
   const warnings = within(region.getByRole("region", { name: "Warnings" }));
   expect(warnings.getByText(warning.message)).toBeVisible();
-  expect(region.getByText(verdictLine)).toBeVisible();
+  expect(region.getByText(line)).toBeVisible();
   expect(region.getByRole("button", { name: "Accept baseline as Main" })).toBeEnabled();
   expect(studio.main.accepted).toEqual([]);
 });
@@ -157,16 +157,6 @@ test("a result still running has no evidence to show, only the reason", async ()
   expect(region.getByText("Still running.")).toBeVisible();
   expect(region.queryByRole("heading", { name: "Workflow" })).not.toBeInTheDocument();
   expect(region.queryByRole("button")).not.toBeInTheDocument();
-});
-
-test("a missed optional target is shown on the acceptance and the action is still offered", async () => {
-  const base = review("a1");
-  openResult({ ...base, evidence: { ...base.evidence, missed_optional_targets: [missedPolish] } });
-
-  const region = await acceptance();
-
-  expect(region.getByText("Missed optional target: Polish, Output 1: failed")).toBeVisible();
-  expect(region.getByRole("button", { name: "Accept baseline as Main" })).toBeEnabled();
 });
 
 test("a failed acceptance is explained in the studio's words, the review is read again and the same action can be retried", async () => {
@@ -195,7 +185,7 @@ test("opening the result and its output works without accepting, and the result'
 
   const result = await screen.findByRole("region", { name: "Result" });
 
-  expect(within(result).getByText("All required checks passed")).toBeVisible();
+  expect(within(within(result).getByRole("region", { name: "Checks" })).getByText(RECORDED)).toBeVisible();
   expect(within(result).getByRole("img", { name: "Output 1" })).toHaveAttribute(
     "src",
     "/api/project/attempts/a1/outputs/output-1/image",

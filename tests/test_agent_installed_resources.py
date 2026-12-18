@@ -30,7 +30,6 @@ from comfyui_support import (
 from fake_agent import FakeAgent
 from fork_support import parent_send
 from thread_support import THREAD
-from trellis_studio.agent.prompt import render
 
 BOTH: dict[str, object] = {"kind": None}
 PLANTED = (
@@ -352,9 +351,3 @@ def test_the_operation_logs_its_name_and_counts_and_nothing_comfyui_or_the_agent
         assert text not in caplog.text, text
 
 
-def test_the_prompt_says_an_unavailable_answer_is_not_an_empty_one_and_that_names_are_as_comfyui_reports_them() -> None:
-    instructions = render()
-
-    assert "list_installed_resources" in instructions
-    assert "subdirector" in instructions
-    assert "unavailable" in instructions

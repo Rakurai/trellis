@@ -1,4 +1,4 @@
-"""The engine adapter reads the engine's real status and manifest (live baseline slice 1, R3, R4, R5).
+"""The engine adapter reads the engine's real status and manifest.
 
 The files are the engine's shapes in `tests/engine_shapes/`. A run's files are
 `<run dir>/evaluations/<run id>/status.json` and `manifest.json`, and its images are named relative to that directory.
@@ -83,10 +83,10 @@ def read(run_dir: Path, *, alive: bool, expected_outputs: int = 1) -> EngineRepo
     return asyncio.run(ADAPTER.read(run, expected_outputs))
 
 
-def test_a_running_status_with_a_live_process_reports_zero_of_one(tmp_path: Path) -> None:
+def test_a_running_status_with_a_live_process_reports_running(tmp_path: Path) -> None:
     run_dir = lay_out(tmp_path, status=shape("status.running.json"))
 
-    assert read(run_dir, alive=True) == Running(completed=0, total=1)
+    assert read(run_dir, alive=True) == Running()
 
 
 def test_a_complete_manifest_reports_the_scored_output_with_its_image_and_scores(tmp_path: Path) -> None:
@@ -96,7 +96,7 @@ def test_a_complete_manifest_reports_the_scored_output_with_its_image_and_scores
 
     image = (run_dir / "evaluations" / RUN_ID / IMAGE).resolve()
     assert report == Finished(
-        outputs=(FinishedOutput(slot=0, image_path=image, scores={"placeholder_axis": 0.0}, detections=None),),
+        outputs=(FinishedOutput(slot=0, image_path=image, scores={"placeholder_axis": 0.0}),),
         aggregates={"placeholder_axis": 0.0, "weighted_blend": 0.0},
         explanation=None,
     )
