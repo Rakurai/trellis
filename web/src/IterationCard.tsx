@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Box, Typography } from "@mui/material";
 import { mono } from "./browseStyles";
+import { Disclosure } from "./Disclosure";
 import type { IterationChange, IterationRecord, IterationSetting } from "./iteration";
 
 const label = { fontSize: 12, fontWeight: 600, letterSpacing: ".06em", textTransform: "uppercase", color: "text.secondary", mb: 0.5 } as const;
@@ -46,7 +47,7 @@ function settingWords({ requested, effective }: IterationSetting): string {
   return requested === effective ? effective : `Requested ${requested}, effective ${effective}`;
 }
 
-function Output({ record }: { record: IterationRecord }) {
+function Output({ record, imageName, identity }: { record: IterationRecord; imageName: string; identity: boolean }) {
   const { output } = record;
   return (
     <Box component="section" aria-label="Output" sx={{ mb: 2 }}>
@@ -54,7 +55,7 @@ function Output({ record }: { record: IterationRecord }) {
         <Box
           component="img"
           src={output.url}
-          alt={`Output of ${record.id}`}
+          alt={imageName}
           sx={{ width: "100%", maxWidth: 360, borderRadius: 1, display: "block", bgcolor: "background.paper" }}
         />
       )}
@@ -66,7 +67,7 @@ function Output({ record }: { record: IterationRecord }) {
           No output was retained
         </Typography>
       )}
-      {output.state !== "none" && <Typography sx={{ ...exact, mt: 0.5 }}>{output.identity}</Typography>}
+      {output.state !== "none" && identity && <Typography sx={{ ...exact, mt: 0.5 }}>{output.identity}</Typography>}
     </Box>
   );
 }
@@ -76,8 +77,27 @@ function Output({ record }: { record: IterationRecord }) {
  * identities beneath. It is read-only: it never offers to render, measure, publish or approve. An absent assessment is
  * plainly unmeasured, never a failure.
  */
-export function IterationCard({ record }: { record: IterationRecord }) {
+export function IterationCard({ record, identitiesCollapsed = false, imageName }: { record: IterationRecord; identitiesCollapsed?: boolean; imageName?: string }) {
   const { execution, parent } = record;
+  // A collapsed card keeps the exact identities behind one disclosure; the ordinary card shows them where they belong.
+  const exactly = !identitiesCollapsed;
+  const identities = (
+    <>
+      {record.output.state !== "none" && <Typography sx={exact}>{record.output.identity}</Typography>}
+      {parent.kind !== "empty_origin" && (
+        <Part name="Starting from">
+          <Typography sx={exact}>{parent.id}</Typography>
+          <Typography sx={exact}>{`Workflow version ${parent.workflow_version}`}</Typography>
+        </Part>
+      )}
+      {record.inputs.map((input, position) => (
+        <Typography key={position} sx={exact}>{`${input.role} ${input.identity}`}</Typography>
+      ))}
+      <Part name="Identity">
+        <Typography sx={exact}>{record.id}</Typography>
+      </Part>
+    </>
+  );
   return (
     <Box component="section" aria-label="Iteration" sx={{ mt: 2, mb: 2, maxWidth: 760 }}>
       <Typography component="h2" sx={{ fontSize: 16, fontWeight: 600, mb: 1 }}>
@@ -85,7 +105,7 @@ export function IterationCard({ record }: { record: IterationRecord }) {
       </Typography>
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
         <Box sx={{ flex: "1 1 280px" }}>
-          <Output record={record} />
+          <Output record={record} imageName={imageName ?? `Output of ${record.id}`} identity={exactly} />
         </Box>
         <Box sx={{ flex: "1 1 280px" }}>
           <Part name="Execution">
@@ -104,16 +124,18 @@ export function IterationCard({ record }: { record: IterationRecord }) {
       <Part name="Request">
         <Typography sx={text}>{record.request.text}</Typography>
       </Part>
-      <Part name="Starting from">
-        {parent.kind === "empty_origin" ? (
-          <Typography sx={text}>Empty origin</Typography>
-        ) : (
-          <>
-            <Typography sx={exact}>{parent.id}</Typography>
-            <Typography sx={exact}>{`Workflow version ${parent.workflow_version}`}</Typography>
-          </>
-        )}
-      </Part>
+      {(exactly || parent.kind === "empty_origin") && (
+        <Part name="Starting from">
+          {parent.kind === "empty_origin" ? (
+            <Typography sx={text}>Empty origin</Typography>
+          ) : (
+            <>
+              <Typography sx={exact}>{parent.id}</Typography>
+              <Typography sx={exact}>{`Workflow version ${parent.workflow_version}`}</Typography>
+            </>
+          )}
+        </Part>
+      )}
       <Part name="Inputs">
         <Box component="ul" aria-label="Inputs" sx={list}>
           {record.inputs.map((input, position) => (
@@ -124,9 +146,11 @@ export function IterationCard({ record }: { record: IterationRecord }) {
               <Typography component="span" sx={{ ...text, mr: 1 }}>
                 {input.filename}
               </Typography>
-              <Typography component="span" sx={exact}>
-                {input.identity}
-              </Typography>
+              {exactly && (
+                <Typography component="span" sx={exact}>
+                  {input.identity}
+                </Typography>
+              )}
             </Box>
           ))}
         </Box>
@@ -145,9 +169,13 @@ export function IterationCard({ record }: { record: IterationRecord }) {
           ))}
         </Box>
       </Part>
-      <Part name="Identity">
-        <Typography sx={exact}>{record.id}</Typography>
-      </Part>
+      {exactly ? (
+        <Part name="Identity">
+          <Typography sx={exact}>{record.id}</Typography>
+        </Part>
+      ) : (
+        <Disclosure label="Exact identities">{identities}</Disclosure>
+      )}
     </Box>
   );
 }

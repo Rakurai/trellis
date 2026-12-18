@@ -3,12 +3,13 @@ import type { components } from "../api/schema";
 import { fakeStudio, type FakeEntry } from "../fakeStudio";
 import type { IterationSource } from "../iteration";
 import type { ListedProject, ProjectDirectory } from "../projects";
+import { type Draft, exampleDraft, scriptedReply, type SeedPolicy } from "./draft";
 import { EXAMPLE_NAME, EXAMPLE_SUMMARY, rainStudy } from "./seed";
 
 type Schemas = components["schemas"];
 
 const STORAGE_KEY = "trellis-demo-session.v1";
-const SCRIPTED_REPLY = "Noted. This is a demo session: it keeps your message with this project but cannot draft, run or change a workflow, so nothing was generated.";
+const MESSAGES = "/api/project/conversations/integration/messages";
 const STARTED_SUMMARY = "Started in this demo · Main empty";
 
 interface DemoProject {
@@ -17,6 +18,8 @@ interface DemoProject {
   /** Where the project was last viewed, so opening it again returns there. */
   location: string;
   entries: FakeEntry[];
+  /** The workflow draft being prepared on Main, kept as each edit is made. */
+  draft: Draft | null;
 }
 
 interface DemoState {
@@ -28,9 +31,13 @@ const refuse = (kind: Schemas["ErrorKind"], message: string, status: number) =>
   Response.json({ error: { kind, message } } satisfies Schemas["ErrorResponse"], { status });
 
 const startingState = (): DemoState => ({
-  projects: [{ name: EXAMPLE_NAME, example: true, location: rainStudy.location, entries: structuredClone(rainStudy.entries) }],
+  projects: [{ name: EXAMPLE_NAME, example: true, location: rainStudy.location, entries: structuredClone(rainStudy.entries), draft: null }],
   open: null,
 });
+
+function isDraft(value: unknown): value is Draft {
+  return typeof value === "object" && value !== null && "steps" in value && Array.isArray(value.steps) && "roles" in value && Array.isArray(value.roles) && "choices" in value;
+}
 
 function isProject(value: unknown): value is DemoProject {
   return (
@@ -61,7 +68,7 @@ function load(storage: Storage): DemoState {
     return startingState();
   }
   const open = "open" in saved && typeof saved.open === "string" && saved.projects.some((project) => project.name === saved.open) ? saved.open : null;
-  return { projects: saved.projects, open };
+  return { projects: saved.projects.map((project) => ({ ...project, draft: isDraft(project.draft) ? project.draft : null })), open };
 }
 
 /**
@@ -72,6 +79,16 @@ function load(storage: Storage): DemoState {
 export class DemoSession {
   private state: DemoState;
   private active: { project: DemoProject; studio: ReturnType<typeof fakeStudio> } | null = null;
+  private readonly listeners = new Set<() => void>();
+
+  /** For `useSyncExternalStore`: the draft changes whenever the operator edits it, the agent prepares it or another project opens. */
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+
+  /** The open project's draft, or null; the same object until it is next edited. */
+  readonly draft = (): Draft | null => this.active?.project.draft ?? null;
 
   readonly api = createApiClient({ fetch: (input, init) => this.handle(input instanceof Request ? input : new Request(input, init)) });
 
@@ -94,7 +111,7 @@ export class DemoSession {
       if (this.state.projects.some((project) => project.name.toLowerCase() === named.toLowerCase())) {
         throw new Error(`A project called ${named} already exists. Choose another title.`);
       }
-      this.state.projects.push({ name: named, example: false, location: "integration", entries: [] });
+      this.state.projects.push({ name: named, example: false, location: "integration", entries: [], draft: null });
       this.activate(named);
       return this.studioView();
     },
@@ -103,6 +120,7 @@ export class DemoSession {
       this.active = null;
       this.state.open = null;
       this.save();
+      this.notify();
       return this.studioView();
     },
   };
@@ -117,6 +135,45 @@ export class DemoSession {
     this.storage.removeItem(STORAGE_KEY);
     this.active = null;
     this.state = startingState();
+    this.notify();
+  }
+
+  /** Replaces the open project's draft, or removes it, and keeps the change as it is made. */
+  setDraft(draft: Draft | null) {
+    if (!this.active) return;
+    this.active.project.draft = draft;
+    this.save();
+    this.notify();
+  }
+
+  /** Changes the open project's draft. With none, there is nothing to change. */
+  edit(change: (draft: Draft) => Draft) {
+    const current = this.draft();
+    if (current) this.setDraft(change(current));
+  }
+
+  choose(role: string, pictureId: string) {
+    this.edit((draft) => ({ ...draft, choices: { ...draft.choices, [role]: pictureId } }));
+  }
+
+  setGrain(grain: string) {
+    this.edit((draft) => ({ ...draft, grain }));
+  }
+
+  setSeed(seed: string) {
+    this.edit((draft) => ({ ...draft, seed }));
+  }
+
+  setSeedPolicy(seedPolicy: SeedPolicy) {
+    this.edit((draft) => ({ ...draft, seedPolicy }));
+  }
+
+  prepareExample() {
+    this.setDraft(exampleDraft());
+  }
+
+  private notify() {
+    for (const listener of this.listeners) listener();
   }
 
   private unusedTitle(): string {
@@ -143,6 +200,7 @@ export class DemoSession {
     };
     this.state.open = name;
     this.save();
+    this.notify();
   }
 
   private save() {
@@ -176,12 +234,19 @@ export class DemoSession {
     if (pathname === "/api/project/references" && request.method === "POST") {
       return refuse("reference_invalid", "References cannot be attached in the demo session.", 422);
     }
+    const said = pathname === MESSAGES && request.method === "POST" ? ((await request.clone().json()) as { text: string }).text : null;
     const viewed = pathname === "/api/project/location" && request.method === "PUT" ? ((await request.clone().json()) as { location: string }).location : null;
     const response = await active.studio.fetch(request);
     if (viewed !== null && response.ok) active.project.location = viewed;
-    if (pathname === "/api/project/conversations/integration/messages" && response.status === 202) {
-      active.studio.thread.stream(SCRIPTED_REPLY);
+    if (said !== null && response.status === 202) {
+      const reply = scriptedReply(said);
+      active.studio.thread.stream(reply.text);
       active.studio.thread.end("completed");
+      // A description that names the images prepares the example draft. One already open stays as the operator left it.
+      if (reply.draft && active.project.draft?.origin !== "example") active.project.draft = reply.draft;
+      this.save();
+      this.notify();
+      return response;
     }
     this.save();
     return response;

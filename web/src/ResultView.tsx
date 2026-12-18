@@ -7,16 +7,19 @@ import { useIteration } from "./iteration";
 import { RecordedAttemptDetails } from "./RecordedAttemptDetails";
 import { RecordedChecks } from "./RecordedChecks";
 import { useMakeFork } from "./forkQueries";
+import { Disclosure } from "./Disclosure";
+import { useMainPresentation } from "./mainPresentation";
 
 /** The retained result of one attempt, reopened from its stable /results/:attemptId address, hosted in the workspace region. */
 export function ResultView() {
   const { attemptId = null } = useParams();
   const attempt = useAttempt(attemptId);
+  const presentation = useMainPresentation();
 
   return (
     <Box sx={{ p: 3 }}>
       <Link component={RouterLink} to="/integration" sx={{ fontSize: 13 }}>
-        Back to Integration
+        {`Back to ${presentation?.name ?? "Integration"}`}
       </Link>
       {attempt.isPending && <CircularProgress aria-label="Loading result" sx={{ display: "block", mt: 3 }} />}
       {attempt.isError && (
@@ -96,8 +99,7 @@ function BranchFromHere({ attemptId }: { attemptId: string }) {
 }
 
 /** The attempt's iteration card when a source supplies it. A source that fails is reported with its reason; with none supplied nothing shows. */
-function IterationEvidence({ attemptId }: { attemptId: string }) {
-  const iteration = useIteration(attemptId);
+function IterationEvidence({ iteration, presented, imageName }: { iteration: ReturnType<typeof useIteration>; presented: boolean; imageName?: string }) {
   if (iteration.isError)
     return (
       <Alert severity="warning" sx={{ mb: 2, maxWidth: 560 }}>
@@ -105,18 +107,37 @@ function IterationEvidence({ attemptId }: { attemptId: string }) {
         <Typography sx={{ fontSize: 13 }}>{iteration.error.message}</Typography>
       </Alert>
     );
-  return iteration.data ? <IterationCard record={iteration.data} /> : null;
+  return iteration.data ? <IterationCard record={iteration.data} identitiesCollapsed={presented} imageName={imageName} /> : null;
 }
 
 function Attempt({ attempt }: { attempt: AttemptView }) {
   const { result } = attempt;
   const statement = result === null ? null : evidenceStatement(result.evidence);
+  const presented = useMainPresentation() !== null;
+  const iteration = useIteration(attempt.attempt_id);
+  // On Main the card carries the first retained picture as that output, so its slot shows no second copy; any other result keeps its slot images.
+  const cardSlot =
+    presented && iteration.data?.execution.status === "succeeded" && iteration.data.output.state === "retained"
+      ? result?.slots.find((slot) => "image" in slot && slot.image.kind === "available")
+      : undefined;
+  const position = <Typography sx={{ fontSize: 13, mb: 1 }}>{positionWords(attempt.conversation_position)}</Typography>;
+  const checks =
+    result === null ? null : (
+      <Box component="section" aria-label="Checks" sx={{ mb: 2 }}>
+        <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
+          Checks
+        </Typography>
+        {statement !== null && <Typography sx={{ fontSize: 13 }}>{statement}</Typography>}
+        <RecordedChecks checks={result.checks ?? {}} />
+        <Typography sx={{ fontSize: 13 }}>Evaluation version {result.evaluation_version}</Typography>
+      </Box>
+    );
   return (
     <Box component="section" aria-label="Result" sx={{ mt: 2 }}>
       <Typography component="h1" sx={{ fontSize: 16, fontWeight: 600, mb: 1 }}>
         Result
       </Typography>
-      <Typography sx={{ fontSize: 13, mb: 1 }}>{positionWords(attempt.conversation_position)}</Typography>
+      {!presented && position}
       {attempt.can_fork && <BranchFromHere attemptId={attempt.attempt_id} />}
       {attempt.state === "running" && <Typography sx={{ fontSize: 13 }}>Running</Typography>}
       {attempt.state === "interrupted" && (
@@ -132,18 +153,16 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
       {attempt.explanation && (
         <Typography sx={{ fontSize: 13, mb: 2 }}>{attempt.explanation.text}</Typography>
       )}
-      <IterationEvidence attemptId={attempt.attempt_id} />
+      <IterationEvidence iteration={iteration} presented={presented} imageName={cardSlot && `Output ${cardSlot.index}`} />
       <RecordedAttemptDetails attempt={attempt} />
+      {presented && (
+        <Disclosure label="Checks and record details">
+          {checks}
+        </Disclosure>
+      )}
       {result && (
         <>
-          <Box component="section" aria-label="Checks" sx={{ mb: 2 }}>
-            <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
-              Checks
-            </Typography>
-            {statement !== null && <Typography sx={{ fontSize: 13 }}>{statement}</Typography>}
-            <RecordedChecks checks={result.checks ?? {}} />
-            <Typography sx={{ fontSize: 13 }}>Evaluation version {result.evaluation_version}</Typography>
-          </Box>
+          {!presented && checks}
           {attempt.state === "complete" && result.slots.every((slot) => slot.status === "missing") && (
             <Typography sx={{ fontSize: 13, mb: 2 }}>The run ended without producing any usable output.</Typography>
           )}
@@ -152,7 +171,7 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
               const explanation = explainSlot(slot);
               return (
                 <Box component="figure" aria-label={`Output ${slot.index}`} key={slot.slot_id} sx={{ m: 0, width: 280 }}>
-                  {"image" in slot && slot.image.kind === "available" && (
+                  {"image" in slot && slot.image.kind === "available" && slot !== cardSlot && (
                     <Box
                       component="img"
                       src={slot.image.url}
