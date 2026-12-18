@@ -12,7 +12,7 @@ Open an existing Optimus project directly. Show run branches as threads, even wi
 
 ## Evaluation and integration
 
-Compare the selected workflow with its recorded starting point or a base chosen by the operator. Show the actual edits alongside images, measures and reported reasons. A low score, failed check or unavailable image leaves the result visible. Optimus manages its search. The operator decides which change to bring into Integration, reviews it against current Main and can decline or accept it. Preserve the source link.
+Compare the selected workflow with its recorded starting point or a base chosen by the operator. Show the actual edits alongside images, measures and reported reasons. A low score, failed check or unavailable image leaves the result visible. Optimus manages its search. The operator selects a finding as evidence and approves a new Optimus session on current Main. Optimus adapts the selected mechanism and iterates. The operator reviews those results against Main, then confirms one Integration iteration or declines. Preserve the source link.
 
 ## Studio workspace
 

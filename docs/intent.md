@@ -13,7 +13,7 @@ The operator decides what to try and what to keep. Optimus searches within the a
 - **Attempt**: a budgeted execution. An experiment recorded outside Trellis requires no reconstructed approval.
 - **Iteration**: one workflow state tried during an attempt, with the evaluation in force, change description, outputs and evidence.
 - **Evidence**: images, measured values, reported checks and provenance. Show failed and unverified checks and any missing evidence. Automatic search eligibility belongs to Optimus. The operator may select and keep an otherwise usable result regardless of score or eligibility.
-- **Integration**: the operator selects a change from an iteration to bring into current Main. The source and destination remain identifiable. One integration is open at a time.
+- **Integration**: a new Optimus session adapts the operator’s selected workflow change to current Main. The source and destination remain identifiable. One integration is open at a time.
 
 ## Authority
 
@@ -57,11 +57,11 @@ Closing the browser or restarting the Trellis server leaves the same attempt run
 
 ## Integration and acceptance
 
-1. **Use in Integration** creates a draft from the current accepted revision. The interface shows both the Main revision and the source result, for example "Starting from Main · revision 4" and "Using Rain on glass · iteration 2." The source supplies workflow differences and evaluation evidence, and Main may have advanced substantially since the source forked. Any exploration, including a deeply nested one, can contribute directly, and the operator can incorporate several findings in sequence.
-2. Preview the selected change against current Main. Exclude later and unrelated changes. Surface conflicts and ask the operator to resolve them. If adaptation requires an Optimus run, review and approve that work separately.
+1. **Use in Integration** creates a draft from the current accepted revision. The interface shows both the Main revision and the source result, for example "Starting from Main · revision 4" and "Using Rain on glass · iteration 2." The source supplies workflow differences and evaluation evidence, and Main may have advanced substantially since the source forked. Any exploration, including a deeply nested one, can supply a finding, and the operator can incorporate several findings in sequence.
+2. Show the selected mechanism, current Main workflow, evaluation goals and budget. **Approve and go** starts a new Optimus session from that Main revision to adapt the mechanism and iterate. This is required for every Integration, even when the edit looks simple. The source is evidence only. Never merge, cherry-pick or patch its changes directly onto Main. Surface conflicts for the operator to resolve.
 3. Show every candidate and its available evidence, including failed checks and missing outputs. The operator can select an earlier iteration even when automatic search preferred another.
 4. Re-scoring under a changed evaluation is optional. Preserve original evidence and obtain authorization for any additional work.
-5. **Accept into Main** applies only the reviewed change and links its source. Refuse unsafe or stale writes and refresh the preview if Main changed. Scores and checks inform the decision and cannot veto it.
+5. Review the selected Integration iteration’s workflow diff against the starting Main revision and its evaluation evidence. **Accept iteration N into Main** publishes that iteration as one new revision only after explicit confirmation. Link both the Integration result and the source exploration. Exclude edits from later iterations. Refuse unsafe or stale writes and require fresh review and confirmation if the base or evidence changed. Scores and checks inform the operator’s decision.
 6. **Decline** closes the integration and leaves Main unchanged. The attempt, results, discussion and source links stay inspectable and branchable. Acceptance likewise preserves unselected results.
 
 ## Evidence and storage

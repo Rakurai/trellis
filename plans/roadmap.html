@@ -23,7 +23,7 @@
   <h2>Project outcome</h2>
   <p class="goal">Open an Optimus project, follow its branches as threads, see what each experiment changed and bring a selected finding into the current workflow.</p>
   <p><strong>Evidence so far.</strong> Scripted histories and a separate live baseline verified earlier releases. The new producer pair still needs installed verification. A live optimization linked to its commit remains unverified.</p>
-  <p><strong>End-to-end demo.</strong> Create a project, accept a baseline as Main, select an iteration and discuss a goal, review and launch a bounded exploration. Inspect an earlier result while the run advances. Choose a change for Integration, preview it against current Main and decide whether to take it. Reopen both Main revisions after restart and open the selected workflow in ComfyUI. The operator owns the decision even when the engine ranks a different result higher.</p>
+  <p><strong>End-to-end demo.</strong> Create a project, accept a baseline as Main, select an iteration and discuss a goal, review and launch a bounded exploration. Inspect an earlier result while the run advances. Choose a finding for Integration and approve a new Optimus session starting from current Main. Review its iterations and explicitly accept one or decline. Reopen both Main revisions after restart and open the selected workflow in ComfyUI. The operator owns the decision even when the engine ranks a different result higher.</p>
 </section>
 
 <section class="route" id="route">
@@ -42,7 +42,7 @@
       <p class="why">Studio imports a target per attempt today. Establish one durable target before launching a child. For an external selection, require an explicit writable destination and leave the source untouched.</p>
       <aside>
         <p class="requires"><a href="#s-comparisons">Verified history</a> supplies the source identity. Check <a href="#l-baseline">standalone reopen</a> and <a href="#l-capacity">output count and seed behavior</a> before approval.</p>
-        <p class="informs">After the comparison checks pass, change selection and export can proceed alongside project creation. Their source is an existing project. Feature stories for creation, exploration and Integration await intake.</p>
+        <p class="informs">After the comparison checks pass, inspection of existing results and export can proceed alongside project creation. Their source is an existing project. Feature stories for creation, exploration and Integration await intake.</p>
       </aside>
     </li>
     <li class="slice" id="s-explore" data-state="proposed" data-tentative>
@@ -59,20 +59,12 @@
       <aside><p class="requires">Replay an advancing history first. Verify against a <a href="#s-explore">live exploration</a> and reconnect after restart.</p></aside>
     </li>
     <li class="slice" id="s-integrate" data-state="proposed" data-tentative>
-      <h3>Use a selected change in Integration</h3>
-      <p>Review one finding at a time from any branch, including an earlier, lower-scoring iteration. Compare the source with current Main. Preview just the chosen edit and reject stale or conflicting previews. Decline without changing Main, branch, or accept once. Preserve every candidate, warning and source link. Adaptation and rescoring require separate approval.</p>
+      <h3 id="d-integration">Adapt a finding in a new Optimus session on current Main</h3>
+      <p>Choose a finding from any exploration. Show the current Main revision and the source iteration with its workflow diff and evidence. Review the goal and budget. Only operator approval starts the new session. Optimus adapts the finding and iterates.</p>
+      <p>Compare the selected Integration iteration with its Main base. The operator may accept an earlier result once or decline without changing Main. Preserve all results and link both the Integration iteration and the original finding. A changed base or changed evidence needs fresh review and confirmation.</p>
       <aside>
-        <p class="requires"><a href="#s-comparisons">Verified comparisons</a> identify the change to preview. A new run uses <a href="#s-explore">bounded exploration</a>.</p>
-        <p class="informs">Settle <a href="#d-integration">how to apply the change</a> before writing Main.</p>
+        <p class="requires"><a href="#s-comparisons">Recorded comparisons</a> supply the evidence. <a href="#s-explore">Bounded exploration</a> supplies the launch and review controls.</p>
       </aside>
-    </li>
-    <li class="decision" id="d-integration">
-      <h3>How should a selected change reach current Main?</h3>
-      <ul class="options">
-        <li data-recommended><strong>Preview the selected workflow change.</strong> Apply only the chosen compatible edit after confirmation. Stop for conflicts or a changed base.</li>
-        <li><strong>Ask Optimus to adapt the finding.</strong> Show the source as evidence for a separately budgeted attempt when a direct application is unsuitable.</li>
-      </ul>
-      <p>Decide at Integration intake using an example where the source includes two edits and Main has moved. Verify the provider’s selection semantics before choosing a command.</p>
     </li>
     <li class="slice" id="s-history" data-state="proposed" data-tentative>
       <h3>Trace each accepted Main revision</h3>
