@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
+import { onlyVersionRoute } from "./fakeProposal";
 
 /*
  * The wire contract these tests fake. Pydantic owns it; the backend tasks publish it in openapi.json.
@@ -94,6 +95,8 @@ function baselineStudio(runConfig: RunConfigView, attempts: object[] = [runningA
     if (path === "/api/project/conversations/integration")
       return Response.json({ id: "integration", title: "Integration", messages: [] });
     if (path === "/api/project/run-config") return Response.json(runConfig);
+    const stored = onlyVersionRoute("v1sha", path);
+    if (stored) return stored;
     if (path === "/api/project/approvals" && request.method === "POST") {
       approvals.push(await request.json());
       return Response.json(attempts[0]);

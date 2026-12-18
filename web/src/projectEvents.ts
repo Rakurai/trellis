@@ -4,6 +4,7 @@ import { EventsContext } from "./api/events";
 import { acceptanceKey } from "./AcceptanceRegion";
 import { forksKey, forkThreadKey, forkThreadsKey, threadKey } from "./forkQueries";
 import { revisionKey } from "./MainRevision";
+import { runConfigKey } from "./attempts";
 import { versionsKey } from "./proposalQueries";
 import { studioKey } from "./studio";
 
@@ -33,7 +34,10 @@ export function useProjectEvents() {
     if (!openStream) return;
     const stream = openStream("/api/project/events");
     const thread = () => void queries.invalidateQueries({ queryKey: threadKey });
-    const versions = () => void queries.invalidateQueries({ queryKey: versionsKey });
+    const versions = () => {
+      void queries.invalidateQueries({ queryKey: versionsKey });
+      void queries.invalidateQueries({ queryKey: runConfigKey });
+    };
     // A fork's address is stable, so its views and thread refetch whenever the stream returns or announces a fork.
     const forks = () => {
       void queries.invalidateQueries({ queryKey: forksKey });

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
+import { runConfigKey } from "./attempts";
 
 type Schemas = components["schemas"];
 export type VersionView = Schemas["VersionView"];
@@ -74,6 +75,7 @@ export function useSaveVersion(onSaved: (version: VersionView) => void) {
       // Select the saved version before anything awaits, so the result and the displayed version change together.
       onSaved(version);
       queries.setQueryData(["proposal", "version", null, version.id], version);
+      void queries.invalidateQueries({ queryKey: runConfigKey });
       await queries.invalidateQueries({ queryKey: versionsKey });
     },
   });
