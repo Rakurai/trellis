@@ -5,8 +5,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
-import { threadKey } from "./conversationQueries";
-import { forkThreadKey } from "./forkQueries";
+import { forkThreadKey, threadKey } from "./forkQueries";
 import { readinessWord, shortId, useVersionList } from "./proposalQueries";
 
 type Entry = components["schemas"]["ThreadView"]["entries"][number] | components["schemas"]["ForkThreadView"]["entries"][number];

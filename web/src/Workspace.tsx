@@ -6,6 +6,7 @@ import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { useAttempt } from "./attempts";
+import { sectionLabel } from "./browseStyles";
 import { ConversationThread } from "./Conversation";
 import { ForkMain } from "./ForkWorkspace";
 import { type ListedFork, useFork, useForkList } from "./forkQueries";
@@ -17,14 +18,6 @@ import { useRunList } from "./runQueries";
 import { RevisionPanel, useRevision } from "./MainRevision";
 import { ResultView } from "./ResultView";
 import type { MainSummary, ProjectView } from "./studio";
-
-const sectionLabel = {
-  fontSize: 11,
-  fontWeight: 600,
-  letterSpacing: ".07em",
-  textTransform: "uppercase",
-  color: "#9097A1",
-} as const;
 
 /**
  * The Round 2 laptop layout: project sidebar, workspace and conversation side by side. A read-only project (an external target

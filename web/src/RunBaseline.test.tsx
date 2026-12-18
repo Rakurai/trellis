@@ -81,7 +81,10 @@ function fakeTarget(initial: Run[], options: { baselineResponse?: Response } = {
         experiment: found.experiment,
         outcome: found.outcome,
         abandonment: found.abandonment ?? null,
+        message: "",
+        manifest: null,
         image,
+        outputs: [],
       });
     }
     return new Response(null, { status: 404 });

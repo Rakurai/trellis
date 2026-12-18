@@ -26,10 +26,10 @@ import {
   type ComparisonEdits,
   type ComparisonPage,
   type MeasureSide,
-  type WorkflowEdit,
   useComparison,
 } from "./compareQueries";
 import { Outputs, RetainedPicture } from "./RetainedImages";
+import type { components } from "./api/schema";
 import { type RunThread, useBaseline, useExperiment, useRunList } from "./runQueries";
 
 /*
@@ -95,7 +95,7 @@ export function ExperimentComparison({ run, commit, experiment, selectedImages }
           </Box>
           <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "start" }}>
             <Measures measures={comparison.data.measures} base={comparison.data.base} runId={run.id} />
-            <Checks checks={comparison.data.checks} evidenceRef={comparison.data.evidenceRef} />
+            <Checks checks={comparison.data.checks} evidenceRef={comparison.data.evidence_ref} />
           </Box>
         </>
       )}
@@ -142,7 +142,7 @@ function baseGroups(runs: RunThread[], ownId: string, selected: string): { branc
   return ordered
     .map((run) => {
       const options: BaseOption[] = [];
-      if (run.baseline.kind === "measured") options.push({ commit: run.baseline.commit, label: "Run baseline" });
+      if (run.baseline.status === "measured") options.push({ commit: run.baseline.commit, label: "Run baseline" });
       for (const experiment of run.experiments) {
         if (experiment.commit !== selected) options.push({ commit: experiment.commit, label: `${experiment.experiment} · ${experiment.outcome}` });
       }
@@ -175,13 +175,13 @@ function BaseColumn({ query, base, chosen }: { query: { isPending: boolean; isEr
 
 /** Which base this is, in words: the measured parent (and how it was named), or the base the user selected. */
 function BaseStatement({ base }: { base: ComparisonBase }) {
-  if (base.kind === "unavailable") return <Alert severity="info">{BASE_UNAVAILABLE[base.reason]}</Alert>;
+  if (base.status === "unavailable") return <Alert severity="info">{BASE_UNAVAILABLE[base.reason]}</Alert>;
   const record = base.experiment ?? "Run baseline";
   return (
     <Box>
-      <Typography sx={{ ...words, fontWeight: 600 }}>{base.kind === "measured_parent" ? "Measured parent" : "Selected base"}</Typography>
+      <Typography sx={{ ...words, fontWeight: 600 }}>{base.status === "measured_parent" ? "Measured parent" : "Selected base"}</Typography>
       <Typography sx={words}>{record}</Typography>
-      {base.kind === "measured_parent" && (
+      {base.status === "measured_parent" && (
         <Typography sx={muted}>{base.basis === "recorded" ? "Basis: recorded by the record itself" : "Basis: derived from the run's history"}</Typography>
       )}
       <Typography sx={muted}>{base.run.branch}</Typography>
@@ -191,8 +191,8 @@ function BaseStatement({ base }: { base: ComparisonBase }) {
 }
 
 function BaseImages({ base }: { base: ComparisonBase }) {
-  if (base.kind === "unavailable") return null;
-  switch (base.record) {
+  if (base.status === "unavailable") return null;
+  switch (base.kind) {
     case "experiment":
       return <BaseExperimentImages runId={base.run.id} commit={base.commit} name={base.experiment ?? "the base"} />;
     case "baseline":
@@ -222,7 +222,7 @@ function EditSummary({ edits }: { edits: ComparisonEdits }) {
     <Box component="section" aria-label="Edit summary" sx={{ minWidth: 0 }}>
       <Typography sx={{ ...sectionLabel, pb: "6px" }}>Workflow source edits</Typography>
       <Typography sx={{ ...muted, pb: 1 }}>These are edits to the workflow's source files. They do not say what a render actually did.</Typography>
-      {edits.kind === "unavailable" ? (
+      {edits.status === "unavailable" ? (
         <Alert severity="info">{EDITS_UNAVAILABLE[edits.reason]}</Alert>
       ) : edits.changes.length === 0 ? (
         <Typography sx={words}>No workflow edits: the source files of the two revisions hold the same inputs.</Typography>
@@ -248,15 +248,17 @@ function EditSummary({ edits }: { edits: ComparisonEdits }) {
   );
 }
 
-function EditRow({ edit }: { edit: WorkflowEdit }) {
+const json = (value: unknown): string => JSON.stringify(value) ?? "null";
+
+function EditRow({ edit }: { edit: components["schemas"]["WorkflowChange"] }) {
   return (
     <TableRow>
       <TableCell>{edit.node}</TableCell>
-      <TableCell>{edit.classType ?? "unknown class"}</TableCell>
+      <TableCell>{edit.class_type ?? "unknown class"}</TableCell>
       <TableCell sx={mono}>{edit.input}</TableCell>
       <TableCell>{edit.change}</TableCell>
-      <TableCell sx={{ ...mono, wordBreak: "break-all" }}>{edit.before ?? "none"}</TableCell>
-      <TableCell sx={{ ...mono, wordBreak: "break-all" }}>{edit.after ?? "none"}</TableCell>
+      <TableCell sx={{ ...mono, wordBreak: "break-all" }}>{edit.change === "added" ? "none" : json(edit.before)}</TableCell>
+      <TableCell sx={{ ...mono, wordBreak: "break-all" }}>{edit.change === "removed" ? "none" : json(edit.after)}</TableCell>
     </TableRow>
   );
 }
@@ -266,7 +268,7 @@ function SourceDiff({ diff }: { diff: ComparisonDiff }) {
   return (
     <Box component="section" aria-label="Source diff" sx={{ minWidth: 0 }}>
       <Typography sx={{ ...sectionLabel, pb: "6px" }}>Source diff</Typography>
-      {diff.kind === "unavailable" ? (
+      {diff.status === "unavailable" ? (
         <Alert severity="info">{DIFF_UNAVAILABLE[diff.reason]}</Alert>
       ) : diff.text === "" ? (
         <Typography sx={words}>The diff is empty: the workflow source files are identical in the two revisions.</Typography>
@@ -288,7 +290,7 @@ function SourceDiff({ diff }: { diff: ComparisonDiff }) {
 
 /** Both sides as recorded, name always shown. Nothing is subtracted, ranked or judged: unlike or unmeasured scales are not comparable. */
 function Measures({ measures, base, runId }: { measures: ComparedMeasure[]; base: ComparisonBase; runId: string }) {
-  const otherRun = base.kind !== "unavailable" && base.run.id !== runId;
+  const otherRun = base.status !== "unavailable" && base.run.id !== runId;
   return (
     <Box component="section" aria-label="Measures" sx={{ minWidth: 0 }}>
       <Typography sx={{ ...sectionLabel, pb: "6px" }}>Measures</Typography>
@@ -327,7 +329,7 @@ function Measures({ measures, base, runId }: { measures: ComparedMeasure[]; base
 }
 
 function side(measure: MeasureSide): string {
-  return measure.kind === "measured" ? String(measure.value) : "not measured";
+  return measure.status === "measured" ? String(measure.value) : "not measured";
 }
 
 const STATUS_COLOR = { passed: "success", failed: "error", unverified: "warning" } as const;

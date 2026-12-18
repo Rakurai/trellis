@@ -1,7 +1,8 @@
 import { Alert, Box, Tab, Tabs } from "@mui/material";
 import { useState } from "react";
-import { CreateProjectForm } from "./CreateProjectForm";
-import { OpenProjectForm } from "./OpenProjectForm";
+import { useApi } from "./api/ApiContext";
+import { failureMessage } from "./api/failureMessage";
+import { ProjectPathForm } from "./ProjectPathForm";
 import type { StudioView } from "./studio";
 
 type Choice = "create" | "open";
@@ -16,6 +17,7 @@ export function ProjectChooser({
   openFailure: StudioView["open_failure"];
 }) {
   const [choice, setChoice] = useState<Choice>("create");
+  const api = useApi();
   return (
     <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", p: 3 }}>
       <Box
@@ -38,9 +40,27 @@ export function ProjectChooser({
           <Tab value="open" label="Open a project" />
         </Tabs>
         {choice === "create" ? (
-          <CreateProjectForm suggestedDirectory={suggestedDirectory} />
+          <ProjectPathForm
+            key="create"
+            suggestedDirectory={suggestedDirectory}
+            submitLabel="Create project"
+            request={async (directory) => {
+              const { data, error } = await api.POST("/api/projects", { body: { directory } });
+              if (data) return data;
+              throw new Error(failureMessage(error, "The studio could not create the project."));
+            }}
+          />
         ) : (
-          <OpenProjectForm suggestedDirectory={suggestedDirectory} />
+          <ProjectPathForm
+            key="open"
+            suggestedDirectory={suggestedDirectory}
+            submitLabel="Open project"
+            request={async (directory) => {
+              const { data, error } = await api.POST("/api/projects/open", { body: { directory } });
+              if (data) return data;
+              throw new Error(failureMessage(error, "The studio could not open the project."));
+            }}
+          />
         )}
       </Box>
     </Box>

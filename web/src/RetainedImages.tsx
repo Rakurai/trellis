@@ -6,8 +6,8 @@ import type { OutputEvidence, RetainedImage, RetainedOutput } from "./runQueries
 /** One retained image, or the studio's words for why there is none. Both sides of a comparison use it. */
 export function RetainedPicture({ image, alt, thumb = false }: { image: RetainedImage; alt: string; thumb?: boolean }) {
   const size = thumb ? THUMB : 480;
-  if (image.kind !== "available") {
-    return <Typography sx={{ fontSize: 13, p: 2, maxWidth: size, border: "1px dashed #3A3F47", borderRadius: "8px" }}>{image.words}</Typography>;
+  if (image.status !== "available") {
+    return <Typography sx={{ fontSize: 13, p: 2, maxWidth: size, border: "1px dashed #3A3F47", borderRadius: "8px" }}>{image.message}</Typography>;
   }
   const picture = <Box component="img" src={image.url} alt={alt} sx={{ maxWidth: size, width: "100%", borderRadius: "8px", display: "block" }} />;
   // A thumbnail is a way in to the full image, which opens as it was retained.
@@ -74,7 +74,7 @@ export function Outputs({ outputs, label = "Outputs", side = "", thumb = false }
       }
     >
       {outputs.map((output, position) => {
-        const corrupt = output.image.kind === "unavailable" && output.image.reason === "identity_mismatch";
+        const corrupt = output.image.status === "unavailable" && output.image.reason === "identity_mismatch";
         const slot = `Replica ${output.replica} · node ${output.node} · output ${output.index}`;
         const name = `${side}${corrupt ? `Unverified manifest entry · ${slot}` : slot}`;
         return (

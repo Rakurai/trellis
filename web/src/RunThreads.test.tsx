@@ -73,7 +73,7 @@ function fakeTarget(images: Record<string, Image> = {}) {
       const found = run?.experiments.find((candidate) => candidate.commit === selected[2]);
       if (!run || !found) return Response.json({ error: { kind: "experiment_not_found", message: "No such experiment." } }, { status: 404 });
       const image = images[found.commit] ?? { status: "available", media_type: "image/png", url: `${path}/image` };
-      return Response.json({ run: { id: run.id, branch: run.branch }, ...found, abandonment: null, image });
+      return Response.json({ run: { id: run.id, branch: run.branch }, ...found, abandonment: null, image, message: "", manifest: null, outputs: [] });
     }
     return new Response(null, { status: 404 });
   };
