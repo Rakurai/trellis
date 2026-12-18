@@ -100,6 +100,9 @@ def test_run_again_records_its_own_position_and_the_earlier_attempt_keeps_the_on
         record = record_of(baseline, first_id).read_bytes()
 
         converse(studio, agent, before_approval + 1, "Second")
+        # The first render has finished and its release flag still stands; withdraw it so the second render waits
+        # until the test releases it and the pending position is read while the attempt has no result.
+        (engine.control / "release-render").unlink()
         engine.report()
         second = run_again(studio, first_id).json()
 
