@@ -15,41 +15,42 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-18">18 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>MVP2 planning. <a href="#s-comparisons">Recorded comparisons</a> merged. <a href="https://github.com/Rakurai/trellis/pull/311">Approval refresh</a> and <a href="https://github.com/Rakurai/trellis/pull/304">seed pinning</a> are independent reviews. <a href="https://github.com/Rakurai/trellis/issues/315">Shared-project delivery paused</a> after <a href="https://github.com/Rakurai/trellis/pull/314">#314 on the feature branch</a>. Its Studio writer cannot ship under the revised design.</dd></div>
+    <div><dt>State</dt><dd>Trellis-only MVP in progress. <a href="https://github.com/Rakurai/trellis/issues/317">Shared iteration card</a> first. <a href="#s-comparisons">Recorded comparisons</a> merged. <a href="https://github.com/Rakurai/trellis/pull/311">Approval refresh</a> and <a href="https://github.com/Rakurai/trellis/pull/304">seed pinning</a> are independent reviews. <a href="https://github.com/Rakurai/trellis/issues/315">Shared-project delivery paused</a> after <a href="https://github.com/Rakurai/trellis/pull/314">#314 on the feature branch</a>. Its Studio writer cannot ship under the revised design.</dd></div>
   </dl>
 </header>
 
 <section class="outcome" id="outcome">
   <h2>One history for directed work and search</h2>
   <p>The operator can build a workflow, change or rerun it, explore from an earlier version and adapt a finding on current Main. Optimus owns every iteration and publication. Studio records operator authority and presents results.</p>
-  <p><strong>Next.</strong> Prove one independently retained iteration through the CLI first. Design the project list, conversation and shared card against examples in parallel. The four proofs below are proposed intake stories. Implementation awaits review of their dependencies and scope.</p>
+  <p><strong>Next delivery · Studio with example projects.</strong> Launch <code>make studio-demo</code> to explore all four journeys freely in the real Studio UI with clearly marked local fixtures. Keep the demo separate from normal launch, preserve its session on reload and provide reset. Verify the journeys independently in a browser without user projects, models or renders.</p>
+  <p><strong>Subsequent delivery · installed producers.</strong> Repeat the journeys with the current Optimus CLI and comfy-opt. The <a href="#ledger">provider checks</a> below apply to that integration. The first milestone establishes interaction and presentation only.</p>
 </section>
 
 <section class="route" id="route">
   <h2>Four proofs for MVP2</h2>
   <ol>
-    <li class="slice" id="s-create" data-state="proposed" data-next>
+    <li class="slice" id="s-create" data-state="active" data-next>
       <h3><a href="../docs/stories/shared-project/story.md">1 · Create a reusable workflow</a></h3>
-      <p>Describe a three-image workflow in an empty project. Inspect named slots and film grain before attaching inputs. Approve an unscored render, accept it separately as Main 1 and reopen the same project from Studio and the CLI.</p>
-      <aside><p class="requires">Start with the <a href="#l-history">iteration reader</a> and <a href="#l-baseline">retained execution</a>. Require <a href="#l-port">Optimus publication</a> before enabling acceptance. Keep the <a href="#l-capacity">seed proof</a> in the installed check.</p></aside>
+      <p>Describe a three-image workflow in an empty project. Inspect named slots and film grain before attaching inputs. Approve an unscored render, accept it separately as Main 1 and reopen the same project in Studio.</p>
+      <aside><p class="requires"><strong>Installed integration.</strong> Start with the <a href="#l-history">iteration reader</a> and <a href="#l-baseline">retained execution</a>. Require <a href="#l-port">Optimus publication</a> before enabling acceptance. Keep the <a href="#l-capacity">seed proof</a> in the installed check.</p></aside>
     </li>
-    <li class="slice" id="s-edit" data-state="proposed" data-tentative>
+    <li class="slice" id="s-edit" data-state="authorized">
       <h3><a href="../docs/stories/directed-main/story.md">2 · Change established Main</a></h3>
-      <p>Add a red tint without autonomous planning, scoring or a lesson. Apply and run advances Main 2 on success. Prove an automated planner chooses the same change before editing and uses the same operations under its own authority.</p>
-      <aside><p class="requires"><a href="#s-create">Main 1</a> supplies the base. Verify the <a href="#l-references">editing capabilities</a> and guarded publication on stale and failed results.</p></aside>
+      <p>Add a red tint without autonomous planning, scoring or a lesson. Apply and run advances Main 2 on success. At integration prove an automated planner chooses the same change before editing and uses the same operations under its own authority.</p>
+      <aside><p class="requires"><strong>Installed integration.</strong> <a href="#s-create">Main 1</a> supplies the base. Verify the <a href="#l-references">editing capabilities</a> and guarded publication on stale and failed results.</p></aside>
     </li>
-    <li class="slice" id="s-rerun" data-state="proposed" data-tentative>
+    <li class="slice" id="s-rerun" data-state="authorized">
       <h3><a href="../docs/stories/regenerate/story.md">3 · Regenerate and request measurements</a></h3>
       <p>In a separate example, run the identical workflow twice. Keep two cards. Add measurements to an existing output without rendering or advancing Main again.</p>
-      <aside><p class="requires">Can proceed alongside <a href="#s-edit">directed edits</a> once <a href="#s-create">first acceptance</a> and <a href="#l-engine-gaps">independent execution identities</a> work. Verify <a href="#l-scoring">additive measurement</a> separately.</p></aside>
+      <aside><p class="requires"><strong>Installed integration.</strong> Can proceed alongside <a href="#s-edit">directed edits</a> once <a href="#s-create">first acceptance</a> and <a href="#l-engine-gaps">independent execution identities</a> work. Verify <a href="#l-scoring">additive measurement</a> separately.</p></aside>
     </li>
-    <li class="slice" id="s-explore" data-state="proposed" data-tentative>
+    <li class="slice" id="s-explore" data-state="authorized">
       <h3><a href="../docs/stories/explore-integrate/story.md">4 · Explore and integrate after Main changes</a></h3>
       <p id="s-forkmain">Remove Texture on Main 3. Now fork three-input Main 2. Confirm the actual origin, references, goal, editable scope and budget before exploring glass distortion.</p>
       <p id="s-follow">Follow progress while inspecting an earlier result. Keep every result, including failures, and the conversation subject stable.</p>
       <p id="s-integrate"><strong id="d-integration">Use in Integration.</strong> Approve a fresh Optimus session on Main 3. Adapt glass only. Decline or explicitly accept a candidate.</p>
       <p id="s-history">Main 4 keeps the tint and two inputs. Follow both source and candidate links. Texture remains on the exploration.</p>
-      <aside><p class="requires"><a href="#s-edit">Structural editing</a>, <a href="#l-history">selected context and run ancestry</a>, bounded search with measurement and <a href="#l-port">guarded acceptance</a>. One sequential search suffices.</p></aside>
+      <aside><p class="requires"><strong>Installed integration.</strong> <a href="#s-edit">Structural editing</a>, <a href="#l-history">selected context and run ancestry</a>, bounded search with measurement and <a href="#l-port">guarded acceptance</a>. One sequential search suffices.</p></aside>
     </li>
     <li class="slice" id="s-export" data-state="proposed" data-tentative>
       <h3><a href="../docs/stories/export-results/story.md">Download outputs and open a workflow in ComfyUI</a></h3>
