@@ -7,9 +7,9 @@ import { iterationRecord } from "./iterationFixtures";
 /*
  * The iteration card at the existing result address, `/results/:attemptId`, which reopens after a restart. The studio's own
  * attempt answers as it does elsewhere (ResultLayout, PartialResult); the iteration comes from an injected `IterationSource`,
- * the one seam through which a producer's record reaches the card. Its production binding waits for the producer's contract
- * and reports the record unavailable until then; nothing here fixes a response format. Copy fixed here: the card sits inside
- * the "Result" region, and an unavailable record shows "Iteration record unavailable" with its reason.
+ * the one seam through which a producer's record reaches the card. Without a source the surface stays disconnected and shows
+ * nothing extra; a supplied source that fails is reported. Nothing here fixes a response format. Copy fixed here: the card sits
+ * inside the "Result" region, and a failed read shows "Iteration record unavailable" with its reason.
  */
 
 const ATTEMPT = {
@@ -75,7 +75,10 @@ test("reopening the address shows the same iteration and output identity without
   expect(after.getByLabelText("Identity").textContent).toBe(identity);
   expect(after.getByLabelText("Output").textContent).toBe(output);
   expect(after.getByLabelText("Output")).toHaveTextContent("sha256:dd44");
-  for (const call of [...first.sent, ...second.sent]) expect(call.startsWith("GET ")).toBe(true);
+  // Viewing any result reports the studio's navigation location (`PUT /api/project/location`); that is not a change to workflow
+  // history. Every other request must still be a read, so nothing renders, measures, publishes, approves or edits the project.
+  const writes = [...first.sent, ...second.sent].filter((call) => !call.startsWith("GET ") && call !== "PUT /api/project/location");
+  expect(writes).toEqual([]);
 });
 
 test("an unavailable iteration record is reported plainly and leaves the attempt's result visible", async () => {

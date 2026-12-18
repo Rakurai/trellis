@@ -4,7 +4,8 @@ import type { IterationRecord } from "./iteration";
  * A retained iteration in the agreed semantics (`docs/design/studio-spec.md`, "Read an iteration"): one unmeasured, successful
  * directed execution that started from an earlier iteration. These are test fixtures for the card and its seam; the producer's
  * wire format is not fixed here, so nothing in this file is a response body. Each default states one distinct fact, so a test
- * that overrides one field cannot pass by reading another.
+ * that overrides one field cannot pass by reading another. The seed's requested value, "0", is a literal; it differs from the
+ * attempt's recorded seed only as displayed evidence, and no test reconciles the two.
  */
 export function iterationRecord(changes: Partial<IterationRecord> = {}): IterationRecord {
   return {

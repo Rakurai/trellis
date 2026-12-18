@@ -53,7 +53,12 @@ test("a request that changed nothing says so rather than showing an empty list",
 test("each input shows its role and exact identity, so equal filenames stay distinct", () => {
   const card = open();
   const inputs = within(card.getByRole("list", { name: "Inputs" }));
-  for (const [role, identity] of [["composition", "sha256:aa11"], ["palette", "sha256:bb22"], ["texture", "sha256:cc33"]]) {
+  const expected: [string, string][] = [
+    ["composition", "sha256:aa11"],
+    ["palette", "sha256:bb22"],
+    ["texture", "sha256:cc33"],
+  ];
+  for (const [role, identity] of expected) {
     const item = within(inputs.getByRole("listitem", { name: role }));
     expect(item.getByText(identity)).toBeVisible();
     expect(item.getByText("ref.png")).toBeVisible();
