@@ -75,9 +75,9 @@ def test_accepting_publishes_revision_one_as_one_commit_with_the_documented_tree
     assert git(baseline.path, "log", "-1", "--format=%an <%ae> | %cn <%ce>", tip) == (
         "Trellis <trellis@localhost> | Trellis <trellis@localhost>"
     )
-    assert tree_names(baseline.path, tip) == sorted(
-        ["trellis-project.json", "workflow.json", "run-config.json", REVISION_RECORD, EVIDENCE_RECORD]
-    )
+    assert {"trellis-project.json", "workflow.json", "run-config.json", REVISION_RECORD, EVIDENCE_RECORD} <= set(
+        tree_names(baseline.path, tip)
+    )  # the runnable target beside them is pinned by test_accepted_root
     assert blob(baseline.path, tip, "workflow.json") == WORKFLOW_BYTES
     assert blob(baseline.path, tip, "run-config.json") == blob(baseline.path, version, "run-config.json")
     assert json.loads(blob(baseline.path, tip, REVISION_RECORD)) == {

@@ -8,7 +8,9 @@ One script, two subcommands, so one command prefix stands in for both engine com
 
 `import` creates TARGET as comfy-opt does: an API-format `template.json` (a seed input, one `LoadImage` node per image
 slot of SOURCE and one `SaveImage` node per output), a scaffold `goal.yaml`, `clo/manifest.json` with no platform
-config, `source.json` (SOURCE byte for byte) and an empty `input/`. It refuses an existing TARGET and records its
+config, `source.json` (SOURCE byte for byte), the declared surfaces, `clo/policy.yaml`, the setup brief
+`AGENTS.md`, `.gitignore`, an `input/` holding only `.gitkeep` and an empty `bindings.yaml`. It refuses an existing
+TARGET and records its
 invocation under `imports/`. `evaluate` reads TARGET's `goal.yaml` (axes and pinned seed), `bindings.yaml` and
 `clo/manifest.json` (`platform_config.output_root`), takes the run id from `COMFY_OPT_RUN_ID` and writes
 `evaluations/<run id>/status.json`, `manifest.json` and `outputs/replica-0/<node>-<index>/<file>` under the output
@@ -153,13 +155,32 @@ def run_import(source: Path, target: Path) -> None:
             template[str(FIRST_SAVE_NODE + index)] = {"class_type": "SaveImage", "inputs": {"images": [SEED_NODE, 0]}}
     (target / "template.json").write_text(json.dumps(template))
     (target / "goal.yaml").write_text("task_type: text_to_image\naxes: []\n")
-    manifest: dict[str, Any] = {"id": target.name, "platform": "comfy-opt"}
+    _write_import_scaffolding(target)
+    manifest: dict[str, Any] = {"id": target.name, "platform": "comfy-opt", "surface": IMPORT_SURFACE}
     imported_config = _json_if_present(control / "platform-config.json", None)
     if imported_config is not None:
         manifest["platform_config"] = imported_config
     (target / "clo" / "manifest.json").write_text(json.dumps(manifest))
     stdout = shape("import.stdout.json") | {"target": str(target), "nodes": len(template)}
     print(json.dumps(stdout))
+
+
+IMPORT_SURFACE = [
+    {"id": "surfaces", "kind": "surfaces", "path": "surfaces/", "directory": True, "description": "tunable surfaces"},
+    {"id": "template", "kind": "template", "path": "template.json", "directory": False, "description": "template"},
+]
+
+
+def _write_import_scaffolding(target: Path) -> None:
+    """The rest of what `comfy-opt import` leaves in a target: the declared surfaces, the policy, the setup brief,
+    the ignore file, the empty `input/` placeholder and the empty bindings file."""
+    (target / "surfaces").mkdir()
+    (target / "surfaces" / "sampler.yaml").write_text("- node_id: '800'\n  key: steps\n")
+    (target / "clo" / "policy.yaml").write_text("objective:\n  primary_metric: weighted_blend\n")
+    (target / "AGENTS.md").write_text("# Setting up this target\n")
+    (target / ".gitignore").write_text("output/\n")
+    (target / "input" / ".gitkeep").write_text("")
+    (target / "bindings.yaml").write_text("bindings: []\n")
 
 
 def _manifest_output(run_id: str, node_id: str, status: str, scores: dict[str, float] | None, file: str | None) -> Any:
