@@ -56,7 +56,12 @@ export function ApprovalPanel({ displayed }: { displayed: string | null }) {
 
   // The card describes the newest stored version. An attempt submitted for another version is not this card's attempt.
   const current = runConfig.data?.version === displayed ? runConfig.data : null;
-  const attemptId = current === null ? null : approved?.version === current.version ? approved.attemptId : current.attempt_id;
+  // A just-submitted attempt shows at once, until the server's list includes it; from then on the server names the latest attempt.
+  const submitted =
+    current !== null && approved?.version === current.version && !current.attempts.some((each) => each.attempt_id === approved.attemptId)
+      ? approved.attemptId
+      : null;
+  const attemptId = current === null ? null : (submitted ?? current.attempt_id);
   const attempt = useAttempt(attemptId);
 
   // When the shown attempt stops running, the server's answer about Run again and the attempt list may have changed.

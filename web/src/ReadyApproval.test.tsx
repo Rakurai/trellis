@@ -227,3 +227,30 @@ test("a Run again confirmation opened for one attempt closes without sending whe
   await confirm(user);
   await waitFor(() => expect(server.reruns).toEqual(["a2"]));
 });
+
+test("a Run again confirmation for an attempt started here closes without sending when another attempt of the same version becomes the latest, and only that attempt can then run again", async () => {
+  const attempts: Attempt[] = [];
+  const { studio, server, user } = await open([{ readiness: ready }], attempts);
+  await user.click(await approveButton());
+  await confirm(user);
+  expect(await cardNow().findByText(/Running/)).toBeVisible();
+  expect(attempts.map((each) => each.attempt_id)).toEqual(["a1"]);
+
+  attempts[0]!.state = "interrupted";
+  studio.events.drop();
+  studio.events.reconnect(1);
+  await user.click(await cardNow().findByRole("button", { name: "Run again" }));
+  expect(dialog()).toBeVisible();
+
+  attempts.push({ attempt_id: "a2", version: v1, state: "interrupted" });
+  studio.events.drop();
+  studio.events.reconnect(1);
+
+  await waitFor(() => expect(dialog()).toBeNull());
+  expect(server.reruns).toEqual([]);
+
+  await user.click(await cardNow().findByRole("button", { name: "Run again" }));
+  await confirm(user);
+  await waitFor(() => expect(server.reruns).toEqual(["a2"]));
+  expect(server.approvals).toEqual([{ version: v1, confirmed_real_render: true }]);
+});
