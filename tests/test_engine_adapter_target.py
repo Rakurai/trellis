@@ -53,6 +53,11 @@ WORKFLOW = (
 )
 STYLE = b"\x89PNG\r\n\x1a\nstyle"
 MASK = b"\x89PNG\r\n\x1a\nmask"
+REPORTED_SEEDS = [
+    {"node_id": "3", "key": "seed"},
+    {"node_id": "4", "key": "noise_seed"},
+    {"node_id": "5", "key": "Rand_Seed"},
+]
 TEMPLATE: dict[str, object] = {
     "3": {"class_type": "KSampler", "inputs": {"seed": 5, "steps": 20, "denoise": 1.0}},
     "4": {"class_type": "KSamplerAdvanced", "inputs": {"noise_seed": 9, "add_noise": "enable"}},
@@ -94,6 +99,7 @@ def adapter(engine: SubstituteEngine) -> EngineAdapter:
 @pytest.fixture(autouse=True)
 def engine_template(engine: SubstituteEngine) -> None:
     engine.template(TEMPLATE)
+    engine.reported_seed_inputs(REPORTED_SEEDS)
 
 
 def test_launch_imports_the_approved_workflow_into_a_new_target_and_writes_the_goal_with_the_seed_pinned_everywhere(
@@ -163,6 +169,7 @@ def test_launch_pins_the_reported_catalog_identified_seed_input_that_has_no_conv
     tmp_path: Path, engine: SubstituteEngine
 ) -> None:
     engine.template({"5": {"class_type": "RandomNoise", "inputs": {"noise_value": 7}}, "9": TEMPLATE["9"]})
+    engine.reported_seed_inputs([{"node_id": "5", "key": "noise_value"}])
     asked = request(tmp_path)
 
     asyncio.run(adapter(engine).launch(asked))
@@ -185,6 +192,7 @@ def test_launch_pins_exactly_the_reported_locations_and_does_not_guess_at_a_seed
             "9": TEMPLATE["9"],
         }
     )
+    engine.reported_seed_inputs([{"node_id": "3", "key": "seed"}, {"node_id": "5", "key": "noise_value"}])
     asked = request(tmp_path)
 
     asyncio.run(adapter(engine).launch(asked))

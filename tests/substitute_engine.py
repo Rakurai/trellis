@@ -10,9 +10,8 @@ One script, two subcommands, so one command prefix stands in for both engine com
 slot of SOURCE and one `SaveImage` node per output), a scaffold `goal.yaml`, `clo/manifest.json` with no platform
 config, `source.json` (SOURCE byte for byte) and an empty `input/`. It refuses an existing TARGET and records its
 invocation under `imports/`. A successful import prints the recorded stdout object with `target`, `nodes` and
-`seed_inputs`: the `{"node_id", "key"}` location of every template input that is an integer under a conventional seed
-key (`seed`, `noise_seed`, `rand_seed`, compared without regard to case) or a catalog-detected seed input (`noise_value`
-of a `RandomNoise` node), in template order. A linked input and a boolean are not integers.
+`seed_inputs`. Detecting a seed is the importer's work and is not repeated here: `seed_inputs` is the location of the
+default template's seed, or an empty list for a template a test supplies, unless a test sets the report.
 `evaluate` reads TARGET's `goal.yaml` (axes and pinned seed), `bindings.yaml` and
 `clo/manifest.json` (`platform_config.output_root`), takes the run id from `COMFY_OPT_RUN_ID` and writes
 `evaluations/<run id>/status.json`, `manifest.json` and `outputs/replica-0/<node>-<index>/<file>` under the output
@@ -28,8 +27,8 @@ the process without sleeping:
 - `fail-import`, whose text is printed to stderr, makes `import` exit 1 before creating anything;
 - `output-count` holds the number of `SaveImage` outputs `import` creates (default 1);
 - `template.json` replaces the template `import` writes;
-- `seed-inputs.json` holds the JSON value `import` reports as `seed_inputs` in place of the derived list, so a test
-  reports a location, or a malformed value, the template does not show;
+- `seed-inputs.json` holds the JSON value `import` reports as `seed_inputs`, so a test reports the locations its
+  template has, or a malformed value;
 - `omit-seed-inputs` makes `import` print no `seed_inputs` key and `import-stdout.txt` makes it print that text, as is,
   in place of the JSON object;
 - `platform-config.json`, when present, holds the JSON value written as the manifest's `platform_config`, `null`
@@ -79,8 +78,6 @@ DIAGNOSTIC = "ENGINE-FREE-TEXT-7f3a: CUDA out of memory loading /home/secret/pri
 SHAPES = Path(__file__).with_name("engine_shapes")
 WITHOUT_IMAGE = {"render_failed", "evaluator_failed_without_image", "missing"}
 IMAGE_SLOT_TYPES = {"LoadImage", "LoadImageMask"}
-SEED_KEYS = {"seed", "noise_seed", "rand_seed"}
-CATALOG_SEED_INPUTS = {("RandomNoise", "noise_value")}
 SEED_NODE = "800"
 FIRST_SAVE_NODE = 900
 IMAGE_NAME = "ComfyUI_00001_.png"
@@ -156,7 +153,9 @@ def run_import(source: Path, target: Path) -> None:
     (target / "input").mkdir()
     shutil.copyfile(source, target / "source.json")
     template = _json_if_present(control / "template.json", None)
+    reported: list[dict[str, str]] = []
     if template is None:
+        reported = [{"node_id": SEED_NODE, "key": "seed"}]
         template = {SEED_NODE: {"class_type": "KSampler", "inputs": {"seed": 5, "steps": 20, "denoise": 1.0}}}
         for node in json.loads(source.read_text()).get("nodes", []):
             if node.get("type") in IMAGE_SLOT_TYPES:
@@ -173,21 +172,10 @@ def run_import(source: Path, target: Path) -> None:
         print((control / "import-stdout.txt").read_text())
         return
     stdout = shape("import.stdout.json") | {"target": str(target), "nodes": len(template)}
-    stdout["seed_inputs"] = _json_if_present(control / "seed-inputs.json", _seed_inputs(template))
+    stdout["seed_inputs"] = _json_if_present(control / "seed-inputs.json", reported)
     if (control / "omit-seed-inputs").exists():
         del stdout["seed_inputs"]
     print(json.dumps(stdout))
-
-
-def _seed_inputs(template: dict[str, Any]) -> list[dict[str, str]]:
-    """Where the importer finds a seed: an integer under a conventional key or a catalog-detected input."""
-    found = []
-    for node_id, node in template.items():
-        for key, value in node.get("inputs", {}).items():
-            integer = isinstance(value, int) and not isinstance(value, bool)
-            if integer and (key.lower() in SEED_KEYS or (node["class_type"], key) in CATALOG_SEED_INPUTS):
-                found.append({"node_id": node_id, "key": key})
-    return found
 
 
 def _manifest_output(run_id: str, node_id: str, status: str, scores: dict[str, float] | None, file: str | None) -> Any:

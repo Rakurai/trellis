@@ -215,7 +215,7 @@ class SubstituteEngine:
         (self.control / "platform-config.json").write_text(json.dumps(settings))
 
     def reported_seed_inputs(self, reported: object) -> None:
-        """The `seed_inputs` value the next imports print, in place of the locations derived from the template."""
+        """The `seed_inputs` value the next imports print, in place of the default template's seed location."""
         (self.control / "seed-inputs.json").write_text(json.dumps(reported))
 
     def omit_seed_inputs(self) -> None:
