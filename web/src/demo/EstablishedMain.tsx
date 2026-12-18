@@ -1,4 +1,4 @@
-import { Box, Button, Checkbox, Chip, FormControlLabel, Typography } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import { useMemo, useSyncExternalStore } from "react";
 import { CurrentMain, PictureComparison } from "../MainCurrent";
 import { DraftLayout, DraftPreview, DraftReview, ImageInputs, WorkflowDetails, card, quiet } from "../MainDraft";
@@ -21,7 +21,7 @@ function previewOf(draft: Draft): string {
 function Removals({ draft, session }: { draft: Draft; session: DemoSession }) {
   return (
     <>
-      {(draft.drop ?? []).map((role) => {
+      {draft.drop.map((role) => {
         const goes = dependentSteps(draft, role).map((each) => each.title);
         return (
           <Box key={role} sx={{ ...card, p: 1.5, display: "flex", alignItems: "center", gap: 1.5, borderStyle: "dashed" }}>
@@ -33,27 +33,6 @@ function Removals({ draft, session }: { draft: Draft; session: DemoSession }) {
         );
       })}
     </>
-  );
-}
-
-/**
- * Demo only: what the next run is scripted to do. It sits apart, small and marked, so it is never mistaken for something Studio
- * offers; each choice applies to the next run only and clears itself.
- */
-function Simulation({ session }: { session: DemoSession }) {
-  const script = useSyncExternalStore(session.subscribe, session.script);
-  return (
-    <Box component="section" aria-label="Demo simulation" sx={{ border: "1px dashed rgba(242,182,90,.45)", borderRadius: "8px", p: 1, display: "flex", flexDirection: "column" }}>
-      <Chip label="Demo only" size="small" sx={{ alignSelf: "flex-start", height: 18, fontSize: 10.5, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase", bgcolor: "rgba(242,182,90,.18)", color: "warning.main" }} />
-      <FormControlLabel
-        control={<Checkbox size="small" checked={script.fail} onChange={(event) => session.setScript("fail", event.target.checked)} sx={{ py: 0.25 }} />}
-        label={<Typography sx={{ fontSize: 12 }}>Make the next run fail</Typography>}
-      />
-      <FormControlLabel
-        control={<Checkbox size="small" checked={script.moved} onChange={(event) => session.setScript("moved", event.target.checked)} sx={{ py: 0.25 }} />}
-        label={<Typography sx={{ fontSize: 12 }}>Main is moved by someone else during the next run</Typography>}
-      />
-    </Box>
   );
 }
 
@@ -81,20 +60,15 @@ export function EstablishedWorkspace({ session, now }: { session: DemoSession; n
         choosing={
           <>
             <CurrentMain name={`Main revision ${now.revision}`} link={now.link} picture={now.picture} context={now.context} source={{ label: now.source.label, link: now.source.link }} />
-            {now.starting && (
+            {now.parent && (
               <PictureComparison
-                starting={{ src: now.starting.picture, name: `Starting picture, revision ${now.starting.revision}`, caption: `Starting picture · revision ${now.starting.revision}` }}
-                current={{ src: now.picture, name: `Current picture, revision ${now.revision}`, caption: `Current picture · revision ${now.revision}` }}
+                label={`Compared with its parent, Main revision ${now.parent.revision}`}
+                earlier={{ src: now.parent.picture, name: `Parent picture, revision ${now.parent.revision}`, caption: `Parent · Main revision ${now.parent.revision}, from ${now.parent.source}` }}
+                current={{ src: now.picture, name: `Current picture, revision ${now.revision}`, caption: `Current · Main revision ${now.revision}, from ${now.source.label}` }}
                 differences={now.differences}
               />
             )}
             <ResultsOfProject session={session} />
-            <Typography component="h3" sx={{ ...heading, mt: 0.5 }}>
-              Inputs and settings
-            </Typography>
-            <Removals draft={draft} session={session} />
-            <ImageInputs inputs={inputsOf(draft, session, true)} onChoose={session.choose.bind(session)} />
-            <DraftSettings draft={draft} session={session} />
           </>
         }
         summary={
@@ -111,7 +85,7 @@ export function EstablishedWorkspace({ session, now }: { session: DemoSession; n
                   {draft.tint ? "Remove the red tint" : "Try a red tint"}
                 </Button>
               </Box>
-              {waiting && <Typography sx={{ ...quiet, fontSize: 12 }}>Apply or set aside the change below before running again.</Typography>}
+              {waiting && <Typography sx={{ ...quiet, fontSize: 12 }}>Apply or discard the change below before running again.</Typography>}
             </Box>
             {waiting && (
               <>
@@ -128,21 +102,18 @@ export function EstablishedWorkspace({ session, now }: { session: DemoSession; n
                   next={next}
                   approved={null}
                   approveLabel="Apply and run"
-                  notice={moved ? `Main moved from revision ${moved.base} to revision ${moved.now} while the last run was going. That run is kept${keptAs ? ` as ${keptAs}` : ""} and Main was not overwritten. This is a fresh review against revision ${moved.now}.` : undefined}
+                  notice={moved ? `Main moved from revision ${moved.base} to revision ${moved.now} while the last run was going, by a simulated competing change. That run is kept${keptAs ? ` as ${keptAs}` : ""} and Main was not overwritten. This is a fresh review against revision ${moved.now}.` : undefined}
                   note="Simulated here: nothing leaves this browser tab. A failed run keeps its result and leaves Main as it is."
                   onApprove={() => session.applyAndRun()}
+                  discard={{ label: "Discard change", onDiscard: () => session.discard() }}
                 />
-                <Button size="small" color="inherit" onClick={() => session.discard()} sx={{ alignSelf: "flex-start", color: "text.secondary", textTransform: "none" }}>
-                  Discard change
-                </Button>
                 {preview && <DraftPreview src={preview} approved={null} alt="Preview of the change" caption="Preview of the change. It has not been rendered." width={176} />}
               </>
             )}
-            <WorkflowDetails
-              steps={settled.steps.map((each) => ({ title: each.title, detail: each.type }))}
-              notes={[`Main revision ${now.revision}`]}
-            />
-            <Simulation session={session} />
+            <Removals draft={draft} session={session} />
+            <ImageInputs inputs={inputsOf(draft, session, true)} onChoose={session.choose.bind(session)} compact />
+            <DraftSettings draft={draft} session={session} />
+            <WorkflowDetails steps={settled.steps.map((each) => ({ title: each.title, detail: each.type }))} notes={[`Main revision ${now.revision}`]} />
           </>
         }
       />

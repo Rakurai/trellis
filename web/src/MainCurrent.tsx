@@ -4,8 +4,8 @@ import { Disclosure } from "./Disclosure";
 import { card, quiet } from "./MainDraft";
 
 /*
- * What Main holds now, and how it differs from where it started: the current revision's picture shown large with the revision and
- * what changed, and the starting picture beside the current one with the actual differences on request. They take concrete values
+ * What Main holds now, and how it differs from its parent: the current revision's picture shown large with the revision and
+ * what changed, and the parent's picture beside the current one with the actual differences on request. They take concrete values
  * and know nothing of where a revision or its pictures come from.
  */
 
@@ -77,15 +77,15 @@ function Side({ picture }: { picture: ComparedPicture }) {
   );
 }
 
-/** The starting picture and the current one, side by side, with what actually differs between them on request. */
-export function PictureComparison({ starting, current, differences }: { starting: ComparedPicture; current: ComparedPicture; differences: string[] }) {
+/** Two pictures side by side, the earlier first, with what actually differs between them on request. `label` says what they are compared with, and names the region. */
+export function PictureComparison({ label, earlier, current, differences }: { label: string; earlier: ComparedPicture; current: ComparedPicture; differences: string[] }) {
   return (
-    <Box component="section" aria-label="Compared with the starting picture" sx={{ ...card, p: 1.5 }}>
+    <Box component="section" aria-label={label} sx={{ ...card, p: 1.5 }}>
       <Typography component="h3" sx={{ fontSize: 13.5, fontWeight: 600, mb: 1 }}>
-        Compared with where it started
+        {label}
       </Typography>
       <Box sx={{ display: "flex", gap: 1.5 }}>
-        <Side picture={starting} />
+        <Side picture={earlier} />
         <Side picture={current} />
       </Box>
       <Disclosure label="What differs">

@@ -15,7 +15,7 @@ const ROLE_PURPOSE: Record<string, string> = {
  * is not the same as choosing another image: removal takes the input and that processing out of the workflow.
  */
 export function inputsOf(draft: Draft, session: DemoSession, removable = false): ImageInput[] {
-  const waiting = draft.drop ?? [];
+  const waiting = draft.drop;
   return draft.roles
     .filter((role) => !waiting.includes(role))
     .map((role) => ({

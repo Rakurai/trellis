@@ -61,11 +61,11 @@ export interface Draft {
   /** Whether the draft shows the drawn expected output. */
   expected: boolean;
   /** A red tint over the picture: a directed change, tried first and applied with its run. */
-  tint?: boolean;
+  tint: boolean;
   /** Inputs whose removal is waiting to be applied. Until it is, the input and its image stay in the draft. */
-  drop?: string[];
+  drop: string[];
   /** Inputs already removed from Main's workflow, so a picture is drawn without what depended on them. */
-  without?: string[];
+  without: string[];
   /** The ready-made example project's own workflow, which has no images to choose and draws its own picture. */
   fixture?: "rain-study";
 }
@@ -93,6 +93,9 @@ export function exampleDraft(): Draft {
     sampler: DEFAULT_SAMPLER,
     seedLocation: "Film grain",
     expected: true,
+    tint: false,
+    drop: [],
+    without: [],
   };
 }
 
@@ -110,6 +113,9 @@ export function rainDraft(): Draft {
     sampler: DEFAULT_SAMPLER,
     seedLocation: "Sampler",
     expected: false,
+    tint: false,
+    drop: [],
+    without: [],
     fixture: "rain-study",
   };
 }
@@ -141,6 +147,9 @@ export function draftFromWorkflow(text: string, fileName: string): Draft | strin
     sampler: DEFAULT_SAMPLER,
     seedLocation: null,
     expected: false,
+    tint: false,
+    drop: [],
+    without: [],
   };
 }
 
@@ -158,6 +167,40 @@ export function scriptedReply(message: string): { text: string; draft: Draft | n
   };
 }
 
+/** What the conversation offers to say once Main has a revision: a change worth trying with what its workflow has, in the words an operator might use. */
+export const suggestionFor = (draft: Draft | null) => (draft !== null && draft.grain !== null ? "Add a red tint and make the film grain heavier." : "Add a red tint to the picture.");
+
+/**
+ * What the scripted agent says to a message once Main has a revision, and the draft it leaves for review. It reads the three changes the demo
+ * can make (a red tint, a heavier or lighter film grain, and removing Texture) and prepares only what the message names. Nothing it says runs anything.
+ */
+export function directedReply(message: string, draft: Draft, revision: number): { text: string; draft: Draft | null } {
+  const said = message.toLowerCase();
+  const words: string[] = [];
+  let next = draft;
+  if (/\b(tint|red)\b/.test(said) && !draft.tint) {
+    next = { ...next, tint: true };
+    words.push("a red tint");
+  }
+  if (draft.grain !== null && /grain/.test(said)) {
+    const grain = /heav|more|strong|increas|coarse/.test(said) ? "0.6" : /light|less|soft|reduc|fine/.test(said) ? "0.1" : null;
+    if (grain !== null && grain !== draft.grain) {
+      next = { ...next, grain };
+      words.push(`film grain ${grain}`);
+    }
+  }
+  if (/(remove|without|drop|no)\W+(the\W+)?texture/.test(said) && draft.roles.includes("Texture") && !draft.drop.includes("Texture")) {
+    next = { ...next, drop: [...next.drop, "Texture"] };
+    words.push("Texture removed");
+  }
+  if (words.length === 0)
+    return {
+      text: `Main is at revision ${revision}. I can set up a red tint, a heavier or lighter film grain, or removing Texture. Tell me which, or change the images and settings yourself.`,
+      draft: null,
+    };
+  return { text: `I set up a change to Main revision ${revision} for you to review: ${words.join(", ")}. Nothing runs until you press Apply and run, and you can discard it.`, draft: next };
+}
+
 export const missingSteps = (draft: Draft): DraftStep[] => draft.steps.filter((each) => !each.known);
 
 export function alternativesFor(type: string): string[] {
@@ -172,7 +215,7 @@ export const seedValid = (draft: Draft) => draft.seedPolicy === "random" || /^\d
 /** What still stands between the draft and a review the operator can approve, in the order to do it. */
 export function needs(draft: Draft): string[] {
   return [
-    ...draft.roles.filter((role) => !(draft.drop ?? []).includes(role) && draft.choices[role] === undefined).map((role) => `Choose an image for ${role}`),
+    ...draft.roles.filter((role) => !draft.drop.includes(role) && draft.choices[role] === undefined).map((role) => `Choose an image for ${role}`),
     ...missingSteps(draft).map((each) => `${each.type} is not available here`),
     ...(draft.grain !== null && !grainValid(draft.grain) ? ["Set film grain between 0 and 1"] : []),
     ...(seedValid(draft) ? [] : ["Give the seed as a whole number"]),
@@ -194,10 +237,8 @@ export function reviewOf(draft: Draft, purposeOf: (role: string, pictureId: stri
   };
 }
 
-/** What makes two drafts the same candidate: the images, grain, sampler and how the seed is chosen. Approving an unchanged draft is the same request. */
+/** What makes two drafts the same candidate: the images, grain, sampler, how the seed is chosen and any directed change. Approving an unchanged draft is the same request. */
 export function fingerprint(draft: Draft): string {
-  // What only a directed change sets is added only when it is set, so a draft without one keeps the fingerprint it always had.
-  const directed = [...(draft.tint ? ["tint"] : []), ...(draft.drop ?? []).map((role) => `drop ${role}`), ...(draft.without ?? []).map((role) => `without ${role}`)];
   return JSON.stringify([
     draft.origin,
     draft.fileName,
@@ -205,7 +246,9 @@ export function fingerprint(draft: Draft): string {
     draft.grain === null ? null : Number(draft.grain),
     draft.sampler,
     draft.seedPolicy === "fixed" ? draft.seed.trim() : "random",
-    ...(directed.length === 0 ? [] : [directed]),
+    draft.tint,
+    draft.drop,
+    draft.without,
   ]);
 }
 
@@ -220,14 +263,14 @@ export const dependentSteps = (draft: Draft, role: string): DraftStep[] => draft
 
 /** The draft once its waiting removals are applied: those inputs, their images and what depended on them are gone. */
 export function settle(draft: Draft): Draft {
-  const gone = draft.drop ?? [];
+  const gone = draft.drop;
   if (gone.length === 0) return draft;
   return {
     ...draft,
     roles: draft.roles.filter((role) => !gone.includes(role)),
     choices: Object.fromEntries(Object.entries(draft.choices).filter(([role]) => !gone.includes(role))),
     steps: draft.steps.filter((each) => !gone.some((role) => dependsOn(role, each))),
-    without: [...(draft.without ?? []), ...gone],
+    without: [...draft.without, ...gone],
     drop: [],
   };
 }
@@ -241,7 +284,7 @@ export function changesOf(basis: Draft, draft: Draft, nameOf: (pictureId: string
   if (draft.tint && !basis.tint) words.push("Add a red tint to the picture");
   if (!draft.tint && basis.tint) words.push("Take the red tint off the picture");
   for (const role of draft.roles) {
-    if ((draft.drop ?? []).includes(role)) {
+    if (draft.drop.includes(role)) {
       const goes = dependentSteps(draft, role).map((each) => each.title);
       words.push(`Remove ${role}: its input${goes.length === 0 ? "" : ` and ${goes.join(", ")}`} leave${goes.length === 0 ? "s" : ""} the workflow`);
       continue;
@@ -270,7 +313,7 @@ export function rebase(was: Draft, mine: Draft, now: Draft): Draft {
   return {
     ...now,
     tint: keep("tint"),
-    drop: (keep("drop") ?? []).filter((role) => now.roles.includes(role)),
+    drop: keep("drop").filter((role) => now.roles.includes(role)),
     choices: Object.fromEntries(
       now.roles.flatMap((role) => {
         const picked = same(mine.choices[role], was.choices[role]) ? now.choices[role] : mine.choices[role];

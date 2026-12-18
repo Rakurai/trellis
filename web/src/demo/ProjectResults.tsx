@@ -23,7 +23,7 @@ export function ResultsOfProject({ session, current }: { session: DemoSession; c
         tag: result.failed
           ? { text: "Failed", accepted: false }
           : result.revision !== null
-            ? { text: `Main ${result.revision}`, accepted: result.revision === latest }
+            ? { text: `Main ${result.revision}${result.simulated ? " · simulated competing change" : ""}`, accepted: result.revision === latest }
             : latest !== null
               ? { text: "Retained", accepted: false }
               : null,

@@ -70,7 +70,7 @@ export function pictureOf(draft: Draft, seed: number): string {
       : illustrate({
           composition: draft.choices["Composition"],
           palette: draft.choices["Palette"],
-          texture: (draft.without ?? []).includes("Texture") || (draft.drop ?? []).includes("Texture") ? null : draft.choices["Texture"],
+          texture: draft.without.includes("Texture") || draft.drop.includes("Texture") ? null : draft.choices["Texture"],
           grain: draft.grain === null ? 0 : Number(draft.grain),
           seed,
         });
@@ -107,7 +107,7 @@ export function recordOf(attempt: StoredAttempt, number: number, observations: O
       text: run
         ? run.kind === "again"
           ? `Run again from Main revision ${run.base} with its settings.`
-          : `${run.kind === "elsewhere" ? "Made elsewhere on Main revision" : "Directed on Main revision"} ${run.base}: ${words.join("; ")}.`
+          : `${run.kind === "elsewhere" ? "Simulated competing change on Main revision" : "Directed on Main revision"} ${run.base}: ${words.join("; ")}.`
         : `Prepared on Main: ${labels.map((each) => each.label).join(", ")}.`,
     },
     parent: parent === null ? { kind: "empty_origin" } : { kind: "iteration", id: parent, workflow_version: RUN_CONFIG_VERSION },

@@ -5,11 +5,11 @@ import { fakeStudio, type FakeEntry } from "../fakeStudio";
 import type { IterationRecord, IterationSource } from "../iteration";
 import type { ListedProject, ProjectDirectory } from "../projects";
 import {
-  DEFAULT_SAMPLER,
   type Draft,
   approvable,
   changed,
   changesOf,
+  directedReply,
   elsewhereChange,
   exampleDraft,
   fingerprint,
@@ -26,7 +26,7 @@ import { EXAMPLE_NAME, EXAMPLE_SUMMARY, rainStudy } from "./seed";
 
 type Schemas = components["schemas"];
 
-const STORAGE_KEY = "trellis-demo-session.v1";
+const STORAGE_KEY = "trellis-demo-session.v2";
 const MESSAGES = "/api/project/conversations/integration/messages";
 const STARTED_SUMMARY = "Started in this demo · Main empty";
 const startedSummary = (revisions: number) => `Started in this demo · Main revision ${revisions}`;
@@ -41,16 +41,21 @@ interface DemoProject {
   draft: Draft | null;
   /** The drafts approved here, oldest first. Each is one simulated execution with one output. */
   attempts: StoredAttempt[];
-  /** The approved attempt Main's first revision was accepted from, or null while Main is empty. */
-  accepted: string | null;
-  /** The results Main took, in order: revision n is `revisions[n - 1]`. Earlier sessions kept only `accepted`, so it is derived when missing. */
+  /** The results Main took, in order: revision n is `revisions[n - 1]`. */
   revisions: string[];
   /** The measurements asked for on each result, in the order they were asked. */
-  measured?: Record<string, string[]>;
+  measured: Record<string, string[]>;
   /** What the next run is scripted to do. Demo only: each applies to one run and clears itself. */
-  script?: Script;
+  script: Script;
   /** A run that began from a revision Main has since left, until its change is applied again or set aside. */
-  overtaken?: { base: number; now: number; result: string } | null;
+  overtaken: Overtaken | null;
+}
+
+/** A run that began from a revision Main has since left: where it began, where Main is now and the result the run kept. */
+interface Overtaken {
+  base: number;
+  now: number;
+  result: string;
 }
 
 /** What the next run is scripted to do. */
@@ -59,7 +64,8 @@ export interface Script {
   moved: boolean;
 }
 
-const QUIET: Script = { fail: false, moved: false };
+/** A project's demo-only state before anything has been scripted, measured or overtaken. */
+const quiet = (): Pick<DemoProject, "measured" | "script" | "overtaken"> => ({ measured: {}, script: { fail: false, moved: false }, overtaken: null });
 
 /** One result of the open project as Main's strip lists it. */
 export interface ResultEntry {
@@ -73,6 +79,8 @@ export interface ResultEntry {
   revision: number | null;
   /** The run failed: it has no picture. */
   failed: boolean;
+  /** The demo made this result itself, as another person's change reaching Main during a run. */
+  simulated: boolean;
 }
 
 /** What Main holds now, for the working place to show. The same value until Main, a result or the draft changes. */
@@ -84,13 +92,13 @@ export interface MainNow {
   source: ResultEntry;
   /** What was changed to make it, in words. */
   context: string[];
-  /** The revision it began from and its picture, when it was made from an earlier one. */
-  starting: { revision: number; picture: string } | null;
-  /** What actually differs between the starting picture's revision and this one. */
+  /** The revision this one was made from (its parent), its picture and the result that revision came from, when there is one. */
+  parent: { revision: number; picture: string; source: string } | null;
+  /** What actually differs between the parent revision and this one. */
   differences: string[];
   /** The draft Main's revision stands for: what the working place edits from. */
   basis: Draft;
-  overtaken: { base: number; now: number; result: string } | null;
+  overtaken: Overtaken | null;
 }
 
 export interface Comparison {
@@ -109,10 +117,6 @@ interface Held {
   results: ResultEntry[];
 }
 
-/** Where Main's revisions come from, for a project that has not kept them: the example's own, or the one result accepted. */
-const derivedRevisions = (project: { example: boolean; accepted: string | null }): string[] =>
-  project.example ? [rainStudy.attemptId] : project.accepted !== null ? [project.accepted] : [];
-
 interface DemoState {
   projects: DemoProject[];
   open: string | null;
@@ -123,13 +127,31 @@ const refuse = (kind: Schemas["ErrorKind"], message: string, status: number) =>
 
 const startingState = (): DemoState => ({
   projects: [
-    { name: EXAMPLE_NAME, example: true, location: rainStudy.location, entries: structuredClone(rainStudy.entries), draft: null, attempts: [], accepted: null, revisions: [rainStudy.attemptId] },
+    { name: EXAMPLE_NAME, example: true, location: rainStudy.location, entries: structuredClone(rainStudy.entries), draft: null, attempts: [], revisions: [rainStudy.attemptId], ...quiet() },
   ],
   open: null,
 });
 
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
+
 function isDraft(value: unknown): value is Draft {
-  return typeof value === "object" && value !== null && "steps" in value && Array.isArray(value.steps) && "roles" in value && Array.isArray(value.roles) && "choices" in value;
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "steps" in value &&
+    Array.isArray(value.steps) &&
+    "roles" in value &&
+    Array.isArray(value.roles) &&
+    "choices" in value &&
+    "sampler" in value &&
+    typeof value.sampler === "string" &&
+    "tint" in value &&
+    typeof value.tint === "boolean" &&
+    "drop" in value &&
+    isStrings(value.drop) &&
+    "without" in value &&
+    isStrings(value.without)
+  );
 }
 
 function isAttempt(value: unknown): value is StoredAttempt {
@@ -158,11 +180,31 @@ function isProject(value: unknown): value is DemoProject {
     "location" in value &&
     typeof value.location === "string" &&
     "entries" in value &&
-    Array.isArray(value.entries)
+    Array.isArray(value.entries) &&
+    "draft" in value &&
+    (value.draft === null || isDraft(value.draft)) &&
+    "attempts" in value &&
+    Array.isArray(value.attempts) &&
+    value.attempts.every(isAttempt) &&
+    "revisions" in value &&
+    isStrings(value.revisions) &&
+    "measured" in value &&
+    typeof value.measured === "object" &&
+    value.measured !== null &&
+    Object.values(value.measured).every(isStrings) &&
+    "script" in value &&
+    typeof value.script === "object" &&
+    value.script !== null &&
+    "fail" in value.script &&
+    typeof value.script.fail === "boolean" &&
+    "moved" in value.script &&
+    typeof value.script.moved === "boolean" &&
+    "overtaken" in value &&
+    (value.overtaken === null || (typeof value.overtaken === "object" && "result" in value.overtaken && typeof value.overtaken.result === "string"))
   );
 }
 
-/** The saved session, or the starting examples when nothing usable was saved: the demo's own state is only ever this tab's. */
+/** The saved session, or the starting examples when nothing saved has the current shape: the demo's own state is only ever this tab's. */
 function load(storage: Storage): DemoState {
   const text = storage.getItem(STORAGE_KEY);
   if (text === null) return startingState();
@@ -175,17 +217,9 @@ function load(storage: Storage): DemoState {
   if (typeof saved !== "object" || saved === null || !("projects" in saved) || !Array.isArray(saved.projects) || !saved.projects.every(isProject)) {
     return startingState();
   }
-  const open = "open" in saved && typeof saved.open === "string" && saved.projects.some((project) => project.name === saved.open) ? saved.open : null;
-  return {
-    projects: saved.projects.map((project) => ({
-      ...project,
-      draft: isDraft(project.draft) ? { ...project.draft, sampler: typeof project.draft.sampler === "string" ? project.draft.sampler : DEFAULT_SAMPLER } : null,
-      attempts: Array.isArray(project.attempts) ? project.attempts.filter(isAttempt) : [],
-      accepted: typeof project.accepted === "string" ? project.accepted : null,
-      revisions: Array.isArray(project.revisions) && project.revisions.every((id) => typeof id === "string") ? project.revisions : derivedRevisions({ example: project.example, accepted: typeof project.accepted === "string" ? project.accepted : null }),
-    })),
-    open,
-  };
+  const projects: DemoProject[] = saved.projects;
+  const open = "open" in saved && typeof saved.open === "string" && projects.some((project) => project.name === saved.open) ? saved.open : null;
+  return { projects, open };
 }
 
 /**
@@ -250,7 +284,7 @@ export class DemoSession {
       if (this.state.projects.some((project) => project.name.toLowerCase() === named.toLowerCase())) {
         throw new Error(`A project called ${named} already exists. Choose another title.`);
       }
-      this.state.projects.push({ name: named, example: false, location: "integration", entries: [], draft: null, attempts: [], accepted: null, revisions: [] });
+      this.state.projects.push({ name: named, example: false, location: "integration", entries: [], draft: null, attempts: [], revisions: [], ...quiet() });
       this.activate(named);
       return this.studioView();
     },
@@ -318,7 +352,7 @@ export class DemoSession {
 
   /** Marks an input for removal, or keeps it after all. The input, its image and what depends on it stay until the change is applied. */
   setRemoval(role: string, removed: boolean) {
-    this.edit((draft) => ({ ...draft, drop: removed ? [...new Set([...(draft.drop ?? []), role])] : (draft.drop ?? []).filter((each) => each !== role) }));
+    this.edit((draft) => ({ ...draft, drop: removed ? [...new Set([...draft.drop, role])] : draft.drop.filter((each) => each !== role) }));
   }
 
   /** Sets aside whatever waits to be applied: the draft goes back to what Main holds. */
@@ -333,13 +367,13 @@ export class DemoSession {
   setScript(key: keyof Script, on: boolean) {
     const { active } = this;
     if (!active) return;
-    active.project.script = { ...(active.project.script ?? QUIET), [key]: on };
+    active.project.script = { ...active.project.script, [key]: on };
     this.save();
     this.notify();
   }
 
   /** What the next run is scripted to do. The same object until it changes. */
-  readonly script = (): Script => this.active?.project.script ?? QUIET;
+  readonly script = (): Script => this.active?.project.script ?? NO_SCRIPT;
 
   /**
    * Approves the open draft as one simulated execution and returns the address of its result. A draft that cannot be approved
@@ -408,14 +442,14 @@ export class DemoSession {
 
   /** The measurements already taken of a result, by id. */
   measured(attemptId: string): readonly string[] {
-    return this.active?.project.measured?.[attemptId] ?? NONE_ASKED;
+    return this.active?.project.measured[attemptId] ?? NONE_ASKED;
   }
 
   /** Takes one scripted measurement of a result, once. It adds an observation to the result's assessment and nothing else. */
   measure(attemptId: string, measurement: string) {
     const { active } = this;
     if (!active || !this.canMeasure(attemptId) || !MEASUREMENTS.some((each) => each.id === measurement)) return;
-    const asked = active.project.measured?.[attemptId] ?? [];
+    const asked = active.project.measured[attemptId] ?? [];
     if (asked.includes(measurement)) return;
     active.project.measured = { ...active.project.measured, [attemptId]: [...asked, measurement] };
     this.rebuild(active);
@@ -487,7 +521,7 @@ export class DemoSession {
     const stored = held.project.attempts.find((each) => each.id === sourceId);
     const run = stored?.run;
     const from = run ? held.results.find((each) => each.id === run.from) : undefined;
-    const startingBasis = run ? this.draftOf(held, run.from) : null;
+    const parentBasis = run ? this.draftOf(held, run.from) : null;
     const nameOf = (pictureId: string) => pictureById(pictureId)?.name ?? pictureId;
     const seeds = from && source ? [from.record, source.record].map((record) => record.settings.find((setting) => setting.name === "seed")?.effective) : [];
     const context =
@@ -495,17 +529,17 @@ export class DemoSession {
         ? [stored ? "The first result chosen as Main" : "The example's first result"]
         : run?.kind === "again"
           ? [`Made from revision ${run.base} by running it again`]
-          : [`${run?.kind === "elsewhere" ? "Changed elsewhere from" : "Changed from"} revision ${run?.base ?? latest - 1}`, ...(run?.change ?? [])];
+          : [`${run?.kind === "elsewhere" ? "A simulated competing change, made from" : "Changed from"} revision ${run?.base ?? latest - 1}`, ...(run?.change ?? [])];
     return {
       revision: latest,
       link: `/main/revisions/${latest}`,
       picture: source.picture,
       source,
       context,
-      starting: run && from?.picture ? { revision: run.base, picture: from.picture } : null,
-      differences: [...(startingBasis ? changesOf(startingBasis, basis, nameOf) : []), ...(seeds[0] !== undefined && seeds[1] !== undefined && seeds[0] !== seeds[1] ? [`Seed ${seeds[0]} became ${seeds[1]}`] : [])],
+      parent: run && from?.picture ? { revision: run.base, picture: from.picture, source: from.label } : null,
+      differences: [...(parentBasis ? changesOf(parentBasis, basis, nameOf) : []), ...(seeds[0] !== undefined && seeds[1] !== undefined && seeds[0] !== seeds[1] ? [`Seed ${seeds[0]} became ${seeds[1]}`] : [])],
       basis,
-      overtaken: held.project.overtaken ?? null,
+      overtaken: held.project.overtaken,
     };
   }
 
@@ -527,8 +561,8 @@ export class DemoSession {
     const draft = kind === "apply" ? settle(mine) : structuredClone(basis);
     if (kind === "apply" && (!changed(basis, mine) || !approvable(draft))) return null;
     const nameOf = (pictureId: string) => pictureById(pictureId)?.name ?? pictureId;
-    const script = project.script ?? QUIET;
-    project.script = QUIET;
+    const script = project.script;
+    project.script = NO_SCRIPT;
     const sourceId = now.source.id;
     const stored = this.store(held, draft, { kind, base: now.revision, from: sourceId, change: kind === "apply" ? changesOf(basis, mine, nameOf) : [] }, script.fail);
     if (!script.fail && script.moved) {
@@ -563,17 +597,17 @@ export class DemoSession {
     if (project.example && rainStudy.iteration.output.state === "retained") {
       const record = { ...rainStudy.iteration, assessment: assessmentOf(project, rainStudy.attemptId) };
       held.records.set(rainStudy.attemptId, record);
-      held.results.push({ id: rainStudy.attemptId, label: "Rain study", link: `/results/${rainStudy.attemptId}`, picture: rainStudy.iteration.output.url, record, revision: 1, failed: false });
+      held.results.push({ id: rainStudy.attemptId, label: "Rain study", link: `/results/${rainStudy.attemptId}`, picture: rainStudy.iteration.output.url, record, revision: 1, failed: false, simulated: false });
     }
     for (const stored of project.attempts) {
       const number = held.results.length + 1;
       const parent = stored.run ? (held.results.find((each) => each.id === stored.run?.from)?.record.id ?? null) : null;
-      const record = recordOf(stored, number, observationsFor(project.measured?.[stored.id] ?? []), parent);
+      const record = recordOf(stored, number, observationsFor(project.measured[stored.id] ?? []), parent);
       const revision = tagged(stored.id);
       held.attempts[stored.id] = attemptView(stored);
       held.main.reviews[stored.id] = acceptanceOf(stored, revision ?? latest);
       held.records.set(stored.id, record);
-      held.results.push({ id: stored.id, label: `Result ${number}`, link: linkOf(stored.id), picture: resultPicture(stored), record, revision, failed: stored.failed === true });
+      held.results.push({ id: stored.id, label: `Result ${number}`, link: linkOf(stored.id), picture: resultPicture(stored), record, revision, failed: stored.failed === true, simulated: stored.run?.kind === "elsewhere" });
     }
     Object.assign(held.main.revisions, revisionViews(project));
     for (const [number, view] of Object.entries(revisionViews(project))) if (Number(number) > 1) held.studio.main.addRevisionQuietly(Number(number), view);
@@ -588,7 +622,6 @@ export class DemoSession {
     held.main.creates = revisionView(stored, 1);
     const response = await held.studio.fetch(request);
     if (response.ok) {
-      held.project.accepted = stored.id;
       held.project.revisions = [stored.id];
       // Main's working place continues from the result chosen, whatever was being prepared beside it.
       held.project.draft = structuredClone(stored.draft);
@@ -639,11 +672,14 @@ export class DemoSession {
     const response = await active.studio.fetch(request);
     if (viewed !== null && response.ok) active.project.location = viewed;
     if (said !== null && response.status === 202) {
-      const reply = scriptedReply(said);
+      const main = this.mainNow();
+      const { project } = active;
+      // Once Main has a revision the agent answers about changing it; before, it prepares the first draft from a description that names the images.
+      const reply = main && project.draft ? directedReply(said, project.draft, main.revision) : scriptedReply(said);
       active.studio.thread.stream(reply.text);
       active.studio.thread.end("completed");
-      // A description that names the images prepares the example draft. One already open stays as the operator left it.
-      if (reply.draft && active.project.draft?.origin !== "example") active.project.draft = reply.draft;
+      // A first draft already open stays as the operator left it.
+      if (reply.draft && (main !== null || project.draft?.origin !== "example")) project.draft = reply.draft;
       this.save();
       this.notify();
       return response;
@@ -655,7 +691,7 @@ export class DemoSession {
 
 /** The assessment the example's own record carries, with the measurements asked for on it. */
 function assessmentOf(project: DemoProject, id: string): IterationRecord["assessment"] {
-  const observations = observationsFor(project.measured?.[id] ?? []);
+  const observations = observationsFor(project.measured[id] ?? []);
   return observations.length === 0 ? { kind: "absent" } : { kind: "observed", observations };
 }
 
@@ -677,6 +713,7 @@ function describe(project: DemoProject): ListedProject {
 
 const NO_RESULTS: ResultEntry[] = [];
 const NONE_ASKED: readonly string[] = [];
+const NO_SCRIPT: Script = { fail: false, moved: false };
 
 /** A stable, address-safe key for a project's results, so two projects never share a result address. */
 function projectKey(name: string): string {

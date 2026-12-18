@@ -1,16 +1,43 @@
-import { Box, Button, Chip, Typography } from "@mui/material";
+import { Box, Button, Checkbox, Chip, FormControlLabel, Typography } from "@mui/material";
 import { ThemeProvider } from "@mui/material/styles";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { App } from "../App";
 import { theme } from "../theme";
 import { demoMainPresentation } from "./PrepareMain";
-import { DemoSession } from "./session";
+import { DemoSession, type Script } from "./session";
 import { DemoSessionContext } from "./sessionContext";
 
 const BAR_HEIGHT = 40;
 
-/** The demo's visible mode, always on screen, with the one action that starts the examples over. */
-function DemoBar({ onReset }: { onReset: () => void }) {
+const SIMULATIONS: { key: keyof Script; label: string }[] = [
+  { key: "fail", label: "Next run fails" },
+  { key: "moved", label: "Main moved during next run" },
+];
+
+/**
+ * What the next run is scripted to do, offered only once Main has a revision to run on. Each choice applies to the next run only and
+ * clears itself. It lives in the demo's bar, apart from Studio's own controls, so it is never mistaken for something Studio offers.
+ */
+function Simulation({ session }: { session: DemoSession }) {
+  const established = useSyncExternalStore(session.subscribe, () => session.mainNow() !== null);
+  const script = useSyncExternalStore(session.subscribe, session.script);
+  if (!established) return null;
+  return (
+    <Box role="group" aria-label="Simulate the next run" sx={{ flex: "none", display: "flex", alignItems: "center", gap: 1.5 }}>
+      {SIMULATIONS.map(({ key, label }) => (
+        <FormControlLabel
+          key={key}
+          sx={{ m: 0 }}
+          control={<Checkbox size="small" checked={script[key]} onChange={(event) => session.setScript(key, event.target.checked)} sx={{ p: 0.5 }} />}
+          label={<Typography sx={{ fontSize: 12, whiteSpace: "nowrap" }}>{label}</Typography>}
+        />
+      ))}
+    </Box>
+  );
+}
+
+/** The demo's visible mode, always on screen, with the next run's simulation and the one action that starts the examples over. */
+function DemoBar({ session, onReset }: { session: DemoSession; onReset: () => void }) {
   return (
     <Box
       component="section"
@@ -29,6 +56,7 @@ function DemoBar({ onReset }: { onReset: () => void }) {
       <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: 12.5, color: "text.secondary" }}>
         Synthetic examples, kept in this browser tab only. Nothing here reaches a server, an engine or a project on disk.
       </Typography>
+      <Simulation session={session} />
       <Button size="small" color="warning" variant="outlined" onClick={onReset} sx={{ flex: "none", height: 26, fontSize: 12 }}>
         Reset demo
       </Button>
@@ -51,7 +79,7 @@ export function DemoApp({ storage }: { storage: Storage }) {
   return (
     <ThemeProvider theme={theme}>
       <Box sx={{ "--studio-viewport": `calc(100vh - ${BAR_HEIGHT}px)`, height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
-        <DemoBar onReset={reset} />
+        <DemoBar session={session} onReset={reset} />
         <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
           <DemoSessionContext.Provider value={session}>
             <App key={starts} api={session.api} events={session.events} iterations={session.iterations} projects={session.directory} main={demoMainPresentation} />

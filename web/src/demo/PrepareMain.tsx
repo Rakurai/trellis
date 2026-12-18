@@ -13,6 +13,7 @@ import {
   needs,
   reviewOf,
   samplerLabel,
+  suggestionFor,
 } from "./draft";
 import { EstablishedWorkspace } from "./EstablishedMain";
 import { DraftSettings, inputsOf } from "./inputs";
@@ -183,12 +184,27 @@ export function PrepareMain() {
   );
 }
 
-/** How the demo presents Main: its name, its working place and the description the composer can be filled with. */
+/** The message the composer can be filled with: the example description while Main is empty, a change to try once it has a revision. */
+function Suggestion({ onUse }: { onUse: (text: string) => void }) {
+  const session = useSession();
+  const established = useSyncExternalStore(session.subscribe, () => session.mainNow() !== null);
+  const draft = useSyncExternalStore(session.subscribe, session.draft);
+  const [label, text] = established ? ["Suggest a change", suggestionFor(draft)] : ["Use the example description", EXAMPLE_DESCRIPTION];
+  return (
+    <Box>
+      <Button size="small" variant="text" onClick={() => onUse(text)} sx={{ textTransform: "none", fontSize: 12.5, px: 0.5 }}>
+        {label}
+      </Button>
+    </Box>
+  );
+}
+
+/** How the demo presents Main: its name, its working place and the message the composer can be filled with. */
 export const demoMainPresentation: MainPresentation = {
   name: "Main",
   workingLabel: "Next version",
   Workbench: PrepareMain,
   Results: ResultsAbove,
   Measure: MeasureResult,
-  example: { label: "Use the example description", text: EXAMPLE_DESCRIPTION },
+  Suggestion,
 };
