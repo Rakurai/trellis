@@ -389,6 +389,8 @@ class AcceptanceService:
             REVISION_RECORD: record.model_dump_json().encode(),
             EVIDENCE_RECORD: snapshot.evidence.model_dump_json().encode(),
         }
+        target = {path: content for path, content in blobs[2].items() if files[path] is content}
+        self._refuse_committed_loss(tip, target)
         tree = self._tree_with(self._git("rev-parse", f"{tip}^{{tree}}", step="tree").stdout.decode().strip(), files)
         commit = self._git(
             "commit-tree",
@@ -400,6 +402,43 @@ class AcceptanceService:
             step="commit",
         ).stdout.decode().strip()
         self._advance(tip, commit, set(files))
+
+    def _refuse_committed_loss(self, tip: str, target: dict[str, bytes]) -> None:
+        """Refuse when publishing would replace something the operator committed on Main: a file at a target path
+        with other content, a file where the target needs a folder, or a folder where it needs a file. A file
+        already identical is no loss. Nothing is written before this passes."""
+        listed = self._git("ls-tree", "-r", "-t", "-z", tip, step="tree").stdout
+        held: dict[str, tuple[bytes, bytes]] = {}
+        for entry in listed.split(b"\0"):
+            if entry:
+                meta, _, name = entry.partition(b"\t")
+                mode, kind, _sha = meta.split()
+                held[name.decode()] = (mode, kind)
+        blocked: set[str] = set()
+        for path, content in target.items():
+            parts = path.split("/")
+            for depth in range(1, len(parts)):
+                folder = "/".join(parts[:depth])
+                if folder in held and held[folder][1] != b"tree":
+                    blocked.add(folder)
+            if path in held:
+                mode, kind = held[path]
+                if kind == b"tree":
+                    blocked.add(path)
+                    continue
+                sha = self._git("hash-object", "--no-filters", "--stdin", stdin=content, step="blob").stdout
+                if mode != b"100644" or kind != b"blob" or sha.decode().strip() != self._sha_at(tip, path):
+                    blocked.add(path)
+        if blocked:
+            logger.warning("acceptance refused: a committed file would be replaced")
+            raise StudioError(
+                ErrorKind.WORKING_TREE_CONFLICT,
+                f"Main was not changed, because {', '.join(sorted(blocked))} is already committed on Main "
+                "and would be replaced. Commit it elsewhere or move it, then accept the result again.",
+            )
+
+    def _sha_at(self, tip: str, path: str) -> str:
+        return self._git("rev-parse", f"{tip}:{path}", step="tree").stdout.decode().strip()
 
     def _tree_with(self, base: str | None, files: dict[str, bytes]) -> str:
         """`base`'s tree with each file written at its path, nested folders included. What is not named stays."""
