@@ -29,6 +29,7 @@ from main_support import (
 )
 
 REVISION_FILES = {"workflow.json", "run-config.json", "main-revision.json", "main-evidence.json"}
+TARGET_FILES = {"template.json", "goal.yaml", "bindings.yaml", "clo/manifest.json"}  # the full set: test_accepted_root
 
 
 def test_with_main_checked_out_the_index_and_working_tree_come_with_it_and_other_work_is_not_touched(
@@ -50,10 +51,10 @@ def test_with_main_checked_out_the_index_and_working_tree_come_with_it_and_other
     assert after.head == before.head == "refs/heads/main"
     assert git(baseline.path, "rev-parse", "HEAD") == tip
     assert (baseline.path / "workflow.json").read_bytes() == WORKFLOW_BYTES
-    assert set(after.files) >= REVISION_FILES
-    assert set(after.files) - REVISION_FILES == set(before.files)
+    assert set(after.files) >= REVISION_FILES | TARGET_FILES
+    assert set(before.files) <= set(after.files)
     assert {name: after.files[name] for name in before.files} == before.files
-    # Only the revision's four files are new to the index; the operator's edit, staged file and untracked file remain.
+    # Only the revision's files are new to the index; the operator's edit, staged file and untracked file remain.
     assert after.status.splitlines() == before.status.splitlines()
     assert "A  staged.txt" in after.status and "M notes.txt" in after.status and "?? untracked.txt" in after.status
 
