@@ -138,19 +138,7 @@ def test_launch_writes_the_bindings_and_copies_each_reference_under_the_targets_
     assert all(set(b) == {"slot", "image", "purpose"} for b in bindings)
 
 
-def test_launch_points_the_targets_output_root_at_the_run_directory_and_keeps_the_rest_of_its_manifest(
-    tmp_path: Path, engine: SubstituteEngine
-) -> None:
-    asked = request(tmp_path)
-
-    asyncio.run(adapter(engine).launch(asked))
-
-    manifest = json.loads((asked.target_dir / "clo" / "manifest.json").read_text())
-    assert manifest["platform_config"] == {"output_root": str(asked.run_dir), "seed_replicas": 1}
-    assert manifest["platform"] == "comfy-opt"
-
-
-def test_launch_requests_a_single_replica_when_the_imported_manifest_sets_no_count(
+def test_launch_points_the_output_root_at_the_run_directory_and_requests_one_replica_when_the_import_sets_neither(
     tmp_path: Path, engine: SubstituteEngine
 ) -> None:
     """The engine runs four replicas when the count is unset, so the one render approved must be asked for."""
@@ -159,7 +147,8 @@ def test_launch_requests_a_single_replica_when_the_imported_manifest_sets_no_cou
     asyncio.run(adapter(engine).launch(asked))
 
     manifest = json.loads((asked.target_dir / "clo" / "manifest.json").read_text())
-    assert manifest["platform_config"]["seed_replicas"] == 1
+    assert manifest["platform_config"] == {"output_root": str(asked.run_dir), "seed_replicas": 1}
+    assert manifest["platform"] == "comfy-opt"
 
 
 def test_launch_requests_a_single_replica_for_a_workflow_whose_only_seed_is_a_catalog_identified_noise_value(
@@ -178,7 +167,7 @@ def test_launch_requests_a_single_replica_for_a_workflow_whose_only_seed_is_a_ca
 def test_launch_replaces_an_imported_replica_count_and_output_root_but_keeps_other_imported_platform_settings(
     tmp_path: Path, engine: SubstituteEngine
 ) -> None:
-    engine.imported_platform_config({"output_root": "/imported/root", "seed_replicas": 4, "comfyui_timeout": 90})
+    engine.imported_platform_config({"output_root": "/imported/root", "seed_replicas": 4, "run_timeout_s": 90})
     asked = request(tmp_path)
 
     asyncio.run(adapter(engine).launch(asked))
@@ -187,7 +176,7 @@ def test_launch_replaces_an_imported_replica_count_and_output_root_but_keeps_oth
     assert manifest["platform_config"] == {
         "output_root": str(asked.run_dir),
         "seed_replicas": 1,
-        "comfyui_timeout": 90,
+        "run_timeout_s": 90,
     }
 
 
