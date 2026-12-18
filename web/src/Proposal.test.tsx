@@ -13,35 +13,11 @@ const reference = {
   added_at: "2026-12-14T12:00:00Z",
 };
 
-const promptCheck = {
-  id: "prompt-adherence",
-  label: "Follows the prompt",
-  kind: "required",
-  scope: "per_output",
-  measure: "prompt_adherence",
-  threshold: { kind: "score", value: 0.7, direction: "at_least" },
-  evidence: "axis_score",
-};
+const promptCheck = { id: "prompt-adherence", label: "Follows the prompt", kind: "score_axis", measure: "prompt_adherence" };
 
-const unevidencedCheck = {
-  id: "no-watermark",
-  label: "Has no watermark",
-  kind: "required",
-  scope: "per_output",
-  measure: "watermark",
-  threshold: { kind: "detection", holds_when: "absent" },
-  evidence: null,
-};
+const forbiddenCheck = { id: "no-watermark", label: "Has no watermark", kind: "forbidden_element", measure: "watermark" };
 
-const styleTarget = {
-  id: "style-median",
-  label: "Median style match",
-  kind: "optional_target",
-  scope: "aggregate",
-  measure: "style_match",
-  threshold: { kind: "score", value: 0.6, direction: "at_least" },
-  evidence: "axis_score",
-};
+const styleTarget = { id: "style-median", label: "Style match", kind: "optional_element", measure: "style_match" };
 
 const bound = { reference_id: "reference-1", slot: "Structure" };
 
@@ -99,10 +75,9 @@ test("the summary states the references, the change, the checks and targets and 
   const { region } = await openProposal([
     {
       bindings: [bound],
-      checks: [promptCheck, unevidencedCheck, styleTarget],
+      checks: [promptCheck, forbiddenCheck, styleTarget],
       seeds: [11, 12],
       output_count: 2,
-      constraints: ["no text in the image"],
     },
   ]);
   await within(region).findByRole("heading", { name: "Version 1111111" });
@@ -110,20 +85,16 @@ test("the summary states the references, the change, the checks and targets and 
 
   expect(within(within(plain).getByRole("listitem", { name: "Structure" })).getByText("palette")).toBeVisible();
   expect(within(plain).getByText("Baseline only")).toBeVisible();
-  const required = within(within(plain).getByRole("list", { name: "Checks every output must pass" })).getAllByRole("listitem");
-  expect(required).toHaveLength(2);
-  expect(required[0]).toHaveTextContent("Follows the prompt");
-  expect(required[0]).toHaveTextContent("Measures prompt_adherence");
-  expect(required[0]).toHaveTextContent("Judged on each output");
-  expect(required[0]).toHaveTextContent("Threshold: at least 0.7");
-  expect(required[0]).toHaveTextContent("Evidence: per-axis score");
-  expect(required[1]).toHaveTextContent("Evidence: unverified");
-  const targets = within(within(plain).getByRole("list", { name: "Optional targets" })).getAllByRole("listitem");
-  expect(targets).toHaveLength(1);
-  expect(targets[0]).toHaveTextContent("Median style match");
-  expect(targets[0]).toHaveTextContent("Judged on the set of outputs");
+  const axes = within(within(plain).getByRole("list", { name: "Score axes" })).getAllByRole("listitem");
+  expect(axes).toHaveLength(1);
+  expect(axes[0]).toHaveTextContent("Follows the prompt");
+  expect(axes[0]).toHaveTextContent("Score axis: prompt_adherence");
+  const forbidden = within(within(plain).getByRole("list", { name: "Elements the engine must not find" })).getAllByRole("listitem");
+  expect(forbidden[0]).toHaveTextContent("Forbidden element: watermark");
+  const preferences = within(within(plain).getByRole("list", { name: "Elements that are only a preference" })).getAllByRole("listitem");
+  expect(preferences).toHaveLength(1);
+  expect(preferences[0]).toHaveTextContent("Optional element: style_match");
   expect(within(plain).getByText("2 renders")).toBeVisible();
-  expect(within(plain).getByText("no text in the image")).toBeVisible();
   expect(plain.textContent).not.toMatch(/[$€£]|minute|second|hour/i);
 });
 
@@ -135,7 +106,7 @@ test("an incomplete version names what is missing and is never shown as ready, w
         kind: "incomplete",
         problems: [
           { code: "slot_unbound", subject: "Structure", message: "Image input Structure has no reference bound." },
-          { code: "no_required_check", subject: "evaluation", message: "No check is required." },
+          { code: "no_score_axis", subject: "evaluation", message: "No score axis is measured." },
         ],
       },
     },
@@ -144,7 +115,7 @@ test("an incomplete version names what is missing and is never shown as ready, w
 
   expect(within(readiness(region)).getByText("Not ready")).toBeVisible();
   expect(within(readiness(region)).getByText("Image input Structure has no reference bound.")).toBeVisible();
-  expect(within(readiness(region)).getByText("No check is required.")).toBeVisible();
+  expect(within(readiness(region)).getByText("No score axis is measured.")).toBeVisible();
   expect(within(readiness(region)).queryByText("Ready")).toBeNull();
   expect(versionButtons(region).map((button) => button.textContent)).toEqual([
     expect.stringContaining("Version 2222222"),

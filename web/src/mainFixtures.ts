@@ -12,14 +12,8 @@ export const workflow = {
   image_slots: ["style_ref"],
 };
 
-export const passed = {
-  check_id: "aesthetic-floor",
-  label: "Aesthetic floor",
-  kind: "required",
-  scope: "per_output",
-  slot_id: "output-1",
-  verdict: "passed",
-};
+/** The engine's own counts for one check across the run, as the result states them. */
+export const recordedChecks = { "required.hat": { status: "passed", passed: 1, failed: 0, unverified: 0 } };
 
 export const scoredSlot = (attemptId: string) => ({
   slot_id: "output-1",
@@ -29,34 +23,26 @@ export const scoredSlot = (attemptId: string) => ({
   image: { kind: "available", url: `/api/project/attempts/${attemptId}/outputs/output-1/image` },
 });
 
-export const missedPolish = { check_id: "polish", label: "Polish", slot_id: "output-1", cause: "failed" };
-
-/** What the studio says when a required check could not be verified for a slot; the message is its own words. */
+/** What the studio says when the engine recorded a check as unverified for a slot; the message is its own words. */
 export const unverifiedWarning = {
   kind: "check_unverified",
-  message: "Aesthetic floor could not be verified for Output 1.",
-  check_id: "aesthetic-floor",
-  label: "Aesthetic floor",
+  message: "required.hat could not be verified for Output 1.",
+  check: "required.hat",
   slot_id: "output-1",
-  cause: "missing_evidence",
 };
 
 export const failedWarning = {
   kind: "check_failed",
-  message: "Aesthetic floor failed for Output 1.",
-  check_id: "aesthetic-floor",
-  label: "Aesthetic floor",
+  message: "required.hat failed for Output 1.",
+  check: "required.hat",
   slot_id: "output-1",
-  cause: "failed",
 };
 
 export const unavailableImageWarning = {
   kind: "image_unavailable",
   message: "The retained image of Output 1 is no longer available.",
-  check_id: null,
-  label: null,
+  check: null,
   slot_id: "output-1",
-  cause: null,
 };
 
 export const source = (attemptId: string) => ({
@@ -65,7 +51,7 @@ export const source = (attemptId: string) => ({
   conversation_position: { kind: "at_revision", revision: 4 },
 });
 
-/** The review of a result that qualifies. `offer` and the missed optional targets are replaced by `changes`. */
+/** The review of a result the operator may accept. Any field is replaced by `changes`. */
 export function review(attemptId: string, changes: Record<string, unknown> = {}) {
   return {
     attempt_id: attemptId,
@@ -75,9 +61,8 @@ export function review(attemptId: string, changes: Record<string, unknown> = {})
       run_config_version: "v1sha",
       evaluation_version: "ev-1",
       workflow,
-      verdicts: [passed],
+      checks: recordedChecks,
       slots: [scoredSlot(attemptId)],
-      missed_optional_targets: [],
       warnings: [],
       review_token: "token-1",
     },
@@ -94,8 +79,7 @@ export function revision(number: number, attemptId: string, changes: Record<stri
     run_config_version: "v1sha",
     evaluation_version: "ev-1",
     workflow,
-    verdicts: [passed],
-    missed_optional_targets: [],
+    checks: recordedChecks,
     source: source(attemptId),
     outputs: [scoredSlot(attemptId)],
     ...changes,

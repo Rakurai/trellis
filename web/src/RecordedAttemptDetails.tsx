@@ -18,10 +18,10 @@ export function missingEvidenceLine(missing: { kind: string; target?: string | n
 }
 
 /** What the engine recorded for one output, as plain lines: its own checks, detections, metrics and missing evidence. */
-function slotLines(slot: Slot): string[] {
+export function slotLines(slot: Slot): string[] {
   return [
     ...(slot.checks ?? []).map((check) => `Check ${check.name}: ${check.status}${check.reason == null ? "" : ` (${check.reason})`}`),
-    ...Object.entries(slot.recorded_detections ?? {}).map(([element, verdict]) => `Detection ${element}: ${verdict}`),
+    ...Object.entries(slot.detections ?? {}).map(([element, verdict]) => `Detection ${element}: ${verdict}`),
     ...Object.entries(slot.metrics ?? {}).map(([metric, value]) => `Metric ${metric}: ${value}`),
     ...(slot.missing_evidence ?? []).map(missingEvidenceLine),
     ...unreadableWords(slot.unreadable_evidence),
@@ -29,13 +29,7 @@ function slotLines(slot: Slot): string[] {
 }
 
 function runLines(result: Result | null): string[] {
-  if (result === null) return [];
-  return [
-    ...Object.entries(result.checks ?? {}).map(
-      ([name, summary]) => `Check ${name}: ${summary.status} (${summary.passed} passed, ${summary.failed} failed, ${summary.unverified} unverified)`,
-    ),
-    ...unreadableWords(result.unreadable_evidence),
-  ];
+  return result === null ? [] : unreadableWords(result.unreadable_evidence);
 }
 
 type Prose = NonNullable<Extract<AttemptView["error_details"], { state: "recorded" }>["prose"]>;
@@ -87,9 +81,9 @@ function FailureFields({ details }: { details: Extract<AttemptView["error_detail
 }
 
 /**
- * What the engine recorded beside the verdicts: the failure it stated, its nested prose, and each output's checks, detections,
- * metrics and missing evidence. It shows the record as written, opens from one control so the result stays compact, and appears
- * only when the record states something. Verdicts and scores keep their own place and words.
+ * What the engine recorded beyond the run's check counts: the failure it stated, its nested prose, and each output's checks,
+ * detections, metrics and missing evidence. It shows the record as written, opens from one control so the result stays compact,
+ * and appears only when the record states something. Scores keep their own place and words.
  */
 export function RecordedAttemptDetails({ attempt }: { attempt: AttemptView }) {
   const [open, setOpen] = useState(false);
@@ -112,7 +106,7 @@ export function RecordedAttemptDetails({ attempt }: { attempt: AttemptView }) {
             </Box>
           )}
           {run.length > 0 && (
-            <Box component="ul" aria-label="Recorded checks" sx={{ m: 0, mb: 1, p: 0, listStyle: "none" }}>
+            <Box component="ul" aria-label="Unreadable records" sx={{ m: 0, mb: 1, p: 0, listStyle: "none" }}>
               {run.map((text) => (
                 <Typography component="li" key={text} sx={line}>
                   {text}

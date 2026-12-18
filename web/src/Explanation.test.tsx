@@ -20,7 +20,6 @@ const attempt = (state: "complete" | "interrupted", explanation: object | null) 
   seeds: [1],
   output_count: 1,
   bindings: [],
-  progress: null,
   link: "/results/a1",
   failed: state === "complete",
   conversation_position: { kind: "unknown" },
@@ -29,8 +28,8 @@ const attempt = (state: "complete" | "interrupted", explanation: object | null) 
   result: {
     evaluation_version: "ev-1",
     slots: [{ slot_id: "output-1", index: 1, status: "missing" }],
-    verdicts: [],
-    evidence: { kind: "unrecorded" }, qualification: { qualifies: false, reasons: [] },
+    checks: {},
+    evidence: { kind: "unrecorded" },
   },
 });
 

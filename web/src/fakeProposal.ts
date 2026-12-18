@@ -102,7 +102,6 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
             intended_change: { kind: "baseline_only" },
             evaluation: { version: "eval-1", checks: request.checks as Schemas["Check"][] },
             budget: { seeds: request.seeds, output_count: request.output_count },
-            constraints: request.constraints,
           } satisfies Schemas["RunConfig"],
       graph: unreadable ? null : graphOf(workflow),
       workflow,
@@ -114,7 +113,7 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
   for (const seed of seeds)
     versions.unshift(
       build(
-        { workflow: sampleWorkflow, bindings: [], checks: [], seeds: [], output_count: null, constraints: [], ...seed },
+        { workflow: sampleWorkflow, bindings: [], checks: [], seeds: [], output_count: null, ...seed },
         seed.readiness,
         seed.unreadable,
         seed.source,
@@ -124,7 +123,7 @@ export function fakeProposal(references: FakeReferenceLike[], seeds: FakeVersion
   /** The agent drafts a version: the studio stores it as the newest, attributed to the agent. */
   function draft(seed: FakeVersionSeed = {}): StoredVersion {
     const version = build(
-      { workflow: sampleWorkflow, bindings: [], checks: [], seeds: [], output_count: null, constraints: [], ...seed },
+      { workflow: sampleWorkflow, bindings: [], checks: [], seeds: [], output_count: null, ...seed },
       seed.readiness,
       seed.unreadable,
       "agent",

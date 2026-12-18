@@ -3,6 +3,7 @@ import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { AcceptanceRegion } from "./AcceptanceRegion";
 import { type AttemptView, useAttempt } from "./attempts";
 import { RecordedAttemptDetails } from "./RecordedAttemptDetails";
+import { RecordedChecks } from "./RecordedChecks";
 import { useMakeFork } from "./forkQueries";
 
 /** The retained result of one attempt, reopened from its stable /results/:attemptId address, hosted in the workspace region. */
@@ -26,17 +27,10 @@ export function ResultView() {
   );
 }
 
-export const VERDICT_WORDS = { passed: "Passed", failed: "Failed", unverified: "Unverified" } as const;
-
-/** "Output 2" for a per-output slot id such as output-2, "All outputs" for an aggregate check. */
-export function scopeLabel(slotId: string | null): string {
-  return slotId === null ? "All outputs" : `Output ${slotId.replace(/^output-/, "")}`;
-}
-
 type ResultView = NonNullable<AttemptView["result"]>;
 
-/** The words that explain a slot that did not simply score well; null for a scored slot with no failed check. */
-function explainSlot(slot: ResultView["slots"][number], verdicts: ResultView["verdicts"]): string | null {
+/** The words that explain a slot that did not simply score; null for a scored slot the engine recorded no failed check for. */
+function explainSlot(slot: ResultView["slots"][number]): string | null {
   switch (slot.status) {
     case "missing":
       return "Missing. The engine produced no output for this slot.";
@@ -47,29 +41,24 @@ function explainSlot(slot: ResultView["slots"][number], verdicts: ResultView["ve
     case "evaluation_failed_without_image":
       return "Evaluation failed. The output could not be scored and no image was kept.";
     case "scored":
-      return verdicts.some((check) => check.slot_id === slot.slot_id && check.verdict === "failed")
-        ? "Low score. A check failed for this output."
-        : null;
+      return slot.checks?.some((check) => check.status === "failed") ? "The engine recorded a failed check for this output." : null;
   }
 }
 
-/** What a result with no verdict says about its evidence; a measured or unrecorded result judged its checks and has none. */
-const NO_VERDICT_STATEMENTS = {
-  placeholder:
-    "Placeholder evidence. These scores come from a placeholder scorer, so the checks were not a judgment of the image.",
-  unjudged:
-    "Unjudged evidence. The evaluator kept the images but scored none of them, so no check was judged. This is not a failed check.",
-  unfamiliar:
-    "Unfamiliar evaluator. Its scores are shown, but their scale is unknown, so no check was judged.",
+/** What a result says about its evidence when the scores are not a measured judgment of the image; none for a measured or unrecorded one. */
+const EVIDENCE_STATEMENTS = {
+  placeholder: "Placeholder evidence. These scores come from a placeholder scorer, so they are not a judgment of the image.",
+  unjudged: "Unjudged evidence. The evaluator kept the images but scored none of them. This is not a failed check.",
+  unfamiliar: "Unfamiliar evaluator. Its scores are shown, but their scale is unknown.",
 } as const;
 
-/** The statement for evidence that leaves every check unverified, or null when the checks were judged; every kind is handled. */
-function noVerdictStatement(evidence: ResultView["evidence"]): string | null {
+/** The statement for evidence that is not a measured judgment, or null; every kind is handled. */
+function evidenceStatement(evidence: ResultView["evidence"]): string | null {
   switch (evidence.kind) {
     case "placeholder":
     case "unjudged":
     case "unfamiliar":
-      return NO_VERDICT_STATEMENTS[evidence.kind];
+      return EVIDENCE_STATEMENTS[evidence.kind];
     case "measured":
     case "unrecorded":
       return null;
@@ -107,8 +96,8 @@ function BranchFromHere({ attemptId }: { attemptId: string }) {
 }
 
 function Attempt({ attempt }: { attempt: AttemptView }) {
-  const { result, progress } = attempt;
-  const noVerdict = result === null ? null : noVerdictStatement(result.evidence);
+  const { result } = attempt;
+  const statement = result === null ? null : evidenceStatement(result.evidence);
   return (
     <Box component="section" aria-label="Result" sx={{ mt: 2 }}>
       <Typography component="h1" sx={{ fontSize: 16, fontWeight: 600, mb: 1 }}>
@@ -130,53 +119,23 @@ function Attempt({ attempt }: { attempt: AttemptView }) {
       {attempt.explanation && (
         <Typography sx={{ fontSize: 13, mb: 2 }}>{attempt.explanation.text}</Typography>
       )}
-      {progress && (
-        <Typography sx={{ fontSize: 13 }}>
-          {progress.completed} of {progress.total} outputs
-        </Typography>
-      )}
       <RecordedAttemptDetails attempt={attempt} />
       {result && (
         <>
-          <Box component="section" aria-label="Qualification" sx={{ mb: 2 }}>
-            <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
-              {noVerdict !== null ? "No verdict" : result.qualification.qualifies ? "All required checks passed" : "Not every required check passed"}
-            </Typography>
-            {noVerdict !== null && <Typography sx={{ fontSize: 13 }}>{noVerdict}</Typography>}
-            {attempt.state === "interrupted" && (
-              <Typography sx={{ fontSize: 13 }}>
-                This run was interrupted. The verdict uses only the outputs it finished.
-              </Typography>
-            )}
-            {result.qualification.reasons.length > 0 && (
-              <Box component="ul" sx={{ m: 0, pl: 2 }}>
-                {result.qualification.reasons.map((reason) => (
-                  <Typography component="li" key={`${reason.check_id}/${reason.slot_id}`} sx={{ fontSize: 13 }}>
-                    {reason.label}, {scopeLabel(reason.slot_id)}: {reason.cause === "failed" ? "failed" : "missing evidence"}
-                  </Typography>
-                ))}
-              </Box>
-            )}
-            <Typography sx={{ fontSize: 13 }}>Evaluation version {result.evaluation_version}</Typography>
-          </Box>
           <Box component="section" aria-label="Checks" sx={{ mb: 2 }}>
             <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600 }}>
               Checks
             </Typography>
-            <Box component="ul" sx={{ m: 0, pl: 2 }}>
-              {result.verdicts.map((check) => (
-                <Typography component="li" key={`${check.check_id}/${check.slot_id}`} sx={{ fontSize: 13 }}>
-                  {check.label}, {check.kind}, {scopeLabel(check.slot_id)}: {VERDICT_WORDS[check.verdict]}
-                </Typography>
-              ))}
-            </Box>
+            {statement !== null && <Typography sx={{ fontSize: 13 }}>{statement}</Typography>}
+            <RecordedChecks checks={result.checks ?? {}} />
+            <Typography sx={{ fontSize: 13 }}>Evaluation version {result.evaluation_version}</Typography>
           </Box>
           {attempt.state === "complete" && result.slots.every((slot) => slot.status === "missing") && (
             <Typography sx={{ fontSize: 13, mb: 2 }}>The run ended without producing any usable output.</Typography>
           )}
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
             {result.slots.map((slot) => {
-              const explanation = explainSlot(slot, result.verdicts);
+              const explanation = explainSlot(slot);
               return (
                 <Box component="figure" aria-label={`Output ${slot.index}`} key={slot.slot_id} sx={{ m: 0, width: 280 }}>
                   {"image" in slot && slot.image.kind === "available" && (

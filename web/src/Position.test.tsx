@@ -38,7 +38,6 @@ const attempt = (position: object, over: object = {}) => ({
   seeds: [1234],
   output_count: 1,
   bindings: [],
-  progress: null,
   link: "/results/a1",
   conversation_position: position,
   error_details: { state: "not_recorded" },
@@ -46,8 +45,8 @@ const attempt = (position: object, over: object = {}) => ({
     evaluation_version: "ev-1",
     conversation_position: position,
     slots: [scored],
-    verdicts: [],
-    evidence: { kind: "unrecorded" }, qualification: { qualifies: true, reasons: [] },
+    checks: {},
+    evidence: { kind: "unrecorded" },
   },
   ...over,
 });
@@ -89,7 +88,7 @@ test.each([
 test("an attempt still running already says its conversation position, and the line adds no action", async () => {
   const running = attempt(
     { kind: "at_revision", revision: 8 },
-    { state: "running", progress: { completed: 0, total: 1 }, result: null },
+    { state: "running", result: null },
   );
 
   const result = await open(running);

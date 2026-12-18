@@ -33,7 +33,6 @@ const attempt = {
   seeds: [1234],
   output_count: 4,
   bindings: [],
-  progress: null,
   link: "/results/a1",
   conversation_position: { kind: "unknown" },
   error_details: { state: "not_recorded" },
@@ -46,8 +45,7 @@ const attempt = {
       { slot_id: "output-3", index: 3, status: "scored", scores: { aesthetic: 0.9 }, image: { kind: "unavailable" } },
       { slot_id: "output-4", index: 4, status: "render_failed" },
     ],
-    verdicts: [],
-    qualification: { qualifies: false, reasons: [] },
+    checks: {},
   },
 };
 

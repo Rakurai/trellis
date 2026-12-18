@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { fakeStudio } from "./fakeStudio";
-import { missedPolish, passed, revision, scoredSlot } from "./mainFixtures";
+import { recordedChecks, revision, scoredSlot } from "./mainFixtures";
 
 /*
  * Slice #169, R8 and R9: a Main revision opens at /main/revisions/:number in the workspace region of the sidebar,
@@ -10,9 +10,8 @@ import { missedPolish, passed, revision, scoredSlot } from "./mainFixtures";
  * reaches an open client. The wire contract these tests fake is in tests/main_support.py.
  *
  * Copy fixed here. The revision view is a region named "Main revision <n>" with a heading of the same words, "Evaluation
- * version <v>", a "Workflow" heading listing node types, each check as "<label>, <kind>, <Output n | All outputs>:
- * <Passed | Failed | Unverified>", each missed optional target as "Missed optional target: <label>, <Output n | All
- * outputs>: <failed | missing evidence>", the conversation position as the result view words it, each output as an image
+ * version <v>", a "Workflow" heading listing node types, each check the engine recorded as "<name>: <status> (<n>
+ * passed, <n> failed, <n> unverified)", the conversation position as the result view words it, each output as an image
  * named "Output <n>" or the text "Image unavailable", and a link named "Open the source result" to the result's link.
  * The sidebar lists Main as a link named "Main · revision <n>" to /main/revisions/<n>, or the text "Main · empty" when
  * there is none, and the header chip reads the same.
@@ -48,19 +47,18 @@ test("the revision opens in the workspace region between the sidebar and the con
   expect(within(view).getByRole("heading", { name: "Workflow" })).toBeVisible();
   expect(within(view).getByText(/LoadImage/)).toBeVisible();
   expect(within(view).getByText("Evaluation version ev-1")).toBeVisible();
-  expect(within(view).getByText("Aesthetic floor, required, Output 1: Passed")).toBeVisible();
+  expect(within(view).getByText("required.hat: passed (1 passed, 0 failed, 0 unverified)")).toBeVisible();
   expect(within(view).getByText("Conversation position: after 4 records of the Integration conversation")).toBeVisible();
   expect(within(view).getByRole("img", { name: "Output 1" })).toBeVisible();
   expect(within(view).getByRole("link", { name: "Open the source result" })).toHaveAttribute("href", "/results/a1");
 });
 
-test("a missed optional target and an output whose image is gone are shown in words", async () => {
+test("an output whose image is gone are shown in words", async () => {
   openRevision("/main/revisions/1", {
     main: {
       revisions: {
         1: revision(1, "a1", {
-          verdicts: [passed],
-          missed_optional_targets: [missedPolish],
+          checks: recordedChecks,
           outputs: [{ ...scoredSlot("a1"), image: { kind: "unavailable" } }],
         }),
       },
@@ -69,7 +67,6 @@ test("a missed optional target and an output whose image is gone are shown in wo
 
   const view = within(await screen.findByRole("region", { name: "Main revision 1" }));
 
-  expect(view.getByText("Missed optional target: Polish, Output 1: failed")).toBeVisible();
   expect(view.getByText("Image unavailable")).toBeVisible();
   expect(view.queryByRole("img", { name: "Output 1" })).not.toBeInTheDocument();
 });

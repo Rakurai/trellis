@@ -5,17 +5,16 @@ import { createApiClient } from "./api/client";
 /*
  * Placeholder evidence on the result (live baseline slice 2, R4 and R5). The wire contract these tests fake, which
  * Pydantic owns: a result's `evidence` is `{ kind: "placeholder" }` when the engine's scorer is the placeholder and
- * `{ kind: "unrecorded" }` otherwise. The server has already made every check of a placeholder result unverified, so
- * the interface only has to say so.
+ * `{ kind: "unrecorded" }` otherwise. The engine's checks are shown as recorded; the interface only says the scores are
+ * not a judgment.
  *
- * The copy is fixed here. A placeholder result's Qualification region shows the heading "No verdict" in place of
- * "All required checks passed" or "Not every required check passed" and the sentence "Placeholder evidence. These scores come from a placeholder
- * scorer, so the checks were not a judgment of the image."; each scored output carries the label "Placeholder
- * evidence" beside its scores, which stay visible. A result that is not placeholder evidence reads as it does today.
+ * The copy is fixed here. A placeholder result's Checks region shows the sentence "Placeholder evidence. These scores
+ * come from a placeholder scorer, so they are not a judgment of the image."; each scored output carries the label
+ * "Placeholder evidence" beside its scores, which stay visible. A result that is not placeholder evidence has no such wording.
  */
 
 const STATEMENT =
-  "Placeholder evidence. These scores come from a placeholder scorer, so the checks were not a judgment of the image.";
+  "Placeholder evidence. These scores come from a placeholder scorer, so they are not a judgment of the image.";
 
 const scored = {
   slot_id: "output-1",
@@ -25,7 +24,7 @@ const scored = {
   image: { kind: "available", url: "/api/project/attempts/a1/outputs/output-1/image" },
 };
 
-const attempt = (evidence: object, qualification: object, verdict: string) => ({
+const attempt = (evidence: object, checks: object) => ({
   attempt_id: "a1",
   state: "complete",
   failed: false,
@@ -33,7 +32,6 @@ const attempt = (evidence: object, qualification: object, verdict: string) => ({
   seeds: [1234],
   output_count: 1,
   bindings: [],
-  progress: null,
   link: "/results/a1",
   conversation_position: { kind: "unknown" },
   error_details: { state: "not_recorded" },
@@ -41,19 +39,13 @@ const attempt = (evidence: object, qualification: object, verdict: string) => ({
   result: {
     evaluation_version: "ev-1",
     slots: [scored],
-    verdicts: [
-      { check_id: "floor", label: "Floor", kind: "required", scope: "per_output", slot_id: "output-1", verdict },
-    ],
+    checks,
     evidence,
-    qualification,
   },
 });
 
-const placeholder = attempt(
-  { kind: "placeholder" },
-  { qualifies: false, reasons: [{ check_id: "floor", label: "Floor", slot_id: "output-1", cause: "missing_evidence" }] },
-  "unverified",
-);
+const unverified = { "required.hat": { status: "unverified", passed: 0, failed: 0, unverified: 1 } };
+const placeholder = attempt({ kind: "placeholder" }, unverified);
 
 function renderResult(body: object) {
   window.history.replaceState(null, "", "/results/a1");
@@ -73,17 +65,14 @@ function renderResult(body: object) {
   render(<App api={createApiClient({ baseUrl: "http://studio.test", fetch })} />);
 }
 
-test("a placeholder result reaches no verdict and says its scores are not a judgment of the image", async () => {
+test("a placeholder result says its scores are not a judgment of the image", async () => {
   renderResult(placeholder);
 
-  const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
-  expect(qualification.getByRole("heading", { name: "No verdict" })).toBeVisible();
-  expect(qualification.getByText(STATEMENT)).toBeVisible();
-  expect(qualification.queryByText("All required checks passed")).toBeNull();
-  expect(qualification.queryByText("Not every required check passed")).toBeNull();
+  const checks = within(await screen.findByRole("region", { name: "Checks" }));
+  expect(checks.getByText(STATEMENT)).toBeVisible();
 });
 
-test("a placeholder result keeps its scores visible and labeled and shows every check as unverified", async () => {
+test("a placeholder result keeps its scores visible and labeled and shows the engine's checks as recorded", async () => {
   renderResult(placeholder);
 
   const output = within(await screen.findByRole("figure", { name: "Output 1" }));
@@ -91,15 +80,12 @@ test("a placeholder result keeps its scores visible and labeled and shows every 
   expect(output.getByText("aesthetic: 0.8125")).toBeVisible();
   expect(output.getByText("adherence: 0.5")).toBeVisible();
   const checks = within(screen.getByRole("region", { name: "Checks" }));
-  expect(checks.getByText("Floor, required, Output 1: Unverified")).toBeVisible();
-  expect(checks.queryByText(/Passed|Failed/)).toBeNull();
+  expect(checks.getByText("required.hat: unverified (0 passed, 0 failed, 1 unverified)")).toBeVisible();
 });
 
-test("a result whose evidence is not placeholder reads as it does today, with no placeholder wording", async () => {
-  renderResult(attempt({ kind: "unrecorded" }, { qualifies: true, reasons: [] }, "passed"));
+test("a result whose evidence is not placeholder has no placeholder wording", async () => {
+  renderResult(attempt({ kind: "unrecorded" }, {}));
 
-  const qualification = within(await screen.findByRole("region", { name: "Qualification" }));
-  expect(qualification.getByText("All required checks passed")).toBeVisible();
+  await screen.findByRole("region", { name: "Checks" });
   expect(screen.queryByText(/placeholder/i)).toBeNull();
-  expect(screen.queryByText("No verdict")).toBeNull();
 });

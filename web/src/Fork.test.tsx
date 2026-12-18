@@ -34,7 +34,6 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
   seeds: [1],
   output_count: 1,
   bindings: [],
-  progress: null,
   link: "/results/a1",
   failed: false,
   can_fork: true,
@@ -46,8 +45,7 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
     evidence: { kind: "unrecorded" },
     conversation_position: { kind: "at_revision", revision: 2 },
     slots: [{ slot_id: "output-1", index: 1, status: "scored", scores: { aesthetic: 0.5 }, image: { kind: "available", url: "/api/project/attempts/a1/outputs/output-1/image" } }],
-    verdicts: [],
-    qualification: { qualifies: true, reasons: [] },
+    checks: {},
   },
   ...over,
 });
@@ -79,7 +77,7 @@ describe("the offer", () => {
   });
 
   test("a running attempt offers nothing that runs or forks", async () => {
-    open("/results/a1", { attempts: [attempt({ state: "running", can_fork: false, result: null, progress: { completed: 0, total: 1 } })] });
+    open("/results/a1", { attempts: [attempt({ state: "running", can_fork: false, result: null, })] });
     expect(await screen.findByText("Running")).toBeVisible();
     expect(screen.queryByRole("button", { name: /branch from here/i })).toBeNull();
   });

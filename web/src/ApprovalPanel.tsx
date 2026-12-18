@@ -181,11 +181,6 @@ function AttemptSummary({ attempt, attemptId, attempts, canRunAgain, running, on
         {attempt?.state === "running" && <Typography sx={{ fontSize: 13 }}>Running</Typography>}
         {attempt?.state === "interrupted" && <Typography sx={{ fontSize: 13 }}>Interrupted</Typography>}
         {attempt?.state === "complete" && attempt.failed && <Typography sx={{ fontSize: 13 }}>Failed</Typography>}
-        {attempt?.progress && (
-          <Typography sx={{ fontSize: 13 }}>
-            {attempt.progress.completed} of {attempt.progress.total} outputs
-          </Typography>
-        )}
         {listed.length === 1 && (
           <Link component={RouterLink} to={attempt?.link ?? listed[0]?.link ?? `/results/${attemptId}`}>
             Open result

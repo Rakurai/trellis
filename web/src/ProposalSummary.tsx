@@ -6,16 +6,12 @@ import { shortId, type VersionView } from "./proposalQueries";
 type Check = components["schemas"]["Check"];
 type RunConfig = components["schemas"]["RunConfig"];
 
-const scopeWords = { per_output: "Judged on each output", aggregate: "Judged on the set of outputs" } as const;
-const evidenceWords = { axis_score: "per-axis score", detection: "detection" } as const;
-
-function thresholdWords(threshold: Check["threshold"]): string {
-  if (!threshold) return "not stated";
-  if (threshold.kind === "score") return `${threshold.direction === "at_least" ? "at least" : "at most"} ${threshold.value}`;
-  return `holds when ${threshold.holds_when}`;
-}
-
-const evidenceOf = (check: Check) => (check.evidence ? evidenceWords[check.evidence] : "unverified");
+const kindWords = {
+  score_axis: "Score axis",
+  required_element: "Required element",
+  optional_element: "Optional element",
+  forbidden_element: "Forbidden element",
+} as const;
 
 const plainList = { listStyle: "none", m: 0, p: 0, display: "flex", flexDirection: "column", gap: 1 } as const;
 const subheading = { fontSize: 12.5, fontWeight: 600, color: "text.secondary" } as const;
@@ -41,10 +37,7 @@ function CheckList({ title, id, checks }: { title: string; id: string; checks: C
           {checks.map((check) => (
             <li key={check.id}>
               <Typography sx={{ fontWeight: 600 }}>{check.label}</Typography>
-              <Typography color="text.secondary">{check.measure ? `Measures ${check.measure}` : "Measure not stated"}</Typography>
-              <Typography color="text.secondary">{scopeWords[check.scope]}</Typography>
-              <Typography color="text.secondary">{`Threshold: ${thresholdWords(check.threshold)}`}</Typography>
-              <Typography color="text.secondary">{`Evidence: ${evidenceOf(check)}`}</Typography>
+              <Typography color="text.secondary">{check.measure ? `${kindWords[check.kind]}: ${check.measure}` : "Measure not stated"}</Typography>
             </li>
           ))}
         </Box>
@@ -89,23 +82,24 @@ export function Summary({ config }: { config: RunConfig }) {
       <Part title="Change" id="summary-change">
         <Typography>Baseline only</Typography>
       </Part>
-      <CheckList title="Checks every output must pass" id="summary-required" checks={checks.filter((check) => check.kind === "required")} />
-      <CheckList title="Optional targets" id="summary-targets" checks={checks.filter((check) => check.kind === "optional_target")} />
+      <CheckList title="Score axes" id="summary-axes" checks={checks.filter((check) => check.kind === "score_axis")} />
+      <CheckList
+        title="Elements the engine must find"
+        id="summary-required"
+        checks={checks.filter((check) => check.kind === "required_element")}
+      />
+      <CheckList
+        title="Elements the engine must not find"
+        id="summary-forbidden"
+        checks={checks.filter((check) => check.kind === "forbidden_element")}
+      />
+      <CheckList
+        title="Elements that are only a preference"
+        id="summary-preferred"
+        checks={checks.filter((check) => check.kind === "optional_element")}
+      />
       <Part title="Budget" id="summary-budget">
         <Typography>{renders(config.budget.output_count)}</Typography>
-      </Part>
-      <Part title="Constraints" id="summary-constraints">
-        {config.constraints && config.constraints.length > 0 ? (
-          <Box component="ul" aria-labelledby="summary-constraints" sx={plainList}>
-            {config.constraints.map((constraint) => (
-              <li key={constraint}>
-                <Typography>{constraint}</Typography>
-              </li>
-            ))}
-          </Box>
-        ) : (
-          <Typography color="text.secondary">No constraints</Typography>
-        )}
       </Part>
     </Box>
   );
@@ -201,11 +195,8 @@ export function EvaluationDetail({ version }: { version: VersionView }) {
               <li key={check.id}>
                 <Typography sx={{ fontWeight: 600 }}>{check.label}</Typography>
                 <Box component="dl" sx={{ m: 0 }}>
-                  <Fact name="Kind" value={check.kind === "required" ? "Required" : "Optional target"} />
+                  <Fact name="Kind" value={kindWords[check.kind]} />
                   <Fact name="Measure" value={check.measure ?? "not stated"} />
-                  <Fact name="Scope" value={scopeWords[check.scope]} />
-                  <Fact name="Threshold" value={thresholdWords(check.threshold)} />
-                  <Fact name="Evidence" value={evidenceOf(check)} />
                 </Box>
               </li>
             ))}
