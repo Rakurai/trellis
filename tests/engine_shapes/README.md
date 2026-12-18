@@ -1,6 +1,6 @@
 # Engine record shapes
 
-Source-read, not recorded from a live run: these files were written on 2026-12-15 from comfy-opt's source and tests at its `main` (merge `cfe3c8d`), read without running anything. The routine tests and the substitute engine read them. The first authorized live run replaces them with recorded files, so this directory is their lasting home.
+These examples support routine tests and the substitute engine. They began as source and test examples from comfy-opt at `cfe3c8d` on 2026-12-15 and have since been updated. They are synthetic fixtures. A separately authorized live run establishes what happened on that run.
 
 Sources, all in the comfy-opt repository:
 

@@ -15,7 +15,7 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-17">17 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd><a href="https://github.com/Rakurai/trellis/pull/233">#233</a> clarified operator authority. <a href="https://github.com/Rakurai/trellis/pull/264">#264</a> added read-only browsing of external Optimus history, workflow comparisons and evidence replay. Studio can render and reopen a single-output baseline, accept it as Main and fork an attempt into an idle workspace.</dd></div>
+    <div><dt>State</dt><dd>Through <a href="https://github.com/Rakurai/trellis/pull/291">#291</a>. Studio browses Optimus histories read-only, compares workflows and displays recorded evidence. A Studio baseline can become Main revision 1 or supply an idle fork. No feature is in progress.</dd></div>
   </dl>
 </header>
 
@@ -29,22 +29,17 @@
 <section class="route" id="route">
   <h2>Route toward the outcome</h2>
   <ol>
-    <li class="slice" id="s-download" data-state="active">
-      <h3><a href="../docs/stories/project-content/story.md">Work with project content and download a retained image</a></h3>
-      <p>Use the original workflow, reference purpose and media in Studio conversations. Download an individual retained PNG exactly as stored, including embedded workflow information. Keep operator actions explicit.</p>
-      <p class="why">This needs only an existing Studio project and its local image route. It uses no new experiment identity, engine process or workflow conversion. Leave external outputs and workflow export for <a href="#s-export">the later export work</a>.</p>
-    </li>
-    <li class="slice" id="s-comparisons" data-state="proposed">
-      <h3><a href="../docs/stories/recorded-comparisons/story.md">Compare new and archived experiments</a></h3>
-      <p>First prove that the CLI and Studio agree on a selected change after cloning. Keep the skipped result visible. Repeat with archived history and with media absent. This is the first work on the new producer records.</p>
+    <li class="slice" id="s-comparisons" data-state="proposed" data-next>
+      <h3><a href="../docs/stories/recorded-comparisons/story.md">Compare recorded experiments after cloning</a></h3>
+      <p>Compare A → C in the CLI and Studio after cloning. Keep B visible between them, including its measures and the reason Optimus skipped it. Repeat without local media. Resolve a repair from its recorded output directory.</p>
       <aside>
-        <p class="awaits">Wait for <a href="#l-history">Optimus to finish</a>, then <a href="#l-port">comfy-opt to prove the installed pair</a>. Both gates apply to every remaining feature below, including previews on recorded results. No feature implementation is in progress.</p>
+        <p class="awaits">Use the <a href="#l-history">reviewed Optimus contract</a> and the <a href="#l-port">installed pair</a>. Replay the same project during adapter verification. Confirm that evidence before building dependent features.</p>
       </aside>
     </li>
     <li class="slice" id="s-create" data-state="proposed" data-tentative>
       <h3>Create a project shared with the Optimus CLI</h3>
       <p>Start blank or from a UI workflow. Set a goal and references, then review the workflow, bindings, checks, seeds, output count and budget. Approve a baseline with zero optimization iterations. Let the operator accept it as Main revision 1. Verify that the CLI and Studio reopen the same workflow and evidence after restart.</p>
-      <p class="why">Studio imports a target per attempt today. Establish one durable target before launching a child. Keep previous Studio projects usable. For an external selection, require an explicit writable destination and leave the source untouched.</p>
+      <p class="why">Studio imports a target per attempt today. Establish one durable target before launching a child. For an external selection, require an explicit writable destination and leave the source untouched.</p>
       <aside>
         <p class="requires"><a href="#s-comparisons">Verified history</a> supplies the source identity. Check <a href="#l-baseline">standalone reopen</a> and <a href="#l-capacity">output count and seed behavior</a> before approval.</p>
         <p class="informs">After the comparison checks pass, change selection and export can proceed alongside project creation. Their source is an existing project. Feature stories for creation, exploration and Integration await intake.</p>
@@ -101,7 +96,7 @@
     </li>
     <li class="decision" id="d-collection">
       <h3>Is a persistent collection of selected images needed?</h3>
-      <p>Downloading an individual output is already in scope.</p>
+      <p>A single retained Studio image can already be saved.</p>
       <ul class="options">
         <li data-recommended><strong>Wait</strong> Add it when a concrete workflow calls for it. <span class="then">No collection storage is designed now.</span></li>
         <li><strong>Include</strong> Add collections to the first feature that selects images. <span class="then">Project storage gains a new kind of durable record early.</span></li>
@@ -114,8 +109,8 @@
   </ol>
 
   <details class="landed">
-    <summary>Delivered Studio features through #264</summary>
-    <p>Earlier stories preserve their delivered scope. Current browsing accepts recorded external targets read-only. Failed or unverified checks remain visible and cannot veto the operator’s choice.</p>
+    <summary>Delivered Studio features through #291</summary>
+    <p>These merges establish repository progress. Installed verification of the current producer pair remains open.</p>
     <ol>
       <li class="slice" id="s-shell" data-state="delivered"><h3><a href="../docs/stories/project-shell/story.md">Create and reopen a Studio project</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/54">PR #54</a></p></li>
       <li class="slice" id="s-proposal" data-state="delivered"><h3><a href="../docs/stories/baseline-proposal/story.md">Draft a baseline with references</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/119">PR #119</a></p></li>
@@ -125,25 +120,33 @@
       <li class="slice" id="s-live" data-state="delivered"><h3><a href="../docs/stories/live-baseline/story.md">Render and reopen a real baseline</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/199">PR #199</a></p></li>
       <li class="slice" id="s-branches" data-state="delivered"><h3><a href="../docs/stories/idle-fork/story.md">Fork a recorded attempt into an idle workspace</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/204">PR #204</a></p></li>
       <li class="slice" id="s-optimus-project" data-state="delivered"><h3><a href="../docs/stories/optimus-project/story.md">Browse an Optimus project and keep the operator in control</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/264">PR #264</a> · <a href="../docs/stories/optimus-project/plan.md">Archived plan</a></p></li>
+      <li class="slice" id="s-download" data-state="delivered">
+        <h3><a href="../docs/stories/project-content/story.md">Work with project content and download a retained image</a></h3>
+        <p><a href="https://github.com/Rakurai/trellis/pull/290">#290</a> enabled project reads for goal discussions and original PNG downloads from Studio attempts, including embedded metadata. External output and workflow export remain <a href="#s-export">separate</a>.</p>
+      </li>
+      <li class="slice" id="s-evidence" data-state="delivered">
+        <h3>Show the producer’s evidence</h3>
+        <p><a href="https://github.com/Rakurai/trellis/pull/291">#291</a> aligned Studio and external result reading, followed recorded output directories and simplified idle forks. Reported checks inform the operator’s choice.</p>
+      </li>
     </ol>
   </details>
 </section>
 
 <section id="ledger">
   <h2>Sibling ledger</h2>
-  <p>Complete the Optimus contract first. Only then begin the comfy-opt port. Check the installed pair before Trellis builds on the new contract. A previous release or a simulated reader alone cannot establish compatibility.</p>
+  <p>Use current-format projects. Installing a released reference platform and proving the installed adapter with Studio are separate checks. Neither requires a live model or render.</p>
   <h3>comfy-opt</h3>
   <ul>
-    <li id="l-baseline"><strong>Standalone baseline.</strong> Repeat import and standalone evaluation on the installed pair with only an output root configured and a pinned seed. Verify one effective output, the supplied run identity, status and manifest, and the retained image after restart without a configured analyst.</li>
-    <li id="l-engine-gaps"><strong>Evidence replay.</strong> Replay stub and scored results on the installed pair. Expect standalone success for an unjudged image with no analyst or optimizer configuration. Expect a nonzero exit and a clear reason for an evaluator failure that retained an image. Check the recorded outcomes independently of the score count. Verify distinct outcomes, explicit gaps in measurements and the same image bytes and identities after restart. For each case with no scored slot, verify that only a separately confirmed Run again creates a new attempt.</li>
-    <li id="l-scoring"><strong>Measures.</strong> <a href="https://github.com/Rakurai/comfy-opt/pull/96#issuecomment-7793844445">Four outputs were judged on a feature branch.</a> Check comparability across evaluators and partial batches. Aggregate scores alone cannot establish per-output outcomes. Threshold tuning, output checks and retained-output re-scoring are independent of browsing and operator choice.</li>
+    <li id="l-baseline"><strong>Standalone baseline.</strong> Verify the default four replicas separately from an explicit single replica with a pinned seed. Confirm the supplied run identity, status, manifest and image after restart without an analyst.</li>
+    <li id="l-engine-gaps"><strong>Evidence replay.</strong> Replay unjudged and scored results on the installed pair. Expect standalone success for an unjudged image with no analyst or optimizer configuration. Expect a nonzero exit and a clear reason for an evaluator failure that retained an image. Check the recorded outcomes independently of the score count. Verify distinct outcomes, explicit gaps in measurements and the same image bytes and identities after restart. For each case with no scored slot, verify that only a separately confirmed Run again creates a new attempt.</li>
+    <li id="l-scoring"><strong>Measures.</strong> <a href="https://github.com/Rakurai/comfy-opt/pull/96#issuecomment-7793844445">Four outputs were judged on a feature branch.</a> Check comparability across evaluators and partial batches. Aggregate scores alone cannot establish per-output outcomes. Preserve reported reasons even for a whole output with no target.</li>
     <li id="l-capacity"><strong>Replicas.</strong> Read the recorded slots. Confirm count and seed behavior before launching. An unpinned default is not an approved budget. No capacity discovery API requested.</li>
     <li id="l-references"><strong>Bindings.</strong> Preserve the original reference, its purpose and the workflow input the operator chose.</li>
-    <li id="l-port"><strong>Installed producer proof.</strong> After Optimus completion, port <a href="https://github.com/Rakurai/comfy-opt/pull/112">comfy-opt</a> and verify discovery and execution from the same installed environment as the Optimus CLI. Produce the <a href="#s-comparisons">comparison example</a> with real Git records. Verify distinct execution identities through repairs and retries and one final evidence directory at <code>&lt;run&gt;/&lt;experiment&gt;</code>. Confirm the final image digest. Use the supported adapter directly, without a fallback runtime.</li>
+    <li id="l-port"><strong>Installed producer proof.</strong> <a href="https://github.com/Rakurai/comfy-opt/issues/114">comfy-opt #114</a> awaits an explicit handoff of the reviewed Optimus contract. Verify the released revision and actual adapter together before port merge. Exercise standalone evaluation and a repaired SDK run with offline substitutes. Read that same repository in Studio and compare the run, baseline, parent, checks, evidence and abandonment reasons with Git and the CLI. Follow <code>CLO-Output-Dir</code> under <code>clo/output</code> to the selected execution, including a nested retry. Verify its digest against competing attempts.</li>
   </ul>
   <h3>Optimus</h3>
   <ul>
-    <li id="l-history"><strong>Optimus completion.</strong> Wait for <a href="https://github.com/Rakurai/optimus/issues/99">Optimus #99</a> to land and verify the supported contract. Require separate measurement and eligibility, full metric sets, exact measured parent commits and unambiguous retry evidence. Verify CLI history and comparisons after cloning. <a href="https://github.com/Rakurai/optimus/pull/91">The SDK loop alone</a> does not establish this.</li>
+    <li id="l-history"><strong>Optimus history.</strong> The <a href="https://github.com/Rakurai/optimus/pull/112">#112 plan</a> separates installed reference verification from consumer proof. Verify full metric sets, measurement versus eligibility and the exact source commit after cloning. Keep the working Git reader until producer commands expose run discovery, baseline and resolved parent together.</li>
     <li id="l-evaluate"><strong>Retention.</strong> The adapter owns the standalone output directory. Verify commit-to-artifact resolution for optimization records before requesting more fields. No duplicate retention service requested.</li>
     <li id="l-concurrency"><strong>Isolation.</strong> Current run-branch plumbing avoids switching the caller’s HEAD. Check worktree cleanup, run IDs and shared resources before concurrent writes. No concurrency prerequisite for reading or one sequential exploration.</li>
     <li id="l-control"><strong>Run control.</strong> Confirm actual cancellation and resume behavior at control intake. Following newly committed experiments requires neither a pause API nor a live progress feed.</li>
