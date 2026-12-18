@@ -4,7 +4,7 @@ The layout is the one the pinned producers write: Optimus `3e068cc` (`clo/core/g
 the comfy-opt adapter `b370096` (`comfy_opt/core/run_files.py`, `comfy_opt/core/run_record.py`).
 
 - A run is the branch `clo/experiments/<run id>` with run ids like `run-20261201-101500`. It starts from the checked-out
-  branch with an empty `clo: start run <run id>` commit that carries no trailers.
+  branch.
 - An experiment commit is `clo-exp: <hypothesis>` (or `clo-abandoned: <id> (<reason>)`) whose message carries the
   `CLO-Run`, `CLO-Experiment` (`exp-001`), `CLO-Outcome` (`success`, `revise` or `abandoned`), `CLO-Primary-*`,
   `CLO-Schema` and `CLO-Output-Dir` trailers. Experiment ids repeat in every run.
@@ -255,7 +255,6 @@ def build_target(
     for run, specs in runs.items():
         base = target.branch((branch_from or {})[run]) if run in (branch_from or {}) else "main"
         git(path, "checkout", "-b", target.branch(run), base)
-        git(path, *COMMIT_IDENTITY, "commit", "--allow-empty", "-m", f"clo: start run {run}")
         for spec in specs:
             (path / "template.json").write_text(json.dumps({"nodes": [], "run": run, "after": spec.number}) + "\n")
             git(path, "add", "template.json")

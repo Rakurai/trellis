@@ -133,7 +133,7 @@ function RunExperiments({ run }: { run: RunThread }) {
   );
 }
 
-/** Whether and how the run's start was measured, in words. An unmeasured start shows no measure and no image, and a missing one says so. */
+/** Whether the run recorded a measured baseline, in words. */
 function BaselineSection({ run }: { run: RunThread }) {
   return (
     <Box component="section" aria-label="Baseline" sx={{ mb: 2.5, maxWidth: 520 }}>
@@ -155,8 +155,6 @@ function BaselineSummary({ baseline, runId }: { baseline: RunBaseline; runId: st
           </Link>
         </Box>
       );
-    case "unmeasured_start":
-      return <Typography sx={{ fontSize: 13 }}>This run's start was not measured, so there is no baseline measure or image.</Typography>;
     case "not_recorded":
       return <Typography sx={{ fontSize: 13 }}>This run records no baseline.</Typography>;
   }

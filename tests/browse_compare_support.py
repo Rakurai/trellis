@@ -4,7 +4,7 @@ Wire contract the comparison route must satisfy (designer-stated; the producers 
 
 `GET /api/project/runs/{run id}/experiments/{commit}/comparison`, with an optional `base=<commit>`. The selected
 revision is resolved by run and commit as the experiment route resolves it. A user-selected `base` is a 40-hex commit
-the project's run histories record (an experiment, a measured baseline or an unmeasured start, in any run); anything
+the project's run histories record (an experiment or a measured baseline, in any run); anything
 else answers 404 `base_not_found` and is never replaced by another revision. The body is:
 
 - `selected`: `{"commit", "experiment"}`.
@@ -115,7 +115,12 @@ def tree_with(target: OptimusTarget, commit: str, files: dict[str, str | None]) 
 
 
 def tip(target: OptimusTarget, run: str) -> str:
-    return git(target.path, "rev-parse", f"refs/heads/{RUN_BRANCH_PREFIX}{run}")
+    """The run branch's tip, or `main`'s while the run has recorded nothing."""
+    branch = f"refs/heads/{RUN_BRANCH_PREFIX}{run}"
+    try:
+        return git(target.path, "rev-parse", "--verify", "--quiet", branch)
+    except Exception:  # noqa: BLE001 - `git` raises for a missing ref, which is the answer
+        return git(target.path, "rev-parse", "main")
 
 
 def measured_baseline(target: OptimusTarget, run: str, metrics: dict[str, float]) -> str:

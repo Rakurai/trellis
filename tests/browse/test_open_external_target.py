@@ -46,7 +46,7 @@ def test_an_unrelated_repository_with_ordinary_branches_is_still_refused_and_unc
     assert client.get("/api/studio").json()["project"] is None
 
 
-def test_a_run_branch_with_only_its_start_commit_is_not_a_target(client: TestClient, tmp_path: Path) -> None:
+def test_a_run_branch_recording_nothing_is_not_a_target(client: TestClient, tmp_path: Path) -> None:
     lookalike = tmp_path / "lookalike"
     lookalike.mkdir()
     git(lookalike, "init", "-b", "main")
@@ -54,7 +54,7 @@ def test_a_run_branch_with_only_its_start_commit_is_not_a_target(client: TestCli
     git(lookalike, "add", "README.md")
     git(lookalike, *COMMIT_IDENTITY, "commit", "-m", "First")
     git(lookalike, "checkout", "-b", f"{RUN_BRANCH_PREFIX}{OLDER}")
-    git(lookalike, *COMMIT_IDENTITY, "commit", "--allow-empty", "-m", f"clo: start run {OLDER}")
+    git(lookalike, *COMMIT_IDENTITY, "commit", "--allow-empty", "-m", "An unrelated commit")
     before = observable_state(lookalike)
 
     response = open_target(client, lookalike)

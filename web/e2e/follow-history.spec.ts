@@ -227,7 +227,6 @@ function buildTarget(path: string, marked = false): Built {
   const earlier = appendExperiment(path, OLDER, "exp-001", TWO_SLOTS);
   const abandoned = commitOnBranch(path, OLDER, experimentMessage(OLDER, "exp-002", "abandoned"));
 
-  commitOnBranch(path, NEWER, `clo: start run ${NEWER}`);
   appendExperiment(path, NEWER, "exp-001", ONE_SLOT);
   return { path, earlier, abandoned, baseline };
 }
@@ -289,11 +288,11 @@ test("an earlier experiment, its image and its message subject stay selected whe
   }
   expect(new Set(suffixes).size).toBe(2);
 
-  // The earlier run's start is a measured baseline of zero; the later run's start was not measured.
+  // The earlier run's baseline is a measured zero; the later run recorded none.
   await runs.getByRole("link", { name: `${BRANCH_PREFIX}${NEWER}`, exact: true }).click();
   const main = page.getByRole("main");
   const unmeasured = main.getByRole("region", { name: "Baseline" });
-  await expect(unmeasured).toContainText("not measured");
+  await expect(unmeasured).toContainText("records no baseline");
   await expect(unmeasured.getByRole("link")).toHaveCount(0);
   await expect(unmeasured).not.toContainText(METRIC);
 

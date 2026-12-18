@@ -9,12 +9,11 @@ type BaselineRecord = components["schemas"]["BaselineView"];
 type OutputRecord = components["schemas"]["ExperimentOutput"];
 
 /**
- * How a run began, in the wire's three cases. A measured start carries the producer's primary measure, which may itself be
- * absent from the record; an unmeasured start measured nothing; a run may record no start at all. The cases never read as one another.
+ * How a run began, in the wire's two cases. A measured baseline carries the producer's primary measure, which may itself be
+ * absent from the record; a run may record no baseline at all. The cases never read as one another.
  */
 export type RunBaseline =
   | { kind: "measured"; commit: string; metric: string | null; value: number | null }
-  | { kind: "unmeasured_start"; commit: string }
   | { kind: "not_recorded" };
 
 export type RunThread = { id: string; branch: string; baseline: RunBaseline; experiments: RunRecord["experiments"] };
@@ -78,8 +77,6 @@ function decodeBaseline(baseline: RunRecord["baseline"]): RunBaseline {
   switch (baseline.status) {
     case "measured":
       return { kind: "measured", commit: baseline.commit, metric: baseline.primary_metric, value: baseline.primary_value };
-    case "unmeasured_start":
-      return { kind: "unmeasured_start", commit: baseline.commit };
     case "not_recorded":
       return { kind: "not_recorded" };
   }

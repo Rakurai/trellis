@@ -242,7 +242,6 @@ function buildTarget(path: string): Built {
   const older1 = appendExperiment(path, OLDER, "exp-001", 21, 0.6, TWO_SLOTS);
   const older2 = appendExperiment(path, OLDER, "exp-002", 26, 0.7, ONE_SLOT);
 
-  commitOnBranch(path, NEWER, `clo: start run ${NEWER}`);
   const newer1 = appendExperiment(path, NEWER, "exp-001", 22, 0.5, ONE_SLOT);
   const newer2 = appendExperiment(path, NEWER, "exp-002", 27, 0.55, ONE_SLOT);
   return { path, baseline, older1, older2, newer1, newer2 };

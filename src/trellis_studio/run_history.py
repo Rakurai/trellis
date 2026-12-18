@@ -8,9 +8,7 @@ through the project-store boundary.
 
 A run's baseline is told apart from its experiments by what the producer wrote. A measured baseline states
 `CLO-Baseline: measured` and this run, and no experiment or outcome line; its media sit where its `CLO-Output-Dir`
-line says, else in the run's `baseline` directory. A run start is a commit with the exact subject
-`clo: start run <run>` and no `CLO-` line: it measured nothing and has no image. A subject without the marker is
-never read as a baseline.
+line says, else in the run's `baseline` directory. A subject without the marker is never read as a baseline.
 """
 
 import hashlib
@@ -86,16 +84,11 @@ class MeasuredBaseline(BaseModel):
     """None when the record states `N/A` or no usable number: an absence, never zero."""
 
 
-class UnmeasuredStart(BaseModel):
-    status: Literal["unmeasured_start"] = "unmeasured_start"
-    commit: str
-
-
 class BaselineNotRecorded(BaseModel):
     status: Literal["not_recorded"] = "not_recorded"
 
 
-RunBaseline = Annotated[MeasuredBaseline | UnmeasuredStart | BaselineNotRecorded, Field(discriminator="status")]
+RunBaseline = Annotated[MeasuredBaseline | BaselineNotRecorded, Field(discriminator="status")]
 
 
 class RunView(BaseModel):
@@ -231,11 +224,10 @@ class _Baseline:
 
 @dataclass(frozen=True)
 class _History:
-    """What one pinned tip of a run's branch records: its measured baseline or unmeasured start, and its
-    experiments oldest first."""
+    """What one pinned tip of a run's branch records: its measured baseline and its experiments oldest
+    first."""
 
     baseline: _Baseline | None
-    start: str | None
     records: list[_Record]
 
 
@@ -288,7 +280,6 @@ def _history(project: Path, run: _Run) -> _History:
     log = _git(project, "log", "--reverse", format_, tip, "--").decode(errors="replace")
     found: list[_Record] = []
     baseline: _Baseline | None = None
-    start: str | None = None
     for record in log.split(_RECORD_END):
         commit, _, message = record.strip("\n").partition(_FIELD_SEPARATOR)
         if not _COMMIT.fullmatch(commit):
@@ -296,9 +287,6 @@ def _history(project: Path, run: _Run) -> _History:
         stated: dict[str, list[str]] = {}
         for key, value in _FIELD.findall(message):
             stated.setdefault(key, []).append(value)
-        if not stated and message.strip() == f"clo: start run {run.name}":
-            start = start or commit
-            continue
         # Prose can repeat a line that looks like a trailer; a record whose identity lines disagree with
         # themselves attributes nothing.
         ambiguous = any(len(set(stated.get(key, []))) > 1 for key in _IDENTITY_FIELDS)
@@ -331,27 +319,21 @@ def _history(project: Path, run: _Run) -> _History:
                 _number(next(iter(values))) if len(values) == 1 else None,
                 None if ambiguous else _first(stated, "CLO-Output-Dir") or f"{run.name}/{BASELINE_DIRECTORY}",
             )
-    return _History(baseline, start, found)
+    return _History(baseline, found)
 
 
-def _experiments(project: Path, run: _Run) -> list[ExperimentEntry]:
-    return [record.entry for record in _history(project, run).records]
-
-
-def _baseline_view(history: _History) -> MeasuredBaseline | UnmeasuredStart | BaselineNotRecorded:
+def _baseline_view(history: _History) -> MeasuredBaseline | BaselineNotRecorded:
     if history.baseline is not None:
         return MeasuredBaseline(
             commit=history.baseline.commit,
             primary_metric=history.baseline.primary_metric,
             primary_value=history.baseline.primary_value,
         )
-    if history.start is not None:
-        return UnmeasuredStart(commit=history.start)
     return BaselineNotRecorded()
 
 
 def _is_recorded(history: _History) -> bool:
-    """A run with a measured baseline or an experiment is history; an unmeasured start alone is not."""
+    """A run with a measured baseline or an experiment is history."""
     return history.baseline is not None or bool(history.records)
 
 
@@ -515,7 +497,7 @@ def read_baseline_output(project: Path, run_id: str, replica: int, node: str, in
     return _bytes(read_output_record(project, baseline.output_dir), (replica, node, index))
 
 
-BaseKind = Literal["experiment", "baseline", "start"]
+BaseKind = Literal["experiment", "baseline"]
 ConstraintStatus = Literal["passed", "failed", "unverified"]
 
 
@@ -666,8 +648,6 @@ def _locate(histories: list[tuple[_Run, _History]], commit: str) -> _Anchor | No
     for run, history in histories:
         if history.baseline is not None and history.baseline.commit == commit:
             return _Anchor(run, commit, None, "baseline")
-        if history.start == commit:
-            return _Anchor(run, commit, None, "start")
         record = next((item for item in history.records if item.entry.commit == commit), None)
         if record is not None:
             return _record_anchor(run, record)
@@ -781,8 +761,8 @@ def read_comparison(project: Path, run_id: str, commit: str, base: str | None) -
     """The selected experiment against its measured parent, or against `base` when one is chosen.
 
     Every revision is resolved from one pinned tip per run, read once, so a branch that advances meanwhile cannot
-    change the answer. A chosen `base` must be a commit some run records (an experiment, measured baseline or
-    unmeasured start); anything else is base_not_found and no other revision replaces it.
+    change the answer. A chosen `base` must be a commit some run records (an experiment or measured baseline);
+    anything else is base_not_found and no other revision replaces it.
     """
     run = _run(project, run_id)
     history = _history(project, run)

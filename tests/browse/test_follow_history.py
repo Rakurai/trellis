@@ -4,8 +4,7 @@
 Wire contract added to the browse routes, in addition to `browse_support`'s:
 
 - Each run in `GET /api/project/runs` has `baseline`: `{"status": "measured", "commit", "primary_metric",
-  "primary_value"}` for a commit stating `CLO-Baseline: measured` and this run, `{"status": "unmeasured_start",
-  "commit"}` for the pinned producer's trailer-free `clo: start run <run>` commit, and `{"status": "not_recorded"}`
+  "primary_value"}` for a commit stating `CLO-Baseline: measured` and this run, and `{"status": "not_recorded"}`
   otherwise. The baseline is never an entry of `experiments`.
 - `GET /api/project/runs/{run id}/baseline` is the measured baseline: `{"run", "commit", "primary_metric",
   "primary_value", "image", "outputs"}` shaped as an experiment's, with the same image and output-slot unions. A run
@@ -31,7 +30,6 @@ from browse_history_support import (
     baseline_directory,
     baseline_image,
     begin_measured,
-    begin_unmeasured,
     empty_target,
     rewind,
     run_with_start,
@@ -277,21 +275,6 @@ def test_a_baseline_inherited_from_the_run_this_one_branched_from_is_not_this_ru
     reply = client.get(f"{RUNS}/{runs[target.branch(NEWER)]['id']}/baseline")
     assert reply.status_code == 404 and error_kind(reply) == "baseline_not_found"
     assert [item["experiment"] for item in runs[target.branch(NEWER)]["experiments"]] == ["exp-002"]  # type: ignore[attr-defined]
-
-
-def test_the_pinned_producers_trailer_free_run_start_is_an_unmeasured_start_with_no_measure_or_image(
-    client: TestClient, tmp_path: Path
-) -> None:
-    target = empty_target(tmp_path / "target")
-    start = begin_unmeasured(target, OLDER)
-    advance(target, OLDER, ExperimentSpec(1))
-
-    runs = open_listed(client, target)
-    run = runs[target.branch(OLDER)]
-    reply = client.get(f"{RUNS}/{run['id']}/baseline")
-
-    assert run["baseline"] == {"status": "unmeasured_start", "commit": start}
-    assert reply.status_code == 404 and error_kind(reply) == "baseline_not_found"
 
 
 def test_a_run_with_neither_record_has_an_absent_baseline_and_still_lists_its_experiments_across_runs_that_repeat_ids(

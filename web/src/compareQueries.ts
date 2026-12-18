@@ -7,7 +7,7 @@ import { runsKey } from "./runQueries";
 type ComparisonRecord = components["schemas"]["ComparisonView"];
 
 /** What kind of record a base is. A run's start that was never measured is a base too, and holds no image. */
-export type BaseRecordKind = "experiment" | "baseline" | "start";
+export type BaseRecordKind = "experiment" | "baseline";
 
 /**
  * The comparison base in the wire's three cases. An automatic base states its basis (recorded by the record, or derived from the

@@ -5,11 +5,10 @@ import { App } from "./App";
 import { createApiClient } from "./api/client";
 
 /*
- * A run's start, abandoned records and a selection that survives a refetch (slice #248, S4.1, S4.3, S4.4). The wire contract
+ * A run's baseline, abandoned records and a selection that survives a refetch (slice #248, S4.1, S4.3, S4.4). The wire contract
  * these tests fake, which Pydantic owns, in addition to the ones `RunThreads.test.tsx` documents:
  *   GET /api/project/runs                    each run adds baseline:
  *     { status: "measured", commit, primary_metric, primary_value }   either measure may be null
- *     { status: "unmeasured_start", commit }                          the pinned producer's empty start; nothing measured
  *     { status: "not_recorded" }
  *   GET /api/project/runs/{id}/experiments/{commit}   adds abandonment: { reason } or null
  *   GET /api/project/runs/{id}/baseline      { run: { id, branch }, commit, primary_metric, primary_value, image, outputs }
@@ -29,7 +28,6 @@ const MEDIA_WORDS = "The producer recorded no image for this experiment.";
 
 type Baseline =
   | { status: "measured"; commit: string; primary_metric: string | null; primary_value: number | null }
-  | { status: "unmeasured_start"; commit: string }
   | { status: "not_recorded" };
 type Entry = { commit: string; experiment: string; outcome: string; abandonment?: { reason: string }; media?: boolean };
 type Run = { id: string; branch: string; baseline: Baseline; experiments: Entry[] };
@@ -134,16 +132,6 @@ test("a measured baseline whose record states no measure says so and shows no nu
   const baseline = within(await main.findByRole("region", { name: "Baseline" }));
   expect(baseline.getByText("The record states no primary measure.")).toBeVisible();
   expect(baseline.queryByText(/\d/)).toBeNull();
-});
-
-test("an unmeasured start is stated as not measured, with no measure, no image and no link to a baseline", async () => {
-  const { main } = await openAt(`/runs/${OLDER.id}`, fakeTarget([{ ...OLDER, baseline: { status: "unmeasured_start", commit: HEX("d") }, experiments: [ok("1")] }]));
-
-  const baseline = within(await main.findByRole("region", { name: "Baseline" }));
-  expect(baseline.getByText(/start was not measured/)).toBeVisible();
-  expect(baseline.queryByText(/weighted_blend|0\.0|Measured baseline/)).toBeNull();
-  expect(baseline.queryByRole("link")).toBeNull();
-  expect(baseline.queryByRole("img")).toBeNull();
 });
 
 test("a run with no baseline recorded and no experiments says so and shows an empty experiment list, not an error", async () => {

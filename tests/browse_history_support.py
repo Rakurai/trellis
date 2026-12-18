@@ -11,8 +11,6 @@ Producer layout, read from the supplied provider files (Optimus `ee12097`, `clo/
   carries no `CLO-Experiment`, `CLO-Outcome` or `CLO-Output-Dir` line. Its artifacts sit in
   `clo/output/<run>/baseline/`, claimed as a run directory named `baseline`, so the manifest and every output identity
   state `run_id` `baseline`.
-- The pinned installed version `3e068cc` has no baseline commit. Its run starts with an empty `clo: start run <run>`
-  commit that has no trailers and measures nothing.
 - An abandoned record states `CLO-Outcome: abandoned` and `CLO-Abandoned: <reason>` after a fenced envelope.
 
 The baseline's fenced block is the producer's `clo-metrics` JSON object (`ee12097`,
@@ -43,8 +41,6 @@ from optimus_target_support import (
 )
 
 BASELINE_VALUE = 0.4
-START_MARKER = "start"
-"""How a run begun by the pinned installed version records its start: no measure, no trailer."""
 
 
 def _commit_on(target: OptimusTarget, run: str, message: str, tree: str | None = None) -> str:
@@ -71,11 +67,6 @@ def _exists(target: OptimusTarget, ref: str) -> bool:
 def empty_target(path: Path) -> OptimusTarget:
     """The prepared target with an ordinary `main` and no run branch."""
     return build_target(path, {})
-
-
-def begin_unmeasured(target: OptimusTarget, run: str) -> str:
-    """The pinned producer's run start: an empty commit, no trailers, nothing measured."""
-    return _commit_on(target, run, f"clo: start run {run}")
 
 
 def begin_measured(
@@ -160,7 +151,8 @@ def rewind(target: OptimusTarget, run: str, commit: str) -> None:
 
 
 def run_with_start(target: OptimusTarget, run: str, specs: list[ExperimentSpec], *, measured: bool) -> None:
-    begin_measured(target, run) if measured else begin_unmeasured(target, run)
+    if measured:
+        begin_measured(target, run)
     for spec in specs:
         advance(target, run, spec)
 
@@ -168,12 +160,10 @@ def run_with_start(target: OptimusTarget, run: str, specs: list[ExperimentSpec],
 __all__ = [
     "BASELINE_VALUE",
     "IMAGE_SIDE",
-    "START_MARKER",
     "advance",
     "baseline_directory",
     "baseline_image",
     "begin_measured",
-    "begin_unmeasured",
     "empty_target",
     "rewind",
     "run_with_start",

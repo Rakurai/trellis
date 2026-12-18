@@ -21,7 +21,6 @@ from browse_compare_support import (
     template_text,
     tip,
 )
-from browse_history_support import begin_unmeasured
 from browse_support import RUNS, available_image, error_kind, experiment_url, open_listed
 from conftest import git
 from optimus_target_support import NEWER, OLDER, PRIMARY_METRIC, OptimusTarget, observable_state, png_for
@@ -130,7 +129,6 @@ def test_a_run_with_no_measured_parent_says_so_and_still_shows_the_selected_evid
     client: TestClient, tmp_path: Path
 ) -> None:
     target = compare_target(tmp_path / "target")
-    start = begin_unmeasured(target, OLDER)
     first = record(target, OLDER, 1, inputs={"steps": 21, "cfg": 7.0, "denoise": 1.0}, after=0.7)
     second = record(target, OLDER, 2, outcome="revise", after=None)
 
@@ -143,12 +141,11 @@ def test_a_run_with_no_measured_parent_says_so_and_still_shows_the_selected_evid
     assert body["measures"] == [
         {"name": PRIMARY_METRIC, "selected": {"status": "measured", "value": 0.7}, "base": {"status": "unavailable"}}
     ]
-    # A later revise follows a success with no failed constraint, which is a measured parent (R3): the unmeasured
-    # start never is, but the earlier success is, and the revise keeps its own unavailable measure.
+    # A later revise follows a success with no failed constraint, which is a measured parent; the revise keeps its own
+    # unavailable measure.
     assert unmeasured["base"]["status"] == "measured_parent"  # type: ignore[index]
     assert unmeasured["base"]["commit"] == first and unmeasured["base"]["kind"] == "experiment"  # type: ignore[index]
     assert unmeasured["base"]["basis"] == "derived"  # type: ignore[index]
-    assert unmeasured["base"]["commit"] != start  # type: ignore[index]
     assert unmeasured["measures"] == [
         {
             "name": PRIMARY_METRIC,
@@ -156,13 +153,6 @@ def test_a_run_with_no_measured_parent_says_so_and_still_shows_the_selected_evid
             "base": {"status": "measured", "value": 0.7},
         }
     ]
-
-    chosen = _compare(client, target, OLDER, first, base=start)
-
-    assert chosen["base"]["status"] == "selected" and chosen["base"]["kind"] == "start"  # type: ignore[index]
-    assert chosen["base"]["commit"] == start  # type: ignore[index]
-    assert [change["input"] for change in chosen["edits"]["changes"]] == ["steps"]  # type: ignore[index]
-    assert chosen["measures"][0]["base"] == {"status": "unavailable"}  # type: ignore[index]
 
 
 def test_after_an_abandonment_the_base_is_the_latest_success_and_not_the_commit_just_before(
@@ -313,7 +303,6 @@ def test_a_missing_base_a_missing_source_and_a_missing_image_are_each_explained_
     client: TestClient, tmp_path: Path
 ) -> None:
     target = compare_target(tmp_path / "target")
-    begin_unmeasured(target, OLDER)
     pathless = record(target, OLDER, 1, inputs={"steps": 21, "cfg": 7.0, "denoise": 1.0}, artifacts=False)
     measured_baseline(target, NEWER, BASE_MEASURES)
     sourceless = record(target, NEWER, 1, files={SURFACE: None})

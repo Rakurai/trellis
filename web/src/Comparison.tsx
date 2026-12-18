@@ -143,7 +143,6 @@ function baseGroups(runs: RunThread[], ownId: string, selected: string): { branc
     .map((run) => {
       const options: BaseOption[] = [];
       if (run.baseline.kind === "measured") options.push({ commit: run.baseline.commit, label: "Run baseline" });
-      if (run.baseline.kind === "unmeasured_start") options.push({ commit: run.baseline.commit, label: "Run start (not measured)" });
       for (const experiment of run.experiments) {
         if (experiment.commit !== selected) options.push({ commit: experiment.commit, label: `${experiment.experiment} · ${experiment.outcome}` });
       }
@@ -177,7 +176,7 @@ function BaseColumn({ query, base, chosen }: { query: { isPending: boolean; isEr
 /** Which base this is, in words: the measured parent (and how it was named), or the base the user selected. */
 function BaseStatement({ base }: { base: ComparisonBase }) {
   if (base.kind === "unavailable") return <Alert severity="info">{BASE_UNAVAILABLE[base.reason]}</Alert>;
-  const record = base.experiment ?? (base.record === "baseline" ? "Run baseline" : "Run start (not measured)");
+  const record = base.experiment ?? "Run baseline";
   return (
     <Box>
       <Typography sx={{ ...words, fontWeight: 600 }}>{base.kind === "measured_parent" ? "Measured parent" : "Selected base"}</Typography>
@@ -198,8 +197,6 @@ function BaseImages({ base }: { base: ComparisonBase }) {
       return <BaseExperimentImages runId={base.run.id} commit={base.commit} name={base.experiment ?? "the base"} />;
     case "baseline":
       return <BaseBaselineImages runId={base.run.id} />;
-    case "start":
-      return <Typography sx={words}>This run's start was not measured, so it holds no image.</Typography>;
   }
 }
 
