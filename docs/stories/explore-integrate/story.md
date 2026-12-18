@@ -1,6 +1,6 @@
 # Bring one finding back to a changed Main
 
-MVP2 planning draft for intake.
+The Studio demo exercises this story with fixtures. Installed execution is a separate verification.
 
 I added a red tint to the three-input workflow in Main 2, then removed Texture in Main 3. With Main 3 current, I can branch from Main 2 and explore glass distortion. My fork starts idle with its origin and available conversation. Review the actual starting inputs, permitted edits, goal and budget, including any baseline render. Only my approval starts the search.
 

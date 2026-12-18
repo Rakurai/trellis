@@ -1,6 +1,6 @@
 # Run the same workflow again
 
-MVP2 planning draft for intake.
+The Studio demo exercises this story with fixtures. Installed execution is a separate verification.
 
 I can request a new image with unchanged settings or a new random draw. Show me the effective inputs, seed policy and cost before **Run again**.
 
