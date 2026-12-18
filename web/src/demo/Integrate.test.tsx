@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   BOTH,
+  acceptActions,
   GLASS,
   type User,
   adapted,
@@ -163,7 +164,7 @@ test("choosing a finding opens Integration beside current Main without running a
   await screen.findByRole("region", { name: /^source/i });
   expect(adapted()).toHaveLength(candidates.length);
   await user.click(adapted()[0] as HTMLElement);
-  expect(enabled(/accept/i)).toEqual([]);
+  expect(acceptActions()).toEqual([]);
   refresh(view);
   await screen.findByRole("region", { name: /^source/i });
   expect(adapted()).toHaveLength(candidates.length);
@@ -200,9 +201,14 @@ test("accepting an earlier candidate once makes Main 4 with the tint, glass and 
 
   await user.click(integrationLink());
   await screen.findByRole("region", { name: /^source/i });
-  for (const each of adapted()) {
+  for (const [position, each] of adapted().entries()) {
     await user.click(each);
-    expect(enabled(/accept/i), "a candidate is accepted once").toEqual([]);
+    expect(acceptActions(), "a candidate is accepted once").toEqual([]);
+    // Whichever candidate is selected, only the accepted one (the first) is marked as Main's revision 4, and it is told apart from the selection.
+    adapted().forEach((other, index) => {
+      expect(/revision 4/i.test(other.textContent ?? ""), "only the accepted candidate says where it went").toBe(index === 0);
+      expect(other.getAttribute("aria-pressed") === "true", "exactly the selected card is pressed").toBe(index === position);
+    });
   }
   expect(latestRevision()).toBe(4);
 
@@ -225,7 +231,7 @@ test("a candidate adapted to a Main that has since moved is not applied: Main ke
   expect(latestRevision()).toBe(4);
   await user.click(integrationLink());
   await user.click(adapted()[0] as HTMLElement);
-  expect(enabled(/accept/i)).toEqual([]);
+  expect(acceptActions()).toEqual([]);
   expect(latestRevision()).toBe(4);
 
   await user.click(screen.getByRole("button", { name: /review again|fresh review/i }));

@@ -127,6 +127,8 @@ export async function prepare(user: User, picks: [number, number, number], seed:
 
 export const enabled = (name: RegExp) => screen.queryAllByRole("button", { name }).filter((button) => !(button as HTMLButtonElement).disabled);
 export const approvals = () => enabled(/approve/i);
+/** Enabled acceptance actions: buttons whose name says accept that are not toggle cards, so a card's own words never count as an action. */
+export const acceptActions = () => enabled(/accept/i).filter((button) => !button.hasAttribute("aria-pressed"));
 
 /** Approves the prepared draft and waits for the result it leaves the operator on. */
 export async function approve(user: User) {

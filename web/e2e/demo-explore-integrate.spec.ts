@@ -223,7 +223,11 @@ test("a finding is explored from Main 2, adapted to Main 3 and accepted as Main 
   await page.getByRole("navigation", { name: "Project sidebar" }).locator('a[href^="/integrations/"]').first().click();
   await expect(source).toBeVisible();
   await candidates.last().click();
-  await expect(candidates.first()).toContainText(/accepted/i);
+  await expect(candidates.first()).toContainText(/main revision 4/i);
+  await expect(candidates.nth(1)).not.toContainText(/revision 4/i);
+  await expect(candidates.last()).not.toContainText(/revision 4/i);
+  await expect(candidates.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(candidates.first()).toHaveAttribute("aria-pressed", "false");
   const [accepted, plain, chosen] = [await look(candidates.first()), await look(candidates.nth(1)), await look(candidates.last())];
   expect(accepted).not.toBe(plain);
   expect(chosen).not.toBe(plain);
@@ -232,9 +236,15 @@ test("a finding is explored from Main 2, adapted to Main 3 and accepted as Main 
   await page.reload();
   await expect(source).toBeVisible();
   await expect(candidates).toHaveCount(adapted);
-  expect(await page.getByRole("button", { name: /accept/i, disabled: false }).count()).toBe(0);
-  await toMain();
+  // Acceptance actions only: the toggle cards carry aria-pressed and their own words are not an action.
+  await expect(page.locator("button:not([aria-pressed]):enabled", { hasText: /accept/i })).toHaveCount(0);
+  // Integration has no link back to Main of its own, so Main is reached as an operator would, through the sidebar.
+  await page.getByRole("navigation", { name: "Project sidebar" }).getByRole("link", { name: /next version/i }).click();
+  await expect(page.getByRole("radiogroup", { name: /composition/i })).toBeVisible();
   expect(await latestRevision()).toBe(4);
+  await expect(page.getByRole("radiogroup", { name: /texture/i })).toHaveCount(0);
+  await expect(page.locator(`main img[src="${candidatePicture}"]`).first()).toBeVisible();
+  expect(await inView(page.getByRole("button", { name: /run again/i }))).toBe(true);
   await expect(strip).toHaveCount(4);
   await noSideways();
 
