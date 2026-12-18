@@ -5,7 +5,7 @@ Anything left out is listed below.
 
 ## Which boards are the reference
 
-These examples illustrate operator choices, including accepting either measured iteration. The [roadmap](../../../plans/roadmap.html) distinguishes available controls from proposed ones.
+Use the [MVP2 workspace guidance](../studio-spec.md) for project entry, repeat use of Main, unmeasured results and publication actions. The examples here show a measured session. Scores are optional for directed work. The [roadmap](../../../plans/roadmap.html) distinguishes delivered features from proposals.
 
 The Round 2 boards at laptop size are the visual reference for the studio workspace. They illustrate the layout and the main moments, and the product intent governs where a board differs, for example in example data or wording. The Round 1 boards are earlier exploration kept for history. Round 2 governs where the rounds differ. The `_runtime/` folder only runs the pages in a browser and is not part of the design.
 
