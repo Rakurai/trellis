@@ -24,3 +24,5 @@ Give each proposal a readable description and selected state. Show missing input
 ## Read an iteration
 
 Use the same card in each thread. Place the result beside its starting version and show the actual differences. Keep exact identifiers and diagnostics available on demand. Render failures show what failed and what remains available. Label an unmeasured image plainly. Keep a separate place for later measurements. Show a successful render awaiting a new review after Main moved with both versions identified.
+
+The card shows the exact identity apart from the display title, the actual parent (an iteration with its workflow version, or an empty origin), requested and applied changes separately, inputs by role with exact identity and filename, settings with the requested and effective value, execution status with a failure summary, and the output as retained, unavailable (identity kept) or none. Keep any measurements attached to the result they describe. Distinguish a measured zero, an unjudged result and a failed assessment. Selecting a result depends on the operator’s choice. When a record cannot be read, the result keeps its other evidence.

@@ -21,7 +21,7 @@ function Part({ title, id, children }: { title: string; id: string; children: Re
     <Box>
       <Typography id={id} component="h4" sx={subheading}>
         {title}
-      </Typography>
+      </Typography>{" "}
       {children}
     </Box>
   );
@@ -51,8 +51,19 @@ function renders(count: number | null | undefined): string {
   return `${count} render${count === 1 ? "" : "s"}`;
 }
 
-/** What the displayed version will run, in plain terms. */
-export function Summary({ config }: { config: RunConfig }) {
+/**
+ * What the displayed version will run, in plain terms. A composition that keeps settings outside the run config passes them as
+ * `settings`, and `brief` leaves out the parts such a composition has nothing to say in (the change and the evaluation checks).
+ */
+export function Summary({
+  config,
+  settings = [],
+  brief = false,
+}: {
+  config: RunConfig;
+  settings?: { name: string; value: string }[];
+  brief?: boolean;
+}) {
   const checks = config.evaluation.checks;
   return (
     <Box
@@ -79,25 +90,43 @@ export function Summary({ config }: { config: RunConfig }) {
           <Typography color="text.secondary">No references bound</Typography>
         )}
       </Part>
-      <Part title="Change" id="summary-change">
-        <Typography>Baseline only</Typography>
-      </Part>
-      <CheckList title="Score axes" id="summary-axes" checks={checks.filter((check) => check.kind === "score_axis")} />
-      <CheckList
-        title="Elements the engine must find"
-        id="summary-required"
-        checks={checks.filter((check) => check.kind === "required_element")}
-      />
-      <CheckList
-        title="Elements the engine must not find"
-        id="summary-forbidden"
-        checks={checks.filter((check) => check.kind === "forbidden_element")}
-      />
-      <CheckList
-        title="Elements that are only a preference"
-        id="summary-preferred"
-        checks={checks.filter((check) => check.kind === "optional_element")}
-      />
+      {settings.length > 0 && (
+        <Part title="Settings" id="summary-settings">
+          <Box component="ul" aria-labelledby="summary-settings" sx={plainList}>
+            {settings.map((setting) => (
+              <li key={setting.name}>
+                <Typography component="span" color="text.secondary">
+                  {setting.name}
+                </Typography>{" "}
+                <Typography component="span">{setting.value}</Typography>{" "}
+              </li>
+            ))}
+          </Box>
+        </Part>
+      )}
+      {!brief && (
+        <>
+          <Part title="Change" id="summary-change">
+            <Typography>Baseline only</Typography>
+          </Part>
+          <CheckList title="Score axes" id="summary-axes" checks={checks.filter((check) => check.kind === "score_axis")} />
+          <CheckList
+            title="Elements the engine must find"
+            id="summary-required"
+            checks={checks.filter((check) => check.kind === "required_element")}
+          />
+          <CheckList
+            title="Elements the engine must not find"
+            id="summary-forbidden"
+            checks={checks.filter((check) => check.kind === "forbidden_element")}
+          />
+          <CheckList
+            title="Elements that are only a preference"
+            id="summary-preferred"
+            checks={checks.filter((check) => check.kind === "optional_element")}
+          />
+        </>
+      )}
       <Part title="Budget" id="summary-budget">
         <Typography>{renders(config.budget.output_count)}</Typography>
       </Part>

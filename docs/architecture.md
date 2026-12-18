@@ -23,6 +23,14 @@ Minimize the code Trellis must maintain across implementation, testing and upgra
 
 The Python package is `src/trellis_studio/` and its tests are in `tests/`, managed by `uv` from the root `pyproject.toml`. The frontend is in `web/`, managed by npm. The backend's OpenAPI document is committed as `web/openapi.json`, and the TypeScript API types are generated from it. The backend serves the built frontend from `web/dist`. The studio binds only to `127.0.0.1` and refuses requests whose client address or `Host` header is not loopback.
 
+## Demo session
+
+Run `make studio-demo` and open the printed loopback address. The default port is 5199. Set `STUDIO_DEMO_PORT` to choose another port and use Ctrl-C to stop the server.
+
+The explicit demo entry uses the Studio interface with local examples and scripted operations. It simulates creation, approval, changes on Main, repeat runs, measurements, exploration and Integration. Users can supply a workflow file and bind example images by role. Missing resources remain visible and require an operator choice.
+
+A browser tab owns its projects, selected results and conversations. Reloading restores the session. **Reset demo** restores the starting examples. The demo has no connection to project directories, credentials, model services or render queues. Ordinary Studio startup never falls back to the demo.
+
 ## One project and one writer
 
 For MVP2 the Optimus CLI is Studio’s only interface to workflow operations and project history. Optimus owns project initialization, workflow versions, iteration identity and ancestry, operation status, durable evidence links and every Main update. Studio neither writes project history nor reconstructs it from Git or a second results database. Reopen the same project from the CLI or Studio. External browsing leaves the source untouched. Starting a project from an external selection requires a separate writable destination.

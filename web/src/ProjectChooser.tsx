@@ -4,6 +4,7 @@ import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import { ProjectPathForm } from "./ProjectPathForm";
 import type { StudioView } from "./studio";
+import { viewportHeight } from "./theme";
 
 type Choice = "create" | "open";
 
@@ -19,7 +20,7 @@ export function ProjectChooser({
   const [choice, setChoice] = useState<Choice>("create");
   const api = useApi();
   return (
-    <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", p: 3 }}>
+    <Box sx={{ minHeight: viewportHeight, display: "grid", placeItems: "center", p: 3 }}>
       <Box
         sx={{
           width: 520,

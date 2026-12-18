@@ -1,12 +1,14 @@
 import { Alert, Box, Button, Link, TextField, Typography } from "@mui/material";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { failureMessage } from "./api/failureMessage";
 import type { components } from "./api/schema";
-import { forkThreadKey, threadKey } from "./forkQueries";
+import { forkThreadKey, threadKey, useThread } from "./forkQueries";
+import { useMainPresentation } from "./mainPresentation";
 import { readinessWord, shortId, useVersionList } from "./proposalQueries";
+import { useUnsent } from "./unsent";
 
 type Entry = components["schemas"]["ThreadView"]["entries"][number] | components["schemas"]["ForkThreadView"]["entries"][number];
 type DividerEntry = components["schemas"]["ForkDividerEntry"];
@@ -31,19 +33,10 @@ const inFlight = (entry: Entry): entry is AgentEntry =>
 export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (versionId: string) => void; forkId?: string }) {
   const api = useApi();
   const queries = useQueryClient();
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useUnsent(forkId ?? "integration");
+  const Suggestion = useMainPresentation()?.Suggestion;
 
-  const thread = useQuery({
-    queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId),
-    queryFn: async () => {
-      const { data, error } =
-        forkId === undefined
-          ? await api.GET("/api/project/conversations/integration")
-          : await api.GET("/api/project/forks/{fork_id}/conversation", { params: { path: { fork_id: forkId } } });
-      if (error || !data) throw new Error(failureMessage(error, "The conversation did not load."));
-      return data;
-    },
-  });
+  const thread = useThread(forkId);
 
   const send = useMutation({
     mutationFn: async (text: string) => {
@@ -110,7 +103,7 @@ export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (
       >
         <Box sx={{ mt: "auto" }} />
         {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
-        {thread.data && entries.length === 0 && <Typography sx={muted}>No messages yet</Typography>}
+        {thread.data && entries.length === 0 && Suggestion === undefined && <Typography sx={muted}>No messages yet</Typography>}
         {entries.map((entry) => {
           if (entry.kind === "operator") return <OperatorTurn key={entry.id} text={entry.text} />;
           if (entry.kind === "fork_divider") return <ForkDivider key="fork-divider" entry={entry} />;
@@ -128,6 +121,7 @@ export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (
         {refused && <Alert severity="info">A reply is still in progress. Send your message when it finishes, or stop the reply.</Alert>}
         {send.isError && <Alert severity="error">{send.error.message}</Alert>}
         {stop.isError && <Alert severity="error">{stop.error.message}</Alert>}
+        {Suggestion && forkId === undefined && <Suggestion onUse={setDraft} />}
         <TextField
           size="small"
           label="Message"
@@ -159,10 +153,11 @@ export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (
 
 /** Where the fork's own conversation begins: the result it came from, and the studio's words for what the fork did with the position. */
 function ForkDivider({ entry }: { entry: DividerEntry }) {
+  const named = useMainPresentation()?.resultName?.(entry.origin.attempt_id);
   return (
     <Box role="group" aria-label="Fork divider" sx={{ borderTop: "1px solid #3A3F47", pt: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
       <Link component={RouterLink} to={entry.origin.link} sx={{ fontSize: 12.5 }}>
-        {`Forked from ${entry.origin.attempt_id}`}
+        {`Forked from ${named ?? entry.origin.attempt_id}`}
       </Link>
       <Typography sx={muted}>{entry.prefix.words}</Typography>
     </Box>
