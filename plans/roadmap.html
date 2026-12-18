@@ -15,70 +15,46 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-18">18 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>Studio limits a standalone launch to one replica (<a href="https://github.com/Rakurai/trellis/pull/301">#301</a>). <a href="https://github.com/Rakurai/trellis/issues/293">Recorded comparisons</a> and <a href="https://github.com/Rakurai/trellis/issues/302">seed pinning</a> are in progress. Shared project creation follows verification of both.</dd></div>
+    <div><dt>State</dt><dd>Trellis-only MVP in progress. <a href="https://github.com/Rakurai/trellis/issues/317">Shared iteration card</a> first. <a href="#s-comparisons">Recorded comparisons</a> merged. <a href="https://github.com/Rakurai/trellis/pull/311">Approval refresh</a> and <a href="https://github.com/Rakurai/trellis/pull/304">seed pinning</a> are independent reviews. <a href="https://github.com/Rakurai/trellis/issues/315">Shared-project delivery paused</a> after <a href="https://github.com/Rakurai/trellis/pull/314">#314 on the feature branch</a>. Its Studio writer cannot ship under the revised design.</dd></div>
   </dl>
 </header>
 
 <section class="outcome" id="outcome">
-  <h2>Project outcome</h2>
-  <p class="goal">Open an Optimus project, follow its branches as threads, see what each experiment changed and bring a selected finding into the current workflow.</p>
-  <p><strong>Evidence so far.</strong> Scripted histories and a separate live baseline verified earlier releases. The new producer pair still needs installed verification. A live optimization linked to its commit remains unverified.</p>
-  <p><strong>End-to-end demo.</strong> Create a project, accept a baseline as Main, select an iteration and discuss a goal, review and launch a bounded exploration. Inspect an earlier result while the run advances. Choose a finding for Integration and approve a new Optimus session starting from current Main. Review its iterations and explicitly accept one or decline. Reopen both Main revisions after restart and open the selected workflow in ComfyUI. The operator owns the decision even when the engine ranks a different result higher.</p>
+  <h2>One history for directed work and search</h2>
+  <p>The operator can build a workflow, change or rerun it, explore from an earlier version and adapt a finding on current Main. Optimus owns every iteration and publication. Studio records operator authority and presents results.</p>
+  <p><strong>Next delivery · Studio with example projects.</strong> Launch <code>make studio-demo</code> to explore all four journeys freely in the real Studio UI with clearly marked local fixtures. Keep the demo separate from normal launch, preserve its session on reload and provide reset. Verify the journeys independently in a browser without user projects, models or renders.</p>
+  <p><strong>Subsequent delivery · installed producers.</strong> Repeat the journeys with the current Optimus CLI and comfy-opt. The <a href="#ledger">provider checks</a> below apply to that integration. The first milestone establishes interaction and presentation only.</p>
 </section>
 
 <section class="route" id="route">
-  <h2>Route toward the outcome</h2>
+  <h2>Four proofs for MVP2</h2>
   <ol>
-    <li class="slice" id="s-comparisons" data-state="active">
-      <h3><a href="../docs/stories/recorded-comparisons/story.md">Compare recorded experiments after cloning</a></h3>
-      <p>Compare A → C in the CLI and Studio after cloning. Keep B visible between them, including its measures and the reason Optimus skipped it. Repeat without local media. Resolve a repair from its recorded output directory.</p>
-      <aside>
-        <p class="awaits">Use the <a href="#l-history">reviewed Optimus contract</a> and the <a href="#l-port">installed pair</a>. Replay the same project during adapter verification. Confirm that evidence before building dependent features.</p>
-      </aside>
+    <li class="slice" id="s-create" data-state="active" data-next>
+      <h3><a href="../docs/stories/shared-project/story.md">1 · Create a reusable workflow</a></h3>
+      <p>Describe a three-image workflow in an empty project. Inspect named slots and film grain before attaching inputs. Approve an unscored render, accept it separately as Main 1 and reopen the same project in Studio.</p>
+      <aside><p class="requires"><strong>Installed integration.</strong> Start with the <a href="#l-history">iteration reader</a> and <a href="#l-baseline">retained execution</a>. Require <a href="#l-port">Optimus publication</a> before enabling acceptance. Keep the <a href="#l-capacity">seed proof</a> in the installed check.</p></aside>
     </li>
-    <li class="slice" id="s-create" data-state="authorized">
-      <h3>Create a project shared with the Optimus CLI</h3>
-      <p>Start blank or from a UI workflow. Set a goal and references, then review the workflow, bindings, checks, seeds, output count and budget. Approve a baseline with zero optimization iterations. Let the operator accept it as Main revision 1. Reopen revision 1 in Studio. Validate the accepted workflow with the Optimus CLI at that same project root. Inspect the retained manifest and image digests directly from the shell without rendering again.</p>
-      <p class="why">Studio imports a target per attempt today. Establish one durable target before launching a child. For an external selection, require an explicit writable destination and leave the source untouched.</p>
-      <aside>
-        <p class="requires"><a href="#s-comparisons">Verified history</a> supplies the source identity. Verify <a href="#l-baseline">standalone reopen</a> and <a href="#l-capacity">output count and seed behavior</a> on the installed pair before implementation.</p>
-        <p class="informs">After the comparison checks pass, inspection of existing results and export can proceed alongside project creation. Their source is an existing project. The shared-project story is approved for intake. Exploration and Integration await intake.</p>
-      </aside>
+    <li class="slice" id="s-edit" data-state="authorized">
+      <h3><a href="../docs/stories/directed-main/story.md">2 · Change established Main</a></h3>
+      <p>Add a red tint without autonomous planning, scoring or a lesson. Apply and run advances Main 2 on success. At integration prove an automated planner chooses the same change before editing and uses the same operations under its own authority.</p>
+      <aside><p class="requires"><strong>Installed integration.</strong> <a href="#s-create">Main 1</a> supplies the base. Verify the <a href="#l-references">editing capabilities</a> and guarded publication on stale and failed results.</p></aside>
     </li>
-    <li class="slice" id="s-explore" data-state="proposed" data-tentative>
-      <h3>Branch from a selected iteration and run one bounded exploration</h3>
-      <p>Create an idle child from a selected commit without starting compute. Show its origin and fork divider. Carry the workflow, evaluation settings, references and available conversation prefix into the child. A short exchange with the Studio Agent prepares the same action as the UI. Confirm the starting surface, references, changes, budget and actual evaluation configuration. Launch once per approval. A changed draft needs renewed approval. Keep a selected earlier result stable as new commits arrive.</p>
-      <aside>
-        <p class="requires"><a href="#s-create">Project creation</a> establishes where the child may write. Verify the starting tree and evidence against the selected commit.</p>
-        <p class="awaits"><a href="#l-port">Compatible execution</a> must preserve the selected context and report actual artifacts. One run suffices before <a href="#l-concurrency">simultaneous writes</a>.</p>
-      </aside>
+    <li class="slice" id="s-rerun" data-state="authorized">
+      <h3><a href="../docs/stories/regenerate/story.md">3 · Regenerate and request measurements</a></h3>
+      <p>In a separate example, run the identical workflow twice. Keep two cards. Add measurements to an existing output without rendering or advancing Main again.</p>
+      <aside><p class="requires"><strong>Installed integration.</strong> Can proceed alongside <a href="#s-edit">directed edits</a> once <a href="#s-create">first acceptance</a> and <a href="#l-engine-gaps">independent execution identities</a> work. Verify <a href="#l-scoring">additive measurement</a> separately.</p></aside>
     </li>
-    <li class="slice" id="s-follow" data-state="proposed" data-tentative>
-      <h3>Follow a run without losing the selected experiment</h3>
-      <p>Use a collapsible branch list and conversation, iteration strip and output gallery on a laptop. Keep the chosen iteration, scroll position and message subject stable as later results arrive. Compare across branches and Main. Distinguish pending, failed, unavailable and interrupted results without substituting another output.</p>
-      <aside><p class="requires">Replay an advancing history first. Verify against a <a href="#s-explore">live exploration</a> and reconnect after restart.</p></aside>
-    </li>
-    <li class="slice" id="s-integrate" data-state="proposed" data-tentative>
-      <h3 id="d-integration">Adapt a finding in a new Optimus session on current Main</h3>
-      <p>Choose a finding from any exploration. Show the current Main revision and the source iteration with its workflow diff and evidence. Review the goal and budget. Only operator approval starts the new session. Optimus adapts the finding and iterates.</p>
-      <p>Compare the selected Integration iteration with its Main base. The operator may accept an earlier result once or decline without changing Main. Preserve all results and link both the Integration iteration and the original finding. A changed base or changed evidence needs fresh review and confirmation.</p>
-      <aside>
-        <p class="requires"><a href="#s-comparisons">Recorded comparisons</a> supply the evidence. <a href="#s-explore">Bounded exploration</a> supplies the launch and review controls.</p>
-      </aside>
-    </li>
-    <li class="slice" id="s-history" data-state="proposed" data-tentative>
-      <h3>Trace each accepted Main revision</h3>
-      <p>Reopen and compare revisions, follow incorporated changes back to their source evidence and verify that retrying an acceptance adds no duplicate revision.</p>
-      <aside><p class="requires"><a href="#s-integrate">Integration</a> supplies a second accepted revision.</p></aside>
-    </li>
-    <li class="slice" id="s-forkmain" data-state="proposed" data-tentative>
-      <h3>Start from an earlier Main revision</h3>
-      <p>Reuse the same origin and branch action for a selected accepted commit. Confirm what can be reconstructed without Studio metadata.</p>
-      <aside><p class="requires"><a href="#s-explore">Branch from a selection</a> supplies the launch behavior.</p></aside>
+    <li class="slice" id="s-explore" data-state="authorized">
+      <h3><a href="../docs/stories/explore-integrate/story.md">4 · Explore and integrate after Main changes</a></h3>
+      <p id="s-forkmain">Remove Texture on Main 3. Now fork three-input Main 2. Confirm the actual origin, references, goal, editable scope and budget before exploring glass distortion.</p>
+      <p id="s-follow">Follow progress while inspecting an earlier result. Keep every result, including failures, and the conversation subject stable.</p>
+      <p id="s-integrate"><strong id="d-integration">Use in Integration.</strong> Approve a fresh Optimus session on Main 3. Adapt glass only. Decline or explicitly accept a candidate.</p>
+      <p id="s-history">Main 4 keeps the tint and two inputs. Follow both source and candidate links. Texture remains on the exploration.</p>
+      <aside><p class="requires"><strong>Installed integration.</strong> <a href="#s-edit">Structural editing</a>, <a href="#l-history">selected context and run ancestry</a>, bounded search with measurement and <a href="#l-port">guarded acceptance</a>. One sequential search suffices.</p></aside>
     </li>
     <li class="slice" id="s-export" data-state="proposed" data-tentative>
       <h3><a href="../docs/stories/export-results/story.md">Download outputs and open a workflow in ComfyUI</a></h3>
-      <p>Extend <a href="#s-download">image downloads</a> to verified external outputs. Check that the installed adapter can export both Main and an unaccepted iteration with structural edits. Open each in ComfyUI without submitting a render.</p>
+      <p>Alongside the four proofs, extend <a href="#s-download">image downloads</a> to verified external outputs. Check that the installed adapter can export both Main and an unaccepted iteration with structural edits. Open each in ComfyUI without submitting a render.</p>
       <aside><p class="requires"><a href="#s-comparisons">Verified experiment records</a> identify the final output and source revision. Verify that the exported workflow reproduces that revision before offering it.</p></aside>
     </li>
     <li class="slice" id="s-control" data-state="proposed" data-tentative>
@@ -101,9 +77,10 @@
   </ol>
 
   <details class="landed">
-    <summary>Delivered Studio features through #291</summary>
+    <summary>Delivered Studio features through #307</summary>
     <p>These merges establish repository progress. Installed verification of the current producer pair remains open.</p>
     <ol>
+      <li class="slice" id="s-comparisons" data-state="delivered"><h3><a href="../docs/stories/recorded-comparisons/story.md">Compare recorded experiments</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/307">#307</a> compares the actual parent, retains skipped results and follows repairs.</p></li>
       <li class="slice" id="s-shell" data-state="delivered"><h3><a href="../docs/stories/project-shell/story.md">Create and reopen a Studio project</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/54">PR #54</a></p></li>
       <li class="slice" id="s-proposal" data-state="delivered"><h3><a href="../docs/stories/baseline-proposal/story.md">Draft a baseline with references</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/119">PR #119</a></p></li>
       <li class="slice" id="s-baseline" data-state="delivered"><h3><a href="../docs/stories/baseline-execution/story.md">Approve and reopen a baseline</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/142">PR #142</a></p></li>
@@ -125,23 +102,22 @@
 </section>
 
 <section id="ledger">
-  <h2>Sibling ledger</h2>
-  <p>Use current-format projects. Installing a released reference platform and proving the installed adapter with Studio are separate checks. Neither requires a live model or render.</p>
-  <h3>comfy-opt</h3>
+  <h2>Producer dependencies for MVP2</h2>
+  <p>Verify these outcomes with the installed pair and scripted services. A producer release by itself establishes no Studio acceptance.</p>
+  <h3>Optimus CLI</h3>
   <ul>
-    <li id="l-baseline"><strong>Standalone baseline.</strong> Verify the default four replicas separately from an explicit single replica with a pinned seed. Confirm the supplied run identity, status, manifest and image after restart without an analyst.</li>
-    <li id="l-engine-gaps"><strong>Evidence replay.</strong> Replay unjudged and scored results on the installed pair. Expect standalone success for an unjudged image with no analyst or optimizer configuration. Expect a nonzero exit and a clear reason for an evaluator failure that retained an image. Check the recorded outcomes independently of the score count. Verify distinct outcomes, explicit gaps in measurements and the same image bytes and identities after restart. For each case with no scored slot, verify that only a separately confirmed Run again creates a new attempt.</li>
-    <li id="l-scoring"><strong>Measures.</strong> <a href="https://github.com/Rakurai/comfy-opt/pull/96#issuecomment-7793844445">Four outputs were judged on a feature branch.</a> Check comparability across evaluators and partial batches. Aggregate scores alone cannot establish per-output outcomes. Preserve reported reasons even for a whole output with no target.</li>
-    <li id="l-capacity"><strong>Replicas.</strong> Verify <a href="https://github.com/Rakurai/comfy-opt/issues/123">comfy-opt’s imported seed locations</a> with <a href="https://github.com/Rakurai/trellis/issues/302">Studio’s approved seed</a>. Exercise a catalog-only input and a conventional seed. Check the actual draw count separately.</li>
-    <li id="l-references"><strong>Bindings.</strong> Preserve the original reference, its purpose and the workflow input the operator chose.</li>
-    <li id="l-port"><strong>Installed producer proof.</strong> <a href="https://github.com/Rakurai/comfy-opt/issues/114">comfy-opt #114</a> uses the <a href="https://github.com/Rakurai/optimus/pull/151">released Optimus SDK contract</a>. Verify the installed pair before the adapter merges. Exercise standalone evaluation and a repaired SDK run with offline substitutes. Read that same repository in Studio and compare the run, baseline, parent, checks, evidence and abandonment reasons with Git and the CLI. Follow <code>CLO-Output-Dir</code> under <code>clo/output</code> to the selected execution, including a nested retry. Verify its digest against competing attempts.</li>
+    <li id="l-history"><strong>History.</strong> Address a standalone or grouped iteration and its actual parent. Recover the selected workflow, references, policy, bindings and goal. Distinguish the new run’s baseline, limit and outputs from its ancestors.</li>
+    <li id="l-port"><strong>Authority.</strong> Prepare, execute, measure and publish independently. Check the approved base before submission and publication. Recover a lost response by operation identity. Only Optimus writes project history, including first acceptance.</li>
+    <li id="l-engine-gaps"><strong>Identity.</strong> Preserve intentional reruns independently of graph changes. Distinguish failed operations from unmeasured successes.</li>
+    <li id="l-control"><strong>Control.</strong> Verify pause, resume, stop and reconnect against retained progress.</li>
+    <li id="l-concurrency"><strong>Isolation.</strong> Prove independent artifacts, cancellation and histories before concurrent work.</li>
   </ul>
-  <h3>Optimus</h3>
+  <h3>comfy-opt through Optimus</h3>
   <ul>
-    <li id="l-history"><strong>Optimus history.</strong> The <a href="https://github.com/Rakurai/optimus/pull/112">#112 plan</a> separates installed reference verification from consumer proof. Verify full metric sets, measurement versus eligibility and the exact source commit after cloning. Compare the installed CLI’s run list, baseline and measured parent with Studio on both local and remote-tracking branches.</li>
-    <li id="l-evaluate"><strong>Retention.</strong> The adapter owns the standalone output directory. Verify commit-to-artifact resolution for optimization records before requesting more fields. No duplicate retention service requested.</li>
-    <li id="l-concurrency"><strong>Isolation.</strong> Current run-branch plumbing avoids switching the caller’s HEAD. Check worktree cleanup, run IDs and shared resources before concurrent writes. No concurrency prerequisite for reading or one sequential exploration.</li>
-    <li id="l-control"><strong>Run control.</strong> Confirm actual cancellation and resume behavior at control intake. Following newly committed experiments requires neither a pause API nor a live progress feed.</li>
+    <li id="l-references"><strong>Authoring.</strong> Discover capabilities and inspect, create, modify and validate workflows, including binding and dependency changes when removing an input.</li>
+    <li id="l-capacity"><strong>Seeds.</strong> Check zero and a nonzero seed at conventional and catalog-only locations. Verify replica and output counts separately.</li>
+    <li id="l-baseline"><strong id="l-evaluate">Execution.</strong> Retain the actual graph, inputs, settings, manifest and artifacts before any assessment. Verify digests and availability after reopening.</li>
+    <li id="l-scoring"><strong>Measurement.</strong> Attach criteria, checks and metrics or explicit gaps to retained outputs. Preserve all previous evidence.</li>
   </ul>
 </section>
 </main>
