@@ -1,4 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -235,8 +236,8 @@ export interface SeededResult {
  * aesthetic score axis, and a finished attempt whose evaluator kept the picture but scored nothing, with the engine's
  * recorded `required.hat` check unverified. The files are the ones the studio itself writes; no engine, model or render runs. `retainImage: false`
  * removes the retained picture afterwards, as a cleared cache would. `imageBytes` replaces the retained picture's bytes.
- * `neighbor` adds a second, scored output whose retained file is absent. The record keeps no output digest, as one written
- * before digests were kept.
+ * `neighbor` adds a second, scored output whose retained file is absent and which keeps no digest. The first output's record
+ * keeps the digest of the original picture, as the studio writes it, so a file replaced afterwards is not the record's.
  */
 export function seedUnverifiedResult(
   project: string,
@@ -276,7 +277,8 @@ export function seedUnverifiedResult(
 
   const attemptId = "5e1ec7ed0000000000000000000000a1";
   const directory = join(project, ".git", "trellis-studio", "attempts", attemptId);
-  const image = options.retainImage ? Buffer.from(options.imageBytes ?? PIXEL_PNG) : null;
+  const original = Buffer.from(options.imageBytes ?? PIXEL_PNG);
+  const image = options.retainImage ? original : null;
   put(
     join(directory, "attempt.json"),
     JSON.stringify({
@@ -298,6 +300,7 @@ export function seedUnverifiedResult(
             index: 1,
             status: "evaluation_failed_with_image",
             scores: null,
+            sha256: createHash("sha256").update(original).digest("hex"),
             checks: [{ name: "required.hat", status: "unverified", reason: null }],
           },
           ...(options.neighbor ? [{ slot_id: "output-2", index: 2, status: "scored", scores: { aesthetic: 0.9 } }] : []),

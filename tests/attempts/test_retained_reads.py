@@ -161,7 +161,9 @@ def test_a_record_kept_in_another_attempts_directory_is_a_failure_and_never_read
         store.read_retained_image(second.attempt_id, "output-1")
 
 
-def test_a_record_without_digests_serves_a_png_and_refuses_any_other_bytes(store: AttemptStore, tmp_path: Path) -> None:
+def test_a_record_without_digests_serves_no_image_even_when_the_file_is_a_png(
+    store: AttemptStore, tmp_path: Path
+) -> None:
     attempt = retained(store, tmp_path)
 
     def as_written_before(document: dict[str, Any]) -> None:
@@ -176,11 +178,9 @@ def test_a_record_without_digests_serves_a_png_and_refuses_any_other_bytes(store
     assert reopened is not None and reopened.result is not None
     assert [(o.sha256, o.checks) for o in reopened.result.outputs] == [(None, None), (None, None)]
     assert (reopened.result.checks, reopened.result.error_details) == (None, None)
-    assert isinstance(store.read_retained_image(attempt.attempt_id, "output-1"), RetainedImage)
-
-    (directory_of(store, attempt) / "outputs" / "output-1.png").write_bytes(b"not a png")
-
     assert store.read_retained_image(attempt.attempt_id, "output-1") is RetainedUnavailable.UNAVAILABLE
+    assert store.readable_slots(reopened) == set()
+    assert reopened.result.outputs[0].scores is not None
 
 
 def test_reading_writes_nothing_and_adds_no_digest_to_a_record_that_has_none(

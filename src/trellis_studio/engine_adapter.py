@@ -333,7 +333,13 @@ class EngineAdapter:
         write_bytes_atomically(target / BINDINGS_FILE, _json_bytes({"bindings": self._copy_references(request)}))
         manifest_file = target / TARGET_MANIFEST
         manifest = json.loads(manifest_file.read_text())
-        manifest["platform_config"] = {"output_root": str(request.run_dir)}
+        # One approved render is one replica; the engine runs four when the count is unset. Other imported
+        # platform settings are the platform's own and stay.
+        manifest["platform_config"] = {
+            **manifest.get("platform_config", {}),
+            "output_root": str(request.run_dir),
+            "seed_replicas": 1,
+        }
         write_bytes_atomically(manifest_file, _json_bytes(manifest))
         request.run_dir.mkdir(parents=True, exist_ok=True)
         return subprocess.Popen(

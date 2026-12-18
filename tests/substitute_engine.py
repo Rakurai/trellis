@@ -153,7 +153,11 @@ def run_import(source: Path, target: Path) -> None:
             template[str(FIRST_SAVE_NODE + index)] = {"class_type": "SaveImage", "inputs": {"images": [SEED_NODE, 0]}}
     (target / "template.json").write_text(json.dumps(template))
     (target / "goal.yaml").write_text("task_type: text_to_image\naxes: []\n")
-    (target / "clo" / "manifest.json").write_text(json.dumps({"id": target.name, "platform": "comfy-opt"}))
+    manifest: dict[str, Any] = {"id": target.name, "platform": "comfy-opt"}
+    imported_config = _json_if_present(control / "platform-config.json", None)
+    if imported_config is not None:
+        manifest["platform_config"] = imported_config
+    (target / "clo" / "manifest.json").write_text(json.dumps(manifest))
     stdout = shape("import.stdout.json") | {"target": str(target), "nodes": len(template)}
     print(json.dumps(stdout))
 
