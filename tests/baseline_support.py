@@ -209,6 +209,10 @@ class SubstituteEngine:
         """The API-format template the next imports write, in place of the default."""
         (self.control / "template.json").write_text(json.dumps(template))
 
+    def imported_platform_config(self, settings: dict[str, object]) -> None:
+        """The `platform_config` the next imports write into the target's manifest, as the engine's own import would."""
+        (self.control / "platform-config.json").write_text(json.dumps(settings))
+
     def fail_import(self, text: str) -> None:
         """Make `import` print `text` to stderr and exit 1 before creating anything."""
         (self.control / "fail-import").write_text(text)

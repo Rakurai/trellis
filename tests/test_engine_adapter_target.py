@@ -11,7 +11,8 @@ The interface these tests fix, all in `trellis_studio.engine_adapter`:
 - `launch` writes the workflow beside the target as `workflow.json` and imports it with
   `<import command> import <workflow.json> <target_dir>`. It then overwrites `goal.yaml` and writes `bindings.yaml`
   (both as JSON, which is YAML), copies each bound reference under `input/`, sets
-  `platform_config.output_root` in `clo/manifest.json` to `run_dir`, and starts
+  `platform_config.output_root` in `clo/manifest.json` to `run_dir` and `platform_config.seed_replicas` to 1 (the
+  engine runs four when it is unset), keeps the manifest's other platform settings, and starts
   `<evaluate command> evaluate -d <target_dir> -o json` with `COMFY_OPT_RUN_ID` set to the run id.
 - A failed import raises `EngineUnavailable` and starts nothing. The engine's structured stderr message is carried;
   other output is dropped, and nothing the commands print is logged.
@@ -145,8 +146,49 @@ def test_launch_points_the_targets_output_root_at_the_run_directory_and_keeps_th
     asyncio.run(adapter(engine).launch(asked))
 
     manifest = json.loads((asked.target_dir / "clo" / "manifest.json").read_text())
-    assert manifest["platform_config"] == {"output_root": str(asked.run_dir)}
+    assert manifest["platform_config"] == {"output_root": str(asked.run_dir), "seed_replicas": 1}
     assert manifest["platform"] == "comfy-opt"
+
+
+def test_launch_requests_a_single_replica_when_the_imported_manifest_sets_no_count(
+    tmp_path: Path, engine: SubstituteEngine
+) -> None:
+    """The engine runs four replicas when the count is unset, so the one render approved must be asked for."""
+    asked = request(tmp_path)
+
+    asyncio.run(adapter(engine).launch(asked))
+
+    manifest = json.loads((asked.target_dir / "clo" / "manifest.json").read_text())
+    assert manifest["platform_config"]["seed_replicas"] == 1
+
+
+def test_launch_requests_a_single_replica_for_a_workflow_whose_only_seed_is_a_catalog_identified_noise_value(
+    tmp_path: Path, engine: SubstituteEngine
+) -> None:
+    engine.template({"5": {"class_type": "RandomNoise", "inputs": {"noise_value": 7}}, "9": TEMPLATE["9"]})
+    asked = request(tmp_path)
+
+    asyncio.run(adapter(engine).launch(asked))
+
+    target = asked.target_dir
+    assert json.loads((target / "goal.yaml").read_text())["pinned_inputs"] == []
+    assert json.loads((target / "clo" / "manifest.json").read_text())["platform_config"]["seed_replicas"] == 1
+
+
+def test_launch_replaces_an_imported_replica_count_and_output_root_but_keeps_other_imported_platform_settings(
+    tmp_path: Path, engine: SubstituteEngine
+) -> None:
+    engine.imported_platform_config({"output_root": "/imported/root", "seed_replicas": 4, "comfyui_timeout": 90})
+    asked = request(tmp_path)
+
+    asyncio.run(adapter(engine).launch(asked))
+
+    manifest = json.loads((asked.target_dir / "clo" / "manifest.json").read_text())
+    assert manifest["platform_config"] == {
+        "output_root": str(asked.run_dir),
+        "seed_replicas": 1,
+        "comfyui_timeout": 90,
+    }
 
 
 def test_launch_starts_evaluate_on_the_target_with_the_run_id_and_the_address_after_the_import(
