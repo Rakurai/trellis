@@ -125,6 +125,45 @@ export async function backToMain(user: User) {
   await screen.findByRole("radiogroup", { name: /composition/i });
 }
 
+/** A project whose first result is accepted as Main 1, the operator back on Main's working place. */
+export async function establish(user: User, seed = "0") {
+  await startProject(user, "Harbor lights");
+  await sendExample(user);
+  await prepare(user, [0, 0, 0], seed);
+  const first = await approve(user);
+  const picture = outputPicture(first);
+  const [href] = results();
+  await user.click(first.getAllByRole("button", { name: /accept/i })[0] as HTMLElement);
+  await waitFor(() => expect(latestRevision()).toBe(1));
+  await atMain(user);
+  return { href: href as string, picture };
+}
+
+/** Back on Main's working place from wherever the operator is. */
+export async function atMain(user: User) {
+  const back = screen.queryByRole("link", { name: /back to main/i });
+  if (back) await user.click(back);
+  await screen.findByRole("radiogroup", { name: /composition/i });
+}
+
+/** Every picture on screen, by source. */
+export const shown = () => screen.queryAllByRole("img").map((image) => image.getAttribute("src") ?? "");
+
+/** The one enabled button of that name. */
+export const only = (name: RegExp) => {
+  const found = enabled(name);
+  expect(found, `one enabled ${name}`).toHaveLength(1);
+  return found[0] as HTMLElement;
+};
+
+/** Presses `button` and returns the address of the one result it added. */
+export async function run(user: User, button: HTMLElement) {
+  const before = results();
+  await user.click(button);
+  await waitFor(() => expect(results()).toHaveLength(before.length + 1));
+  return results().find((href) => !before.includes(href)) as string;
+}
+
 /** Opens the result the working place lists at `href`, as the operator would from Main. */
 export async function openResult(user: User, href: string) {
   const link = screen.getAllByRole("link").find((each) => each.getAttribute("href") === href);

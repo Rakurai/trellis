@@ -2,21 +2,22 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   type User,
-  approve,
+  atMain,
   chooseImage,
   enabled,
+  establish,
   guardNetwork,
   latestRevision,
   launch,
+  only,
   openDisclosures,
   openResult,
   outputPicture,
-  prepare,
   recorded,
   refresh,
   results,
-  sendExample,
-  startProject,
+  run,
+  shown,
 } from "./operator";
 
 /*
@@ -39,43 +40,6 @@ import {
  */
 
 guardNetwork();
-
-/** A project whose first result is accepted as Main 1, the operator back on Main's working place. */
-async function establish(user: User, seed = "0") {
-  await startProject(user, "Harbor lights");
-  await sendExample(user);
-  await prepare(user, [0, 0, 0], seed);
-  const first = await approve(user);
-  const picture = outputPicture(first);
-  const [href] = results();
-  await user.click(first.getAllByRole("button", { name: /accept/i })[0] as HTMLElement);
-  await waitFor(() => expect(latestRevision()).toBe(1));
-  await atMain(user);
-  return { href: href as string, picture };
-}
-
-/** Back on Main's working place from wherever the operator is. */
-async function atMain(user: User) {
-  const back = screen.queryByRole("link", { name: /back to main/i });
-  if (back) await user.click(back);
-  await screen.findByRole("radiogroup", { name: /composition/i });
-}
-
-const shown = () => screen.queryAllByRole("img").map((image) => image.getAttribute("src") ?? "");
-
-const only = (name: RegExp) => {
-  const found = enabled(name);
-  expect(found, `one enabled ${name}`).toHaveLength(1);
-  return found[0] as HTMLElement;
-};
-
-/** Presses `button` and returns the address of the one result it added. */
-async function run(user: User, button: HTMLElement) {
-  const before = results();
-  await user.click(button);
-  await waitFor(() => expect(results()).toHaveLength(before.length + 1));
-  return results().find((href) => !before.includes(href)) as string;
-}
 
 /** A result's identity, its picture and what it says of its seed, opened from Main's strip and left again. */
 async function inspect(user: User, href: string) {
