@@ -4,14 +4,16 @@ adapter and the attempt store."""
 import asyncio
 import logging
 import time
+from collections.abc import Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
 
 from trellis_studio.attempt_store import (
     Attempt,
+    AttemptRecordInvalid,
     AttemptState,
     AttemptStore,
     Binding,
@@ -21,7 +23,10 @@ from trellis_studio.attempt_store import (
     OutputToRetain,
     RetainedDetection,
     RetainedIdentity,
+    RetainedImage,
+    RetainedOutput,
     RetainedResult,
+    RetainedUnavailable,
     SlotStatus,
     UnscoredOutputToRetain,
     attempt_failed,
@@ -56,6 +61,13 @@ from trellis_studio.explanations import Explanation, explanation_text
 from trellis_studio.project_store import INTEGRATION_BRANCH, HeldProject
 from trellis_studio.proposal import Incomplete, ProposalStore, Ready, Unreadable, VersionView
 from trellis_studio.qualification import Cause, MissingSlot, PresentSlot, Verdict, qualify
+from trellis_studio.recorded_evidence import (
+    CheckSummary,
+    DetectionObservation,
+    RecordedCheck,
+    RecordedFailure,
+    RecordedMissingEvidence,
+)
 from trellis_studio.references import ReferenceStore
 from trellis_studio.run_config import Check as ConfiguredCheck
 from trellis_studio.run_config import CheckKind, RunConfig
@@ -69,9 +81,19 @@ class Progress(BaseModel):
     total: int
 
 
+class ImageDownload(BaseModel):
+    """Saving the original retained bytes: the route carrying the digest measured in the read that listed it, that
+    digest, and the Studio's own file name."""
+
+    url: str
+    sha256: str
+    filename: str
+
+
 class AvailableImage(BaseModel):
     kind: Literal["available"] = "available"
     url: str
+    download: ImageDownload | None = Field(default=None, exclude_if=lambda download: download is None)
 
 
 class UnavailableImage(BaseModel):
@@ -81,36 +103,42 @@ class UnavailableImage(BaseModel):
 SlotImage = AvailableImage | UnavailableImage
 
 
-class ScoredSlot(BaseModel):
+class _Slot(BaseModel):
+    """What every slot states. `checks` are the engine's own per-output checks as recorded, apart from the verdicts; a
+    slot whose engine recorded none states no `checks` key."""
+
     slot_id: str
     index: int
+    checks: list[RecordedCheck] = Field(default_factory=list, exclude_if=lambda recorded: not recorded)
+    # The engine's own optional observations, stated only where it recorded them and apart from the verdicts: its
+    # element-by-element `detections` (an absent or not_judged element is not a found one), the evidence the output
+    # lacked, and its metrics. `unreadable_evidence` names a record of the slot stated in a form not read.
+    recorded_detections: dict[str, DetectionObservation] | None = Field(default=None, exclude_if=lambda v: v is None)
+    missing_evidence: list[RecordedMissingEvidence] | None = Field(default=None, exclude_if=lambda v: v is None)
+    metrics: dict[str, float] | None = Field(default=None, exclude_if=lambda v: v is None)
+    unreadable_evidence: list[str] = Field(default_factory=list, exclude_if=lambda recorded: not recorded)
+
+
+class ScoredSlot(_Slot):
     status: Literal[SlotStatus.SCORED]
     scores: dict[str, float]
     image: SlotImage
 
 
-class EvaluationFailedWithImageSlot(BaseModel):
-    slot_id: str
-    index: int
+class EvaluationFailedWithImageSlot(_Slot):
     status: Literal[SlotStatus.EVALUATION_FAILED_WITH_IMAGE]
     image: SlotImage
 
 
-class EvaluationFailedWithoutImageSlot(BaseModel):
-    slot_id: str
-    index: int
+class EvaluationFailedWithoutImageSlot(_Slot):
     status: Literal[SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE]
 
 
-class RenderFailedSlot(BaseModel):
-    slot_id: str
-    index: int
+class RenderFailedSlot(_Slot):
     status: Literal[SlotStatus.RENDER_FAILED]
 
 
-class MissingOutputSlot(BaseModel):
-    slot_id: str
-    index: int
+class MissingOutputSlot(_Slot):
     status: Literal[SlotStatus.MISSING]
 
 
@@ -178,11 +206,32 @@ class ResultView(BaseModel):
     verdicts: list[CheckVerdictView]
     qualification: QualificationView
     conversation_position: ConversationPosition
+    checks: dict[str, CheckSummary] = Field(default_factory=dict)  # the engine's counts, apart from the verdicts
+    # Run records (checks, prose) the engine stated in a form not read; absent when none.
+    unreadable_evidence: list[str] = Field(default_factory=list, exclude_if=lambda recorded: not recorded)
 
 
 class ExplanationView(BaseModel):
     code: Explanation
     text: str
+
+
+class ErrorDetailsNotRecorded(BaseModel):
+    state: Literal["not_recorded"] = "not_recorded"
+
+
+class ErrorDetailsRecorded(BaseModel):
+    """What the engine recorded of a failure or of unscored outputs; each field the record does not state is null."""
+
+    state: Literal["recorded"] = "recorded"
+    phase: str | None
+    code: str | None
+    message: str | None
+    node_id: str | None
+    prose: dict[str, JsonValue] | None
+
+
+ErrorDetailsView = Annotated[ErrorDetailsNotRecorded | ErrorDetailsRecorded, Field(discriminator="state")]
 
 
 class AttemptView(BaseModel):
@@ -199,6 +248,7 @@ class AttemptView(BaseModel):
     conversation_position: ConversationPosition
     can_fork: bool
     explanation: ExplanationView | None
+    error_details: ErrorDetailsView
 
 
 @dataclass(frozen=True)
@@ -312,10 +362,25 @@ class ApprovalService:
         found = await asyncio.to_thread(self._store.read, attempt_id)
         if found is None:
             raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
-        content = await asyncio.to_thread(self._store.read_image, attempt_id, slot_id)
-        if content is None:
+        image = await asyncio.to_thread(self._store.read_retained_image, attempt_id, slot_id)
+        if not isinstance(image, RetainedImage):
             raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.")
-        return content
+        return image.content
+
+    async def output_download(self, attempt_id: str, slot_id: str, sha256: str | None) -> tuple[bytes, str]:
+        """The retained bytes of one output and the Studio's file name for them. One checked read decides: when the
+        link states a digest, the bytes are served only if they measure that digest now."""
+        try:
+            image = await asyncio.to_thread(self._store.read_retained_image, attempt_id, slot_id)
+        except AttemptRecordInvalid:  # a record that is not this attempt's own offers no output to save
+            raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.") from None
+        if image is RetainedUnavailable.NO_ATTEMPT:
+            raise StudioError(ErrorKind.ATTEMPT_NOT_FOUND, "There is no attempt with that identifier.")
+        if not isinstance(image, RetainedImage):
+            raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That attempt has no such output.")
+        if sha256 is not None and sha256.lower() != image.sha256:
+            raise StudioError(ErrorKind.OUTPUT_CHANGED, "This output changed after its link was made.")
+        return image.content, download_filename(attempt_id, slot_id)
 
     async def _current(self) -> "_Current":
         """The newest version, judged by the proposal store's one completeness rule."""
@@ -539,6 +604,7 @@ class ApprovalService:
             conversation_position=attempt.conversation_position,
             can_fork=attempt.result is not None,
             explanation=_explanation_view(attempt),
+            error_details=error_details_view(attempt.result),
         )
 
     async def _result_view(self, attempt: Attempt) -> ResultView | None:
@@ -547,18 +613,8 @@ class ApprovalService:
         if attempt.result is None:
             return None
         evaluation = (await self._proposal.run_config(attempt.run_config_version)).evaluation
-        readable = await asyncio.to_thread(self._readable_images, attempt)
-        return result_view(attempt, evaluation.checks, readable)
-
-    def _readable_images(self, attempt: Attempt) -> set[str]:
-        """The slots whose retained image the store can read now."""
-        if attempt.result is None:
-            return set()
-        return {
-            output.slot_id
-            for output in attempt.result.outputs
-            if self._store.read_image(attempt.attempt_id, output.slot_id) is not None
-        }
+        digests = await asyncio.to_thread(self._store.readable_digests, attempt)
+        return result_view(attempt, evaluation.checks, digests.keys(), digests)
 
     def _retain(
         self, attempt: Attempt, report: Finished | EndedWithoutOutput | Interrupted, declared_version: str
@@ -572,7 +628,12 @@ class ApprovalService:
         aggregates = None
         evaluator_kind = None
         explanation = report.explanation
+        checks: dict[str, CheckSummary] | None = None
+        unreadable: tuple[str, ...] = ()
+        details = None if isinstance(report, Interrupted) else report.details
         if isinstance(report, Finished):
+            checks = report.checks
+            unreadable = report.unreadable
             aggregates = report.aggregates
             evaluator_kind = report.evaluator_kind
             for output in report.outputs:
@@ -591,7 +652,16 @@ class ApprovalService:
                         else tuple(RetainedDetection(d.element, d.evidence) for d in scored.detections)
                     )
                     outputs.append(
-                        OutputToRetain(slot_id, index, scored.scores, scored.image_path, detections, identity)
+                        OutputToRetain(
+                            slot_id,
+                            index,
+                            scored.scores,
+                            scored.image_path,
+                            detections,
+                            identity,
+                            scored.checks,
+                            scored.observed,
+                        )
                     )
                 case EvaluationFailed(image_path=None) as failed:
                     outputs.append(
@@ -600,6 +670,8 @@ class ApprovalService:
                             index,
                             SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE,
                             identity=_retained_identity(failed.identity),
+                            checks=failed.checks,
+                            observed=failed.observed,
                         )
                     )
                 case EvaluationFailed(image_path=path) as failed:
@@ -610,12 +682,19 @@ class ApprovalService:
                             SlotStatus.EVALUATION_FAILED_WITH_IMAGE,
                             path,
                             _retained_identity(failed.identity),
+                            failed.checks,
+                            failed.observed,
                         )
                     )
                 case RenderFailed() as failed:
                     outputs.append(
                         UnscoredOutputToRetain(
-                            slot_id, index, SlotStatus.RENDER_FAILED, identity=_retained_identity(failed.identity)
+                            slot_id,
+                            index,
+                            SlotStatus.RENDER_FAILED,
+                            identity=_retained_identity(failed.identity),
+                            checks=failed.checks,
+                            observed=failed.observed,
                         )
                     )
                 case _:
@@ -627,7 +706,15 @@ class ApprovalService:
             logger.warning("attempt interrupted attempt=%s kept_outputs=%d", attempt.attempt_id, len(listed))
             return retained
         return self._store.retain(
-            attempt.attempt_id, evaluation_version, outputs, aggregates, explanation, evaluator_kind
+            attempt.attempt_id,
+            evaluation_version,
+            outputs,
+            aggregates,
+            explanation,
+            evaluator_kind,
+            checks=checks,
+            error_details=details,
+            unreadable_evidence=unreadable,
         )
 
     async def _declared_evaluation_version(self, attempt: Attempt) -> str:
@@ -662,26 +749,76 @@ def _explanation_view(attempt: Attempt) -> ExplanationView | None:
     return ExplanationView(code=attempt.result.explanation, text=explanation_text(attempt.result.explanation))
 
 
-def slot_view(attempt_id: str, output: OutputRecord, readable: set[str]) -> ResultSlot:
+def error_details_view(result: RetainedResult | None) -> ErrorDetailsNotRecorded | ErrorDetailsRecorded:
+    """What the attempt kept of the engine's failure record, or that it kept none."""
+    recorded: RecordedFailure | None = None if result is None else result.error_details
+    if recorded is None:
+        return ErrorDetailsNotRecorded()
+    return ErrorDetailsRecorded(
+        phase=recorded.phase,
+        code=recorded.code,
+        message=recorded.message,
+        node_id=recorded.node_id,
+        prose=recorded.prose,
+    )
+
+
+def download_filename(attempt_id: str, slot_id: str) -> str:
+    """The Studio's own name for a saved output, made of the attempt and slot identifiers alone."""
+    return f"trellis-{attempt_id}-{slot_id}.png"
+
+
+def slot_view(
+    attempt_id: str, output: OutputRecord, readable: Set[str], digests: Mapping[str, str] | None = None
+) -> ResultSlot:
+    """`readable` names the slots whose image verifies now. `digests`, when given, holds the digest each of them
+    measured in that read and adds the download that saves those bytes."""
+    slot_route = f"/api/project/attempts/{attempt_id}/outputs/{output.slot_id}"
+    download = None
+    if digests is not None and output.slot_id in digests:
+        digest = digests[output.slot_id]
+        download = ImageDownload(
+            url=f"{slot_route}/download?sha256={digest}",
+            sha256=digest,
+            filename=download_filename(attempt_id, output.slot_id),
+        )
     image: SlotImage = (
-        AvailableImage(url=f"/api/project/attempts/{attempt_id}/outputs/{output.slot_id}/image")
+        AvailableImage(url=f"{slot_route}/image", download=download)
         if output.slot_id in readable
         else UnavailableImage()
     )
     slot_id, index = output.slot_id, output.index
+    recorded = _recorded_fields(output)
     match output.status:
         case SlotStatus.SCORED:
             if output.scores is None:
                 raise AssertionError("A scored slot has scores.")
-            return ScoredSlot(slot_id=slot_id, index=index, status=output.status, scores=output.scores, image=image)
+            return ScoredSlot(
+                slot_id=slot_id, index=index, status=output.status, scores=output.scores, image=image, **recorded
+            )
         case SlotStatus.EVALUATION_FAILED_WITH_IMAGE:
-            return EvaluationFailedWithImageSlot(slot_id=slot_id, index=index, status=output.status, image=image)
+            return EvaluationFailedWithImageSlot(
+                slot_id=slot_id, index=index, status=output.status, image=image, **recorded
+            )
         case SlotStatus.EVALUATION_FAILED_WITHOUT_IMAGE:
-            return EvaluationFailedWithoutImageSlot(slot_id=slot_id, index=index, status=output.status)
+            return EvaluationFailedWithoutImageSlot(slot_id=slot_id, index=index, status=output.status, **recorded)
         case SlotStatus.RENDER_FAILED:
-            return RenderFailedSlot(slot_id=slot_id, index=index, status=output.status)
+            return RenderFailedSlot(slot_id=slot_id, index=index, status=output.status, **recorded)
         case SlotStatus.MISSING:
-            return MissingOutputSlot(slot_id=slot_id, index=index, status=output.status)
+            return MissingOutputSlot(slot_id=slot_id, index=index, status=output.status, **recorded)
+
+
+def _recorded_fields(output: OutputRecord) -> dict[str, Any]:
+    """What the engine recorded of the slot beside its verdicts, as the slot view states it."""
+    if not isinstance(output, RetainedOutput):
+        return {}
+    return {
+        "checks": output.checks or [],
+        "recorded_detections": output.recorded_detections,
+        "missing_evidence": output.missing_evidence,
+        "metrics": output.metrics,
+        "unreadable_evidence": output.unreadable_evidence,
+    }
 
 
 def _evidence(result: RetainedResult) -> Evidence:
@@ -698,7 +835,9 @@ def _evidence(result: RetainedResult) -> Evidence:
     return UnjudgedEvidence()
 
 
-def result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[str]) -> ResultView:
+def result_view(
+    attempt: Attempt, checks: list[ConfiguredCheck], readable: Set[str], digests: Mapping[str, str] | None = None
+) -> ResultView:
     result = attempt.result
     if result is None:
         raise AssertionError("Only a complete attempt has a result.")
@@ -720,7 +859,7 @@ def result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[s
     return ResultView(
         evaluation_version=result.evaluation_version,
         evidence=evidence,
-        slots=[slot_view(attempt.attempt_id, output, readable) for output in result.outputs],
+        slots=[slot_view(attempt.attempt_id, output, readable, digests) for output in result.outputs],
         verdicts=[
             CheckVerdictView(
                 check_id=v.check_id,
@@ -733,6 +872,8 @@ def result_view(attempt: Attempt, checks: list[ConfiguredCheck], readable: set[s
             for v in qualification.verdicts
         ],
         conversation_position=attempt.conversation_position,
+        checks=dict(result.checks or {}),
+        unreadable_evidence=result.unreadable_evidence,
         qualification=QualificationView(
             qualifies=qualification.qualifies,
             reasons=[

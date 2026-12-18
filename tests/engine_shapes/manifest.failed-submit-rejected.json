@@ -26,5 +26,5 @@
   "aggregates": {},
   "references": [],
   "failure": {"phase": "submit", "code": "comfy_rejected"},
-  "prose": {"failure": "free text the adapter never reads"}
+  "prose": {"failure": "Prompt outputs failed validation: required input missing on node 3"}
 }

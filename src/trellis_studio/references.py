@@ -2,14 +2,16 @@
 
 import asyncio
 import logging
+import os
 import re
 import shutil
+import stat
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ValidationError, field_validator
+from pydantic import AwareDatetime, BaseModel, ValidationError
 
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
 from trellis_studio.errors import ErrorKind, StudioError
@@ -22,17 +24,9 @@ _MEDIA = "media"
 _ID = re.compile(r"[0-9a-f]{32}")
 
 
-AssignableRole = Literal["subject", "structure", "pose", "palette", "style", "texture", "other"]
-"""The roles an operator can give a reference. The one place the vocabulary is defined."""
-
-ReferenceRole = Literal[AssignableRole, "unassigned"]
-"""What a reference reads as: an assignable role, or `unassigned` for one that has none."""
-
-
 class ReferenceView(BaseModel):
     id: str
     purpose: str
-    role: ReferenceRole
     filename: str
     media_type: str
     size_bytes: int
@@ -45,14 +39,6 @@ class _StoredReference(BaseModel):
     format: Literal[1]
     sequence: int
     reference: ReferenceView
-
-    @field_validator("reference", mode="before")
-    @classmethod
-    def _unassigned_before_roles(cls, value: object) -> object:
-        """A record written before roles existed has none; it reads as unassigned and is not rewritten."""
-        if isinstance(value, dict) and "role" not in value:
-            return {**value, "role": "unassigned"}
-        return value
 
 
 def _media_type(content: bytes) -> str | None:
@@ -86,12 +72,12 @@ class ReferenceStore:
         self._root = root
         self._attaching = asyncio.Lock()
 
-    async def attach(self, purpose: str, role: AssignableRole, filename: str, content: bytes) -> ReferenceView:
+    async def attach(self, purpose: str, filename: str, content: bytes) -> ReferenceView:
         """Validate a foreign upload and store it, or raise a StudioError and store nothing."""
         purpose = purpose.strip()
         name = _base_name(filename)
         if not purpose:
-            raise _invalid("Say what this reference is for, such as its structure or its palette.")
+            raise _invalid("Say what this reference is for.")
         if not name:
             raise _invalid("The reference has no file name.")
         if len(content) > MAX_BYTES:
@@ -103,12 +89,7 @@ class ReferenceStore:
         if media_type is None:
             raise _invalid("The reference must be a PNG, JPEG, GIF or WebP image.")
         async with self._attaching:
-            return await asyncio.to_thread(self._store, purpose, role, name, media_type, content)
-
-    async def set_role(self, reference_id: str, role: AssignableRole) -> ReferenceView:
-        """Replace the role of an attached reference, or raise `reference_invalid` and write nothing."""
-        async with self._attaching:
-            return await asyncio.to_thread(self._set_role, reference_id, role)
+            return await asyncio.to_thread(self._store, purpose, name, media_type, content)
 
     async def attached(self) -> list[ReferenceView]:
         stored = await asyncio.to_thread(self._read_all)
@@ -127,14 +108,11 @@ class ReferenceStore:
             raise _not_found()
         return directory / _MEDIA
 
-    def _store(
-        self, purpose: str, role: AssignableRole, filename: str, media_type: str, content: bytes
-    ) -> ReferenceView:
+    def _store(self, purpose: str, filename: str, media_type: str, content: bytes) -> ReferenceView:
         sequence = max((item.sequence for item in self._read_all()), default=0) + 1
         view = ReferenceView(
             id=uuid.uuid4().hex,
             purpose=purpose,
-            role=role,
             filename=filename,
             media_type=media_type,
             size_bytes=len(content),
@@ -148,18 +126,6 @@ class ReferenceStore:
             shutil.rmtree(directory, ignore_errors=True)
             raise
         logger.info("Reference attached: %s (%s, %d bytes)", view.id, view.media_type, view.size_bytes)
-        return view
-
-    def _set_role(self, reference_id: str, role: AssignableRole) -> ReferenceView:
-        stored = self._read(self._root / reference_id) if _ID.fullmatch(reference_id) else None
-        if stored is None:
-            raise _invalid("There is no reference with that identity in this project.")
-        view = stored.reference.model_copy(update={"role": role})
-        write_json_atomically(
-            self._root / reference_id / _METADATA,
-            _StoredReference(format=stored.format, sequence=stored.sequence, reference=view),
-        )
-        logger.info("Reference role changed: %s (%s)", reference_id, role)
         return view
 
     def _read_all(self) -> list[_StoredReference]:
@@ -184,16 +150,60 @@ class ReferenceStore:
             ) from error
 
     def _read_media(self, reference_id: str) -> tuple[bytes, str]:
+        """The stored image of a reference: its own directory, metadata and media file, each a plain entry reached
+        through no link, with metadata naming this reference and media of the recorded size and image type. A missing
+        reference is `reference_not_found`; anything else that does not hold is `reference_unreadable`."""
         if not _ID.fullmatch(reference_id):
             raise _not_found()
         directory = self._root / reference_id
-        stored = self._read(directory)
-        if stored is None:
+        if not os.path.lexists(directory):
+            raise _not_found()
+        if not (_plain_directory(self._root) and _plain_directory(directory)):
+            raise _unreadable_media(reference_id)
+        metadata = _read_regular_file(directory / _METADATA)
+        if metadata is None:
+            if os.path.lexists(directory / _METADATA):
+                raise _unreadable_media(reference_id)
             raise _not_found()
         try:
-            return (directory / _MEDIA).read_bytes(), stored.reference.media_type
-        except OSError as error:
-            logger.error("Reference media %s is unreadable: %s", reference_id, type(error).__name__)
-            raise StudioError(
-                ErrorKind.REFERENCE_UNREADABLE, "A stored reference's image cannot be read."
-            ) from error
+            recorded = _StoredReference.model_validate_json(metadata).reference
+        except ValidationError as error:
+            raise _unreadable_media(reference_id) from error
+        content = _read_regular_file(directory / _MEDIA)
+        if (
+            recorded.id != reference_id
+            or content is None
+            or len(content) != recorded.size_bytes
+            or _media_type(content) != recorded.media_type
+        ):
+            raise _unreadable_media(reference_id)
+        return content, recorded.media_type
+
+
+def _unreadable_media(reference_id: str) -> StudioError:
+    logger.error("Reference %s is missing, is linked, or is not the image that was attached", reference_id)
+    return StudioError(ErrorKind.REFERENCE_UNREADABLE, "A stored reference's image cannot be read.")
+
+
+def _plain_directory(path: Path) -> bool:
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def _read_regular_file(path: Path) -> bytes | None:
+    """The bytes of a regular file that is not reached through a link, or None for anything else."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            return None
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            return stream.read()
+    except OSError:
+        return None
+    finally:
+        os.close(descriptor)

@@ -408,7 +408,6 @@ test("a marked project holding the same runs keeps its message box and attaches 
   const references = page.getByRole("region", { name: "References" });
   await references.getByLabel("Reference image").setInputFiles({ name: "control.png", mimeType: "image/png", buffer: png("control") });
   await references.getByRole("textbox", { name: "Purpose" }).fill("control outline");
-  await references.getByLabel("Role").selectOption("palette");
   await references.getByRole("button", { name: "Attach reference" }).click();
   await expect(references.getByRole("listitem").getByText("control outline", { exact: true })).toBeVisible();
 });

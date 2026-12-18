@@ -315,6 +315,11 @@ class ProposalStore:
         stored = await asyncio.to_thread(self.blob, version_id, WORKFLOW_FILE)
         return stored.decode(errors="replace") if stored is not None else None
 
+    async def stored_workflow_text(self, version_id: str) -> str | None:
+        """The stored text of a version in the proposal line, or `proposal_version_not_found` for any other name."""
+        await asyncio.to_thread(self._stamp, version_id)
+        return await self.workflow_text(version_id)
+
     async def workflow_bytes(self, version_id: str) -> bytes | None:
         """The version's workflow exactly as stored, or None when it has none. Never the decoded text."""
         config = await asyncio.to_thread(self._read_config, version_id)

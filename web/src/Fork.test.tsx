@@ -39,6 +39,7 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
   failed: false,
   can_fork: true,
   explanation: null,
+  error_details: { state: "not_recorded" },
   conversation_position: { kind: "at_revision", revision: 2 },
   result: {
     evaluation_version: "ev-1",

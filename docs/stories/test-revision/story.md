@@ -10,7 +10,7 @@ The routine Python, component and browser suites keep the tests that guard appro
 - Qualification verdicts stay protected: per-output and aggregate results stay distinct, and an unverified output is not reported as a failed one.
 - Recovery stays protected: an interrupted attempt is told apart from a running one, and recovery never signals a process.
 - Repository integrity stays protected: a refused open or save changes nothing, and the working tree is untouched.
-- The trust boundary and the loopback refusal stay protected: a trusted value never appears in tool results, the thread, errors or logs, and the studio listens on loopback only.
+- Operational diagnostics and the loopback refusal stay protected: logs carry diagnostics only, and the studio listens on loopback only.
 - Tests that protect copy wording, cosmetic layout, representation or incidental structure go, and so do duplicates whose failure another retained test already catches.
 - Where two areas each deleted a test on the grounds that the other holds the protection, the protection is kept at one place.
 - The product behaves exactly as before. Only test files and the support code they alone used change.

@@ -1,6 +1,6 @@
 # Coding standards
 
-These standards govern engineering decisions in the Python backend and the TypeScript frontend. They do not settle product behavior, who may authorize an action, the trusted-content boundary or cross-process structure. Do not decide those inside an implementation choice; return a conflict to its decision owner. Claim mechanical enforcement only for a check whose scan scope and execution point have been verified.
+These standards govern engineering decisions in the Python backend and the TypeScript frontend. They do not settle product behavior, who may authorize an action or cross-process structure. Do not decide those inside an implementation choice; return a conflict to its decision owner. Claim mechanical enforcement only for a check whose scan scope and execution point have been verified.
 
 "Prefer" marks a default that permits a local choice. Other wording marks a convention a reviewer should require, subject to the stated exceptions.
 
@@ -39,7 +39,7 @@ These standards govern engineering decisions in the Python backend and the TypeS
 ## Studio Agent and model integration
 
 - Contain Claude Agent SDK message, tool and option types in the agent module. Expose only the outcomes callers need, including cancellation, interruption by Stop reply and malformed output.
-- Agent tools are Trellis operations. Validate permissions at the operation boundary, not in the prompt, and register no general shell, filesystem or Git tool. A tool that returns media or resolved trusted values breaks the trust boundary, so return handles, workflow representations and scrubbed observations.
+- Expose project operations through the Studio Agent tool server. Enforce project scope, file integrity and operator permissions at the operation boundary. Register no general shell, filesystem or Git tool. Use the project’s existing identifiers to request specific records and media. If a response has a size limit, give the caller a way to read the rest.
 - Treat prompts as product artifacts. Keep substantial prompt text with its owning module, render it with typed inputs, and derive requested output fields from the schema that validates the response.
 
 ## Frontend
@@ -56,5 +56,5 @@ These standards govern engineering decisions in the Python backend and the TypeS
 - Remove a superseded path in the same change unless a real consumer or approved requirement needs it.
 - Introduce a substitution point where behavior varies or a boundary carries a guarantee: the execution engines, the agent runtime, the clock and process identity. Wire external dependencies at the composition root. Do not swap globals or select behavior through dynamic imports.
 - Prefer an existing suitable package to a custom implementation. Before adopting one, check the installed version exposes the API and what it adds to bundle size and maintenance. Use the project's lockfile and registry configuration.
-- Log an operation's start, failure and completion once, at its owning boundary, with identifiers, outcome and duration. Keep prompts, messages, user submissions, media, resolved trusted values and raw runner errors out of logs and error messages. Raw runner output can contain sensitive content.
+- Log an operation’s start, failure and completion once at its owning boundary, with identifiers, outcome and duration. Keep project payloads, prompts, credentials and raw process output out of operational logs. Report failures with actionable context and keep service credentials and stack traces out of user-facing errors.
 - Keep a comment only when removing it would leave a competent reader with a materially wrong conclusion the code cannot correct, such as an invisible ordering guarantee. Omit signature inventories, banners, commented-out code, speculative TODOs and narration of edits. Prompt and display text is product content.

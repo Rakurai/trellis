@@ -60,7 +60,7 @@ from browse_support import (
 from optimus_target_support import (
     NEWER,
     OLDER,
-    PRIVATE_NOTE,
+    RECORDED_NOTE,
     ExperimentSpec,
     OptimusTarget,
     build_target,
@@ -213,7 +213,7 @@ def test_one_damaged_slot_is_isolated_without_hiding_or_changing_a_neighbor_and_
 
     assert shown(client, outputs) == own_images(OLDER, 1, {IDENTITIES[1]: None})
     text = whole_text(outputs)
-    assert all(name not in text for name in ("secret.png", "outside.png", "CANARY", str(tmp_path)))
+    assert all(name not in text for name in ("secret.png", "outside.png", str(tmp_path)))
 
 
 def test_an_identity_stated_twice_in_a_replica_is_ambiguous_for_both_slots_and_leaves_the_others_alone(
@@ -337,13 +337,18 @@ def test_a_record_with_one_slot_keeps_its_image_and_link_and_carries_the_same_im
     assert detail["outputs"][0]["result"] == "scored"
 
 
-def test_browsing_every_slot_reads_only_and_keeps_producer_text_out_of_the_projection(
+def test_browsing_every_slot_reads_only_and_carries_the_recorded_manifest_prose_and_output_error(
     client: TestClient, tmp_path: Path
 ) -> None:
     target = multi_output_target(tmp_path)
     manifest = manifest_of(target, OLDER, 1)
-    manifest["prose"] = {"note": f"{PRIVATE_NOTE}-prose", "diagnostic": "PRODUCER-FREE-TEXT-/home/secret/model"}
-    manifest["replicas"][0]["outputs"][0]["error"] = "PRODUCER-FREE-TEXT-output-error"
+    manifest["prose"] = {
+        "note": f"{RECORDED_NOTE}-prose",
+        "diagnostic": {"detail": "recorded diagnostic for /home/model/unit"},
+        "failure": {"message": "recorded failure message", "node_id": "7"},
+        "outputs": {"replica-0/9-0": "recorded output error"},
+    }
+    manifest["failure"] = {"phase": "runtime", "code": "node_error"}
     target.write_manifest(OLDER, 1, manifest)
     before = observable_state(target.path)
     assert open_target(client, target).status_code == 200
@@ -354,7 +359,84 @@ def test_browsing_every_slot_reads_only_and_keeps_producer_text_out_of_the_proje
 
     assert observable_state(target.path) == before
     text = json.dumps(detail)
-    assert "PRODUCER-FREE-TEXT" not in text and PRIVATE_NOTE not in text and str(tmp_path) not in text
+    for recorded in (
+        f"{RECORDED_NOTE}-prose",
+        "recorded diagnostic for /home/model/unit",
+        "recorded failure message",
+        "recorded output error",
+    ):
+        assert recorded in text
+    assert str(tmp_path) not in text
     assert set(UNAVAILABLE_REASONS) >= {
         output["image"].get("reason") for output in detail["outputs"] if output["image"]["status"] == "unavailable"
     }
+
+
+def test_a_slot_with_no_image_still_carries_the_scores_checks_detections_and_error_the_manifest_records(
+    client: TestClient, tmp_path: Path
+) -> None:
+    target = multi_output_target(tmp_path)
+    manifest = manifest_of(target, OLDER, 1)
+    first, second, *_ = manifest["replicas"][0]["outputs"]
+    first.update(
+        status="evaluator_failed_without_image",
+        file=None,
+        sha256=None,
+        decoded=False,
+        scores={"weighted_blend": 0.25},
+        checks=[{"name": "detail check", "status": "unverified", "reason": "analyst_not_configured"}],
+        detections={"hand <box>": "present", "face": "absent", "glow": "not_judged"},
+    )
+    second.update(scores=None, checks=[])
+    manifest["prose"] = {"outputs": {"replica-0/9-0": "recorded output error"}}
+    target.write_manifest(OLDER, 1, manifest)
+
+    outputs = outputs_of(client, target)
+
+    assert outputs[0]["image"]["status"] == "unavailable"
+    assert outputs[0]["evidence"] == {
+        "scores": {"weighted_blend": 0.25},
+        "checks": [{"name": "detail check", "status": "unverified", "reason": "analyst_not_configured"}],
+        "detections": {"hand <box>": "present", "face": "absent", "glow": "not_judged"},
+        "error": "recorded output error",
+    }
+    assert outputs[1]["evidence"] == {"scores": None, "checks": [], "detections": None, "error": None}
+
+
+def test_replicas_sharing_a_node_and_index_each_carry_their_own_recorded_error(
+    client: TestClient, tmp_path: Path
+) -> None:
+    target = multi_output_target(tmp_path)
+    manifest = manifest_of(target, OLDER, 1)
+    manifest["prose"] = {
+        "outputs": {
+            "replica-0/9-0": "error of replica zero",
+            "replica-1/9-0": "error of replica one",
+            "9-0": "an entry keyed without its replica",
+        }
+    }
+    target.write_manifest(OLDER, 1, manifest)
+
+    errors = {identity_of(output): output["evidence"]["error"] for output in outputs_of(client, target)}
+
+    assert errors == {
+        (0, "9", 0): "error of replica zero",
+        (0, "9", 1): None,
+        (0, "12", 0): None,
+        (1, "9", 0): "error of replica one",
+        (1, "9", 1): None,
+        (1, "12", 0): None,
+    }
+
+
+def test_a_slot_whose_identity_is_not_its_own_is_given_no_prose_error(client: TestClient, tmp_path: Path) -> None:
+    target = multi_output_target(tmp_path)
+    manifest = manifest_of(target, OLDER, 1)
+    manifest["replicas"][0]["outputs"][0]["identity"]["replica_index"] = 1
+    manifest["prose"] = {"outputs": {"replica-0/9-0": "error of replica zero", "replica-1/9-0": "error of replica one"}}
+    target.write_manifest(OLDER, 1, manifest)
+
+    errors = {identity_of(output): output["evidence"]["error"] for output in outputs_of(client, target)}
+
+    assert errors[(0, "9", 0)] is None
+    assert errors[(1, "9", 0)] == "error of replica one"

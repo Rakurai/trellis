@@ -93,7 +93,7 @@ export const test = base.extend<{ studio: Studio }>({
 export { expect } from "@playwright/test";
 
 /** A small valid PNG literal (the same fixture as references.spec.ts), so the browser decodes a real picture. */
-const PIXEL_PNG = Buffer.from(
+export const PIXEL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
@@ -129,9 +129,14 @@ export interface SeededResult {
  * A disposable Trellis project made with plain Git and nothing else: an approved proposal version holding a required
  * aesthetic check, and a finished attempt whose evaluator kept the picture but scored nothing, so that check is
  * unverified. The files are the ones the studio itself writes; no engine, model or render runs. `retainImage: false`
- * removes the retained picture afterwards, as a cleared cache would.
+ * removes the retained picture afterwards, as a cleared cache would. `imageBytes` replaces the retained picture's bytes.
+ * `neighbor` adds a second, scored output whose retained file is absent. The record keeps no output digest, as one written
+ * before digests were kept.
  */
-export function seedUnverifiedResult(project: string, options: { retainImage: boolean }): SeededResult {
+export function seedUnverifiedResult(
+  project: string,
+  options: { retainImage: boolean; imageBytes?: Buffer; neighbor?: boolean },
+): SeededResult {
   mkdirSync(project, { recursive: true });
   git(project, null, "init", "-b", "main");
   put(join(project, "trellis-project.json"), '{"format": 1}\n');
@@ -157,7 +162,7 @@ export function seedUnverifiedResult(project: string, options: { retainImage: bo
         },
       ],
     },
-    budget: { seeds: [1234], output_count: 1 },
+    budget: { seeds: options.neighbor ? [1234, 1235] : [1234], output_count: options.neighbor ? 2 : 1 },
   };
   const configBlob = git(project, Buffer.from(JSON.stringify(config)), "hash-object", "-w", "--stdin");
   const workflowBlob = git(project, Buffer.from(WORKFLOW), "hash-object", "-w", "--no-filters", "--stdin");
@@ -169,7 +174,7 @@ export function seedUnverifiedResult(project: string, options: { retainImage: bo
 
   const attemptId = "5e1ec7ed0000000000000000000000a1";
   const directory = join(project, ".git", "trellis-studio", "attempts", attemptId);
-  const image = options.retainImage ? Buffer.from(PIXEL_PNG) : null;
+  const image = options.retainImage ? Buffer.from(options.imageBytes ?? PIXEL_PNG) : null;
   put(
     join(directory, "attempt.json"),
     JSON.stringify({
@@ -177,15 +182,18 @@ export function seedUnverifiedResult(project: string, options: { retainImage: bo
       attempt_id: attemptId,
       branch: "integration",
       run_config_version: version,
-      seeds: [1234],
-      output_count: 1,
+      seeds: options.neighbor ? [1234, 1235] : [1234],
+      output_count: options.neighbor ? 2 : 1,
       bindings: [{ slot: "style_ref", reference: REFERENCE, purpose: "structure" }],
       engine: { run_id: "run-1", run_directory: join(project, ".git", "no-engine-run"), process_id: 1, process_started_at: "2026-12-01T10:00:00+00:00" },
       state: "complete",
       created_at: "2026-12-01T10:00:00+00:00",
       result: {
         evaluation_version: "ev-1",
-        outputs: [{ slot_id: "output-1", index: 1, status: "evaluation_failed_with_image", scores: null }],
+        outputs: [
+          { slot_id: "output-1", index: 1, status: "evaluation_failed_with_image", scores: null },
+          ...(options.neighbor ? [{ slot_id: "output-2", index: 2, status: "scored", scores: { aesthetic: 0.9 } }] : []),
+        ],
         aggregates: null,
       },
       conversation_position: { kind: "empty" },

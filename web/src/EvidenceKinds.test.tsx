@@ -22,6 +22,7 @@ const attempt = (evidence: object, slot: object, qualification: object, verdict:
   progress: null,
   link: "/results/a1",
   conversation_position: { kind: "unknown" },
+  error_details: { state: "not_recorded" },
   explanation: null,
   result: {
     evaluation_version: "ev-1",

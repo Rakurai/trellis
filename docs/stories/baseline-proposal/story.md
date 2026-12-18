@@ -31,7 +31,7 @@ From a blank project, the operator describes what they want, attaches reference 
 
 - Excludes approval, execution, results, qualification of real outputs and Main acceptance. The next feature authorizes the displayed proposal and runs it.
 - Excludes branches, forks and any thread other than Integration.
-- Excludes the operator's local entry of trusted material, the agent's inspection of installed resources and its other reads of project evidence. The trusted-entry feature delivers the reads. Baseline execution supplies the real source of installed node types, and until that source is wired in, no proposal version shows as ready in the real studio, though one is never shown as ready when it is not. Until then the agent receives textual evidence only, and no live run uses confidential content.
+- Excludes the agent's inspection of installed resources and its other reads of project evidence. Baseline execution supplies the real source of installed node types, and until that source is wired in, no proposal version shows as ready in the real studio, though one is never shown as ready when it is not.
 - The proposal must be expressible in the form comfy-opt will accept, but this feature does not run comfy-opt. Reference bindings are drafted as state in the project repository, which is also the target comfy-opt evaluates.
 
 ## Open questions

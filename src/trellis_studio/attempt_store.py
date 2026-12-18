@@ -1,8 +1,11 @@
 """Attempts and their retained results, kept inside the project-store boundary under the Git directory."""
 
+import hashlib
 import logging
+import os
 import re
 import shutil
+import stat
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -16,9 +19,18 @@ from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
 from trellis_studio.conversation_position import ConversationPosition, UnknownPosition
 from trellis_studio.explanations import Explanation
+from trellis_studio.recorded_evidence import (
+    CheckSummary,
+    DetectionObservation,
+    RecordedCheck,
+    RecordedFailure,
+    RecordedMissingEvidence,
+    RecordedObservations,
+)
 
 _LOG = logging.getLogger(__name__)
 _SLOT_ID = re.compile(r"[A-Za-z0-9_-]+")
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 class AttemptState(StrEnum):
@@ -101,6 +113,15 @@ class OutputRecord(BaseModel):
 
 class RetainedOutput(OutputRecord):
     identity: RetainedIdentity | None = None  # None: a missing slot, or a record written before identities were kept
+    sha256: str | None = None  # the retained image's digest; None: no image, or a record written before digests
+    checks: list[RecordedCheck] | None = None  # None: the engine recorded none for the slot; []: it recorded no check
+    # The engine's own observation of each element (present, absent, not_judged), apart from `detections`, which holds
+    # only elements found: an absent or not_judged element is never one. None: the engine stated none.
+    recorded_detections: dict[str, DetectionObservation] | None = None
+    missing_evidence: list[RecordedMissingEvidence] | None = None  # None: stated none; []: stated nothing missing
+    metrics: dict[str, float] | None = None  # None: stated none
+    # The optional records of the slot (checks, detections, missing_evidence, metrics) stated in a form not read.
+    unreadable_evidence: list[str] = Field(default_factory=list)
 
 
 class RetainedResult(BaseModel):
@@ -109,6 +130,9 @@ class RetainedResult(BaseModel):
     aggregates: dict[str, float] | None = None  # None: the engine reported no aggregates
     explanation: Explanation | None = None  # None: not a failure, or a record written before explanations existed
     evaluator_kind: str | None = None  # None: no manifest was reported, or a record written before the kind was kept
+    checks: dict[str, CheckSummary] | None = None  # None: the engine recorded no check counts for the run
+    error_details: RecordedFailure | None = None  # None: the engine recorded no failure fields or prose
+    unreadable_evidence: list[str] = Field(default_factory=list)  # run records stated in a form not read
 
 
 @dataclass(frozen=True)
@@ -122,6 +146,8 @@ class OutputToRetain:
     source: Path | None
     detections: Sequence[RetainedDetection] | None = None
     identity: RetainedIdentity | None = None
+    checks: Sequence[RecordedCheck] | None = None
+    observed: RecordedObservations | None = None
 
 
 @dataclass(frozen=True)
@@ -133,6 +159,8 @@ class UnscoredOutputToRetain:
     status: SlotStatus
     source: Path | None = None
     identity: RetainedIdentity | None = None
+    checks: Sequence[RecordedCheck] | None = None
+    observed: RecordedObservations | None = None
 
 
 class Attempt(BaseModel):
@@ -165,10 +193,23 @@ class AttemptRecordInvalid(Exception):
     """A stored attempt record cannot be read; it is a failure, never an absent attempt."""
 
 
-def _retained(output: OutputToRetain | UnscoredOutputToRetain) -> RetainedOutput:
+def _retained(output: OutputToRetain | UnscoredOutputToRetain, sha256: str | None) -> RetainedOutput:
+    checks = None if output.checks is None else list(output.checks)
+    observed = output.observed or RecordedObservations()
+    missing = None if observed.missing_evidence is None else list(observed.missing_evidence)
     if isinstance(output, UnscoredOutputToRetain):
         return RetainedOutput(
-            slot_id=output.slot_id, index=output.index, status=output.status, scores=None, identity=output.identity
+            slot_id=output.slot_id,
+            index=output.index,
+            status=output.status,
+            scores=None,
+            identity=output.identity,
+            sha256=sha256,
+            checks=checks,
+            recorded_detections=observed.detections,
+            missing_evidence=missing,
+            metrics=observed.metrics,
+            unreadable_evidence=list(observed.unreadable),
         )
     return RetainedOutput(
         slot_id=output.slot_id,
@@ -177,7 +218,34 @@ def _retained(output: OutputToRetain | UnscoredOutputToRetain) -> RetainedOutput
         scores=output.scores,
         detections=None if output.detections is None else list(output.detections),
         identity=output.identity,
+        sha256=sha256,
+        checks=checks,
+        recorded_detections=observed.detections,
+        missing_evidence=missing,
+        metrics=observed.metrics,
+        unreadable_evidence=list(observed.unreadable),
     )
+
+
+class RetainedUnavailable(StrEnum):
+    """Why a retained image is not read: the attempt or the slot is not recorded, or the slot is recorded and its image
+    is not there to be trusted."""
+
+    NO_ATTEMPT = "no_attempt"
+    NO_SLOT = "no_slot"
+    UNAVAILABLE = "unavailable"
+
+
+@dataclass(frozen=True)
+class RetainedImage:
+    """A retained output image after every check: `sha256` is the digest of the bytes, which match the record's digest
+    where it kept one and are a PNG where it kept none."""
+
+    attempt_id: str
+    slot_id: str
+    content: bytes
+    sha256: str
+    media_type: str = "image/png"
 
 
 def _chain(attempts: list[Attempt], run_config_version: str) -> list[Attempt]:
@@ -194,11 +262,44 @@ def _chain(attempts: list[Attempt], run_config_version: str) -> list[Attempt]:
     return chain
 
 
+def _mode(path: Path) -> int | None:
+    """The kind of the path itself, a link not followed; None when nothing is there."""
+    try:
+        return os.lstat(path).st_mode
+    except FileNotFoundError:
+        return None
+
+
+def _plain_directory(path: Path) -> bool:
+    """True for a directory, False for nothing there. A link, or anything else in its place, is a failure."""
+    mode = _mode(path)
+    if mode is None:
+        return False
+    if not stat.S_ISDIR(mode):
+        raise AttemptRecordInvalid(f"{path.name} is a link or not a directory, so the attempt store is not read.")
+    return True
+
+
+def _read_unlinked(path: Path) -> bytes | None:
+    """The bytes of a regular file reached through no link; None when nothing is there, a failure for a link."""
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise AttemptRecordInvalid(f"The attempt record {path.name} is a link or cannot be opened.") from error
+    with os.fdopen(descriptor, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise AttemptRecordInvalid(f"The attempt record {path.name} is not a file.")
+        return stream.read()
+
+
 class AttemptStore:
     """Attempts under `<git directory>/trellis-studio/attempts/<attempt_id>/`, keyed by opaque ids."""
 
     def __init__(self, git_directory: Path, clock: Callable[[], datetime] | None = None) -> None:
-        self._root = git_directory / "trellis-studio" / "attempts"
+        self._store = git_directory / "trellis-studio"  # the Git directory is the anchor; nothing above it is judged
+        self._root = self._store / "attempts"
         self._clock = clock or (lambda: datetime.now(UTC))
         self._lock = threading.Lock()
         self._reported_orphans: set[str] = set()
@@ -314,11 +415,19 @@ class AttemptStore:
         """The attempt, or None when no such attempt exists; an unreadable record raises AttemptRecordInvalid."""
         if not _SLOT_ID.fullmatch(attempt_id):
             return None
-        return self._read_file(self._record(attempt_id))
+        return self._read_directory(attempt_id) if self._store_present() else None
 
     def exists(self, attempt_id: str) -> bool:
         """Whether an attempt record exists under this identifier; malformed identifiers name no attempt."""
-        return bool(_SLOT_ID.fullmatch(attempt_id)) and self._record(attempt_id).is_file()
+        if not _SLOT_ID.fullmatch(attempt_id):
+            return False
+        try:
+            if not self._store_present() or not _plain_directory(self._record(attempt_id).parent):
+                return False
+        except AttemptRecordInvalid:
+            return False
+        mode = _mode(self._record(attempt_id))
+        return mode is not None and stat.S_ISREG(mode)
 
     def for_version(self, run_config_version: str) -> list[Attempt]:
         """The version's attempts as a chain, oldest first: the original, then each Run again after its predecessor."""
@@ -351,6 +460,10 @@ class AttemptStore:
         aggregates: dict[str, float] | None = None,
         explanation: Explanation | None = None,
         evaluator_kind: str | None = None,
+        *,
+        checks: dict[str, CheckSummary] | None = None,
+        error_details: RecordedFailure | None = None,
+        unreadable_evidence: Sequence[str] = (),
     ) -> Attempt:
         """Copy the outputs' images into the attempt and mark it complete; a terminal attempt is returned unchanged.
 
@@ -359,7 +472,16 @@ class AttemptStore:
         record is written last, so an attempt is never complete without its images.
         """
         return self._finish(
-            attempt_id, AttemptState.COMPLETE, evaluation_version, outputs, aggregates, explanation, evaluator_kind
+            attempt_id,
+            AttemptState.COMPLETE,
+            evaluation_version,
+            outputs,
+            aggregates,
+            explanation,
+            evaluator_kind,
+            checks,
+            error_details,
+            unreadable_evidence,
         )
 
     def interrupt(
@@ -370,13 +492,26 @@ class AttemptStore:
         aggregates: dict[str, float] | None = None,
         explanation: Explanation | None = None,
         evaluator_kind: str | None = None,
+        *,
+        checks: dict[str, CheckSummary] | None = None,
+        error_details: RecordedFailure | None = None,
+        unreadable_evidence: Sequence[str] = (),
     ) -> Attempt:
         """Retain what a run that died finished and mark the attempt interrupted; a terminal attempt is unchanged.
 
         It is `retain` with the other terminal state, so the first terminal outcome stands.
         """
         return self._finish(
-            attempt_id, AttemptState.INTERRUPTED, evaluation_version, outputs, aggregates, explanation, evaluator_kind
+            attempt_id,
+            AttemptState.INTERRUPTED,
+            evaluation_version,
+            outputs,
+            aggregates,
+            explanation,
+            evaluator_kind,
+            checks,
+            error_details,
+            unreadable_evidence,
         )
 
     def _finish(
@@ -388,6 +523,9 @@ class AttemptStore:
         aggregates: dict[str, float] | None,
         explanation: Explanation | None,
         evaluator_kind: str | None,
+        checks: dict[str, CheckSummary] | None,
+        error_details: RecordedFailure | None,
+        unreadable_evidence: Sequence[str],
     ) -> Attempt:
         with self._lock:
             attempt = self.read(attempt_id)
@@ -395,29 +533,102 @@ class AttemptStore:
                 raise KeyError(attempt_id)
             if attempt.state is not AttemptState.RUNNING:
                 return attempt
+            digests: dict[str, str] = {}
             for output in outputs:
                 if not _SLOT_ID.fullmatch(output.slot_id):
                     raise KeyError(f"{attempt_id}/{output.slot_id}")
                 if output.source is not None:
-                    write_bytes_atomically(self._image(attempt_id, output.slot_id), output.source.read_bytes())
+                    content = output.source.read_bytes()
+                    write_bytes_atomically(self._image(attempt_id, output.slot_id), content)
+                    digests[output.slot_id] = hashlib.sha256(content).hexdigest()
             result = RetainedResult(
                 evaluation_version=evaluation_version,
-                outputs=[_retained(o) for o in outputs],
+                outputs=[_retained(o, digests.get(o.slot_id)) for o in outputs],
                 aggregates=aggregates,
                 explanation=explanation,
                 evaluator_kind=evaluator_kind,
+                checks=checks,
+                error_details=error_details,
+                unreadable_evidence=list(unreadable_evidence),
             )
             finished = attempt.model_copy(update={"state": state, "result": result})
             self._write(finished)
             return finished
 
     def read_image(self, attempt_id: str, slot_id: str) -> bytes | None:
-        if not _SLOT_ID.fullmatch(attempt_id) or not _SLOT_ID.fullmatch(slot_id):
+        """The slot's retained PNG bytes, or None for every reason `read_retained_image` gives."""
+        image = self.read_retained_image(attempt_id, slot_id)
+        return None if isinstance(image, RetainedUnavailable) else image.content
+
+    def read_retained_image(self, attempt_id: str, slot_id: str) -> RetainedImage | RetainedUnavailable:
+        """One slot's retained image, read only from the attempt's own directory and judged on its own.
+
+        The attempt record must name the slot and the slot must hold an image. The file is the one fixed path of that
+        slot, reached through no link, a regular file whose digest is the record's, or whose bytes are a PNG where the
+        record kept no digest. Nothing is written. An unreadable attempt record raises AttemptRecordInvalid.
+        """
+        if not _SLOT_ID.fullmatch(attempt_id):
+            return RetainedUnavailable.NO_ATTEMPT
+        attempt = self.read(attempt_id)
+        if attempt is None:
+            return RetainedUnavailable.NO_ATTEMPT
+        return self._retained_image(attempt, slot_id)
+
+    def readable_digests(self, attempt: Attempt) -> dict[str, str]:
+        """The digest of each slot's bytes for the slots whose retained image `read_retained_image` would return now.
+        Each slot is read and digested once."""
+        if attempt.result is None:
+            return {}
+        digests: dict[str, str] = {}
+        for output in attempt.result.outputs:
+            image = self._retained_image(attempt, output.slot_id)
+            if isinstance(image, RetainedImage):
+                digests[output.slot_id] = image.sha256
+        return digests
+
+    def readable_slots(self, attempt: Attempt) -> set[str]:
+        """The slots of the attempt whose retained image `read_retained_image` would return now."""
+        return set(self.readable_digests(attempt))
+
+    def _retained_image(self, attempt: Attempt, slot_id: str) -> RetainedImage | RetainedUnavailable:
+        outputs = [] if attempt.result is None or not _SLOT_ID.fullmatch(slot_id) else attempt.result.outputs
+        positions = [position for position, output in enumerate(outputs) if output.slot_id == slot_id]
+        if not positions:
+            return RetainedUnavailable.NO_SLOT
+        # The slot is the record's one statement of that name, at the position its own index states; any other
+        # reading is ambiguous and serves no image, and the record's other slots are judged on their own.
+        if len(positions) > 1 or outputs[positions[0]].index != positions[0] + 1:
+            return RetainedUnavailable.UNAVAILABLE
+        recorded = outputs[positions[0]]
+        if recorded.status not in (SlotStatus.SCORED, SlotStatus.EVALUATION_FAILED_WITH_IMAGE):
+            return RetainedUnavailable.UNAVAILABLE
+        content = self._own_file_bytes(attempt.attempt_id, slot_id)
+        if content is None:
+            return RetainedUnavailable.UNAVAILABLE
+        digest = hashlib.sha256(content).hexdigest()
+        # A record without a digest vouches for nothing but the file being a PNG.
+        intact = content.startswith(_PNG_SIGNATURE) if recorded.sha256 is None else digest == recorded.sha256.lower()
+        if not intact:
+            return RetainedUnavailable.UNAVAILABLE
+        return RetainedImage(attempt.attempt_id, slot_id, content, digest)
+
+    def _own_file_bytes(self, attempt_id: str, slot_id: str) -> bytes | None:
+        """The bytes of the slot's file when its path from the Git directory crosses no link."""
+        try:
+            if not self._store_present() or not _plain_directory(self._root / attempt_id / "outputs"):
+                return None
+            descriptor = os.open(self._image(attempt_id, slot_id), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except (OSError, AttemptRecordInvalid):
             return None
         try:
-            return self._image(attempt_id, slot_id).read_bytes()
-        except FileNotFoundError:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                return None
+            with os.fdopen(descriptor, "rb", closefd=False) as stream:
+                return stream.read()
+        except OSError:
             return None
+        finally:
+            os.close(descriptor)
 
     def _record(self, attempt_id: str) -> Path:
         return self._root / attempt_id / "attempt.json"
@@ -428,12 +639,18 @@ class AttemptStore:
     def _write(self, attempt: Attempt) -> None:
         write_json_atomically(self._record(attempt.attempt_id), attempt)
 
+    def _store_present(self) -> bool:
+        """Whether the store exists; a link or a file where a store directory belongs is a failure, never an absence."""
+        return all(_plain_directory(directory) for directory in (self._store, self._root))
+
     def _read_all(self) -> list[Attempt]:
-        if not self._root.is_dir():
+        if not self._store_present():
             return []
         attempts: list[Attempt] = []
         for directory in sorted(self._root.iterdir()):
-            attempt = self._read_file(directory / "attempt.json")
+            if directory.is_file() and not directory.is_symlink():
+                continue  # not an attempt directory
+            attempt = self._read_directory(directory.name)
             if attempt is not None:
                 attempts.append(attempt)
             elif directory.name not in self._reported_orphans:
@@ -441,12 +658,18 @@ class AttemptStore:
                 _LOG.warning("Ignoring attempt directory %s: it has no attempt record.", directory.name)
         return attempts
 
-    def _read_file(self, file: Path) -> Attempt | None:
-        try:
-            content = file.read_bytes()
-        except FileNotFoundError:
+    def _read_directory(self, attempt_id: str) -> Attempt | None:
+        """The attempt of one directory, read without following a link at the directory or the record."""
+        record = self._record(attempt_id)
+        if not _plain_directory(record.parent):
+            return None
+        content = _read_unlinked(record)
+        if content is None:
             return None
         try:
-            return Attempt.model_validate_json(content)
+            attempt = Attempt.model_validate_json(content)
         except ValidationError as error:
-            raise AttemptRecordInvalid(f"The attempt record {file} is invalid.") from error
+            raise AttemptRecordInvalid(f"The attempt record {record} is invalid.") from error
+        if attempt.attempt_id != attempt_id:
+            raise AttemptRecordInvalid(f"The attempt record {record} names another attempt.")
+        return attempt

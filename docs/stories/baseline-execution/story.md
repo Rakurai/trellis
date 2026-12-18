@@ -22,7 +22,7 @@ The operator approves the exact baseline proposal they are looking at. Trellis r
 - Qualification applies the approved checks to the evidence: required checks must pass for every output they cover, and a missed optional target stays visible without disqualifying the result. A result is shown as qualifying or not, with the reason.
 - The result records the conversation position it came from, so a later feature can branch from it, including from a baseline that does not qualify.
 - Each result has a stable link that reopens the same view after rename, restart and reopen.
-- Results, errors and logs follow the trusted-content boundary. Until the sibling engine ships its redaction feature, live runs use only non-confidential content and the engine's evidence is numeric only.
+- Errors and logs carry operation identifiers and classified failures, and service credentials stay out of them.
 - When the engine is unavailable or fails to start, the operator is told what failed and what still works, and the project stays usable.
 
 ## Acceptance criteria
@@ -39,12 +39,12 @@ The operator approves the exact baseline proposal they are looking at. Trellis r
 10. The result's images and evidence remain available after the engine's working files are gone, and a missing artifact shows as unavailable.
 11. A missed optional target does not stop a result from qualifying and stays visible. A missed required check does.
 12. The result's recorded conversation position identifies the thread point it came from.
-13. A distinctive trusted value appears in no result, error message or log.
+13. Error messages and logs carry diagnostics only, and no service credential appears in them.
 
 ## Scope boundaries
 
 - Excludes accepting a result into Main, branching and forking, pause, resume and stop, and integration. The next features build on the recorded result.
-- Excludes proposal drafting, the conversation and trusted entry. This feature consumes the versioned proposal from the proposal feature and does not define a second proposal format.
+- Excludes proposal drafting and the conversation. This feature consumes the versioned proposal from the proposal feature and does not define a second proposal format.
 - The test-backed studio flow uses a substitute at the sibling engine boundary and covers approval, retry, qualification, partial and failed renders, restart and reopen. The live demonstration runs the real engine and ComfyUI once the sibling capability exists and only on the operator's explicit authorization for each real run. The two claims are tracked separately.
 - Trellis translates the approved proposal into the sibling's input at one adapter boundary and does not change the sibling.
 

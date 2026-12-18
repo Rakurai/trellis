@@ -10,7 +10,7 @@ From any recorded result, the operator downloads an individual output and export
 - The result offers its exact workflow, the one that ran, as a downloadable UI-format file. The workflow is byte for byte the approved version's workflow.
 - The operator can open that workflow in their local ComfyUI. If ComfyUI is unreachable, the operator is told and the file download still works.
 - A Main revision offers the same actions for its accepted workflow and outputs.
-- Downloads and exports never include trusted values, host paths or the engine's message text.
+- A downloaded output or exported workflow is the stored original file, with its bytes and embedded metadata preserved. Any filename, header or diagnostic that Studio generates for the download contains no host path or engine message text.
 - Neither action submits a render, changes the project, or records a new attempt.
 
 ## Acceptance criteria
@@ -20,7 +20,7 @@ From any recorded result, the operator downloads an individual output and export
 3. The exported workflow is byte for byte the approved version's workflow, for a result and for a Main revision.
 4. When ComfyUI is unreachable, open-in-ComfyUI says so and the file download still works.
 5. Neither action starts a render or changes the project, Main or any attempt.
-6. A distinctive trusted value appears in no exported file, error message or log.
+6. A downloaded output or exported workflow matches the stored original byte for byte, including embedded metadata. The filename, headers, error messages and logs Studio generates contain no host path or engine message text.
 
 ## Scope boundaries
 

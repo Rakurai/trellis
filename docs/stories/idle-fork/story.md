@@ -16,7 +16,7 @@ The operator opens a new workspace from a recorded result, or from a Main revisi
 - The sidebar lists the fork with its origin and concise status. The fork has a stable link that reopens the same workspace after rename, restart and reopen, and the origin link resolves to the same source result.
 - A fork from a source whose artifacts are gone still opens, with the missing artifacts shown as unavailable.
 - A fork that cannot complete explains why in words, leaves the source and project unchanged and leaves the project usable.
-- Results, errors and logs follow the trusted-content boundary. A fork inherits references and handles, never trusted values.
+- A fork inherits the source's references. Errors and logs carry diagnostics only.
 
 ## Acceptance criteria
 
@@ -29,7 +29,7 @@ The operator opens a new workspace from a recorded result, or from a Main revisi
 7. The fork and its origin reopen from stable links after rename, restart and reopen.
 8. A fork of a result with missing artifacts opens, with those artifacts unavailable.
 9. No fork operation starts a render, including every agent tool call.
-10. A distinctive trusted value appears in no fork, error message or log.
+10. A fork's error messages and logs carry diagnostics only.
 
 ## Scope boundaries
 

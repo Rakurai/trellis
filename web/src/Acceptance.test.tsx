@@ -29,6 +29,7 @@ const attempt = {
   progress: null,
   link: "/results/a1",
   conversation_position: { kind: "at_revision", revision: 4 },
+  error_details: { state: "not_recorded" },
   result: {
     evaluation_version: "ev-1",
     evidence: { kind: "unrecorded" },

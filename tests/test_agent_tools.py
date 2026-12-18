@@ -5,6 +5,7 @@ call to Claude and start no runner.
 """
 
 import asyncio
+import base64
 import json
 import logging
 import re
@@ -16,6 +17,7 @@ from claude_agent_sdk import McpSdkServerConfig
 from mcp import Client
 from mcp.types import CallToolResult
 
+from trellis_studio.agent import operations as agent_operations
 from trellis_studio.agent.claude_runtime import build_options
 from trellis_studio.agent.operations import (
     DRAFT_RUN_CONFIG,
@@ -24,17 +26,19 @@ from trellis_studio.agent.operations import (
     AgentOperations,
     OperationResult,
 )
-from trellis_studio.agent.prompt import render
 from trellis_studio.agent.runtime import ReplyRequest
 from trellis_studio.agent.tools import ALLOWED_TOOLS
 
-LIST_TRUSTED_HANDLES = "list_trusted_handles"
 READ_RESULT = "read_result"
 LIST_MAIN_REVISIONS = "list_main_revisions"
 LIST_FORKS = "list_forks"
 LIST_INSTALLED_RESOURCES = "list_installed_resources"
+READ_WORKFLOW_TEXT = "read_workflow_text"
+READ_MAIN_REVISION = "read_main_revision"
+READ_IMAGE = "read_image"
 STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
 SAVED = OperationResult(refused=False, content={"kind": "saved", "version_id": "v" * 40})
+IMAGE_BYTES = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) + b"synthetic image"
 
 
 class RecordingOperations:
@@ -47,10 +51,6 @@ class RecordingOperations:
     async def list_references(self) -> OperationResult:
         self.calls.append((LIST_REFERENCES, None))
         return OperationResult(refused=False, content={"references": []})
-
-    async def list_trusted_handles(self) -> OperationResult:
-        self.calls.append((LIST_TRUSTED_HANDLES, None))
-        return OperationResult(refused=False, content={"handles": ["codename"]})
 
     async def read_result(self, arguments: object) -> OperationResult:
         self.calls.append((READ_RESULT, arguments))
@@ -67,6 +67,22 @@ class RecordingOperations:
     async def list_installed_resources(self, arguments: object) -> OperationResult:
         self.calls.append((LIST_INSTALLED_RESOURCES, arguments))
         return OperationResult(refused=False, content={"kind": "installed_resources", "comfyui_version": None})
+
+    async def read_workflow_text(self, arguments: object) -> OperationResult:
+        self.calls.append((READ_WORKFLOW_TEXT, arguments))
+        return OperationResult(refused=False, content={"kind": "workflow_text", "text": "{}"})
+
+    async def read_main_revision(self, arguments: object) -> OperationResult:
+        self.calls.append((READ_MAIN_REVISION, arguments))
+        return OperationResult(refused=False, content={"kind": "revision", "number": 1})
+
+    async def read_image(self, arguments: object) -> OperationResult:
+        self.calls.append((READ_IMAGE, arguments))
+        return OperationResult(
+            refused=False,
+            content={"kind": "image", "source": "reference", "media_type": "image/png"},
+            image=agent_operations.ImageBlock(IMAGE_BYTES, "image/png"),
+        )
 
     async def read_proposal_version(self, arguments: object) -> OperationResult:
         self.calls.append((READ_PROPOSAL_VERSION, arguments))
@@ -163,15 +179,6 @@ def test_an_operation_that_raises_is_reported_without_its_text_and_logged_by_cla
     assert "RuntimeError" in caplog.text
 
 
-def test_the_agent_can_call_list_trusted_handles_and_it_runs_the_operation_with_no_arguments() -> None:
-    operations = RecordingOperations()
-
-    (result,) = calls(operations, (LIST_TRUSTED_HANDLES, {}))
-
-    assert operations.calls == [(LIST_TRUSTED_HANDLES, None)]
-    assert result.is_error is False and json.loads(text_of(result)) == {"handles": ["codename"]}
-
-
 def test_the_agent_can_call_each_evidence_operation_and_the_argument_free_ones_run_with_no_arguments() -> None:
     operations = RecordingOperations()
 
@@ -212,11 +219,13 @@ def test_the_agent_can_call_the_installed_resources_operation_with_the_kind_it_c
     "name",
     [
         "mcp__trellis__draft_run_config",
-        "mcp__trellis__list_trusted_handles",
         "mcp__trellis__read_result",
         "mcp__trellis__list_main_revisions",
         "mcp__trellis__list_forks",
         "mcp__trellis__list_installed_resources",
+        "mcp__trellis__read_workflow_text",
+        "mcp__trellis__read_main_revision",
+        "mcp__trellis__read_image",
     ],
 )
 def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
@@ -230,7 +239,6 @@ def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
     [
         "Bash",
         "mcp__trellis__approve",
-        "mcp__trellis__set_reference_role",
         "mcp__other__draft_run_config",
         "draft_run_config",
     ],
@@ -248,42 +256,78 @@ def test_the_hook_denies_every_other_tool_by_name_and_logs_only_the_name(
         assert name in caplog.text
 
 
-ROLES = ("subject", "structure", "pose", "palette", "style", "texture", "other", "unassigned")
-
-
-def test_the_agent_is_told_that_roles_tell_references_apart_and_to_ask_when_they_do_not_settle_which_to_use() -> None:
-    """Slice #223, R5: the listing's description names every role, and nothing still says references are alike."""
-
+def test_the_agent_is_told_the_listing_carries_each_references_purpose_and_file_name() -> None:
     async def run() -> str | None:
         async with Client(tool_server(RecordingOperations())) as client:
             listed = await client.list_tools()
         return next(item.description for item in listed.tools if item.name == LIST_REFERENCES)
 
     description = asyncio.run(run())
-    instructions = render()
 
     assert description is not None
-    for role in ROLES:
-        assert re.search(rf"\b{role}\b", description), role
-    assert "ask the operator" in description
-    assert "cannot tell references apart" not in description
-    assert re.search(r"\brole\b", instructions)
-    assert "cannot tell references apart" not in instructions
+    for field in ("purpose", "filename", "media_type"):
+        assert re.search(rf"\b{field}\b", description), field
 
 
-def test_the_agent_still_has_eight_operations_and_none_of_them_changes_a_reference_role() -> None:
-    """Slice #228, R4: changing a role is an operator route only, so the allow-list is exactly the eight readers and
-    the one draft."""
-    eight = {
+def test_an_image_read_arrives_as_an_image_block_with_its_bytes_and_media_type_beside_its_text() -> None:
+    operations = RecordingOperations()
+    arguments: dict[str, object] = {"reference_id": "ab" * 16, "attempt_id": None, "slot_id": None}
+
+    (read,) = calls(operations, (READ_IMAGE, arguments))
+
+    assert operations.calls == [(READ_IMAGE, arguments)]
+    assert read.is_error is False
+    blocks = read.content
+    assert [block.type for block in blocks] == ["text", "image"]
+    assert json.loads(blocks[0].text) == {"kind": "image", "source": "reference", "media_type": "image/png"}  # type: ignore[union-attr]
+    assert base64.b64decode(blocks[1].data) == IMAGE_BYTES  # type: ignore[union-attr]
+    assert blocks[1].mime_type == "image/png"  # type: ignore[union-attr]
+
+
+def test_an_operation_without_an_image_returns_one_text_block() -> None:
+    operations = RecordingOperations()
+
+    (read,) = calls(operations, (READ_WORKFLOW_TEXT, {"version_id": None, "offset": None}))
+
+    assert [block.type for block in read.content] == ["text"]
+    assert json.loads(text_of(read)) == {"kind": "workflow_text", "text": "{}"}
+
+
+def test_the_agent_is_told_how_to_ask_for_the_rest_of_a_long_workflow_and_which_ids_name_an_image() -> None:
+    async def run() -> dict[str, Any]:
+        async with Client(tool_server(RecordingOperations())) as client:
+            listed = await client.list_tools()
+        return {item.name: item for item in listed.tools}
+
+    described = asyncio.run(run())
+
+    workflow = described[READ_WORKFLOW_TEXT]
+    assert set(workflow.input_schema["properties"]) == {"version_id", "offset"}
+    assert workflow.description is not None and "next_offset" in workflow.description
+    image = described[READ_IMAGE]
+    assert set(image.input_schema["properties"]) == {"reference_id", "attempt_id", "slot_id"}
+    for field in image.input_schema["properties"].values():
+        assert field["description"] and ("type" in field or "anyOf" in field)
+    assert image.description is not None
+    for word in ("reference_id", "attempt_id", "slot_id"):
+        assert word in image.description
+    revision = described[READ_MAIN_REVISION]
+    assert set(revision.input_schema["properties"]) == {"number"}
+
+
+def test_the_agent_is_allowed_exactly_the_readers_and_the_one_draft() -> None:
+    operations = {
         "list_references",
         "read_proposal_version",
         "draft_run_config",
-        "list_trusted_handles",
         "read_result",
         "list_main_revisions",
         "list_forks",
         "list_installed_resources",
+        "read_workflow_text",
+        "read_main_revision",
+        "read_image",
     }
 
-    assert set(ALLOWED_TOOLS) == {f"mcp__trellis__{name}" for name in eight}
-    assert len(ALLOWED_TOOLS) == 8
+    assert set(ALLOWED_TOOLS) == {f"mcp__trellis__{name}" for name in operations}
+    assert len(ALLOWED_TOOLS) == len(operations)

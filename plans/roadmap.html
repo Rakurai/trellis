@@ -29,9 +29,9 @@
 <section class="route" id="route">
   <h2>Route toward the outcome</h2>
   <ol>
-    <li class="slice" id="s-download" data-state="proposed" data-next>
-      <h3><a href="../docs/stories/export-results/story.md">Download one retained Studio image</a></h3>
-      <p>Only this part of export is ready for separate intake while Optimus changes. A saved Studio attempt already serves an image by attempt and slot after the working files are gone. Offer a download for a present, safe image regardless of acceptance. Verify the bytes and check metadata for trusted values or paths. Keep unavailable images unavailable.</p>
+    <li class="slice" id="s-download" data-state="active">
+      <h3><a href="../docs/stories/project-content/story.md">Work with project content and download a retained image</a></h3>
+      <p>Use the original workflow, reference purpose and media in Studio conversations. Download an individual retained PNG exactly as stored, including embedded workflow information. Keep operator actions explicit.</p>
       <p class="why">This needs only an existing Studio project and its local image route. It uses no new experiment identity, engine process or workflow conversion. Leave external outputs and workflow export for <a href="#s-export">the later export work</a>.</p>
     </li>
     <li class="slice" id="s-comparisons" data-state="proposed">
@@ -124,8 +124,6 @@
       <li class="slice" id="s-main" data-state="delivered"><h3><a href="../docs/stories/main-acceptance/story.md">Accept a baseline as Main revision 1</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/195">PR #195</a></p></li>
       <li class="slice" id="s-live" data-state="delivered"><h3><a href="../docs/stories/live-baseline/story.md">Render and reopen a real baseline</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/199">PR #199</a></p></li>
       <li class="slice" id="s-branches" data-state="delivered"><h3><a href="../docs/stories/idle-fork/story.md">Fork a recorded attempt into an idle workspace</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/204">PR #204</a></p></li>
-      <li class="slice" id="s-trusted" data-state="delivered"><h3><a href="../docs/stories/trusted-entry/story.md">Protect local trusted values</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/218">PR #218</a></p></li>
-      <li class="slice" id="s-purpose" data-state="delivered"><h3><a href="../docs/stories/reference-purpose/story.md">Distinguish reference roles</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/232">PR #232</a></p></li>
       <li class="slice" id="s-optimus-project" data-state="delivered"><h3><a href="../docs/stories/optimus-project/story.md">Browse an Optimus project and keep the operator in control</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/264">PR #264</a> · <a href="../docs/stories/optimus-project/plan.md">Archived plan</a></p></li>
     </ol>
   </details>
@@ -140,8 +138,7 @@
     <li id="l-engine-gaps"><strong>Evidence replay.</strong> Replay stub and scored results on the installed pair. Expect standalone success for an unjudged image with no analyst or optimizer configuration. Expect a nonzero exit and a clear reason for an evaluator failure that retained an image. Check the recorded outcomes independently of the score count. Verify distinct outcomes, explicit gaps in measurements and the same image bytes and identities after restart. For each case with no scored slot, verify that only a separately confirmed Run again creates a new attempt.</li>
     <li id="l-scoring"><strong>Measures.</strong> <a href="https://github.com/Rakurai/comfy-opt/pull/96#issuecomment-7793844445">Four outputs were judged on a feature branch.</a> Check comparability across evaluators and partial batches. Aggregate scores alone cannot establish per-output outcomes. Threshold tuning, output checks and retained-output re-scoring are independent of browsing and operator choice.</li>
     <li id="l-capacity"><strong>Replicas.</strong> Read the recorded slots. Confirm count and seed behavior before launching. An unpinned default is not an approved budget. No capacity discovery API requested.</li>
-    <li id="l-references"><strong>Bindings.</strong> Preserve the provider’s input identities and the actual referenced files where available. A Studio reference role helps the conversation only.</li>
-    <li id="l-trust"><strong>Trust.</strong> Demonstrate with non-confidential inputs. Preserve local secrets, safe projections and endpoint boundaries. Verify handle resolution and redaction before any confidential execution. No hosted feature is required for the demo.</li>
+    <li id="l-references"><strong>Bindings.</strong> Preserve the original reference, its purpose and the workflow input the operator chose.</li>
     <li id="l-port"><strong>Installed producer proof.</strong> After Optimus completion, port <a href="https://github.com/Rakurai/comfy-opt/pull/112">comfy-opt</a> and verify discovery and execution from the same installed environment as the Optimus CLI. Produce the <a href="#s-comparisons">comparison example</a> with real Git records. Verify distinct execution identities through repairs and retries and one final evidence directory at <code>&lt;run&gt;/&lt;experiment&gt;</code>. Confirm the final image digest. Use the supported adapter directly, without a fallback runtime.</li>
   </ul>
   <h3>Optimus</h3>

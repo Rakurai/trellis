@@ -8,3 +8,6 @@ export const sectionLabel = {
 } as const;
 
 export const mono = { fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace", fontSize: 12 } as const;
+
+/** Text a record stored, kept exactly as written: line breaks and spacing stay, long unbroken values wrap. */
+export const recordedText = { m: 0, fontSize: 12.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontFamily: mono.fontFamily } as const;

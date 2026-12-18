@@ -3,9 +3,12 @@ through real routes and real Git, with the substitute engine as a separate proce
 
 Wire contract (Pydantic owns it). An attempt view has `explanation`, `null` or `{code, text}`: `code` is one of the
 closed set of `trellis_studio.explanations.Explanation` and `text` is the fixed sentence the server chose for it, never
-built from anything the engine wrote. The engine's free text (the substitute's `DIAGNOSTIC`) reaches no response, no
-attempt record, no log and no error. The explanation is retained with the result, so it survives a restart and the
-removal of the engine's files, and a record written before the field existed reads as no explanation.
+built from anything the engine wrote. The engine's free text (the substitute's `DIAGNOSTIC`) is retained with the
+attempt as its recorded error details: the attempt view's `error_details` (`{"state": "not_recorded"}` or
+`{"state": "recorded", "phase", "code", "message", "node_id", "prose"}`, each field null where the record states none)
+and the Studio Agent's reads (`tests/content/test_result_evidence.py`) carry them. It reaches no log and no error, and
+the fixed `explanation` text is never built from it. The explanation is retained with the result, so it survives a
+restart and the removal of the engine's files, and a record written before the field existed reads as no explanation.
 
 State mapping (no new attempt state). A failed manifest or a terminal failed status is a `complete` attempt with every
 slot `missing` and `failed` true. A shape the adapter does not recognize is a typed `engine_report_malformed` error
@@ -28,14 +31,14 @@ from attempt_support import (
     approve,
     await_complete,
     await_state,
-    engine_text_anywhere_trellis_wrote,
     error_kind,
     record_of,
     run_again,
     view,
 )
 from baseline_support import BaselineProject, SubstituteEngine, open_studio, wait_until
-from trust_support import Surfaces
+from substitute_engine import DIAGNOSTIC
+from surface_support import Surfaces
 
 DIAGNOSTIC_MARKER = "ENGINE-FREE-TEXT"
 
@@ -125,44 +128,85 @@ def test_an_unrecognized_result_is_a_typed_error_while_the_engine_lives_and_inte
     assert explanation_of(second) is None
 
 
-@pytest.mark.parametrize("flow", ["a failed status", "a failed manifest", "an unrecognized manifest"])
-def test_the_engines_free_text_reaches_no_response_record_log_or_error(
-    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture, flow: str
+RECORDED = [
+    pytest.param(
+        {"ending": "failed", "failure": {"phase": "runtime", "code": "node_error", "node_id": "12"}},
+        {"phase": "runtime", "code": "node_error", "message": DIAGNOSTIC, "node_id": "12", "prose": None},
+        id="a failed status",
+    ),
+    pytest.param(
+        {"ending": "manifest_failed", "failure": {"phase": "submit", "code": "comfy_rejected"}},
+        {
+            "phase": "submit",
+            "code": "comfy_rejected",
+            "message": None,
+            "node_id": None,
+            "prose": {"failure": DIAGNOSTIC},
+        },
+        id="a failed manifest",
+    ),
+]
+
+
+@pytest.mark.parametrize(("report", "recorded"), RECORDED)
+def test_what_the_engine_recorded_of_a_failure_is_in_the_attempt_view_beside_the_fixed_explanation_and_not_in_the_log(
+    baseline: BaselineProject,
+    engine: SubstituteEngine,
+    caplog: pytest.LogCaptureFixture,
+    report: dict[str, Any],
+    recorded: dict[str, Any],
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    engine.report(**report)
+    version = baseline.commit()
+    with open_studio(baseline.path, engine) as studio:
+        attempt_id = str(approve(studio, version).json()["attempt_id"])
+        engine.await_launches(1)
+        engine.release_render()
+        await_complete(studio, attempt_id)
+        shown = studio.get(f"{ATTEMPT}/{attempt_id}").json()
+
+    assert shown["error_details"] == {"state": "recorded", **recorded}
+    assert shown["explanation"]["text"] and DIAGNOSTIC_MARKER not in shown["explanation"]["text"]
+    assert DIAGNOSTIC_MARKER not in caplog.text
+
+
+def test_an_attempt_that_recorded_no_failure_details_says_so_in_its_view(
+    baseline: BaselineProject, engine: SubstituteEngine
+) -> None:
+    version = baseline.commit()
+    with open_studio(baseline.path, engine) as studio:
+        attempt_id = str(approve(studio, version).json()["attempt_id"])
+        engine.await_launches(1)
+        engine.release_render()
+        shown = await_complete(studio, attempt_id)
+
+    assert shown["error_details"] == {"state": "not_recorded"}
+
+
+def test_a_manifest_the_adapter_does_not_recognize_is_a_typed_error_and_none_of_its_text_is_used_or_logged(
+    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
     engine.linger_after_finishing()
-    match flow:
-        case "a failed status":
-            engine.report(ending="failed", failure={"phase": "runtime", "code": "ValueError"})
-        case "a failed manifest":
-            engine.report(ending="manifest_failed", failure={"phase": "submit", "code": "comfy_rejected"})
-        case _:
-            engine.report(outputs=[{"status": "scored_partially"}])
+    engine.report(outputs=[{"status": "scored_partially"}])
     version = baseline.commit()
     with open_studio(baseline.path, engine) as studio:
         seen = Surfaces(studio)
         attempt_id = str(seen.approve(version).json()["attempt_id"])
         (launch,) = engine.await_launches(1)
         engine.release_render()
-        wait_until(
-            lambda: any((launch.evaluation_dir / name).exists() for name in ("manifest.json", "status.json")),
-            "the engine's report",
-        )
-        if flow == "an unrecognized manifest":
-            wait_until(lambda: (launch.evaluation_dir / "manifest.json").exists(), "the engine's manifest")
-            assert seen.get(f"{ATTEMPT}/{attempt_id}").status_code == 502
-            engine.release_exit()
-            assert engine.await_exit(attempt_id) == 0
-        seen.await_state(attempt_id, "interrupted" if flow == "an unrecognized manifest" else "complete")
+        wait_until(lambda: (launch.evaluation_dir / "manifest.json").exists(), "the engine's manifest")
+        assert seen.get(f"{ATTEMPT}/{attempt_id}").status_code == 502
+        engine.release_exit()
+        assert engine.await_exit(attempt_id) == 0
+        seen.await_state(attempt_id, "interrupted")
         seen.read_everything(attempt_id)
         seen.get(RUN_CONFIG)
-        engine.release_exit()
-        recorded = engine_text_anywhere_trellis_wrote(baseline.path, attempt_id)
 
     for label, text in seen.responses:
         assert DIAGNOSTIC_MARKER not in text, label
-    for text in [*recorded, caplog.text]:
-        assert DIAGNOSTIC_MARKER not in text
+    assert DIAGNOSTIC_MARKER not in caplog.text
 
 
 def test_the_explanation_survives_a_restart_and_the_removal_of_the_engine_files_and_an_old_record_has_none(

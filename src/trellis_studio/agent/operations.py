@@ -11,21 +11,25 @@ from typing import Protocol
 LIST_REFERENCES = "list_references"
 READ_PROPOSAL_VERSION = "read_proposal_version"
 DRAFT_RUN_CONFIG = "draft_run_config"
-LIST_TRUSTED_HANDLES = "list_trusted_handles"
 READ_RESULT = "read_result"
 LIST_MAIN_REVISIONS = "list_main_revisions"
 LIST_FORKS = "list_forks"
 LIST_INSTALLED_RESOURCES = "list_installed_resources"
+READ_WORKFLOW_TEXT = "read_workflow_text"
+READ_MAIN_REVISION = "read_main_revision"
+READ_IMAGE = "read_image"
 
 OPERATION_NAMES = (
     LIST_REFERENCES,
     READ_PROPOSAL_VERSION,
     DRAFT_RUN_CONFIG,
-    LIST_TRUSTED_HANDLES,
     READ_RESULT,
     LIST_MAIN_REVISIONS,
     LIST_FORKS,
     LIST_INSTALLED_RESOURCES,
+    READ_WORKFLOW_TEXT,
+    READ_MAIN_REVISION,
+    READ_IMAGE,
 )
 """Every operation the agent can call. Each name is also the `AgentOperations` method that runs it."""
 
@@ -39,15 +43,26 @@ class Refusal(StrEnum):
     PROPOSAL_CHANGED = "proposal_changed"
     NOT_FOUND = "not_found"
     UNAVAILABLE = "unavailable"
-    TRUSTED_VALUE_WITHHELD = "trusted_value_withheld"
+
+
+@dataclass(frozen=True)
+class ImageBlock:
+    """Stored image bytes and their media type, handed to the agent as an image beside the result's text."""
+
+    data: bytes
+    media_type: str
 
 
 @dataclass(frozen=True)
 class OperationResult:
-    """`content` is JSON-serializable and is all the agent sees. A refused result changed nothing."""
+    """`content` is JSON-serializable and is the text the agent sees; `image`, when present, arrives beside it.
+
+    A refused result changed nothing.
+    """
 
     refused: bool
     content: dict[str, object]
+    image: ImageBlock | None = None
 
 
 class AgentOperations(Protocol):
@@ -60,17 +75,23 @@ class AgentOperations(Protocol):
     async def draft_run_config(self, arguments: object) -> OperationResult:
         """The only write: a full save of the proposal, attributed to the agent."""
 
-    async def list_trusted_handles(self) -> OperationResult:
-        """The public names of the registered trusted values. Never a value."""
-
     async def read_result(self, arguments: object) -> OperationResult:
-        """One recorded attempt: its state, verdicts and scores by check id. Never the engine's words."""
+        """One recorded attempt: its state, failure details, scores, detections, checks, aggregates and verdicts."""
 
     async def list_main_revisions(self) -> OperationResult:
         """Main's revisions by number, source attempt and run config version, oldest first."""
 
     async def list_forks(self) -> OperationResult:
-        """The forks by identifier, origin and creation time. Never a title."""
+        """The forks by identifier, title, origin and creation time."""
 
     async def list_installed_resources(self, arguments: object) -> OperationResult:
-        """The node types and models ComfyUI has installed, by name only. Unavailable is a state, never a refusal."""
+        """The node types and models ComfyUI has installed, by name. Unavailable is a state, never a refusal."""
+
+    async def read_workflow_text(self, arguments: object) -> OperationResult:
+        """One version's stored workflow text exactly as saved, one page from the offset given."""
+
+    async def read_main_revision(self, arguments: object) -> OperationResult:
+        """One Main revision's recorded verdicts, outputs and aggregates by number."""
+
+    async def read_image(self, arguments: object) -> OperationResult:
+        """One reference, or one retained output of an attempt, as its stored bytes beside a text description."""

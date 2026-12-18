@@ -1,35 +1,50 @@
-"""Helpers for the evidence projection tests (slice #210): the wire contract of the agent's read operations, the values
-planted in every operator- or engine-authored field, and a project that holds a result, Main revisions and forks.
+"""Helpers for the evidence read tests (slices #210 and #276): the wire contract of the agent's read operations, the
+values planted in every operator- or engine-authored field, and a project that holds a result, Main revisions and forks.
 
-The contract below is the design's and is independent of the studio's own models. Every operation answers a JSON object
-and every free-form string in it is an identifier or one value of a closed vocabulary. A refusal is
-`{"kind": "refused", "reason", "message"}` with `refused` true, where `message` is fixed words that echo nothing the
-agent sent.
+The contract below is the design's and is independent of the studio's own models. Every operation answers a JSON object.
+A refusal is `{"kind": "refused", "reason", "message"}` with `refused` true, where `message` is fixed words that echo
+nothing the agent sent.
 
-- `list_references` (no arguments) answers `{"references": [{"id", "media_type"}]}` in the order the references were
-  attached. It has no filename, purpose or size.
-- `read_proposal_version` is unchanged except that each entry of `run_config.bindings` is `{"reference_id", "slot"}`
-  and has no `purpose`.
+- `list_references` (no arguments) answers `{"references": [{"id", "purpose", "filename", "media_type"}]}` in the order
+  the references were attached.
 - `read_result` takes `{"attempt_id": str}` and answers, for one recorded attempt,
 
-      {"kind": "result", "attempt_id", "state", "run_config_version", "explanation",
-       "result": null | {"evidence", "qualifies", "outputs": [{"slot_id", "index", "status"}],
-                         "verdicts": [{"check_id", "slot_id", "verdict", "score"}]}}
+      {"kind": "result", "attempt_id", "state", "run_config_version", "explanation", "explanation_text",
+       "error_details": {"state": "not_recorded"}
+                        | {"state": "recorded", "phase", "code", "message", "node_id", "prose"},
+       "result": null | {"evidence", "qualifies", "aggregates", "checks",
+                         "outputs": [{"slot_id", "index", "status", "scores", "detections", "checks", "image"}],
+                         "verdicts": [{"check_id", "label", "kind", "scope", "measure", "threshold", "slot_id",
+                                       "verdict", "score"}]}}
 
-  `state` is `running`, `complete` or `interrupted`. `explanation` is the closed code of a failed run
-  (`comfyui_unreachable`, `render_failed`, and the rest of the fixed vocabulary) or null. `result` is null while the
-  attempt has none. `evidence` is `placeholder` or `unrecorded`. `status` is the slot status vocabulary. `verdict` is
-  `passed`, `failed` or `unverified`, one row per check and slot (`slot_id` null for an aggregate check). `score` is the
-  number the check's measure scored in that slot (or the aggregate) when the check is judged on a score and the result
-  is not placeholder evidence, otherwise null. No axis name, detection element, evidence reference, label, engine
-  message, host path or image appears. An id that names no attempt, or is not shaped like one, is refused with reason
-  `not_found`, and arguments that do not validate with `invalid_input`.
+  `state` is `running`, `complete` or `interrupted`. `explanation` is the closed code of a failed run and
+  `explanation_text` its words, both null otherwise. `error_details` is what the engine recorded of a failure or of
+  unscored outputs, each field null where the record states none: the failure's `phase`, `code`, `message` and
+  `node_id` and the manifest's `prose` object. `not_recorded` says the attempt kept none. `aggregates`, each output's
+  `scores` (axis to number) and `detections` (`[{"element", "evidence"}]`) are what the attempt retained, null where it
+  retained none. An output's `checks` is the engine's own per-output checks as the manifest recorded them,
+  `[{"name", "status", "reason"}]` with `status` `passed`, `failed` or `unverified` and `reason` null where none was
+  recorded (an unverified check may say why, as `analyst_not_configured`), `[]` where the engine recorded an empty list
+  for the output and null where the output states no checks or is missing. The result's own `checks` is the manifest's
+  aggregate map, each check name to `{"status", "passed", "failed", "unverified"}` with the last three the engine's
+  counts, `{}` where it recorded none. Both are evidence apart from the Studio `verdicts` and change none of them.
+  `image` is
+  `{"state": "available", "attempt_id", "slot_id"}` when `read_image` can return the slot's retained image and
+  `{"state": "unavailable"}` otherwise. A verdict row carries its check's recorded
+  `label`, `kind`, `scope`, `measure` and `threshold` beside the `verdict` (`passed`, `failed` or `unverified`) and
+  the `score` the check's measure scored when it is judged on a score and the result is not placeholder evidence. An
+  id that names no attempt, or is not shaped like one, is refused with reason `not_found`, and arguments that do not
+  validate with `invalid_input`.
 - `list_main_revisions` (no arguments) answers `{"revisions": [{"number", "source_attempt", "run_config_version"}]}`
   oldest first, and `{"revisions": []}` while Main is empty.
+- `read_main_revision` takes `{"number": int}` and answers `{"kind": "revision", "number", "source_attempt",
+  "run_config_version", "evaluation_version", "verdicts": [{"check_id", "label", "kind", "scope", "slot_id",
+  "verdict"}], "outputs": [{"slot_id", "index", "status", "scores", "detections", "image"}], "aggregates"}` from the
+  revision's recorded evidence. A number with no revision is refused with `not_found`.
 - `list_forks` (no arguments) answers `{"forks": [...]}` in the order of the fork list route: a readable fork is
-  `{"state": "ready", "fork_id", "origin_attempt_id", "run_config_version", "created_at"}` and a damaged one is
-  `{"state": "damaged", "fork_id"}`. There is no title, status sentence, link or error text.
-- A failure to read what a projection needs (an unreadable attempt record, an unreadable Main) is a refusal with reason
+  `{"state": "ready", "fork_id", "title", "origin_attempt_id", "run_config_version", "created_at"}` where `title` is the
+  one the operator sees, and a damaged one is `{"state": "damaged", "fork_id"}`.
+- A failure to read what an operation needs (an unreadable attempt record, an unreadable Main) is a refusal with reason
   `unavailable` in words, and the reply and the project carry on.
 """
 
@@ -63,8 +78,6 @@ LABEL = "PLANT-label-71d2"
 RAW_RECORD = "PLANT-raw-record-71d2"
 
 PLANTED = {
-    "purpose": PURPOSE,
-    "filename": FILENAME,
     "fork title": FORK_TITLE,
     "score axis": AXIS,
     "detection element": ELEMENT,
@@ -73,7 +86,7 @@ PLANTED = {
     "revision label": LABEL,
     "engine message": DIAGNOSTIC,
 }
-"""Each operator- or engine-authored field the studio holds, with the value planted in it."""
+"""Each field the studio holds, with the value planted in it, for the agent to read where it is recorded."""
 
 WORKFLOW = json.dumps(
     {
@@ -149,7 +162,7 @@ def plant_revision_evidence(attempt_id: str) -> dict[str, object]:
                 "image": None,
             }
         ],
-        "aggregates": None,
+        "aggregates": {AXIS: 0.9},
     }
     return evidence
 

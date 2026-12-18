@@ -1,4 +1,4 @@
-"""What the Studio Agent can read and write: its three operations, observed through real routes and real Git.
+"""What the Studio Agent can read and write: its operations, observed through real routes and real Git.
 
 The fake at the agent boundary calls each operation as a tool call would; everything behind it is the studio's own.
 """
@@ -6,6 +6,7 @@ The fake at the agent boundary calls each operation as a tool call would; everyt
 import json
 import logging
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -31,7 +32,7 @@ from proposal_support import (
     version_ids,
     workflow_text,
 )
-from thread_support import PNG, attach, entries, repository_state, set_role
+from thread_support import PNG, attach, entries, repository_state
 from trellis_studio.agent.operations import OPERATION_NAMES
 
 AGENT_IDENTITY = "Trellis Studio Agent <studio-agent@localhost>"
@@ -55,31 +56,24 @@ def view(session: Session, version_id: str) -> dict[str, object]:
     return body
 
 
-def test_the_agent_lists_references_by_identifier_media_type_and_role_only(
+def test_the_agent_lists_each_reference_with_its_original_purpose_file_name_and_media_type(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     session = start_session(start_server, tmp_path, FakeNodeTypes())
-    attached = attach(session.http, "warm sunset tones", filename="dusk.png", role="palette").json()
+    purpose = "Warm sunset tones, but keep the horizon cool & quiet."
+    attached = attach(session.http, purpose, filename="dusk.png").json()
 
     result = session.reply.call("list_references")
 
     assert result.refused is False
-    assert result.content == {"references": [{"id": attached["id"], "media_type": "image/png", "role": "palette"}]}
-    listed = json.dumps(result.content)
-    assert "warm sunset tones" not in listed and "dusk.png" not in listed
-    assert PNG[8:].decode() not in listed
-
-
-def test_a_role_the_operator_changes_is_what_the_agent_lists_next(start_server: StartServer, tmp_path: Path) -> None:
-    """Slice #228, R4 and story criterion 4: the change reaches the agent's listing at once."""
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    attached = attach(session.http, "warm sunset tones", role="palette").json()
-
-    changed = set_role(session.http, attached["id"], "structure")
-    result = session.reply.call("list_references")
-
-    assert changed.status_code == 200, changed.text
-    assert result.content == {"references": [{"id": attached["id"], "media_type": "image/png", "role": "structure"}]}
+    (listed,) = cast(list[dict[str, Any]], result.content["references"])
+    assert {key: listed[key] for key in ("id", "purpose", "filename", "media_type")} == {
+        "id": attached["id"],
+        "purpose": purpose,
+        "filename": "dusk.png",
+        "media_type": "image/png",
+    }
+    assert PNG[8:].decode() not in json.dumps(result.content)
 
 
 def two_slot_workflow() -> dict[str, object]:
@@ -91,22 +85,24 @@ def two_slot_workflow() -> dict[str, object]:
     return document | {"nodes": [*nodes, palette]}
 
 
-def test_with_two_roles_an_agent_that_binds_by_role_drafts_each_reference_into_its_intended_slot(
+def test_an_agent_that_reads_the_purposes_drafts_each_reference_into_its_intended_slot(
     start_server: StartServer, tmp_path: Path
 ) -> None:
-    """Slice #223, story criterion 6: the operator names no file; the fake agent chooses by role alone."""
+    """The operator names no file; the fake agent chooses by the free-text purpose alone."""
     session = start_session(start_server, tmp_path, FakeNodeTypes())
-    structure = attach(session.http, "the lighthouse outline", role="structure").json()["id"]
-    palette = attach(session.http, "warm sunset tones", role="palette").json()["id"]
+    structure = attach(session.http, "the lighthouse outline").json()["id"]
+    palette = attach(session.http, "warm sunset tones").json()["id"]
 
-    listed = session.reply.call("list_references").content["references"]
-    assert isinstance(listed, list)
-    by_role = {item["role"]: item["id"] for item in listed}
+    listed = cast(list[dict[str, Any]], session.reply.call("list_references").content["references"])
+    by_purpose = {item["purpose"]: item["id"] for item in listed}
     drafted = session.reply.call(
         "draft_run_config",
         draft_input(
             workflow=two_slot_workflow(),
-            bindings=[(by_role["palette"], "Palette"), (by_role["structure"], "Structure")],
+            bindings=[
+                (by_purpose["warm sunset tones"], "Palette"),
+                (by_purpose["the lighthouse outline"], "Structure"),
+            ],
         ),
     )
 
@@ -271,24 +267,28 @@ def test_a_draft_must_revise_the_newest_version_and_a_stale_one_is_refused_witho
     assert len(version_ids(session.http)) == 3
 
 
-def test_reading_a_version_gives_its_run_config_and_a_workflow_summary_without_text_or_paths(
+def test_reading_a_version_gives_its_run_config_and_a_light_workflow_summary_that_leads_to_the_original_text(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     session = start_session(start_server, tmp_path, FakeNodeTypes())
     document = workflow_document()
+    prompt = "Golden-hour lighthouse, caf\u00e9 \u706f\u53f0"
+    path = "/home/me/models/Mon mod\u00e8le.safetensors"
     document["nodes"].append(  # type: ignore[attr-defined]
         {
             "id": 9,
             "type": "KSampler",
-            "title": "CANARY-TITLE-ALLOWED",
+            "title": "Sampler with a title",
             "inputs": [],
             "outputs": [],
-            "widgets_values": ["CANARY-PROMPT-52", 20, True, 0.5, "/home/me/models/CANARY-PATH-52.safetensors"],
+            "widgets_values": [prompt, 20, True, 0.5, path],
         }
     )
-    first = saved(session.http, save_body(json.dumps(document), seeds=[4], output_count=1))
+    stored = json.dumps(document)
+    first = saved(session.http, save_body(stored, seeds=[4], output_count=1))
 
     result = session.reply.call("read_proposal_version", {"version_id": None})
+    original = session.reply.call("read_workflow_text", {"version_id": None, "offset": None})
 
     assert result.refused is False and result.content["kind"] == "version"
     assert result.content["id"] == identifier(first) and result.content["source"] == "operator"
@@ -298,18 +298,16 @@ def test_reading_a_version_gives_its_run_config_and_a_workflow_summary_without_t
     assert isinstance(summary, dict)
     assert summary["image_slots"] == ["Structure"]
     nodes = {node["id"]: node for node in summary["nodes"]}
-    assert nodes["4"] == {
-        "id": "4",
-        "type": "LoadImage",
-        "title": "Structure",
-        "widget_values": [],
-        "text_values_withheld": 0,
-    }
-    assert nodes["9"]["widget_values"] == [20, True, 0.5]
-    assert nodes["9"]["text_values_withheld"] == 2
+    assert nodes["4"] == {"id": "4", "type": "LoadImage", "title": "Structure", "widget_values": []}
+    assert nodes["9"]["title"] == "Sampler with a title"
+    assert nodes["9"]["widget_values"] == [prompt, 20, True, 0.5, path]
     assert summary["links"] == [{"from_node": "4", "to_node": "8", "type": "IMAGE"}]
-    assert "CANARY-PROMPT-52" not in json.dumps(result.content)
-    assert "CANARY-PATH-52" not in json.dumps(result.content)
+    assert original.refused is False
+    text = str(original.content["text"])
+    assert summary["original_characters"] == len(stored)
+    assert text == stored  # json.dumps escapes the Unicode, so the exact stored string is the comparison
+    parsed_nodes = {str(node["id"]): node for node in json.loads(text)["nodes"]}
+    assert parsed_nodes["9"]["widgets_values"] == [prompt, 20, True, 0.5, path]
 
 
 def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_ref_but_the_proposal_for_a_draft(
@@ -322,11 +320,13 @@ def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_re
         "list_references": (None, False),
         "read_proposal_version": ({"version_id": identifier(first)}, False),
         "draft_run_config": (complete_draft(reference, based_on=identifier(first)), True),
-        "list_trusted_handles": (None, False),
         "read_result": ({"attempt_id": "0" * 32}, False),
         "list_main_revisions": (None, False),
         "list_forks": (None, False),
         "list_installed_resources": ({"kind": None}, False),
+        "read_workflow_text": ({"version_id": identifier(first), "offset": None}, False),
+        "read_main_revision": ({"number": 1}, False),
+        "read_image": ({"reference_id": reference, "attempt_id": None, "slot_id": None}, False),
     }
     assert set(calls) == set(OPERATION_NAMES)
     unchanged = repository_state(session.project)
@@ -336,7 +336,8 @@ def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_re
         before = refs(session.project)
         result = session.reply.call(name, arguments)
 
-        assert result.refused is (name == "read_result"), name  # no attempt exists here, which is refused in words
+        # No attempt and no Main revision exist here, which is refused in words.
+        assert result.refused is (name in {"read_result", "read_main_revision"}), name
         after = refs(session.project)
         assert {ref for ref in after if after[ref] != before.get(ref)} == ({PROPOSAL_REF} if writes else set()), name
         assert repository_state(session.project) == unchanged, name
@@ -373,17 +374,20 @@ def test_nothing_the_agent_sends_or_reads_is_logged_beyond_operation_names_and_c
     draft["checks"][0]["label"] = "CANARY-LABEL-77"  # type: ignore[index]
 
     session.reply.call("list_references")
-    session.reply.call("list_trusted_handles")
     session.reply.call("read_result", {"attempt_id": "CANARY-ATTEMPT-77"})
     session.reply.call("list_main_revisions")
     session.reply.call("list_forks")
     session.reply.call("list_installed_resources", {"kind": None})
     saved_draft = session.reply.call("draft_run_config", draft)
     session.reply.call("read_proposal_version", {"version_id": None})
+    original = session.reply.call("read_workflow_text", {"version_id": None, "offset": None})
+    session.reply.call("read_main_revision", {"number": 1})
+    session.reply.call("read_image", {"reference_id": reference, "attempt_id": None, "slot_id": None})
     malformed = draft_input(based_on=str(saved_draft.content["version_id"])) | {"seeds": "CANARY-BAD-77"}
     session.reply.call("draft_run_config", malformed)
 
     assert saved_draft.refused is False
+    assert "CANARY-WIDGET-77" in str(original.content["text"])  # read in full, and still never logged
     assert "CANARY" not in caplog.text
     assert "CANARY" not in json.dumps(entries(session.http))
     for name in OPERATION_NAMES:

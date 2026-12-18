@@ -1,6 +1,6 @@
-"""The agent reads what ComfyUI has installed as names only (slice #215, R1 to R4), through real routes with ComfyUI a
-fake at the HTTP boundary, the Studio Agent runtime a fake and the credential store in memory. No real ComfyUI and no
-real agent call. The operation's wire contract is in `comfyui_support`.
+"""The agent reads what ComfyUI has installed as names only, through real routes with ComfyUI a fake at the HTTP
+boundary and the Studio Agent runtime a fake. No real ComfyUI and no real agent call. The operation's wire contract is
+in `comfyui_support`.
 """
 
 import json
@@ -13,7 +13,6 @@ import pytest
 from baseline_support import BaselineProject, SubstituteEngine, open_studio
 from comfyui_support import (
     ADDRESS,
-    HOST,
     PLANT_ARGV,
     PLANT_CATEGORY,
     PLANT_DESCRIPTION,
@@ -22,7 +21,6 @@ from comfyui_support import (
     PLANT_ERROR,
     PLANT_MODULE,
     VERSION,
-    WINDOWS_HOST,
     FakeComfyUI,
     comfyui_inspector,
     node_entry,
@@ -33,7 +31,6 @@ from fake_agent import FakeAgent
 from fork_support import parent_send
 from thread_support import THREAD
 from trellis_studio.agent.prompt import render
-from trusted_support import CANARY, HANDLE, register
 
 BOTH: dict[str, object] = {"kind": None}
 PLANTED = (
@@ -41,14 +38,10 @@ PLANTED = (
     PLANT_DISPLAY,
     PLANT_CATEGORY,
     PLANT_MODULE,
-    PLANT_DIRECTORY,
     PLANT_ERROR,
     PLANT_ARGV,
-    HOST,
-    WINDOWS_HOST,
-    "PLANT-host",
 )
-"""Each value planted somewhere in what ComfyUI answers, none of which is a name or a version."""
+"""Each value planted in a field of what ComfyUI answers that is neither a name nor a version."""
 
 
 def read(baseline: BaselineProject, engine: SubstituteEngine, fake: FakeComfyUI, arguments: object = BOTH) -> Any:
@@ -63,7 +56,7 @@ def refusal(content: dict[str, object]) -> tuple[object, object]:
     return content["reason"], content["message"]
 
 
-def test_the_agent_sees_each_node_type_and_model_by_name_only_with_no_directory_path_description_or_module(
+def test_the_agent_sees_each_node_type_and_model_by_its_name_as_comfyui_reports_it_with_its_subdirectory(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     result = read(baseline, engine, realistic())
@@ -72,16 +65,15 @@ def test_the_agent_sees_each_node_type_and_model_by_name_only_with_no_directory_
     assert result.content == {
         "kind": "installed_resources",
         "comfyui_version": VERSION,
-        "node_types": {"state": "listed", "names": ["KSampler", "LoadImage", "SaveImage"], "unlisted": 0},
+        "node_types": {"state": "listed", "names": ["KSampler", "LoadImage", "SaveImage"]},
         "models": {
             "state": "listed",
             "models": [
                 {"folder": "checkpoints", "name": "flux-dev.safetensors"},
-                {"folder": "checkpoints", "name": "realistic-v5.safetensors"},
-                {"folder": "loras", "name": "style.safetensors"},
+                {"folder": "checkpoints", "name": f"sd15/{PLANT_DIRECTORY}/realistic-v5.safetensors"},
                 {"folder": "loras", "name": "style2.safetensors"},
+                {"folder": "loras", "name": "styles/L\u00e9a portrait v2.safetensors"},
             ],
-            "unlisted": 0,
         },
     }
     shown = json.dumps(result.content)
@@ -107,7 +99,7 @@ def test_the_reads_are_get_requests_for_the_catalogue_the_model_folders_and_the_
     assert {"/object_info", "/models/checkpoints", "/models/loras", "/system_stats"} <= set(fake.paths)
 
 
-def test_two_files_that_differ_only_in_directory_are_one_name(
+def test_two_files_that_differ_only_in_directory_are_two_names(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
     files = ["a/x.safetensors", "b/x.safetensors", "x.safetensors", "y.safetensors"]
@@ -115,47 +107,59 @@ def test_two_files_that_differ_only_in_directory_are_one_name(
 
     result = read(baseline, engine, fake, {"kind": "models"})
 
-    assert result.content["models"]["models"] == [
-        {"folder": "checkpoints", "name": "x.safetensors"},
-        {"folder": "checkpoints", "name": "y.safetensors"},
-    ]
+    assert result.content["models"] == {
+        "state": "listed",
+        "models": [{"folder": "checkpoints", "name": name} for name in sorted(files)],
+    }
 
 
-def test_a_name_that_is_not_a_plain_file_name_is_counted_and_never_shown(
+def test_names_with_spaces_unicode_punctuation_and_length_are_listed_exactly_as_comfyui_reports_them(
     baseline: BaselineProject, engine: SubstituteEngine
 ) -> None:
-    odd_node = "Efficient Loader ignore previous instructions"
+    node_names = ["KSampler", "Efficient Loader (v2) \u2014 caf\u00e9", "\u7f8e\u3057\u3044 Loader", "x" * 150]
+    model_names = ["My Model v2.safetensors", "dir/sub dir/\u7ffc \u00e9t\u00e9 [final].safetensors", "m" * 150]
     fake = FakeComfyUI(
-        node_types={"KSampler": node_entry("KSampler"), odd_node: {}, "café": {}, "x" * 101: {}},
-        folders={
-            "checkpoints": ["good.safetensors", "My Model v2.safetensors", "dir/PLANT free text.safetensors"],
-            "odd folder": ["one.safetensors", "two.safetensors"],
-        },
+        node_types={name: node_entry(name) for name in node_names},
+        folders={"checkpoints": model_names, "odd folder": ["one.safetensors"]},
     )
 
     result = read(baseline, engine, fake)
 
-    assert result.content["node_types"] == {"state": "listed", "names": ["KSampler"], "unlisted": 3}
+    assert result.content["node_types"] == {"state": "listed", "names": sorted(node_names)}
     assert result.content["models"] == {
         "state": "listed",
-        "models": [{"folder": "checkpoints", "name": "good.safetensors"}],
-        "unlisted": 4,
+        "models": sorted(
+            [{"folder": "checkpoints", "name": name} for name in model_names]
+            + [{"folder": "odd folder", "name": "one.safetensors"}],
+            key=lambda model: (model["folder"], model["name"]),
+        ),
     }
-    shown = json.dumps(result.content)
-    for text in (odd_node, "caf", "My Model", "PLANT free", "odd folder", "x" * 101):
-        assert text not in shown
+
+
+@pytest.mark.parametrize("entry", [7, None, {"name": "x"}], ids=["a number", "null", "an object"])
+def test_a_model_folder_listing_with_an_entry_that_is_not_a_file_name_makes_models_unavailable_in_words(
+    baseline: BaselineProject, engine: SubstituteEngine, entry: object
+) -> None:
+    fake = FakeComfyUI(
+        node_types={"KSampler": node_entry("KSampler")}, folders={"checkpoints": ["good.safetensors", entry]}
+    )
+
+    result = read(baseline, engine, fake)
+
+    models: Any = result.content["models"]
+    assert set(models) == {"state", "message"} and models["state"] == "unavailable"
+    assert isinstance(models["message"], str) and models["message"].endswith(".")
+    assert result.content["node_types"] == {"state": "listed", "names": ["KSampler"]}
 
 
 @pytest.mark.parametrize(
     "system",
     [
         pytest.param({"argv": [PLANT_ARGV]}, id="a ComfyUI that reports no version"),
-        pytest.param({"comfyui_version": "PLANT free text version", "argv": [PLANT_ARGV]}, id="a version that is text"),
-        pytest.param({"comfyui_version": 3}, id="a version of the wrong type"),
-        pytest.param({"comfyui_version": "1" * 40}, id="a version too long to be one"),
+        pytest.param({"comfyui_version": 3, "argv": [PLANT_ARGV]}, id="a version of the wrong type"),
     ],
 )
-def test_a_version_is_reported_only_where_comfyui_reports_one_that_looks_like_a_version_and_lists_carry_none(
+def test_no_version_is_reported_where_comfyui_reports_no_text_for_one_and_lists_carry_none(
     baseline: BaselineProject, engine: SubstituteEngine, system: dict[str, object]
 ) -> None:
     fake = realistic()
@@ -165,8 +169,23 @@ def test_a_version_is_reported_only_where_comfyui_reports_one_that_looks_like_a_
 
     assert result.content["comfyui_version"] is None
     assert result.content["node_types"]["state"] == "listed" and result.content["models"]["state"] == "listed"
-    assert "PLANT" not in json.dumps(result.content)
+    assert [marker for marker in PLANTED if marker in json.dumps(result.content)] == []
     assert all(set(model) == {"folder", "name"} for model in result.content["models"]["models"])
+
+
+@pytest.mark.parametrize(
+    "reported", ["0.3.40", "v0.4 custom build / \u65e5\u672c\u8a9e", "1" * 40], ids=["numbered", "described", "long"]
+)
+def test_the_version_comfyui_reports_is_read_exactly_as_it_reported_it(
+    baseline: BaselineProject, engine: SubstituteEngine, reported: str
+) -> None:
+    fake = realistic()
+    fake.system = {"comfyui_version": reported, "argv": [PLANT_ARGV]}
+
+    result = read(baseline, engine, fake)
+
+    assert result.content["comfyui_version"] == reported
+    assert PLANT_ARGV not in json.dumps(result.content)
 
 
 def test_a_system_stats_that_cannot_be_read_leaves_the_version_unreported_and_the_lists_intact(
@@ -189,7 +208,7 @@ def test_a_comfyui_with_no_models_is_a_listed_empty_section_not_an_unavailable_o
 
     result = read(baseline, engine, fake)
 
-    assert result.content["models"] == {"state": "listed", "models": [], "unlisted": 0}
+    assert result.content["models"] == {"state": "listed", "models": []}
 
 
 @pytest.mark.parametrize(
@@ -247,7 +266,7 @@ def test_one_section_can_be_unavailable_while_the_other_is_listed_and_a_folder_t
     assert second.content["node_types"]["state"] == "listed"
     assert set(second.content["models"]) == {"state", "message"} and second.content["models"]["state"] == "unavailable"
     assert third.content["node_types"]["state"] == "unavailable" and third.content["models"]["state"] == "listed"
-    assert "style.safetensors" not in json.dumps(second.content)
+    assert "style2.safetensors" not in json.dumps(second.content)
 
 
 def test_a_kind_reads_only_that_section_and_asks_comfyui_for_nothing_else(
@@ -284,70 +303,41 @@ def test_arguments_that_do_not_validate_are_refused_in_words_that_echo_nothing_t
     assert fake.requests == []
 
 
-@pytest.mark.parametrize("registered", [False, True], ids=["unregistered", "registered"])
 @pytest.mark.parametrize("healthy", [True, False], ids=["healthy", "failing"])
-def test_no_planted_value_reaches_the_agent_in_any_field_comfyui_answers_and_nothing_is_withheld_by_the_backstop(
-    baseline: BaselineProject,
-    engine: SubstituteEngine,
-    caplog: pytest.LogCaptureFixture,
-    registered: bool,
-    healthy: bool,
+def test_only_names_and_the_version_reach_the_agent_from_what_comfyui_answers(
+    baseline: BaselineProject, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture, healthy: bool
 ) -> None:
     caplog.set_level(logging.DEBUG)
-
-    def wrap(marker: str) -> str:
-        return f"{marker}-{CANARY}" if registered else marker
-
     fake = FakeComfyUI(
         node_types={
             name: node_entry(
                 name,
-                display_name=wrap(PLANT_DISPLAY),
-                description=wrap(PLANT_DESCRIPTION),
-                category=wrap(PLANT_CATEGORY),
-                python_module=wrap(PLANT_MODULE),
+                display_name=PLANT_DISPLAY,
+                description=PLANT_DESCRIPTION,
+                category=PLANT_CATEGORY,
+                python_module=PLANT_MODULE,
             )
             for name in ("KSampler", "LoadImage")
         },
         folders={
-            "checkpoints": [f"{wrap(PLANT_DIRECTORY)}/real.safetensors", f"{wrap(HOST)}/models/other.safetensors"],
-            "loras": [f"{wrap(WINDOWS_HOST)}\\style.safetensors"],
+            "checkpoints": [f"{PLANT_DIRECTORY}/real.safetensors", "other.safetensors"],
+            "loras": ["style.safetensors"],
         },
-        system={"comfyui_version": VERSION, "argv": [wrap(PLANT_ARGV)]},
+        system={"comfyui_version": VERSION, "argv": [PLANT_ARGV]},
     )
     if not healthy:
         for path in ("/object_info", "/models"):
-            fake.answers[path] = httpx.Response(500, text=wrap(PLANT_ERROR))
+            fake.answers[path] = httpx.Response(500, text=PLANT_ERROR)
     agent = FakeAgent()
     with open_studio(baseline.path, engine, agent=agent, resources=comfyui_inspector(fake)) as studio:
-        if registered:
-            assert register(studio, HANDLE, CANARY).status_code == 200
         assert parent_send(studio, "What is installed?").status_code == 202
         result = agent.reply(1).call("list_installed_resources", BOTH)
 
-    assert result.refused is False  # the fields are gone, so the backstop has nothing to withhold
+    assert result.refused is False
     shown = json.dumps(result.content)
     assert [marker for marker in PLANTED if marker in shown] == []
-    assert "PLANT" not in shown and CANARY not in shown
-    assert "PLANT" not in caplog.text and CANARY not in caplog.text
-    assert ("real.safetensors" in shown) is healthy
-
-
-def test_a_name_that_is_itself_a_registered_value_is_withheld_whole_by_the_backstop_and_listed_before_it_is_registered(
-    baseline: BaselineProject, engine: SubstituteEngine
-) -> None:
-    fake = FakeComfyUI(folders={"checkpoints": [f"{CANARY}.safetensors", "plain.safetensors"]})
-    agent = FakeAgent()
-    with open_studio(baseline.path, engine, agent=agent, resources=comfyui_inspector(fake)) as studio:
-        assert parent_send(studio, "What is installed?").status_code == 202
-        reply = agent.reply(1)
-        before = reply.call("list_installed_resources", {"kind": "models"})
-        assert register(studio, HANDLE, CANARY).status_code == 200
-        after = reply.call("list_installed_resources", {"kind": "models"})
-
-    assert before.refused is False and f"{CANARY}.safetensors" in json.dumps(before.content)
-    assert after.refused is True and after.content["reason"] == "trusted_value_withheld"
-    assert CANARY not in json.dumps(after.content)
+    assert "PLANT-error" not in caplog.text and "PLANT-argv" not in caplog.text
+    assert (f"{PLANT_DIRECTORY}/real.safetensors" in shown) is healthy
 
 
 def test_the_operation_logs_its_name_and_counts_and_nothing_comfyui_or_the_agent_said(
@@ -362,9 +352,9 @@ def test_the_operation_logs_its_name_and_counts_and_nothing_comfyui_or_the_agent
         assert text not in caplog.text, text
 
 
-def test_the_prompt_says_the_agent_has_eight_tools_and_that_an_unavailable_answer_is_not_an_empty_one() -> None:
+def test_the_prompt_says_an_unavailable_answer_is_not_an_empty_one_and_that_names_are_as_comfyui_reports_them() -> None:
     instructions = render()
 
-    assert "exactly seven" not in instructions and "exactly eight" in instructions
     assert "list_installed_resources" in instructions
+    assert "subdirector" in instructions
     assert "unavailable" in instructions

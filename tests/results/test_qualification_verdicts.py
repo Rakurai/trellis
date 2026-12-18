@@ -1,6 +1,6 @@
 """Qualifying a baseline result against its checks (slice #86, R1-R7), through real routes with the substitute engine
-as a separate process. The substitute reports numbers and aggregates only, and no detections, as the engine does; every
-verdict is Trellis's.
+as a separate process. The substitute reports numbers and aggregates only, with no recorded detection observations;
+every verdict is Trellis's.
 
 The engine's fixture default scores `aesthetic` 0.8125 and `adherence` 0.5 for its one output unless a test shapes the
 report, and any other axis 0.0, as the engine's placeholder scorer does.

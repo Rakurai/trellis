@@ -65,7 +65,6 @@ from trellis_studio.thread import (
     prefix_view,
     read_prefix,
 )
-from trellis_studio.trusted import TrustedStore
 
 logger = logging.getLogger("trellis_studio")
 
@@ -248,12 +247,10 @@ class ForkService:
         attempts: AttemptStore,
         references: ReferenceStore,
         node_types: NodeTypeSource,
-        trusted: TrustedStore,
         evidence: EvidenceReader,
         resources: ResourceSource,
         agent: AgentRuntime | None = None,
     ) -> None:
-        self._trusted = trusted
         self._evidence = evidence
         self._resources = resources
         self._agent = agent
@@ -342,10 +339,17 @@ class ForkService:
         return ForkList(forks=entries)
 
     async def fork_records(self) -> list[ReadyForkRecord | DamagedForkRecord]:
-        """The same forks in the same order as the list, as the facts the Studio Agent may read of each."""
+        """The same forks in the same order as the list, as the facts the Studio Agent reads of each, with the title the
+        operator sees."""
         ready, damaged = await self._ordered()
         records: list[ReadyForkRecord | DamagedForkRecord] = [
-            ReadyForkRecord(name, record.origin.attempt_id, record.origin.run_config_version, record.created_at)
+            ReadyForkRecord(
+                name,
+                record.origin.attempt_id,
+                record.origin.run_config_version,
+                record.created_at,
+                self._shown_title(record),
+            )
             for name, record in ready
         ]
         records.extend(DamagedForkRecord(name) for name in damaged)
@@ -459,14 +463,10 @@ class ForkService:
                 directory,
                 directory / "agent",
                 self._agent,
-                lambda drafts: StudioOperations(
-                    self._references, line, drafts, self._trusted, self._evidence, self._resources
-                ),
+                lambda drafts: StudioOperations(self._references, line, drafts, self._evidence, self._resources),
                 thread_id=fork_id,
                 title=title,
-                rebuilds_session=True,
                 on_change=self._thread_changed,
-                trusted=self._trusted,
             )
         return self._threads[fork_id]
 

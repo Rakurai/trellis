@@ -1,18 +1,25 @@
-"""What the agent is shown of the studio's records: typed models holding identifiers, closed vocabularies and numbers.
+"""What the agent is shown of the studio's records: typed models built field by field from the records themselves.
 
-Each model is built field by field from a record, never by removing keys from one, so a field added to a record later
-reaches the agent only when it is added here on purpose.
+Recorded text, labels, names and numbers are carried exactly as stored. A field reaches the agent when it is added here
+on purpose, and an optional record the engine stated appears only where it stated one.
 """
 
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints, TypeAdapter, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
+from trellis_studio.approval import ErrorDetailsView
 from trellis_studio.attempt_store import AttemptState, SlotStatus
 from trellis_studio.explanations import Explanation
 from trellis_studio.qualification import Verdict
-from trellis_studio.references import ReferenceRole, ReferenceView
-from trellis_studio.run_config import ReferenceBinding
+from trellis_studio.recorded_evidence import (
+    CheckSummary,
+    DetectionObservation,
+    RecordedCheck,
+    RecordedMissingEvidence,
+)
+from trellis_studio.references import ReferenceView
+from trellis_studio.run_config import ReferenceBinding, Threshold
 
 
 class _Projection(BaseModel):
@@ -20,58 +27,86 @@ class _Projection(BaseModel):
 
 
 class ReferenceListing(_Projection):
-    """A reference as the agent sees it: which one, what kind of image, and the role the operator gave it."""
+    """A reference as the agent sees it: which one, what the operator wrote it is for, its file and its media type."""
 
     id: str
+    purpose: str
+    filename: str
     media_type: str
-    role: ReferenceRole
 
     @classmethod
     def of(cls, reference: ReferenceView) -> "ReferenceListing":
-        return cls(id=reference.id, media_type=reference.media_type, role=reference.role)
+        return cls(
+            id=reference.id,
+            purpose=reference.purpose,
+            filename=reference.filename,
+            media_type=reference.media_type,
+        )
 
 
 class BindingListing(_Projection):
-    """A binding as the agent sees it: which reference feeds which slot, without the operator's purpose."""
+    """A binding as the agent sees it: which reference feeds which slot, and the purpose the operator gave it."""
 
     reference_id: str
+    purpose: str
     slot: str
 
     @classmethod
     def of(cls, binding: ReferenceBinding) -> "BindingListing":
-        return cls(reference_id=binding.reference_id, slot=binding.slot)
+        return cls(reference_id=binding.reference_id, purpose=binding.purpose, slot=binding.slot)
 
 
-Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$", max_length=128)]
-"""A name the studio generated or validated as an identifier. A value that is not one cannot be projected."""
-
-_IDENTIFIER = TypeAdapter(Identifier)
+StoredIdentifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$", max_length=128)]
+"""The shape of an identifier the studio generated for a fork, its origin attempt and its run config version."""
 
 
-def _conforms(value: str) -> bool:
-    try:
-        _IDENTIFIER.validate_python(value)
-    except ValidationError:
-        return False
-    return True
+class AvailableImage(_Projection):
+    """A retained image `read_image` returns for this attempt and slot."""
+
+    state: Literal["available"] = "available"
+    attempt_id: str
+    slot_id: str
 
 
-def identifier_or(value: str, placeholder: str) -> str:
-    """The value when it is an identifier, otherwise the positional placeholder, so nothing of it reaches the agent."""
-    return value if _conforms(value) else placeholder
+class UnavailableImage(_Projection):
+    state: Literal["unavailable"] = "unavailable"
+
+
+OutputImage = AvailableImage | UnavailableImage
+
+
+class ReadDetection(_Projection):
+    element: str
+    evidence: str
 
 
 class ResultOutput(_Projection):
-    slot_id: Identifier
+    """One output slot of an attempt. `scores`, `detections` and `checks` are None where the slot has no record of any.
+    The remaining fields are the engine's optional observations, present only where it stated them."""
+
+    slot_id: str
     index: int
     status: SlotStatus
+    scores: dict[str, float] | None
+    detections: list[ReadDetection] | None
+    checks: list[RecordedCheck] | None
+    image: OutputImage
+    recorded_detections: dict[str, DetectionObservation] | None = Field(default=None, exclude_if=lambda v: v is None)
+    missing_evidence: list[RecordedMissingEvidence] | None = Field(default=None, exclude_if=lambda v: v is None)
+    metrics: dict[str, float] | None = Field(default=None, exclude_if=lambda v: v is None)
+    unreadable_evidence: list[str] = Field(default_factory=list, exclude_if=lambda names: not names)
 
 
 class ResultVerdict(_Projection):
     """One check judged in one slot, or in the aggregate when `slot_id` is null."""
 
-    check_id: Identifier
-    slot_id: Identifier | None
+    check_id: str
+    label: str
+    kind: Literal["required", "optional"]
+    scope: Literal["per_output", "aggregate"]
+    measure: str | None
+    threshold: Threshold | None
+    slot_id: str | None
     verdict: Verdict
     score: float | None
 
@@ -79,38 +114,76 @@ class ResultVerdict(_Projection):
 class ResultBody(_Projection):
     evidence: Literal["placeholder", "unrecorded", "measured", "unjudged", "unfamiliar"]
     qualifies: bool
+    aggregates: dict[str, float] | None
+    checks: dict[str, CheckSummary]
     outputs: list[ResultOutput]
     verdicts: list[ResultVerdict]
+    unreadable_evidence: list[str] = Field(default_factory=list, exclude_if=lambda names: not names)
 
 
 class ResultReading(_Projection):
-    """What an attempt came to: its state, the closed code of a failed run, and its judged result."""
+    """What an attempt came to: its state, the closed code of a failed run in words, what the engine recorded of the
+    failure, and its judged result."""
 
     kind: Literal["result"] = "result"
-    attempt_id: Identifier
+    attempt_id: str
     state: AttemptState
-    run_config_version: Identifier
+    run_config_version: str
     explanation: Explanation | None
+    explanation_text: str | None
+    error_details: ErrorDetailsView
     result: ResultBody | None
 
 
 class MainRevisionListing(_Projection):
     number: int
-    source_attempt: Identifier
-    run_config_version: Identifier
+    source_attempt: str
+    run_config_version: str
+
+
+class RevisionVerdict(_Projection):
+    check_id: str
+    label: str
+    kind: Literal["required", "optional"]
+    scope: Literal["per_output", "aggregate"]
+    slot_id: str | None
+    verdict: Verdict
+
+
+class RevisionOutput(_Projection):
+    slot_id: str
+    index: int
+    status: SlotStatus
+    scores: dict[str, float] | None
+    detections: list[ReadDetection] | None
+    image: OutputImage
+
+
+class RevisionReading(_Projection):
+    """One Main revision as its commit recorded it."""
+
+    kind: Literal["revision"] = "revision"
+    number: int
+    source_attempt: str
+    run_config_version: str
+    evaluation_version: str
+    verdicts: list[RevisionVerdict]
+    outputs: list[RevisionOutput]
+    aggregates: dict[str, float] | None
 
 
 class ReadyForkListing(_Projection):
     state: Literal["ready"] = "ready"
-    fork_id: Identifier
-    origin_attempt_id: Identifier
-    run_config_version: Identifier
+    fork_id: StoredIdentifier
+    title: str
+    origin_attempt_id: StoredIdentifier
+    run_config_version: StoredIdentifier
     created_at: AwareDatetime
 
 
 class DamagedForkListing(_Projection):
     state: Literal["damaged"] = "damaged"
-    fork_id: Identifier
+    fork_id: str
 
 
 ForkListing = ReadyForkListing | DamagedForkListing

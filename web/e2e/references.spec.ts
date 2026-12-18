@@ -24,28 +24,16 @@ test("an attached reference with its purpose is still there, with its media, aft
   const references = page.getByRole("region", { name: "References" });
   await references.getByLabel("Reference image").setInputFiles({ name: "pose.png", mimeType: "image/png", buffer: pixel });
   await references.getByRole("textbox", { name: "Purpose" }).fill("lighthouse outline");
-  await references.getByLabel("Role").selectOption("palette");
   await references.getByRole("button", { name: "Attach reference" }).click();
   await expect(references.getByRole("listitem").getByText("lighthouse outline", { exact: true })).toBeVisible();
-  await expect(references.getByRole("listitem").getByRole("combobox", { name: "Role of pose.png" })).toHaveValue("palette");
+  await expect(references.getByRole("combobox")).toHaveCount(0);
 
   await studio.restart();
   await page.goto(studio.url);
 
   const reopened = page.getByRole("region", { name: "References" }).getByRole("listitem");
   await expect(reopened.getByText("lighthouse outline", { exact: true })).toBeVisible();
-  await expect(reopened.getByRole("combobox", { name: "Role of pose.png" })).toHaveValue("palette");
   await expect(reopened.getByRole("img", { name: "pose.png" })).toBeVisible();
   const loaded = await reopened.getByRole("img", { name: "pose.png" }).evaluate((image: HTMLImageElement) => image.naturalWidth);
   expect(loaded).toBe(1);
-
-  await reopened.getByRole("combobox", { name: "Role of pose.png" }).selectOption("texture");
-  await expect(reopened.getByRole("combobox", { name: "Role of pose.png" })).toHaveValue("texture");
-
-  await studio.restart();
-  await page.goto(studio.url);
-
-  const again = page.getByRole("region", { name: "References" }).getByRole("listitem");
-  await expect(again.getByRole("combobox", { name: "Role of pose.png" })).toHaveValue("texture");
-  await expect(again.getByText("lighthouse outline", { exact: true })).toBeVisible();
 });

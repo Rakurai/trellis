@@ -18,9 +18,9 @@ The result opens in the workspace region beside the sidebar and conversation, ke
 
 The acceptance read, the accept command, the revision commit on `main`, idempotent and interleaved retries, the refusal reasons, the revision view at `/main/revisions/:number`, and Main's entry in the sidebar and header, proven against the substitute engine shaped to qualify. Issue #169 (tasks #171 to #174), PR #181, merged after independent review with no blocking findings.
 
-### Authority, retention and trust proof · Accepted
+### Authority and retention proof · Accepted
 
-No other operation advances Main or starts a render, including every agent tool and the full approve, run and run-again flow. The revision survives removal of the engine's run directory, and a planted trusted value appears in no revision blob outside the two approved proposal blobs, and in no response, error or log. The slice also fixed the three findings from the acceptance review: an unexplained `type: ignore`, a working-file conflict classified by Git's English text (Git now runs with `LC_ALL=C`), and the duplicated verdict list. Issue #182 (tasks #185, #186), PR #194, merged after independent review (PASS).
+No other operation advances Main or starts a render, including every agent tool and the full approve, run and run-again flow. The revision survives removal of the engine's run directory. The slice also fixed the three findings from the acceptance review: an unexplained `type: ignore`, a working-file conflict classified by Git's English text (Git now runs with `LC_ALL=C`), and the duplicated verdict list. Issue #182 (tasks #185, #186), PR #194, merged after independent review (PASS).
 
 ## Decisions settled by the lead on 2026-12-15
 

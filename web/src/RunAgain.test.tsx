@@ -34,6 +34,7 @@ const attempt = (id: string, over: object = {}) => ({
   progress: null,
   link: `/results/${id}`,
   conversation_position: { kind: "unknown" },
+  error_details: { state: "not_recorded" },
   result: { evaluation_version: "ev-1", slots: [missing], verdicts: [], evidence: { kind: "unrecorded" }, qualification: { qualifies: false, reasons: [] } },
   ...over,
 });

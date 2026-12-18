@@ -45,7 +45,7 @@ from conftest import git
 from optimus_target_support import (
     OUTPUT_ROOT,
     PRIMARY_METRIC,
-    PRIVATE_NOTE,
+    RECORDED_NOTE,
     RUN_BRANCH_PREFIX,
     ExperimentSpec,
     OptimusTarget,
@@ -174,7 +174,7 @@ def record(
         trailers.append(f"CLO-Evidence: {evidence}")
     trailers += [f"CLO-Measured-Parent: {commit}" for commit in measured_parent or []]
     trailers += ["CLO-Schema: 1", f"CLO-Output-Dir: {run}/{name}"]
-    story = hypothesis or f"{PRIVATE_NOTE}-hypothesis-{run}-{name}"
+    story = hypothesis or f"{RECORDED_NOTE}-hypothesis-{run}-{name}"
     sections = f"Hypothesis:\n{story}\n\nChange:\nAdjust the sampler.\n\nResult:\nNo metrics."
     block = ""
     if raw_block is not None:

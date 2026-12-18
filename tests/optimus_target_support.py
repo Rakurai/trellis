@@ -33,8 +33,8 @@ IMAGE_FILE = "outputs/replica-0/9-0/ComfyUI_00001_.png"
 PRIMARY_METRIC = "weighted_blend"
 COMMIT_IDENTITY = ("-c", "user.name=CLO", "-c", "user.email=clo@local")
 
-PRIVATE_NOTE = "CANARY-PRIVATE-INPUT"
-"""Text an optimizer or evaluator authored, which must stay out of what the Studio Agent reads."""
+RECORDED_NOTE = "CANARY-RECORDED-TEXT"
+"""Text an optimizer or evaluator authored. A record's detail carries it exactly as stored."""
 
 IMAGE_SIDE = 8
 
@@ -60,6 +60,21 @@ def experiment_id(number: int) -> str:
     return f"exp-{number:03d}"
 
 
+def recorded_hypothesis(run: str, number: int) -> str:
+    """The hypothesis text `_commit_message` writes for a non-abandoned record."""
+    return f"{RECORDED_NOTE}-hypothesis-{run}-{experiment_id(number)}"
+
+
+def recorded_abandon_note(run: str, number: int) -> str:
+    """The note in the JSON block `_commit_message` writes for an abandoned record."""
+    return f"{RECORDED_NOTE}-abandon-{run}-{experiment_id(number)}"
+
+
+def recorded_manifest_note(number: int) -> str:
+    """The prose note `_manifest` records."""
+    return f"{RECORDED_NOTE}-manifest-{experiment_id(number)}"
+
+
 @dataclass
 class ExperimentSpec:
     number: int
@@ -73,6 +88,8 @@ class ExperimentSpec:
     output_subpath: str | None = None
     """What the `CLO-Output-Dir` trailer says, when it differs from the experiment's own directory."""
     write_artifacts: bool = True
+    abandon_reason: str = "no_viable_change"
+    """What `CLO-Abandoned` states for an abandoned record: a token or plain sentence with spaces."""
 
 
 @dataclass(frozen=True)
@@ -147,7 +164,7 @@ def _manifest(spec: ExperimentSpec, image: bytes) -> dict[str, object]:
         "aggregates": spec.scores,
         "references": [],
         "failure": None,
-        "prose": {"note": f"{PRIVATE_NOTE}-manifest-{name}"},
+        "prose": {"note": recorded_manifest_note(spec.number)},
     }
 
 
@@ -177,15 +194,16 @@ def _commit_message(run: str, spec: ExperimentSpec, before: float) -> str:
             f"CLO-Run: {run}",
             f"CLO-Experiment: {name}",
             "CLO-Outcome: abandoned",
-            "CLO-Abandoned: no_viable_change",
+            f"CLO-Abandoned: {spec.abandon_reason}",
             "CLO-Schema: 1",
             *output,
         ]
-        body = f'```json\n{{"reason": "no_viable_change", "note": "{PRIVATE_NOTE}-abandon-{run}-{name}"}}\n```'
-        return f"clo-abandoned: {name} (no_viable_change)\n\n{body}\n\n" + "\n".join(trailers)
+        note = recorded_abandon_note(run, spec.number)
+        body = f'```json\n{{"reason": "{spec.abandon_reason}", "note": "{note}"}}\n```'
+        return f"clo-abandoned: {name} ({spec.abandon_reason})\n\n{body}\n\n" + "\n".join(trailers)
     after = spec.scores[PRIMARY_METRIC] if spec.outcome == "success" else None
     result = f"{PRIMARY_METRIC}: {before} → {after}" if after is not None else "No metrics."
-    hypothesis = f"{PRIVATE_NOTE}-hypothesis-{run}-{name}"
+    hypothesis = recorded_hypothesis(run, spec.number)
     sections = [
         f"Hypothesis:\n{hypothesis}",
         f"Change:\nAdjust the sampler steps for {name}.",

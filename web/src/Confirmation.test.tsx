@@ -28,6 +28,7 @@ const attempt = (id: string, over: object = {}) => ({
   progress: { completed: 0, total: 1 },
   link: `/results/${id}`,
   conversation_position: { kind: "unknown" },
+  error_details: { state: "not_recorded" },
   result: null,
   ...over,
 });

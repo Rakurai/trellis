@@ -1,11 +1,14 @@
-import { Alert, Box, Chip, CircularProgress, Link, Typography } from "@mui/material";
+import { useState } from "react";
+import { Alert, Box, Button, Chip, CircularProgress, Link, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
-import { mono, sectionLabel } from "./browseStyles";
+import { mono, recordedText, sectionLabel } from "./browseStyles";
 import { ExperimentComparison } from "./Comparison";
-import { Outputs, RetainedPicture } from "./RetainedImages";
+import { OutputEvidenceDetails, Outputs, RetainedPicture } from "./RetainedImages";
 import {
   type BaselinePage,
   type ExperimentPage,
+  type RetainedImage,
+  type RetainedOutput,
   type RunBaseline,
   type RunThread,
   useBaseline,
@@ -197,7 +200,7 @@ function Baseline({ page }: { page: BaselinePage }) {
       <Typography sx={{ fontSize: 12.5, color: "text.secondary", mb: 0.5 }}>{page.run.branch}</Typography>
       <Typography sx={{ fontSize: 13, mb: 0.5 }}>{measureWords(page.metric, page.value)}</Typography>
       <Typography sx={{ ...mono, mb: 2 }}>{page.commit}</Typography>
-      {page.outputs.length > 1 ? <Outputs outputs={page.outputs} /> : <RetainedPicture image={page.image} alt="Output of the baseline" />}
+      {page.outputs.length > 1 ? <Outputs outputs={page.outputs} /> : <SingleOutput page={page} alt="Output of the baseline" />}
     </Box>
   );
 }
@@ -221,7 +224,7 @@ function ExperimentPanel({ runId, commit }: { runId: string; commit: string }) {
 }
 
 function Experiment({ page }: { page: ExperimentPage }) {
-  const pictures = page.outputs.length > 1 ? <Outputs outputs={page.outputs} thumb /> : <RetainedPicture image={page.image} alt={`Output of ${page.experiment}`} thumb />;
+  const pictures = page.outputs.length > 1 ? <Outputs outputs={page.outputs} thumb /> : <SingleOutput page={page} alt={`Output of ${page.experiment}`} thumb />;
   return (
     <Box component="section" aria-label={page.experiment} sx={{ mt: 2 }}>
       <Typography component="h2" sx={{ fontSize: 16, fontWeight: 600, mb: 0.5 }}>
@@ -234,10 +237,58 @@ function Experiment({ page }: { page: ExperimentPage }) {
       {page.abandonment.kind === "abandoned" && (
         <Box sx={{ mb: 2, maxWidth: 480 }}>
           <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Abandoned</Typography>
-          <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{`Reason: ${page.abandonment.reason}`}</Typography>
+          <Typography sx={{ fontSize: 13, color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {page.abandonment.reason === null ? "The record states no reason." : `Reason: ${page.abandonment.reason}`}
+          </Typography>
         </Box>
       )}
+      <RecordedDetails page={page} />
       <ExperimentComparison key={page.commit} run={page.run} commit={page.commit} experiment={page.experiment} selectedImages={pictures} />
+    </Box>
+  );
+}
+
+/** The one slot of a record, with the evidence its manifest records beside the picture or the studio's words for its absence. */
+function SingleOutput({ page, alt, thumb = false }: { page: { image: RetainedImage; outputs: RetainedOutput[] }; alt: string; thumb?: boolean }) {
+  return (
+    <>
+      <RetainedPicture image={page.image} alt={alt} thumb={thumb} />
+      {page.outputs.map((output, position) => (
+        <OutputEvidenceDetails key={position} evidence={output.evidence} label={alt} />
+      ))}
+    </>
+  );
+}
+
+/**
+ * The text the record stored: its commit message and what its manifest states of the result, as ordinary text. It opens from a
+ * control so the page stays compact, and it only displays what was recorded.
+ */
+function RecordedDetails({ page }: { page: ExperimentPage }) {
+  const [open, setOpen] = useState(false);
+  const stated = [
+    ["Failure", page.manifest?.failure],
+    ["Prose", page.manifest?.prose],
+  ] as const;
+  return (
+    <Box sx={{ mb: 2, maxWidth: 480 }}>
+      <Button size="small" aria-expanded={open} aria-controls="recorded-details" onClick={() => setOpen(!open)}>
+        Recorded details
+      </Button>
+      {open && (
+        <Box id="recorded-details" sx={{ mt: 1 }}>
+          <Typography sx={{ ...sectionLabel, pb: "4px" }}>Commit text</Typography>
+          <Box component="pre" sx={recordedText}>{page.message}</Box>
+          {stated.map(([name, value]) =>
+            value ? (
+              <Box key={name} sx={{ mt: 1 }}>
+                <Typography sx={{ ...sectionLabel, pb: "4px" }}>{`Manifest ${name.toLowerCase()}`}</Typography>
+                <Box component="pre" sx={recordedText}>{JSON.stringify(value, null, 2)}</Box>
+              </Box>
+            ) : null,
+          )}
+        </Box>
+      )}
     </Box>
   );
 }

@@ -1,7 +1,7 @@
 """The fixed explanations of a run that did not produce a usable result.
 
-The engine's own words (a failure's message, a manifest's prose) are never read. An explanation is chosen from the
-failure's phase and code alone, so the vocabulary is closed and stable for persistence and the wire.
+An explanation is chosen from the failure's phase and code, so the vocabulary is closed and stable for persistence and
+the wire. The engine's stored words (a failure's message, a manifest's prose) are recorded as error details beside it.
 """
 
 from enum import StrEnum

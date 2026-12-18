@@ -20,7 +20,7 @@ Apply the following guidance when a feature introduces or changes the behavior i
 - Drive time, process liveness and event ordering with controllable fakes. Do not use sleeps to order concurrent work. Concurrency claims, such as one active attempt per branch, isolation between attempts and an idempotent retry of approval or acceptance, need a test that interleaves the competing operations.
 - Test recovery from real interruption states: an attempt whose owner is gone, a stale status report, a missing artifact, and a client reconnecting between snapshot and stream. Assert that user changes survive and that no unrelated process is touched.
 - Authority is a tested property. Show that drafting, viewing, forking, selecting and agent messages do not submit a render, and that the agent cannot invoke an authorized action through any tool.
-- Check trust-boundary claims where content could leak: agent tool results, persisted conversation, error messages and logs. Use a recognizable trusted value and assert that it appears in none of them.
+- Exercise project reads with distinctive synthetic text and media. Compare the requested data with the original input and verify the selected project and revision. Check that operational logs omit payloads and that service credentials stay out of diagnostics.
 
 ## Frontend evidence
 

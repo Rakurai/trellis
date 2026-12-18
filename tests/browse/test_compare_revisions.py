@@ -24,7 +24,7 @@ from browse_compare_support import (
 from browse_history_support import begin_unmeasured
 from browse_support import RUNS, available_image, error_kind, experiment_url, open_listed
 from conftest import git
-from optimus_target_support import NEWER, OLDER, PRIMARY_METRIC, PRIVATE_NOTE, OptimusTarget, observable_state, png_for
+from optimus_target_support import NEWER, OLDER, PRIMARY_METRIC, OptimusTarget, observable_state, png_for
 
 BASE_MEASURES = {PRIMARY_METRIC: 0.4}
 
@@ -401,7 +401,7 @@ def test_a_comparison_survives_the_run_advancing_and_a_later_record_changes_noth
     assert tip(target, OLDER) != commits["old2"]
 
 
-def test_browsing_comparisons_is_read_only_and_never_exposes_the_authors_text(
+def test_browsing_comparisons_is_read_only(
     client: TestClient, tmp_path: Path
 ) -> None:
     target = compare_target(tmp_path / "target")
@@ -417,7 +417,6 @@ def test_browsing_comparisons_is_read_only_and_never_exposes_the_authors_text(
     assert [reply.status_code for reply in replies] == [200, 200]
     assert replies[1].json()["base"]["status"] == "selected"
     assert observable_state(target.path) == state
-    assert all(PRIVATE_NOTE not in reply.text for reply in replies)
     paths = client.get("/openapi.json").json()["paths"]
     comparison = [methods for path, methods in paths.items() if path.endswith("/comparison")]
     assert len(comparison) == 1 and set(comparison[0]) == {"get"}
