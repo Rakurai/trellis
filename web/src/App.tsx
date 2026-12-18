@@ -6,18 +6,24 @@ import { ApiContext } from "./api/ApiContext";
 import type { ApiClient } from "./api/client";
 import { EventsContext, type OpenEventStream } from "./api/events";
 import { IterationContext, type IterationSource } from "./iteration";
+import { type ProjectDirectory, ProjectDirectoryContext } from "./projects";
 import { StudioGate } from "./StudioGate";
 import { theme } from "./theme";
 
-/** `iterations` is the producer's iteration source; left out, the studio stays disconnected from it and shows nothing about it. */
+/**
+ * `iterations` is the producer's iteration source; left out, the studio stays disconnected from it and shows nothing about it.
+ * `projects` replaces the path chooser by a directory of named projects; left out, the regular chooser stays.
+ */
 export function App({
   api,
   events = null,
   iterations = null,
+  projects = null,
 }: {
   api: ApiClient;
   events?: OpenEventStream | null;
   iterations?: IterationSource | null;
+  projects?: ProjectDirectory | null;
 }) {
   const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   return (
@@ -26,13 +32,15 @@ export function App({
       <ApiContext.Provider value={api}>
         <EventsContext.Provider value={events}>
           <IterationContext.Provider value={iterations}>
-            <QueryClientProvider client={queries}>
-              <BrowserRouter>
-                <Routes>
-                  <Route path="*" element={<StudioGate />} />
-                </Routes>
-              </BrowserRouter>
-            </QueryClientProvider>
+            <ProjectDirectoryContext.Provider value={projects}>
+              <QueryClientProvider client={queries}>
+                <BrowserRouter>
+                  <Routes>
+                    <Route path="*" element={<StudioGate />} />
+                  </Routes>
+                </BrowserRouter>
+              </QueryClientProvider>
+            </ProjectDirectoryContext.Provider>
           </IterationContext.Provider>
         </EventsContext.Provider>
       </ApiContext.Provider>

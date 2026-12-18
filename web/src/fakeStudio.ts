@@ -575,6 +575,10 @@ export function fakeStudio(options: Options = {}) {
   };
   return {
     api: createApiClient({ baseUrl: "http://studio.test", fetch }),
+    /** The network boundary itself, for a composition that serves the same routes to a client of its own. */
+    fetch,
+    /** The Integration thread's stored entries, as they stand. */
+    entries,
     viewed,
     thread: control,
     agent,
