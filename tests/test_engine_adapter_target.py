@@ -15,7 +15,8 @@ The interface these tests fix, all in `trellis_studio.engine_adapter`:
   (both as JSON, which is YAML), copies each bound reference under `input/`, sets
   `platform_config.output_root` in `clo/manifest.json` to `run_dir`, and starts
   `<evaluate command> evaluate -d <target_dir> -o json` with `COMFY_OPT_RUN_ID` set to the run id.
-- A failed import raises `EngineUnavailable` and starts nothing. Nothing the commands print is carried or logged.
+- A failed import raises `EngineUnavailable` and starts nothing. The engine's structured stderr message is carried;
+  other output is dropped, and nothing the commands print is logged.
 
 The stand-in commands are the substitute engine (`tests/substitute_engine.py`), given the template below as its
 import's template: three seed inputs (`3.seed`, `4.noise_seed` and `5.Rand_Seed`, since comfy-opt compares seed keys
@@ -25,7 +26,6 @@ word seed.
 
 import asyncio
 import json
-import logging
 from pathlib import Path
 
 import pytest
@@ -165,13 +165,28 @@ def test_launch_starts_evaluate_on_the_target_with_the_run_id_and_the_address_af
     assert started.has_import_record is True
 
 
-def test_a_failed_import_is_an_unavailable_engine_that_starts_nothing_and_shows_none_of_its_output(
-    tmp_path: Path, engine: SubstituteEngine, caplog: pytest.LogCaptureFixture
+def test_a_failed_import_shows_the_engines_structured_message_without_this_attempts_paths_and_starts_nothing(
+    tmp_path: Path, engine: SubstituteEngine
+) -> None:
+    asked = request(tmp_path)
+    engine.fail_import(
+        json.dumps({"code": "bad_workflow", "message": f"Cannot read {asked.target_dir}: no nodes", "details": {}})
+    )
+
+    with pytest.raises(EngineUnavailable) as raised:
+        asyncio.run(adapter(engine).launch(asked))
+
+    assert str(raised.value) == "The render engine could not be started: Cannot read <path>: no nodes"
+    assert engine.launch_count() == 0
+
+
+def test_a_failed_import_without_a_structured_error_keeps_the_fixed_message(
+    tmp_path: Path, engine: SubstituteEngine
 ) -> None:
     engine.fail_import(STDERR_MARKER)
 
-    with caplog.at_level(logging.DEBUG), pytest.raises(EngineUnavailable) as raised:
+    with pytest.raises(EngineUnavailable) as raised:
         asyncio.run(adapter(engine).launch(request(tmp_path)))
 
-    assert STDERR_MARKER not in str(raised.value) + caplog.text
+    assert STDERR_MARKER not in str(raised.value)
     assert engine.launch_count() == 0

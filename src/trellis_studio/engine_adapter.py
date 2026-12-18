@@ -74,14 +74,39 @@ BINDINGS_FILE = "bindings.yaml"
 TARGET_MANIFEST = Path("clo") / "manifest.json"
 IMPORT_TIMEOUT_SECONDS = 120.0
 _CLOCK_RESOLUTION_SECONDS = 1.0
+_REASON_LIMIT = 400
 _SEED_KEYS = frozenset({"seed", "noise_seed", "rand_seed"})
 
 
 class EngineUnavailable(Exception):
-    """The engine could not be started. The message is fixed and carries no runner output."""
+    """The engine could not be started. The message carries the engine's own reason when it gave a structured one."""
 
-    def __init__(self) -> None:
-        super().__init__("The render engine could not be started.")
+    def __init__(self, reason: str | None = None) -> None:
+        started = "The render engine could not be started"
+        super().__init__(f"{started}: {reason}" if reason else f"{started}.")
+
+
+class _ImportFailed(Exception):
+    def __init__(self, reason: str | None) -> None:
+        super().__init__()
+        self.reason = reason
+
+
+def _import_reason(stderr: bytes, private_paths: Sequence[str]) -> str | None:
+    """The engine's `{code, message, details}` error from stderr, as the operator reads it.
+
+    Only the message is kept, with this attempt's own paths removed. Output that is not that structure is dropped.
+    """
+    try:
+        error = json.loads(stderr.decode())
+    except (UnicodeDecodeError, ValueError):
+        return None
+    message = error.get("message") if isinstance(error, dict) else None
+    if not isinstance(message, str) or not message.strip():
+        return None
+    for path in private_paths:
+        message = message.replace(path, "<path>")
+    return message.strip()[:_REASON_LIMIT]
 
 
 class MalformedReport(Exception):
@@ -257,6 +282,9 @@ class EngineAdapter:
         logger.info("engine launch started run=%s", request.run_id)
         try:
             process = self._start(request)
+        except _ImportFailed as failed:
+            logger.error("engine import failed run=%s duration=%.3fs", request.run_id, time.monotonic() - started)
+            raise EngineUnavailable(failed.reason) from None
         except (OSError, ValueError, KeyError, subprocess.SubprocessError):
             logger.error("engine launch failed run=%s duration=%.3fs", request.run_id, time.monotonic() - started)
             raise EngineUnavailable from None
@@ -273,18 +301,17 @@ class EngineAdapter:
         environment = {**os.environ, "COMFYUI_URL": self._address}
         workflow = target.parent / WORKFLOW_FILE
         write_bytes_atomically(workflow, request.workflow)
-        # The import commands' output is not read or kept; their exit status decides the outcome.
         imported = subprocess.run(
             [*self._commands.import_command, "import", str(workflow), str(target)],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             env=environment,
             timeout=IMPORT_TIMEOUT_SECONDS,
             check=False,
         )
         if imported.returncode != 0:
-            raise OSError("The import failed.")
+            raise _ImportFailed(_import_reason(imported.stderr, (str(workflow), str(target))))
         slots = {slot.name: slot.node_id for slot in image_slots(json.loads(request.workflow))}
         pinned = _pinned_inputs(json.loads((target / TEMPLATE_FILE).read_text()), request.seed)
         # JSON is valid YAML, so the engine reads these files without Trellis taking a YAML dependency.
