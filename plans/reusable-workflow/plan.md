@@ -2,10 +2,10 @@
 
 [Approved agreement](spec.md) · [Story](../../docs/stories/shared-project/story.md) · `feature/reusable-workflow/main`
 
-Build the GUI against the agreed behavior using representative fixtures at existing test boundaries. Verify the operator journeys independently in the browser. The installed CLI checks below apply at integration and feature acceptance. Keep fixtures out of production and leave the producer wire format to Optimus.
+Build the GUI against the agreed behavior using representative fixtures at existing test boundaries. Verify the operator journeys independently in the browser. Installed CLI checks apply only at later integration. Keep fixtures out of production and leave the producer wire format to Optimus.
 
-1. **Read one retained iteration · Active [#317](https://github.com/Rakurai/trellis/issues/317).** Show identity, actual parent, request, differences, resolved inputs, settings, execution, artifact and assessment independently.
-2. **Launch an isolated Studio session · Next.** Provide the explicit loopback demo, visible mode, separate resettable session, named projects and a useful populated example in the real app. Reuse the common card and established test boundaries. No live services.
+1. **Read one retained iteration · [Delivered #321](https://github.com/Rakurai/trellis/pull/321).** Show identity, actual parent, request, differences, resolved inputs, settings, execution, artifact and assessment independently.
+2. **Launch an isolated Studio session · Active [#322](https://github.com/Rakurai/trellis/issues/322).** Provide the explicit loopback demo, visible mode, separate resettable session, named projects and a useful populated example in the real app. Reuse the common card and established test boundaries. No live services.
 3. **Create and accept a workflow.** Prepare from conversation or supplied workflow. Inspect slots and controls before binding. Review and approve once. Choose an earlier result for first acceptance and recover it after refresh.
 4. **Edit, regenerate and measure.** Exercise guarded publication on established Main, deliberate repeat execution and additive assessment. Keep failed and stale attempts.
 5. **Explore and integrate.** Fork the chosen historical revision. Show bounded progress, actual parent and stable selection. Adapt only the chosen finding on current Main. Accept an earlier candidate or decline.
