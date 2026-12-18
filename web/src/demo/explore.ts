@@ -76,6 +76,28 @@ export function outcomeWords(record: IterationRecord): string {
   }
 }
 
+/** How the selected iteration's measurement reads in a sentence, from its record alone. */
+function measurementWords(record: IterationRecord): string {
+  if (record.assessment.kind === "absent") return "It was not measured, so there is no score to report.";
+  const [first] = record.assessment.observations;
+  switch (first?.outcome.kind) {
+    case "scored":
+      return `Its scripted ${first.name} score is ${first.outcome.value.toFixed(2)}; that score is the only measurement reported.`;
+    case "unjudged":
+      return `Its ${first.name} was not judged, so there is no score to report.`;
+    case "failed":
+      return `Its ${first.name} assessment failed, so there is no score to report.`;
+    default:
+      return "It was not measured, so there is no score to report.";
+  }
+}
+
+/** The scripted answer about the selected iteration: what it changed and what was reported, never a figure the record lacks. */
+export function selectedReply(entry: Pick<ExploredEntry, "name" | "run" | "record">): string {
+  const changes = entry.record.changes.applied.map((each) => each.label).join("; ");
+  return `You have selected ${entry.name}, from run ${entry.run}. Its recorded change: ${changes === "" ? "none recorded" : changes}. ${measurementWords(entry.record)} The demo makes no other claim about it.`;
+}
+
 /** One iteration as the exploration keeps it: the record, its picture and what it was built on. */
 export interface ExploredEntry {
   id: string;

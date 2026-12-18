@@ -20,7 +20,7 @@ import {
   settle,
 } from "./draft";
 import { type AdaptedEntry, type AdaptedTo, adaptedEntry, TOTAL as CANDIDATES } from "./adapt";
-import { type Effect, explored, type ExploredEntry, exploredView, GOAL, SCRIPT } from "./explore";
+import { type Effect, explored, type ExploredEntry, exploredView, GOAL, SCRIPT, selectedReply } from "./explore";
 import { MEASUREMENTS, observationsFor } from "./measurements";
 import { pictureById } from "./pictures";
 import { acceptanceOf, attemptView, differences, linkOf, recordOf, resultPicture, retainedReview, revisionView, type RunOrigin, type StoredAttempt } from "./results";
@@ -1027,7 +1027,7 @@ export class DemoSession {
     return response;
   }
 
-  /** What a new fork starts with: its title in words after its origin, the Main conversation up to the origin's position, and the divider. */
+  /** What a new fork starts with: its own title, distinct from its origin, the Main conversation up to the origin's position, and the divider. */
   private forkStart(source: Schemas["AttemptView"], integration: readonly FakeEntry[]): ForkStart {
     const at = source.conversation_position.kind === "at_revision" ? Math.min(source.conversation_position.revision, integration.length) : 0;
     const copied = integration.slice(0, at);
@@ -1039,7 +1039,7 @@ export class DemoSession {
     const name = this.resultName(source.attempt_id);
     const taken = (this.active?.studio.forks.snapshot() ?? []).filter((fork) => fork.origin === source.attempt_id).length;
     return {
-      title: taken === 0 ? name : `${name} (${taken + 1})`,
+      title: taken === 0 ? `Fork of ${name}` : `Fork of ${name} (${taken + 1})`,
       prefix,
       entries: [
         ...copied.map(forkEntryOf),
@@ -1098,7 +1098,8 @@ export class DemoSession {
     if (forkSaid !== undefined && response.status === 202) {
       // A message sent in a fork is answered there, to the end, and stays in the fork.
       const thread = active.studio.forks.thread(forkSaid);
-      thread.stream(forkReply(this.exploration(forkSaid).state));
+      const chosen = this.exploredOf(forkSaid).find((each) => each.id === this.exploration(forkSaid).selected);
+      thread.stream(chosen ? selectedReply(chosen) : forkReply(this.exploration(forkSaid).state));
       thread.end("completed");
       this.save();
       this.notify();
