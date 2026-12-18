@@ -5,10 +5,12 @@ Two halves, kept apart as they are in production:
 - Git holds the commits and the workflow sources of every record, built with plain Git on a run branch. A commit's
   message is ordinary prose: it carries no `CLO-` line and no metrics block, so nothing can be read from it.
 - The records the installed CLI reports (`clo runs`, `clo history`, `clo show`) are written next to the project, where
-  `tests/fake_clo.py` serves them. Each is an adjusted copy of a file of `tests/engine_shapes/clo.*.json`, with the
-  commits of this repository in place of the example's. As the installed CLI writes them: `history` is oldest first;
+  `tests/fake_clo.py` serves them (`tests/clo_records.py` writes them). Each is an adjusted copy of a file of
+  `tests/engine_shapes/clo.*.json`, with the commits of this repository in place of the example's. As the installed
+  CLI writes them: `history` is oldest first;
   `eligible` is always a boolean; a metric map holds numeric entries only, so a missing metric is absent from it while
-  `primary_before` and `primary_after` are null; an absent hypothesis, lesson or abandon reason has no key; `show` adds
+  `primary_before` and `primary_after` are null; an absent hypothesis or lesson has no key and an abandon reason may be
+  empty; `show` adds
   `changed_paths` and `diff`, the real `git diff` from the measured parent over every changed path with its final
   newline removed, but for an empty change (`changed_paths` is `[]` and there is no `diff`) and for a record with no
   measured parent (neither key).
@@ -30,15 +32,16 @@ C's Git parent is B, as the producer's chronology leaves it, but its tree is A's
 is exactly C's edit and `git diff B C` also undoes B's. `leave_incomplete` makes a separate case of a record.
 """
 
-import copy
 import json
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import clo_records
 from browse_compare_support import START_INPUTS, SURFACE, compare_target, surface_text, tree_with
 from browse_history_support import _commit_on  # pyright: ignore[reportPrivateUsage]
+from clo_records import records_directory, shape, show_entry, write_records
 from conftest import git
 from optimus_target_support import (
     IMAGE_FILE,
@@ -50,17 +53,11 @@ from optimus_target_support import (
     png_for,
 )
 
-SHAPES = Path(__file__).with_name("engine_shapes")
 RUN = "run-hist"
 BRANCH = f"clo/experiments/{RUN}"
 SCORE = "score"
 LATENCY = "latency"
 STALE_ATTEMPT_NUMBER = 90
-
-
-def shape(name: str) -> Any:
-    """A deep copy of the installed CLI's example for `runs`, `history` or `show`."""
-    return copy.deepcopy(json.loads((SHAPES / f"clo.{name}.json").read_text()))
 
 
 def inputs(**changes: object) -> dict[str, object]:
@@ -148,32 +145,6 @@ class RecordedProject:
         return commit
 
 
-def records_directory(project: Path) -> Path:
-    return project.parent / f"{project.name}.clo-records"
-
-
-def write_records(
-    project: Path,
-    runs: list[dict[str, Any]],
-    histories: dict[str, list[dict[str, Any]]],
-    shows: dict[str, dict[str, dict[str, Any]]],
-) -> None:
-    """Replace the CLI's answers for `project`: its run list, each run's history and each record's `show`."""
-    directory = records_directory(project)
-    log = directory / "invocations.jsonl"
-    kept = log.read_text() if log.exists() else None
-    shutil.rmtree(directory, ignore_errors=True)
-    (directory / "history").mkdir(parents=True)
-    (directory / "runs.json").write_text(json.dumps(runs, indent=4))
-    for run, history in histories.items():
-        (directory / "history" / f"{run}.json").write_text(json.dumps(history, indent=4))
-        (directory / "show" / run).mkdir(parents=True)
-        for experiment, shown in shows[run].items():
-            (directory / "show" / run / f"{experiment}.json").write_text(json.dumps(shown, indent=4))
-    if kept is not None:
-        log.write_text(kept)
-
-
 def commit_record(
     target: OptimusTarget,
     experiment: str,
@@ -219,47 +190,28 @@ def history_entry(
     evidence_ref: str | None = None,
     attempt: int = 1,
 ) -> dict[str, Any]:
-    """One `clo history` entry: the installed CLI's example, with this record's own values."""
-    entry: dict[str, Any] = shape("history")[0]
-    subpath = f"{RUN}/{experiment}/attempt-{attempt:03d}"
+    """One `clo history` entry of the scenario's run: its score and latency, and its own output attempt."""
 
     def metrics(pair: tuple[float | None, float | None]) -> dict[str, float]:
         return {name: value for name, value in ((SCORE, pair[0]), (LATENCY, pair[1])) if value is not None}
 
-    entry.update(
-        experiment_id=experiment,
+    return clo_records.history_entry(
+        RUN,
+        experiment,
+        commit,
+        primary=SCORE,
+        before=metrics(before),
+        after=metrics(after),
+        parent=parent,
+        subpath=f"{RUN}/{experiment}/attempt-{attempt:03d}",
         outcome=outcome,
-        metrics_before=metrics(before),
-        metrics_after=metrics(after),
-        primary_before=before[0],
-        primary_after=after[0],
-        commit_sha=commit,
-        measured_parent=parent,
-        output_subpath=subpath,
-        constraints=constraints if constraints is not None else {"safety": "passed"},
-        evidence_ref=evidence_ref,
         eligible=eligible,
+        constraints=constraints,
+        hypothesis=hypothesis,
+        lesson=lesson,
+        abandon_reason=abandon_reason,
+        evidence_ref=evidence_ref,
     )
-    for key, text in (("hypothesis", hypothesis), ("lesson", lesson), ("abandon_reason", abandon_reason)):
-        if text:
-            entry[key] = text
-        else:
-            entry.pop(key, None)
-    return entry
-
-
-def show_entry(project: Path, entry: dict[str, Any]) -> dict[str, Any]:
-    """`clo show` for a history entry: the entry plus `changed_paths` and the real Git diff from the measured parent
-    over every changed path, without its final newline. An empty change has `changed_paths` `[]` and no `diff`, and a
-    record with no measured parent has neither."""
-    shown: dict[str, Any] = copy.deepcopy(entry)
-    parent = entry["measured_parent"]
-    if parent is None:
-        return shown
-    shown["changed_paths"] = git(project, "diff", "--name-only", parent, entry["commit_sha"]).splitlines()
-    if shown["changed_paths"]:
-        shown["diff"] = git(project, "diff", "--no-ext-diff", "--no-color", parent, entry["commit_sha"])
-    return shown
 
 
 def recorded_project(path: Path) -> RecordedProject:

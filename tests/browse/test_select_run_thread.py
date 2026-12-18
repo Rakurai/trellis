@@ -39,14 +39,14 @@ def test_a_thread_lists_its_experiments_by_commit_experiment_id_and_recorded_out
 
     older = listed_experiments(runs[target.branch(OLDER)])
     assert {name: (item["commit"], item["outcome"]) for name, item in older.items()} == {
-        "exp-001": (target.experiment(OLDER, 1).commit, "success"),
-        "exp-002": (target.experiment(OLDER, 2).commit, "revise"),
-        "exp-003": (target.experiment(OLDER, 3).commit, "success"),
+        "exp-001": (target.experiment(OLDER, 1).commit, "measured"),
+        "exp-002": (target.experiment(OLDER, 2).commit, "measured"),
+        "exp-003": (target.experiment(OLDER, 3).commit, "measured"),
     }
     newer = listed_experiments(runs[target.branch(NEWER)])
     assert {name: (item["commit"], item["outcome"]) for name, item in newer.items()} == {
-        "exp-001": (target.experiment(NEWER, 1).commit, "revise"),
-        "exp-002": (target.experiment(NEWER, 2).commit, "success"),
+        "exp-001": (target.experiment(NEWER, 1).commit, "measured"),
+        "exp-002": (target.experiment(NEWER, 2).commit, "measured"),
     }
 
 
@@ -83,7 +83,7 @@ def test_selecting_an_earlier_experiment_on_the_older_run_shows_that_commit_outc
     detail = response.json()
     assert detail["commit"] == chosen.commit
     assert detail["experiment"] == "exp-001"
-    assert detail["outcome"] == "success"
+    assert detail["outcome"] == "measured"
     assert detail["run"] == {"id": runs[target.branch(OLDER)]["id"], "branch": target.branch(OLDER)}
     served = available_image(client, detail)
     assert served == chosen.image
@@ -109,10 +109,10 @@ def test_the_same_experiment_id_resolves_per_run_with_its_own_outcome_and_image(
             target.experiment(run, number).image,
         )
         for run, number, outcome in (
-            (OLDER, 1, "success"),
-            (NEWER, 1, "revise"),
-            (OLDER, 2, "revise"),
-            (NEWER, 2, "success"),
+            (OLDER, 1, "measured"),
+            (NEWER, 1, "measured"),
+            (OLDER, 2, "measured"),
+            (NEWER, 2, "measured"),
         )
     }
 

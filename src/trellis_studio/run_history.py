@@ -1,19 +1,16 @@
-"""Reading an Optimus target's recorded runs and experiments, read-only, on explicit refs and commit ids.
+"""A project's recorded runs, experiments and comparisons, read-only, from the installed Optimus read commands.
 
-A run is the branch `clo/experiments/<run id>`. An experiment is a commit reachable from that branch whose message
-states `CLO-Run` (that run), `CLO-Experiment` and `CLO-Outcome`. The lines sit before a fenced block, so Git's trailer
-parser does not see them; they are read from the whole message. This module only runs read-only plumbing, never checks
-out, never touches `HEAD`, the index or the working tree, and never picks a run for the caller. It is reached only
-through the project-store boundary.
+The facts come from `optimus_cli`: a run is what `clo runs` lists, an experiment what `clo history` lists for it and an
+experiment's parent diff what `clo show` reports. Nothing is read from a run branch or a commit message, so a clone that
+holds only remote-tracking refs reads the same. Git supplies only the workflow sources of a commit and the diff of a
+base the operator chose. Nothing here checks out, writes or picks a run for the caller. It is reached only through the
+project-store boundary.
 
-A run's baseline is told apart from its experiments by what the producer wrote. A measured baseline states
-`CLO-Baseline: measured` and this run, and no experiment or outcome line; its media sit where its `CLO-Output-Dir`
-line says, else in the run's `baseline` directory. A subject without the marker is never read as a baseline.
+A run's id is opaque to a client and stable: it is derived from the CLI's run id alone, so it survives a restart, a
+branch that advances and a branch that is rewound. An experiment is selected by that id and its commit, never by name
+or by the latest tip.
 """
 
-import hashlib
-import json
-import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -25,8 +22,18 @@ from pydantic import BaseModel, Field
 
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import git_command, git_environment
+from trellis_studio.optimus_cli import (
+    CliBaseline,
+    CliRecord,
+    CliRun,
+    DiffTooLarge,
+    read_history,
+    read_runs,
+    read_shown,
+)
 from trellis_studio.recorded_evidence import ImageUnavailableReason, OutputStatus, RecordedOutput, RecordedResult
 from trellis_studio.retained_image import (
+    OUTPUT_ROOT,
     AvailableImage,
     ExperimentImage,
     OutputEvidence,
@@ -45,35 +52,18 @@ from trellis_studio.workflow_sources import (
     summarize_edits,
 )
 
-RUN_BRANCH_PREFIX = "clo/experiments/"
-_REFS = f"refs/heads/{RUN_BRANCH_PREFIX}"
 _COMMIT = re.compile(r"[0-9a-f]{40}")
-_FIELD = re.compile(
-    r"^(CLO-Run|CLO-Experiment|CLO-Outcome|CLO-Output-Dir|CLO-Baseline|CLO-Primary-Metric|CLO-Primary-After"
-    r"|CLO-Abandoned):[ \t]*(\S.*?)[ \t]*$",
-    re.MULTILINE,
-)
-_IDENTITY_FIELDS = ("CLO-Run", "CLO-Experiment", "CLO-Outcome", "CLO-Output-Dir")
-_PARENT = re.compile(r"^CLO-Measured-Parent:[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
-_EVIDENCE = re.compile(r"^CLO-Evidence:[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
-_CONSTRAINT_PREFIX = "CLO-Constraint:"
-_CONSTRAINT_STATUSES = ("passed", "failed", "unverified")
-_METRICS_BLOCK = re.compile(r"```clo-metrics\s*\n(.*?)\n```", re.DOTALL)
-_EVIDENCE_LIMIT = 500
 MAX_DIFF_BYTES = 1_048_576
 """The largest raw diff the comparison shows: 1 MiB, four times one workflow source's limit, so any pair of ordinary
 sources fits. A larger diff is reported as `diff_too_large`, never clipped."""
-_NUMBER = re.compile(r"-?\d+(\.\d+)?([eE][-+]?\d+)?")
-BASELINE_DIRECTORY = "baseline"
-MEASURED_MARKER = "measured"
-_RECORD_END = "\x1e"
-_FIELD_SEPARATOR = "\x1f"
 
 
 class ExperimentEntry(BaseModel):
     commit: str
     experiment: str
     outcome: str
+    eligible: bool | None
+    """The CLI's eligibility of the record, or None for an incomplete record that states none: never inferred."""
 
 
 class MeasuredBaseline(BaseModel):
@@ -81,7 +71,7 @@ class MeasuredBaseline(BaseModel):
     commit: str
     primary_metric: str | None
     primary_value: float | None
-    """None when the record states `N/A` or no usable number: an absence, never zero."""
+    """None when the record states no primary score: an absence, never zero."""
 
 
 class BaselineNotRecorded(BaseModel):
@@ -122,8 +112,27 @@ class ExperimentOutput(BaseModel):
 
 class Abandonment(BaseModel):
     reason: str | None
-    """The text of the record's `CLO-Abandoned` line exactly as stated, or None when the record states none. Lines
-    that differ are all kept, one per line."""
+    """The record's `abandon_reason` as stated, or None when it states none or an empty one."""
+
+
+class MeasureTaken(BaseModel):
+    status: Literal["measured"] = "measured"
+    value: float
+
+
+class MeasureUnavailable(BaseModel):
+    status: Literal["unavailable"] = "unavailable"
+
+
+MeasureSide = Annotated[MeasureTaken | MeasureUnavailable, Field(discriminator="status")]
+
+
+class Metric(BaseModel):
+    """One metric of the record, before and after, over the names either of its two sets states."""
+
+    name: str
+    before: MeasureSide
+    after: MeasureSide
 
 
 class ExperimentView(BaseModel):
@@ -131,10 +140,12 @@ class ExperimentView(BaseModel):
     commit: str
     experiment: str
     outcome: str
+    eligible: bool | None
+    hypothesis: str | None
+    lesson: str | None
+    metrics: list[Metric]
     abandonment: Abandonment | None
     """Why the record was abandoned. Separate from `image`: an abandoned record with no media still has both."""
-    message: str
-    """The record's full commit text as stored, with its hypothesis, change, lesson and any abandonment note."""
     manifest: RecordedManifest | None
     """What the record's manifest states about the whole result, or None when its output location is not readable."""
     image: ExperimentImage
@@ -154,222 +165,84 @@ class BaselineView(BaseModel):
     outputs: list[ExperimentOutput]
 
 
-@dataclass(frozen=True)
-class _Run:
-    name: str
-    branch: str
-
-    @property
-    def id(self) -> str:
-        return "r" + hashlib.sha256(self.name.encode()).hexdigest()[:24]
+def _run_id(cli_run: str) -> str:
+    return "r" + cli_run.encode().hex()
 
 
-def _git(project: Path, *args: str) -> bytes:
-    command = git_command(project, *args)
-    command.insert(1, "--no-optional-locks")
-    result = subprocess.run(command, env=git_environment(), capture_output=True)
-    if result.returncode != 0:
-        raise StudioError(ErrorKind.NOT_A_TRELLIS_PROJECT, "The repository's runs cannot be read.")
-    return result.stdout
-
-
-def _git_bounded(project: Path, limit: int, *args: str) -> bytes | None:
-    """Git's output when it fits `limit` bytes, None when it does not. At most `limit + 1` bytes are ever buffered:
-    Git is stopped as soon as the output passes the limit."""
-    command = git_command(project, *args)
-    command.insert(1, "--no-optional-locks")
-    with subprocess.Popen(
-        command, env=git_environment(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-    ) as process:
-        assert process.stdout is not None
-        output = process.stdout.read(limit + 1)
-        if len(output) > limit:
-            process.kill()
-            return None
-        if process.wait() != 0:
-            raise StudioError(ErrorKind.NOT_A_TRELLIS_PROJECT, "The repository's runs cannot be read.")
-    return output
-
-
-def _runs(project: Path) -> list[_Run]:
-    listing = _git(project, "for-each-ref", "--format=%(refname)", _REFS).decode(errors="replace")
-    return sorted(
-        (_Run(ref.removeprefix(_REFS), ref.removeprefix("refs/heads/")) for ref in listing.splitlines() if ref),
-        key=lambda run: run.branch,
-    )
-
-
-@dataclass(frozen=True)
-class _Record:
-    entry: ExperimentEntry
-    output_dir: str | None
-    """The project-relative directory under `clo/output` the record's `CLO-Output-Dir` names, as written."""
-    ambiguous: bool
-    """True when the message states different values for an identity line, so no value can be trusted."""
-    abandonment: Abandonment | None
-    constraints: tuple[tuple[str, str], ...] = ()
-    """The record's `CLO-Constraint` lines in recorded order, one entry per name, its last status."""
-    parents: tuple[str, ...] = ()
-    """Every `CLO-Measured-Parent` value the record states, valid or not."""
-    evidence: str | None = None
-
-
-@dataclass(frozen=True)
-class _Baseline:
-    commit: str
-    primary_metric: str | None
-    primary_value: float | None
-    output_dir: str | None
-
-
-@dataclass(frozen=True)
-class _History:
-    """What one pinned tip of a run's branch records: its measured baseline and its experiments oldest
-    first."""
-
-    baseline: _Baseline | None
-    records: list[_Record]
-
-
-def _number(text: str | None) -> float | None:
-    """The finite number a trailer states, or None for `N/A`, a missing line or anything else."""
-    if text is None or _NUMBER.fullmatch(text) is None:
+def _cli_run_id(run_id: str) -> str | None:
+    """The CLI's run id an opaque id stands for, or None when it stands for none."""
+    if not run_id.startswith("r"):
         return None
-    value = float(text)
-    return value if math.isfinite(value) else None
-
-
-def _first(stated: dict[str, list[str]], key: str) -> str | None:
-    return stated[key][0] if key in stated else None
-
-
-def _abandonment(stated: dict[str, list[str]]) -> Abandonment | None:
-    if stated.get("CLO-Outcome", [""])[0] != "abandoned":
+    try:
+        return bytes.fromhex(run_id[1:]).decode()
+    except ValueError:
         return None
-    reasons = list(dict.fromkeys(stated.get("CLO-Abandoned", [])))
-    return Abandonment(reason="\n".join(reasons) if reasons else None)
 
 
-def _constraints(message: str) -> tuple[tuple[str, str], ...]:
-    """The producer's reading of `CLO-Constraint: <name>=<status>`: a status outside the closed set reads as
-    `unverified`, a line without a name is ignored, and a repeated name keeps its first position and last status."""
-    found: dict[str, str] = {}
-    for line in message.splitlines()[1:]:
-        if not line.startswith(_CONSTRAINT_PREFIX):
-            continue
-        name, separator, status = line.removeprefix(_CONSTRAINT_PREFIX).strip().partition("=")
-        name, status = name.strip(), status.strip()
-        if separator and name:
-            found[name] = status if status in _CONSTRAINT_STATUSES else "unverified"
-    return tuple(found.items())
+def _reference(run: CliRun) -> RunReference:
+    return RunReference(id=_run_id(run.run_id), branch=run.ref)
 
 
-def _evidence(message: str) -> str | None:
-    stated = set(_EVIDENCE.findall(message))
-    return next(iter(stated))[:_EVIDENCE_LIMIT] if len(stated) == 1 else None
+def _not_found_run() -> StudioError:
+    return StudioError(ErrorKind.RUN_NOT_FOUND, "There is no run with that identifier.")
 
 
-def _history(project: Path, run: _Run) -> _History:
-    """The run's baseline and experiments, reachable from one pinned tip of its branch and stating this run.
-
-    The branch is resolved to a commit once and the log read from that commit, so the listing and each record's
-    message come from the same state even if the branch moves meanwhile.
-    """
-    tip = _git(project, "rev-parse", "--verify", f"refs/heads/{run.branch}^{{commit}}").decode().strip()
-    format_ = f"--format=%H{_FIELD_SEPARATOR}%B{_RECORD_END}"
-    log = _git(project, "log", "--reverse", format_, tip, "--").decode(errors="replace")
-    found: list[_Record] = []
-    baseline: _Baseline | None = None
-    for record in log.split(_RECORD_END):
-        commit, _, message = record.strip("\n").partition(_FIELD_SEPARATOR)
-        if not _COMMIT.fullmatch(commit):
-            continue
-        stated: dict[str, list[str]] = {}
-        for key, value in _FIELD.findall(message):
-            stated.setdefault(key, []).append(value)
-        # Prose can repeat a line that looks like a trailer; a record whose identity lines disagree with
-        # themselves attributes nothing.
-        ambiguous = any(len(set(stated.get(key, []))) > 1 for key in _IDENTITY_FIELDS)
-        if stated.get("CLO-Run", [""])[0] != run.name:
-            continue
-        if "CLO-Experiment" in stated and "CLO-Outcome" in stated:
-            experiment = stated["CLO-Experiment"][0]
-            entry = ExperimentEntry(commit=commit, experiment=experiment, outcome=stated["CLO-Outcome"][0])
-            found.append(
-                _Record(
-                    entry,
-                    None if ambiguous else _first(stated, "CLO-Output-Dir"),
-                    ambiguous,
-                    _abandonment(stated),
-                    _constraints(message),
-                    tuple(_PARENT.findall(message)),
-                    _evidence(message),
-                )
-            )
-        elif (
-            baseline is None
-            and set(stated.get("CLO-Baseline", [])) == {MEASURED_MARKER}
-            and not any(key in stated for key in ("CLO-Experiment", "CLO-Outcome"))
-            and len(set(stated["CLO-Run"])) == 1
-        ):
-            metrics, values = set(stated.get("CLO-Primary-Metric", [])), set(stated.get("CLO-Primary-After", []))
-            baseline = _Baseline(
-                commit,
-                next(iter(metrics)) if len(metrics) == 1 else None,
-                _number(next(iter(values))) if len(values) == 1 else None,
-                None if ambiguous else _first(stated, "CLO-Output-Dir") or f"{run.name}/{BASELINE_DIRECTORY}",
-            )
-    return _History(baseline, found)
+def _history(project: Path, cli_run: str | None) -> list[CliRecord]:
+    records = None if cli_run is None else read_history(project, cli_run)
+    if records is None:
+        raise _not_found_run()
+    return records
 
 
-def _baseline_view(history: _History) -> MeasuredBaseline | BaselineNotRecorded:
-    if history.baseline is not None:
-        return MeasuredBaseline(
-            commit=history.baseline.commit,
-            primary_metric=history.baseline.primary_metric,
-            primary_value=history.baseline.primary_value,
-        )
-    return BaselineNotRecorded()
+def _run(project: Path, run_id: str) -> tuple[list[CliRun], CliRun]:
+    runs = read_runs(project)
+    run = next((run for run in runs if _run_id(run.run_id) == run_id), None)
+    if run is None:
+        raise _not_found_run()
+    return runs, run
 
 
-def _is_recorded(history: _History) -> bool:
-    """A run with a measured baseline or an experiment is history."""
-    return history.baseline is not None or bool(history.records)
+def _record(records: list[CliRecord], commit: str) -> CliRecord:
+    record = next((record for record in records if record.commit_sha == commit), None)
+    if record is None:
+        raise StudioError(ErrorKind.EXPERIMENT_NOT_FOUND, "That run records no experiment with that commit.")
+    return record
 
 
 def has_recorded_run(project: Path) -> bool:
-    return any(_is_recorded(_history(project, run)) for run in _runs(project))
+    """True when the CLI lists a run for the repository. A command that fails reads as none."""
+    try:
+        return bool(read_runs(project))
+    except StudioError:
+        return False
 
 
 def list_runs(project: Path) -> RunList:
     listed: list[RunView] = []
-    for run in _runs(project):
-        history = _history(project, run)
-        if _is_recorded(history):
-            listed.append(
-                RunView(
-                    id=run.id,
-                    branch=run.branch,
-                    baseline=_baseline_view(history),
-                    experiments=[record.entry for record in history.records],
-                )
+    for run in read_runs(project):
+        records = read_history(project, run.run_id)
+        if records is None:
+            continue
+        baseline: MeasuredBaseline | BaselineNotRecorded = (
+            BaselineNotRecorded()
+            if run.baseline is None
+            else MeasuredBaseline(
+                commit=run.baseline.commit_sha,
+                primary_metric=run.baseline.primary_metric,
+                primary_value=run.baseline.primary_score,
             )
+        )
+        entries = [
+            ExperimentEntry(
+                commit=record.commit_sha,
+                experiment=record.experiment_id,
+                outcome=record.outcome,
+                eligible=record.eligible,
+            )
+            for record in records
+        ]
+        listed.append(RunView(id=_run_id(run.run_id), branch=run.ref, baseline=baseline, experiments=entries))
     return RunList(runs=listed)
-
-
-def _run(project: Path, run_id: str) -> _Run:
-    run = next((run for run in _runs(project) if run.id == run_id), None)
-    if run is None:
-        raise StudioError(ErrorKind.RUN_NOT_FOUND, "There is no run with that identifier.")
-    return run
-
-
-def _find(project: Path, run_id: str, commit: str) -> tuple[_Run, _Record]:
-    run = _run(project, run_id)
-    record = next((record for record in _history(project, run).records if record.entry.commit == commit), None)
-    if record is None:
-        raise StudioError(ErrorKind.EXPERIMENT_NOT_FOUND, "That run records no experiment with that commit.")
-    return run, record
 
 
 def _output_url(prefix: str, output: RecordedOutput) -> str:
@@ -429,57 +302,97 @@ def _bytes(record: RecordedResult | ImageUnavailableReason, key: tuple[int, str,
     raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, "That record has no such output to show.")
 
 
-def _experiment_prefix(run: _Run, commit: str) -> str:
-    return f"/api/project/runs/{run.id}/experiments/{commit}"
+def _side(measures: dict[str, float], name: str) -> MeasureSide:
+    return MeasureTaken(value=measures[name]) if name in measures else MeasureUnavailable()
+
+
+def _metrics(before: dict[str, float], after: dict[str, float]) -> list[Metric]:
+    return [
+        Metric(name=name, before=_side(before, name), after=_side(after, name))
+        for name in sorted(before.keys() | after.keys())
+    ]
+
+
+def _experiment_prefix(run: CliRun, commit: str) -> str:
+    return f"/api/project/runs/{_run_id(run.run_id)}/experiments/{commit}"
 
 
 def read_experiment(project: Path, run_id: str, commit: str) -> ExperimentView:
-    run, record = _find(project, run_id, commit)
-    image, outputs = _shown_outputs(read_output_record(project, record.output_dir), _experiment_prefix(run, commit))
+    _, run = _run(project, run_id)
+    record = _record(_history(project, run.run_id), commit)
+    image, outputs = _shown_outputs(
+        read_output_record(project, record.output_subpath), _experiment_prefix(run, commit)
+    )
     return ExperimentView(
-        run=RunReference(id=run.id, branch=run.branch),
-        commit=record.entry.commit,
-        experiment=record.entry.experiment,
-        outcome=record.entry.outcome,
-        abandonment=record.abandonment,
-        message=_message(project, record.entry.commit),
-        manifest=read_manifest(project, record.output_dir),
+        run=_reference(run),
+        commit=record.commit_sha,
+        experiment=record.experiment_id,
+        outcome=record.outcome,
+        eligible=record.eligible,
+        hypothesis=record.hypothesis or None,
+        lesson=record.lesson or None,
+        metrics=_metrics(record.metrics_before, record.metrics_after),
+        abandonment=Abandonment(reason=record.abandon_reason or None) if record.outcome == "abandoned" else None,
+        manifest=read_manifest(project, record.output_subpath),
         image=image,
         outputs=outputs,
     )
 
 
+def _output_record(project: Path, run_id: str, commit: str) -> RecordedResult | ImageUnavailableReason:
+    """The manifest of the record's own output location, from the run's history alone."""
+    record = _record(_history(project, _cli_run_id(run_id)), commit)
+    return read_output_record(project, record.output_subpath)
+
+
 def read_experiment_image(project: Path, run_id: str, commit: str) -> bytes:
     """The PNG bytes of a one-slot experiment, or output_not_found when it has no single verified image."""
-    _, record = _find(project, run_id, commit)
-    return _bytes(read_output_record(project, record.output_dir), None)
+    return _bytes(_output_record(project, run_id, commit), None)
 
 
 def read_experiment_output(project: Path, run_id: str, commit: str, replica: int, node: str, index: int) -> bytes:
     """The PNG bytes of one output slot, verified again now, or output_not_found."""
-    _, record = _find(project, run_id, commit)
-    return _bytes(read_output_record(project, record.output_dir), (replica, node, index))
+    return _bytes(_output_record(project, run_id, commit), (replica, node, index))
 
 
-def _measured(project: Path, run_id: str) -> tuple[_Run, _Baseline]:
+def _baseline_directory(project: Path, baseline: CliBaseline) -> str | None:
+    """The output directory the baseline's evidence names: the nearest directory above the evidence file, under the
+    output root, that holds a manifest. Nothing else is a location, so a baseline with no evidence, or evidence that
+    leads to no manifest, has none."""
+    if baseline.evidence_ref is None:
+        return None
+    path = Path(baseline.evidence_ref)
+    try:
+        relative = path.relative_to(OUTPUT_ROOT)
+    except ValueError:
+        return None
+    if path.is_absolute() or ".." in relative.parts:
+        return None
+    for directory in relative.parents:
+        if directory != Path(".") and (project / OUTPUT_ROOT / directory / "manifest.json").is_file():
+            return directory.as_posix()
+    return None
+
+
+def _measured(project: Path, run_id: str) -> tuple[CliRun, CliBaseline]:
     """The run and its measured baseline. A run without a measured baseline has none."""
-    run = _run(project, run_id)
-    baseline = _history(project, run).baseline
-    if baseline is None:
+    _, run = _run(project, run_id)
+    if run.baseline is None:
         raise StudioError(ErrorKind.BASELINE_NOT_FOUND, "That run records no measured baseline.")
-    return run, baseline
+    return run, run.baseline
 
 
 def read_baseline(project: Path, run_id: str) -> BaselineView:
     run, baseline = _measured(project, run_id)
     image, outputs = _shown_outputs(
-        read_output_record(project, baseline.output_dir), f"/api/project/runs/{run.id}/baseline"
+        read_output_record(project, _baseline_directory(project, baseline)),
+        f"/api/project/runs/{_run_id(run.run_id)}/baseline",
     )
     return BaselineView(
-        run=RunReference(id=run.id, branch=run.branch),
-        commit=baseline.commit,
+        run=_reference(run),
+        commit=baseline.commit_sha,
         primary_metric=baseline.primary_metric,
-        primary_value=baseline.primary_value,
+        primary_value=baseline.primary_score,
         image=image,
         outputs=outputs,
     )
@@ -488,22 +401,22 @@ def read_baseline(project: Path, run_id: str) -> BaselineView:
 def read_baseline_image(project: Path, run_id: str) -> bytes:
     """The PNG bytes of a one-slot baseline, or output_not_found when it has no single verified image."""
     _, baseline = _measured(project, run_id)
-    return _bytes(read_output_record(project, baseline.output_dir), None)
+    return _bytes(read_output_record(project, _baseline_directory(project, baseline)), None)
 
 
 def read_baseline_output(project: Path, run_id: str, replica: int, node: str, index: int) -> bytes:
     """The PNG bytes of one baseline output slot, verified again now, or output_not_found."""
     _, baseline = _measured(project, run_id)
-    return _bytes(read_output_record(project, baseline.output_dir), (replica, node, index))
+    return _bytes(read_output_record(project, _baseline_directory(project, baseline)), (replica, node, index))
 
 
 BaseKind = Literal["experiment", "baseline"]
 ConstraintStatus = Literal["passed", "failed", "unverified"]
+_CONSTRAINT_STATUSES = ("passed", "failed", "unverified")
 
 
 class MeasuredParent(BaseModel):
-    """The automatic base: named by a valid `CLO-Measured-Parent` trailer (`recorded`) or derived as the producer
-    derives it (`derived`)."""
+    """The automatic base: the commit the record names as its measured parent, when its run records it."""
 
     status: Literal["measured_parent"] = "measured_parent"
     run: RunReference
@@ -545,8 +458,8 @@ ComparisonEdits = Annotated[EditsAvailable | EditsUnavailable, Field(discriminat
 class DiffAvailable(BaseModel):
     status: Literal["available"] = "available"
     text: str
-    """Unified diff of `surfaces/` and `template.json`, at most `MAX_DIFF_BYTES`; empty when the two revisions state
-    the same sources. A larger diff is `DiffUnavailable` with `diff_too_large`."""
+    """The unified diff of the two revisions, at most `MAX_DIFF_BYTES`; empty when nothing changed. A larger diff is
+    `DiffUnavailable` with `diff_too_large`."""
 
 
 class DiffUnavailable(BaseModel):
@@ -555,18 +468,6 @@ class DiffUnavailable(BaseModel):
 
 
 ComparisonDiff = Annotated[DiffAvailable | DiffUnavailable, Field(discriminator="status")]
-
-
-class MeasureTaken(BaseModel):
-    status: Literal["measured"] = "measured"
-    value: float
-
-
-class MeasureUnavailable(BaseModel):
-    status: Literal["unavailable"] = "unavailable"
-
-
-MeasureSide = Annotated[MeasureTaken | MeasureUnavailable, Field(discriminator="status")]
 
 
 class Measure(BaseModel):
@@ -586,8 +487,7 @@ class ComparedRecord(BaseModel):
 
 
 class ComparisonView(BaseModel):
-    """One experiment against its comparison base, from the project's Git records alone. Nothing here is commit
-    prose: no hypothesis, change or lesson text passes through."""
+    """One experiment against its comparison base. Nothing here is commit prose."""
 
     selected: ComparedRecord
     base: ComparisonBase
@@ -600,58 +500,50 @@ class ComparisonView(BaseModel):
 
 @dataclass(frozen=True)
 class _Anchor:
-    run: _Run
+    run: CliRun
     commit: str
     experiment: str | None
     kind: BaseKind
+    measures: dict[str, float]
+    """The base record's after-set: the experiment's `metrics_after` or the baseline's own metrics."""
 
 
 _UNRESOLVED = BaseUnavailable(reason="unresolved_parent")
-_NO_PARENT = BaseUnavailable(reason="no_measured_parent")
 
 
-def _record_anchor(run: _Run, record: _Record) -> _Anchor:
-    return _Anchor(run, record.entry.commit, record.entry.experiment, "experiment")
+def _anchor_of(run: CliRun, records: list[CliRecord], commit: str, *, besides: str | None = None) -> _Anchor | None:
+    """The run's measured baseline or experiment that this commit records, or None."""
+    if run.baseline is not None and run.baseline.commit_sha == commit:
+        return _Anchor(run, commit, None, "baseline", run.baseline.metrics)
+    record = next((item for item in records if item.commit_sha == commit and item.commit_sha != besides), None)
+    return None if record is None else _Anchor(run, commit, record.experiment_id, "experiment", record.metrics_after)
 
 
-def _recorded_parent(run: _Run, history: _History, index: int, record: _Record) -> _Anchor | BaseUnavailable:
-    """The base a record's `CLO-Measured-Parent` lines name. Exactly one distinct valid commit that is the run's
-    measured baseline or an earlier experiment of the run resolves; anything else is unresolved."""
-    named = {parent for parent in record.parents if _COMMIT.fullmatch(parent)}
-    if len(named) != 1:
-        return _UNRESOLVED
-    commit = next(iter(named))
-    if history.baseline is not None and history.baseline.commit == commit:
-        return _Anchor(run, commit, None, "baseline")
-    earlier = next((item for item in history.records[:index] if item.entry.commit == commit), None)
-    if earlier is None or earlier.ambiguous:
-        return _UNRESOLVED
-    return _record_anchor(run, earlier)
+def _git(project: Path, *args: str) -> bytes:
+    command = git_command(project, *args)
+    command.insert(1, "--no-optional-locks")
+    result = subprocess.run(command, env=git_environment(), capture_output=True)
+    if result.returncode != 0:
+        raise StudioError(ErrorKind.NOT_A_TRELLIS_PROJECT, "The repository's runs cannot be read.")
+    return result.stdout
 
 
-def _derived_parent(run: _Run, history: _History, index: int) -> _Anchor | BaseUnavailable:
-    """The producer's `derive_measured_parent`: the latest preceding success whose constraints all read `passed`,
-    else the run's measured baseline. A preceding record whose identity lines disagree cannot be classed, so it
-    leaves the parent unresolved instead of being skipped."""
-    for earlier in reversed(history.records[:index]):
-        if earlier.ambiguous:
-            return _UNRESOLVED
-        if earlier.entry.outcome == "success" and all(status == "passed" for _, status in earlier.constraints):
-            return _record_anchor(run, earlier)
-    if history.baseline is not None:
-        return _Anchor(run, history.baseline.commit, None, "baseline")
-    return _NO_PARENT
-
-
-def _locate(histories: list[tuple[_Run, _History]], commit: str) -> _Anchor | None:
-    """The recorded commit of any run in the project, as the kind of record it is."""
-    for run, history in histories:
-        if history.baseline is not None and history.baseline.commit == commit:
-            return _Anchor(run, commit, None, "baseline")
-        record = next((item for item in history.records if item.entry.commit == commit), None)
-        if record is not None:
-            return _record_anchor(run, record)
-    return None
+def _git_bounded(project: Path, limit: int, *args: str) -> bytes | None:
+    """Git's output when it fits `limit` bytes, None when it does not. At most `limit + 1` bytes are ever buffered:
+    Git is stopped as soon as the output passes the limit."""
+    command = git_command(project, *args)
+    command.insert(1, "--no-optional-locks")
+    with subprocess.Popen(
+        command, env=git_environment(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    ) as process:
+        assert process.stdout is not None
+        output = process.stdout.read(limit + 1)
+        if len(output) > limit:
+            process.kill()
+            return None
+        if process.wait() != 0:
+            raise StudioError(ErrorKind.NOT_A_TRELLIS_PROJECT, "The repository's runs cannot be read.")
+    return output
 
 
 def _source_blobs(project: Path, commit: str) -> dict[str, bytes | None]:
@@ -703,114 +595,82 @@ def _diff(project: Path, base: str, selected: str) -> DiffAvailable | DiffUnavai
     return DiffAvailable(text=text.decode(errors="replace"))
 
 
-def _message(project: Path, commit: str) -> str:
-    return _git(project, "log", "-1", "--format=%B", commit, "--").decode(errors="replace")
-
-
-def _finite(value: object) -> float | None:
-    """The finite number a JSON entry states. A boolean, text, a container, an infinity or an integer too large for a
-    float is no measure."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return None
-    try:
-        number = float(value)
-    except OverflowError:
-        return None
-    return number if math.isfinite(number) else None
-
-
-def _vector(message: str) -> dict[str, float | None]:
-    """The record's own measures by name: the fenced block's `metrics_after`, with the primary metric's name and value
-    from its trailers. A name with no valid finite value maps to None, whatever its neighbours state; a block that
-    cannot be read at all, or one whose `metrics_after` is not an object, names nothing."""
-    measures: dict[str, float | None] = {}
-    block = _METRICS_BLOCK.search(message)
-    if block is not None:
-        try:
-            document = json.loads(block.group(1))
-        except (ValueError, RecursionError):
-            document = None
-        after = document.get("metrics_after") if isinstance(document, dict) else None
-        if isinstance(after, dict):
-            measures = {str(name): _finite(value) for name, value in after.items()}
-    stated: dict[str, set[str]] = {}
-    for key, value in _FIELD.findall(message):
-        stated.setdefault(key, set()).add(value)
-    names = stated.get("CLO-Primary-Metric", set())
-    if len(names) == 1:
-        name = next(iter(names))
-        values = stated.get("CLO-Primary-After", set())
-        trailer = _number(next(iter(values))) if len(values) == 1 else None
-        measures[name] = trailer if trailer is not None else measures.get(name)
-    return measures
-
-
-def _side(measures: dict[str, float | None], name: str) -> MeasureSide:
-    value = measures.get(name)
-    return MeasureTaken(value=value) if value is not None else MeasureUnavailable()
-
-
-def _measures(selected: dict[str, float | None], base: dict[str, float | None]) -> list[Measure]:
+def _checks(constraints: dict[str, str]) -> list[ConstraintCheck]:
+    """The record's constraints in the CLI's order; a status outside the closed set reads as unverified."""
     return [
-        Measure(name=name, selected=_side(selected, name), base=_side(base, name))
-        for name in sorted(selected.keys() | base.keys())
+        ConstraintCheck(name=name, status=status if status in _CONSTRAINT_STATUSES else "unverified")  # type: ignore[arg-type]
+        for name, status in constraints.items()
     ]
+
+
+def _chosen(project: Path, runs: list[CliRun], run: CliRun, records: list[CliRecord], base: str) -> _Anchor:
+    """The commit some run records, as an experiment or measured baseline. Anything else is base_not_found and no other
+    revision replaces it."""
+    found = _anchor_of(run, records, base) if _COMMIT.fullmatch(base) else None
+    if found is None and _COMMIT.fullmatch(base):
+        for other in runs:
+            if other != run:
+                found = _anchor_of(other, read_history(project, other.run_id) or [], base)
+                if found is not None:
+                    break
+    if found is None:
+        raise StudioError(ErrorKind.BASE_NOT_FOUND, "No run records a revision with that commit to compare with.")
+    return found
+
+
+def _recorded_diff(project: Path, run: CliRun, record: CliRecord) -> ComparisonDiff:
+    """The CLI's own patch from the measured parent, verbatim."""
+    shown = read_shown(project, run.run_id, record.experiment_id)
+    if isinstance(shown, DiffTooLarge) or len((shown.diff or "").encode()) > MAX_DIFF_BYTES:
+        return DiffUnavailable(reason="diff_too_large")
+    if shown.changed_paths is None:
+        return DiffUnavailable()
+    return DiffAvailable(text=shown.diff or "")
 
 
 def read_comparison(project: Path, run_id: str, commit: str, base: str | None) -> ComparisonView:
     """The selected experiment against its measured parent, or against `base` when one is chosen.
 
-    Every revision is resolved from one pinned tip per run, read once, so a branch that advances meanwhile cannot
-    change the answer. A chosen `base` must be a commit some run records (an experiment or measured baseline);
-    anything else is base_not_found and no other revision replaces it.
+    The automatic base is the commit the record names as its measured parent when its run records that commit; any
+    other, or none, is unresolved and nothing replaces it. Its diff is the CLI's. A chosen `base` is any commit some
+    run records, compared in Git.
     """
-    run = _run(project, run_id)
-    history = _history(project, run)
-    index = next((i for i, item in enumerate(history.records) if item.entry.commit == commit), None)
-    if index is None:
-        raise StudioError(ErrorKind.EXPERIMENT_NOT_FOUND, "That run records no experiment with that commit.")
-    record = history.records[index]
-    anchor: _Anchor | BaseUnavailable
-    if base is not None:
-        histories = [(run, history)] + [(other, _history(project, other)) for other in _runs(project) if other != run]
-        found = _locate(histories, base) if _COMMIT.fullmatch(base) else None
-        if found is None:
-            raise StudioError(ErrorKind.BASE_NOT_FOUND, "No run records a revision with that commit to compare with.")
-        anchor = found
-    elif record.ambiguous:
-        anchor = _UNRESOLVED
-    elif record.parents:
-        anchor = _recorded_parent(run, history, index, record)
-    else:
-        anchor = _derived_parent(run, history, index)
-
+    runs, run = _run(project, run_id)
+    records = _history(project, run.run_id)
+    record = _record(records, commit)
+    anchor = (
+        _chosen(project, runs, run, records, base)
+        if base is not None
+        else _anchor_of(run, records, record.measured_parent, besides=commit) if record.measured_parent else None
+    )
     base_view: ComparisonBase
     edits: ComparisonEdits
     diff: ComparisonDiff
-    base_measures: dict[str, float | None] = {}
-    if isinstance(anchor, BaseUnavailable):
-        base_view, edits, diff = anchor, EditsUnavailable(reason="base_missing"), DiffUnavailable()
+    if anchor is None:
+        base_view, edits, diff = _UNRESOLVED, EditsUnavailable(reason="base_missing"), DiffUnavailable()
+        anchor_measures: dict[str, float] = {}
     else:
-        reference = RunReference(id=anchor.run.id, branch=anchor.run.branch)
+        reference = _reference(anchor.run)
         base_view = (
             SelectedBase(run=reference, commit=anchor.commit, experiment=anchor.experiment, kind=anchor.kind)
             if base is not None
             else MeasuredParent(
-                run=reference,
-                commit=anchor.commit,
-                experiment=anchor.experiment,
-                kind=anchor.kind,
-                basis="derived" if not record.parents else "recorded",
+                run=reference, commit=anchor.commit, experiment=anchor.experiment, kind=anchor.kind, basis="recorded"
             )
         )
-        edits, diff = _edits(project, anchor.commit, commit), _diff(project, anchor.commit, commit)
-        base_measures = _vector(_message(project, anchor.commit))
+        edits = _edits(project, anchor.commit, commit)
+        diff = _diff(project, anchor.commit, commit) if base is not None else _recorded_diff(project, run, record)
+        anchor_measures = anchor.measures
+    names = sorted(record.metrics_after.keys() | anchor_measures.keys())
     return ComparisonView(
-        selected=ComparedRecord(commit=commit, experiment=record.entry.experiment),
+        selected=ComparedRecord(commit=commit, experiment=record.experiment_id),
         base=base_view,
         edits=edits,
         diff=diff,
-        measures=_measures(_vector(_message(project, commit)), base_measures),
-        checks=[ConstraintCheck(name=name, status=status) for name, status in record.constraints],  # type: ignore[arg-type]
-        evidence_ref=record.evidence,
+        measures=[
+            Measure(name=name, selected=_side(record.metrics_after, name), base=_side(anchor_measures, name))
+            for name in names
+        ],
+        checks=_checks(record.constraints),
+        evidence_ref=record.evidence_ref,
     )

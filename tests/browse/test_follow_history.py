@@ -3,14 +3,13 @@
 Wire contract added to the browse routes, in addition to `browse_support`'s:
 
 - Each run in `GET /api/project/runs` has `baseline`: `{"status": "measured", "commit", "primary_metric",
-  "primary_value"}` for a commit stating `CLO-Baseline: measured` and this run, and `{"status": "not_recorded"}`
-  otherwise. The baseline is never an entry of `experiments`.
+  "primary_value"}` for a run whose CLI record states a baseline, and `{"status": "not_recorded"}` for one that states
+  none (`baseline` null). The baseline is never an entry of `experiments`.
 - `GET /api/project/runs/{run id}/baseline` is the measured baseline: `{"run", "commit", "primary_metric",
   "primary_value", "image", "outputs"}` shaped as an experiment's, with the same image and output-slot unions. A run
-  without a measured baseline answers 404 `baseline_not_found`. The location is `clo/output/<run>/baseline`, accepted
-  only for a commit that states the measured marker and this run, and only when the manifest and every output identity
-  state `baseline`.
-- An experiment detail has `abandonment`: `{"reason"}` as the record's `CLO-Abandoned` line states it for an abandoned
+  without a measured baseline answers 404 `baseline_not_found`. Its media are where the baseline's `evidence_ref` leads
+  to a manifest, and nowhere else.
+- An experiment detail has `abandonment`: `{"reason"}` as the record's `abandon_reason` states it for an abandoned
   record, `null` otherwise. It is separate from `image`, so an abandoned record with no media is not read as a missing
   file alone.
 
@@ -30,6 +29,7 @@ from browse_history_support import (
     baseline_image,
     begin_measured,
     empty_target,
+    remove_run,
     rewind,
     run_with_start,
 )
@@ -42,7 +42,6 @@ from browse_support import (
     open_listed,
     open_target,
 )
-from conftest import git
 from optimus_target_support import (
     NEWER,
     OLDER,
@@ -50,10 +49,8 @@ from optimus_target_support import (
     ExperimentSpec,
     OptimusTarget,
     observable_state,
-    recorded_abandon_note,
+    recorded_hypothesis,
 )
-
-ABSENT = {"status": "not_recorded"}
 
 
 def _listed(client: TestClient, target: OptimusTarget) -> dict[str, dict[str, object]]:
@@ -152,7 +149,7 @@ def test_a_commit_the_branch_no_longer_reaches_is_unavailable_and_never_replaced
     rewind(target, OLDER, target.experiment(OLDER, 1).commit)
     reply = client.get(link)
     elsewhere = client.get(experiment_url(runs[target.branch(NEWER)], lost.commit))
-    git(target.path, "branch", "-D", target.branch(OLDER))
+    remove_run(target, OLDER)
 
     assert reply.status_code == 404 and error_kind(reply) == "experiment_not_found"
     assert elsewhere.status_code == 404 and error_kind(elsewhere) == "experiment_not_found"
@@ -211,7 +208,7 @@ def test_the_baseline_shows_its_own_verified_image_and_not_an_experiments(client
     assert older["primary_value"] == BASELINE_VALUE and older["primary_metric"] == PRIMARY_METRIC
 
 
-def test_a_measured_baseline_keeps_its_measure_when_its_media_is_missing_and_says_why(
+def test_a_measured_baseline_keeps_its_measure_when_its_evidence_leads_to_no_manifest_and_says_why(
     client: TestClient, tmp_path: Path
 ) -> None:
     target = empty_target(tmp_path / "target")
@@ -222,7 +219,7 @@ def test_a_measured_baseline_keeps_its_measure_when_its_media_is_missing_and_say
 
     assert detail["primary_value"] == BASELINE_VALUE
     image = detail["image"]
-    assert isinstance(image, dict) and image["status"] == "unavailable" and image["reason"] == "missing_file"
+    assert isinstance(image, dict) and image["status"] == "unavailable" and image["reason"] == "not_recorded"
     assert image["message"]
 
 
@@ -234,6 +231,7 @@ def test_a_baseline_directory_that_escapes_the_output_root_is_unsafe_and_serves_
     advance(target, OLDER, ExperimentSpec(1))
     outside = tmp_path / "elsewhere"
     outside.mkdir()
+    (outside / "manifest.json").write_text("{}")
     baseline_directory(target, OLDER).symlink_to(outside, target_is_directory=True)
 
     detail = _baseline_detail(client, target, OLDER)
@@ -241,58 +239,6 @@ def test_a_baseline_directory_that_escapes_the_output_root_is_unsafe_and_serves_
     image = detail["image"]
     assert isinstance(image, dict) and image["status"] == "unavailable"
     assert image["reason"] == "unsafe_path"
-
-
-@pytest.mark.parametrize("marker", ["", "estimated", "Measured"])
-def test_a_commit_without_the_exact_measured_marker_is_no_baseline_even_with_artifacts(
-    client: TestClient, tmp_path: Path, marker: str
-) -> None:
-    target = empty_target(tmp_path / "target")
-    begin_measured(target, OLDER, marker=marker)
-    advance(target, OLDER, ExperimentSpec(1))
-
-    run = open_listed(client, target)[target.branch(OLDER)]
-    reply = client.get(f"{RUNS}/{run['id']}/baseline")
-
-    assert run["baseline"] == ABSENT
-    assert reply.status_code == 404 and error_kind(reply) == "baseline_not_found"
-
-
-def test_a_baseline_inherited_from_the_run_this_one_branched_from_is_not_this_runs_baseline(
-    client: TestClient, tmp_path: Path
-) -> None:
-    target = empty_target(tmp_path / "target")
-    begin_measured(target, OLDER)
-    advance(target, OLDER, ExperimentSpec(1))
-    git(target.path, "branch", target.branch(NEWER), target.branch(OLDER))
-    advance(target, NEWER, ExperimentSpec(2))
-
-    runs = open_listed(client, target)
-
-    assert runs[target.branch(OLDER)]["baseline"]["status"] == "measured"  # type: ignore[index]
-    assert runs[target.branch(NEWER)]["baseline"] == ABSENT
-    reply = client.get(f"{RUNS}/{runs[target.branch(NEWER)]['id']}/baseline")
-    assert reply.status_code == 404 and error_kind(reply) == "baseline_not_found"
-    assert [item["experiment"] for item in runs[target.branch(NEWER)]["experiments"]] == ["exp-002"]  # type: ignore[attr-defined]
-
-
-def test_a_run_with_neither_record_has_an_absent_baseline_and_still_lists_its_experiments_across_runs_that_repeat_ids(
-    client: TestClient, tmp_path: Path
-) -> None:
-    target = empty_target(tmp_path / "target")
-    advance(target, OLDER, ExperimentSpec(1))
-    run_with_start(target, NEWER, [ExperimentSpec(1), ExperimentSpec(2)], measured=True)
-
-    runs = open_listed(client, target)
-
-    assert runs[target.branch(OLDER)]["baseline"] == ABSENT
-    assert runs[target.branch(NEWER)]["baseline"]["status"] == "measured"  # type: ignore[index]
-    assert target.experiment(OLDER, 1).identifier == target.experiment(NEWER, 1).identifier
-    assert target.experiment(OLDER, 1).commit != target.experiment(NEWER, 1).commit
-    for run, number in ((OLDER, 1), (NEWER, 1)):
-        chosen = target.experiment(run, number)
-        detail = client.get(experiment_url(runs[target.branch(run)], chosen.commit)).json()
-        assert available_image(client, detail) == chosen.image
 
 
 # --- Abandonment is distinct from missing media ---------------------------------------------------------------
@@ -314,10 +260,10 @@ def test_an_abandoned_record_states_its_recorded_reason_apart_from_the_missing_m
 
     assert gave_up["abandonment"] == {"reason": "no_viable_change"}
     assert gave_up["outcome"] == "abandoned"
-    assert lost_files["abandonment"] is None and lost_files["outcome"] == "success"
+    assert lost_files["abandonment"] is None and lost_files["outcome"] == "measured"
     assert lost_files["image"]["reason"] == gave_up["image"]["reason"] == "missing_file"
     assert kept["abandonment"] is None
-    assert recorded_abandon_note(OLDER, 2) in client.get(experiment_url(run, abandoned)).text
+    assert recorded_hypothesis(OLDER, 2) in client.get(experiment_url(run, abandoned)).text
 
 
 def test_an_experiment_in_a_run_with_a_baseline_keeps_its_own_commit_identity_when_ids_repeat(

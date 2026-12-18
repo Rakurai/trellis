@@ -1,6 +1,6 @@
 """One attributable retained image per record, or an explained absence, on real routes and Git.
 
-The image comes only from the output location the record's `CLO-Output-Dir` names, inside the target's output
+The image comes only from the output location the record's `output_subpath` names, inside the target's output
 directory, and only when the file is the one the manifest found there records by digest. A similar filename, an
 evaluator label or a low score decides nothing, and the location's name is not compared with an experiment id: a
 repair kept under `<run>/<experiment>/attempt-2` reads like any other.
