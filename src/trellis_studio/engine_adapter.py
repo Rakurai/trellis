@@ -106,6 +106,7 @@ def _import_reason(stderr: bytes, private_paths: Sequence[str]) -> str | None:
         return None
     for path in private_paths:
         message = message.replace(path, "<path>")
+    message = re.sub(r"(?<![\w.])/[^\s'\"]+", "<path>", message)
     return message.strip()[:_REASON_LIMIT]
 
 

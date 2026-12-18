@@ -168,13 +168,19 @@ def test_a_failed_import_shows_the_engines_structured_message_without_this_attem
 ) -> None:
     asked = request(tmp_path)
     engine.fail_import(
-        json.dumps({"code": "bad_workflow", "message": f"Cannot read {asked.target_dir}: no nodes", "details": {}})
+        json.dumps(
+            {
+                "code": "bad_workflow",
+                "message": f"Cannot read {asked.target_dir}: no nodes in /private/var/x/y",
+                "details": {},
+            }
+        )
     )
 
     with pytest.raises(EngineUnavailable) as raised:
         asyncio.run(adapter(engine).launch(asked))
 
-    assert str(raised.value) == "The render engine could not be started: Cannot read <path>: no nodes"
+    assert str(raised.value) == "The render engine could not be started: Cannot read <path>: no nodes in <path>"
     assert engine.launch_count() == 0
 
 

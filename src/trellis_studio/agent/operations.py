@@ -76,7 +76,7 @@ class AgentOperations(Protocol):
         """The only write: a full save of the proposal, attributed to the agent."""
 
     async def read_result(self, arguments: object) -> OperationResult:
-        """One recorded attempt: its state, failure details, scores, detections, checks, aggregates and verdicts."""
+        """One recorded attempt: its state, failure details, scores, detections, checks, and aggregates."""
 
     async def list_main_revisions(self) -> OperationResult:
         """Main's revisions by number, source attempt and run config version, oldest first."""
@@ -91,7 +91,7 @@ class AgentOperations(Protocol):
         """One version's stored workflow text exactly as saved, one page from the offset given."""
 
     async def read_main_revision(self, arguments: object) -> OperationResult:
-        """One Main revision's recorded verdicts, outputs and aggregates by number."""
+        """One Main revision's recorded checks, outputs and aggregates by number."""
 
     async def read_image(self, arguments: object) -> OperationResult:
         """One reference, or one retained output of an attempt, as its stored bytes beside a text description."""
