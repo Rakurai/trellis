@@ -53,8 +53,7 @@ def test_the_view_of_an_attempt_that_kept_no_details_or_checks_reopens_unchanged
         for key in ("checks", "error_details"):
             record["result"].pop(key, None)
         for output in record["result"]["outputs"]:
-            for key in ("checks", "sha256"):
-                output.pop(key, None)
+            output.pop("checks", None)
 
     with open_studio(baseline.path, engine) as studio:
         attempt_id = run_to_the_end(studio, engine, baseline, baseline.commit(), outputs=[{"checks": RECORDED}])
