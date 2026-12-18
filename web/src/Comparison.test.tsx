@@ -155,7 +155,7 @@ test("the selected record and its measured parent are named, each with its own i
   expect(await within(base).findByRole("img", { name: "Base image of exp-001" })).toHaveAttribute("src", expect.stringContaining(`/img/${FIRST}`));
   expect(base).toHaveTextContent("Measured parent");
   expect(base).toHaveTextContent("exp-001");
-  expect(base).toHaveTextContent("Basis: recorded by the record itself");
+  expect(base).toHaveTextContent("Recorded by Optimus");
   expect(base).toHaveTextContent(`Commit ${FIRST}`);
   expect(main.getByRole("region", { name: "Message subject" })).toHaveTextContent(SECOND);
 });
@@ -323,8 +323,8 @@ test("the base picker lists this run's own records first and omits the selected 
   const groups = Array.from(picker.querySelectorAll("optgroup")).map((group) => [group.label, Array.from(group.querySelectorAll("option")).map((option) => option.textContent)]);
   expect(picker.querySelector("option")).toHaveTextContent("Measured parent (automatic)");
   expect(groups).toEqual([
-    [OLDER.branch, ["Run baseline", "exp-001 · success"]],
-    [NEWER.branch, ["exp-001 · success"]],
+    [OLDER.branch, ["Run baseline", "exp-001 · measured"]],
+    [NEWER.branch, ["exp-001 · measured"]],
   ]);
 });
 

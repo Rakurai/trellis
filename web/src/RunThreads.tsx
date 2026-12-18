@@ -251,7 +251,7 @@ function Experiment({ page }: { page: ExperimentPage }) {
       {page.abandonment !== null && (
         <Box sx={{ mb: 2, maxWidth: 480 }}>
           <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Abandoned</Typography>
-          <Typography sx={{ fontSize: 13, color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+          <Typography tabIndex={0} sx={{ fontSize: 13, color: "text.secondary", whiteSpace: "pre-wrap", overflowWrap: "anywhere", ...BOUNDED }}>
             {page.abandonment.reason === null ? "The record states no reason." : `Reason: ${page.abandonment.reason}`}
           </Typography>
         </Box>
@@ -274,6 +274,9 @@ function SingleOutput({ page, alt, thumb = false }: { page: { image: RetainedIma
   );
 }
 
+/** Long recorded text and long metric lists scroll inside a bounded box, keyboard reachable, so the comparison stays in view. */
+const BOUNDED = { maxHeight: 140, overflow: "auto" } as const;
+
 /** A narrative the record states, as written, or the plain words that it states none. An absent narrative says nothing about edits. */
 function RecordedProse({ label, text, absent }: { label: string; text: string | null; absent: string }) {
   return (
@@ -282,7 +285,10 @@ function RecordedProse({ label, text, absent }: { label: string; text: string | 
       {text === null ? (
         <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{absent}</Typography>
       ) : (
-        <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{text}</Typography>
+        // A long narrative scrolls inside its own bounded box, so it cannot push the images and diff out of view.
+        <Box role="group" tabIndex={0} aria-label={`${label} text`} sx={BOUNDED}>
+          <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{text}</Typography>
+        </Box>
       )}
     </Box>
   );
@@ -296,8 +302,8 @@ function MetricsTable({ metrics }: { metrics: RecordedMetric[] }) {
       {metrics.length === 0 ? (
         <Typography sx={{ fontSize: 13, color: "text.secondary" }}>This record states no metrics.</Typography>
       ) : (
-        <TableContainer>
-          <Table size="small" aria-label="Recorded metrics">
+        <TableContainer tabIndex={0} aria-label="Recorded metrics scroll area" sx={{ maxHeight: 220 }}>
+          <Table size="small" stickyHeader aria-label="Recorded metrics">
             <TableHead>
               <TableRow>
                 <TableCell>Metric</TableCell>

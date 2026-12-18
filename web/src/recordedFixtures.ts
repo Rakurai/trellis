@@ -8,7 +8,7 @@ type Schemas = components["schemas"];
  */
 export function experimentView(fields: Partial<Schemas["ExperimentView"]> & Pick<Schemas["ExperimentView"], "run" | "commit" | "experiment">): Schemas["ExperimentView"] {
   return {
-    outcome: "success",
+    outcome: "measured",
     eligible: true,
     hypothesis: null,
     lesson: null,
@@ -23,7 +23,7 @@ export function experimentView(fields: Partial<Schemas["ExperimentView"]> & Pick
 
 /** A run's list entry for one experiment: its outcome and eligibility are separate facts. */
 export function experimentEntry(commit: string, experiment: string, fields: Partial<Schemas["ExperimentEntry"]> = {}): Schemas["ExperimentEntry"] {
-  return { commit, experiment, outcome: "success", eligible: true, ...fields };
+  return { commit, experiment, outcome: "measured", eligible: true, ...fields };
 }
 
 /** A metric side the record measured, zero included, or one its set omits. */

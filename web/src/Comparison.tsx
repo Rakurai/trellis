@@ -180,7 +180,7 @@ function BaseStatement({ base }: { base: ComparisonBase }) {
     <Box>
       <Typography sx={{ ...words, fontWeight: 600 }}>{base.status === "measured_parent" ? "Measured parent" : "Selected base"}</Typography>
       <Typography sx={words}>{record}</Typography>
-      {base.status === "measured_parent" && <Typography sx={muted}>Basis: recorded by the record itself</Typography>}
+      {base.status === "measured_parent" && <Typography sx={muted}>Recorded by Optimus</Typography>}
       <Typography sx={{ ...muted, overflowWrap: "anywhere" }}>{base.run.branch}</Typography>
       <Typography sx={{ ...mono, overflowWrap: "anywhere" }}>{`Commit ${base.commit}`}</Typography>
     </Box>

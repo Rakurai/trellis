@@ -17,7 +17,7 @@ import { experimentEntry, experimentView, measured, notMeasured } from "./record
  * experiment id the record states (`exp-001`, which repeats in every run) and its recorded outcome, going to
  * `/runs/<id>/experiments/<commit>`. An experiment's page shows its full commit identifier and its outcome, and either
  * an image named "Output of <experiment id>" whose source is the studio's url, or the studio's words for why there is
- * none. The outcome is the producer's own label (`success`, `revise`, `abandoned`), shown as stated. A thread needs no
+ * none. The outcome is the producer's own label (`measured` or `abandoned`), shown as stated. A thread needs no
  * conversation to be listed.
  */
 
@@ -33,7 +33,7 @@ const runs = [
     baseline: NOT_RECORDED,
     // B (exp-002) is measured and not eligible, between the eligible A and C.
     experiments: [1, 2, 3].map((number) =>
-      experimentEntry(commit("a", number), experimentId(number), { outcome: number === 2 ? "revise" : "success", eligible: number !== 2 }),
+      experimentEntry(commit("a", number), experimentId(number), { outcome: "measured", eligible: number !== 2 }),
     ),
   },
   {
@@ -121,7 +121,7 @@ test("selecting the older run and an earlier experiment shows that commit, outco
   const main = within(await screen.findByRole("main"));
   expect(await main.findByText(commit("a", 1))).toBeVisible();
   expect(main.queryByText(commit("b", 1))).toBeNull();
-  expect(main.getByText("success")).toBeVisible();
+  expect(main.getByText("measured")).toBeVisible();
   expect(main.getByRole("img", { name: "Output of exp-001" })).toHaveAttribute(
     "src",
     expect.stringContaining(`/api/project/runs/${OLDER.id}/experiments/${commit("a", 1)}/image`),
@@ -143,7 +143,7 @@ test("an experiment without a retained image stays visible and the studio's expl
 
   const main = within(await screen.findByRole("main"));
   expect(await main.findByText(commit("a", 2))).toBeVisible();
-  expect(main.getByText("revise")).toBeVisible();
+  expect(main.getByText("measured")).toBeVisible();
   expect(main.getByText(words)).toBeVisible();
   expect(main.queryByRole("img", { name: "Output of exp-002" })).toBeNull();
 });
@@ -163,11 +163,11 @@ test("an ineligible experiment is listed in its place between its neighbours, ou
 
   const items = within(await main.findByRole("list", { name: "Experiments" })).getAllByRole("listitem");
   expect(items.map((item) => item.textContent)).toEqual([
-    "exp-001successeligible",
-    "exp-002revisenot eligible",
-    "exp-003successeligible",
+    "exp-001measuredeligible",
+    "exp-002measurednot eligible",
+    "exp-003measuredeligible",
   ]);
-  expect(within(items[1]!).getByText("revise")).toBeVisible();
+  expect(within(items[1]!).getByText("measured")).toBeVisible();
   expect(within(items[1]!).getByText("not eligible")).toBeVisible();
   expect(within(items[1]!).getByRole("link")).toHaveAttribute("href", `/runs/${OLDER.id}/experiments/${commit("a", 2)}`);
 });
@@ -189,7 +189,7 @@ test("selecting the ineligible experiment opens it like any other, with its elig
   expect(await main.findByText(commit("a", 2))).toBeVisible();
   expect(window.location.pathname).toBe(`/runs/${OLDER.id}/experiments/${commit("a", 2)}`);
   expect(main.getByText("not eligible")).toBeVisible();
-  expect(main.getByText("revise")).toBeVisible();
+  expect(main.getByText("measured")).toBeVisible();
   expect(main.getByRole("img", { name: "Output of exp-002" })).toBeInTheDocument();
 });
 
@@ -243,4 +243,19 @@ test("a record that states no metric says so instead of showing an empty table",
 
   expect(await main.findByText("This record states no metrics.")).toBeVisible();
   expect(main.queryByRole("table", { name: "Recorded metrics" })).toBeNull();
+});
+
+test("a long narrative and many metrics sit in keyboard-reachable bounded boxes with the comparison and its images after them", async () => {
+  const long = "A long recorded hypothesis. ".repeat(200);
+  const metrics = Array.from({ length: 60 }, (_, number) => ({ name: `metric_${number}`, before: measured(number), after: notMeasured }));
+  const main = await openDetail({ hypothesis: long, metrics });
+
+  const text = await main.findByRole("group", { name: "Hypothesis text" });
+  expect(text).toHaveAttribute("tabindex", "0");
+  expect(text).toHaveStyle({ overflow: "auto" });
+  const table = main.getByRole("table", { name: "Recorded metrics" });
+  expect(table.closest("[tabindex='0']")).not.toBeNull();
+  expect(within(table).getAllByRole("row")).toHaveLength(61);
+  const comparison = main.getByRole("region", { name: "Comparison" });
+  expect(text.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

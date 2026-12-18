@@ -33,7 +33,7 @@ type Baseline =
 type Entry = { commit: string; experiment: string; outcome: string; abandonment?: { reason: string | null }; media?: boolean };
 type Run = { id: string; branch: string; baseline: Baseline; experiments: Entry[] };
 
-const ok = (digit: string): Entry => ({ commit: HEX(digit), experiment: `exp-00${digit}`, outcome: "success" });
+const ok = (digit: string): Entry => ({ commit: HEX(digit), experiment: `exp-00${digit}`, outcome: "measured" });
 
 function fakeTarget(initial: Run[], options: { baselineResponse?: Response } = {}) {
   const state = { runs: initial };
