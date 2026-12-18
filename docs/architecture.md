@@ -10,7 +10,7 @@ Trellis associates user actions and conversations with producer records. Use Git
 
 ## Stack and process shape
 
-- Frontend: React, TypeScript, Vite, Material UI, assistant-ui primitives with ExternalStoreRuntime, React Router and TanStack Query. Prefer existing packages for conversation and UI over custom implementations.
+- Frontend: React, TypeScript, Vite, Material UI, React Router and TanStack Query. Prefer existing packages for conversation and UI over custom implementations.
 - Backend: Python with FastAPI and Pydantic, serving the API and the built frontend on loopback only. The Studio Agent uses the Python Claude Agent SDK behind this backend.
 - Engines: Optimus performs iterative optimization, comfy-opt executes and evaluates workflows, and ComfyUI owns its render queue. They are sibling projects. Trellis consumes their contracts. Each sibling owns changes to its contract.
 
@@ -44,7 +44,7 @@ Resolve a committed output through the final experiment record. Distinguish exec
 
 ### Writable Studio projects and compatibility
 
-Studio creates and reopens the following format. Preserve its records across upgrades. A standalone evaluation is distinct from a committed Optimus experiment.
+Studio creates and reopens only the current format; older records may be unsupported. A standalone evaluation is distinct from a committed Optimus experiment.
 
 - Writable Studio state requires a committed `trellis-project.json` marker at `HEAD` in the repository root (integer format 1). Leave an interrupted creation untouched if the marker commit is missing. Never apply this requirement to external history browsing. Creation refuses a nonempty destination and uses a fixed Trellis identity for a marker-only initial commit on `main`, independent of user hooks, signing and branch defaults. A process-scoped advisory lock inside the Git directory protects the writable project and releases on crash. A refused open changes nothing.
 - A Studio root can contain a separate imported target for each baseline attempt. Keep the outer project’s UI records distinct from the inner target’s history. Do not reconstruct a run branch from a proposal ref.
