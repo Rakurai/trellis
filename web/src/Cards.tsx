@@ -106,13 +106,16 @@ function Images({ card }: { card: Card }) {
 
 const Missing = ({ text }: { text: string }) => <Typography sx={{ fontSize: 13, p: 2, border: "1px dashed #3A3F47", borderRadius: "8px" }}>{text}</Typography>;
 
+/** Without a goal nothing is judged. comfy-opt records that as `goal_missing`; cards made before it did say `analyst_not_configured`. */
+const NO_GOAL_KINDS = new Set(["goal_missing", "analyst_not_configured"]);
+
 /** What the engine recorded for one output, as plain lines. Without a goal nothing is judged, which is not a missing analyst. */
 function evidence(output: CardOutput, hasGoal: boolean): string[] {
   return [
     ...(output.scores ? [`Scores: ${scoreWords(output.scores)}`] : []),
     ...output.checks.map((check) => `Check ${check.name}: ${check.status}${check.reason ? ` (${check.reason})` : ""}`),
     ...Object.entries(output.detections ?? {}).map(([element, verdict]) => `Detection ${element}: ${verdict.replaceAll("_", " ")}`),
-    ...(output.missing_evidence ?? []).filter((entry) => hasGoal || entry.kind !== "analyst_not_configured").map((entry) => `Missing evidence: ${entry.kind}${entry.target ? ` for ${entry.target}` : ""}`),
+    ...(output.missing_evidence ?? []).filter((entry) => hasGoal || !NO_GOAL_KINDS.has(entry.kind)).map((entry) => `Missing evidence: ${entry.kind}${entry.target ? ` for ${entry.target}` : ""}`),
   ];
 }
 
