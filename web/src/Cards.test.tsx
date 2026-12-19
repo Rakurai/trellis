@@ -30,7 +30,7 @@ test("a failed try shows its reason and an unavailable image says why", async ()
   });
   renderStudio(workspaceRoutes({ "GET /api/project/branches/main/cards": () => cardsView({ cards: [failed, missing] }) }));
 
-  expect(await screen.findByText("Failed try: render_failed (stage render, 2 attempts)")).toBeVisible();
+  expect(await screen.findByText("Failed try: render failed (stage render, 2 attempts)")).toBeVisible();
   expect(screen.getByText("Image unavailable: the file is gone")).toBeVisible();
   expect(screen.getByText("Error: Out of memory")).toBeVisible();
 });

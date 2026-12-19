@@ -39,7 +39,7 @@ test("the operator explores from a card on a branch named with a slash, sees a f
 
   await expect(open.getByText(/^Working, \d+ s$/)).toBeVisible();
   await expect(open.getByText("1 new card")).toBeVisible();
-  await expect(workspace.getByText("Failed try: render_failed (stage render, 2 attempts)")).toBeVisible();
+  await expect(workspace.getByText("Failed try: render failed (stage render, 2 attempts)")).toBeVisible();
   await expect(sidebar.getByRole("link", { name: /try\/grain/ })).toContainText("Running");
   await expect(sidebar.getByRole("button", { name: "Delete branch try/grain" })).toHaveCount(0);
 

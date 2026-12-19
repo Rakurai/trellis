@@ -1,7 +1,8 @@
 """Serves the studio for the browser tests: the real application and routes, with a scripted Studio Agent for the model.
 
 The agent answers every message by writing the open card from it: the message is the change and each attached file
-goes in as an input image. A message that starts "Explore" or "Integrate card" writes an experiment with the goal and no idea.
+goes in as an input image. A message that starts "Explore" or "Integrate card" writes an experiment with the goal and
+no idea.
 """
 
 import argparse

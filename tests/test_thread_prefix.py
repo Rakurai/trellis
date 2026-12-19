@@ -106,7 +106,7 @@ def test_a_branch_reads_the_first_entries_of_its_parent_and_then_its_own_and_the
 
     view = view_of(child, tmp_path, "red")
 
-    assert (view.parent, view.shared, view.revision) == ("main", 4, 5)
+    assert (view.parent, view.shared, view.revision) == ("main", 2, 5)
     assert [(e.kind, e.text) for e in view.entries] == [("operator", "hi"), ("agent", "Hel"), ("operator", "mine")]
 
 
@@ -117,7 +117,7 @@ def test_a_branch_made_from_a_branch_inherits_through_it_and_a_cut_in_a_reply_fo
 
     view = view_of(leaf, tmp_path, "b")
 
-    assert (view.parent, view.shared, view.revision) == ("a", 3, 3)
+    assert (view.parent, view.shared, view.revision) == ("a", 2, 3)
     assert [(e.kind, getattr(e, "state", None), e.text) for e in view.entries] == [
         ("operator", None, "hi"),
         ("agent", "partial", "Hel"),

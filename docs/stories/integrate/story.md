@@ -4,11 +4,11 @@ The operator brings an idea proven on a branch into Main's current workflow.
 
 ## Behavior
 
-- **Integrate into Main** on a card of a branch other than Main creates an `integrate-…` branch at Main's tip, shares Main's conversation and prefills "Integrate card <sha7> into Main".
+- **Integrate into Main** on a card of a branch other than Main creates an `integrate-…` branch at Main's tip, shares Main's conversation and sends "Integrate card <sha7> into Main" to the agent.
 - The agent combines the source's goal with Main's and writes one experiment card. Submit adds the source card's `workflow.json` difference from Main to the instruction.
-- The open card shows the source card beside Main's tip. **Approve** appears once the branch has a card with images and no run is active.
-- Approve squashes the branch into Main with a message the operator may edit and deletes the branch and its conversation.
-- If Main moved, Optimus refuses and the error says to start again: delete the branch and integrate from the new tip.
+- A bar above the branch's cards names the source card. **Approve** appears once the branch has a card with images and no run is active.
+- Approve squashes the branch into Main as one card and deletes the branch and its conversation.
+- If Main moved, Optimus refuses and the bar shows why, with **Start again**, which deletes the branch and integrates the same card from the new tip.
 - If the combined goal is not met, the operator explores further on the same branch.
 
 ## Acceptance

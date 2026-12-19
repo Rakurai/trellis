@@ -67,7 +67,7 @@ export function CommitCard({ card, branch, newest }: { card: Card; branch: strin
       </Box>
       {abandoned ? (
         <Alert severity="warning" sx={{ mb: 1 }}>
-          {`Failed try: ${abandoned.reason}`}
+          {`Failed try: ${abandoned.reason.replaceAll("_", " ")}`}
           {abandoned.stage ? ` (stage ${abandoned.stage}` + (abandoned.attempts ? `, ${abandoned.attempts} attempts)` : ")") : ""}
         </Alert>
       ) : (
@@ -75,7 +75,7 @@ export function CommitCard({ card, branch, newest }: { card: Card; branch: strin
           <Images card={card} />
           <Typography sx={{ fontSize: 13.5, mt: 1.5 }}>
             {card.outcome === "unscored" ? "Not scored." : scoreWords(card.metrics)}
-            {!card.eligible && " A required check failed."}
+            {!card.eligible && ". A required check failed."}
           </Typography>
         </>
       )}
@@ -91,7 +91,7 @@ function Images({ card }: { card: Card }) {
   return (
     <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
       {card.outputs.map((output, position) => (
-        <Box key={position} sx={{ flex: "1 1 320px", maxWidth: 520 }}>
+        <Box key={position} sx={{ flex: card.outputs.length > 1 ? "0 1 calc(50% - 8px)" : "1 1 320px", maxWidth: 520 }}>
           {output.image.status === "available" ? (
             <Box component="img" src={output.image.url} alt={`${card.title}, image ${position + 1}`} sx={{ width: "100%", display: "block", borderRadius: "8px", bgcolor: "#101114" }} />
           ) : (

@@ -63,7 +63,7 @@ REST carries commands and reads. One server-sent-event stream carries `ready`, `
 
 ## Studio Agent
 
-The agent prepares the open card of the branch it is on and does nothing else. The SDK session is built with built-in tools disabled, only the six Trellis operations allowed, no settings sources, permission mode `dontAsk` and a private working directory, so it has no shell, filesystem, Git or `clo` access. The operations are in-process tools whose names live in `agent/operations.py`:
+The agent prepares the open card of the branch it is on and does nothing else. The SDK session is built with built-in tools disabled, only the six Trellis operations allowed, no settings sources, permission mode `dontAsk` and a private working directory, so it has no shell, filesystem, Git or `clo` access: the agent runner refuses any other tool as unknown. The runner's simple mode (`CLAUDE_CODE_SIMPLE`) is on because local models' chat templates refuse the system message it otherwise adds after the first turn; that mode also turns SDK hooks off, so none is used. The operations are in-process tools whose names live in `agent/operations.py`:
 
 - reads: `list_cards` (latest 20 of a branch), `read_card` (a card by sha, or the open card), `read_file` (`workflow.json`, `goal.yaml` or `clo/policy.yaml` at a branch or card, paged), `read_image`, `read_attachment`.
 - the one write, `write_card`, which replaces the whole open card with `kind`, `change`, `goal` and files `{attachment, dest}`, where `dest` is `workflow.json` or `input/<file>`.

@@ -34,7 +34,7 @@
     <li class="slice" id="s-explore" data-state="active" data-next>
       <h3><a href="../docs/stories/explore/story.md">2 · Explore from a card</a></h3>
       <p>Branch from a card, let an experiment try changes toward a goal, keep every try including abandoned ones, stop it, and delete branches that led nowhere.</p>
-      <aside><p class="requires"><strong>Installed integration.</strong> Optimus accepts <code>--experiment</code> beside <code>--instruction</code> and starts a new experiment from the instruction. See the <a href="#ledger">ledger</a>.</p></aside>
+      <aside><p class="requires"><strong>Installed integration.</strong> Optimus accepts <code>--experiment</code> beside <code>--instruction</code> and starts a new experiment from the instruction.</p></aside>
     </li>
     <li class="slice" id="s-integrate" data-state="authorized">
       <h3><a href="../docs/stories/integrate/story.md">3 · Integrate a card into Main</a></h3>
@@ -46,10 +46,6 @@
 
 <section id="ledger">
   <h2>What Trellis still needs from its siblings</h2>
-  <h3>Optimus</h3>
-  <ul>
-    <li id="l-experiment"><strong>Experiment flag.</strong> <code>clo optimize --experiment</code> with <code>--instruction</code>: the first try follows the instruction, then the loop continues. Confirm it against the installed <code>clo</code> before the explore journey is accepted.</li>
-  </ul>
   <h3>comfy-opt</h3>
   <ul>
     <li id="l-check-goal"><strong>Goal check.</strong> A <code>comfy-opt check-goal</code> command, so Trellis can refuse a goal comfy-opt would reject before it is submitted. Until then a rejected goal commits the try unscored and the card says so.</li>

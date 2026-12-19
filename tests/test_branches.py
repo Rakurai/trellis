@@ -85,7 +85,7 @@ def test_a_new_branch_reads_its_parents_conversation_up_to_the_cards_time_and_no
     create_branch(studio.http, "red", sha).raise_for_status()
     view = thread(studio.http, "red")
 
-    assert (view["parent"], view["shared"], view["revision"]) == ("main", 3, 3)
+    assert (view["parent"], view["shared"], view["revision"]) == ("main", 2, 3)
     assert [e["text"] for e in view["entries"]] == ["before the card", ""]  # type: ignore[attr-defined]
     assert [(p.name, p.read_bytes()) for p in sorted(parent.iterdir())] == parent_before
     child = next(p for p in thread_directories(project) if p != "parent")
@@ -109,6 +109,6 @@ def test_a_deleted_branchs_conversation_stays_readable_for_the_child_that_uses_i
     studio.http.delete("/api/project/branches/blue").raise_for_status()
     studio.http.delete("/api/project/branches/red").raise_for_status()
 
-    assert (kept["parent"], kept["shared"]) == ("red", 3)
+    assert (kept["parent"], kept["shared"]) == ("red", 2)
     assert again.status_code == 201 and fresh["entries"] == []
     assert thread_directories(project) == []

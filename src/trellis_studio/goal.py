@@ -45,10 +45,16 @@ class Goal(_Strict):
     def words(self) -> list[str]:
         """The goal as sentences, the form the operator reads."""
 
-        def named(element: Element) -> str:
-            return element.name if element.description is None else f"{element.name} ({element.description})"
+        def plain(name: str) -> str:
+            return name.replace("_", " ")
 
-        sentences = [f"Score {axis.name}: {axis.description} (weight {axis.weight:g})." for axis in self.axes]
+        def named(element: Element) -> str:
+            detail = "" if element.description is None else f" ({element.description.rstrip('. ')})"
+            return plain(element.name) + detail
+
+        sentences = [
+            f"Score {plain(axis.name)}: {axis.description.rstrip('. ')} (weight {axis.weight:g})." for axis in self.axes
+        ]
         for label, elements in (
             ("Must show", self.required_elements),
             ("Should show", self.optional_elements),

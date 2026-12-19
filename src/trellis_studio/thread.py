@@ -509,7 +509,7 @@ class Thread:
                     self._thread_record, inherited, own = await asyncio.to_thread(self._read)
                     records = inherited + own
                     self._check(records)
-                    self._shared = len(inherited)
+                    self._shared = len(_entries(inherited, set()))
                     self._records = records
         return self._records
 
