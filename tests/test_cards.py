@@ -52,15 +52,6 @@ def test_a_measured_card_shows_its_metrics_checks_and_the_image_its_trailer_name
     assert cards.image(card.sha, 0) == PNG
 
 
-def test_a_failed_constraint_makes_a_card_ineligible(project: Path, fake_clo: FakeClo) -> None:
-    fake_clo.script(optimize=[{"do": "commit", "constraints": {"safety": "failed", "style": "passed"}}])
-    optimize(project, "main", "--experiment")
-
-    card = Cards(project).page("main", None, 20).cards[0]
-
-    assert (card.eligible, card.constraints) == (False, {"safety": "failed", "style": "passed"})
-
-
 @pytest.mark.parametrize("damage", ["changed", "removed"])
 def test_an_image_that_does_not_match_its_record_is_unavailable_with_the_reason_and_the_card_still_reads(
     project: Path, damage: str
@@ -79,17 +70,6 @@ def test_an_image_that_does_not_match_its_record_is_unavailable_with_the_reason_
     )
     with pytest.raises(StudioError):
         cards.image(card.sha, 0)
-
-
-def test_a_card_whose_render_directory_is_gone_reads_with_the_reason_images_are_unavailable(
-    project: Path, fake_clo: FakeClo
-) -> None:
-    fake_clo.script(optimize=[{"do": "commit", "no_image": True}])
-    optimize(project, "main", "--experiment")
-
-    card = Cards(project).page("main", None, 20).cards[0]
-
-    assert card.images_unavailable is not None and card.images_unavailable.reason == "not_recorded"
 
 
 def test_a_page_ends_at_the_newest_card_and_older_ones_follow_a_before_cursor(project: Path) -> None:

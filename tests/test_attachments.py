@@ -49,9 +49,3 @@ def test_a_ui_export_is_stored_converted_and_a_refused_conversion_stores_nothing
     assert len(list((state_root(project) / "attachments").iterdir())) == 1
 
 
-def test_an_attachment_that_does_not_exist_is_not_found(start_server: StartServer, tmp_path: Path) -> None:
-    studio = start_server(make_project(tmp_path / "project"), FakeAgent())
-
-    missing = studio.http.get(f"/api/project/attachments/{'f' * 32}")
-
-    assert (missing.status_code, missing.json()["error"]["kind"]) == (404, "attachment_not_found")

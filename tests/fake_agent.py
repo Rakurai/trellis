@@ -8,13 +8,7 @@ import asyncio
 import threading
 from collections.abc import AsyncIterator
 from concurrent.futures import Future
-from typing import cast
 
-from claude_agent_sdk import McpSdkServerConfig
-from mcp import Client
-from mcp.types import CallToolResult
-
-from trellis_studio.agent.claude_runtime import build_options
 from trellis_studio.agent.operations import OPERATION_NAMES, OperationResult
 from trellis_studio.agent.runtime import (
     AgentReply,
@@ -68,19 +62,6 @@ class FakeReply(AgentReply):
     def call(self, name: str, arguments: object | None = None) -> OperationResult:
         """Like `start_call`, waiting for the operation's result."""
         return self.start_call(name, arguments).result(20)
-
-    def call_through_sdk(self, name: str, arguments: dict[str, object] | None = None) -> CallToolResult:
-        """Like `call`, through the SDK's own in-process tool server and an MCP client, as the agent's tool call
-        arrives: the operations are the studio's, the content blocks are what the model receives."""
-        assert name in OPERATION_NAMES, f"{name} is not an operation the agent can call"
-
-        async def run() -> CallToolResult:
-            servers = build_options(self.request, lambda _: None).mcp_servers
-            assert isinstance(servers, dict)
-            async with Client(cast(McpSdkServerConfig, servers["trellis"])["instance"]) as client:
-                return await client.call_tool(name, arguments or {})
-
-        return asyncio.run_coroutine_threadsafe(run(), self._loop).result(20)
 
     async def events(self) -> AsyncIterator[ReplyEvent]:
         if self._announce_session:

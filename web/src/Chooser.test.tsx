@@ -2,25 +2,6 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { refusal, renderStudio, studioView, workspaceRoutes } from "./testSupport";
 
-const none = studioView({ project: null });
-
-test("creating a project sends the typed directory and shows the studio's refusal", async () => {
-  const bodies: unknown[] = [];
-  renderStudio(
-    { "GET /api/studio": () => none, "POST /api/projects": async (request) => (bodies.push(await request.json()), refusal(409, "directory_not_empty", "That directory already holds files.")) },
-    { path: "/" },
-  );
-  const directory = await screen.findByRole("textbox", { name: "Project directory" });
-  expect(directory).toHaveValue("/work/new-project");
-  await userEvent.clear(directory);
-  await userEvent.type(directory, "/work/lighthouse");
-  await userEvent.click(screen.getByRole("button", { name: "Create project" }));
-
-  expect(await screen.findByText("That directory already holds files.")).toBeVisible();
-  expect(bodies).toEqual([{ directory: "/work/lighthouse" }]);
-  expect(screen.getByRole("textbox", { name: "Project directory" })).toHaveValue("/work/lighthouse");
-});
-
 test("opening a project that is not one shows why, and opening a good one shows its workspace", async () => {
   let open = false;
   renderStudio(

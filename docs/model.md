@@ -10,7 +10,7 @@ A **card** carries the title, its hypothesis, result and lesson, metrics, the wo
 - `unscored`: rendered, but scoring failed or was not configured. The card says so and shows any scoring error; it is not a zero.
 - `abandoned`: the try failed or was given up. The card shows Optimus's reason and stage as recorded.
 
-Images are read from the output directory the commit names and checked against their recorded digest. A missing or altered file leaves the card with its other evidence and a reason. Trellis judges nothing: eligibility, scores, checks and detections are shown as recorded.
+Images are read from the output directory the commit names and checked against their recorded digest. A missing or altered file leaves the card with its other evidence and a reason. Trellis judges no score, check or detection: each is shown as recorded. Eligibility is derived from the recorded outcome and constraint statuses by Optimus's rule.
 
 ## Branch and conversation
 

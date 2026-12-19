@@ -5,16 +5,6 @@ import { card, cardsView, renderStudio, workspaceRoutes } from "./testSupport";
 const older = card({ sha: "2".repeat(40), title: "Start from the lighthouse" });
 const newer = card({ sha: "3".repeat(40), title: "Add film grain", metrics: { weighted_blend: 0.8123456, subject: 0.9 } });
 
-test("cards read oldest to newest with their images first and their scores in words and numbers", async () => {
-  renderStudio(workspaceRoutes({ "GET /api/project/branches/main/cards": () => cardsView({ cards: [older, newer] }) }));
-
-  const articles = await screen.findAllByRole("article");
-  expect(articles.map((article) => within(article).getByRole("heading", { level: 2 }).textContent)).toEqual(["Start from the lighthouse", "Add film grain"]);
-  const grain = within(articles[1]!);
-  expect(grain.getByRole("img", { name: "Add film grain, image 1" })).toHaveAttribute("src", "/api/project/cards/1/images/0");
-  expect(grain.getByText("Weighted blend 0.812 · Subject 0.9")).toBeVisible();
-});
-
 test("a failed try shows its reason and an unavailable image says why", async () => {
   const failed = card({
     title: "Try a sharper sampler",

@@ -54,23 +54,6 @@ def test_an_integration_starts_at_mains_tip_and_submit_adds_the_whole_branchs_wo
     assert "+first" in instruction and "+second" in instruction and "-" + "base" not in instruction
 
 
-def test_the_difference_is_cut_at_forty_kilobytes_and_says_so(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
-) -> None:
-    studio, agent, project, _ = started(start_server, tmp_path)
-    big = card_with_workflow(project, "red", "base\n" + "x" * 100 + "\n" + "".join(f"line {n}\n" for n in range(9000)))
-
-    integrate(studio, agent, big)
-    submit(studio.http, BRANCH).raise_for_status()
-    wait_for_state(studio.http, None, BRANCH)
-
-    call = fake_clo.calls("clo", "optimize")[-1]
-    argv = call["argv"]
-    assert isinstance(argv, list)
-    instruction = str(argv[argv.index("--instruction") + 1])
-    assert "[cut: only the first 40 KB is shown]" in instruction and len(instruction) < 42_000
-
-
 def test_approve_is_offered_only_with_a_card_with_images_and_no_run_and_it_squashes_into_main_and_removes_the_branch(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:

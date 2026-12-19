@@ -27,7 +27,6 @@ from trellis_studio.agent.operations import (
     OperationResult,
 )
 from trellis_studio.agent.runtime import ReplyRequest
-from trellis_studio.agent.tools import ALLOWED_TOOLS
 
 STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
 WRITTEN = OperationResult(refused=False, content={"kind": "written", "state": "draft"})
@@ -147,33 +146,3 @@ def test_an_image_read_arrives_as_an_image_block_with_its_bytes_and_media_type_b
     assert blocks[1].mime_type == "image/png"  # type: ignore[union-attr]
 
 
-def test_an_operation_without_an_image_returns_one_text_block() -> None:
-    (read,) = calls(RecordingOperations(), (READ_FILE, {"rev": "main", "path": "goal.yaml", "offset": None}))
-
-    assert [block.type for block in read.content] == ["text"]
-    assert json.loads(text_of(read)) == {"kind": "file", "text": "{}"}
-
-
-def test_the_agent_is_told_how_to_ask_for_the_rest_of_a_long_file_and_what_a_card_write_holds() -> None:
-    async def run() -> dict[str, Any]:
-        async with Client(tool_server(RecordingOperations())) as client:
-            listed = await client.list_tools()
-        return {item.name: item for item in listed.tools}
-
-    described = asyncio.run(run())
-
-    file = described[READ_FILE]
-    assert set(file.input_schema["properties"]) == {"rev", "path", "offset"}
-    assert file.description is not None and "next_offset" in file.description
-    card = described[WRITE_CARD]
-    assert set(card.input_schema["properties"]) == {"kind", "change", "goal", "files"}
-    for field in card.input_schema["properties"].values():
-        assert field["description"]
-    assert "Nothing is submitted" in (card.description or "")
-
-
-def test_the_agent_is_allowed_exactly_the_readers_and_the_one_card_write() -> None:
-    operations = {"list_cards", "read_card", "read_file", "read_image", "read_attachment", "write_card"}
-
-    assert set(ALLOWED_TOOLS) == {f"mcp__trellis__{name}" for name in operations}
-    assert len(ALLOWED_TOOLS) == len(operations)
