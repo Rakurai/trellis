@@ -1,7 +1,7 @@
 """Serves the studio for the browser tests: the real application and routes, with a scripted Studio Agent for the model.
 
 The agent answers every message by writing the open card from it: the message is the change and each attached file
-goes in as an input image.
+goes in as an input image. A message that starts "Explore" or "Integrate card" writes an experiment with the goal and no idea.
 """
 
 import argparse
@@ -39,7 +39,10 @@ class ScriptedReply:
             {"attachment_id": identifier, "dest": f"input/pose-{number}.png"}
             for number, identifier in enumerate(re.findall(r"[0-9a-f]{32}", attached), 1)
         ]
-        card = {"kind": "change", "change": change, "goal": GOAL, "files": files}
+        if change.startswith(("Explore", "Integrate card")):
+            card = {"kind": "experiment", "change": "", "goal": GOAL, "files": []}
+        else:
+            card = {"kind": "change", "change": change, "goal": GOAL, "files": files}
         result = await self._request.operations.write_card(card)
         yield TextDelta("I wrote the card for you to submit." if not result.refused else str(result.content["message"]))
         yield Completed()
