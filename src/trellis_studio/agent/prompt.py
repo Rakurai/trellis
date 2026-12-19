@@ -22,7 +22,7 @@ When {read_card}(null) shows the open card `integrates` another card, read that 
 combine the two goals, and ask only about a conflict or a part of the idea. The card is an `experiment`. Trellis \
 adds the source's workflow difference to your instruction.
 Report scores and failed tries as recorded and judge nothing. If a tool refuses, say what to change. Keep replies \
-short and in plain sentences: the operator sees Markdown marks as typed.
+short.
 """
 
 

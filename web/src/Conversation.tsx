@@ -160,11 +160,20 @@ function OperatorTurn({ entry }: { entry: Extract<Entry, { kind: "operator" }> }
   );
 }
 
+/** The agent's `**bold**` and `` `code` `` shown as such. Anything else it writes stays as typed. */
+function marked(text: string) {
+  return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).map((part, position) => {
+    if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) return <strong key={position}>{part.slice(2, -2)}</strong>;
+    if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return <code key={position}>{part.slice(1, -1)}</code>;
+    return part;
+  });
+}
+
 function AgentTurn({ entry }: { entry: AgentEntry }) {
   const label = stateWords[entry.state];
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, maxWidth: "92%" }}>
-      {entry.text && <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.text}</Typography>}
+      {entry.text && <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{marked(entry.text)}</Typography>}
       {label && <Typography sx={quiet}>{label}</Typography>}
       {entry.failure && (
         <Alert severity="warning" sx={{ fontSize: 12.5 }}>

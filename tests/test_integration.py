@@ -76,7 +76,7 @@ def test_approve_is_offered_only_with_a_card_with_images_and_no_run_and_it_squas
 ) -> None:
     studio, agent, project, source = started(start_server, tmp_path)
     integrate(studio, agent, source)
-    early = studio.http.post(f"/api/project/branches/{BRANCH}/approve", json={})
+    early = studio.http.post(f"/api/project/branches/{BRANCH}/approve")
     fake_clo.script(optimize=[{"do": "commit"}, {"do": "hold"}])
     submit(studio.http, BRANCH).raise_for_status()
     fake_clo.wait_until_holding()
@@ -87,18 +87,19 @@ def test_approve_is_offered_only_with_a_card_with_images_and_no_run_and_it_squas
     offered = branch_named(studio.http, BRANCH)["approvable"]
     tree = git(project, "rev-parse", f"{BRANCH}^{{tree}}")
 
-    approved = studio.http.post(f"/api/project/branches/{BRANCH}/approve", json={"message": "Red and grain"})
+    approved = studio.http.post(f"/api/project/branches/{BRANCH}/approve")
 
     assert (early.status_code, early.json()["error"]["kind"]) == (409, "not_approvable")
     assert (running, offered) == (False, True)
     assert approved.status_code == 200 and approved.json()["commit"] == git(project, "rev-parse", "main")
     assert git(project, "rev-parse", "main^{tree}") == tree
-    assert git(project, "log", "-1", "--format=%s", "main") == "clo-integrate: Red and grain"
+    title = "Integrate: Render the workflow unchanged."
+    assert git(project, "log", "-1", "--format=%s", "main") == f"clo-integrate: {title}"
     assert git(project, "branch", "--list", BRANCH) == "" and thread_directories(project) == []
     (call,) = fake_clo.calls("clo", "integrate")
     argv = call["argv"]
     assert isinstance(argv, list) and argv[argv.index("--into") + 1] == "main"
-    assert argv[argv.index("--message") + 1] == "Red and grain"
+    assert argv[argv.index("--message") + 1] == title
 
 
 def test_a_main_that_moved_and_optimuss_other_refusals_reach_the_client_in_its_words(
@@ -109,9 +110,9 @@ def test_a_main_that_moved_and_optimuss_other_refusals_reach_the_client_in_its_w
     submit(studio.http, BRANCH).raise_for_status()
     wait_for_state(studio.http, None, BRANCH)
     optimize(project, "main")
-    moved = studio.http.post(f"/api/project/branches/{BRANCH}/approve", json={})
+    moved = studio.http.post(f"/api/project/branches/{BRANCH}/approve")
     fake_clo.script(integrate={"fail": {"code": "NOTHING_TO_INTEGRATE", "message": "Nothing differs from main."}})
-    nothing = studio.http.post(f"/api/project/branches/{BRANCH}/approve", json={})
+    nothing = studio.http.post(f"/api/project/branches/{BRANCH}/approve")
 
     assert (moved.status_code, moved.json()["error"]["kind"]) == (409, "target_moved")
     assert "moved" in moved.json()["error"]["message"]

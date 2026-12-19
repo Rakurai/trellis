@@ -113,21 +113,6 @@ class Branches:
             return None
         return None if record is None else record.integrates
 
-    def views(self, running: str | None) -> list[BranchView]:
-        tips = self.tips()
-        ordered = sorted(tips, key=lambda name: (name != MAIN, name))
-        return [
-            BranchView(
-                name=name,
-                tip=tips[name],
-                main=name == MAIN,
-                integrates=self.integrates(name),
-                running=name == running,
-                approvable=False,
-            )
-            for name in ordered
-        ]
-
 
 class Threads:
     """The open `Thread` of each branch, made on first use."""

@@ -28,12 +28,9 @@ class RunError(BaseModel):
 
 
 class IntegrateResult(BaseModel):
-    """What `clo integrate` printed: the squash commit on the target and the branch it deleted."""
+    """The part of what `clo integrate` printed that Trellis uses: the squash commit on the target."""
 
     commit_sha: str
-    into: str | None = None
-    deleted_branch: str | None = None
-    output_subpath: str | None = None
 
 
 _INTEGRATE_REFUSALS = {"TARGET_MOVED": ErrorKind.TARGET_MOVED, "RUN_IN_PROGRESS": ErrorKind.RUN_ACTIVE}

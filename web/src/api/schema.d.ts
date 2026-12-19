@@ -344,11 +344,6 @@ export interface components {
             state: components["schemas"]["ReplyState"];
             failure: components["schemas"]["Failure"] | null;
         };
-        /** ApproveRequest */
-        ApproveRequest: {
-            /** Message */
-            message?: string | null;
-        };
         /** Approved */
         Approved: {
             /** Commit */
@@ -1064,11 +1059,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["ApproveRequest"] | null;
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

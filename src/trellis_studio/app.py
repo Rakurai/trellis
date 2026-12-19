@@ -98,10 +98,6 @@ class CreateBranchRequest(BaseModel):
     """The branch whose conversation the new one shares. Default: the branch that holds the card."""
 
 
-class ApproveRequest(BaseModel):
-    message: str | None = None
-
-
 class Approved(BaseModel):
     commit: str
 
@@ -345,11 +341,11 @@ def create_app(
             ErrorKind.OPTIMUS_UNAVAILABLE,
         ),
     )
-    async def approve(branch: str, request: ApproveRequest | None = None) -> Approved:
+    async def approve(branch: str) -> Approved:
         found = known(branch)
-        commit = await asyncio.to_thread(found.lifecycle.approve, branch, request.message if request else None)
+        commit = await asyncio.to_thread(found.lifecycle.approve, branch)
         await found.threads.forget(branch)
-        await asyncio.to_thread(found.lifecycle.retire, branch)
+        await asyncio.to_thread(found.open_cards.discard, branch)
         return Approved(commit=commit)
 
     @app.get(

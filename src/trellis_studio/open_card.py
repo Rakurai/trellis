@@ -24,6 +24,7 @@ from trellis_studio.attachments import Attachments
 from trellis_studio.branches import MAIN, Branches, RunningView
 from trellis_studio.cards import INTEGRATION_DIFF_LIMIT, Cards
 from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.git_support import run_git
 from trellis_studio.goal import Goal
 from trellis_studio.optimus import RENDER_UNCHANGED, Optimus, RunError, RunResult, lock_held, read_error, read_result
 from trellis_studio.thread import Integrates
@@ -104,6 +105,10 @@ class OpenCards:
         if run is not None and run.process is not None and run.process.poll() is not None:
             self._run = run = None
         return None if run is None else RunningView(branch=run.branch, started_at=run.started_at)
+
+    def _runs(self, branch: str) -> bool:
+        run = self.running()
+        return run is not None and run.branch == branch
 
     def adopt(self) -> None:
         """At open: a run this studio did not start is the one whose recorded pid lives while the lock is held."""
@@ -186,9 +191,6 @@ class OpenCards:
     ) -> OpenCard:
         """Replace the card with a draft. Refusals say what to change."""
         self._branches.require(branch)
-        run = self.running()
-        if run is not None and run.branch == branch:
-            raise CardRefused("This branch is running its card, so it cannot be changed now. Wait for it to finish.")
         if kind == "experiment" and branch == MAIN:
             raise CardRefused("An experiment cannot run on Main. Branch from a card, then explore on that branch.")
         if kind == "change" and self._branches.integrates(branch) is not None:
@@ -204,6 +206,8 @@ class OpenCards:
                 raise CardRefused(f"There is no attachment {ref.attachment}. Use an id from the message.") from None
         stored = StoredCard(kind=kind, change=change.strip(), goal=goal, files=files)
         with self._changing:
+            if self._runs(branch):
+                raise CardRefused("This branch is running its card. Wait for it to finish before you change it.")
             write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, stored)
         self._publish()
         written = self._derive(branch, stored)
@@ -212,17 +216,16 @@ class OpenCards:
 
     def cancel(self, branch: str) -> None:
         self._branches.require(branch)
-        run = self.running()
-        if run is not None and run.branch == branch:
-            raise StudioError(ErrorKind.CARD_RUNNING, "The card is running. Stop it first.")
         with self._changing:
+            if self._runs(branch):
+                raise StudioError(ErrorKind.CARD_RUNNING, "The card is running. Stop it first.")
             self._file(branch).unlink(missing_ok=True)
         self._publish()
 
     def submit(self, branch: str) -> None:
         """Start the run. Idempotent for one card: while it runs, a second Submit is refused naming the branch."""
-        tip = self._branches.require(branch)
         with self._changing:
+            tip = self._branches.require(branch)
             card = self._stored(branch)
             if card is None:
                 raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no open card to submit.")
@@ -244,14 +247,23 @@ class OpenCards:
         self._publish()
 
     def _with_difference(self, instruction: str, source: Integrates) -> str:
-        """The instruction and the source card's whole workflow difference from Main, so the builder can bring it in."""
+        """The instruction and what the source card's branch changed since it left Main, for the builder to bring in."""
         difference, cut = self._cards.workflow_difference(MAIN, source.sha)
         note = f"\n[cut: only the first {INTEGRATION_DIFF_LIMIT // 1024} KB is shown]" if cut else ""
         return (
-            f"{instruction}\n\nCard {source.sha[:7]} is being integrated. Its workflow.json differs from Main's as "
-            f"below. Bring this difference into the workflow; part of it may already be applied.\n"
+            f"{instruction}\n\nCard {source.sha[:7]} is being integrated. Its branch changed workflow.json as "
+            f"below since it left Main. Bring this change into the workflow; part of it may already be applied.\n"
             f"```diff\n{difference or '(no difference)'}{note}\n```"
         )
+
+    def delete_branch(self, branch: str) -> None:
+        """Delete the Git branch with its thread and open card, unless its run has started."""
+        with self._changing:
+            if self._runs(branch):
+                raise StudioError(ErrorKind.BRANCH_PROTECTED, f"{branch} cannot be deleted: it is running.")
+            run_git(self._project, "branch", "-D", branch)
+            self._branches.retire(branch)
+        self._publish()
 
     def discard(self, branch: str) -> None:
         """Remove the thread and open card of a branch that is gone."""

@@ -9,7 +9,7 @@ The operator leaves Main to let Optimus try several changes toward a goal, keepi
 - The agent writes an experiment card: a goal and, optionally, an idea in words for the first try. Submit runs the experiment; each try lands as a card and the open card counts the new ones.
 - An abandoned try is a card with its reason and stage in words.
 - Stop interrupts the run. Cards already committed stay.
-- When the run ends the thread shows Optimus's stop reason, for example that the goal was reached or that it stopped after its tries. If it made no card, the thread says that a changed goal, or changed limits in `clo/policy.yaml`, starts a new one.
+- When the run ends a note below the cards shows Optimus's stop reason, for example that the goal was reached or that it stopped after its tries. If it made no card, the open card says that a changed goal, or changed limits in `clo/policy.yaml`, starts a new one.
 - The card branched from is the starting point and keeps showing its own older goal.
 - A branch other than Main can be deleted, unless it is running; its conversation stays hidden while a child branch still reads it.
 

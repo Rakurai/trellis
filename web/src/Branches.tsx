@@ -65,7 +65,7 @@ function ConfirmDelete({ branch, onClose }: { branch: string; onClose: () => voi
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>{`Delete branch ${branch}?`}</DialogTitle>
       <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        <Typography sx={{ fontSize: 13.5 }}>{`${branch} and the conversation messages sent on it are removed. Main is not changed.`}</Typography>
+        <Typography sx={{ fontSize: 13.5 }}>{`${branch}, its own cards and the messages sent on it are removed. Main is not changed.`}</Typography>
         {remove.isError && <Alert severity="error">{remove.error.message}</Alert>}
       </DialogContent>
       <DialogActions>

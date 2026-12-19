@@ -9,7 +9,7 @@ Minimize the code Trellis maintains. Use a capability of Git, Optimus, comfy-opt
 ## Stack
 
 - Frontend: React, TypeScript, Vite, Material UI, React Router and TanStack Query in `web/`. The built app in `web/dist` is served by the backend.
-- Backend: Python, FastAPI and Pydantic in `src/trellis_studio/`, bound to `127.0.0.1`. A middleware refuses any request whose client address or `Host` header is not loopback. The Studio Agent uses the Claude Agent SDK.
+- Backend: Python, FastAPI and Pydantic in `src/trellis_studio/`, bound to `127.0.0.1`. A middleware refuses any request whose client address, `Host` header or `Origin` header is not loopback. The Studio Agent uses the Claude Agent SDK.
 - Siblings: Optimus (`clo`) makes every change and every commit; comfy-opt renders and scores; ComfyUI renders. Trellis calls their command lines and reads Git. Each sibling owns its own contract.
 - Pydantic models own wire shapes. `web/openapi.json` is generated from them and the TypeScript types from that.
 
@@ -22,7 +22,7 @@ Everything Trellis keeps is under `<project>/.git/trellis-studio/`:
 - `threads/<thread id>/`: `thread.json` (branch, agent session, optional parent link `{thread id, count}`, optional `integrates` `{sha, title}`), `turns.jsonl` (the append-only conversation), `card.json` (the open card), `run.out` and `run.err` (standard output and error of the last run), and `run/` (the files that run was given).
 - `attachments/<id>/<name>`: uploaded files. A ComfyUI UI export is converted with `comfy-opt import` at upload and stored converted.
 - `agent/`: the Studio Agent's session and working directory.
-- `trellis-studio.lock`: held while a studio has the project open.
+Beside that directory, `.git/trellis-studio.lock` is held while a studio has the project open.
 
 A thread is keyed by an id Trellis makes, never by branch name. The per-user record of the last open project is `~/.trellis/last-project.json`.
 
@@ -40,7 +40,7 @@ A thread is keyed by an id Trellis makes, never by branch name. The per-user rec
 
 ## Starting and reading a run
 
-Submit writes `card.json` (with `submitted_at`, the branch tip as `base` and the child's pid), writes `goal.yaml` and any other file into `run/`, and starts one detached `clo optimize --branch B [--experiment] --instruction TEXT --file DEST=SOURCE… -o json`, with stdout to `run.out` and stderr to `run.err`. The child outlives Trellis. A change passes the card's instruction. An experiment passes `--experiment` with the card's idea as the instruction, or "Render the workflow unchanged." when empty. `clo/policy.yaml` is supplied from `policy.default.yaml` only when the branch has none, so the first run commits it.
+Submit writes `card.json` (with `submitted_at`, the branch tip as `base` and the child's pid), writes `goal.yaml` and a first `clo/policy.yaml` into `run/`, passes attachments from where they are stored, and starts one detached `clo optimize --branch B [--experiment] --instruction TEXT --file DEST=SOURCE… -o json`, with stdout to `run.out` and stderr to `run.err`. The child outlives Trellis. A change passes the card's instruction. An experiment passes `--experiment` with the card's idea as the instruction, or "Render the workflow unchanged." when empty. `clo/policy.yaml` is supplied from `policy.default.yaml` only when the branch has none, so the first run commits it.
 
 - Submit holds the one run slot. A second Submit while a run is active is refused naming the branch.
 - While Trellis holds the child, running means the process is alive. Stop sends SIGINT to its process group; Optimus exits, discards the try in flight and keeps committed cards.

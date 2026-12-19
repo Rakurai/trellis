@@ -26,15 +26,24 @@ class Lifecycle:
 
     def views(self, running: RunningView | None) -> list[BranchView]:
         """The branches, each with whether Approve is offered on it."""
-        return [
-            view.model_copy(update={"approvable": running is None and self._has_images(view)})
-            for view in self._branches.views(running.branch if running else None)
-        ]
+        tips = self._branches.tips()
+        views = []
+        for name in sorted(tips, key=lambda name: (name != MAIN, name)):
+            integrates = self._branches.integrates(name)
+            views.append(
+                BranchView(
+                    name=name,
+                    tip=tips[name],
+                    main=name == MAIN,
+                    integrates=integrates,
+                    running=running is not None and running.branch == name,
+                    approvable=integrates is not None and running is None and self._has_images(name),
+                )
+            )
+        return views
 
-    def _has_images(self, view: BranchView) -> bool:
-        return view.integrates is not None and any(
-            card.outputs and card.images_unavailable is None for card in self._cards.since(MAIN, view.name)
-        )
+    def _has_images(self, branch: str) -> bool:
+        return any(card.outputs and card.images_unavailable is None for card in self._cards.since(MAIN, branch))
 
     def create(self, name: str, source: str, integrates: str | None, parent: str | None) -> BranchView:
         """A branch from card `source`; an integration branch starts at Main's tip whatever `source` says. Its thread
@@ -95,19 +104,14 @@ class Lifecycle:
 
     def delete(self, branch: str) -> None:
         self.check_deletable(branch)
-        run_git(self._project, "branch", "-D", branch)
-        self._open_cards.discard(branch)
+        self._open_cards.delete_branch(branch)
 
-    def approve(self, branch: str, message: str | None) -> str:
+    def approve(self, branch: str) -> str:
         """Squash an integration branch into Main with `clo integrate` and return Main's new commit. The branch is
-        gone afterwards; the caller closes its thread and then calls `retire`."""
+        gone afterwards; the caller closes its thread and then discards it."""
         self._branches.require(branch)
         if not any(view.name == branch and view.approvable for view in self.views(self._open_cards.running())):
             raise StudioError(ErrorKind.NOT_APPROVABLE, NOT_APPROVABLE)
         source = self._branches.integrates(branch)
         assert source is not None
-        text = (message or "").strip() or f"Integrate: {source.title}"
-        return self._optimus.integrate(self._project, branch, MAIN, text).commit_sha
-
-    def retire(self, branch: str) -> None:
-        self._open_cards.discard(branch)
+        return self._optimus.integrate(self._project, branch, MAIN, f"Integrate: {source.title}").commit_sha

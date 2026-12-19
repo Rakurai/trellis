@@ -6,6 +6,7 @@ setup commit, hand commits and old-format commits are not cards. The parser foll
 
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -145,6 +146,10 @@ def _images(project: Path, sha: str, output_dir: str | None) -> tuple[list[CardO
     return outputs, None
 
 
+def _is_card(commit: _Commit) -> bool:
+    return _trailers(commit.message)[0].get("CLO-Outcome") in _OUTCOMES
+
+
 def _parse(project: Path, commit: _Commit) -> Card | None:
     trailers, constraints = _trailers(commit.message)
     outcome = trailers.get("CLO-Outcome")
@@ -206,15 +211,17 @@ class Cards:
         return commits
 
     def page(self, branch: str, before: str | None, limit: int) -> CardPage:
-        found = [card for commit in self._log(f"refs/heads/{branch}") if (card := _parse(self._project, commit))]
+        """Only the page's own cards read their images, which are digest-checked each time."""
+        found = [commit for commit in self._log(f"refs/heads/{branch}") if _is_card(commit)]
         if before is not None:
-            older = [c.sha for c in found]
+            older = [commit.sha for commit in found]
             found = found[older.index(before) + 1 :] if before in older else []
-        return CardPage(cards=found[:limit][::-1], has_older=len(found) > limit)
+        cards = [card for commit in found[:limit] if (card := _parse(self._project, commit))]
+        return CardPage(cards=cards[::-1], has_older=len(found) > limit)
 
-    def since(self, base: str, branch: str) -> list[Card]:
-        """The cards `branch` has that `base` does not, newest first."""
-        return [card for commit in self._log(f"{base}..refs/heads/{branch}") if (card := _parse(self._project, commit))]
+    def since(self, base: str, branch: str) -> Iterator[Card]:
+        """The cards `branch` has that `base` does not, newest first, each read when it is asked for."""
+        return (card for commit in self._log(f"{base}..refs/heads/{branch}") if (card := _parse(self._project, commit)))
 
     def workflow_difference(self, base_branch: str, sha: str) -> tuple[str, bool]:
         """How `workflow.json` at card `sha` differs from where its branch left `base_branch`, cut at

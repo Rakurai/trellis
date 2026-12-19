@@ -8,6 +8,7 @@ export function usePinnedBottom() {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const last = useRef(0);
   useEffect(() => {
     const view = scroller.current;
     const inner = content.current;
@@ -22,7 +23,10 @@ export function usePinnedBottom() {
   }, []);
   const onScroll = (event: UIEvent<HTMLElement>) => {
     const view = event.currentTarget;
-    pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < 24;
+    // Content that grows before this event also leaves a gap below, so only a move up counts as leaving the bottom.
+    if (view.scrollHeight - view.scrollTop - view.clientHeight < 24) pinned.current = true;
+    else if (view.scrollTop < last.current) pinned.current = false;
+    last.current = view.scrollTop;
   };
   return { scroller, content, onScroll };
 }
