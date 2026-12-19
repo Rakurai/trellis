@@ -14,110 +14,45 @@
   <p class="project">Project roadmap</p>
   <h1>Trellis Studio</h1>
   <dl>
-    <div><dt>Reconciled</dt><dd><time datetime="2026-12-18">18 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>Trellis-only MVP in progress. <a href="https://github.com/Rakurai/trellis/issues/317">Shared iteration card</a> first. <a href="#s-comparisons">Recorded comparisons</a> merged. <a href="https://github.com/Rakurai/trellis/pull/311">Approval refresh</a> and <a href="https://github.com/Rakurai/trellis/pull/304">seed pinning</a> are independent reviews. <a href="https://github.com/Rakurai/trellis/issues/315">Shared-project delivery paused</a> after <a href="https://github.com/Rakurai/trellis/pull/314">#314 on the feature branch</a>. Its Studio writer cannot ship under the revised design.</dd></div>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-19">19 Dec 2026</time></dd></div>
+    <div><dt>State</dt><dd>Rebuilt over Git. Creating a project and changing Main work end to end against fakes. Branching, exploring and integrating are being written.</dd></div>
   </dl>
 </header>
 
 <section class="outcome" id="outcome">
-  <h2>One history for directed work and search</h2>
-  <p>The operator can build a workflow, change or rerun it, explore from an earlier version and adapt a finding on current Main. Optimus owns every iteration and publication. Studio records operator authority and presents results.</p>
-  <p><strong>Next delivery · Studio with example projects.</strong> Launch <code>make studio-demo</code> to explore all four journeys freely in the real Studio UI with clearly marked local fixtures. Keep the demo separate from normal launch, preserve its session on reload and provide reset. Verify the journeys independently in a browser without user projects, models or renders.</p>
-  <p><strong>Subsequent delivery · installed producers.</strong> Repeat the journeys with the current Optimus CLI and comfy-opt. The <a href="#ledger">provider checks</a> below apply to that integration. The first milestone establishes interaction and presentation only.</p>
+  <h2>A GUI over a project's Git repository</h2>
+  <p>A commit is a card, a branch is a conversation, and every change goes through the one Optimus operation. Experiments never run on Main. An integration is an experiment on a branch from Main's tip that Approve squashes into Main.</p>
 </section>
 
 <section class="route" id="route">
-  <h2>Four proofs for MVP2</h2>
+  <h2>Three journeys</h2>
   <ol>
-    <li class="slice" id="s-create" data-state="active" data-next>
-      <h3><a href="../docs/stories/shared-project/story.md">1 · Create a reusable workflow</a></h3>
-      <p>Describe a three-image workflow in an empty project. Inspect named slots and film grain before attaching inputs. Approve an unscored render, accept it separately as Main 1 and reopen the same project in Studio.</p>
-      <aside><p class="requires"><strong>Installed integration.</strong> Start with the <a href="#l-history">iteration reader</a> and <a href="#l-baseline">retained execution</a>. Require <a href="#l-port">Optimus publication</a> before enabling acceptance. Keep the <a href="#l-capacity">seed proof</a> in the installed check.</p></aside>
+    <li class="slice" id="s-change" data-state="delivered">
+      <h3><a href="../docs/stories/change/story.md">1 · Change a workflow</a></h3>
+      <p>Create or open a project, describe the result with pictures and an optional ComfyUI export, review the open card, submit and read the card that lands. Reopening during a run shows it still running.</p>
     </li>
-    <li class="slice" id="s-edit" data-state="authorized">
-      <h3><a href="../docs/stories/directed-main/story.md">2 · Change established Main</a></h3>
-      <p>Add a red tint without autonomous planning, scoring or a lesson. Apply and run advances Main 2 on success. At integration prove an automated planner chooses the same change before editing and uses the same operations under its own authority.</p>
-      <aside><p class="requires"><strong>Installed integration.</strong> <a href="#s-create">Main 1</a> supplies the base. Verify the <a href="#l-references">editing capabilities</a> and guarded publication on stale and failed results.</p></aside>
+    <li class="slice" id="s-explore" data-state="active" data-next>
+      <h3><a href="../docs/stories/explore/story.md">2 · Explore from a card</a></h3>
+      <p>Branch from a card, let an experiment try changes toward a goal, keep every try including abandoned ones, stop it, and delete branches that led nowhere.</p>
+      <aside><p class="requires"><strong>Installed integration.</strong> Optimus accepts <code>--experiment</code> beside <code>--instruction</code> and starts a new experiment from the instruction. See the <a href="#ledger">ledger</a>.</p></aside>
     </li>
-    <li class="slice" id="s-rerun" data-state="authorized">
-      <h3><a href="../docs/stories/regenerate/story.md">3 · Regenerate and request measurements</a></h3>
-      <p>In a separate example, run the identical workflow twice. Keep two cards. Add measurements to an existing output without rendering or advancing Main again.</p>
-      <aside><p class="requires"><strong>Installed integration.</strong> Can proceed alongside <a href="#s-edit">directed edits</a> once <a href="#s-create">first acceptance</a> and <a href="#l-engine-gaps">independent execution identities</a> work. Verify <a href="#l-scoring">additive measurement</a> separately.</p></aside>
-    </li>
-    <li class="slice" id="s-explore" data-state="authorized">
-      <h3><a href="../docs/stories/explore-integrate/story.md">4 · Explore and integrate after Main changes</a></h3>
-      <p id="s-forkmain">Remove Texture on Main 3. Now fork three-input Main 2. Confirm the actual origin, references, goal, editable scope and budget before exploring glass distortion.</p>
-      <p id="s-follow">Follow progress while inspecting an earlier result. Keep every result, including failures, and the conversation subject stable.</p>
-      <p id="s-integrate"><strong id="d-integration">Use in Integration.</strong> Approve a fresh Optimus session on Main 3. Adapt glass only. Decline or explicitly accept a candidate.</p>
-      <p id="s-history">Main 4 keeps the tint and two inputs. Follow both source and candidate links. Texture remains on the exploration.</p>
-      <aside><p class="requires"><strong>Installed integration.</strong> <a href="#s-edit">Structural editing</a>, <a href="#l-history">selected context and run ancestry</a>, bounded search with measurement and <a href="#l-port">guarded acceptance</a>. One sequential search suffices.</p></aside>
-    </li>
-    <li class="slice" id="s-export" data-state="proposed" data-tentative>
-      <h3><a href="../docs/stories/export-results/story.md">Download outputs and open a workflow in ComfyUI</a></h3>
-      <p>Alongside the four proofs, extend <a href="#s-download">image downloads</a> to verified external outputs. Check that the installed adapter can export both Main and an unaccepted iteration with structural edits. Open each in ComfyUI without submitting a render.</p>
-      <aside><p class="requires"><a href="#s-comparisons">Verified experiment records</a> identify the final output and source revision. Verify that the exported workflow reproduces that revision before offering it.</p></aside>
-    </li>
-    <li class="slice" id="s-control" data-state="proposed" data-tentative>
-      <h3>Control work and run branches independently</h3>
-      <p>Distinguish stopping a reply from stopping a run. Recover completed results and remaining budget on reconnect. Verify cancellation, pause, resume and retry independently. Stop one sibling without affecting another branch or unrelated ComfyUI work.</p>
-      <aside><p class="awaits"><a href="#l-control">Control semantics</a> and <a href="#l-concurrency">isolation evidence</a> belong to the execution provider.</p></aside>
-    </li>
-    <li class="decision" id="d-collection">
-      <h3>Is a persistent collection of selected images needed?</h3>
-      <p>A single retained Studio image can already be saved.</p>
-      <ul class="options">
-        <li data-recommended><strong>Wait</strong> Add it when a concrete workflow calls for it. <span class="then">No collection storage is designed now.</span></li>
-        <li><strong>Include</strong> Add collections to the first feature that selects images. <span class="then">Project storage gains a new kind of durable record early.</span></li>
-      </ul>
-      <aside>
-        <p class="affects"><a href="#s-export">Download outputs</a> — image selection surfaces.</p>
-      </aside>
-      <p>Return to planning when a workflow needs to keep several selected images together.</p>
+    <li class="slice" id="s-integrate" data-state="authorized">
+      <h3><a href="../docs/stories/integrate/story.md">3 · Integrate a card into Main</a></h3>
+      <p>Bring a card into Main's current workflow through an experiment on a branch from Main's tip, then Approve to squash it into Main, or start again when Main moved.</p>
+      <aside><p class="requires"><a href="#s-explore">Exploring</a> supplies the branch and run handling it reuses.</p></aside>
     </li>
   </ol>
-
-  <details class="landed">
-    <summary>Delivered Studio features through #307</summary>
-    <p>These merges establish repository progress. Installed verification of the current producer pair remains open.</p>
-    <ol>
-      <li class="slice" id="s-comparisons" data-state="delivered"><h3><a href="../docs/stories/recorded-comparisons/story.md">Compare recorded experiments</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/307">#307</a> compares the actual parent, retains skipped results and follows repairs.</p></li>
-      <li class="slice" id="s-shell" data-state="delivered"><h3><a href="../docs/stories/project-shell/story.md">Create and reopen a Studio project</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/54">PR #54</a></p></li>
-      <li class="slice" id="s-proposal" data-state="delivered"><h3><a href="../docs/stories/baseline-proposal/story.md">Draft a baseline with references</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/119">PR #119</a></p></li>
-      <li class="slice" id="s-baseline" data-state="delivered"><h3><a href="../docs/stories/baseline-execution/story.md">Approve and reopen a baseline</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/142">PR #142</a></p></li>
-      <li class="slice" id="s-tests" data-state="delivered"><h3><a href="../docs/stories/test-revision/story.md">Revise the protective test suite</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/160">PR #160</a></p></li>
-      <li class="slice" id="s-main" data-state="delivered"><h3><a href="../docs/stories/main-acceptance/story.md">Accept a baseline as Main revision 1</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/195">PR #195</a></p></li>
-      <li class="slice" id="s-live" data-state="delivered"><h3><a href="../docs/stories/live-baseline/story.md">Render and reopen a real baseline</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/199">PR #199</a></p></li>
-      <li class="slice" id="s-branches" data-state="delivered"><h3><a href="../docs/stories/idle-fork/story.md">Fork a recorded attempt into an idle workspace</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/204">PR #204</a></p></li>
-      <li class="slice" id="s-optimus-project" data-state="delivered"><h3><a href="../docs/stories/optimus-project/story.md">Browse an Optimus project and keep the operator in control</a></h3><p><a href="https://github.com/Rakurai/trellis/pull/264">PR #264</a> · <a href="../docs/stories/optimus-project/plan.md">Archived plan</a></p></li>
-      <li class="slice" id="s-download" data-state="delivered">
-        <h3><a href="../docs/stories/project-content/story.md">Work with project content and download a retained image</a></h3>
-        <p><a href="https://github.com/Rakurai/trellis/pull/290">#290</a> enabled project reads for goal discussions and original PNG downloads from Studio attempts, including embedded metadata. External output and workflow export remain <a href="#s-export">separate</a>.</p>
-      </li>
-      <li class="slice" id="s-evidence" data-state="delivered">
-        <h3>Show the producer’s evidence</h3>
-        <p><a href="https://github.com/Rakurai/trellis/pull/291">#291</a> aligned Studio and external result reading, followed recorded output directories and simplified idle forks. Reported checks inform the operator’s choice.</p>
-      </li>
-    </ol>
-  </details>
 </section>
 
 <section id="ledger">
-  <h2>Producer dependencies for MVP2</h2>
-  <p>Verify these outcomes with the installed pair and scripted services. A producer release by itself establishes no Studio acceptance.</p>
-  <h3>Optimus CLI</h3>
+  <h2>What Trellis still needs from its siblings</h2>
+  <h3>Optimus</h3>
   <ul>
-    <li id="l-history"><strong>History.</strong> Address a standalone or grouped iteration and its actual parent. Recover the selected workflow, references, policy, bindings and goal. Distinguish the new run’s baseline, limit and outputs from its ancestors.</li>
-    <li id="l-port"><strong>Authority.</strong> Prepare, execute, measure and publish independently. Check the approved base before submission and publication. Recover a lost response by operation identity. Only Optimus writes project history, including first acceptance.</li>
-    <li id="l-engine-gaps"><strong>Identity.</strong> Preserve intentional reruns independently of graph changes. Distinguish failed operations from unmeasured successes.</li>
-    <li id="l-control"><strong>Control.</strong> Verify pause, resume, stop and reconnect against retained progress.</li>
-    <li id="l-concurrency"><strong>Isolation.</strong> Prove independent artifacts, cancellation and histories before concurrent work.</li>
+    <li id="l-experiment"><strong>Experiment flag.</strong> <code>clo optimize --experiment</code> with <code>--instruction</code>: the first try follows the instruction, then the loop continues. Confirm it against the installed <code>clo</code> before the explore journey is accepted.</li>
   </ul>
-  <h3>comfy-opt through Optimus</h3>
+  <h3>comfy-opt</h3>
   <ul>
-    <li id="l-references"><strong>Authoring.</strong> Discover capabilities and inspect, create, modify and validate workflows, including binding and dependency changes when removing an input.</li>
-    <li id="l-capacity"><strong>Seeds.</strong> Check zero and a nonzero seed at conventional and catalog-only locations. Verify replica and output counts separately.</li>
-    <li id="l-baseline"><strong id="l-evaluate">Execution.</strong> Retain the actual graph, inputs, settings, manifest and artifacts before any assessment. Verify digests and availability after reopening.</li>
-    <li id="l-scoring"><strong>Measurement.</strong> Attach criteria, checks and metrics or explicit gaps to retained outputs. Preserve all previous evidence.</li>
+    <li id="l-check-goal"><strong>Goal check.</strong> A <code>comfy-opt check-goal</code> command, so Trellis can refuse a goal comfy-opt would reject before it is submitted. Until then a rejected goal commits the try unscored and the card says so.</li>
   </ul>
 </section>
 </main>
