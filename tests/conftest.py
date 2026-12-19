@@ -13,11 +13,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from clo_support import FakeClo, start_project
+
 if TYPE_CHECKING:
-    from baseline_support import BaselineProject, SubstituteEngine
     from fake_agent import FakeAgent
     from studio_server import Studio
-    from trellis_studio.completeness import NodeTypeSource
 
 LOOPBACK_BASE_URL = "http://127.0.0.1:8000"
 
@@ -26,9 +26,7 @@ LOOPBACK_BASE_URL = "http://127.0.0.1:8000"
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A home directory with no git identity, signing or hooks, as on a clean machine.
 
-    Every test gets it, so nothing can read or write the developer's real ~/.trellis. ComfyUI is configured at a
-    loopback port nothing listens on, so a studio that is not given a node type source never reaches a developer's own.
-    """
+    Every test gets it, so nothing can read or write the developer's real ~/.trellis."""
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -38,23 +36,24 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         monkeypatch.delenv(f"GIT_AUTHOR_{name}", raising=False)
         monkeypatch.delenv(f"GIT_COMMITTER_{name}", raising=False)
     monkeypatch.delenv("EMAIL", raising=False)
-    with socket.socket() as closed:
-        closed.bind(("127.0.0.1", 0))
-        no_comfyui = f"http://127.0.0.1:{closed.getsockname()[1]}"
-    monkeypatch.setenv("TRELLIS_COMFYUI_URL", no_comfyui)
     return home
 
 
 @pytest.fixture(autouse=True)
-def installed_clo(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """`clo` on the search path is the stand-in for the installed read commands (`fake_clo`), whatever a developer has
-    installed, so no test reads a project's runs through anything else. The commands it answers are in its docstring."""
-    directory = tmp_path_factory.mktemp("clo-bin")
-    shim = directory / "clo"
-    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{Path(__file__).with_name("fake_clo.py")}" "$@"\n')
-    shim.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ.get('PATH', '')}")
-    return shim
+def fake_clo(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> FakeClo:
+    """`clo` and `comfy-opt` on the search path are the stand-in (`fake_clo.py`), whatever a developer has installed.
+    Its script and call log are in the directory `$FAKE_CLO_DIR` names."""
+    bin_directory = tmp_path_factory.mktemp("clo-bin")
+    for program in ("clo", "comfy-opt"):
+        shim = bin_directory / program
+        shim.write_text(
+            f'#!/bin/sh\nexec "{sys.executable}" "{Path(__file__).with_name("fake_clo.py")}" {program} "$@"\n'
+        )
+        shim.chmod(0o755)
+    control = tmp_path_factory.mktemp("clo-control")
+    monkeypatch.setenv("FAKE_CLO_DIR", str(control))
+    monkeypatch.setenv("PATH", f"{bin_directory}{os.pathsep}{os.environ.get('PATH', '')}")
+    return FakeClo(control)
 
 
 @pytest.fixture
@@ -90,17 +89,9 @@ def git(cwd: Path, *args: str, input: str | None = None) -> str:  # noqa: A002 -
     return result.stdout.strip()
 
 
-MARKER_FILE = "trellis-project.json"
-
-
 def make_project(path: Path) -> Path:
-    """A Trellis project built with plain git and the documented marker, independent of the studio's own code."""
-    path.mkdir(parents=True)
-    git(path, "init", "-b", "main")
-    (path / MARKER_FILE).write_text('{"format": 1}\n')
-    git(path, "add", MARKER_FILE)
-    git(path, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-m", "Create Trellis project")
-    return path
+    """A project as the fake `clo start` makes it, independent of the studio's own code."""
+    return start_project(path)
 
 
 class StudioProcess:
@@ -155,35 +146,14 @@ def start_studio(home: Path) -> Iterator[Callable[..., StudioProcess]]:
 
 
 @pytest.fixture
-def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> "SubstituteEngine":
-    """The substitute engine, controlled through marker files in its own directory."""
-    from baseline_support import set_control_directory
-
-    return set_control_directory(tmp_path / "engine-control", lambda name, value: monkeypatch.setenv(name, value))
-
-
-@pytest.fixture
-def baseline(tmp_path: Path) -> "BaselineProject":
-    """A project whose integration branch can hold committed run config versions."""
-    from baseline_support import BaselineProject
-
-    return BaselineProject(tmp_path / "project")
-
-
-@pytest.fixture
 def start_server(home: Path) -> Iterator[Callable[..., "Studio"]]:
     """Starts a studio served over loopback in this process; every one is stopped when the test ends."""
     from studio_server import Studio
 
     started: list[Studio] = []
 
-    def start(
-        project: Path | None,
-        agent: "FakeAgent | None" = None,
-        node_types: "NodeTypeSource | None" = None,
-        resources: object | None = None,
-    ) -> Studio:
-        studio = Studio(project, agent, node_types, resources)
+    def start(project: Path | None, agent: "FakeAgent | None" = None) -> Studio:
+        studio = Studio(project, agent)
         started.append(studio)
         return studio
 

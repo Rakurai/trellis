@@ -1,53 +1,53 @@
-import { CssBaseline, ThemeProvider } from "@mui/material";
+import { Alert, Box, CircularProgress, CssBaseline, ThemeProvider } from "@mui/material";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ApiContext } from "./api/ApiContext";
 import type { ApiClient } from "./api/client";
 import { EventsContext, type OpenEventStream } from "./api/events";
-import { IterationContext, type IterationSource } from "./iteration";
-import { type MainPresentation, MainPresentationContext } from "./mainPresentation";
-import { type ProjectDirectory, ProjectDirectoryContext } from "./projects";
-import { StudioGate } from "./StudioGate";
-import { theme } from "./theme";
+import { Chooser } from "./Chooser";
+import { MAIN, useStudio } from "./queries";
+import { theme, viewportHeight } from "./theme";
+import { createUnsentStore, UnsentContext } from "./unsent";
+import { Workspace } from "./Workspace";
 
-/**
- * `iterations` is the producer's iteration source; left out, the studio stays disconnected from it and shows nothing about it.
- * `projects` replaces the path chooser by a directory of named projects; left out, the regular chooser stays.
- * `main` presents Main's working place under the name Main with its own workbench; left out, the Integration workspace stays.
- */
-export function App({
-  api,
-  events = null,
-  iterations = null,
-  projects = null,
-  main = null,
-}: {
-  api: ApiClient;
-  events?: OpenEventStream | null;
-  iterations?: IterationSource | null;
-  projects?: ProjectDirectory | null;
-  main?: MainPresentation | null;
-}) {
+/** The chooser while no project is open; once one is, the workspace at the branch the address names. */
+function Gate() {
+  const studio = useStudio();
+  if (studio.isPending) {
+    return (
+      <Box sx={{ minHeight: viewportHeight, display: "grid", placeItems: "center" }}>
+        <CircularProgress aria-label="Loading studio" />
+      </Box>
+    );
+  }
+  if (studio.isError) return <Alert severity="error">{studio.error.message}</Alert>;
+  const { project, open_failure, suggested_directory, missing_settings } = studio.data;
+  if (!project) return <Chooser suggestedDirectory={suggested_directory} openFailure={open_failure} />;
+  return (
+    <Routes>
+      <Route path="/branch/*" element={<Workspace project={project} missingSettings={missing_settings} />} />
+      <Route path="*" element={<Navigate to={`/branch/${MAIN}`} replace />} />
+    </Routes>
+  );
+}
+
+/** `events` opens the project event stream; left out, the page shows what it read and does not follow changes. */
+export function App({ api, events = null }: { api: ApiClient; events?: OpenEventStream | null }) {
   const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  const [unsent] = useState(createUnsentStore);
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <ApiContext.Provider value={api}>
         <EventsContext.Provider value={events}>
-          <IterationContext.Provider value={iterations}>
-            <ProjectDirectoryContext.Provider value={projects}>
-              <MainPresentationContext.Provider value={main}>
-                <QueryClientProvider client={queries}>
-                  <BrowserRouter>
-                    <Routes>
-                      <Route path="*" element={<StudioGate />} />
-                    </Routes>
-                  </BrowserRouter>
-                </QueryClientProvider>
-              </MainPresentationContext.Provider>
-            </ProjectDirectoryContext.Provider>
-          </IterationContext.Provider>
+          <UnsentContext.Provider value={unsent}>
+            <QueryClientProvider client={queries}>
+              <BrowserRouter>
+                <Gate />
+              </BrowserRouter>
+            </QueryClientProvider>
+          </UnsentContext.Provider>
         </EventsContext.Provider>
       </ApiContext.Provider>
     </ThemeProvider>

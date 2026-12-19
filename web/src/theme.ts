@@ -18,3 +18,8 @@ export const theme = createTheme({
 
 /** The height the studio fills: the browser window, unless the page that hosts it keeps part of it for its own bar. */
 export const viewportHeight = "var(--studio-viewport, 100vh)";
+
+export const panel = { bgcolor: "#1C1F24", border: "1px solid #2A2E35", borderRadius: "10px", p: 2 } as const;
+export const quiet = { fontSize: 12.5, color: "text.secondary" } as const;
+export const sectionLabel = { fontSize: 11, fontWeight: 600, letterSpacing: ".07em", textTransform: "uppercase", color: "#9097A1" } as const;
+export const mono = { fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace", fontSize: 12 } as const;

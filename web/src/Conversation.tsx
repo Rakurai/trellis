@@ -1,127 +1,121 @@
-import { Alert, Box, Button, Link, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Divider, IconButton, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { type DragEvent, Fragment, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
-import { failureMessage } from "./api/failureMessage";
-import type { components } from "./api/schema";
-import { forkThreadKey, threadKey, useThread } from "./forkQueries";
-import { useMainPresentation } from "./mainPresentation";
-import { readinessWord, shortId, useVersionList } from "./proposalQueries";
+import { AttachmentThumb } from "./Attachment";
+import { type AttachmentView, branchLabel, ensureOk, threadKey, unwrap, useThread } from "./queries";
+import { quiet } from "./theme";
 import { useUnsent } from "./unsent";
+import { usePinnedBottom } from "./usePinnedBottom";
 
-type Entry = components["schemas"]["ThreadView"]["entries"][number] | components["schemas"]["ForkThreadView"]["entries"][number];
-type DividerEntry = components["schemas"]["ForkDividerEntry"];
-type AgentEntry = components["schemas"]["AgentEntry"];
-type Note = AgentEntry["notes"][number];
+type Entry = NonNullable<ReturnType<typeof useThread>["data"]>["entries"][number];
+type AgentEntry = Extract<Entry, { kind: "agent" }>;
 
-const muted = { fontSize: 12, color: "#9097A1" } as const;
-const stateWords: Partial<Record<AgentEntry["state"], string>> = {
-  stopping: "Stopping",
-  stopped: "Stopped",
-  partial: "Incomplete",
-};
-
-const inFlight = (entry: Entry): entry is AgentEntry =>
-  entry.kind === "agent" && (entry.state === "streaming" || entry.state === "stopping");
+const stateWords: Partial<Record<AgentEntry["state"], string>> = { stopping: "Stopping", stopped: "Stopped", partial: "Incomplete" };
 
 /**
- * The Integration thread as the studio stores it, with a composer, or the thread of the fork `forkId` names, which has
- * the same composer and no approve or run control. The workspace's project event stream refetches the stored thread
- * when it reports a new revision, so a dropped stream converges on reconnect.
+ * One branch's conversation with a composer: text, with files from the picker or dropped on it. The stored thread is
+ * the only copy; the workspace's event stream refetches it when it changes.
  */
-export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (versionId: string) => void; forkId?: string }) {
+export function Conversation({ branch }: { branch: string }) {
   const api = useApi();
   const queries = useQueryClient();
-  const [draft, setDraft] = useUnsent(forkId ?? "integration");
-  const Suggestion = useMainPresentation()?.Suggestion;
-
-  const thread = useThread(forkId);
+  const thread = useThread(branch);
+  const [draft, setDraft] = useUnsent(branch);
+  const [staged, setStaged] = useState<AttachmentView[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
+  const { scroller, content, onScroll } = usePinnedBottom();
+  const refetch = () => queries.invalidateQueries({ queryKey: threadKey(branch) });
 
   const send = useMutation({
-    mutationFn: async (text: string) => {
-      const { error } =
-        forkId === undefined
-          ? await api.POST("/api/project/conversations/integration/messages", { body: { text } })
-          : await api.POST("/api/project/forks/{fork_id}/messages", { params: { path: { fork_id: forkId } }, body: { text } });
-      if (error) throw new Error(failureMessage(error, "The studio did not accept the message."));
-    },
+    mutationFn: async () =>
+      unwrap(
+        await api.POST("/api/project/branches/{branch}/thread/messages", {
+          params: { path: { branch } },
+          body: { text: draft.trim(), attachments: staged.map((file) => file.id) },
+        }),
+        "The studio did not accept the message.",
+      ),
     onSuccess: async () => {
       setDraft("");
-      await queries.invalidateQueries({ queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId) });
+      setStaged([]);
+      await refetch();
     },
   });
-
   const stop = useMutation({
-    mutationFn: async (replyId: string) => {
-      const { error } =
-        forkId === undefined
-          ? await api.POST("/api/project/conversations/integration/replies/{reply_id}/stop", {
-              params: { path: { reply_id: replyId } },
-            })
-          : await api.POST("/api/project/forks/{fork_id}/replies/{reply_id}/stop", {
-              params: { path: { fork_id: forkId, reply_id: replyId } },
-            });
-      if (error) throw new Error(failureMessage(error, "The studio did not stop the reply."));
-    },
-    onSuccess: () => queries.invalidateQueries({ queryKey: forkId === undefined ? threadKey : forkThreadKey(forkId) }),
+    mutationFn: async (replyId: string) =>
+      ensureOk(await api.POST("/api/project/branches/{branch}/thread/replies/{reply_id}/stop", { params: { path: { branch, reply_id: replyId } } }), "The studio did not stop the reply."),
+    onSuccess: refetch,
+  });
+  const attach = useMutation({
+    mutationFn: async (file: File) =>
+      unwrap(
+        await api.POST("/api/project/branches/{branch}/attachments", {
+          params: { path: { branch } },
+          // The generated body types the file as a string; the form carries the real Blob.
+          body: { file: file as unknown as string },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+        `The studio did not accept ${file.name}.`,
+      ),
+    onSuccess: (uploaded) => setStaged((files) => [...files, uploaded]),
   });
 
-  const entries: Entry[] = thread.data?.entries ?? [];
-  const replying = entries.some(inFlight);
+  const entries = thread.data?.entries ?? [];
   const streaming = entries.find((entry): entry is AgentEntry => entry.kind === "agent" && entry.state === "streaming");
-  const [refusal, setRefusal] = useState(false);
-  const refused = refusal && replying;
-
-  const scroller = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
-  useLayoutEffect(() => {
-    const view = scroller.current;
-    if (view && pinned.current) view.scrollTop = view.scrollHeight;
-  }, [thread.data]);
-
-  const submit = () => {
-    const text = draft.trim();
-    if (!text) return;
-    if (replying) {
-      setRefusal(true);
-      return;
-    }
-    setRefusal(false);
-    send.mutate(text);
+  const replying = entries.some((entry) => entry.kind === "agent" && (entry.state === "streaming" || entry.state === "stopping"));
+  const canSend = draft.trim() !== "" && !replying && !send.isPending;
+  const upload = (files: Iterable<File>) => [...files].forEach((file) => attach.mutate(file));
+  const drop = (event: DragEvent) => {
+    event.preventDefault();
+    upload(event.dataTransfer.files);
   };
 
   return (
     <>
-      <Box
-        ref={scroller}
-        onScroll={(event) => {
-          const view = event.currentTarget;
-          pinned.current = view.scrollHeight - view.scrollTop - view.clientHeight < 24;
-        }}
-        sx={{ flex: 1, minHeight: 0, overflowY: "auto", p: 2, display: "flex", flexDirection: "column", gap: 1.5 }}
-      >
-        <Box sx={{ mt: "auto" }} />
-        {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
-        {thread.data && entries.length === 0 && Suggestion === undefined && <Typography sx={muted}>No messages yet</Typography>}
-        {entries.map((entry) => {
-          if (entry.kind === "operator") return <OperatorTurn key={entry.id} text={entry.text} />;
-          if (entry.kind === "fork_divider") return <ForkDivider key="fork-divider" entry={entry} />;
-          return <AgentTurn key={entry.id} entry={entry} onOpenVersion={onOpenVersion} forkId={forkId} />;
-        })}
+      <Box ref={scroller} onScroll={onScroll} sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+        <Box ref={content} sx={{ p: 2, minHeight: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 1.5 }}>
+          {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
+          {thread.data && entries.length === 0 && <Typography sx={quiet}>No messages yet</Typography>}
+          {entries.map((entry, position) => (
+            <Fragment key={entry.id}>
+              {entry.kind === "operator" ? <OperatorTurn entry={entry} /> : <AgentTurn entry={entry} />}
+              {thread.data?.parent && position === thread.data.shared - 1 && (
+                <Divider sx={{ ...quiet, my: 0.5 }}>{`Shared with ${branchLabel(thread.data.parent)} up to here`}</Divider>
+              )}
+            </Fragment>
+          ))}
+        </Box>
       </Box>
       <Box
         component="form"
         onSubmit={(event) => {
           event.preventDefault();
-          submit();
+          if (canSend) send.mutate();
         }}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={drop}
         sx={{ flex: "none", p: 2, borderTop: "1px solid #23262C", display: "flex", flexDirection: "column", gap: 1 }}
       >
-        {refused && <Alert severity="info">A reply is still in progress. Send your message when it finishes, or stop the reply.</Alert>}
         {send.isError && <Alert severity="error">{send.error.message}</Alert>}
         {stop.isError && <Alert severity="error">{stop.error.message}</Alert>}
-        {Suggestion && forkId === undefined && <Suggestion onUse={setDraft} />}
+        {attach.isError && <Alert severity="error">{attach.error.message}</Alert>}
+        {staged.length > 0 && (
+          <Box component="ul" aria-label="Attached files" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: 1 }}>
+            {staged.map((file) => (
+              <Box component="li" key={file.id} sx={{ display: "flex", alignItems: "flex-start" }}>
+                <AttachmentThumb id={file.id} name={file.name} />
+                <IconButton size="small" aria-label={`Remove ${file.name}`} onClick={() => setStaged(staged.filter((other) => other.id !== file.id))}>
+                  ×
+                </IconButton>
+              </Box>
+            ))}
+          </Box>
+        )}
         <TextField
           size="small"
           label="Message"
@@ -132,85 +126,57 @@ export function ConversationThread({ onOpenVersion, forkId }: { onOpenVersion: (
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
-              submit();
+              if (canSend) send.mutate();
             }
           }}
         />
-        <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <input ref={picker} type="file" multiple hidden aria-label="Attach files" onChange={(event) => { upload(event.target.files ?? []); event.target.value = ""; }} />
+          <Button variant="outlined" color="inherit" onClick={() => picker.current?.click()}>Attach</Button>
+          {replying && !streaming && <Typography sx={quiet}>Reply in progress</Typography>}
+          <Box sx={{ flex: 1 }} />
           {streaming && (
             <Button variant="outlined" color="inherit" disabled={stop.isPending} onClick={() => stop.mutate(streaming.id)}>
               Stop reply
             </Button>
           )}
-          <Button type="submit" variant="contained" disabled={send.isPending}>
-            Send
-          </Button>
+          <Button type="submit" variant="contained" disabled={!canSend}>Send</Button>
         </Box>
       </Box>
     </>
   );
 }
 
-/** Where the fork's own conversation begins: the result it came from, and the studio's words for what the fork did with the position. */
-function ForkDivider({ entry }: { entry: DividerEntry }) {
-  const named = useMainPresentation()?.resultName?.(entry.origin.attempt_id);
+function OperatorTurn({ entry }: { entry: Extract<Entry, { kind: "operator" }> }) {
   return (
-    <Box role="group" aria-label="Fork divider" sx={{ borderTop: "1px solid #3A3F47", pt: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
-      <Link component={RouterLink} to={entry.origin.link} sx={{ fontSize: 12.5 }}>
-        {`Forked from ${named ?? entry.origin.attempt_id}`}
-      </Link>
-      <Typography sx={muted}>{entry.prefix.words}</Typography>
+    <Box sx={{ alignSelf: "flex-end", maxWidth: "88%", p: "6px 10px", borderRadius: 2, bgcolor: "#22262D", display: "flex", flexDirection: "column", gap: 0.75 }}>
+      {entry.attachments.length > 0 && (
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+          {entry.attachments.map((id) => <AttachmentThumb key={id} id={id} />)}
+        </Box>
+      )}
+      {entry.text && <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.text}</Typography>}
     </Box>
   );
 }
 
-function OperatorTurn({ text }: { text: string }) {
-  return (
-    <Typography sx={{ fontSize: 13, alignSelf: "flex-end", maxWidth: "88%", p: "6px 10px", borderRadius: 2, bgcolor: "#22262D", whiteSpace: "pre-wrap" }}>
-      {text}
-    </Typography>
-  );
+/** The agent's `**bold**` and `` `code` `` shown as such. Anything else it writes stays as typed. */
+function marked(text: string) {
+  return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).map((part, position) => {
+    if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) return <strong key={position}>{part.slice(2, -2)}</strong>;
+    if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return <code key={position}>{part.slice(1, -1)}</code>;
+    return part;
+  });
 }
 
-/** What Trellis recorded about a draft, in its own words. Readiness comes from the proposal's versions, never from the agent's text. */
-function DraftNote({ note, onOpenVersion, forkId }: { note: Note; onOpenVersion: (versionId: string) => void; forkId?: string }) {
-  const versions = useVersionList(forkId);
-  if (note.kind === "draft_refused")
-    return (
-      <Alert severity="warning" role="group" aria-label="Draft not saved" sx={{ fontSize: 12.5 }}>
-        <Typography sx={{ fontSize: 12.5 }}>{note.message}</Typography>
-      </Alert>
-    );
-  const short = shortId(note.version_id);
-  const kind = versions.data?.find((version) => version.id === note.version_id)?.readiness.kind;
-  if (!note.created)
-    return (
-      <Box role="group" aria-label={`Draft of version ${short}`}>
-        <Typography sx={{ fontSize: 12.5 }}>{`No change. The draft matched version ${short}.`}</Typography>
-      </Box>
-    );
-  return (
-    <Box role="group" aria-label={`Draft of version ${short}`} sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.5 }}>
-      <Typography sx={{ fontSize: 12.5 }}>{`Drafted version ${short}`}</Typography>
-      {kind && <Typography sx={{ fontSize: 12.5 }}>{readinessWord[kind]}</Typography>}
-      <Button size="small" variant="outlined" color="inherit" onClick={() => onOpenVersion(note.version_id)}>
-        {`Open version ${short}`}
-      </Button>
-    </Box>
-  );
-}
-
-function AgentTurn({ entry, onOpenVersion, forkId }: { entry: AgentEntry; onOpenVersion: (versionId: string) => void; forkId?: string }) {
+function AgentTurn({ entry }: { entry: AgentEntry }) {
   const label = stateWords[entry.state];
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, maxWidth: "92%" }}>
-      {entry.text && <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{entry.text}</Typography>}
-      {entry.notes.map((note, index) => (
-        <DraftNote key={index} note={note} onOpenVersion={onOpenVersion} forkId={forkId} />
-      ))}
-      {label && <Typography sx={muted}>{label}</Typography>}
+      {entry.text && <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{marked(entry.text)}</Typography>}
+      {label && <Typography sx={quiet}>{label}</Typography>}
       {entry.failure && (
-        <Alert severity="warning" role="group" sx={{ fontSize: 12.5 }}>
+        <Alert severity="warning" sx={{ fontSize: 12.5 }}>
           <Typography sx={{ fontSize: 12.5 }}>{entry.failure.what_failed}</Typography>
           <Typography sx={{ fontSize: 12.5 }}>{entry.failure.what_still_works}</Typography>
         </Alert>

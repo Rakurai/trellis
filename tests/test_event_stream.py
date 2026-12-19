@@ -11,7 +11,7 @@ from thread_support import send, thread
 StartServer = Callable[..., Studio]
 
 
-def test_the_stream_announces_a_change_made_between_a_client_fetching_and_connecting(
+def test_a_client_that_connects_after_a_change_reads_it_from_the_stored_thread_when_the_stream_says_ready(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     agent = FakeAgent()
@@ -20,13 +20,23 @@ def test_the_stream_announces_a_change_made_between_a_client_fetching_and_connec
     reply = agent.reply()
     with studio.events() as stream:
         reply.emit("Hel")
-        stream.wait_for_revision(3)
-    fetched = thread(studio.http)["revision"]
-    assert fetched == 3
+        stream.wait_for_revision("main", 3)
+    assert thread(studio.http)["revision"] == 3
     reply.emit("lo")
 
-    with studio.events() as stream:
-        reported = stream.wait_for_revision(4)
+    with studio.events():
+        refetched = thread(studio.http)["revision"]
 
-    assert reported == 4
-    assert thread(studio.http)["revision"] == 4
+    assert refetched == 4
+
+
+def test_a_stream_released_by_its_client_stops_receiving_events(start_server: StartServer, tmp_path: Path) -> None:
+    agent = FakeAgent()
+    studio = start_server(make_project(tmp_path / "project"), agent)
+    with studio.events():
+        pass
+
+    assert send(studio.http, "Draw a lighthouse").status_code == 202
+    with studio.events() as stream:
+        agent.reply().emit("Hel")
+        assert stream.wait_for_revision("main", 3) == 3

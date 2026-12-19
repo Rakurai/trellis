@@ -5,9 +5,9 @@ These models also describe the operations to the model, so the schema the agent 
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from trellis_studio.run_config import Check
+from trellis_studio.goal import Goal
 
 _MAX_ERRORS = 8
 _MAX_LOCATION = 40
@@ -19,76 +19,47 @@ class _Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
-class ReadArguments(_Arguments):
-    version_id: str | None = Field(
-        description="The version to read, as the identifier a draft or an earlier read returned. Null reads the newest."
-    )
+class ListCardsArguments(_Arguments):
+    branch: str | None = Field(description="The branch to list. Null lists this conversation's branch.")
 
 
-class ReadWorkflowTextArguments(_Arguments):
-    version_id: str | None = Field(
-        description="The version to read, as the identifier a draft or an earlier read returned. Null reads the newest."
-    )
+class ReadCardArguments(_Arguments):
+    sha: str | None = Field(description="The card's sha, as list_cards gives it. Null reads this branch's open card.")
+
+
+class ReadFileArguments(_Arguments):
+    rev: str = Field(description="A branch name or a card's sha.")
+    path: Literal["workflow.json", "goal.yaml", "clo/policy.yaml"] = Field(description="The file to read.")
     offset: int | None = Field(
-        ge=0,
-        description="The character to start from: null for the start, else the next_offset an earlier page returned.",
+        ge=0, description="The character to start from: null for the start, else the next_offset an earlier page gave."
     )
-
-
-class ReadMainRevisionArguments(_Arguments):
-    number: int = Field(description="The number of one Main revision, as list_main_revisions gives it.")
 
 
 class ReadImageArguments(_Arguments):
-    reference_id: str | None = Field(
-        description="The identifier of one reference, as list_references gives it. Null when reading an attempt output."
+    sha: str = Field(description="The card's sha.")
+    n: int = Field(ge=0, description="Which of the card's output images, counting from 0, as read_card lists them.")
+
+
+class ReadAttachmentArguments(_Arguments):
+    id: str = Field(description="The attachment's id, as the operator's message names it.")
+    offset: int | None = Field(ge=0, description="For text: the character to start from, else null for the start.")
+
+
+class CardFile(_Arguments):
+    attachment_id: str = Field(description="The attachment's id.")
+    dest: str = Field(description="`workflow.json` for a ComfyUI export, or `input/<file name>` for an input image.")
+
+
+class WriteCardArguments(_Arguments):
+    kind: Literal["change", "experiment"] = Field(
+        description="`change` makes one change to the workflow. `experiment` explores toward the goal on its own."
     )
-    attempt_id: str | None = Field(
-        description="The identifier of one attempt, with slot_id, to read one of its retained output images."
+    change: str = Field(
+        description="The instruction for the builder, in the operator's words, exact values verbatim. For an "
+        "experiment, the idea in words, or an empty string to explore plainly."
     )
-    slot_id: str | None = Field(description="The output slot of that attempt, as a result read lists it.")
-
-    @model_validator(mode="after")
-    def _names_one_image(self) -> "ReadImageArguments":
-        """A reference alone, or an attempt with its slot, and nothing more."""
-        by_reference = self.reference_id is not None and self.attempt_id is None and self.slot_id is None
-        by_output = self.reference_id is None and self.attempt_id is not None and self.slot_id is not None
-        if not (by_reference or by_output):
-            raise ValueError("name either a reference_id alone, or an attempt_id together with its slot_id")
-        return self
-
-
-class ReadResultArguments(_Arguments):
-    attempt_id: str = Field(description="The identifier of one attempt, as a result link or an earlier read gave it.")
-
-
-class InstalledResourcesArguments(_Arguments):
-    kind: Literal["node_types", "models"] | None = Field(
-        description="Which list to read: node_types, models, or null for both."
-    )
-
-
-class DraftBinding(_Arguments):
-    reference_id: str = Field(description="The identifier of a reference from list_references.")
-    slot: str = Field(description="The name of one image input of the workflow, as the version's image_slots list it.")
-
-
-class DraftArguments(_Arguments):
-    based_on: str | None = Field(
-        description="The identifier of the newest version, which this draft revises. Null only while no version exists."
-    )
-    workflow: object = Field(
-        description="A ComfyUI workflow in UI format, as a JSON object or as JSON text. Null keeps the workflow of "
-        "the version this draft revises, and is refused for a first draft."
-    )
-    bindings: list[DraftBinding] = Field(description="Which reference feeds which image input. Say all of them.")
-    checks: list[Check] = Field(
-        description="Every check of the proposal; a draft replaces the whole list. Each check's measure names a score "
-        "axis the engine scores, or an element the engine looks for. A required or forbidden element is an explicit "
-        "constraint the engine judges; an optional element is only a preference. At least one score axis is needed."
-    )
-    seeds: list[int] = Field(description="The seeds to render. Empty while they are not decided.")
-    output_count: int | None = Field(description="How many outputs each render declares. Null while undecided.")
+    goal: Goal | None = Field(description="What this branch should now pass. Null keeps the current goal.")
+    files: list[CardFile] = Field(description="Every attachment this card supplies. A write replaces the whole list.")
 
 
 def describe_problems(error: ValidationError) -> str:

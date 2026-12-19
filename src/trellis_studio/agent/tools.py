@@ -3,33 +3,27 @@
 import base64
 import json
 import logging
-import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from claude_agent_sdk import HookContext, McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
+from claude_agent_sdk import McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
 
 from trellis_studio.agent.arguments import (
-    DraftArguments,
-    InstalledResourcesArguments,
-    ReadArguments,
+    ListCardsArguments,
+    ReadAttachmentArguments,
+    ReadCardArguments,
+    ReadFileArguments,
     ReadImageArguments,
-    ReadMainRevisionArguments,
-    ReadResultArguments,
-    ReadWorkflowTextArguments,
+    WriteCardArguments,
 )
 from trellis_studio.agent.operations import (
-    DRAFT_RUN_CONFIG,
-    LIST_FORKS,
-    LIST_INSTALLED_RESOURCES,
-    LIST_MAIN_REVISIONS,
-    LIST_REFERENCES,
+    LIST_CARDS,
     OPERATION_NAMES,
+    READ_ATTACHMENT,
+    READ_CARD,
+    READ_FILE,
     READ_IMAGE,
-    READ_MAIN_REVISION,
-    READ_PROPOSAL_VERSION,
-    READ_RESULT,
-    READ_WORKFLOW_TEXT,
+    WRITE_CARD,
     AgentOperations,
     OperationResult,
 )
@@ -39,74 +33,36 @@ logger = logging.getLogger("trellis_studio")
 SERVER = "trellis"
 ALLOWED_TOOLS = [f"mcp__{SERVER}__{name}" for name in OPERATION_NAMES]
 
-_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.\-]")
-_MAX_NAME = 80
-
 _LIST_DESCRIPTION = (
-    "List the project's references. Returns {references: [{id, purpose, filename, media_type}]} in the order they were "
-    "attached. The purpose is the operator's own words on what the reference is for, and filename and media_type "
-    "describe its file. Use them to tell references apart; when they do not settle which reference to use, ask the "
-    "operator. read_image returns a reference's image."
+    "List the latest 20 cards of a branch, newest first. Returns {cards: [{sha, title, outcome, time, metrics}]}. "
+    "A card is one commit: a change or one try of an experiment, with its rendered images and scores."
 )
 _READ_DESCRIPTION = (
-    "Read one version of the proposal. Returns {kind: 'version', id, source ('agent' or 'operator'), readiness, "
-    "run_config, workflow} where workflow summarizes nodes, links, image_slots, every widget value in stored order and "
-    "original_characters, the length of the stored text that read_workflow_text returns exactly, or {kind: 'none'} "
-    "when no version exists yet. Refused when the id is unknown."
+    "Read one card by sha, or this branch's open card when sha is null. A card returns {kind: 'card', sha, title, "
+    "outcome ('measured', 'unscored' or 'abandoned'), hypothesis, result, lesson, metrics, constraints, eligible, "
+    "abandoned ({reason, stage, attempts} or null), outputs: [{scores, checks, detections, error, image}], "
+    "goal_yaml}. Everything is as the engine recorded it; Trellis judges nothing. The open card returns {kind: "
+    "'open_card', card: {kind ('change' or 'experiment'), change, goal, files, integrates ({sha, title} of the card "
+    "this branch brings into Main, or null), state ('draft', 'running' or 'failed'), error}} or {kind: 'none'} "
+    "with integrates when this is an integration branch."
 )
-_DRAFT_DESCRIPTION = (
-    "Save a new version of the proposal from the whole state given. The only operation that changes anything. "
-    "Returns {kind: 'saved', created, version_id, readiness}, where readiness lists every missing piece, or a "
-    "refusal with a reason and a message saying what to change. A refusal saves nothing."
-)
-_RESULT_DESCRIPTION = (
-    "Read one recorded attempt by its identifier. Returns {kind: 'result', attempt_id, state ('running', 'complete' "
-    "or 'interrupted'), run_config_version, explanation (the code of a failed run, or null), explanation_text (its "
-    "words, or null), error_details, result}. error_details is {state: 'recorded', phase, code, message, node_id, "
-    "prose} with each field the engine did not state null, or {state: 'not_recorded'}. result is null while the "
-    "attempt has none, else {evidence ('placeholder', 'unrecorded', 'measured', 'unjudged' or 'unfamiliar'), "
-    "aggregates (axis to number, or null), checks (the engine's counts by check name: {status, passed, failed, "
-    "unverified}), outputs}. Each output is {slot_id, index, status, scores, checks ([{name, status, reason}] the "
-    "engine recorded for the output: null when it recorded none, [] when it recorded an empty list), image}, where "
-    "image is {state: 'available', attempt_id, slot_id} for read_image or {state: 'unavailable'}. An output also "
-    "carries detections (element to 'present', 'absent' or 'not_judged'), missing_evidence ([{kind, target}]), "
-    "metrics and unreadable_evidence when the engine recorded them. Everything is as the engine recorded it; Trellis "
-    "judges nothing. Refused when no attempt has the identifier."
-)
-_MAIN_DESCRIPTION = (
-    "List the revisions on Main, oldest first. Returns {revisions: [{number, source_attempt, run_config_version}]}, "
-    "empty while Main has none. read_main_revision reads one in detail."
-)
-_FORKS_DESCRIPTION = (
-    "List the forks. Returns {forks: [...]} where a fork is {fork_id, title (as the operator sees it), "
-    "origin_attempt_id, run_config_version, created_at}."
-)
-_INSTALLED_DESCRIPTION = (
-    "List what ComfyUI has installed, by name. kind is 'node_types', 'models' or null for both. Returns "
-    "{kind: 'installed_resources', comfyui_version (as ComfyUI reports it, or null), node_types: {state: 'listed', "
-    "names} or {state: 'unavailable', message}, models: {state: 'listed', models: [{folder, name}]} or {state: "
-    "'unavailable', message}}. A name is exactly as ComfyUI reports it, so a model name keeps its subdirectory. "
-    "Unavailable means ComfyUI could not say, which is not an empty list."
-)
-_WORKFLOW_TEXT_DESCRIPTION = (
-    "Read the stored text of one version's workflow exactly as saved, with its formatting and Unicode. Returns "
-    "{kind: 'workflow_text', version_id, text, offset, next_offset, total_characters}: text is one page starting at "
-    "the character offset (null starts at the beginning). When next_offset is not null the text goes on, so call "
-    "again with offset set to next_offset until it is null. Returns {kind: 'none'} when no version exists yet. "
-    "Refused when the id is unknown or the offset is not a position in the text."
-)
-_MAIN_REVISION_DESCRIPTION = (
-    "Read one revision on Main by its number, as list_main_revisions gives it. Returns {kind: 'revision', number, "
-    "source_attempt, run_config_version, evaluation_version, outputs: [{slot_id, index, status, scores, checks, "
-    "detections, image}], aggregates, checks}, where image is "
-    "{state: 'available', attempt_id, slot_id} for read_image or {state: 'unavailable'}. Refused when Main has no "
-    "such revision."
+_FILE_DESCRIPTION = (
+    "Read workflow.json, goal.yaml or clo/policy.yaml as stored at a branch or card. Returns {kind: 'file', rev, "
+    "path, text, offset, next_offset, total_characters}. When next_offset is not null the text goes on: call again "
+    "with offset set to next_offset until it is null."
 )
 _IMAGE_DESCRIPTION = (
-    "Read one stored image. Pass reference_id alone (with attempt_id and slot_id null) for a reference, or attempt_id "
-    "with slot_id (and reference_id null) for one retained output of an attempt. Returns {kind: 'image', source, "
-    "media_type, size_bytes} beside the image itself, exactly as stored. Refused when the identifiers name no stored "
-    "image."
+    "Look at one output image of a card, exactly as stored. Returns {kind: 'image', sha, n, media_type, size_bytes} "
+    "beside the image."
+)
+_ATTACHMENT_DESCRIPTION = (
+    "Read an uploaded file by id. An image returns {kind: 'image', ...} beside the picture. Text returns {kind: "
+    "'text', name, text, offset, next_offset, total_characters}, paged like read_file."
+)
+_WRITE_DESCRIPTION = (
+    "Write this branch's open card: the one thing the operator will review and Submit. A write replaces the whole "
+    "card, so state everything it should hold. Returns {kind: 'written', card} or a refusal that says what to "
+    "change. Nothing is submitted: the operator presses Submit."
 )
 
 
@@ -144,66 +100,14 @@ def _handler(
 
 def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
     """One server exposing exactly the reply's operations."""
-
-    async def list_references(_: Any) -> OperationResult:
-        return await operations.list_references()
-
-    async def list_main_revisions(_: Any) -> OperationResult:
-        return await operations.list_main_revisions()
-
-    async def list_forks(_: Any) -> OperationResult:
-        return await operations.list_forks()
-
     tools: list[SdkMcpTool[Any]] = [
-        tool(LIST_REFERENCES, _LIST_DESCRIPTION, {"type": "object", "properties": {}})(
-            _handler(list_references)
+        tool(LIST_CARDS, _LIST_DESCRIPTION, _schema(ListCardsArguments))(_handler(operations.list_cards)),
+        tool(READ_CARD, _READ_DESCRIPTION, _schema(ReadCardArguments))(_handler(operations.read_card)),
+        tool(READ_FILE, _FILE_DESCRIPTION, _schema(ReadFileArguments))(_handler(operations.read_file)),
+        tool(READ_IMAGE, _IMAGE_DESCRIPTION, _schema(ReadImageArguments))(_handler(operations.read_image)),
+        tool(READ_ATTACHMENT, _ATTACHMENT_DESCRIPTION, _schema(ReadAttachmentArguments))(
+            _handler(operations.read_attachment)
         ),
-        tool(READ_PROPOSAL_VERSION, _READ_DESCRIPTION, _schema(ReadArguments))(
-            _handler(operations.read_proposal_version)
-        ),
-        tool(DRAFT_RUN_CONFIG, _DRAFT_DESCRIPTION, _schema(DraftArguments))(
-            _handler(operations.draft_run_config)
-        ),
-        tool(READ_RESULT, _RESULT_DESCRIPTION, _schema(ReadResultArguments))(
-            _handler(operations.read_result)
-        ),
-        tool(LIST_MAIN_REVISIONS, _MAIN_DESCRIPTION, {"type": "object", "properties": {}})(
-            _handler(list_main_revisions)
-        ),
-        tool(LIST_FORKS, _FORKS_DESCRIPTION, {"type": "object", "properties": {}})(
-            _handler(list_forks)
-        ),
-        tool(LIST_INSTALLED_RESOURCES, _INSTALLED_DESCRIPTION, _schema(InstalledResourcesArguments))(
-            _handler(operations.list_installed_resources)
-        ),
-        tool(READ_WORKFLOW_TEXT, _WORKFLOW_TEXT_DESCRIPTION, _schema(ReadWorkflowTextArguments))(
-            _handler(operations.read_workflow_text)
-        ),
-        tool(READ_MAIN_REVISION, _MAIN_REVISION_DESCRIPTION, _schema(ReadMainRevisionArguments))(
-            _handler(operations.read_main_revision)
-        ),
-        tool(READ_IMAGE, _IMAGE_DESCRIPTION, _schema(ReadImageArguments))(
-            _handler(operations.read_image)
-        ),
+        tool(WRITE_CARD, _WRITE_DESCRIPTION, _schema(WriteCardArguments))(_handler(operations.write_card)),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)
-
-
-def _loggable(name: object) -> str:
-    """A tool name the model chose, cut and cleaned so it cannot carry content into a log."""
-    return _NAME_CHARACTERS.sub("?", name[:_MAX_NAME]) if isinstance(name, str) else type(name).__name__
-
-
-async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _context: HookContext) -> Any:
-    """Let the operations through and deny every other tool by name, logging the name only."""
-    name = hook_input.get("tool_name")
-    if name in ALLOWED_TOOLS:
-        return {}
-    logger.warning("agent tool use denied: %s", _loggable(name))
-    return {
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": "The Studio Agent can call only its Trellis operations.",
-        }
-    }

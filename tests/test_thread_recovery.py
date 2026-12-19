@@ -1,4 +1,4 @@
-"""Closing and reopening: the thread and references return from stored files, with no agent process or replay."""
+"""Closing and reopening: the thread and its attachments return from stored files, with no agent process or replay."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -6,25 +6,25 @@ from pathlib import Path
 from conftest import make_project
 from fake_agent import FakeAgent
 from studio_server import Studio
-from thread_support import attach, entries, references, send, thread
+from thread_support import attach, entries, send, thread
 from trellis_studio.agent.runtime import FailureKind
 
 StartServer = Callable[..., Studio]
 
 
-def test_reopening_restores_turns_and_references_without_starting_an_agent_and_resumes_the_same_session(
+def test_reopening_restores_turns_and_attachments_without_starting_an_agent_and_resumes_the_same_session(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     project = make_project(tmp_path / "project")
     first_agent = FakeAgent()
     first = start_server(project, first_agent)
-    attached = attach(first.http, "palette").json()
-    send(first.http, "Draw a lighthouse")
+    attached = attach(first.http).json()
+    send(first.http, "Draw a lighthouse", attachments=[attached["id"]])
     with first.events() as stream:
         reply = first_agent.reply()
         reply.emit("Hello")
         reply.complete()
-        stream.wait_for_revision(4)
+        stream.wait_for_revision("main", 4)
     stored = thread(first.http)
     first.stop()
 
@@ -32,7 +32,8 @@ def test_reopening_restores_turns_and_references_without_starting_an_agent_and_r
     second = start_server(project, second_agent)
 
     assert thread(second.http) == stored
-    assert references(second.http) == [attached]
+    assert entries(second.http)[0]["attachments"] == [attached["id"]]
+    assert second.http.get(f"/api/project/attachments/{attached['id']}").status_code == 200
     assert second_agent.requests == []
     assert send(second.http, "Now add a moon").status_code == 202
     assert second_agent.reply().request.session_id == first_agent.requests[0].session_id
@@ -48,7 +49,7 @@ def test_a_reply_in_flight_when_the_studio_stopped_is_shown_as_partial_and_the_t
     send(first.http, "Draw a lighthouse")
     with first.events() as stream:
         first_agent.reply().emit("Hel")
-        stream.wait_for_revision(3)
+        stream.wait_for_revision("main", 3)
     first.stop()
 
     second_agent = FakeAgent()
@@ -68,7 +69,7 @@ def test_a_session_that_never_started_is_created_again_not_resumed(start_server:
     send(studio.http, "Draw a lighthouse")
     with studio.events() as stream:
         agent.reply().fail(FailureKind.RUNTIME_UNAVAILABLE)
-        stream.wait_for_revision(3)
+        stream.wait_for_revision("main", 3)
 
     send(studio.http, "Try again")
 

@@ -1,39 +1,33 @@
 # Domain model
 
-The MVP2 model describes the meaning of records shown in Studio. Producer contracts own their representation.
+These are the meanings of what Trellis shows. Optimus's commit format and comfy-opt's records own their representation.
 
-## Workflow, iteration and run
+## Card
 
-A **workflow version** identifies a reusable definition with its inputs, outputs and adjustable controls. A **candidate** is a prepared workflow for review. It may still need input images. Saving a draft does not create an iteration.
+A **card** is a commit Optimus made on a branch, one change or one try of an experiment. It carries the title, its hypothesis, result and lesson, metrics, the workflow diff, the goal it was judged on and its output images with scores and checks. Its **outcome** is one of three:
 
-An **iteration** is the durable record of one intentional execution, including a failed execution. It is independently inspectable with or without a run. Its card brings together the available facts below.
+- `measured`: rendered and scored.
+- `unscored`: rendered, but scoring failed or was not configured. The card says so and shows any scoring error; it is not a zero.
+- `abandoned`: the try failed or was given up. The card shows Optimus's reason and the stage in words, unknown reasons as recorded.
 
-- Starting workflow version or empty origin, requested change and who chose it.
-- Resulting workflow version and actual differences. An intentional regeneration can have an empty diff. A requested edit that did nothing is not a regeneration.
-- Resolved bindings, exact input identities, effective settings and seeds.
-- Execution outcome, output identities, retained artifacts, errors and optional measurements.
-- Ancestry, source evidence, operation identity and any associated proposal, approval or conversation position.
+Images are read from the output directory the commit names and checked against their recorded digest. A missing or altered file leaves the card with its other evidence and a reason. Trellis judges nothing: eligibility, scores, checks and detections are shown as recorded.
 
-A **run** groups iterations under an objective, approved scope, budget and decisions. The actual starting version may differ from the preceding iteration. A search baseline is a distinct execution from a standalone first render. Show the cost of any baseline separately from the iteration limit. Replicas are draws within an execution. Each bounded repair within a search experiment has its own execution attempt and artifacts under the same iteration. Repairs and replicas consume no additional iteration numbers.
+## Branch and conversation
 
-A **Main revision** identifies one published result. Multiple executions can use the same workflow version. A failed execution still has a card. A successful execution may be unpublished, for example after Main moves. For Integration, the source finding explains the idea. Current Main supplies the new session’s starting version. Each iteration’s actual parent determines its workflow diff, even when the selected source or preceding chronological card differs.
+A **branch** is a Git branch with a conversation. The conversation is keyed by an id Trellis makes, so renaming or recreating a branch name never reads another's. A branch made from a card shares its parent's conversation up to that card: the child reads the parent's first *count* entries, those before the first message sent after the card's commit time, then its own. Nothing is copied. Deleting a branch removes its conversation unless a child still reads it; then the conversation stays hidden until the last child is gone.
 
-## Proposal and approval
+## Open card
 
-A versioned proposal associates the starting point and actual candidate with the operator's request. A reference is an image with a stable identity and purpose. A binding assigns it to a named workflow input. Replacing the image preserves the slot. Removing the slot changes the workflow. A filename cannot identify the bytes used in an earlier execution.
+The **open card** is what the Studio Agent prepared for the branch's next run. It has:
 
-Preparation can precede binding. Execution needs a validated candidate, all required bindings, a resolved seed policy and a disclosed budget including output and replica counts. A directed request may omit all evaluation criteria. A search also identifies its objective, allowable changes, required measurements, stopping conditions and limits.
+- a **kind**: `change` has an instruction for the builder in the operator's words, always non-empty; `experiment` explores toward the goal and its `change` is an idea in words or empty. An experiment's first try follows that idea, or renders the workflow unchanged, so the card branched from is the starting point.
+- a **goal**, or none to keep the branch's current goal: scored axes with a name, what a high score means and a weight above zero, plus required, optional and forbidden elements. Names are unique. The operator reads it as sentences; Submit writes it as `goal.yaml`.
+- **files**: attachments to place at `workflow.json` or `input/<file>`.
 
-An approval identifies one version and the operation it authorizes. An approved request can encompass several execution attempts during search. A repeated submission recovers the same operation. A deliberate rerun gets a fresh identity even when the candidate, settings and outcome match exactly. Reopening, remeasuring and publishing a result create no additional iteration.
+Its **state** is derived: `draft` until Submit; `running` while its run is alive; `failed` when the run ended without new cards or with an error, which is shown in Optimus's words. A run that produced cards removes the open card; the cards are the result. Stopping keeps the cards already committed. A finished experiment with no new commit says so and that a changed goal, or changed limits in `clo/policy.yaml`, starts a new one.
 
-## Evidence and measurement
+## Integration
 
-An execution can succeed, fail, be interrupted or remain unresolved independently of assessment. An output may have been produced and later become unavailable. Preserve the identity of each slot and the evidence for any other outputs. A failed assessment leaves the execution outcome unchanged.
+An **integration** brings one card into Main. Its branch starts at Main's tip, whatever the source card's own branch, and records the source `{sha, title}`. It shares Main's conversation. It holds one experiment card: the agent combines the source's goal with the branch's and writes the idea, and Submit adds what the source card's branch changed in `workflow.json` since it left Main (the first 40 KB; a cut is noted) to the instruction. The difference travels in the instruction and not as a file, so nothing is committed into Main by the run.
 
-A measurement attaches to existing evidence under stated criteria. Preserve earlier measurements and their provenance. Distinguish no assessment requested, pending, unavailable, unjudged, failed and measured zero. Compare only compatible measurements. A required or forbidden element can have a reported check. An optional preference can have a detection. Distinguish a missing detection from a failed or unverified check. A score axis supplies a value without a Studio threshold.
-
-Optimus owns search eligibility. A finite primary measurement, including zero, can coexist with a search restriction. An unrelated metric cannot replace a missing primary value. An automatic search decision that needs missing evidence remains unresolved. Operator selection remains independent of eligibility.
-
-## Fork and conversation
-
-An idle fork points to the exact selected iteration, workflow, bindings, references, evaluation context, available outputs and conversation through the recorded position. A divider identifies its origin. Later messages in the parent stay there. A result created outside Studio can have no conversation. A branch title can change without changing any result identity.
+**Approve** is offered when the branch has a card with images and no run is active. It squashes the branch into Main with `clo integrate`, titled "Integrate: <card title>", and deletes the branch and its conversation. If Main moved since the branch was made, Optimus refuses with `TARGET_MOVED`; **Start again** deletes the branch and integrates the same card from the new tip. If the combined goal is not met, the operator explores further on the same branch.

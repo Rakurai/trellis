@@ -11,6 +11,7 @@ import pytest
 from claude_agent_sdk import CLINotFoundError, ProcessError, ResultMessage, StreamEvent, SystemMessage
 
 from trellis_studio.agent.claude_runtime import ClaudeReply, build_options, classify_exception, map_message
+from trellis_studio.agent.operations import NoOperations
 from trellis_studio.agent.runtime import (
     Completed,
     Failed,
@@ -20,7 +21,6 @@ from trellis_studio.agent.runtime import (
     SessionStarted,
     TextDelta,
 )
-from trellis_studio.agent.studio_operations import NoOperations
 
 STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
 
@@ -32,6 +32,7 @@ def request(*, resume: bool) -> ReplyRequest:
         resume=resume,
         state_dir=STATE,
         operations=NoOperations(),
+        branch="main",
     )
 
 
@@ -57,21 +58,22 @@ def test_a_new_session_is_created_under_the_threads_id_and_a_later_one_resumed()
     assert (resumed.session_id, resumed.resume) == (None, "3f2b8c1e-0000-4000-8000-000000000001")
 
 
+def test_the_configured_model_reaches_the_sdk_and_none_leaves_its_default() -> None:
+    assert build_options(request(resume=False), lambda _: None, "local-model").model == "local-model"
+    assert build_options(request(resume=False), lambda _: None).model is None
+
+
 def test_the_agent_has_no_built_in_tools_settings_or_skills_and_runs_unprompted_in_dont_ask_mode() -> None:
     options = build_options(request(resume=False), lambda _: None)
 
     assert options.tools == []
     assert options.allowed_tools == [
-        "mcp__trellis__list_references",
-        "mcp__trellis__read_proposal_version",
-        "mcp__trellis__draft_run_config",
-        "mcp__trellis__read_result",
-        "mcp__trellis__list_main_revisions",
-        "mcp__trellis__list_forks",
-        "mcp__trellis__list_installed_resources",
-        "mcp__trellis__read_workflow_text",
-        "mcp__trellis__read_main_revision",
+        "mcp__trellis__list_cards",
+        "mcp__trellis__read_card",
+        "mcp__trellis__read_file",
         "mcp__trellis__read_image",
+        "mcp__trellis__read_attachment",
+        "mcp__trellis__write_card",
     ]
     assert options.strict_mcp_config is True
     assert options.setting_sources == []
@@ -90,6 +92,7 @@ def test_the_agents_state_lives_inside_the_project_and_it_receives_only_trellis_
         "CLAUDE_CONFIG_DIR",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+        "CLAUDE_CODE_SIMPLE",
         "DISABLE_TELEMETRY",
     }
 
@@ -136,7 +139,7 @@ class FakeClient:
 
 
 async def final_event(reply_after_stop: bool) -> object:
-    reply = ClaudeReply(request(resume=False))
+    reply = ClaudeReply(request(resume=False), None)
     if reply_after_stop:
         await reply.interrupt()
     return [event async for event in reply.events()][-1]

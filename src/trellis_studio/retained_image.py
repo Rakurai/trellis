@@ -9,7 +9,7 @@ The rest of the studio sees only `ImageUnavailableReason`.
 """
 
 from pathlib import Path
-from typing import Annotated, Any, Literal, assert_never
+from typing import Annotated, Literal, assert_never
 
 from pydantic import BaseModel, Field
 
@@ -76,13 +76,6 @@ class OutputEvidence(BaseModel):
     """The error text the manifest's prose records for this very slot."""
 
 
-class RecordedManifest(BaseModel):
-    """What the manifest states about the whole result: the failure it records and its prose, as stated."""
-
-    failure: dict[str, Any] | None
-    prose: dict[str, Any] | None
-
-
 def evidence_of(output: RecordedOutput) -> OutputEvidence:
     return OutputEvidence(
         scores=output.scores,
@@ -103,13 +96,3 @@ def read_output_record(project: Path, output_dir: str | None) -> RecordedResult 
         return read_record(root / output_dir, root)
     except RecordUnavailable as failure:
         return failure.reason
-
-
-def read_manifest(project: Path, output_dir: str | None) -> RecordedManifest | None:
-    """The failure and prose the record's manifest states, or None when it cannot be read. Independent of whether
-    any image verifies."""
-    record = read_output_record(project, output_dir)
-    if isinstance(record, ImageUnavailableReason):
-        return None
-    failure = None if record.failure is None else record.failure.model_dump(exclude_none=True)
-    return RecordedManifest(failure=failure, prose=record.prose)

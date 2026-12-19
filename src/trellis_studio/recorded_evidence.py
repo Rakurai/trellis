@@ -1,16 +1,13 @@
-"""What comfy-opt recorded about a run, read by the one reader both Studio's attempts and external browsing use.
+"""What comfy-opt recorded about a run, read for the cards.
 
-`read_record` decodes a run directory's `manifest.json` (the shapes are in `tests/engine_shapes/`), whether that
-directory is an attempt's evaluation directory or the `clo/output/...` directory an experiment's recorded
-`output_subpath` names. Callers keep what is theirs: the adapter its process liveness and status file, run history its
-Optimus records.
+`read_record` decodes the `manifest.json` in the `clo/output/...` directory a commit's `CLO-Output-Dir` names.
 
 The manifest's own `run_id` and each output's identity are compared with each other (and with the caller's real run id
 when it has one), never with a directory name. Every path the manifest names must resolve inside the caller's `root`,
 and an image is shown only when its file's sha256 is the producer's digest for that output.
 
-The recorded values travel through retention into the attempt record, the attempt view and the Studio Agent's reads.
-They are the engine's judgment as recorded: Studio computes no verdict of its own. The vocabularies are the engine's:
+The recorded values reach the card and the Studio Agent's reads. They are the engine's judgment as recorded: Studio
+computes no verdict of its own. The vocabularies are the engine's:
 a check's `status` is carried as written (`passed`, `failed` or `unverified`). An optional record stated in a form
 this module does not know is named in an `unreadable` list beside the output or run it belongs to, so it reads as
 stated and unusable, never as absent. It never affects an image or a score.

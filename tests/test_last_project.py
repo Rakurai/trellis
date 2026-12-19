@@ -27,8 +27,7 @@ def recorded(path: Path) -> str:
 
 
 def project_view(path: Path) -> dict[str, object]:
-    main = {"kind": "empty", "revision_count": 0}
-    return {"name": path.name, "path": str(path.resolve()), "main": main, "read_only": False}
+    return {"name": path.name, "path": str(path.resolve())}
 
 
 @pytest.mark.parametrize("how_it_ends", ["crash", "stop"])
@@ -44,7 +43,6 @@ def test_a_restarted_studio_given_no_path_reopens_the_recorded_project(
 
     assert body["project"] == project_view(target)
     assert body["open_failure"] is None
-    assert body["location"] == "integration"
 
 
 def test_a_path_given_at_startup_opens_that_project_and_takes_precedence_over_the_record(
@@ -83,7 +81,6 @@ def test_a_startup_path_that_cannot_be_opened_is_reported_and_the_record_is_not_
 
     body = studio.http.get("/api/studio").json()
     assert body["project"] is None
-    assert body["location"] is None
     assert body["open_failure"]["kind"] == "directory_missing"
     assert str(missing) in body["open_failure"]["message"]
     assert json.loads(record_file(home).read_text())["path"] == str(recorded_project.resolve())
@@ -111,7 +108,6 @@ def test_a_missing_or_malformed_record_means_no_project_recorded_and_says_nothin
 
     assert body["project"] is None
     assert body["open_failure"] is None
-    assert body["location"] is None
 
 
 def test_a_record_that_cannot_be_written_does_not_stop_a_project_opening(

@@ -14,10 +14,10 @@ DELTA = '{"kind":"text_delta","reply_id":"r1","text":"Hel"}\n'
 
 
 def make_thread(tmp_path: Path, log: str) -> Thread:
-    directory = tmp_path / "threads" / "integration"
+    directory = tmp_path / "threads" / "t1"
     directory.mkdir(parents=True)
     (directory / "turns.jsonl").write_text(log)
-    return Thread(directory, tmp_path / "agent", None)
+    return Thread(directory, tmp_path / "agent", None, branch="main")
 
 
 def test_a_torn_final_record_is_ignored_and_its_reply_is_partial(
@@ -33,7 +33,7 @@ def test_a_torn_final_record_is_ignored_and_its_reply_is_partial(
         ("agent", "partial", "Hel"),
     ]
     assert "torn final record" in caplog.text
-    assert (tmp_path / "threads" / "integration" / "turns.jsonl").read_text() == MESSAGE + START + DELTA
+    assert (tmp_path / "threads" / "t1" / "turns.jsonl").read_text() == MESSAGE + START + DELTA
 
 
 def test_a_malformed_record_before_the_end_is_a_visible_failure_not_a_shorter_thread(tmp_path: Path) -> None:

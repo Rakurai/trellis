@@ -1,0 +1,294 @@
+"""A branch's open card: what the Studio Agent prepared, and the run that Submit starts from it.
+
+The card is `threads/<id>/card.json`. Its state is derived, never stored: Trellis holds the child it started, so
+running means that process is alive; a run it did not start (the studio was closed) is found by its recorded pid and
+the run lock, probed once at open and then only while such a run holds the lock. Never probe around a Submit.
+"""
+
+import contextlib
+import os
+import signal
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from subprocess import Popen
+from typing import Literal
+
+import psutil
+from pydantic import AwareDatetime, BaseModel
+
+from trellis_studio.atomic_file import write_json_atomically
+from trellis_studio.attachments import Attachments
+from trellis_studio.branches import MAIN, Branches, RunningView
+from trellis_studio.cards import INTEGRATION_DIFF_LIMIT, Cards
+from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.git_support import run_git
+from trellis_studio.goal import Goal
+from trellis_studio.optimus import RENDER_UNCHANGED, Optimus, RunError, RunResult, lock_held, read_error, read_result
+from trellis_studio.thread import Integrates
+
+CARD_FILE = "card.json"
+
+
+class CardRefused(Exception):
+    """The card was not written; the message says what to change."""
+
+
+class FileRef(BaseModel):
+    attachment: str
+    dest: str
+
+
+class StoredCard(BaseModel):
+    kind: Literal["change", "experiment"]
+    change: str
+    goal: Goal | None
+    files: list[FileRef]
+    submitted_at: AwareDatetime | None = None
+    base: str | None = None
+    pid: int | None = None
+
+
+class OpenCard(BaseModel):
+    kind: Literal["change", "experiment"]
+    change: str
+    goal: Goal | None
+    goal_words: list[str]
+    files: list[FileRef]
+    integrates: Integrates | None
+    """The card this branch brings into Main. Its workflow difference is added to the instruction at Submit."""
+    state: Literal["draft", "running", "failed"]
+    started_at: AwareDatetime | None
+    new_cards: int
+    error: RunError | None
+
+
+@dataclass
+class _Run:
+    branch: str
+    started_at: datetime
+    process: Popen[bytes] | None
+    """None for a run a closed studio started."""
+
+
+def _valid_dest(dest: str) -> bool:
+    name = dest.removeprefix("input/")
+    return dest == "workflow.json" or (
+        dest.startswith("input/") and bool(name) and "/" not in name and not name.startswith(".")
+    )
+
+
+class OpenCards:
+    def __init__(
+        self,
+        project: Path,
+        branches: Branches,
+        cards: Cards,
+        attachments: Attachments,
+        optimus: Optimus,
+        publish: Callable[[], None],
+    ) -> None:
+        self._project = project
+        self._branches = branches
+        self._cards = cards
+        self._attachments = attachments
+        self._optimus = optimus
+        self._publish = publish
+        self._run: _Run | None = None
+        self._changing = threading.Lock()
+        """Held by every change of a card file, so clearing a finished card never takes the draft that replaced it."""
+
+    def running(self) -> RunningView | None:
+        run = self._run
+        if run is not None and run.process is not None and run.process.poll() is not None:
+            self._run = run = None
+        return None if run is None else RunningView(branch=run.branch, started_at=run.started_at)
+
+    def _runs(self, branch: str) -> bool:
+        run = self.running()
+        return run is not None and run.branch == branch
+
+    def adopt(self) -> None:
+        """At open: a run this studio did not start is the one whose recorded pid lives while the lock is held."""
+        if not lock_held(self._project):
+            return
+        for branch in self._branches.tips():
+            card = self._stored(branch)
+            if card is not None and card.submitted_at and card.pid and psutil.pid_exists(card.pid):
+                self._run = _Run(branch, card.submitted_at, None)
+                return
+
+    def refresh(self) -> None:
+        """Each tick while a run this studio did not start holds the lock: notice when it lets go."""
+        if self._run is not None and self._run.process is None and not lock_held(self._project):
+            self._run = None
+
+    def _file(self, branch: str) -> Path:
+        return self._branches.thread_directory(branch) / CARD_FILE
+
+    def _stored(self, branch: str) -> StoredCard | None:
+        try:
+            return StoredCard.model_validate_json(self._file(branch).read_bytes())
+        except FileNotFoundError:
+            return None
+        except ValueError as error:
+            raise StudioError(
+                ErrorKind.THREAD_UNREADABLE, f"The open card of {branch} cannot be read. Cancel it or restore its file."
+            ) from error
+
+    def _derive(self, branch: str, card: StoredCard) -> OpenCard | None:
+        """The card with its state, or None when its run finished with new commits and no error: it is done."""
+        started = card.submitted_at
+        new, error, state = 0, None, "draft"
+        if started is not None and card.base is not None:
+            new = self._cards.count_after(card.base, branch)
+            run = self.running()
+            if run is not None and run.branch == branch:
+                state = "running"
+            else:
+                error = read_error(self._branches.thread_directory(branch) / "run.err")
+                if error is None and new > 0:
+                    return None
+                state, error = "failed", error or self._no_commit(branch)
+        return OpenCard(
+            kind=card.kind,
+            change=card.change,
+            goal=card.goal,
+            goal_words=[] if card.goal is None else card.goal.words(),
+            files=card.files,
+            integrates=self._branches.integrates(branch),
+            state=state,  # type: ignore[arg-type]  # one of the three literals above
+            started_at=started,
+            new_cards=new,
+            error=error,
+        )
+
+    def _no_commit(self, branch: str) -> RunError:
+        """Why a run that reported no error made no card, in Optimus's words when it gave any."""
+        result = self.last_run(branch)
+        reason = result.stop_reason if result is not None else None
+        return RunError(code="no_commit", message=reason or "The run ended without a commit.")
+
+    def view(self, branch: str) -> OpenCard | None:
+        card = self._stored(branch)
+        return None if card is None else self._derive(branch, card)
+
+    def last_run(self, branch: str) -> RunResult | None:
+        return read_result(self._branches.thread_directory(branch) / "run.out")
+
+    def settle(self) -> None:
+        """Delete the open card of every run that finished with its cards, as its commits are the result."""
+        for branch in self._branches.tips():
+            with self._changing:
+                card = self._stored(branch)
+                if card is not None and self._derive(branch, card) is None:
+                    self._file(branch).unlink(missing_ok=True)
+
+    def write(
+        self, branch: str, kind: Literal["change", "experiment"], change: str, goal: Goal | None, files: list[FileRef]
+    ) -> OpenCard:
+        """Replace the card with a draft. Refusals say what to change."""
+        self._branches.require(branch)
+        if kind == "experiment" and branch == MAIN:
+            raise CardRefused("An experiment cannot run on Main. Branch from a card, then explore on that branch.")
+        if kind == "change" and self._branches.integrates(branch) is not None:
+            raise CardRefused("An integration branch runs one experiment. Write an experiment card.")
+        if kind == "change" and not change.strip():
+            raise CardRefused("A change needs an instruction for the builder. Say what to change.")
+        for ref in files:
+            if not _valid_dest(ref.dest):
+                raise CardRefused(f"{ref.dest} is not a place a file can go. Use workflow.json or input/<file name>.")
+            try:
+                self._attachments.file(ref.attachment)
+            except StudioError:
+                raise CardRefused(f"There is no attachment {ref.attachment}. Use an id from the message.") from None
+        stored = StoredCard(kind=kind, change=change.strip(), goal=goal, files=files)
+        with self._changing:
+            if self._runs(branch):
+                raise CardRefused("This branch is running its card. Wait for it to finish before you change it.")
+            write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, stored)
+        self._publish()
+        written = self._derive(branch, stored)
+        assert written is not None
+        return written
+
+    def cancel(self, branch: str) -> None:
+        self._branches.require(branch)
+        with self._changing:
+            if self._runs(branch):
+                raise StudioError(ErrorKind.CARD_RUNNING, "The card is running. Stop it first.")
+            self._file(branch).unlink(missing_ok=True)
+        self._publish()
+
+    def submit(self, branch: str) -> None:
+        """Start the run. Idempotent for one card: while it runs, a second Submit is refused naming the branch."""
+        with self._changing:
+            tip = self._branches.require(branch)
+            card = self._stored(branch)
+            if card is None:
+                raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no open card to submit.")
+            if (run := self.running()) is not None:
+                raise StudioError(ErrorKind.RUN_ACTIVE, f"A run is active on {run.branch}. Wait for it or stop it.")
+            directory = self._branches.thread_directory(branch)
+            files = self._files(branch, card, directory / "run")
+            experiment = card.kind == "experiment"
+            instruction = (card.change or RENDER_UNCHANGED) if experiment else card.change
+            if (source := self._branches.integrates(branch)) is not None:
+                instruction = self._with_difference(instruction, source)
+            process = self._optimus.launch(
+                self._project, branch, instruction, experiment, files, directory / "run.out", directory / "run.err"
+            )
+            now = datetime.now(UTC)
+            self._run = _Run(branch, now, process)
+            submitted = card.model_copy(update={"submitted_at": now, "base": tip, "pid": process.pid})
+            write_json_atomically(directory / CARD_FILE, submitted)
+        self._publish()
+
+    def _with_difference(self, instruction: str, source: Integrates) -> str:
+        """The instruction and what the source card's branch changed since it left Main, for the builder to bring in."""
+        difference, cut = self._cards.workflow_difference(MAIN, source.sha)
+        note = f"\n[cut: only the first {INTEGRATION_DIFF_LIMIT // 1024} KB is shown]" if cut else ""
+        return (
+            f"{instruction}\n\nCard {source.sha[:7]} is being integrated. Its branch changed workflow.json as "
+            f"below since it left Main. Bring this change into the workflow; part of it may already be applied.\n"
+            f"```diff\n{difference or '(no difference)'}{note}\n```"
+        )
+
+    def delete_branch(self, branch: str) -> None:
+        """Delete the Git branch with its thread and open card, unless its run has started."""
+        with self._changing:
+            if self._runs(branch):
+                raise StudioError(ErrorKind.BRANCH_PROTECTED, f"{branch} cannot be deleted: it is running.")
+            run_git(self._project, "branch", "-D", branch)
+            self._branches.retire(branch)
+        self._publish()
+
+    def discard(self, branch: str) -> None:
+        """Remove the thread and open card of a branch that is gone."""
+        with self._changing:
+            self._branches.retire(branch)
+        self._publish()
+
+    def _files(self, branch: str, card: StoredCard, run_directory: Path) -> dict[str, Path]:
+        run_directory.mkdir(parents=True, exist_ok=True)
+        files: dict[str, Path] = {}
+        if card.goal is not None:
+            files["goal.yaml"] = run_directory / "goal.yaml"
+            files["goal.yaml"].write_text(card.goal.yaml())
+        if self._cards.file(f"refs/heads/{branch}", "clo/policy.yaml") is None:
+            files["clo/policy.yaml"] = run_directory / "policy.yaml"
+            files["clo/policy.yaml"].write_text(self._optimus.policy())
+        for ref in card.files:
+            files[ref.dest] = self._attachments.file(ref.attachment)
+        return files
+
+    def stop(self, branch: str) -> None:
+        """Interrupt the run on `branch`. It stays running until it exits: the outcome arrives as its own commits."""
+        run = self.running()
+        card = self._stored(branch)
+        if run is None or run.branch != branch or card is None or card.pid is None:
+            raise StudioError(ErrorKind.NOT_RUNNING, "This branch is not running a card.")
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(card.pid, signal.SIGINT)

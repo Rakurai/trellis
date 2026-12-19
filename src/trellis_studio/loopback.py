@@ -2,6 +2,7 @@
 
 import ipaddress
 import re
+from urllib.parse import urlsplit
 
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -22,7 +23,10 @@ def _host_name(header: str) -> str:
 
 
 class LoopbackOnlyMiddleware:
-    """Answers 403 unless the client address and the Host header are both loopback.
+    """Answers 403 unless the client address, the Host header and any Origin header are loopback.
+
+    The Origin check keeps a web page the operator visits from pressing Submit or Approve: a browser sends such a
+    POST without asking first.
 
     Starlette's TrustedHostMiddleware answers 400 for a foreign Host, does not look at the
     client address, and mis-splits a bracketed IPv6 host, so one check covers both.
@@ -38,10 +42,12 @@ class LoopbackOnlyMiddleware:
         client = scope.get("client")
         headers = dict(scope["headers"])
         host = headers.get(b"host", b"").decode("latin-1")
+        origin = headers.get(b"origin")
         if (
             client is None
             or not _is_loopback_address(client[0])
             or _host_name(host) not in LOOPBACK_HOSTS
+            or (origin is not None and _host_name(urlsplit(origin.decode("latin-1")).netloc) not in LOOPBACK_HOSTS)
         ):
             if scope["type"] == "http":
                 await PlainTextResponse("Forbidden", status_code=403)(scope, receive, send)

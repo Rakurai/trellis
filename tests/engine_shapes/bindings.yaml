@@ -1,5 +1,0 @@
-# Written by Trellis into the per-attempt target (comfy-opt src/comfy_opt/core/bindings.py).
-bindings:
-  - slot: subject
-    image: input/subject.png
-    purpose: the subject to keep

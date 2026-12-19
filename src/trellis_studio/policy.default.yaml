@@ -1,0 +1,9 @@
+objective:
+  primary_metric: weighted_blend
+  direction: maximize
+stop_conditions:
+  max_iterations: 8
+  repair_attempts_cap: 2
+  check_retry_cap: 2
+platform_policy:
+  seed_replicas: 4
