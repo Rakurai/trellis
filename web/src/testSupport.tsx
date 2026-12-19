@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
 import type { EventStreamLike } from "./api/events";
-import type { BranchList, Card, OpenCard, StudioView } from "./queries";
+import type { BranchList, BranchView, Card, OpenCard, StudioView } from "./queries";
 
 export type Handler = (request: Request) => unknown | Promise<unknown>;
 
@@ -109,5 +109,15 @@ export const workspaceRoutes = (overrides: Record<string, Handler> = {}): Record
   "GET /api/project/branches": () => branchList(),
   "GET /api/project/branches/main/cards": () => cardsView(),
   "GET /api/project/branches/main/thread": () => ({ id: "t1", branch: "main", parent: null, shared: 0, revision: 0, entries: [] }),
+  ...overrides,
+});
+
+export const branchView = (name: string, overrides: Partial<BranchView> = {}): BranchView => ({
+  name,
+  tip: "b".repeat(40),
+  main: name === "main",
+  integrates: null,
+  running: false,
+  approvable: false,
   ...overrides,
 });

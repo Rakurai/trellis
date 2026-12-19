@@ -70,3 +70,11 @@ export function useThread(branch: string) {
 export function ensureOk(result: { error?: unknown }, fallback: string): void {
   if (result.error !== undefined) throw new Error(failureMessage(result.error, fallback));
 }
+
+/** What the operator sees for a branch: Main by its proper name, any other by its own. */
+export const branchLabel = (name: string) => (name === MAIN ? "Main" : name);
+export type BranchView = BranchList["branches"][number];
+
+/** The short form of a card's commit, as the cards show it. */
+export const short = (sha: string) => sha.slice(0, 7);
+export type Integrates = Schemas["Integrates"];

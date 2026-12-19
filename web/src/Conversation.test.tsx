@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { branchList, cardsView, renderStudio, workspaceRoutes } from "./testSupport";
+import { branchList, branchView, cardsView, renderStudio, workspaceRoutes } from "./testSupport";
 
 const thread = (entries: unknown[]) => ({ id: "t1", branch: "main", parent: null, shared: 0, revision: 1, entries });
 
@@ -69,4 +69,20 @@ test("a reply can be stopped, and the unsent text stays with its branch", async 
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
   await userEvent.click(screen.getByRole("link", { name: "Main" }));
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("half a thought");
+});
+
+test("a branch's conversation shows where the shared entries end", async () => {
+  const operator = (id: string, text: string) => ({ kind: "operator", id, text, attachments: [], sent_at: "2026-12-01T10:00:00Z" });
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches": () => branchList({ branches: [branchView("main"), branchView("grain")] }),
+      "GET /api/project/branches/grain/cards": () => cardsView(),
+      "GET /api/project/branches/grain/thread": () => ({ ...thread([operator("m1", "from Main"), operator("m2", "also from Main"), operator("m3", "only here")]), branch: "grain", parent: "main", shared: 2 }),
+    }),
+    { path: "/branch/grain" },
+  );
+  const divider = await screen.findByText("Shared with Main up to here");
+  const texts = screen.getAllByText(/from Main|only here|Shared with/).map((node) => node.textContent);
+  expect(texts).toEqual(["from Main", "also from Main", "Shared with Main up to here", "only here"]);
+  expect(divider).toBeVisible();
 });

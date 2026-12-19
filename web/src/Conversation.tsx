@@ -1,9 +1,9 @@
-import { Alert, Box, Button, IconButton, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Divider, IconButton, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type DragEvent, useRef, useState } from "react";
+import { type DragEvent, Fragment, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { AttachmentThumb } from "./Attachment";
-import { type AttachmentView, ensureOk, threadKey, unwrap, useThread } from "./queries";
+import { type AttachmentView, branchLabel, ensureOk, threadKey, unwrap, useThread } from "./queries";
 import { quiet } from "./theme";
 import { useUnsent } from "./unsent";
 import { usePinnedBottom } from "./usePinnedBottom";
@@ -81,7 +81,14 @@ export function Conversation({ branch }: { branch: string }) {
         <Box ref={content} sx={{ p: 2, minHeight: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 1.5 }}>
           {thread.isError && <Alert severity="error">{thread.error.message}</Alert>}
           {thread.data && entries.length === 0 && <Typography sx={quiet}>No messages yet</Typography>}
-          {entries.map((entry) => (entry.kind === "operator" ? <OperatorTurn key={entry.id} entry={entry} /> : <AgentTurn key={entry.id} entry={entry} />))}
+          {entries.map((entry, position) => (
+            <Fragment key={entry.id}>
+              {entry.kind === "operator" ? <OperatorTurn entry={entry} /> : <AgentTurn entry={entry} />}
+              {thread.data?.parent && position === thread.data.shared - 1 && (
+                <Divider sx={{ ...quiet, my: 0.5 }}>{`Shared with ${branchLabel(thread.data.parent)} up to here`}</Divider>
+              )}
+            </Fragment>
+          ))}
         </Box>
       </Box>
       <Box

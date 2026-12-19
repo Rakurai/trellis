@@ -1,10 +1,11 @@
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { useApi } from "./api/ApiContext";
+import { CardMenu } from "./CardMenu";
 import { Disclosure } from "./Disclosure";
 import { Part } from "./Part";
 import { OpenCardView } from "./OpenCard";
-import { type Card, type CardOutput, unwrap, useBranches, useCards } from "./queries";
+import { type Card, type CardOutput, short, unwrap, useBranches, useCards } from "./queries";
 import { mono, panel, quiet } from "./theme";
 import { usePinnedBottom } from "./usePinnedBottom";
 
@@ -29,8 +30,8 @@ export function Cards({ branch }: { branch: string }) {
             Show older
           </Button>
         )}
-        {cards.cards.map((card) => (
-          <CommitCard key={card.sha} card={card} />
+        {cards.cards.map((card, position) => (
+          <CommitCard key={card.sha} card={card} branch={branch} newest={position === cards.cards.length - 1} />
         ))}
         {shownReason && <Alert severity="info">{`Last run: ${shownReason}`}</Alert>}
         {scoringError && <Alert severity="warning">{`Scoring failed: ${scoringError}`}</Alert>}
@@ -53,15 +54,16 @@ const figure = (value: number) => String(Number(value.toFixed(3)));
 const scoreWords = (scores: Record<string, number>) => Object.entries(scores).map(([name, value]) => `${words(name)} ${figure(value)}`).join(" · ");
 
 /** One commit: its images first and large, how it scored in words and numbers, a failed try with its reason, and the rest on request. */
-export function CommitCard({ card }: { card: Card }) {
+export function CommitCard({ card, branch, newest }: { card: Card; branch: string; newest: boolean }) {
   const { abandoned } = card;
   return (
     <Box component="article" aria-label={card.title} sx={panel}>
-      <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.5, mb: 1.5 }}>
+      <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 1.5 }}>
         <Typography component="h2" sx={{ flex: 1, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>
           {card.title}
         </Typography>
-        <Typography sx={{ ...mono, color: "text.secondary" }}>{card.sha.slice(0, 7)}</Typography>
+        <Typography sx={{ ...mono, color: "text.secondary" }}>{short(card.sha)}</Typography>
+        <CardMenu card={card} branch={branch} newest={newest} />
       </Box>
       {abandoned ? (
         <Alert severity="warning" sx={{ mb: 1 }}>
