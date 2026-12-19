@@ -28,6 +28,7 @@ from trellis_studio.retained_image import (
 )
 
 DIFF_LIMIT = 1 << 20
+TITLE_LIMIT = 140
 INTEGRATION_DIFF_LIMIT = 40 * 1024
 _TRAILER = re.compile(r"^(CLO-[\w-]+):\s*(.+)$")
 _SECTION = re.compile(r"^(Request|Hypothesis|Result|Lesson):\s*$")
@@ -150,6 +151,17 @@ def _is_card(commit: _Commit) -> bool:
     return _trailers(commit.message)[0].get("CLO-Outcome") in _OUTCOMES
 
 
+def _title(subject: str, sections: dict[str, str]) -> str:
+    """The subject without the engine's prefix. The engine cuts it at 60 characters, so a cut one is replaced by the
+    first line of the section it came from."""
+    title = re.sub(r"^clo-(change|exp|abandoned|integrate): ", "", subject)
+    for name in ("Request", "Hypothesis"):
+        line = sections.get(name, "").partition("\n")[0]
+        if title and line.startswith(title):
+            return line if len(line) <= TITLE_LIMIT else line[:TITLE_LIMIT].rsplit(" ", 1)[0] + "…"
+    return title
+
+
 def _parse(project: Path, commit: _Commit) -> Card | None:
     trailers, constraints = _trailers(commit.message)
     outcome = trailers.get("CLO-Outcome")
@@ -179,7 +191,7 @@ def _parse(project: Path, commit: _Commit) -> Card | None:
         sha=commit.sha,
         parent=commit.parent,
         time=commit.time,
-        title=re.sub(r"^clo-(change|exp|abandoned|integrate): ", "", subject),
+        title=_title(subject, sections),
         outcome=outcome,  # type: ignore[arg-type]  # narrowed by the membership test above
         request=sections.get("Request", ""),
         hypothesis=sections.get("Hypothesis", ""),
