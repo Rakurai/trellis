@@ -1,5 +1,5 @@
 # Convenience targets. CI and docs/agents/workflow.md name the underlying commands, so Make is optional.
-.PHONY: setup check-fast check-full e2e studio-demo
+.PHONY: setup check-fast e2e studio-demo
 
 setup:
 	uv sync
@@ -13,10 +13,6 @@ check-fast:
 	npm --prefix web run typecheck
 	npm --prefix web run lint
 	npm --prefix web run check:api
-
-check-full:
-	uv run pytest
-	npm --prefix web test
 
 e2e:
 	npm --prefix web run test:e2e
