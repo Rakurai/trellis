@@ -13,6 +13,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from clo_support import FakeClo
+
 if TYPE_CHECKING:
     from baseline_support import BaselineProject, SubstituteEngine
     from fake_agent import FakeAgent
@@ -46,15 +48,20 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture(autouse=True)
-def installed_clo(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """`clo` on the search path is the stand-in for the installed read commands (`fake_clo`), whatever a developer has
-    installed, so no test reads a project's runs through anything else. The commands it answers are in its docstring."""
-    directory = tmp_path_factory.mktemp("clo-bin")
-    shim = directory / "clo"
-    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{Path(__file__).with_name("fake_clo.py")}" "$@"\n')
-    shim.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ.get('PATH', '')}")
-    return shim
+def fake_clo(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> FakeClo:
+    """`clo` and `comfy-opt` on the search path are the stand-in (`fake_clo.py`), whatever a developer has installed.
+    Its script and call log are in the directory `$FAKE_CLO_DIR` names."""
+    bin_directory = tmp_path_factory.mktemp("clo-bin")
+    for program in ("clo", "comfy-opt"):
+        shim = bin_directory / program
+        shim.write_text(
+            f'#!/bin/sh\nexec "{sys.executable}" "{Path(__file__).with_name("fake_clo.py")}" {program} "$@"\n'
+        )
+        shim.chmod(0o755)
+    control = tmp_path_factory.mktemp("clo-control")
+    monkeypatch.setenv("FAKE_CLO_DIR", str(control))
+    monkeypatch.setenv("PATH", f"{bin_directory}{os.pathsep}{os.environ.get('PATH', '')}")
+    return FakeClo(control)
 
 
 @pytest.fixture
