@@ -1,6 +1,6 @@
 # Trellis Studio
 
-A local GUI over a Git project that Optimus and comfy-opt work on. Each commit is a card, each branch is a conversation with the Studio Agent, and every change goes through one Optimus run that you start with Submit. See `docs/intent.md`.
+A local GUI over a Git project that Optimus and comfy-opt work on. Each commit is a card, each branch is a conversation with the Studio Agent, and every change goes through one Optimus run that you start with Submit.
 
 ## Install
 
@@ -38,4 +38,4 @@ Open the printed address, `http://127.0.0.1:8765` by default. With no directory 
 
 ## Develop
 
-`make setup` installs both sides and the git hook. `make check-fast` runs the static checks. See `docs/agents/workflow.md` for the validation policy.
+`make setup` installs both sides and the git hook. `make check-fast` runs the static checks.

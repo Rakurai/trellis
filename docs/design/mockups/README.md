@@ -5,9 +5,9 @@ Anything left out is listed below.
 
 ## Which boards are the reference
 
-The boards predate the move to Git and show the earlier iteration and Main-revision model. [Intent](../../intent.md) governs behavior and wording; the boards give layout and look. The [roadmap](../../../plans/roadmap.html) says what is delivered.
+The Round 2 boards at laptop size are the visual reference for the studio workspace: its layout, look and main moments. Round 1 is exploration, and Round 2 governs where the rounds differ. The `_runtime/` folder only runs the pages in a browser and is not part of the design.
 
-The Round 2 boards at laptop size are the visual reference for the studio workspace. They illustrate the layout and the main moments, and the product intent governs where a board differs, for example in example data or wording. The Round 1 boards are earlier exploration kept for history. Round 2 governs where the rounds differ. The `_runtime/` folder only runs the pages in a browser and is not part of the design.
+The boards use example data and wording and depict features the product does not have: iterations and Main revisions, brief approval, comparison with a revision and provenance panels. Take layout and look from them, not behavior.
 
 ## Contents
 
@@ -25,7 +25,7 @@ The Round 2 boards at laptop size are the visual reference for the studio worksp
 ### Round 1
 
 - `Main.dc.html` — A · Conversation-first, adjacent timeline
-- `LayoutB.dc.html` — B · Branch workspace, conversation attached to selection (recommended)
+- `LayoutB.dc.html` — B · Branch workspace, conversation attached to selection
 - `StatusVocabulary.dc.html` — Status vocabulary
 - `Thumb.dc.html` — Thumb · drawn stand-in for renders
 - `Moment1Brief.dc.html` — 1 · First brief → approval → baseline

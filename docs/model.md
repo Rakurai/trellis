@@ -4,17 +4,17 @@ These are the meanings of what Trellis shows. Optimus's commit format and comfy-
 
 ## Card
 
-A **card** is a commit Optimus made on a branch, one change or one try of an experiment. It carries the title, its hypothesis, result and lesson, metrics, the workflow diff, the goal it was judged on and its output images with scores and checks. Its **outcome** is one of three:
+A **card** carries the title, its hypothesis, result and lesson, metrics, the workflow diff, the goal it was judged on and its output images with scores and checks. Its **outcome** is one of three:
 
 - `measured`: rendered and scored.
 - `unscored`: rendered, but scoring failed or was not configured. The card says so and shows any scoring error; it is not a zero.
-- `abandoned`: the try failed or was given up. The card shows Optimus's reason and the stage in words, unknown reasons as recorded.
+- `abandoned`: the try failed or was given up. The card shows Optimus's reason and stage as recorded.
 
 Images are read from the output directory the commit names and checked against their recorded digest. A missing or altered file leaves the card with its other evidence and a reason. Trellis judges nothing: eligibility, scores, checks and detections are shown as recorded.
 
 ## Branch and conversation
 
-A **branch** is a Git branch with a conversation. The conversation is keyed by an id Trellis makes, so renaming or recreating a branch name never reads another's. A branch made from a card shares its parent's conversation up to that card: the child reads the parent's first *count* entries, those before the first message sent after the card's commit time, then its own. Nothing is copied. Deleting a branch removes its conversation unless a child still reads it; then the conversation stays hidden until the last child is gone.
+A **branch** has a conversation that belongs to the branch, not its name, so recreating a branch name never reads an earlier conversation. A branch made from a card shares its parent's conversation up to that card: the child reads the parent's first *count* entries, those before the first message sent after the card's commit time, then its own. Nothing is copied. Deleting a branch removes its conversation unless a child still reads it; then the conversation stays hidden until the last child is gone.
 
 ## Open card
 
@@ -28,6 +28,6 @@ Its **state** is derived: `draft` until Submit; `running` while its run is alive
 
 ## Integration
 
-An **integration** brings one card into Main. Its branch starts at Main's tip, whatever the source card's own branch, and records the source `{sha, title}`. It shares Main's conversation. It holds one experiment card: the agent combines the source's goal with the branch's and writes the idea, and Submit adds what the source card's branch changed in `workflow.json` since it left Main (the first 40 KB; a cut is noted) to the instruction. The difference travels in the instruction and not as a file, so nothing is committed into Main by the run.
+An **integration** branch starts at Main's tip, whatever the source card's own branch, and records the source card's sha and title. It shares Main's conversation. It holds one experiment card: the agent combines the source's goal with the branch's and writes the idea, and Submit adds what the source card's branch changed in `workflow.json` since it left Main (the first 40 KB; a cut is noted) to the instruction. The difference travels in the instruction and not as a file, so nothing is committed into Main by the run.
 
 **Approve** is offered when the branch has a card with images and no run is active. It squashes the branch into Main with `clo integrate`, titled "Integrate: <card title>", and deletes the branch and its conversation. If Main moved since the branch was made, Optimus refuses with `TARGET_MOVED`; **Start again** deletes the branch and integrates the same card from the new tip. If the combined goal is not met, the operator explores further on the same branch.
