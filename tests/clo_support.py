@@ -1,6 +1,7 @@
 """Control of the fake `clo` and `comfy-opt` (`fake_clo.py`) from a test, and polling for what it does."""
 
 import json
+import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -38,3 +39,17 @@ class FakeClo:
 
     def release(self) -> None:
         (self.directory / "release").write_text("")
+
+
+def start_project(directory: Path) -> Path:
+    """A project as `clo start` makes it: a repository whose Main holds the manifest in a setup commit."""
+    directory.mkdir(parents=True)
+    subprocess.run(
+        ["clo", "start", "--platform", "comfy-opt", "--project", directory.name], cwd=directory, check=True
+    )
+    return directory
+
+
+def optimize(project: Path, branch: str = "main", *arguments: str) -> None:
+    """One finished run of the fake `clo optimize`, following its current script."""
+    subprocess.run(["clo", "optimize", "--branch", branch, *arguments, "-o", "json"], cwd=project, check=True)

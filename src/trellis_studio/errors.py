@@ -62,6 +62,15 @@ class ErrorKind(StrEnum):
     EXPERIMENT_NOT_FOUND = "experiment_not_found"
     BASELINE_NOT_FOUND = "baseline_not_found"
     BASE_NOT_FOUND = "base_not_found"
+    START_REFUSED = "start_refused"
+    OPTIMUS_UNAVAILABLE = "optimus_unavailable"
+    BRANCH_NOT_FOUND = "branch_not_found"
+    CARD_NOT_FOUND = "card_not_found"
+    NO_OPEN_CARD = "no_open_card"
+    RUN_ACTIVE = "run_active"
+    CARD_RUNNING = "card_running"
+    ATTACHMENT_INVALID = "attachment_invalid"
+    ATTACHMENT_NOT_FOUND = "attachment_not_found"
 
 
 class ErrorBody(BaseModel):
