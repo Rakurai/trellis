@@ -15,7 +15,7 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-19">19 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>Rebuilt over Git. Creating a project and changing Main work end to end against fakes. Branching, exploring and integrating are being written.</dd></div>
+    <div><dt>State</dt><dd>Rebuilt over Git. Create, change, explore and integrate are merged and have each run in the real Studio with local ComfyUI and a local model. The engineer has hand-tested create and change; explore and integrate are next.</dd></div>
   </dl>
 </header>
 
@@ -31,16 +31,24 @@
       <h3><a href="../docs/stories/change/story.md">1 · Change a workflow</a></h3>
       <p>Create or open a project, describe the result with pictures and an optional ComfyUI export, review the open card, submit and read the card that lands. Reopening during a run shows it still running.</p>
     </li>
-    <li class="slice" id="s-explore" data-state="active" data-next>
+    <li class="slice" id="s-explore" data-state="delivered">
       <h3><a href="../docs/stories/explore/story.md">2 · Explore from a card</a></h3>
       <p>Branch from a card, let an experiment try changes toward a goal, keep every try including abandoned ones, stop it, and delete branches that led nowhere.</p>
-      <aside><p class="requires"><strong>Installed integration.</strong> Optimus accepts <code>--experiment</code> beside <code>--instruction</code> and starts a new experiment from the instruction.</p></aside>
+      <aside><p class="requires"><strong>Not yet hand-tested.</strong> Run in the real Studio, but not yet tested by the engineer.</p></aside>
     </li>
-    <li class="slice" id="s-integrate" data-state="authorized">
+    <li class="slice" id="s-integrate" data-state="delivered">
       <h3><a href="../docs/stories/integrate/story.md">3 · Integrate a card into Main</a></h3>
       <p>Bring a card into Main's current workflow through an experiment on a branch from Main's tip, then Approve to squash it into Main, or start again when Main moved.</p>
-      <aside><p class="requires"><a href="#s-explore">Exploring</a> supplies the branch and run handling it reuses.</p></aside>
+      <aside><p class="requires"><strong>Not yet hand-tested.</strong> Run in the real Studio, but not yet tested by the engineer.</p></aside>
     </li>
+  </ol>
+</section>
+
+<section class="next" id="next">
+  <h2>Next</h2>
+  <ol>
+    <li id="n-hand-test" data-next><strong>Hand-test explore and integrate.</strong> The engineer tests both in the Studio. Defects found become small fixes. New journeys come from what this finds; none is drafted now.</li>
+    <li id="n-review"><strong>Review the first debugging round.</strong> One read-only independent review of commits 2fb81b0 (a card keeps its goal when the Studio Agent rewrites it) and 0fdb7ab (a card is refused only when it gives no goal and its branch has none to keep), reviewed together. It runs no tests unless one is needed to confirm a suspected defect, and reports only defects that affect the operator.</li>
   </ol>
 </section>
 
@@ -48,7 +56,7 @@
   <h2>What Trellis still needs from its siblings</h2>
   <h3>comfy-opt</h3>
   <ul>
-    <li id="l-check-goal"><strong>Goal check.</strong> A <code>comfy-opt check-goal</code> command, so Trellis can refuse a goal comfy-opt would reject before it is submitted. Until then a rejected goal commits the try unscored and the card says so.</li>
+    <li id="l-check-goal"><strong>Goal check.</strong> A <code>comfy-opt check-goal</code> command, so Trellis can refuse a goal comfy-opt would reject before it is submitted. Until then a rejected goal commits the try unscored and the card says so. <em>Deferred.</em> Reopen when a rejected goal costs the engineer an unscored try in practice.</li>
   </ul>
 </section>
 </main>
