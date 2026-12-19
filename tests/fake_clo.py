@@ -26,15 +26,32 @@ import hashlib
 import json
 import os
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from pathlib import Path
 from typing import Any
 
 USAGE = 64
-PNG = b"\x89PNG\r\n\x1a\nfake-render"
+
+
+def _png(size: int = 192) -> bytes:
+    """A small gradient a browser can decode, so a card's image shows in a browser test."""
+    rows = b"".join(
+        b"\x00" + b"".join(bytes((x * 255 // size, y * 255 // size, 160)) for x in range(size)) for y in range(size)
+    )
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    header = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+PNG = _png()
 CONVERTED = {"1": {"class_type": "ConvertedNode", "inputs": {}}}
 IDENTITY = ("-c", "user.name=Optimus", "-c", "user.email=optimus@localhost")
 

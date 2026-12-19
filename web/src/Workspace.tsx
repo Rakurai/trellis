@@ -54,7 +54,7 @@ export function Workspace({ project, missingSettings }: { project: Project; miss
         edge="right"
         width={360}
       >
-        <Typography component="h2" sx={{ height: 48, px: 2, display: "flex", alignItems: "center", flex: "none", fontWeight: 600, fontSize: 13.5, borderBottom: "1px solid #23262C" }}>
+        <Typography component="h2" sx={{ height: 56, px: 2, display: "flex", alignItems: "center", flex: "none", fontWeight: 600, fontSize: 13.5, borderBottom: "1px solid #23262C" }}>
           {branch === MAIN ? "Main" : branch}
         </Typography>
         <Conversation key={branch} branch={branch} />
