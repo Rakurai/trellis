@@ -1,0 +1,72 @@
+import { fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { branchList, cardsView, renderStudio, workspaceRoutes } from "./testSupport";
+
+const thread = (entries: unknown[]) => ({ id: "t1", branch: "main", parent: null, shared: 0, revision: 1, entries });
+
+test("attached and dropped files upload to the branch and are sent with the message", async () => {
+  const uploaded: string[] = [];
+  const sent: unknown[] = [];
+  let entries: unknown[] = [];
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches/main/thread": () => thread(entries),
+      "POST /api/project/branches/main/attachments": async (request) => {
+        const file = (await request.formData()).get("file") as File;
+        uploaded.push(file.name);
+        return { id: `att-${file.name}`, name: file.name, media_type: file.type, size: file.size };
+      },
+      "POST /api/project/branches/main/thread/messages": async (request) => {
+        const body = (await request.json()) as { text: string; attachments: string[] };
+        sent.push(body);
+        entries = [{ kind: "operator", id: "m1", text: body.text, attachments: body.attachments, sent_at: "2026-12-01T10:00:00Z" }];
+        return { message_id: "m1", reply_id: "r1" };
+      },
+    }),
+  );
+
+  await userEvent.upload(await screen.findByLabelText("Attach files"), new File(["png"], "pose.png", { type: "image/png" }));
+  fireEvent.drop(screen.getByRole("textbox", { name: "Message" }), { dataTransfer: { files: [new File(["{}"], "export.json", { type: "application/json" })] } });
+  const staged = await screen.findByRole("list", { name: "Attached files" });
+  expect(await within(staged).findByRole("img", { name: "pose.png" })).toHaveAttribute("src", "/api/project/attachments/att-pose.png");
+  expect(await within(staged).findByRole("button", { name: "Remove export.json" })).toBeVisible();
+
+  await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "Make it like this");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+
+  expect(uploaded).toEqual(["pose.png", "export.json"]);
+  expect(sent).toEqual([{ text: "Make it like this", attachments: ["att-pose.png", "att-export.json"] }]);
+  expect(await screen.findByText("Make it like this")).toBeVisible();
+  expect(screen.queryByRole("list", { name: "Attached files" })).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
+});
+
+test("a reply can be stopped, and the unsent text stays with its branch", async () => {
+  const stopped: string[] = [];
+  const branches = branchList({
+    branches: [
+      { name: "main", tip: "a", main: true, integrates: null, running: false },
+      { name: "grain", tip: "b", main: false, integrates: null, running: false },
+    ],
+  });
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches": () => branches,
+      "GET /api/project/branches/grain/cards": () => cardsView(),
+      "GET /api/project/branches/grain/thread": () => ({ ...thread([]), branch: "grain" }),
+      "GET /api/project/branches/main/thread": () => thread([{ kind: "agent", id: "r1", message_id: "m1", text: "Looking at it", state: "streaming", failure: null }]),
+      "POST /api/project/branches/main/thread/replies/r1/stop": (request) => (stopped.push(request.url), null),
+    }),
+  );
+
+  expect(await screen.findByText("Looking at it")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Stop reply" }));
+  expect(stopped).toHaveLength(1);
+
+  await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "half a thought");
+  await userEvent.click(screen.getByRole("link", { name: "grain" }));
+  expect(await screen.findByRole("heading", { name: "grain" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
+  await userEvent.click(screen.getByRole("link", { name: "Main" }));
+  expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("half a thought");
+});
