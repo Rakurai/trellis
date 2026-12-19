@@ -6,7 +6,7 @@ These standards govern which tests exist, what they prove and where they run. Te
 
 Keep the smallest suite that adequately protects intended behavior. For a new or existing test, ask: with the rest of the suite in place, what important failure would go undetected without this test? Weigh the consequence and likelihood of that regression against the cost of understanding, running, debugging and maintaining the test. Omit or remove duplicate protection. A test whose unique protection is too small to justify its cost may be deleted without replacement.
 
-Choose the least costly level that can expose the failure. An additional layer or parameterized case earns its place when it catches a distinct consequential mistake. For example, a route test can show that retrying approval of the same proposal launches one attempt. A UI test can catch a different defect if a second click sends a different proposal identity.
+Choose the least costly level that can expose the failure. An additional layer or parameterized case earns its place when it catches a distinct consequential mistake.
 
 Specify expected results independently of the implementation. A round trip can hide symmetrical mistakes, and a test of a schema-generated relation proves only that the library derived it. Keep values central to the claim visible at the assertion. For a disputed test, name a plausible broken implementation and trace whether the assertions would still fail.
 
@@ -14,12 +14,12 @@ Specify expected results independently of the implementation. A round trip can h
 
 Apply the following guidance when a feature introduces or changes the behavior in question.
 
-- Exercise real application routes and real Git behavior in routine tests. Substitute only at the boundaries to Optimus, comfy-opt, ComfyUI and the agent runtime, using an established adapter seam. Do not stub the project store or the event stream, because most of the product's risk sits in how they assemble.
-- Simulated generation belongs in tests. Give a fake only the behavior needed to expose the in-scope failure. For example, exercising recorded-evidence display on a partial batch needs a decoded output and a missing one. Creating and reopening an empty project needs no simulated renderer.
-- Test pure policy, such as warning derivation, through the cheapest interface that establishes the claim. It needs cases where a recorded check fails for a single output, where evidence is missing and where an optional element is not judged.
-- Drive time, process liveness and event ordering with controllable fakes. Do not use sleeps to order concurrent work. Concurrency claims, such as one active attempt per branch, isolation between attempts and an idempotent retry of approval or acceptance, need a test that interleaves the competing operations.
-- Test recovery from real interruption states: an attempt whose owner is gone, a stale status report, a missing artifact, and a client reconnecting between snapshot and stream. Assert that user changes survive and that no unrelated process is touched.
-- Authority is a tested property. Show that drafting, viewing, forking, selecting and agent messages do not submit a render, and that the agent cannot invoke an authorized action through any tool.
+- Exercise real application routes and real Git behavior in routine tests. Substitute only at the boundaries to Optimus and comfy-opt, through the commands the settings name, and to the agent runtime. Do not stub the project store or the event stream, because most of the product's risk sits in how they assemble.
+- Simulated generation belongs in tests. Give a fake only the behavior needed to expose the in-scope failure. For example, exercising an unavailable image needs one output whose file is intact and one whose file is missing or altered. Creating and reopening an empty project needs no simulated renderer.
+- Test pure parsing and validation, such as reading a card from a commit message or checking a goal, through the cheapest interface that establishes the claim.
+- Drive time, process liveness and event ordering with controllable fakes. Do not use sleeps to order concurrent work. Concurrency claims, such as one active run per project and a second Submit while a run is active, need a test that interleaves the competing operations.
+- Test recovery from real interruption states: a run that outlived its studio, a run whose studio crashed, a missing image, and a client reconnecting between snapshot and stream. Assert that user changes survive and that no unrelated process is touched.
+- Authority is a tested property. Show that drafting, viewing, branching and agent messages do not start a run, and that the agent has no tool that submits.
 - Exercise project reads with distinctive synthetic text and media. Compare the requested data with the original input and verify the selected project and revision. Check that operational logs omit payloads and that service credentials stay out of diagnostics.
 
 ## Frontend evidence
@@ -28,7 +28,7 @@ Exercise user-observable behavior through rendered roles, labels, actions and st
 
 ## Real execution
 
-A test that uses a real render, a real workflow engine or a paid endpoint is a smoke test. Mark it so routine commands exclude it, and run it only within the validation environment boundaries in `docs/agents/workflow.md`: a bounded run against the engineer's local ComfyUI needs no per-run approval, and a paid or hosted endpoint, including a real agent call, needs the engineer's authorization for each run. Report which checks ran and which evidence was unavailable, and distinguish an unavailable environment from a failure.
+A test that uses a real render, a real workflow engine or a paid endpoint is a smoke test. Mark it so routine commands exclude it. Report which checks ran and which evidence was unavailable, and distinguish an unavailable environment from a failure.
 
 ## Failing and changed tests
 
