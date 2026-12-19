@@ -1,7 +1,6 @@
 """The Studio Agent's operations over a real project: what it can read, and the one write, `write_card`, with the
 refusals that tell it what to change. Calls arrive through the agent boundary's fake, as a tool call does."""
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -93,7 +92,7 @@ def test_the_agent_reads_an_attachment_as_an_image_or_as_pages_of_text(
     }
 
 
-def test_write_card_stores_the_whole_card_as_a_draft_and_a_later_write_replaces_it(
+def test_write_card_stores_a_draft_and_a_later_write_replaces_it_but_null_keeps_its_goal(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     studio, reply = replying(start_server, make_project(tmp_path / "project"))
@@ -104,8 +103,8 @@ def test_write_card_stores_the_whole_card_as_a_draft_and_a_later_write_replaces_
     assert not written.refused and written.content["kind"] == "written"
     card = open_card(studio.http)
     assert card is not None
-    assert (card["state"], card["kind"], card["change"], card["goal"]) == ("draft", "change", "Make it blue", None)
-    assert not replaced.refused and GOAL["axes"][0]["description"] not in json.dumps(card)  # type: ignore[index]
+    assert (card["state"], card["kind"], card["change"]) == ("draft", "change", "Make it blue")
+    assert not replaced.refused and card["goal"]["axes"] == GOAL["axes"]
 
 
 def test_write_card_stores_the_goal_in_words_for_the_operator(start_server: StartServer, tmp_path: Path) -> None:

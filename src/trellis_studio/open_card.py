@@ -189,7 +189,8 @@ class OpenCards:
     def write(
         self, branch: str, kind: Literal["change", "experiment"], change: str, goal: Goal | None, files: list[FileRef]
     ) -> OpenCard:
-        """Replace the card with a draft. Refusals say what to change."""
+        """Replace the card with a draft. No goal keeps the goal of the card it replaces, which may not be committed
+        yet. Refusals say what to change."""
         self._branches.require(branch)
         if kind == "experiment" and branch == MAIN:
             raise CardRefused("An experiment cannot run on Main. Branch from a card, then explore on that branch.")
@@ -204,10 +205,12 @@ class OpenCards:
                 self._attachments.file(ref.attachment)
             except StudioError:
                 raise CardRefused(f"There is no attachment {ref.attachment}. Use an id from the message.") from None
-        stored = StoredCard(kind=kind, change=change.strip(), goal=goal, files=files)
         with self._changing:
             if self._runs(branch):
                 raise CardRefused("This branch is running its card. Wait for it to finish before you change it.")
+            if goal is None and (replaced := self._stored(branch)) is not None:
+                goal = replaced.goal
+            stored = StoredCard(kind=kind, change=change.strip(), goal=goal, files=files)
             write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, stored)
         self._publish()
         written = self._derive(branch, stored)

@@ -65,3 +65,25 @@ test("the details load when opened, and older cards load before the oldest shown
   expect(befores).toEqual([null, newer.sha]);
   expect(screen.queryByRole("button", { name: "Show older" })).toBeNull();
 });
+
+test("a card without a goal says its images were not judged, not that a check failed", async () => {
+  const unjudged = card({
+    title: "Build the lighthouse",
+    outcome: "unscored",
+    eligible: false,
+    metrics: {},
+    outputs: [{ ...card({}).outputs[0]!, scores: null, missing_evidence: [{ kind: "analyst_not_configured", target: null }] }],
+  });
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches/main/cards": () => cardsView({ cards: [unjudged] }),
+      [`GET /api/project/cards/${unjudged.sha}`]: () => ({ ...unjudged, diff: "", diff_truncated: false, goal_yaml: null }),
+    }),
+  );
+
+  const article = within(await screen.findByRole("article", { name: "Build the lighthouse" }));
+  expect(article.getByText("Not scored.")).toBeVisible();
+  await userEvent.click(article.getByRole("button", { name: /Details/ }));
+  expect(await article.findByText("This commit has no goal, so its images were not judged.")).toBeVisible();
+  expect(article.queryByText(/analyst_not_configured/)).toBeNull();
+});

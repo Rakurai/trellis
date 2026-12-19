@@ -75,7 +75,7 @@ export function CommitCard({ card, branch, newest }: { card: Card; branch: strin
           <Images card={card} />
           <Typography sx={{ fontSize: 13.5, mt: 1.5 }}>
             {card.outcome === "unscored" ? "Not scored." : scoreWords(card.metrics)}
-            {!card.eligible && ". A required check failed."}
+            {card.outcome === "measured" && !card.eligible && ". A required check did not pass."}
           </Typography>
         </>
       )}
@@ -106,13 +106,13 @@ function Images({ card }: { card: Card }) {
 
 const Missing = ({ text }: { text: string }) => <Typography sx={{ fontSize: 13, p: 2, border: "1px dashed #3A3F47", borderRadius: "8px" }}>{text}</Typography>;
 
-/** What the engine recorded for one output, as plain lines. */
-function evidence(output: CardOutput): string[] {
+/** What the engine recorded for one output, as plain lines. Without a goal nothing is judged, which is not a missing analyst. */
+function evidence(output: CardOutput, hasGoal: boolean): string[] {
   return [
     ...(output.scores ? [`Scores: ${scoreWords(output.scores)}`] : []),
     ...output.checks.map((check) => `Check ${check.name}: ${check.status}${check.reason ? ` (${check.reason})` : ""}`),
     ...Object.entries(output.detections ?? {}).map(([element, verdict]) => `Detection ${element}: ${verdict.replaceAll("_", " ")}`),
-    ...(output.missing_evidence ?? []).map((entry) => `Missing evidence: ${entry.kind}${entry.target ? ` for ${entry.target}` : ""}`),
+    ...(output.missing_evidence ?? []).filter((entry) => hasGoal || entry.kind !== "analyst_not_configured").map((entry) => `Missing evidence: ${entry.kind}${entry.target ? ` for ${entry.target}` : ""}`),
   ];
 }
 
@@ -125,9 +125,10 @@ function Details({ card }: { card: Card }) {
     queryKey: ["card", card.sha],
     queryFn: async () => unwrap(await api.GET("/api/project/cards/{sha}", { params: { path: { sha: card.sha } } }), "The studio did not read the card."),
   });
+  const hasGoal = detail.data?.goal_yaml !== null;
   const checks = [
     ...Object.entries(card.constraints).map(([name, status]) => `${words(name)}: ${status}`),
-    ...card.outputs.flatMap((output, position) => evidence(output).map((line) => (card.outputs.length > 1 ? `Image ${position + 1} · ${line}` : line))),
+    ...card.outputs.flatMap((output, position) => evidence(output, hasGoal).map((line) => (card.outputs.length > 1 ? `Image ${position + 1} · ${line}` : line))),
   ];
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -141,7 +142,7 @@ function Details({ card }: { card: Card }) {
       {detail.isError && <Alert severity="error">{detail.error.message}</Alert>}
       {detail.data && (
         <>
-          <Part name="Goal">{detail.data.goal_yaml ? <Box component="pre" sx={block}>{detail.data.goal_yaml}</Box> : <Typography sx={{ fontSize: 13 }}>This commit has no goal file.</Typography>}</Part>
+          <Part name="Goal">{detail.data.goal_yaml ? <Box component="pre" sx={block}>{detail.data.goal_yaml}</Box> : <Typography sx={{ fontSize: 13 }}>This commit has no goal, so its images were not judged.</Typography>}</Part>
           <Part name="Workflow difference">
             {detail.data.diff ? <Box component="pre" sx={block}>{detail.data.diff}</Box> : <Typography sx={{ fontSize: 13 }}>No file changed.</Typography>}
             {detail.data.diff_truncated && <Typography sx={quiet}>The difference is cut short.</Typography>}
