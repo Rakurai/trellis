@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from card_support import agent_writes, card_arguments, cards, open_card, submit, wait_for_state
+from card_support import GOAL, agent_writes, card_arguments, cards, open_card, submit, wait_for_state
 from clo_support import FakeClo, wait_until
 from conftest import git, make_project
 from fake_agent import FakeAgent
@@ -84,13 +84,13 @@ def test_the_policy_is_supplied_only_while_the_branch_has_none(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     studio, agent, _ = started(start_server, tmp_path)
-    for change in ("First change", "Second change"):
-        agent_writes(studio, agent, card_arguments(change=change, goal=None))
+    for change, goal in (("First change", GOAL), ("Second change", None)):
+        agent_writes(studio, agent, card_arguments(change=change, goal=goal))
         submit(studio.http).raise_for_status()
         wait_for_state(studio.http, None)
 
     first, second = fake_clo.calls("clo", "optimize")
-    assert isinstance(first["files"], dict) and set(first["files"]) == {"clo/policy.yaml"}
+    assert isinstance(first["files"], dict) and set(first["files"]) == {"goal.yaml", "clo/policy.yaml"}
     assert second["files"] == {}
 
 
@@ -279,13 +279,13 @@ def test_the_files_a_card_names_are_passed_by_destination_and_a_ui_export_arrive
         {"attachment_id": picture["id"], "dest": "input/pose.png"},
     ]
 
-    agent_writes(studio, agent, card_arguments(files=named, goal=None))
+    agent_writes(studio, agent, card_arguments(files=named))
     submit(studio.http).raise_for_status()
     wait_for_state(studio.http, None)
 
     (call,) = fake_clo.calls("clo", "optimize")
     files = call["files"]
-    assert isinstance(files, dict) and set(files) == {"workflow.json", "input/pose.png", "clo/policy.yaml"}
+    assert isinstance(files, dict) and set(files) == {"workflow.json", "input/pose.png", "goal.yaml", "clo/policy.yaml"}
     assert json.loads(files["workflow.json"]) == {"1": {"class_type": "ConvertedNode", "inputs": {}}}
 
 

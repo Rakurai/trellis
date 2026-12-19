@@ -107,6 +107,15 @@ def test_write_card_stores_a_draft_and_a_later_write_replaces_it_but_null_keeps_
     assert not replaced.refused and card["goal"]["axes"] == GOAL["axes"]
 
 
+def test_write_card_refuses_to_keep_a_goal_that_does_not_exist(start_server: StartServer, tmp_path: Path) -> None:
+    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+
+    written = reply.call("write_card", card_arguments(goal=None))
+
+    assert written.refused and "goal" in str(written.content["message"])
+    assert open_card(studio.http) is None
+
+
 def test_write_card_stores_the_goal_in_words_for_the_operator(start_server: StartServer, tmp_path: Path) -> None:
     studio, reply = replying(start_server, make_project(tmp_path / "project"))
 

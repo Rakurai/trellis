@@ -68,7 +68,7 @@ class Lifecycle:
         if made.returncode != 0:
             raise StudioError(ErrorKind.INVALID_BRANCH_NAME, f"Git cannot make a branch named {name} here.")
         self._branches.create_thread(name, self._link(parent, cutoff), link)
-        self._open_cards.write(name, "experiment", "", None, [])
+        self._open_cards.start_draft(name)
         return next(view for view in self.views(self._open_cards.running()) if view.name == name)
 
     def _holder(self, sha: str) -> str:

@@ -186,6 +186,13 @@ class OpenCards:
                 if card is not None and self._derive(branch, card) is None:
                     self._file(branch).unlink(missing_ok=True)
 
+    def start_draft(self, branch: str) -> None:
+        """The empty experiment card a new branch opens with, for the agent to fill."""
+        empty = StoredCard(kind="experiment", change="", goal=None, files=[])
+        with self._changing:
+            write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, empty)
+        self._publish()
+
     def write(
         self, branch: str, kind: Literal["change", "experiment"], change: str, goal: Goal | None, files: list[FileRef]
     ) -> OpenCard:
@@ -210,6 +217,8 @@ class OpenCards:
                 raise CardRefused("This branch is running its card. Wait for it to finish before you change it.")
             if goal is None and (replaced := self._stored(branch)) is not None:
                 goal = replaced.goal
+            if goal is None and self._cards.file(f"refs/heads/{branch}", "goal.yaml") is None:
+                raise CardRefused("This branch has no goal to keep, so nothing could be scored. Write the goal.")
             stored = StoredCard(kind=kind, change=change.strip(), goal=goal, files=files)
             write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, stored)
         self._publish()

@@ -58,7 +58,9 @@ class WriteCardArguments(_Arguments):
         description="The instruction for the builder, in the operator's words, exact values verbatim. For an "
         "experiment, the idea in words, or an empty string to explore plainly."
     )
-    goal: Goal | None = Field(description="What this branch should now pass. Null keeps the current goal.")
+    goal: Goal | None = Field(
+        description="What this branch should now pass. Null keeps the current goal and is refused when there is none."
+    )
     files: list[CardFile] = Field(description="Every attachment this card supplies. A write replaces the whole list.")
 
 
