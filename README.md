@@ -1,6 +1,6 @@
 # Trellis Studio
 
-A local GUI over a Git project that Optimus and comfy-opt work on. Each commit is a card, each branch is a conversation with the Studio Agent, and every change goes through one Optimus run that you start with Submit. See `docs/intent.md`.
+A local GUI over a Git project that Optimus and comfy-opt work on. Each commit is a card, each branch is a conversation with the Studio Agent, and every change goes through one Optimus run that you start with Submit.
 
 ## Install
 
