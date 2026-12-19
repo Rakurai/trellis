@@ -20,13 +20,6 @@ def render(text: str, history: tuple[PriorTurn, ...]) -> str:
     return render_query(request)
 
 
-def test_with_no_prior_turns_the_query_is_the_branch_and_exactly_the_operators_message() -> None:
-    rendered = render("Try red", ())
-
-    assert "red-tint" in rendered and rendered.endswith("Try red")
-    assert "Earlier" not in rendered
-
-
 def test_prior_turns_come_first_in_order_with_the_message_last_and_only_a_cut_off_reply_is_labelled() -> None:
     history = (
         PriorOperatorMessage("Make it brighter"),

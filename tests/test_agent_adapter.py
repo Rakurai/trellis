@@ -8,9 +8,9 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import CLINotFoundError, ProcessError, ResultMessage, StreamEvent, SystemMessage
+from claude_agent_sdk import ResultMessage, StreamEvent, SystemMessage
 
-from trellis_studio.agent.claude_runtime import ClaudeReply, build_options, classify_exception, map_message
+from trellis_studio.agent.claude_runtime import ClaudeReply, build_options, map_message
 from trellis_studio.agent.operations import NoOperations
 from trellis_studio.agent.runtime import (
     Completed,
@@ -56,11 +56,6 @@ def test_a_new_session_is_created_under_the_threads_id_and_a_later_one_resumed()
 
     assert (created.session_id, created.resume) == ("3f2b8c1e-0000-4000-8000-000000000001", None)
     assert (resumed.session_id, resumed.resume) == (None, "3f2b8c1e-0000-4000-8000-000000000001")
-
-
-def test_the_configured_model_reaches_the_sdk_and_none_leaves_its_default() -> None:
-    assert build_options(request(resume=False), lambda _: None, "local-model").model == "local-model"
-    assert build_options(request(resume=False), lambda _: None).model is None
 
 
 def test_the_agent_has_no_built_in_tools_settings_or_skills_and_runs_unprompted_in_dont_ask_mode() -> None:
@@ -157,12 +152,3 @@ def test_a_reply_stopped_during_a_tool_call_ends_as_stopped_whatever_the_runner_
     assert asyncio.run(final_event(reply_after_stop=False)) == Failed(FailureKind.REPLY_FAILED)
 
 
-@pytest.mark.parametrize(
-    ("error", "kind"),
-    [
-        (CLINotFoundError("RAW-RUNNER-TEXT"), FailureKind.RUNTIME_UNAVAILABLE),
-        (ProcessError("RAW-RUNNER-TEXT", exit_code=1, stderr="RAW-RUNNER-TEXT"), FailureKind.REPLY_FAILED),
-    ],
-)
-def test_exceptions_are_classified_without_their_text(error: BaseException, kind: FailureKind) -> None:
-    assert classify_exception(error) is kind

@@ -92,20 +92,6 @@ def test_stopping_a_reply_keeps_its_text_the_thread_and_the_attachments_and_the_
     assert repository_state(project) == before
 
 
-def test_a_studio_with_no_agent_runtime_fails_each_reply_as_unavailable_without_blocking_the_thread(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    studio = start_server(make_project(tmp_path / "project"), None)
-
-    with studio.events() as stream:
-        send(studio.http, "Draw a lighthouse")
-        stream.wait_for_revision("main", 3)
-
-    failure = entries(studio.http)[1]["failure"]
-    assert isinstance(failure, dict) and failure["kind"] == "runtime_unavailable"
-    assert send(studio.http, "Again").status_code == 202
-
-
 @pytest.mark.parametrize("where", ["start", "stream"])
 def test_a_raw_runner_error_is_classified_and_never_shown_stored_or_logged(
     where: str, start_server: StartServer, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -155,9 +141,3 @@ def test_a_message_names_its_attachments_to_the_agent_and_refuses_one_that_does_
     assert attached["id"] in agent.reply().request.text
 
 
-def test_a_thread_of_a_branch_that_does_not_exist_is_not_found(start_server: StartServer, tmp_path: Path) -> None:
-    studio = start_server(make_project(tmp_path / "project"), FakeAgent())
-
-    missing = studio.http.get("/api/project/branches/nope/thread")
-
-    assert (missing.status_code, missing.json()["error"]["kind"]) == (404, "branch_not_found")

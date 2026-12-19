@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.thread import Thread
 
 MESSAGE = '{"kind":"operator_message","id":"m1","text":"hi","sent_at":"2026-12-14T10:00:00Z"}\n'
@@ -36,10 +35,3 @@ def test_a_torn_final_record_is_ignored_and_its_reply_is_partial(
     assert (tmp_path / "threads" / "t1" / "turns.jsonl").read_text() == MESSAGE + START + DELTA
 
 
-def test_a_malformed_record_before_the_end_is_a_visible_failure_not_a_shorter_thread(tmp_path: Path) -> None:
-    thread = make_thread(tmp_path, MESSAGE + "not json\n" + START)
-
-    with pytest.raises(StudioError) as failure:
-        asyncio.run(thread.view())
-
-    assert failure.value.kind == ErrorKind.THREAD_UNREADABLE

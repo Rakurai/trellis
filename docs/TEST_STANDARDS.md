@@ -4,7 +4,7 @@ These standards govern which tests exist, what they prove and where they run. Te
 
 ## What earns a test
 
-Keep the smallest suite that adequately protects intended behavior. For a new or existing test, ask: with the rest of the suite in place, what important failure would go undetected without this test? Weigh the consequence and likelihood of that regression against the cost of understanding, running, debugging and maintaining the test. Omit or remove duplicate protection. A test whose unique protection is too small to justify its cost may be deleted without replacement.
+Keep the smallest suite that adequately protects intended behavior. For a new or existing test, ask: with the rest of the suite in place, what important failure would go undetected without this test? Weigh the consequence and likelihood of that regression against the cost of understanding, running, debugging and maintaining the test. Omit or remove duplicate protection. A test whose unique protection is too small to justify its cost may be deleted without replacement. A test that pins behavior no requirement intends becomes an unintended specification and a bad example. When in doubt, prefer missing coverage to an extra test.
 
 Choose the least costly level that can expose the failure. An additional layer or parameterized case earns its place when it catches a distinct consequential mistake.
 

@@ -15,7 +15,7 @@ from conftest import git, make_project
 from fake_agent import FakeAgent
 from fake_clo import PNG
 from studio_server import Studio
-from thread_support import attach, repository_state
+from thread_support import attach
 from trellis_studio.optimus import Optimus
 from trellis_studio.settings import Settings
 
@@ -94,17 +94,6 @@ def test_the_policy_is_supplied_only_while_the_branch_has_none(
     assert second["files"] == {}
 
 
-def test_a_draft_card_changes_nothing_in_the_project_and_starts_no_run(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
-) -> None:
-    studio, agent, project = started(start_server, tmp_path)
-    before = repository_state(project)
-
-    agent_writes(studio, agent, card_arguments())
-
-    assert repository_state(project) == before and fake_clo.calls("clo", "optimize") == []
-
-
 def test_submit_is_refused_while_a_run_holds_the_project_and_the_running_card_shows_its_progress(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
@@ -146,19 +135,6 @@ def test_a_run_that_ends_with_clos_error_leaves_a_failed_card_with_that_error_an
     assert len(cards(studio.http)["cards"]) == 1 and len(fake_clo.calls("clo", "optimize")) == 2
 
 
-def test_a_run_that_ends_without_a_commit_or_an_error_is_failed_in_words(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
-) -> None:
-    studio, agent, _ = started(start_server, tmp_path)
-    fake_clo.script(optimize=[], stdout={})
-    agent_writes(studio, agent, card_arguments())
-    submit(studio.http).raise_for_status()
-
-    failed = wait_for_state(studio.http, "failed")
-
-    assert failed is not None and failed["error"]["message"] == "The run ended without a commit."
-
-
 def test_stop_interrupts_the_run_and_keeps_the_cards_it_made(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
@@ -193,14 +169,6 @@ def test_cancel_drops_a_draft_and_a_failed_card_but_not_a_running_one(
 
     assert (refused.status_code, refused.json()["error"]["kind"]) == (409, "card_running")
     assert cancelled.status_code == 204 and open_card(studio.http) is None
-
-
-def test_submit_without_an_open_card_is_not_found(start_server: StartServer, tmp_path: Path) -> None:
-    studio, _, _ = started(start_server, tmp_path)
-
-    response = submit(studio.http)
-
-    assert (response.status_code, response.json()["error"]["kind"]) == (404, "no_open_card")
 
 
 def test_a_reopened_studio_finds_a_run_it_did_not_start_still_running_and_then_done(

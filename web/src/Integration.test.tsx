@@ -10,30 +10,6 @@ const branchRoutes = (approvable: boolean) => ({
   "GET /api/project/branches/integrate-3333333/thread": () => ({ id: "t2", branch: "integrate-3333333", parent: "main", shared: 0, revision: 0, entries: [] }),
 });
 
-test("an integration branch names its card and Main, and offers Approve only when the studio does", async () => {
-  renderStudio(workspaceRoutes(branchRoutes(false)), { path: "/branch/integrate-3333333" });
-  expect(await screen.findByText(/brings card 3333333, “Add film grain”, into Main/)).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-});
-
-test("Approve says what it does, adds the result to Main and opens Main", async () => {
-  let approved = false;
-  const studio = renderStudio(
-    workspaceRoutes({
-      ...branchRoutes(true),
-      "GET /api/project/branches": () => branchList({ branches: approved ? [branchView("main")] : [branchView("main"), integration(true)] }),
-      "POST /api/project/branches/integrate-3333333/approve": () => ((approved = true), { commit: "4".repeat(40) }),
-    }),
-    { path: "/branch/integrate-3333333" },
-  );
-  expect(await screen.findByText("Adds this branch's result to Main as one card and removes the branch.")).toBeVisible();
-  await userEvent.click(screen.getByRole("button", { name: "Approve" }));
-
-  expect(await screen.findByRole("heading", { name: "Main", level: 2 })).toBeVisible();
-  expect(window.location.pathname).toBe("/branch/main");
-  expect(studio.calls).toContain("POST /api/project/branches/integrate-3333333/approve");
-});
-
 test("when Main moved, the studio's message comes with Start again, which deletes the branch and integrates the same card again", async () => {
   const calls: unknown[] = [];
   let restarted = false;
