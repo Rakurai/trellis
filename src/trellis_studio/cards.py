@@ -29,9 +29,9 @@ from trellis_studio.retained_image import (
 DIFF_LIMIT = 1 << 20
 INTEGRATION_DIFF_LIMIT = 40 * 1024
 _TRAILER = re.compile(r"^(CLO-[\w-]+):\s*(.+)$")
-_SECTION = re.compile(r"^(Hypothesis|Result|Lesson):\s*$")
-_ESCAPED = re.compile(r"^(\\+)((?:Hypothesis|Result|Lesson):\s*)$")
-_SECTIONS = ("Hypothesis", "Result", "Lesson")
+_SECTION = re.compile(r"^(Request|Hypothesis|Result|Lesson):\s*$")
+_ESCAPED = re.compile(r"^(\\+)((?:Request|Hypothesis|Result|Lesson):\s*)$")
+_SECTIONS = ("Request", "Hypothesis", "Result", "Lesson")
 _METRICS = re.compile(r"```clo-metrics\s*\n(.*?)\n```", re.DOTALL)
 _SHA = re.compile(r"[0-9a-f]{40}")
 _OUTCOMES = ("measured", "unscored", "abandoned")
@@ -53,6 +53,8 @@ class Card(BaseModel):
     time: AwareDatetime
     title: str
     outcome: Literal["measured", "unscored", "abandoned"]
+    request: str
+    """What was asked for, in full; empty for a try the builder chose itself."""
     hypothesis: str
     result: str
     lesson: str
@@ -172,8 +174,9 @@ def _parse(project: Path, commit: _Commit) -> Card | None:
         sha=commit.sha,
         parent=commit.parent,
         time=commit.time,
-        title=re.sub(r"^clo-(change|exp|abandoned): ", "", subject),
+        title=re.sub(r"^clo-(change|exp|abandoned|integrate): ", "", subject),
         outcome=outcome,  # type: ignore[arg-type]  # narrowed by the membership test above
+        request=sections.get("Request", ""),
         hypothesis=sections.get("Hypothesis", ""),
         result=sections.get("Result", ""),
         lesson=sections.get("Lesson", ""),

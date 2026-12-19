@@ -57,7 +57,7 @@ export const studioView = (overrides: Partial<StudioView> = {}): StudioView => (
 });
 
 export const branchList = (overrides: Partial<BranchList> = {}): BranchList => ({
-  branches: [{ name: "main", tip: "a".repeat(40), main: true, integrates: null, running: false }],
+  branches: [{ name: "main", tip: "a".repeat(40), main: true, integrates: null, running: false, approvable: false }],
   run: null,
   ...overrides,
 });
@@ -68,6 +68,7 @@ export const card = (overrides: Partial<Card> = {}): Card => ({
   time: "2026-12-01T10:00:00Z",
   title: "Add film grain",
   outcome: "measured",
+  request: "Add film grain",
   hypothesis: "Grain makes the render feel photographic.",
   result: "",
   lesson: "",
@@ -86,6 +87,7 @@ export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   goal: null,
   goal_words: [],
   files: [],
+  integrates: null,
   state: "draft",
   started_at: null,
   new_cards: 0,

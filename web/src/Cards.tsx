@@ -129,6 +129,7 @@ function Details({ card }: { card: Card }) {
   ];
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+      {card.request && <Part name="Request"><Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{card.request}</Typography></Part>}
       {card.hypothesis && <Part name="Hypothesis"><Typography sx={{ fontSize: 13 }}>{card.hypothesis}</Typography></Part>}
       {card.lesson && <Part name="Lesson"><Typography sx={{ fontSize: 13 }}>{card.lesson}</Typography></Part>}
       <Part name="Checks">

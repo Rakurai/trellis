@@ -22,7 +22,7 @@ test("the page follows branches and thread events and refetches everything after
   expect(await screen.findByRole("article", { name: "Add rain" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Open card" })).toBeNull();
 
-  branches = branchList({ branches: [...branchList().branches, { name: "grain", tip: "b", main: false, integrates: null, running: false }] });
+  branches = branchList({ branches: [...branchList().branches, { name: "grain", tip: "b", main: false, integrates: null, running: false, approvable: false }] });
   await act(async () => stream.emit("branches"));
   expect(await screen.findByRole("link", { name: "grain" })).toBeVisible();
 

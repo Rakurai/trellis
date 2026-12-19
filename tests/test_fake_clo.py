@@ -102,7 +102,7 @@ def test_integrate_squashes_the_branch_into_main_and_deletes_it_unless_main_move
 
     assert json.loads(stale.stderr)["code"] == "TARGET_MOVED"
     assert done.returncode == 0
-    assert git(project, "log", "-1", "--format=%s", "main") == "Land it"
+    assert git(project, "log", "-1", "--format=%s", "main") == "clo-integrate: Land it"
     assert git(project, "rev-list", "--count", "main") == "3"
     assert git(project, "branch", "--list", "integrate-*").split() == ["integrate-1"]
 

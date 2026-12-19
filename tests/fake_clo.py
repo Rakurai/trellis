@@ -189,8 +189,9 @@ def card_message(branch: str, step: dict[str, Any], instruction: str) -> str:
     metrics = json.dumps({"metrics_before": {}, "metrics_after": scores}, indent=2)
     result = "\n".join(f"{name}: {value}" for name, value in scores.items())
     subject = f"clo-change: {instruction[:60]}" if instruction else f"clo-exp: {hypothesis.splitlines()[0][:60]}"
+    request = f"Request:\n{instruction}\n\n" if instruction else ""
     return (
-        f"{subject}\n\nHypothesis:\n{hypothesis}\n\nResult:\n{result}\n\n"
+        f"{subject}\n\n{request}Hypothesis:\n{hypothesis}\n\nResult:\n{result}\n\n"
         f"Lesson:\nfake lesson\n\n" + "\n".join(trailers) + f"\n\n```clo-metrics\n{metrics}\n```"
     )
 
@@ -253,7 +254,12 @@ def integrate(arguments: list[str]) -> int:
     if base != git("rev-parse", f"refs/heads/{target}"):
         return refuse("TARGET_MOVED", f"{target} moved since {branch} was made.")
     tree = git("rev-parse", f"refs/heads/{branch}^{{tree}}")
-    squashed = git("commit-tree", tree, "-p", base, input=values["message"].encode())
+    recorded = git("log", "-1", "--format=%B", f"refs/heads/{branch}").partition("\n\nResult:\n")[2]
+    result, _, rest = recorded.partition("\n\nLesson:\n")
+    title = values["message"]
+    trailers = rest[rest.index("CLO-") :] if rest else ""
+    message = f"clo-integrate: {title}\n\nHypothesis:\n{title}\n\nResult:\n{result}\n\n{trailers}"
+    squashed = git("commit-tree", tree, "-p", base, input=message.encode())
     git("update-ref", f"refs/heads/{target}", squashed, base)
     git("update-ref", "-d", f"refs/heads/{branch}")
     if git("symbolic-ref", "--short", "HEAD") == target:

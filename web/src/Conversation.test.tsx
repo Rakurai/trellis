@@ -45,8 +45,8 @@ test("a reply can be stopped, and the unsent text stays with its branch", async 
   const stopped: string[] = [];
   const branches = branchList({
     branches: [
-      { name: "main", tip: "a", main: true, integrates: null, running: false },
-      { name: "grain", tip: "b", main: false, integrates: null, running: false },
+      { name: "main", tip: "a", main: true, integrates: null, running: false, approvable: false },
+      { name: "grain", tip: "b", main: false, integrates: null, running: false, approvable: false },
     ],
   });
   renderStudio(

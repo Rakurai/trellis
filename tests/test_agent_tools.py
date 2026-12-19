@@ -7,11 +7,9 @@ call to Claude and start no runner.
 import asyncio
 import base64
 import json
-import logging
 from pathlib import Path
 from typing import Any, cast
 
-import pytest
 from claude_agent_sdk import McpSdkServerConfig
 from mcp import Client
 from mcp.types import CallToolResult
@@ -107,13 +105,6 @@ def text_of(result: CallToolResult) -> str:
     return str(result.content[0].text)  # type: ignore[union-attr]  # every result here is one text block
 
 
-def decide(name: str, tool_input: dict[str, object]) -> dict[str, Any]:
-    hook = options_for(RecordingOperations()).hooks["PreToolUse"][0].hooks[0]
-    event = {"hook_event_name": "PreToolUse", "tool_name": name, "tool_input": tool_input}
-    decision = asyncio.run(hook(event, None, {"signal": None}))
-    return cast(dict[str, Any], decision)
-
-
 def test_a_tool_call_runs_the_operation_with_the_agents_arguments_and_returns_its_content() -> None:
     operations = RecordingOperations()
     arguments: dict[str, object] = {
@@ -139,27 +130,6 @@ def test_a_tool_call_runs_the_operation_with_the_agents_arguments_and_returns_it
     assert json.loads(text_of(listed)) == {"cards": []}
     assert read.is_error is True
     assert json.loads(text_of(read)) == {"kind": "refused", "reason": "not_found", "message": "No such attachment."}
-
-
-@pytest.mark.parametrize("name", [f"mcp__trellis__{operation}" for operation in agent_operations.OPERATION_NAMES])
-def test_the_hook_lets_an_allowed_operation_through(name: str) -> None:
-    decision = decide(name, {})
-
-    assert decision.get("hookSpecificOutput", {}).get("permissionDecision") != "deny"
-
-
-@pytest.mark.parametrize("name", ["Bash", "mcp__trellis__submit", "mcp__other__write_card", "write_card"])
-def test_the_hook_denies_every_other_tool_by_name_and_logs_only_the_name(
-    name: str, caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level(logging.DEBUG)
-
-    decision = decide(name, {"command": "cat CANARY-INPUT-5"})
-
-    assert decision["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert "CANARY-INPUT-5" not in caplog.text
-    if name:
-        assert name in caplog.text
 
 
 def test_an_image_read_arrives_as_an_image_block_with_its_bytes_and_media_type_beside_its_text() -> None:

@@ -93,7 +93,7 @@ def test_approve_is_offered_only_with_a_card_with_images_and_no_run_and_it_squas
     assert (running, offered) == (False, True)
     assert approved.status_code == 200 and approved.json()["commit"] == git(project, "rev-parse", "main")
     assert git(project, "rev-parse", "main^{tree}") == tree
-    assert git(project, "log", "-1", "--format=%s", "main") == "Red and grain"
+    assert git(project, "log", "-1", "--format=%s", "main") == "clo-integrate: Red and grain"
     assert git(project, "branch", "--list", BRANCH) == "" and thread_directories(project) == []
     (call,) = fake_clo.calls("clo", "integrate")
     argv = call["argv"]

@@ -10,7 +10,6 @@ from claude_agent_sdk import (
     ClaudeAgentOptions,
     ClaudeSDKClient,
     CLIConnectionError,
-    HookMatcher,
     ResultMessage,
     StreamEvent,
     SystemMessage,
@@ -30,7 +29,7 @@ from trellis_studio.agent.runtime import (
     SessionStarted,
     TextDelta,
 )
-from trellis_studio.agent.tools import ALLOWED_TOOLS, SERVER, allow_only_trellis_tools, tool_server
+from trellis_studio.agent.tools import ALLOWED_TOOLS, SERVER, tool_server
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +61,10 @@ def _sdk_loggers() -> list[logging.Logger]:
 def build_options(
     request: ReplyRequest, stderr: Callable[[str], None], model: str | None = None
 ) -> ClaudeAgentOptions:
-    """The locked-down options for one reply, following the feature specification's agent configuration."""
+    """The locked-down options for one reply. `tools=[]` is what keeps the agent to the Trellis operations: the CLI
+    refuses any other tool as unknown. CLAUDE_CODE_SIMPLE leaves out the CLI's note about a working directory and
+    shell the agent does not have, which it sends as a later system message that local models' templates refuse. It
+    also turns SDK hooks off, so none is set here."""
     return ClaudeAgentOptions(
         model=model,
         tools=[],
@@ -83,10 +85,10 @@ def build_options(
             "CLAUDE_CONFIG_DIR": str(request.state_dir / "config"),
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
             "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+            "CLAUDE_CODE_SIMPLE": "1",
             "DISABLE_TELEMETRY": "1",
         },
         stderr=stderr,
-        hooks={"PreToolUse": [HookMatcher(hooks=[allow_only_trellis_tools])]},
     )
 
 

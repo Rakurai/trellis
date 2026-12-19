@@ -3,11 +3,10 @@
 import base64
 import json
 import logging
-import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from claude_agent_sdk import HookContext, McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
+from claude_agent_sdk import McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
 
 from trellis_studio.agent.arguments import (
     ListCardsArguments,
@@ -33,9 +32,6 @@ logger = logging.getLogger("trellis_studio")
 
 SERVER = "trellis"
 ALLOWED_TOOLS = [f"mcp__{SERVER}__{name}" for name in OPERATION_NAMES]
-
-_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.\-]")
-_MAX_NAME = 80
 
 _LIST_DESCRIPTION = (
     "List the latest 20 cards of a branch, newest first. Returns {cards: [{sha, title, outcome, time, metrics}]}. "
@@ -115,23 +111,3 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
         tool(WRITE_CARD, _WRITE_DESCRIPTION, _schema(WriteCardArguments))(_handler(operations.write_card)),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)
-
-
-def _loggable(name: object) -> str:
-    """A tool name the model chose, cut and cleaned so it cannot carry content into a log."""
-    return _NAME_CHARACTERS.sub("?", name[:_MAX_NAME]) if isinstance(name, str) else type(name).__name__
-
-
-async def allow_only_trellis_tools(hook_input: Any, _tool_use_id: str | None, _context: HookContext) -> Any:
-    """Let the operations through and deny every other tool by name, logging the name only."""
-    name = hook_input.get("tool_name")
-    if name in ALLOWED_TOOLS:
-        return {}
-    logger.warning("agent tool use denied: %s", _loggable(name))
-    return {
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": "The Studio Agent can call only its Trellis operations.",
-        }
-    }

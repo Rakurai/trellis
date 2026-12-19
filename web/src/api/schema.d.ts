@@ -445,6 +445,8 @@ export interface components {
              * @enum {string}
              */
             outcome: "measured" | "unscored" | "abandoned";
+            /** Request */
+            request: string;
             /** Hypothesis */
             hypothesis: string;
             /** Result */
@@ -484,6 +486,8 @@ export interface components {
              * @enum {string}
              */
             outcome: "measured" | "unscored" | "abandoned";
+            /** Request */
+            request: string;
             /** Hypothesis */
             hypothesis: string;
             /** Result */

@@ -39,8 +39,8 @@ test("Submit is disabled with its reason while another branch runs", async () =>
       "GET /api/project/branches": () =>
         branchList({
           branches: [
-            { name: "main", tip: "a", main: true, integrates: null, running: false },
-            { name: "grain", tip: "b", main: false, integrates: null, running: true },
+            { name: "main", tip: "a", main: true, integrates: null, running: false, approvable: false },
+            { name: "grain", tip: "b", main: false, integrates: null, running: true, approvable: false },
           ],
           run: { branch: "grain", started_at: "2026-12-01T10:00:00Z" },
         }),

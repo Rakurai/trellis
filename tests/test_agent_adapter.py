@@ -92,6 +92,7 @@ def test_the_agents_state_lives_inside_the_project_and_it_receives_only_trellis_
         "CLAUDE_CONFIG_DIR",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+        "CLAUDE_CODE_SIMPLE",
         "DISABLE_TELEMETRY",
     }
 
