@@ -28,7 +28,6 @@ from trellis_studio.goal import Goal
 from trellis_studio.optimus import RENDER_UNCHANGED, Optimus, RunError, RunResult, lock_held, read_error, read_result
 
 CARD_FILE = "card.json"
-NO_COMMIT = RunError(code="no_commit", message="The run ended without a commit.")
 
 
 class CardRefused(Exception):
@@ -94,7 +93,8 @@ class OpenCards:
         self._optimus = optimus
         self._publish = publish
         self._run: _Run | None = None
-        self._submitting = threading.Lock()
+        self._changing = threading.Lock()
+        """Held by every change of a card file, so clearing a finished card never takes the draft that replaced it."""
 
     def running(self) -> RunningView | None:
         run = self._run
@@ -143,7 +143,7 @@ class OpenCards:
                 error = read_error(self._branches.thread_directory(branch) / "run.err")
                 if error is None and new > 0:
                     return None
-                state, error = "failed", error or NO_COMMIT
+                state, error = "failed", error or self._no_commit(branch)
         return OpenCard(
             kind=card.kind,
             change=card.change,
@@ -156,6 +156,12 @@ class OpenCards:
             error=error,
         )
 
+    def _no_commit(self, branch: str) -> RunError:
+        """Why a run that reported no error made no card, in Optimus's words when it gave any."""
+        result = self.last_run(branch)
+        reason = result.stop_reason if result is not None else None
+        return RunError(code="no_commit", message=reason or "The run ended without a commit.")
+
     def view(self, branch: str) -> OpenCard | None:
         card = self._stored(branch)
         return None if card is None else self._derive(branch, card)
@@ -166,9 +172,10 @@ class OpenCards:
     def settle(self) -> None:
         """Delete the open card of every run that finished with its cards, as its commits are the result."""
         for branch in self._branches.tips():
-            card = self._stored(branch)
-            if card is not None and self._derive(branch, card) is None:
-                self._file(branch).unlink(missing_ok=True)
+            with self._changing:
+                card = self._stored(branch)
+                if card is not None and self._derive(branch, card) is None:
+                    self._file(branch).unlink(missing_ok=True)
 
     def write(
         self, branch: str, kind: Literal["change", "experiment"], change: str, goal: Goal | None, files: list[FileRef]
@@ -190,7 +197,8 @@ class OpenCards:
             except StudioError:
                 raise CardRefused(f"There is no attachment {ref.attachment}. Use an id from the message.") from None
         stored = StoredCard(kind=kind, change=change.strip(), goal=goal, files=files)
-        write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, stored)
+        with self._changing:
+            write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, stored)
         self._publish()
         written = self._derive(branch, stored)
         assert written is not None
@@ -201,13 +209,14 @@ class OpenCards:
         run = self.running()
         if run is not None and run.branch == branch:
             raise StudioError(ErrorKind.CARD_RUNNING, "The card is running. Stop it first.")
-        self._file(branch).unlink(missing_ok=True)
+        with self._changing:
+            self._file(branch).unlink(missing_ok=True)
         self._publish()
 
     def submit(self, branch: str) -> None:
         """Start the run. Idempotent for one card: while it runs, a second Submit is refused naming the branch."""
         tip = self._branches.require(branch)
-        with self._submitting:
+        with self._changing:
             card = self._stored(branch)
             if card is None:
                 raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no open card to submit.")

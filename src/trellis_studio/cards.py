@@ -171,7 +171,7 @@ def _parse(project: Path, commit: _Commit) -> Card | None:
         sha=commit.sha,
         parent=commit.parent,
         time=commit.time,
-        title=re.sub(r"^clo-(exp|abandoned): ", "", subject),
+        title=re.sub(r"^clo-(change|exp|abandoned): ", "", subject),
         outcome=outcome,  # type: ignore[arg-type]  # narrowed by the membership test above
         hypothesis=sections.get("Hypothesis", ""),
         result=sections.get("Result", ""),

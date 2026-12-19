@@ -675,7 +675,7 @@ export interface components {
         ReplyState: "streaming" | "stopping" | "completed" | "stopped" | "partial" | "failed";
         /**
          * RunError
-         * @description Optimus's own `CLIError`: the last line of a run's standard error, when it is one.
+         * @description Optimus's own `CLIError`, one line of a run's standard error among the render server's log lines.
          */
         RunError: {
             /** Code */

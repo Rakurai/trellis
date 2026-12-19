@@ -4,7 +4,6 @@ A sibling's own words stay visible: a refusal carries the `CLIError` message Opt
 """
 
 import fcntl
-import json
 import os
 import subprocess
 from collections.abc import Mapping
@@ -22,7 +21,7 @@ RENDER_UNCHANGED = "Render the workflow unchanged."
 
 
 class RunError(BaseModel):
-    """Optimus's own `CLIError`: the last line of a run's standard error, when it is one."""
+    """Optimus's own `CLIError`, one line of a run's standard error among the render server's log lines."""
 
     code: str
     message: str
@@ -36,12 +35,13 @@ class RunResult(BaseModel):
 
 
 def error_in(text: str) -> RunError | None:
-    """The `CLIError` that is the last non-empty line of `text`, or None when that line is anything else."""
-    last = next((line for line in reversed(text.splitlines()) if line.strip()), None)
-    try:
-        return None if last is None else RunError.model_validate_json(last)
-    except ValidationError:
-        return None
+    """The last line of `text` that is a `CLIError`, or None when no line is one."""
+    for line in reversed(text.splitlines()):
+        try:
+            return RunError.model_validate_json(line)
+        except ValidationError:
+            continue
+    return None
 
 
 def read_error(file: Path) -> RunError | None:
@@ -49,14 +49,11 @@ def read_error(file: Path) -> RunError | None:
 
 
 def read_result(file: Path) -> RunResult | None:
-    """The last standard-output line that is a JSON object, or None when the run printed none."""
-    lines = file.read_text(errors="replace").splitlines() if file.is_file() else []
-    for line in reversed(lines):
-        try:
-            return RunResult.model_validate(json.loads(line))
-        except (ValueError, ValidationError):
-            continue
-    return None
+    """The JSON document a finished run printed, or None when it printed none."""
+    try:
+        return RunResult.model_validate_json(file.read_bytes())
+    except (FileNotFoundError, ValidationError):
+        return None
 
 
 def lock_held(project: Path) -> bool:
@@ -94,7 +91,7 @@ class Optimus:
             raise StudioError(refusal, reported.message if reported else f"{command[0]} exited {done.returncode}.")
 
     def start(self, directory: Path, name: str) -> None:
-        command = [self._settings.clo, "start", "--platform", "comfy-opt", "--project", name]
+        command = [self._settings.clo, "start", "--platform", "comfy-opt", "--project", name, "-o", "json"]
         self._run(command, directory, ErrorKind.START_REFUSED)
 
     def convert(self, source: Path, output: Path) -> None:
@@ -136,12 +133,8 @@ class Optimus:
         document = yaml.safe_load(DEFAULT_POLICY.read_text())
         if self._settings.builder_model:
             document["optimizer"] = {"model": self._settings.builder_model}
-        analyst = {
-            key: value
-            for key, value in (("model", self._settings.analyst_model), ("base_url", self._settings.analyst_base_url))
-            if value
-        }
-        if analyst:
-            document["platform_policy"]["analyst"] = {**analyst, "api_key_env": "COMFY_OPT_ANALYST_API_KEY"}
+        model, base_url = self._settings.analyst_model, self._settings.analyst_base_url
+        if model and base_url:  # comfy-opt needs both; without them images stay unscored
+            document["platform_policy"]["analyst"] = {"base_url": base_url, "model": model}
         return yaml.safe_dump(document, sort_keys=False)
 

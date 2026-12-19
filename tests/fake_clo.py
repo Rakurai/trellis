@@ -142,6 +142,7 @@ def write_render(output_dir: str, run: str, scores: dict[str, float]) -> None:
 
 
 def card_message(branch: str, step: dict[str, Any], instruction: str) -> str:
+    """Optimus's message for one try; an instruction, present until a try holds, makes its subject a change."""
     count = int(git("rev-list", "--count", f"refs/heads/{branch}"))
     run, experiment, attempt = "run-1", f"exp-{count:03d}", "attempt-001"
     hypothesis = str(step.get("hypothesis") or instruction or "Render the workflow unchanged.")
@@ -149,7 +150,7 @@ def card_message(branch: str, step: dict[str, Any], instruction: str) -> str:
         return (
             f"clo-abandoned: {experiment} ({step['reason']})\n\n"
             f"CLO-Run: {run}\nCLO-Experiment: {experiment}\nCLO-Outcome: abandoned\n"
-            f"CLO-Abandoned: {step['reason']}\nCLO-Stage: {step.get('stage', 'render')}\nCLO-Attempts: 2\nCLO-Schema: 1"
+            f"CLO-Abandoned: {step['reason']}\nCLO-Stage: {step.get('stage', 'render')}\nCLO-Attempts: 2\nCLO-Schema: 2"
         )
     outcome = str(step.get("outcome", "measured"))
     scores = {str(k): float(v) for k, v in step.get("scores", {"weighted_blend": 0.5}).items()}
@@ -158,10 +159,9 @@ def card_message(branch: str, step: dict[str, Any], instruction: str) -> str:
         f"CLO-Experiment: {experiment}",
         f"CLO-Outcome: {outcome}",
         "CLO-Primary-Metric: weighted_blend",
-        "CLO-Primary-Before: N/A",
         f"CLO-Primary-After: {scores.get('weighted_blend', 'N/A')}",
         *[f"CLO-Constraint: {name}={status}" for name, status in step.get("constraints", {}).items()],
-        "CLO-Schema: 1",
+        "CLO-Schema: 2",
     ]
     if not step.get("no_image"):
         output_dir = f"{run}/{experiment}/{attempt}"
@@ -169,8 +169,9 @@ def card_message(branch: str, step: dict[str, Any], instruction: str) -> str:
         trailers.append(f"CLO-Output-Dir: {output_dir}")
     metrics = json.dumps({"metrics_before": {}, "metrics_after": scores}, indent=2)
     result = "\n".join(f"{name}: {value}" for name, value in scores.items())
+    subject = f"clo-change: {instruction[:60]}" if instruction else f"clo-exp: {hypothesis.splitlines()[0][:60]}"
     return (
-        f"clo-exp: {hypothesis.splitlines()[0][:60]}\n\nHypothesis:\n{hypothesis}\n\nResult:\n{result}\n\n"
+        f"{subject}\n\nHypothesis:\n{hypothesis}\n\nResult:\n{result}\n\n"
         f"Lesson:\nfake lesson\n\n" + "\n".join(trailers) + f"\n\n```clo-metrics\n{metrics}\n```"
     )
 
@@ -215,7 +216,9 @@ def optimize(arguments: list[str]) -> int:
             case _:
                 commit(branch, card_message(branch, step, instruction), contents)
                 contents = {}
-    sys.stdout.write(json.dumps(script().get("stdout", {"stop_reason": "Reached the goal"})) + "\n")
+                if step["do"] == "commit":
+                    instruction = ""
+    sys.stdout.write(json.dumps(script().get("stdout", {"stop_reason": "Reached the goal"}), indent=2) + "\n")
     return 0
 
 
@@ -236,7 +239,7 @@ def integrate(arguments: list[str]) -> int:
     git("update-ref", "-d", f"refs/heads/{branch}")
     if git("symbolic-ref", "--short", "HEAD") == target:
         git("reset", "--hard", "-q")
-    sys.stdout.write(json.dumps({"commit": squashed}) + "\n")
+    sys.stdout.write(json.dumps({"commit_sha": squashed, "into": target, "deleted_branch": branch}, indent=2) + "\n")
     return 0
 
 

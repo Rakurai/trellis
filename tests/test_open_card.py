@@ -7,6 +7,8 @@ import signal
 from collections.abc import Callable
 from pathlib import Path
 
+import yaml
+
 from card_support import agent_writes, card_arguments, cards, open_card, submit, wait_for_state
 from clo_support import FakeClo, wait_until
 from conftest import git, make_project
@@ -14,6 +16,8 @@ from fake_agent import FakeAgent
 from fake_clo import PNG
 from studio_server import Studio
 from thread_support import attach, repository_state
+from trellis_studio.optimus import Optimus
+from trellis_studio.settings import Settings
 
 StartServer = Callable[..., Studio]
 
@@ -51,6 +55,29 @@ def test_submit_runs_one_command_with_the_branch_instruction_goal_and_first_poli
     image = studio.http.get(card["outputs"][0]["image"]["url"])
     assert (image.status_code, image.content) == (200, PNG)
     assert git(project, "status", "--porcelain") == ""
+
+
+def test_the_first_policy_names_the_analyst_only_when_both_its_settings_are_set() -> None:
+    complete = Settings(analyst_model="judge", analyst_base_url="http://localhost:1/v1")
+
+    platform = yaml.safe_load(Optimus(complete).policy())["platform_policy"]
+
+    assert platform["analyst"] == {"base_url": "http://localhost:1/v1", "model": "judge"}
+    assert "analyst" not in yaml.safe_load(Optimus(Settings(analyst_model="judge")).policy())["platform_policy"]
+
+
+def test_an_experiment_that_stops_without_a_card_says_why_in_the_words_of_optimus(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    studio, agent, project = started(start_server, tmp_path)
+    git(project, "branch", "red", "main")
+    fake_clo.script(optimize=[], stdout={"stop_reason": "max_iterations (8) reached"})
+    agent_writes(studio, agent, card_arguments(kind="experiment", change=""), branch="red")
+
+    submit(studio.http, "red").raise_for_status()
+
+    card = wait_for_state(studio.http, "failed", "red")
+    assert card is not None and card["error"] == {"code": "no_commit", "message": "max_iterations (8) reached"}
 
 
 def test_the_policy_is_supplied_only_while_the_branch_has_none(
@@ -123,7 +150,7 @@ def test_a_run_that_ends_without_a_commit_or_an_error_is_failed_in_words(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     studio, agent, _ = started(start_server, tmp_path)
-    fake_clo.script(optimize=[])
+    fake_clo.script(optimize=[], stdout={})
     agent_writes(studio, agent, card_arguments())
     submit(studio.http).raise_for_status()
 

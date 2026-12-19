@@ -9,23 +9,26 @@ logger = logging.getLogger("trellis_studio")
 
 
 class Events:
-    """Fan-out of named events to every open event stream. A stream's queue is released when its client leaves."""
+    """Fan-out of named events to every open event stream. A stream's queue is released when its client leaves.
+
+    `publish` may be called from any thread: card writes and Submit run off the event loop.
+    """
 
     def __init__(self) -> None:
-        self._queues: set[asyncio.Queue[tuple[str, dict[str, object]]]] = set()
+        self._queues: dict[asyncio.Queue[tuple[str, dict[str, object]]], asyncio.AbstractEventLoop] = {}
 
     def publish(self, name: str, data: dict[str, object]) -> None:
-        for queue in self._queues:
-            queue.put_nowait((name, data))
+        for queue, loop in list(self._queues.items()):
+            loop.call_soon_threadsafe(queue.put_nowait, (name, data))
 
     @contextmanager
     def subscribe(self) -> Iterator[asyncio.Queue[tuple[str, dict[str, object]]]]:
         queue: asyncio.Queue[tuple[str, dict[str, object]]] = asyncio.Queue()
-        self._queues.add(queue)
+        self._queues[queue] = asyncio.get_running_loop()
         try:
             yield queue
         finally:
-            self._queues.discard(queue)
+            self._queues.pop(queue, None)
 
 
 async def watch(observe: Callable[[], object], changed: Callable[[], None], interval: float) -> None:

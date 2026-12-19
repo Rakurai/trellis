@@ -42,7 +42,7 @@ def test_a_change_commits_a_card_with_its_files_trailers_and_a_render_outside_it
 
     assert (done.returncode, json.loads(done.stdout)) == (0, {"stop_reason": "Reached the goal"})
     message = git(project, "log", "-1", "--format=%B")
-    assert message.startswith("clo-exp: Make it red")
+    assert message.startswith("clo-change: Make it red")
     assert "CLO-Outcome: measured" in message and "CLO-Output-Dir: run-1/exp-001/attempt-001" in message
     assert '"metrics_after"' in message
     assert git(project, "show", "HEAD:goal.yaml") == "axes: []"
