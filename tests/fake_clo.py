@@ -204,8 +204,7 @@ def optimize(arguments: list[str]) -> int:
         return refuse("DIRTY_CHECKOUT", "The checkout has uncommitted changes.")
     branch, instruction = values["branch"], values.get("instruction", "")
     contents = {destination: Path(source).read_bytes() for destination, source in files.items()}
-    steps = script().get("optimize") or [{"do": "commit"}]
-    assert isinstance(steps, list)
+    steps = script().get("optimize", [{"do": "commit"}])
     for step in steps:
         match step["do"]:
             case "fail":
@@ -277,9 +276,9 @@ def main(arguments: list[str]) -> int:
     if handler is None:
         sys.stderr.write(f"unsupported command: {arguments}\n")
         return USAGE
-    rest = arguments[2:]
+    rest = arguments[1:]
     if arguments[1] == "import":  # `comfy-opt import UI.json --output FILE`: the source is positional
-        rest = ["--source", rest[0], *rest[1:]]
+        rest = [rest[0], "--source", rest[1], *rest[2:]]
     return handler(rest)
 
 

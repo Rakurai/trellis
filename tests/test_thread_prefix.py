@@ -1,12 +1,14 @@
 """The write-free read of the first records of a thread's turn log, below what the routes can observe."""
 
 import asyncio
+import json
 import os
 from pathlib import Path
 
 import pytest
 
-from trellis_studio.thread import PrefixHeld, PrefixUnreadable, Thread, read_prefix
+from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.thread import PrefixHeld, PrefixUnreadable, Thread, ThreadView, read_prefix
 
 MESSAGE = '{"kind":"operator_message","id":"m1","text":"hi","sent_at":"2026-12-14T10:00:00Z"}\n'
 START = '{"kind":"reply_started","reply_id":"r1","message_id":"m1","started_at":"2026-12-14T10:00:01Z"}\n'
@@ -81,54 +83,55 @@ def test_a_log_that_cannot_be_read_is_unreadable(tmp_path: Path) -> None:
         read_prefix(directory, 1)
 
 
-def test_a_cut_in_the_middle_of_a_reply_folds_as_a_partial_reply(tmp_path: Path) -> None:
-    directory = log_in(tmp_path, MESSAGE + START + DELTA + END)
-    found = read_prefix(directory, 3)
-    assert isinstance(found, PrefixHeld)
-    copy = tmp_path / "copy"
-    copy.mkdir()
-    (copy / "turns.jsonl").write_bytes(b"".join(found.lines))
+def write_thread(root: Path, thread_id: str, branch: str, log: str, parent: tuple[str, int] | None = None) -> Path:
+    directory = root / thread_id
+    directory.mkdir(parents=True)
+    link = None if parent is None else {"thread_id": parent[0], "count": parent[1]}
+    record = {"format": 1, "thread_id": thread_id, "branch": branch, "session_id": "s", "session_established": True}
+    (directory / "thread.json").write_text(json.dumps({**record, "parent": link}))
+    (directory / "turns.jsonl").write_text(log)
+    return directory
 
-    view = asyncio.run(Thread(copy, tmp_path / "agent", None, thread_id="fabc", title="A fork").fork_view())
 
-    assert (view.id, view.title, view.revision) == ("fabc", "A fork", 3)
-    assert [(e.kind, getattr(e, "state", None), getattr(e, "text", None)) for e in view.entries] == [
+def view_of(directory: Path, tmp_path: Path, branch: str) -> ThreadView:
+    return asyncio.run(Thread(directory, tmp_path / "agent", None, branch=branch).view())
+
+
+def test_a_branch_reads_the_first_entries_of_its_parent_and_then_its_own_and_the_parents_later_ones_stay_out(
+    tmp_path: Path,
+) -> None:
+    other = MESSAGE.replace('"m1"', '"m2"').replace("hi", "later")
+    write_thread(tmp_path, "parent", "main", MESSAGE + START + DELTA + END + other)
+    child = write_thread(tmp_path, "child", "red", MESSAGE.replace('"m1"', '"c1"').replace("hi", "mine"), ("parent", 4))
+
+    view = view_of(child, tmp_path, "red")
+
+    assert (view.parent, view.shared, view.revision) == ("main", 4, 5)
+    assert [(e.kind, e.text) for e in view.entries] == [("operator", "hi"), ("agent", "Hel"), ("operator", "mine")]
+
+
+def test_a_branch_made_from_a_branch_inherits_through_it_and_a_cut_in_a_reply_folds_as_partial(tmp_path: Path) -> None:
+    write_thread(tmp_path, "root", "main", MESSAGE + START + DELTA + END)
+    write_thread(tmp_path, "middle", "a", "", ("root", 3))
+    leaf = write_thread(tmp_path, "leaf", "b", "", ("middle", 3))
+
+    view = view_of(leaf, tmp_path, "b")
+
+    assert (view.parent, view.shared, view.revision) == ("a", 3, 3)
+    assert [(e.kind, getattr(e, "state", None), e.text) for e in view.entries] == [
         ("operator", None, "hi"),
         ("agent", "partial", "Hel"),
     ]
 
 
-def test_an_unreadable_fork_thread_names_its_own_directory(tmp_path: Path) -> None:
-    directory = log_in(tmp_path, "not json\n")
-    thread = Thread(directory, tmp_path / "agent", None, thread_id="fabc", title="A fork")
+def test_a_parent_that_cannot_give_its_prefix_names_the_branch_and_directory_that_cannot_be_read(
+    tmp_path: Path,
+) -> None:
+    write_thread(tmp_path, "parent", "main", MESSAGE)
+    child = write_thread(tmp_path, "child", "red", "", ("parent", 5))
 
-    with pytest.raises(Exception) as failure:
-        asyncio.run(thread.view())
+    with pytest.raises(StudioError) as failure:
+        view_of(child, tmp_path, "red")
 
-    assert "threads/fabc" in str(failure.value) and "A fork" in str(failure.value)
-
-
-DIVIDER = (
-    '{"kind":"fork_divider","origin_attempt_id":"abc123","position":{"kind":"at_revision","revision":3},'
-    '"prefix":{"kind":"copied","records":3}}\n'
-)
-
-
-def test_a_divider_folds_into_an_entry_with_its_origin_and_words_and_belongs_to_no_reply(tmp_path: Path) -> None:
-    directory = log_in(tmp_path, MESSAGE + START + DELTA + DIVIDER)
-
-    view = asyncio.run(Thread(directory, tmp_path / "agent", None, thread_id="fabc", title="A fork").fork_view())
-
-    divider = view.entries[-1].model_dump(mode="json")
-    assert view.revision == 4
-    assert divider["kind"] == "fork_divider"
-    assert divider["origin"] == {"attempt_id": "abc123", "link": "/results/abc123"}
-    assert divider["position"] == {"kind": "at_revision", "revision": 3}
-    assert divider["prefix"]["kind"] == "copied" and divider["prefix"]["records"] == 3 and divider["prefix"]["words"]
-
-
-def test_the_integration_view_never_carries_a_divider(tmp_path: Path) -> None:
-    directory = log_in(tmp_path, DIVIDER)
-
-    with pytest.raises(Exception, match="fork divider"):
-        asyncio.run(Thread(directory, tmp_path / "agent", None).view())
+    assert failure.value.kind is ErrorKind.THREAD_UNREADABLE
+    assert "threads/child" in str(failure.value) and "red" in str(failure.value)

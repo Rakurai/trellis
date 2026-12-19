@@ -59,9 +59,12 @@ def _sdk_loggers() -> list[logging.Logger]:
     return [logging.getLogger(SDK_LOGGER), *below]
 
 
-def build_options(request: ReplyRequest, stderr: Callable[[str], None]) -> ClaudeAgentOptions:
+def build_options(
+    request: ReplyRequest, stderr: Callable[[str], None], model: str | None = None
+) -> ClaudeAgentOptions:
     """The locked-down options for one reply, following the feature specification's agent configuration."""
     return ClaudeAgentOptions(
+        model=model,
         tools=[],
         allowed_tools=ALLOWED_TOOLS,
         mcp_servers={SERVER: tool_server(request.operations)},
@@ -118,8 +121,9 @@ def classify_exception(error: BaseException) -> FailureKind:
 class ClaudeReply:
     """One reply: one SDK client, connected and released inside the task that iterates `events`."""
 
-    def __init__(self, request: ReplyRequest) -> None:
+    def __init__(self, request: ReplyRequest, model: str | None) -> None:
         self._request = request
+        self._model = model
         self._client: ClaudeSDKClient | None = None
         self._interrupt_requested = False
         self._stderr_lines = 0
@@ -141,7 +145,7 @@ class ClaudeReply:
     async def events(self) -> AsyncIterator[ReplyEvent]:
         started = time.monotonic()
         outcome: ReplyEvent | None = None
-        client = ClaudeSDKClient(build_options(self._request, self._count_stderr))
+        client = ClaudeSDKClient(build_options(self._request, self._count_stderr, self._model))
         sdk_logs = _sdk_loggers()
         suppress = _SuppressRecords()
         for sdk_log in sdk_logs:
@@ -189,11 +193,15 @@ class ClaudeReply:
 
 
 class ClaudeAgentRuntime(AgentRuntime):
-    """The real runtime, wired at the composition root. Routine tests never construct it."""
+    """The real runtime, wired at the composition root. Routine tests never construct it. The SDK inherits
+    ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL from the environment."""
+
+    def __init__(self, model: str | None = None) -> None:
+        self._model = model
 
     async def start_reply(self, request: ReplyRequest) -> AgentReply:
         await asyncio.to_thread(self._prepare_state, request)
-        return ClaudeReply(request)
+        return ClaudeReply(request, self._model)
 
     @staticmethod
     def _prepare_state(request: ReplyRequest) -> None:

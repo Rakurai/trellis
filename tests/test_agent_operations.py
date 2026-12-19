@@ -1,393 +1,181 @@
-"""What the Studio Agent can read and write: its operations, observed through real routes and real Git.
-
-The fake at the agent boundary calls each operation as a tool call would; everything behind it is the studio's own.
-"""
+"""The Studio Agent's operations over a real project: what it can read, and the one write, `write_card`, with the
+refusals that tell it what to change. Calls arrive through the agent boundary's fake, as a tool call does."""
 
 import json
-import logging
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
 
-import pytest
+from card_support import GOAL, card_arguments, cards, open_card, submit, wait_for_state
+from clo_support import FakeClo, optimize, wait_until
+from conftest import git, make_project
+from fake_agent import FakeAgent, FakeReply
+from fake_clo import PNG
+from studio_server import Studio
+from thread_support import PNG as UPLOADED
+from thread_support import attach, send
 
-from agent_support import (
-    Session,
-    StartServer,
-    complete_draft,
-    draft_input,
-    identifier,
-    refs,
-    start_session,
-    stored_workflow,
-    workflow_document,
-)
-from conftest import git
-from proposal_support import (
-    PROPOSAL_REF,
-    VERSIONS,
-    FakeNodeTypes,
-    complete_body,
-    save_body,
-    saved,
-    version_ids,
-    workflow_text,
-)
-from thread_support import PNG, attach, entries, repository_state
-from trellis_studio.agent.operations import OPERATION_NAMES
-
-AGENT_IDENTITY = "Trellis Studio Agent <studio-agent@localhost>"
-INCOMPLETE = {
-    ("slot_unbound", "Structure"),
-    ("seeds_missing", "seeds"),
-    ("output_count_invalid", "output count"),
-    ("no_score_axis", "evaluation"),
-}
+StartServer = Callable[..., Studio]
 
 
-def problem_pairs(readiness: object) -> set[tuple[str, str]]:
-    assert isinstance(readiness, dict) and readiness["kind"] == "incomplete"
-    return {(problem["code"], problem["subject"]) for problem in readiness["problems"]}
+def replying(start_server: StartServer, project: Path) -> tuple[Studio, FakeReply]:
+    agent = FakeAgent()
+    studio = start_server(project, agent)
+    send(studio.http, "Hello")
+    return studio, agent.reply()
 
 
-def view(session: Session, version_id: str) -> dict[str, object]:
-    response = session.http.get(f"{VERSIONS}/{version_id}")
-    assert response.status_code == 200, response.text
-    body: dict[str, object] = response.json()
-    return body
-
-
-def test_the_agent_lists_each_reference_with_its_original_purpose_file_name_and_media_type(
+def test_the_agent_lists_and_reads_cards_files_and_images_as_the_project_recorded_them(
     start_server: StartServer, tmp_path: Path
 ) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    purpose = "Warm sunset tones, but keep the horizon cool & quiet."
-    attached = attach(session.http, purpose, filename="dusk.png").json()
+    project = make_project(tmp_path / "project")
+    goal = tmp_path / "goal.yaml"
+    goal.write_text("axes: []\n")
+    optimize(project, "main", "--instruction", "Make it red", "--file", f"goal.yaml={goal}")
+    _, reply = replying(start_server, project)
+    sha = git(project, "rev-parse", "HEAD")
 
-    result = session.reply.call("list_references")
+    listed = reply.call("list_cards", {"branch": None}).content
+    card = reply.call("read_card", {"sha": sha}).content
+    file = reply.call("read_file", {"rev": "main", "path": "goal.yaml", "offset": None}).content
+    image = reply.call("read_image", {"sha": sha, "n": 0})
+    none = reply.call("read_card", {"sha": None}).content
 
-    assert result.refused is False
-    (listed,) = cast(list[dict[str, Any]], result.content["references"])
-    assert {key: listed[key] for key in ("id", "purpose", "filename", "media_type")} == {
-        "id": attached["id"],
-        "purpose": purpose,
-        "filename": "dusk.png",
-        "media_type": "image/png",
+    assert [(c["sha"], c["title"]) for c in listed["cards"]] == [(sha, "Make it red")]  # type: ignore[attr-defined]
+    assert card["title"] == "Make it red" and card["goal_yaml"] == "axes: []\n"
+    assert (file["text"], file["next_offset"]) == ("axes: []\n", None)
+    assert image.image is not None and image.image.data == PNG and image.content["media_type"] == "image/png"
+    assert none == {"kind": "none"}
+
+
+def test_a_long_file_is_read_in_pages_the_agent_can_continue(start_server: StartServer, tmp_path: Path) -> None:
+    project = make_project(tmp_path / "project")
+    long = tmp_path / "workflow.json"
+    long.write_text("x" * 120_000)
+    optimize(project, "main", "--file", f"workflow.json={long}")
+    _, reply = replying(start_server, project)
+
+    first = reply.call("read_file", {"rev": "main", "path": "workflow.json", "offset": None}).content
+    last = reply.call("read_file", {"rev": "main", "path": "workflow.json", "offset": 100_000}).content
+
+    assert (len(str(first["text"])), first["next_offset"], first["total_characters"]) == (50_000, 50_000, 120_000)
+    assert (len(str(last["text"])), last["next_offset"]) == (20_000, None)
+
+
+def test_a_read_of_something_that_is_not_there_is_refused_in_words(start_server: StartServer, tmp_path: Path) -> None:
+    _, reply = replying(start_server, make_project(tmp_path / "project"))
+
+    refusals = [
+        reply.call("read_card", {"sha": "a" * 40}),
+        reply.call("read_file", {"rev": "main", "path": "goal.yaml", "offset": None}),
+        reply.call("read_file", {"rev": "nope", "path": "goal.yaml", "offset": None}),
+        reply.call("read_attachment", {"id": "f" * 32, "offset": None}),
+        reply.call("list_cards", {"branch": "nope"}),
+    ]
+
+    assert all(r.refused and r.content["kind"] == "refused" and r.content["message"] for r in refusals)
+
+
+def test_the_agent_reads_an_attachment_as_an_image_or_as_pages_of_text(
+    start_server: StartServer, tmp_path: Path
+) -> None:
+    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+    picture = attach(studio.http).json()
+    notes = attach(studio.http, b"line one", "notes.txt").json()
+
+    image = reply.call("read_attachment", {"id": picture["id"], "offset": None})
+    text = reply.call("read_attachment", {"id": notes["id"], "offset": None})
+
+    assert image.image is not None and image.image.data == UPLOADED
+    assert text.content == {
+        "kind": "text", "name": "notes.txt", "text": "line one", "offset": 0, "next_offset": None,
+        "total_characters": 8,
     }
-    assert PNG[8:].decode() not in json.dumps(result.content)
 
 
-def two_slot_workflow() -> dict[str, object]:
-    """A UI-format workflow with two titled image inputs, Structure feeding the saved output and Palette beside it."""
-    document = workflow_document(last_node_id=9)
-    nodes = document["nodes"]
-    assert isinstance(nodes, list)
-    palette = {"id": 9, "type": "LoadImage", "title": "Palette", "inputs": [], "outputs": []}
-    return document | {"nodes": [*nodes, palette]}
-
-
-def test_an_agent_that_reads_the_purposes_drafts_each_reference_into_its_intended_slot(
+def test_write_card_stores_the_whole_card_as_a_draft_and_a_later_write_replaces_it(
     start_server: StartServer, tmp_path: Path
 ) -> None:
-    """The operator names no file; the fake agent chooses by the free-text purpose alone."""
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    structure = attach(session.http, "the lighthouse outline").json()["id"]
-    palette = attach(session.http, "warm sunset tones").json()["id"]
+    studio, reply = replying(start_server, make_project(tmp_path / "project"))
 
-    listed = cast(list[dict[str, Any]], session.reply.call("list_references").content["references"])
-    by_purpose = {item["purpose"]: item["id"] for item in listed}
-    drafted = session.reply.call(
-        "draft_run_config",
-        draft_input(
-            workflow=two_slot_workflow(),
-            bindings=[
-                (by_purpose["warm sunset tones"], "Palette"),
-                (by_purpose["the lighthouse outline"], "Structure"),
-            ],
-        ),
-    )
+    written = reply.call("write_card", card_arguments())
+    replaced = reply.call("write_card", card_arguments(change="Make it blue", goal=None))
 
-    assert drafted.refused is False, drafted.content
-    config = view(session, str(drafted.content["version_id"]))["run_config"]
-    assert isinstance(config, dict)
-    assert sorted(config["bindings"], key=lambda binding: binding["slot"]) == [
-        {"reference_id": palette, "purpose": "warm sunset tones", "slot": "Palette"},
-        {"reference_id": structure, "purpose": "the lighthouse outline", "slot": "Structure"},
+    assert not written.refused and written.content["kind"] == "written"
+    card = open_card(studio.http)
+    assert card is not None
+    assert (card["state"], card["kind"], card["change"], card["goal"]) == ("draft", "change", "Make it blue", None)
+    assert not replaced.refused and GOAL["axes"][0]["description"] not in json.dumps(card)  # type: ignore[index]
+
+
+def test_write_card_stores_the_goal_in_words_for_the_operator(start_server: StartServer, tmp_path: Path) -> None:
+    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+
+    reply.call("write_card", card_arguments())
+
+    card = open_card(studio.http)
+    assert card is not None and card["goal_words"] == [
+        "Score red: The image looks red (weight 1).",
+        "Must show a lighthouse.",
     ]
 
 
-def test_a_draft_is_a_full_save_in_the_version_store_attributed_to_the_agent(
+def test_write_card_refuses_what_could_not_be_submitted_and_says_which_field_to_change(
     start_server: StartServer, tmp_path: Path
 ) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    reference = attach(session.http, "structure").json()["id"]
-    first = saved(session.http, save_body(workflow_text()))
+    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+    attached = attach(studio.http).json()
+    bad_weight = {"axes": [{"name": "red", "description": "Red", "weight": 0}]}
+    twice = {"axes": [{"name": "a", "description": "A", "weight": 1}, {"name": "a", "description": "B", "weight": 1}]}
+    unknown = [{"attachment_id": "f" * 32, "dest": "workflow.json"}]
+    outside = [{"attachment_id": attached["id"], "dest": "../escape.png"}]
 
-    result = session.reply.call("draft_run_config", complete_draft(reference, based_on=identifier(first)))
-
-    assert result.refused is False
-    assert result.content["kind"] == "saved" and result.content["created"] is True
-    drafted = str(result.content["version_id"])
-    assert result.content["readiness"] == {"kind": "ready"}
-    assert version_ids(session.http) == [drafted, identifier(first)]
-    assert git(session.project, "rev-parse", PROPOSAL_REF) == drafted
-    assert git(session.project, "log", "-1", "--format=%an <%ae>", drafted) == AGENT_IDENTITY
-    assert git(session.project, "log", "-1", "--format=%an <%ae>", identifier(first)) == "Trellis <trellis@localhost>"
-    shown = view(session, drafted)
-    assert shown["source"] == "agent" and shown["readiness"] == {"kind": "ready"}
-    config = shown["run_config"]
-    assert isinstance(config, dict)
-    assert config["bindings"] == [{"reference_id": reference, "purpose": "structure", "slot": "Structure"}]
-    assert config["intended_change"] == {"kind": "baseline_only"}
-    assert config["budget"] == {"seeds": [11, 12], "output_count": 2}
-    assert [check["id"] for check in config["evaluation"]["checks"]] == ["prompt-adherence", "style-median"]
-    assert stored_workflow(session.project, drafted)["nodes"] == workflow_document()["nodes"]
-
-
-def test_an_incomplete_draft_is_saved_and_every_missing_piece_is_named(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-
-    result = session.reply.call("draft_run_config", draft_input(workflow=workflow_document()))
-
-    assert result.refused is False and result.content["kind"] == "saved"
-    assert problem_pairs(result.content["readiness"]) == INCOMPLETE
-    drafted = str(result.content["version_id"])
-    assert problem_pairs(view(session, drafted)["readiness"]) == INCOMPLETE
-    assert session.http.get(VERSIONS).json()["versions"][0]["readiness"]["kind"] == "incomplete"
-
-
-def test_a_draft_that_changes_nothing_creates_no_version(start_server: StartServer, tmp_path: Path) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    reference = attach(session.http, "structure").json()["id"]
-    operator = saved(session.http, complete_body(reference, workflow=json.dumps(workflow_document(), indent=1)))
-
-    same_workflow = session.reply.call("draft_run_config", complete_draft(reference, based_on=identifier(operator)))
-    kept_workflow = session.reply.call(
-        "draft_run_config", complete_draft(reference, based_on=identifier(operator)) | {"workflow": None}
-    )
-
-    for result in (same_workflow, kept_workflow):
-        assert result.refused is False
-        assert result.content["kind"] == "saved" and result.content["created"] is False
-        assert result.content["version_id"] == identifier(operator)
-    assert version_ids(session.http) == [identifier(operator)]
-    assert view(session, identifier(operator))["source"] == "operator"
-
-
-def test_stale_link_counters_are_normalized_before_the_workflow_is_checked_and_stored(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    document = workflow_document(last_link_id=1, last_node_id=2)
-    document["links"] = [[3, 4, 0, 8, 0, "IMAGE"]]
-    document["nodes"][0]["outputs"][0]["links"] = [3]  # type: ignore[index]
-    document["nodes"][1]["inputs"][0]["link"] = 3  # type: ignore[index]
-
-    result = session.reply.call("draft_run_config", draft_input(workflow=document))
-
-    assert result.refused is False and result.content["kind"] == "saved"
-    stored = stored_workflow(session.project, str(result.content["version_id"]))
-    assert (stored["last_link_id"], stored["last_node_id"]) == (3, 8)
-    assert (stored["nodes"], stored["links"]) == (document["nodes"], document["links"])
-
-
-def test_a_workflow_given_as_json_text_is_checked_like_one_given_as_an_object(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-
-    result = session.reply.call("draft_run_config", draft_input(workflow=json.dumps(workflow_document())))
-
-    assert result.refused is False and result.content["kind"] == "saved"
-    assert stored_workflow(session.project, str(result.content["version_id"]))["nodes"] == workflow_document()["nodes"]
-
-
-@pytest.mark.parametrize(
-    ("workflow", "explains"),
-    [
-        ("this is not json", "UI"),
-        ({"3": {"class_type": "KSampler", "inputs": {}}}, "API format"),
-    ],
-)
-def test_a_workflow_that_is_not_ui_format_is_refused_with_an_explanation_and_creates_no_version(
-    start_server: StartServer, tmp_path: Path, workflow: object, explains: str
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    before = (repository_state(session.project), refs(session.project))
-
-    result = session.reply.call("draft_run_config", draft_input(workflow=workflow))
-
-    assert result.refused is True
-    assert result.content["kind"] == "refused" and result.content["reason"] == "workflow_invalid"
-    assert explains in str(result.content["message"])
-    assert version_ids(session.http) == []
-    assert (repository_state(session.project), refs(session.project)) == before
-
-
-@pytest.mark.parametrize(
-    "damage",
-    [
-        {"checks": [{"id": "c1", "label": "x", "kind": "CANARY-KIND-31", "scope": "per_output"}]},
-        {"output_count": "CANARY-COUNT-31"},
-        {"seeds": ["CANARY-SEED-31"]},
-        {"surprise": "CANARY-FIELD-31"},
-    ],
-)
-def test_malformed_draft_input_is_refused_at_the_boundary_and_its_values_are_never_echoed(
-    start_server: StartServer, tmp_path: Path, damage: dict[str, object]
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-
-    result = session.reply.call("draft_run_config", draft_input(workflow=workflow_document()) | damage)
-
-    assert result.refused is True and result.content["reason"] == "invalid_input"
-    assert str(result.content["message"]).strip()
-    assert "CANARY" not in json.dumps(result.content)
-    assert "CANARY" not in json.dumps(entries(session.http))
-    assert version_ids(session.http) == []
-
-
-def test_a_draft_must_revise_the_newest_version_and_a_stale_one_is_refused_without_a_version(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    first = saved(session.http, save_body(workflow_text()))
-
-    blind = session.reply.call("draft_run_config", draft_input())
-    revised = session.reply.call("draft_run_config", draft_input(based_on=identifier(first), seeds=[1]))
-    newer = saved(session.http, save_body(None, seeds=[2]))
-    stale = session.reply.call("draft_run_config", draft_input(based_on=str(revised.content["version_id"]), seeds=[9]))
-
-    assert blind.refused is True and blind.content["reason"] == "proposal_changed"
-    assert revised.refused is False and revised.content["created"] is True
-    assert stale.refused is True and stale.content["reason"] == "proposal_changed"
-    assert identifier(newer)[:7] in str(stale.content["message"])
-    assert version_ids(session.http)[0] == identifier(newer)
-    assert len(version_ids(session.http)) == 3
-
-
-def test_reading_a_version_gives_its_run_config_and_a_light_workflow_summary_that_leads_to_the_original_text(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    document = workflow_document()
-    prompt = "Golden-hour lighthouse, caf\u00e9 \u706f\u53f0"
-    path = "/home/me/models/Mon mod\u00e8le.safetensors"
-    document["nodes"].append(  # type: ignore[attr-defined]
-        {
-            "id": 9,
-            "type": "KSampler",
-            "title": "Sampler with a title",
-            "inputs": [],
-            "outputs": [],
-            "widgets_values": [prompt, 20, True, 0.5, path],
-        }
-    )
-    stored = json.dumps(document)
-    first = saved(session.http, save_body(stored, seeds=[4], output_count=1))
-
-    result = session.reply.call("read_proposal_version", {"version_id": None})
-    original = session.reply.call("read_workflow_text", {"version_id": None, "offset": None})
-
-    assert result.refused is False and result.content["kind"] == "version"
-    assert result.content["id"] == identifier(first) and result.content["source"] == "operator"
-    assert result.content["readiness"] == first["readiness"]
-    assert result.content["run_config"] == first["run_config"]
-    summary = result.content["workflow"]
-    assert isinstance(summary, dict)
-    assert summary["image_slots"] == ["Structure"]
-    nodes = {node["id"]: node for node in summary["nodes"]}
-    assert nodes["4"] == {"id": "4", "type": "LoadImage", "title": "Structure", "widget_values": []}
-    assert nodes["9"]["title"] == "Sampler with a title"
-    assert nodes["9"]["widget_values"] == [prompt, 20, True, 0.5, path]
-    assert summary["links"] == [{"from_node": "4", "to_node": "8", "type": "IMAGE"}]
-    assert original.refused is False
-    text = str(original.content["text"])
-    assert summary["original_characters"] == len(stored)
-    assert text == stored  # json.dumps escapes the Unicode, so the exact stored string is the comparison
-    parsed_nodes = {str(node["id"]): node for node in json.loads(text)["nodes"]}
-    assert parsed_nodes["9"]["widgets_values"] == [prompt, 20, True, 0.5, path]
-
-
-def test_no_operation_the_agent_can_call_changes_main_the_working_tree_or_any_ref_but_the_proposal_for_a_draft(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    reference = attach(session.http, "structure").json()["id"]
-    first = saved(session.http, save_body(workflow_text()))
-    calls: dict[str, tuple[object | None, bool]] = {
-        "list_references": (None, False),
-        "read_proposal_version": ({"version_id": identifier(first)}, False),
-        "draft_run_config": (complete_draft(reference, based_on=identifier(first)), True),
-        "read_result": ({"attempt_id": "0" * 32}, False),
-        "list_main_revisions": (None, False),
-        "list_forks": (None, False),
-        "list_installed_resources": ({"kind": None}, False),
-        "read_workflow_text": ({"version_id": identifier(first), "offset": None}, False),
-        "read_main_revision": ({"number": 1}, False),
-        "read_image": ({"reference_id": reference, "attempt_id": None, "slot_id": None}, False),
+    refusals = {
+        "goal.axes.0.weight": reply.call("write_card", card_arguments(goal=bad_weight)),
+        "listed twice": reply.call("write_card", card_arguments(goal=twice)),
+        "no attachment": reply.call("write_card", card_arguments(files=unknown)),
+        "not a place": reply.call("write_card", card_arguments(files=outside)),
+        "needs an instruction": reply.call("write_card", card_arguments(change="  ")),
+        "cannot run on Main": reply.call("write_card", card_arguments(kind="experiment")),
+        "not valid": reply.call("write_card", {"kind": "change"}),
     }
-    assert set(calls) == set(OPERATION_NAMES)
-    unchanged = repository_state(session.project)
-    refs_before = refs(session.project)
 
-    for name, (arguments, writes) in calls.items():
-        before = refs(session.project)
-        result = session.reply.call(name, arguments)
-
-        # No attempt and no Main revision exist here, which is refused in words.
-        assert result.refused is (name in {"read_result", "read_main_revision"}), name
-        after = refs(session.project)
-        assert {ref for ref in after if after[ref] != before.get(ref)} == ({PROPOSAL_REF} if writes else set()), name
-        assert repository_state(session.project) == unchanged, name
-
-    final = refs(session.project)
-    assert {ref for ref in final if final[ref] != refs_before.get(ref)} == {PROPOSAL_REF}
+    for expected, result in refusals.items():
+        assert result.refused and expected in str(result.content["message"]), expected
+    assert open_card(studio.http) is None
 
 
-def test_operations_refuse_once_their_reply_has_ended_and_change_nothing(
-    start_server: StartServer, tmp_path: Path
+def test_write_card_is_refused_on_a_running_card_and_re_drafts_a_failed_one(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    with session.studio.events() as stream:
-        session.reply.complete()
-        stream.wait_for_revision(3)
+    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+    fake_clo.script(optimize=[{"do": "hold"}])
+    reply.call("write_card", card_arguments())
+    submit(studio.http).raise_for_status()
+    fake_clo.wait_until_holding()
 
-    result = session.reply.call("draft_run_config", draft_input(workflow=workflow_document()))
+    while_running = reply.call("write_card", card_arguments(change="Other"))
+    fake_clo.release()
+    wait_for_state(studio.http, "failed")
+    redrafted = reply.call("write_card", card_arguments(change="Other"))
 
-    assert result.refused is True and result.content["reason"] == "unavailable"
-    assert version_ids(session.http) == []
-    assert [entry["state"] for entry in entries(session.http) if entry["kind"] == "agent"] == ["completed"]
+    assert while_running.refused and "running" in str(while_running.content["message"])
+    assert not redrafted.refused
+    card = open_card(studio.http)
+    assert card is not None and (card["state"], card["change"], card["error"]) == ("draft", "Other", None)
 
 
-def test_nothing_the_agent_sends_or_reads_is_logged_beyond_operation_names_and_counts(
-    start_server: StartServer, tmp_path: Path, caplog: pytest.LogCaptureFixture
+def test_the_agent_has_no_tool_that_submits_and_its_calls_end_with_its_reply(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
-    caplog.set_level(logging.DEBUG)
-    session = start_session(start_server, tmp_path, FakeNodeTypes())
-    reference = attach(session.http, "structure").json()["id"]
-    document = workflow_document()
-    document["nodes"][0]["widgets_values"] = ["CANARY-WIDGET-77"]  # type: ignore[index]
-    draft = complete_draft(reference, workflow=document)
-    draft["checks"][0]["label"] = "CANARY-LABEL-77"  # type: ignore[index]
+    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+    reply.call("write_card", card_arguments())
+    reply.complete()
+    wait_until(lambda: cards(studio.http)["open"] is not None, "the card")
 
-    session.reply.call("list_references")
-    session.reply.call("read_result", {"attempt_id": "CANARY-ATTEMPT-77"})
-    session.reply.call("list_main_revisions")
-    session.reply.call("list_forks")
-    session.reply.call("list_installed_resources", {"kind": None})
-    saved_draft = session.reply.call("draft_run_config", draft)
-    session.reply.call("read_proposal_version", {"version_id": None})
-    original = session.reply.call("read_workflow_text", {"version_id": None, "offset": None})
-    session.reply.call("read_main_revision", {"number": 1})
-    session.reply.call("read_image", {"reference_id": reference, "attempt_id": None, "slot_id": None})
-    malformed = draft_input(based_on=str(saved_draft.content["version_id"])) | {"seeds": "CANARY-BAD-77"}
-    session.reply.call("draft_run_config", malformed)
+    wait_until(lambda: not studio.agent or len(studio.agent.requests) == 1, "the reply")
+    after = reply.call("write_card", card_arguments(change="Late"))
 
-    assert saved_draft.refused is False
-    assert "CANARY-WIDGET-77" in str(original.content["text"])  # read in full, and still never logged
-    assert "CANARY" not in caplog.text
-    assert "CANARY" not in json.dumps(entries(session.http))
-    for name in OPERATION_NAMES:
-        assert any(name in record.getMessage() for record in caplog.records), name
+    assert fake_clo.calls("clo", "optimize") == []
+    assert after.refused and after.content["reason"] == "unavailable"
+    card = open_card(studio.http)
+    assert card is not None and card["change"] == "Make it red"

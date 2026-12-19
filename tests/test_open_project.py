@@ -1,4 +1,5 @@
-"""Opening an existing project: real routes and real git; every refusal is distinct and changes nothing."""
+"""Opening and creating a project: real routes, real git and the fake `clo`; every refusal is distinct and changes
+nothing."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -7,8 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from conftest import MARKER_FILE, git, make_project
-from project_support import snapshot
+from clo_support import FakeClo
+from conftest import git, make_project
+from thread_support import repository_state
 
 Populate = Callable[[Path], None]
 
@@ -17,28 +19,55 @@ def open_project(client: TestClient, directory: Path | str) -> Response:
     return client.post("/api/projects/open", json={"directory": str(directory)})
 
 
-def test_opening_a_project_shows_the_same_workspace_state_as_a_created_one(
-    client: TestClient, tmp_path: Path
-) -> None:
+def test_opening_a_project_shows_it_as_the_open_project_with_no_cards_yet(client: TestClient, tmp_path: Path) -> None:
     target = make_project(tmp_path / "lighthouse")
 
     response = open_project(client, target)
 
-    expected_project = {
-        "name": "lighthouse",
-        "path": str(target.resolve()),
-        "main": {"kind": "empty", "revision_count": 0},
-        "read_only": False,
-    }
-    assert response.status_code == 200
-    assert response.json() == expected_project
-    assert client.get("/api/studio").json()["project"] == expected_project
-    assert client.get("/api/project/conversations/integration").json() == {
-        "id": "integration",
-        "title": "Integration",
-        "revision": 0,
-        "entries": [],
-    }
+    expected = {"name": "lighthouse", "path": str(target.resolve())}
+    assert response.status_code == 200 and response.json() == expected
+    assert client.get("/api/studio").json()["project"] == expected
+    branches = client.get("/api/project/branches").json()
+    assert [(b["name"], b["main"], b["running"]) for b in branches["branches"]] == [("main", True, False)]
+    assert branches["run"] is None
+    assert client.get("/api/project/branches/main/cards").json()["cards"] == []
+
+
+def test_creating_a_project_runs_clo_start_and_leaves_a_setup_commit_that_is_not_a_card(
+    client: TestClient, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    target = tmp_path / "created"
+
+    response = client.post("/api/projects", json={"directory": str(target)})
+
+    assert response.status_code == 201 and response.json()["name"] == "created"
+    (call,) = fake_clo.calls("clo", "start")
+    assert call["argv"] == ["start", "--platform", "comfy-opt", "--project", "created"]
+    assert git(target, "log", "--format=%s") == "clo: start"
+    assert client.get("/api/project/branches/main/cards").json()["cards"] == []
+    assert git(target, "status", "--porcelain") == ""
+
+
+def test_a_refused_start_is_reported_in_clos_words_and_opens_nothing(
+    client: TestClient, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    fake_clo.script(start={"fail": {"code": "START_REFUSED", "message": "The directory is not fit to start."}})
+
+    response = client.post("/api/projects", json={"directory": str(tmp_path / "created")})
+
+    assert response.status_code == 422
+    assert response.json()["error"] == {"kind": "start_refused", "message": "The directory is not fit to start."}
+    assert client.get("/api/studio").json()["project"] is None
+
+
+def test_creating_in_a_directory_with_files_is_refused_and_leaves_them(client: TestClient, tmp_path: Path) -> None:
+    (tmp_path / "taken").mkdir()
+    (tmp_path / "taken" / "notes.txt").write_text("keep me\n")
+
+    response = client.post("/api/projects", json={"directory": str(tmp_path / "taken")})
+
+    assert (response.status_code, response.json()["error"]["kind"]) == (409, "directory_not_empty")
+    assert (tmp_path / "taken" / "notes.txt").read_text() == "keep me\n"
 
 
 def test_a_trailing_slash_or_symlinked_path_opens_the_project_at_its_resolved_location(
@@ -65,7 +94,7 @@ def refuse_plain_directory(root: Path) -> Path:
     return plain
 
 
-def refuse_repository_without_marker(root: Path) -> Path:
+def refuse_repository_without_manifest(root: Path) -> Path:
     repository = root / "unmarked"
     repository.mkdir()
     git(repository, "init", "-b", "main")
@@ -76,17 +105,9 @@ def refuse_repository_without_marker(root: Path) -> Path:
 
 
 def refuse_directory_inside_a_project(root: Path) -> Path:
-    project = make_project(root / "outer")
-    inside = project / "inside"
+    inside = make_project(root / "outer") / "inside"
     inside.mkdir()
     return inside
-
-
-def refuse_marker_without_repository(root: Path) -> Path:
-    marked = root / "marker-only"
-    marked.mkdir()
-    (marked / MARKER_FILE).write_text('{"format": 1}\n')
-    return marked
 
 
 @pytest.mark.parametrize(
@@ -94,9 +115,8 @@ def refuse_marker_without_repository(root: Path) -> Path:
     [
         (refuse_missing, 404, "directory_missing"),
         (refuse_plain_directory, 422, "not_a_trellis_project"),
-        (refuse_repository_without_marker, 422, "not_a_trellis_project"),
+        (refuse_repository_without_manifest, 422, "not_a_trellis_project"),
         (refuse_directory_inside_a_project, 422, "not_a_trellis_project"),
-        (refuse_marker_without_repository, 422, "not_a_trellis_project"),
     ],
 )
 def test_a_directory_that_is_not_an_openable_project_is_refused_in_words_and_left_unchanged(
@@ -105,7 +125,7 @@ def test_a_directory_that_is_not_an_openable_project_is_refused_in_words_and_lef
     root = tmp_path / "root"
     root.mkdir()
     target = prepare(root)
-    before = snapshot(root)
+    before = sorted(root.rglob("*"))
 
     response = open_project(client, target)
 
@@ -113,29 +133,9 @@ def test_a_directory_that_is_not_an_openable_project_is_refused_in_words_and_lef
     error = response.json()["error"]
     assert error["kind"] == kind
     assert str(target) in error["message"]
-    assert snapshot(root) == before
+    assert sorted(root.rglob("*")) == before
     assert client.get("/api/studio").json()["project"] is None
-    assert client.get("/api/project/conversations/integration").status_code == 409
-
-
-@pytest.mark.parametrize(
-    "marker", ["not json", '{"format": 2}']
-)
-def test_a_marker_the_studio_cannot_accept_is_reported_as_a_marker_problem_and_nothing_opens(
-    client: TestClient, tmp_path: Path, marker: str
-) -> None:
-    target = make_project(tmp_path / "project")
-    (target / MARKER_FILE).write_text(marker)
-    git(target, "add", MARKER_FILE)
-    git(target, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-m", "change marker")
-    before = snapshot(target)
-
-    response = open_project(client, target)
-
-    assert response.status_code == 422
-    assert response.json()["error"]["kind"] == "project_marker_invalid"
-    assert snapshot(target) == before
-    assert client.get("/api/studio").json()["project"] is None
+    assert client.get("/api/project/branches").status_code == 409
 
 
 def test_a_path_that_is_a_file_or_is_relative_is_refused_as_an_invalid_directory(
@@ -143,11 +143,23 @@ def test_a_path_that_is_a_file_or_is_relative_is_refused_as_an_invalid_directory
 ) -> None:
     a_file = tmp_path / "a-file"
     a_file.write_bytes(b"data")
-    monkeypatch.chdir(make_project(tmp_path / "project"))
+    project = make_project(tmp_path / "project")
+    monkeypatch.chdir(project)
+    before = repository_state(project)
 
     for directory in (str(a_file), ".", "relative/path", ""):
         response = open_project(client, directory)
         assert response.status_code == 422
         assert response.json()["error"]["kind"] == "invalid_directory"
-    assert a_file.read_bytes() == b"data"
+    assert a_file.read_bytes() == b"data" and repository_state(project) == before
     assert client.get("/api/studio").json()["project"] is None
+
+
+def test_the_studio_names_the_required_variables_that_are_not_set(
+    make_client: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert make_client().get("/api/studio").json()["missing_settings"] == ["ANTHROPIC_API_KEY"]
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "set")
+    assert make_client().get("/api/studio").json()["missing_settings"] == []

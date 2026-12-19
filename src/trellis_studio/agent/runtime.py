@@ -30,8 +30,6 @@ class PriorAgentReply:
     text: str
     cut_off: bool
     """True when the reply did not complete."""
-    saved_versions: tuple[str, ...]
-    """The ids of the versions the reply's drafts created."""
 
 
 PriorTurn = PriorOperatorMessage | PriorAgentReply
@@ -50,6 +48,8 @@ class ReplyRequest:
     """The project's agent state directory inside `.git/trellis-studio/`."""
     operations: AgentOperations
     """What the agent can call during this reply. They refuse once the reply has ended."""
+    branch: str
+    """The branch the operator is talking about; the conversation, its open card and its files are this branch's."""
     history: tuple[PriorTurn, ...] = ()
     """The conversation's earlier turns, given only when the session is rebuilt rather than resumed."""
 

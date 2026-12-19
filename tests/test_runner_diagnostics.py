@@ -17,8 +17,8 @@ from claude_agent_sdk import ClaudeAgentOptions
 
 from trellis_studio.agent import claude_runtime
 from trellis_studio.agent.claude_runtime import ClaudeReply
+from trellis_studio.agent.operations import NoOperations
 from trellis_studio.agent.runtime import Failed, FailureKind, ReplyRequest
-from trellis_studio.agent.studio_operations import NoOperations
 
 CANARY = "RUNNER-DIAGNOSTIC-7f3a9c1e"
 
@@ -50,13 +50,15 @@ def test_a_runner_that_fails_puts_no_part_of_its_text_in_an_event_an_error_or_a_
     runner = stub_runner(tmp_path, script)
     real = claude_runtime.build_options
 
-    def with_stub_runner(request: ReplyRequest, stderr: Callable[[str], None]) -> ClaudeAgentOptions:
-        return dataclasses.replace(real(request, stderr), cli_path=str(runner))
+    def with_stub_runner(
+        request: ReplyRequest, stderr: Callable[[str], None], model: str | None = None
+    ) -> ClaudeAgentOptions:
+        return dataclasses.replace(real(request, stderr, model), cli_path=str(runner))
 
     monkeypatch.setattr(claude_runtime, "build_options", with_stub_runner)
 
     async def scenario() -> list[object]:
-        return await asyncio.wait_for(collect(ClaudeReply(prepared(tmp_path / "state"))), 60)
+        return await asyncio.wait_for(collect(ClaudeReply(prepared(tmp_path / "state"), None)), 60)
 
     events = asyncio.run(scenario())
 
@@ -75,4 +77,5 @@ def prepared(state: Path) -> ReplyRequest:
         resume=False,
         state_dir=state,
         operations=NoOperations(),
+        branch="main",
     )

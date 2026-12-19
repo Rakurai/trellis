@@ -1,14 +1,14 @@
-"""A conversation thread: its stored record, its append-only turn log, its replies and its change notification.
+"""A branch's conversation: its stored record, its append-only turn log, its replies and its change notification.
 
-The Integration thread and each fork's thread are the same object over their own directory. This module also owns the
-write-free read of the first records of a thread's log, which is how a fork copies its source."""
+A branch made from a card reads its parent's first records and then its own, so nothing is copied. This module owns
+the write-free read of the first records of a log, which is how the shared prefix is read."""
 
 import asyncio
 import logging
 import os
 import time
 import uuid
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -17,6 +17,7 @@ from typing import Annotated, BinaryIO, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, TypeAdapter, ValidationError
 
+from trellis_studio.agent.operations import NoOperations, ReplyOperations
 from trellis_studio.agent.runtime import (
     AgentReply,
     AgentRuntime,
@@ -31,21 +32,11 @@ from trellis_studio.agent.runtime import (
     SessionStarted,
     TextDelta,
 )
-from trellis_studio.agent.studio_operations import (
-    DraftOutcome,
-    DraftRecorder,
-    DraftSavedOutcome,
-    NoOperations,
-    ReplyOperations,
-)
 from trellis_studio.atomic_file import write_json_atomically
-from trellis_studio.conversation_position import ConversationPosition
 from trellis_studio.errors import ErrorKind, StudioError
 
 logger = logging.getLogger("trellis_studio")
 
-THREAD_ID = "integration"
-INTEGRATION_TITLE = "Integration"
 _THREAD_FILE = "thread.json"
 _LOG_FILE = "turns.jsonl"
 
@@ -78,34 +69,12 @@ class Failure(BaseModel):
     what_still_works: str
 
 
-class IntegrationSubject(BaseModel):
-    kind: Literal["integration"] = "integration"
-
-
 class OperatorEntry(BaseModel):
     kind: Literal["operator"] = "operator"
     id: str
     text: str
-    subject: IntegrationSubject
+    attachments: list[str]
     sent_at: AwareDatetime
-
-
-class DraftSavedNote(BaseModel):
-    """Trellis's own report of a draft the agent saved. `created` is false when the draft changed nothing."""
-
-    kind: Literal["draft_saved"] = "draft_saved"
-    version_id: str
-    created: bool
-
-
-class DraftRefusedNote(BaseModel):
-    """Trellis's own report, in words, of a draft that made no version."""
-
-    kind: Literal["draft_refused"] = "draft_refused"
-    message: str
-
-
-Note = Annotated[DraftSavedNote | DraftRefusedNote, Field(discriminator="kind")]
 
 
 class AgentEntry(BaseModel):
@@ -115,77 +84,19 @@ class AgentEntry(BaseModel):
     text: str
     state: ReplyState
     failure: Failure | None
-    notes: list[Note]
-
-
-class ForkPrefixCopied(BaseModel):
-    kind: Literal["copied"] = "copied"
-    records: int
-
-
-class ForkPrefixEmpty(BaseModel):
-    kind: Literal["empty"] = "empty"
-
-
-ForkPrefix = Annotated[ForkPrefixCopied | ForkPrefixEmpty, Field(discriminator="kind")]
-"""What a fork did with its source's recorded position. The stored shape: the sentence is derived, never stored."""
-
-
-class ForkPrefixCopiedView(ForkPrefixCopied):
-    words: str
-
-
-class ForkPrefixEmptyView(ForkPrefixEmpty):
-    words: str
-
-
-ForkPrefixView = Annotated[ForkPrefixCopiedView | ForkPrefixEmptyView, Field(discriminator="kind")]
-
-
-def prefix_view(prefix: ForkPrefix) -> ForkPrefixView:
-    """The prefix decision with the sentence the operator reads."""
-    match prefix:
-        case ForkPrefixCopied(records=records):
-            noun = "record" if records == 1 else "records"
-            words = f"This workspace starts with the first {records} {noun} of the conversation as it stood then."
-            return ForkPrefixCopiedView(records=records, words=words)
-        case ForkPrefixEmpty():
-            words = "The conversation was empty when the result was approved, so this workspace starts afresh."
-            return ForkPrefixEmptyView(words=words)
-
-
-class ForkOrigin(BaseModel):
-    attempt_id: str
-    link: str
-
-
-class ForkDividerEntry(BaseModel):
-    """Where a fork's own conversation begins, and the result and position it came from."""
-
-    kind: Literal["fork_divider"] = "fork_divider"
-    origin: ForkOrigin
-    position: ConversationPosition
-    prefix: ForkPrefixView
 
 
 Entry = Annotated[OperatorEntry | AgentEntry, Field(discriminator="kind")]
-ForkEntry = Annotated[OperatorEntry | AgentEntry | ForkDividerEntry, Field(discriminator="kind")]
 
 
 class ThreadView(BaseModel):
     id: str
-    title: str
+    branch: str
+    parent: str | None
+    """The branch whose conversation this one shares up to `shared` entries."""
+    shared: int
     revision: int
     entries: list[Entry]
-
-
-class ForkThreadView(BaseModel):
-    """A fork's thread: the copied entries, then the divider where its own conversation begins."""
-
-    id: str
-    title: str
-    revision: int
-    entries: list[ForkEntry]
 
 
 class MessageAccepted(BaseModel):
@@ -198,19 +109,35 @@ class StopAccepted(BaseModel):
     state: Literal["stopping"] = "stopping"
 
 
+class ParentLink(BaseModel):
+    """The first `count` entries of the parent's own view are this thread's beginning."""
+
+    thread_id: str
+    count: int
+
+
+class Integrates(BaseModel):
+    sha: str
+    title: str
+
+
 class ThreadRecord(BaseModel):
-    """The stored identity of the thread's agent session."""
+    """The stored identity of a branch's thread and of its agent session."""
 
     format: Literal[1]
     thread_id: str
+    branch: str
     session_id: str
     session_established: bool
+    parent: ParentLink | None = None
+    integrates: Integrates | None = None
 
 
 class OperatorMessage(BaseModel):
     kind: Literal["operator_message"] = "operator_message"
     id: str
     text: str
+    attachments: list[str] = []
     sent_at: AwareDatetime
 
 
@@ -248,32 +175,12 @@ class ReplyFailed(BaseModel):
     failure: FailureKind
 
 
-class DraftSavedRecorded(DraftSavedNote):
-    reply_id: str
-
-
-class DraftRefusedRecorded(DraftRefusedNote):
-    reply_id: str
-
-
-class ForkDivider(BaseModel):
-    """Stored at the start of a fork's own records. It belongs to no reply."""
-
-    kind: Literal["fork_divider"] = "fork_divider"
-    origin_attempt_id: str
-    position: ConversationPosition
-    prefix: ForkPrefix
-
-
 ReplyEnd = ReplyCompleted | ReplyInterrupted | ReplyFailed
 Record = Annotated[
-    ForkDivider
-    | OperatorMessage
+    OperatorMessage
     | ReplyStarted
     | TextRecorded
     | StopRequested
-    | DraftSavedRecorded
-    | DraftRefusedRecorded
     | ReplyCompleted
     | ReplyInterrupted
     | ReplyFailed,
@@ -296,7 +203,6 @@ class _LiveReply:
 class _ReplyBuilder:
     message_id: str
     text: list[str] = field(default_factory=list)
-    notes: list[DraftSavedNote | DraftRefusedNote] = field(default_factory=list)
     stop_requested: bool = False
     end: ReplyEnd | None = None
 
@@ -305,20 +211,25 @@ class _LogMalformed(Exception):
     """The records do not fold as a log. The reason is a fixed phrase of ours, never a parser's text."""
 
 
-def _unreadable(title: str, thread_id: str, what: str) -> StudioError:
+def _with_attachments(text: str, attachments: list[str]) -> str:
+    """The operator's words, then the ids the agent reads attachments by."""
+    return text if not attachments else f"{text}\n\n[Attached: {', '.join(attachments)}]"
+
+
+def _unreadable(branch: str, thread_id: str, what: str) -> StudioError:
     return StudioError(
         ErrorKind.THREAD_UNREADABLE,
-        f"The {title} conversation cannot be read because {what}. Its files in the project's "
+        f"The conversation on {branch} cannot be read because {what}. Its files in the project's "
         f".git/trellis-studio/threads/{thread_id} directory need to be restored or removed.",
     )
 
 
-def _entries(records: list[Record], live: set[str]) -> list[Entry | ForkDividerEntry]:
+def _entries(records: list[Record], live: set[str]) -> list[Entry]:
     """Fold the turn log into entries; a record that fits no reply is a malformed log."""
-    order: list[OperatorMessage | ForkDivider | str] = []
+    order: list[OperatorMessage | str] = []
     replies: dict[str, _ReplyBuilder] = {}
     for record in records:
-        if isinstance(record, OperatorMessage | ForkDivider):
+        if isinstance(record, OperatorMessage):
             order.append(record)
         elif isinstance(record, ReplyStarted):
             replies[record.reply_id] = _ReplyBuilder(record.message_id)
@@ -329,27 +240,15 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry | ForkDividerE
                 raise _LogMalformed("a record does not belong to a reply in progress")
             if isinstance(record, TextRecorded):
                 reply.text.append(record.text)
-            elif isinstance(record, DraftSavedRecorded):
-                reply.notes.append(DraftSavedNote(version_id=record.version_id, created=record.created))
-            elif isinstance(record, DraftRefusedRecorded):
-                reply.notes.append(DraftRefusedNote(message=record.message))
             elif isinstance(record, StopRequested):
                 reply.stop_requested = True
             else:
                 reply.end = record
-    entries: list[Entry | ForkDividerEntry] = []
+    entries: list[Entry] = []
     for item in order:
-        if isinstance(item, ForkDivider):
+        if isinstance(item, OperatorMessage):
             entries.append(
-                ForkDividerEntry(
-                    origin=ForkOrigin(attempt_id=item.origin_attempt_id, link=f"/results/{item.origin_attempt_id}"),
-                    position=item.position,
-                    prefix=prefix_view(item.prefix),
-                )
-            )
-        elif isinstance(item, OperatorMessage):
-            entries.append(
-                OperatorEntry(id=item.id, text=item.text, subject=IntegrationSubject(), sent_at=item.sent_at)
+                OperatorEntry(id=item.id, text=item.text, attachments=item.attachments, sent_at=item.sent_at)
             )
         else:
             reply = replies[item]
@@ -361,7 +260,6 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry | ForkDividerE
                     text="".join(reply.text),
                     state=state,
                     failure=failure,
-                    notes=reply.notes,
                 )
             )
     return entries
@@ -422,8 +320,33 @@ def read_prefix(directory: Path, count: int) -> PrefixHeld:
     return PrefixHeld(lines, records)
 
 
+def new_record(thread_id: str, branch: str) -> ThreadRecord:
+    return ThreadRecord(
+        format=1, thread_id=thread_id, branch=branch, session_id=str(uuid.uuid4()), session_established=False
+    )
+
+
+def record_in(directory: Path) -> ThreadRecord | None:
+    try:
+        return ThreadRecord.model_validate_json((directory / _THREAD_FILE).read_bytes())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValidationError):
+        raise PrefixUnreadable from None
+
+
+def read_inherited(root: Path, link: ParentLink) -> list[Record]:
+    """The first `link.count` entries of the parent's own view: what it inherits, then its own first records."""
+    directory = root / link.thread_id
+    parent = record_in(directory)
+    inherited = read_inherited(root, parent.parent) if parent is not None and parent.parent is not None else []
+    if link.count <= len(inherited):
+        return inherited[: link.count]
+    return inherited + read_prefix(directory, link.count - len(inherited)).records
+
+
 class Thread:
-    """One conversation thread of an open project: the Integration thread or a fork's.
+    """One branch's conversation. Its directory is `threads/<thread id>`, beside its parent's if it has one.
 
     The turn log is the authority and this object holds its records in step: every record is on disk before it
     is visible here. Replies are tasks of this object, cancelled by `close` without an end record, so a reply
@@ -435,56 +358,38 @@ class Thread:
         directory: Path,
         agent_directory: Path,
         agent: AgentRuntime | None,
-        operations: Callable[[DraftRecorder], ReplyOperations] | None = None,
+        operations: Callable[[], ReplyOperations] | None = None,
         *,
-        thread_id: str = THREAD_ID,
-        title: str = INTEGRATION_TITLE,
+        branch: str,
         on_change: Callable[[str, int], None] | None = None,
     ) -> None:
         self._on_change = on_change
-        self._thread_id = thread_id
-        self._title = title
+        self._thread_id = directory.name
+        self._branch = branch
         self._directory = directory
         self._agent_directory = agent_directory
         self._agent = agent
         self._operations = operations
         self._lock = asyncio.Lock()
         self._records: list[Record] | None = None
+        self._shared = 0
+        self._parent_branch: str | None = None
         self._thread_record: ThreadRecord | None = None
         self._log: BinaryIO | None = None
         self._live: dict[str, _LiveReply] = {}
-        self._subscribers: set[asyncio.Event] = set()
 
     async def view(self) -> ThreadView:
-        """The thread as a conversation with no fork divider, which is how the Integration thread reads."""
         records = await self._loaded()
-        entries: list[Entry] = []
-        for entry in _entries(records, set(self._live)):
-            if isinstance(entry, ForkDividerEntry):
-                raise self._unreadable("it holds a fork divider, which belongs only to a fork's conversation")
-            entries.append(entry)
-        return ThreadView(id=self._thread_id, title=self._title, revision=len(records), entries=entries)
-
-    async def fork_view(self) -> ForkThreadView:
-        """The thread of a fork, whose entries may include its divider."""
-        records = await self._loaded()
-        return ForkThreadView(
+        return ThreadView(
             id=self._thread_id,
-            title=self._title,
+            branch=self._branch,
+            parent=self._parent_branch,
+            shared=self._shared,
             revision=len(records),
             entries=_entries(records, set(self._live)),
         )
 
-    async def record_count(self) -> int:
-        """How many turn log records the thread holds, counted under its lock so a send's message and its reply's
-        start are never split. Builds no entries."""
-        await self._loaded()
-        async with self._lock:
-            if self._records is None:
-                raise AssertionError("A loaded thread has its records.")
-            return len(self._records)
-
-    async def send(self, text: str) -> MessageAccepted:
+    async def send(self, text: str, attachments: list[str]) -> MessageAccepted:
         """Record the message and the start of its reply, then run the reply. Refused while a reply is running."""
         await self._loaded()
         async with self._lock:
@@ -496,15 +401,18 @@ class Thread:
             history = () if session.session_established else self._history()
             message_id, reply_id = uuid.uuid4().hex, uuid.uuid4().hex
             now = datetime.now(UTC)
-            await self._write(OperatorMessage(id=message_id, text=text, sent_at=now), durable=True)
+            await self._write(
+                OperatorMessage(id=message_id, text=text, attachments=attachments, sent_at=now), durable=True
+            )
             await self._write(ReplyStarted(reply_id=reply_id, message_id=message_id, started_at=now), durable=True)
-            operations = self._operations(self._drafts_of(reply_id)) if self._operations else NoOperations()
+            operations = self._operations() if self._operations else NoOperations()
             request = ReplyRequest(
-                text=text,
+                text=_with_attachments(text, attachments),
                 session_id=session.session_id,
                 resume=session.session_established,
                 state_dir=self._agent_directory,
                 operations=operations,
+                branch=self._branch,
                 history=history,
             )
             live = _LiveReply(operations)
@@ -536,27 +444,6 @@ class Thread:
                 await self._interrupt(reply_id, reply)
         return StopAccepted(reply_id=reply_id)
 
-    async def watch(self) -> AsyncGenerator[int]:
-        """The thread's revision now, then its latest revision after each change. Always releases its subscription."""
-        changed = asyncio.Event()
-        self._subscribers.add(changed)
-        try:
-            sent = len(await self._loaded())
-            yield sent
-            while True:
-                await changed.wait()
-                changed.clear()
-                current = len(await self._loaded())
-                if current != sent:
-                    sent = current
-                    yield sent
-        finally:
-            self._subscribers.discard(changed)
-
-    def rename(self, title: str) -> None:
-        """Show the new title in this thread's views. Nothing stored by the thread changes."""
-        self._title = title
-
     async def close(self) -> None:
         """Cancel every running reply without ending it, and close the log."""
         lives = list(self._live.values())
@@ -570,10 +457,8 @@ class Thread:
             self._log = None
 
     def _changed(self) -> None:
-        for subscriber in self._subscribers:
-            subscriber.set()
         if self._on_change is not None and self._records is not None:
-            self._on_change(self._thread_id, len(self._records))
+            self._on_change(self._branch, len(self._records))
 
     def _history(self) -> tuple[PriorTurn, ...]:
         """The prior turns for a rebuilt session, as the log holds them."""
@@ -581,19 +466,19 @@ class Thread:
         turns: list[PriorTurn] = []
         for entry in _entries(self._records, set()):
             if isinstance(entry, OperatorEntry):
-                turns.append(PriorOperatorMessage(entry.text))
-            elif isinstance(entry, AgentEntry):
-                saved = tuple(n.version_id for n in entry.notes if isinstance(n, DraftSavedNote) and n.created)
-                if entry.text or saved:
-                    turns.append(PriorAgentReply(entry.text, entry.state is not ReplyState.COMPLETED, saved))
+                turns.append(PriorOperatorMessage(_with_attachments(entry.text, entry.attachments)))
+            elif entry.text:
+                turns.append(PriorAgentReply(entry.text, entry.state is not ReplyState.COMPLETED))
         return tuple(turns)
 
     async def _loaded(self) -> list[Record]:
         if self._records is None:
             async with self._lock:
                 if self._records is None:
-                    self._thread_record, records = await asyncio.to_thread(self._read)
+                    self._thread_record, inherited, own = await asyncio.to_thread(self._read)
+                    records = inherited + own
                     self._check(records)
+                    self._shared = len(inherited)
                     self._records = records
         return self._records
 
@@ -604,22 +489,28 @@ class Thread:
             raise self._unreadable(str(error)) from None
 
     def _unreadable(self, what: str) -> StudioError:
-        return _unreadable(self._title, self._thread_id, what)
+        return _unreadable(self._branch, self._thread_id, what)
 
-    def _read(self) -> tuple[ThreadRecord | None, list[Record]]:
+    def _read(self) -> tuple[ThreadRecord | None, list[Record], list[Record]]:
         try:
-            thread_record = ThreadRecord.model_validate_json((self._directory / _THREAD_FILE).read_bytes())
-        except FileNotFoundError:
-            thread_record = None
-        except (OSError, ValidationError) as error:
-            raise self._unreadable("its thread record is unusable") from error
+            thread_record = record_in(self._directory)
+        except PrefixUnreadable:
+            raise self._unreadable("its thread record is unusable") from None
         if thread_record is not None and thread_record.thread_id != self._thread_id:
             raise self._unreadable("its thread record belongs to another thread")
+        inherited: list[Record] = []
+        if thread_record is not None and thread_record.parent is not None:
+            try:
+                inherited = read_inherited(self._directory.parent, thread_record.parent)
+                parent = record_in(self._directory.parent / thread_record.parent.thread_id)
+            except PrefixUnreadable:
+                raise self._unreadable("the conversation it shares with its parent cannot be read") from None
+            self._parent_branch = parent.branch if parent is not None else None
         log = self._directory / _LOG_FILE
         try:
             data = log.read_bytes()
         except FileNotFoundError:
-            return thread_record, []
+            return thread_record, inherited, []
         except OSError as error:
             raise self._unreadable("its turn log cannot be read") from error
         if data and not data.endswith(b"\n"):
@@ -632,14 +523,14 @@ class Thread:
             records = [_RECORD.validate_json(line) for line in data.split(b"\n")[:-1]]
         except ValidationError as error:
             raise self._unreadable("a record in its turn log is malformed") from error
-        return thread_record, records
+        return thread_record, inherited, records
 
     async def _session(self) -> ThreadRecord:
         """The thread record, created with a new session id the first time a message needs it. Hold the lock."""
         if self._thread_record is None:
-            created = ThreadRecord(
-                format=1, thread_id=self._thread_id, session_id=str(uuid.uuid4()), session_established=False
-            )
+            self._thread_record = await asyncio.to_thread(record_in, self._directory)
+        if self._thread_record is None:
+            created = new_record(self._thread_id, self._branch)
             await asyncio.to_thread(self._store_thread_record, created)
             self._thread_record = created
         return self._thread_record
@@ -668,16 +559,6 @@ class Thread:
         async with self._lock:
             await self._write(record)
         self._changed()
-
-    def _drafts_of(self, reply_id: str) -> DraftRecorder:
-        async def record(outcome: DraftOutcome) -> None:
-            if isinstance(outcome, DraftSavedOutcome):
-                saved = DraftSavedRecorded(reply_id=reply_id, version_id=outcome.version_id, created=outcome.created)
-                await self._record(saved)
-            else:
-                await self._record(DraftRefusedRecorded(reply_id=reply_id, message=outcome.message))
-
-        return record
 
     async def _finish(self, end: ReplyEnd) -> None:
         """Write the reply's end and make the thread ready for the next message in the same step."""
