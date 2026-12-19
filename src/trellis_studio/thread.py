@@ -131,6 +131,8 @@ class ThreadRecord(BaseModel):
     session_established: bool
     parent: ParentLink | None = None
     integrates: Integrates | None = None
+    deleted: bool = False
+    """The branch is gone, but a child still reads this conversation, so its files stay until the last child goes."""
 
 
 class OperatorMessage(BaseModel):
@@ -320,9 +322,17 @@ def read_prefix(directory: Path, count: int) -> PrefixHeld:
     return PrefixHeld(lines, records)
 
 
-def new_record(thread_id: str, branch: str) -> ThreadRecord:
+def new_record(
+    thread_id: str, branch: str, parent: ParentLink | None = None, integrates: Integrates | None = None
+) -> ThreadRecord:
     return ThreadRecord(
-        format=1, thread_id=thread_id, branch=branch, session_id=str(uuid.uuid4()), session_established=False
+        format=1,
+        thread_id=thread_id,
+        branch=branch,
+        session_id=str(uuid.uuid4()),
+        session_established=False,
+        parent=parent,
+        integrates=integrates,
     )
 
 
@@ -343,6 +353,27 @@ def read_inherited(root: Path, link: ParentLink) -> list[Record]:
     if link.count <= len(inherited):
         return inherited[: link.count]
     return inherited + read_prefix(directory, link.count - len(inherited)).records
+
+
+def shared_count(root: Path, parent: str, after: datetime) -> int:
+    """How many records of the thread `parent` a branch made from a card made at `after` shares: those before the
+    first message sent later. Write-free; a torn final line is not counted. Raises `PrefixUnreadable`."""
+    directory = root / parent
+    record = record_in(directory)
+    records = read_inherited(root, record.parent) if record is not None and record.parent is not None else []
+    try:
+        data = (directory / _LOG_FILE).read_bytes()
+    except FileNotFoundError:
+        data = b""
+    except OSError:
+        raise PrefixUnreadable from None
+    try:
+        records += [_RECORD.validate_json(line) for line in data.split(b"\n")[:-1]]
+    except ValidationError:
+        raise PrefixUnreadable from None
+    return next(
+        (i for i, r in enumerate(records) if isinstance(r, OperatorMessage) and r.sent_at > after), len(records)
+    )
 
 
 class Thread:

@@ -1,6 +1,6 @@
 """The Studio Agent's instructions, a product artifact that names its operations from their constants."""
 
-from trellis_studio.agent.operations import READ_ATTACHMENT, READ_FILE, WRITE_CARD
+from trellis_studio.agent.operations import READ_ATTACHMENT, READ_CARD, READ_FILE, WRITE_CARD
 from trellis_studio.agent.runtime import PriorOperatorMessage, ReplyRequest
 
 _TEMPLATE = """\
@@ -18,6 +18,9 @@ current goal.
 Attach an input image as `input/<name>` and a ComfyUI export as `workflow.json`; read an attachment with \
 {read_attachment}. Look at an image before you describe it. {write_card} is your only write, and it replaces the \
 whole card.
+When {read_card}(null) shows the open card `integrates` another card, read that card and this branch's goal, \
+combine the two goals, and ask only about a conflict or a part of the idea. The card is an `experiment`. Trellis \
+adds the source's workflow difference to your instruction.
 Report scores and failed tries as recorded and judge nothing. If a tool refuses, say what to change. Keep replies \
 short.
 """
@@ -25,7 +28,9 @@ short.
 
 def render() -> str:
     """The instructions with the exact operation names the tool server offers."""
-    return _TEMPLATE.format(read_file=READ_FILE, read_attachment=READ_ATTACHMENT, write_card=WRITE_CARD)
+    return _TEMPLATE.format(
+        read_file=READ_FILE, read_card=READ_CARD, read_attachment=READ_ATTACHMENT, write_card=WRITE_CARD
+    )
 
 
 def render_query(request: ReplyRequest) -> str:

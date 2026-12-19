@@ -165,6 +165,158 @@
             }
           }
         }
+      },
+      "post": {
+        "summary": "Create Branch",
+        "operationId": "create_branch_api_project_branches_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBranchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/branches/{branch}/approve": {
+      "post": {
+        "summary": "Approve",
+        "operationId": "approve_api_project_branches__branch__approve_post",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ApproveRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approved"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        }
       }
     },
     "/api/project/branches/{branch}/cards": {
@@ -505,6 +657,58 @@
       "delete": {
         "summary": "Cancel",
         "operationId": "cancel_api_project_branches__branch__card_delete",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/branches/{branch}": {
+      "delete": {
+        "summary": "Delete Branch",
+        "operationId": "delete_branch_api_project_branches__branch__delete",
         "parameters": [
           {
             "name": "branch",
@@ -1041,6 +1245,36 @@
         ],
         "title": "AgentEntry"
       },
+      "ApproveRequest": {
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "title": "ApproveRequest"
+      },
+      "Approved": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit"
+        ],
+        "title": "Approved"
+      },
       "AttachmentView": {
         "properties": {
           "id": {
@@ -1192,6 +1426,10 @@
           "running": {
             "type": "boolean",
             "title": "Running"
+          },
+          "approvable": {
+            "type": "boolean",
+            "title": "Approvable"
           }
         },
         "type": "object",
@@ -1200,7 +1438,8 @@
           "tip",
           "main",
           "integrates",
-          "running"
+          "running",
+          "approvable"
         ],
         "title": "BranchView"
       },
@@ -1590,6 +1829,46 @@
         ],
         "title": "CardsView"
       },
+      "CreateBranchRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "from": {
+            "type": "string",
+            "title": "From"
+          },
+          "integrates": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Integrates"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "from"
+        ],
+        "title": "CreateBranchRequest"
+      },
       "DirectoryRequest": {
         "properties": {
           "directory": {
@@ -1673,7 +1952,13 @@
           "card_running",
           "not_running",
           "attachment_invalid",
-          "attachment_not_found"
+          "attachment_not_found",
+          "invalid_branch_name",
+          "branch_exists",
+          "branch_protected",
+          "not_approvable",
+          "target_moved",
+          "integrate_refused"
         ],
         "title": "ErrorKind"
       },
@@ -1879,6 +2164,16 @@
             "type": "array",
             "title": "Files"
           },
+          "integrates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Integrates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -1922,6 +2217,7 @@
           "goal",
           "goal_words",
           "files",
+          "integrates",
           "state",
           "started_at",
           "new_cards",

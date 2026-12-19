@@ -22,10 +22,11 @@ from pydantic import AwareDatetime, BaseModel
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.attachments import Attachments
 from trellis_studio.branches import MAIN, Branches, RunningView
-from trellis_studio.cards import Cards
+from trellis_studio.cards import INTEGRATION_DIFF_LIMIT, Cards
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.goal import Goal
 from trellis_studio.optimus import RENDER_UNCHANGED, Optimus, RunError, RunResult, lock_held, read_error, read_result
+from trellis_studio.thread import Integrates
 
 CARD_FILE = "card.json"
 
@@ -55,6 +56,8 @@ class OpenCard(BaseModel):
     goal: Goal | None
     goal_words: list[str]
     files: list[FileRef]
+    integrates: Integrates | None
+    """The card this branch brings into Main. Its workflow difference is added to the instruction at Submit."""
     state: Literal["draft", "running", "failed"]
     started_at: AwareDatetime | None
     new_cards: int
@@ -150,6 +153,7 @@ class OpenCards:
             goal=card.goal,
             goal_words=[] if card.goal is None else card.goal.words(),
             files=card.files,
+            integrates=self._branches.integrates(branch),
             state=state,  # type: ignore[arg-type]  # one of the three literals above
             started_at=started,
             new_cards=new,
@@ -187,6 +191,8 @@ class OpenCards:
             raise CardRefused("This branch is running its card, so it cannot be changed now. Wait for it to finish.")
         if kind == "experiment" and branch == MAIN:
             raise CardRefused("An experiment cannot run on Main. Branch from a card, then explore on that branch.")
+        if kind == "change" and self._branches.integrates(branch) is not None:
+            raise CardRefused("An integration branch runs one experiment. Write an experiment card.")
         if kind == "change" and not change.strip():
             raise CardRefused("A change needs an instruction for the builder. Say what to change.")
         for ref in files:
@@ -226,6 +232,8 @@ class OpenCards:
             files = self._files(branch, card, directory / "run")
             experiment = card.kind == "experiment"
             instruction = (card.change or RENDER_UNCHANGED) if experiment else card.change
+            if (source := self._branches.integrates(branch)) is not None:
+                instruction = self._with_difference(instruction, source)
             process = self._optimus.launch(
                 self._project, branch, instruction, experiment, files, directory / "run.out", directory / "run.err"
             )
@@ -233,6 +241,22 @@ class OpenCards:
             self._run = _Run(branch, now, process)
             submitted = card.model_copy(update={"submitted_at": now, "base": tip, "pid": process.pid})
             write_json_atomically(directory / CARD_FILE, submitted)
+        self._publish()
+
+    def _with_difference(self, instruction: str, source: Integrates) -> str:
+        """The instruction and the source card's whole workflow difference from Main, so the builder can bring it in."""
+        difference, cut = self._cards.workflow_difference(MAIN, source.sha)
+        note = f"\n[cut: only the first {INTEGRATION_DIFF_LIMIT // 1024} KB is shown]" if cut else ""
+        return (
+            f"{instruction}\n\nCard {source.sha[:7]} is being integrated. Its workflow.json differs from Main's as "
+            f"below. Bring this difference into the workflow; part of it may already be applied.\n"
+            f"```diff\n{difference or '(no difference)'}{note}\n```"
+        )
+
+    def discard(self, branch: str) -> None:
+        """Remove the thread and open card of a branch that is gone."""
+        with self._changing:
+            self._branches.retire(branch)
         self._publish()
 
     def _files(self, branch: str, card: StoredCard, run_directory: Path) -> dict[str, Path]:

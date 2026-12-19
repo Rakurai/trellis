@@ -27,6 +27,18 @@ class RunError(BaseModel):
     message: str
 
 
+class IntegrateResult(BaseModel):
+    """What `clo integrate` printed: the squash commit on the target and the branch it deleted."""
+
+    commit_sha: str
+    into: str | None = None
+    deleted_branch: str | None = None
+    output_subpath: str | None = None
+
+
+_INTEGRATE_REFUSALS = {"TARGET_MOVED": ErrorKind.TARGET_MOVED, "RUN_IN_PROGRESS": ErrorKind.RUN_ACTIVE}
+
+
 class RunResult(BaseModel):
     """What the run printed on standard output, as recorded: its own stop reason and any scoring error."""
 
@@ -79,7 +91,11 @@ class Optimus:
         extra = {} if self._settings.comfyui_url is None else {"COMFYUI_URL": self._settings.comfyui_url}
         return {**os.environ, **extra}
 
-    def _run(self, command: list[str], cwd: Path, refusal: ErrorKind) -> None:
+    def _run(
+        self, command: list[str], cwd: Path, refusal: ErrorKind, kinds: Mapping[str, ErrorKind] | None = None
+    ) -> str:
+        """Run a command to completion and return its standard output. A failure carries Optimus's own message and,
+        for a code in `kinds`, the kind that code stands for."""
         try:
             done = subprocess.run(command, cwd=cwd, env=self._environment(), capture_output=True, text=True)
         except OSError as error:
@@ -88,11 +104,22 @@ class Optimus:
             ) from error
         if done.returncode != 0:
             reported = error_in(done.stderr)
-            raise StudioError(refusal, reported.message if reported else f"{command[0]} exited {done.returncode}.")
+            kind = (kinds or {}).get(reported.code, refusal) if reported else refusal
+            raise StudioError(kind, reported.message if reported else f"{command[0]} exited {done.returncode}.")
+        return done.stdout
 
     def start(self, directory: Path, name: str) -> None:
         command = [self._settings.clo, "start", "--platform", "comfy-opt", "--project", name, "-o", "json"]
         self._run(command, directory, ErrorKind.START_REFUSED)
+
+    def integrate(self, project: Path, branch: str, into: str, message: str) -> IntegrateResult:
+        """Squash `branch` into `into` and delete it. Optimus's refusals reach the caller in its own words."""
+        command = [self._settings.clo, "integrate", "--branch", branch, "--into", into, "--message", message]
+        out = self._run([*command, "-o", "json"], project, ErrorKind.INTEGRATE_REFUSED, _INTEGRATE_REFUSALS)
+        try:
+            return IntegrateResult.model_validate_json(out)
+        except ValidationError as error:
+            raise StudioError(ErrorKind.INTEGRATE_REFUSED, "clo integrate printed no commit.") from error
 
     def convert(self, source: Path, output: Path) -> None:
         """A ComfyUI UI export as an API workflow at `output`."""

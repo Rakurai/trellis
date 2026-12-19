@@ -161,6 +161,8 @@ def write_render(output_dir: str, run: str, scores: dict[str, float]) -> None:
 def card_message(branch: str, step: dict[str, Any], instruction: str) -> str:
     """Optimus's message for one try; an instruction, present until a try holds, makes its subject a change."""
     count = int(git("rev-list", "--count", f"refs/heads/{branch}"))
+    while Path(f"clo/output/run-1/exp-{count:03d}").exists():  # another branch may have used this number
+        count += 1
     run, experiment, attempt = "run-1", f"exp-{count:03d}", "attempt-001"
     hypothesis = str(step.get("hypothesis") or instruction or "Render the workflow unchanged.")
     if step["do"] == "abandon":

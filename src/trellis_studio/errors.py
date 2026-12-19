@@ -29,6 +29,12 @@ class ErrorKind(StrEnum):
     NOT_RUNNING = "not_running"
     ATTACHMENT_INVALID = "attachment_invalid"
     ATTACHMENT_NOT_FOUND = "attachment_not_found"
+    INVALID_BRANCH_NAME = "invalid_branch_name"
+    BRANCH_EXISTS = "branch_exists"
+    BRANCH_PROTECTED = "branch_protected"
+    NOT_APPROVABLE = "not_approvable"
+    TARGET_MOVED = "target_moved"
+    INTEGRATE_REFUSED = "integrate_refused"
 
 
 class ErrorBody(BaseModel):

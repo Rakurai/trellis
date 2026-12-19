@@ -46,8 +46,9 @@ _READ_DESCRIPTION = (
     "outcome ('measured', 'unscored' or 'abandoned'), hypothesis, result, lesson, metrics, constraints, eligible, "
     "abandoned ({reason, stage, attempts} or null), outputs: [{scores, checks, detections, error, image}], "
     "goal_yaml}. Everything is as the engine recorded it; Trellis judges nothing. The open card returns {kind: "
-    "'open_card', card: {kind ('change' or 'experiment'), change, goal, files, state ('draft', 'running' or "
-    "'failed'), error}} or {kind: 'none'}."
+    "'open_card', card: {kind ('change' or 'experiment'), change, goal, files, integrates ({sha, title} of the card "
+    "this branch brings into Main, or null), state ('draft', 'running' or 'failed'), error}} or {kind: 'none'} "
+    "with integrates when this is an integration branch."
 )
 _FILE_DESCRIPTION = (
     "Read workflow.json, goal.yaml or clo/policy.yaml as stored at a branch or card. Returns {kind: 'file', rev, "

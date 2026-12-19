@@ -151,7 +151,8 @@ class StudioOperations:
         if wanted.sha is None:
             card = await asyncio.to_thread(self._open_cards.view, self._branch)
             if card is None:
-                return _done({"kind": "none"})
+                source = self._branches.integrates(self._branch)
+                return _done({"kind": "none", **({} if source is None else {"integrates": source.model_dump()})})
             return _done({"kind": "open_card", "card": card.model_dump(mode="json", exclude={"goal_words"})})
         card_read = await asyncio.to_thread(self._cards.one, wanted.sha)
         goal = await asyncio.to_thread(self._cards.file, wanted.sha, "goal.yaml")
