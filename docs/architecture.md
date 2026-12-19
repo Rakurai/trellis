@@ -37,7 +37,7 @@ Submit writes `card.json` (with `submitted_at`, the branch tip as `base` and the
 - Submit holds the one run slot. A second Submit while a run is active is refused naming the branch.
 - While Trellis holds the child, running means the process is alive. Stop sends SIGINT to its process group; Optimus exits, discards the try in flight and keeps committed cards.
 - The run lock (`.clo-worktrees/run.lock`) is probed with a non-blocking `flock` only at project open and then each second while a run Trellis did not start holds it. It is never probed around a Submit, since a probe can make the starting run fail with `RUN_IN_PROGRESS`.
-- Results are commits. `run.out` is read only for Optimus's stop reason and a scoring error, shown in words; `run.err` decides only whether a run that made commits also failed.
+- Results are commits. `run.err` supplies the error that marks a run failed. `run.out` is read only for Optimus's stop reason and a scoring error, shown in words.
 - New cards on a running branch are the commits after `base`.
 
 ## State after a restart

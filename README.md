@@ -38,4 +38,4 @@ Open the printed address, `http://127.0.0.1:8765` by default. With no directory 
 
 ## Develop
 
-`make setup` installs both sides and the git hook. `make check-fast` runs the static checks. See `docs/agents/workflow.md` for the validation policy.
+`make setup` installs both sides and the git hook. `make check-fast` runs the static checks.

@@ -22,7 +22,7 @@ The slice issue selects an increment and its acceptance criteria against the fea
 
 Put temporary documents in the checkout’s gitignored `.scratch/<scope>/<purpose>/`. Use the feature, issue, PR or sprint as the scope and name files for their contents. Reserve a meaningfully named purpose directory exclusively (`mkdir` without `-p`); add a random suffix when it already exists or concurrent writers are expected.
 
-The repository primer records branch, tracker and validation choices. The implementor supplies workers with their assignment and applicable workflow guidance.
+Outcomes and tests provide evidence, not authority to redefine requirements. The repository primer records branch, tracker and validation choices. The implementor supplies workers with their assignment and applicable workflow guidance.
 
 ## Sibling repositories and authorization
 
