@@ -5,6 +5,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+from branch_support import card_with_workflow, create_branch
 from card_support import GOAL, card_arguments, cards, open_card, submit, wait_for_state
 from clo_support import FakeClo, optimize, wait_until
 from conftest import git, make_project
@@ -179,3 +180,23 @@ def test_the_agent_has_no_tool_that_submits_and_its_calls_end_with_its_reply(
     assert after.refused and after.content["reason"] == "unavailable"
     card = open_card(studio.http)
     assert card is not None and card["change"] == "Make it red"
+
+
+def test_the_open_card_and_an_empty_branch_both_tell_the_agent_which_card_is_being_integrated(
+    start_server: StartServer, tmp_path: Path
+) -> None:
+    project = make_project(tmp_path / "project")
+    sha = card_with_workflow(project, "main", "line\n")
+    agent = FakeAgent()
+    studio = start_server(project, agent)
+    create_branch(studio.http, "integrate-red", sha, integrates=sha).raise_for_status()
+    send(studio.http, "Integrate it", "integrate-red")
+    reply = agent.reply()
+
+    drafted = reply.call("read_card", {"sha": None}).content
+    studio.http.delete("/api/project/branches/integrate-red/card").raise_for_status()
+    emptied = reply.call("read_card", {"sha": None}).content
+
+    source = {"sha": sha, "title": "Render the workflow unchanged."}
+    assert drafted["card"]["integrates"] == source and drafted["card"]["kind"] == "experiment"  # type: ignore[index]
+    assert emptied == {"kind": "none", "integrates": source}

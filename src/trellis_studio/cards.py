@@ -27,6 +27,7 @@ from trellis_studio.retained_image import (
 )
 
 DIFF_LIMIT = 1 << 20
+INTEGRATION_DIFF_LIMIT = 40 * 1024
 _TRAILER = re.compile(r"^(CLO-[\w-]+):\s*(.+)$")
 _SECTION = re.compile(r"^(Hypothesis|Result|Lesson):\s*$")
 _ESCAPED = re.compile(r"^(\\+)((?:Hypothesis|Result|Lesson):\s*)$")
@@ -207,6 +208,19 @@ class Cards:
             older = [c.sha for c in found]
             found = found[older.index(before) + 1 :] if before in older else []
         return CardPage(cards=found[:limit][::-1], has_older=len(found) > limit)
+
+    def since(self, base: str, branch: str) -> list[Card]:
+        """The cards `branch` has that `base` does not, newest first."""
+        return [card for commit in self._log(f"{base}..refs/heads/{branch}") if (card := _parse(self._project, commit))]
+
+    def workflow_difference(self, base_branch: str, sha: str) -> tuple[str, bool]:
+        """How `workflow.json` at card `sha` differs from where its branch left `base_branch`, cut at
+        `INTEGRATION_DIFF_LIMIT` bytes; the flag says it was cut."""
+        base = run_git(self._project, "merge-base", f"refs/heads/{base_branch}", sha, check=False)
+        if base.returncode != 0:
+            return "", False
+        diff = run_git(self._project, "diff", "--no-color", base.stdout.decode().strip(), sha, "--", "workflow.json")
+        return diff.stdout[:INTEGRATION_DIFF_LIMIT].decode(errors="replace"), len(diff.stdout) > INTEGRATION_DIFF_LIMIT
 
     def one(self, sha: str) -> Card:
         if not _SHA.fullmatch(sha):
