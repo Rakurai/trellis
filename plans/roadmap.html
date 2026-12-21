@@ -14,8 +14,8 @@
   <p class="project">Project roadmap</p>
   <h1>Trellis Studio</h1>
   <dl>
-    <div><dt>Reconciled</dt><dd><time datetime="2026-12-19">19 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>Rebuilt over Git. Create, change, explore and integrate are merged and have each run in the real Studio with local ComfyUI and a local model. The engineer has hand-tested create and change; explore and integrate are next.</dd></div>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-21">21 Dec 2026</time></dd></div>
+    <div><dt>State</dt><dd>Rebuilt over Git. Create, change, explore and integrate are merged and have each run in the real Studio with local ComfyUI and a local model. The engineer hand-tested create and change on 21 Dec and it works. Next MVP is ordered below; none of it is started.</dd></div>
   </dl>
 </header>
 
@@ -46,15 +46,38 @@
 
 <section class="next" id="next">
   <h2>Next</h2>
+  <p>The engineer hand-tested create and change on 21 Dec 2026 (a new project and a few changes on Main) and it works. These are the agreed changes for the next MVP, in the order below. The order rests on a read-only source review of Trellis <code>0cd2c5d</code>, Optimus <code>f1bfbe4</code> and comfy-opt <code>0251013</code>. Each item still needs an approved story and spec before delivery; none is started.</p>
   <ol>
-    <li id="n-hand-test" data-next><strong>Hand-test explore and integrate.</strong> The engineer tests both in the Studio. Defects found become small fixes. New journeys come from what this finds; none is drafted now.</li>
-    <li id="n-review"><strong>Review the first debugging round.</strong> One read-only independent review of commits 2fb81b0 (a card keeps its goal when the Studio Agent rewrites it) and 0fdb7ab (a card is refused only when it gives no goal and its branch has none to keep), reviewed together. It runs no tests unless one is needed to confirm a suspected defect, and reports only defects that affect the operator.</li>
+    <li id="n-polish" data-next><strong>Polish.</strong> Move the panel collapse chevrons into the panel title bars, and turn Send into Stop while a run is active instead of adding a second button. Trellis only, no sibling dependency. It goes first because it is small, but it touches the card components the next items rework, so keep it to the panel chrome and the composer.</li>
+    <li id="n-form"><strong>Editable draft form.</strong> The Studio Agent pre-fills the change card and the operator edits it: goal, one row per check (type, bounded value, remove, add), and image count (project default 4, per-draft override). Approve &amp; Go submits it and the card turns read-only. The first cut uses only what comfy-opt can already check (<code>required</code> and <code>forbidden</code> elements and the goal's axes) and a per-draft policy for image count. It needs an operator write route, a revision check against the agent's writes, and a per-draft policy on every Submit. Check and objective types come from the backend schema, so numeric and categorical checks wait on the comfy-opt items below. Changes <code>docs/intent.md</code> ("No choice of limits"); needs the engineer's approval.</li>
+    <li id="n-explore"><strong>Branching and exploring separate.</strong> "Branch from here" only creates a branch. Within any branch other than Main the next step is a one-off change or an exploration. The exploration draft has objectives (maximize or minimize), images per iteration, max tries and stop early when all checks pass. Optimus's tries show as change cards nested in an exploration group card with the overall result; every try stays a commit in order. Trellis can group tries by the <code>CLO-Run</code> trailer, but the overall result and "all checks pass" need Optimus, and minimize needs comfy-opt. Depends on the form.</li>
+    <li id="n-main"><strong>Main is ordinary, and integrate into any branch.</strong> Only exploration on Main stays refused. Integration records its target branch and starts there; Approve merges into that target; the Studio Agent drafts the card from card X's intent plus the dependencies from B that become checks, with B's commits as a reference example, then an Optimus exploration, then a merge into A. Trellis only (Optimus's <code>clo integrate --into</code> already takes any branch), about twenty places, one optional field in <code>thread.json</code>. It follows the exploration work because the integration draft is an exploration draft. Open product decisions are in the questions at the foot of this section.</li>
+    <li id="n-live"><strong>Live card.</strong> The card appears when a try starts and fills in (hypothesis, diff and repairs, images, evaluation). It is a preview until the commit lands and ends abandoned when none does. Largest Trellis item and it needs Optimus events. Reading Optimus's worktree and output files could show the diff, images and attempts with no sibling change, but those layouts are not a documented contract and the hypothesis and repairs exist only in memory. Moved after the integration work: it is the costliest, depends on siblings, and nothing else waits on it.</li>
+    <li id="n-more"><strong>Generate more.</strong> Render and score N more images from an existing commit, score only the new ones, recompute the group aggregate. Last: nothing in either sibling can do it today, and re-rendering an unchanged workflow reproduces the same images because seeds derive from the stored values.</li>
   </ol>
+  <p><strong>Questions before stories.</strong> (1) What anchors a project once Main is ordinary: may the default branch be deleted, and what does a project open on? (2) The exploration group's overall result: Optimus records it, or Trellis derives it from the trailers? Intent says Trellis does no judgment of its own. (3) Live card: ask Optimus for an event stream, or accept reading its worktree and output directories for a first cut? (4) A per-draft image count and max tries change <code>docs/intent.md</code> ("No choice of limits") and <code>docs/model.md</code>; approve that change when the form's story is written.</p>
 </section>
 
 <section id="ledger">
   <h2>What Trellis still needs from its siblings</h2>
+  <p>Not filed. Filing in either tracker needs the engineer's authorization each time. Source review of 21 Dec 2026.</p>
+  <h3>Optimus</h3>
+  <ul>
+    <li id="l-events"><strong>Per-try events</strong> for the live card: try started, hypothesis, Check objections, repair rounds, render, evaluation, commit landed, abandoned with reason. Today only <code>start</code>, <code>stop</code>, <code>abandoned</code> and <code>halt</code> exist. Needed by: live card.</li>
+    <li id="l-run-record"><strong>Durable run outcome</strong> (stop reason, best try, count) that survives a halt and the next Submit. Today it is only the last stdout and is absent after a halt. Needed by: the exploration group card.</li>
+    <li id="l-stop-checks"><strong>Stop when all checks pass</strong>, without a numeric target. Needed by: exploration draft.</li>
+    <li id="l-layout"><strong>Documented per-try state</strong> (worktree, output leaf, status file) if Trellis reads it. Needed by: live card, unless events cover it.</li>
+    <li id="l-more-op"><strong>Render and score more images against an existing commit</strong> and record the result as a card, with the rule for aggregates in the trailers. Needed by: generate more.</li>
+  </ul>
   <h3>comfy-opt</h3>
+  <ul>
+    <li id="l-schema"><strong>Exported schema</strong> of check kinds, objective kinds and their value types, so the form renders types the backend defines. Trellis hand-mirrors the goal model today. Needed by: editable form.</li>
+    <li id="l-check-kinds"><strong>Numeric and categorical checks</strong>; today only <code>required</code> and <code>forbidden</code> elements. Needed by: editable form (bounded number or categorical rows).</li>
+    <li id="l-direction"><strong>Minimize objectives</strong>: per-axis direction, or measured metrics exposed as aggregates. Today axis scores are higher-is-better only. Needed by: exploration draft.</li>
+    <li id="l-progress"><strong>Per-image progress and scores</strong> before the final manifest. Needed by: live card.</li>
+    <li id="l-more-run"><strong>Extend a run</strong>: a seed offset or explicit seeds, a non-exclusive output leaf, judge only unjudged images, recompute aggregates. Needed by: generate more.</li>
+  </ul>
+  <h3>comfy-opt (existing)</h3>
   <ul>
     <li id="l-check-goal"><strong>Goal check.</strong> A <code>comfy-opt check-goal</code> command, so Trellis can refuse a goal comfy-opt would reject before it is submitted. Until then a rejected goal commits the try unscored and the card says so. <em>Deferred.</em> Reopen when a rejected goal costs the engineer an unscored try in practice.</li>
   </ul>
