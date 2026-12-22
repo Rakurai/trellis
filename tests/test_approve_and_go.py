@@ -28,6 +28,7 @@ from clo_support import FakeClo, wait_until
 from conftest import git, make_project
 from fake_agent import FakeAgent
 from studio_server import Studio
+from thread_support import entries, send
 
 StartServer = Callable[..., Studio]
 
@@ -245,3 +246,25 @@ def test_a_reopened_studio_after_a_crash_shows_the_draft_again_and_says_no_answe
     submit(second.http).raise_for_status()
     wait_for_state(second.http, None)
     assert new_commits(project) == 1
+
+
+def test_approve_and_go_is_refused_while_a_reply_runs_and_works_once_it_ends(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    studio, agent, _ = started(start_server, tmp_path)
+    draft(studio, agent)
+    send(studio.http, "Tighten it")
+    reply = agent.reply(2)
+    assert (open_card(studio.http) or {}).get("replying") is True
+
+    during = submit(studio.http)
+
+    assert (during.status_code, during.json()["error"]["kind"]) == (409, "reply_running")
+    assert fake_clo.calls("clo", "validate") == [] and fake_clo.calls("clo", "change") == []
+    still = open_card(studio.http)
+    assert still is not None and still["state"] == "draft" and still["submitted_at"] is None
+    reply.complete()
+    wait_until(lambda: entries(studio.http)[-1]["state"] == "completed", "the reply to finish")
+    fake_clo.script(change=[{"do": "commit"}])
+    after = submit(studio.http)
+    assert after.status_code == 202

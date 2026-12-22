@@ -316,7 +316,7 @@ test("while a reply runs the every-image choice is read-only", async () => {
   expect(within(lighthouse).getByRole("checkbox", { name: "Must be true for every image" })).toBeDisabled();
 });
 
-test("removing a row says, before submit, that its summary and any objective that names it go too", async () => {
+test("removing a row says, before submit, that its summary goes too and names no objective, which a change draft has not", async () => {
   open(draft(), {
     validation: (saved) =>
       saved.length === 0
@@ -336,7 +336,7 @@ test("removing a row says, before submit, that its summary and any objective tha
   const warning = await screen.findByRole("status", { name: "Removed rows" });
   expect(warning).toHaveTextContent("Is a lighthouse visible?");
   expect(warning).toHaveTextContent("s-lighthouse-fraction");
-  expect(warning).toHaveTextContent(/objective/);
+  expect(warning).not.toHaveTextContent(/objective/);
   expect(warning).not.toHaveTextContent("keeper's cottage");
 });
 
@@ -361,4 +361,66 @@ test("text typed when a reply starts is kept in its field, the agent's other fie
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(saved[0]).toMatchObject({ change: "Make the sky blue", context: "The agent added this" });
   expect(screen.getByRole("textbox", { name: "What to change" })).toHaveValue("Make the sky blue");
+});
+
+test("Approve & Go clicked straight after typing sends the typed text, not the stored draft", async () => {
+  let stored = "Make the sky red";
+  let storedAtSubmit: string | null = null;
+  const { saved } = open(draft(), {
+    routes: {
+      // The studio stores a save a moment after it arrives, as a real one does; the submit builds from what is stored then.
+      "PUT /api/project/branches/main/card": async (request) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        saved.push(body);
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        stored = body.change as string;
+        return { ...draft(), ...body };
+      },
+      "POST /api/project/branches/main/card/submit": () => {
+        storedAtSubmit = stored;
+        return new Response(null, { status: 202 });
+      },
+    },
+  });
+  const instruction = await screen.findByRole("textbox", { name: "What to change" });
+  const go = await screen.findByRole("button", { name: "Approve & Go" });
+  await waitFor(() => expect(go).toBeEnabled());
+
+  await userEvent.clear(instruction);
+  await userEvent.type(instruction, "Make the sky blue");
+  await userEvent.click(go);
+
+  await waitFor(() => expect(storedAtSubmit).not.toBeNull());
+  expect(storedAtSubmit).toBe("Make the sky blue");
+});
+
+test("Approve & Go does not send an edit Optimus then finds invalid", async () => {
+  const { studio } = open(draft(), {
+    routes: submitRoute,
+    validation: (saved) =>
+      saved.length === 0 ? verdict() : verdict({ valid: false, errors: [error("instruction", "change", "Say what to change in a sentence or two.")] }),
+  });
+  const instruction = await screen.findByRole("textbox", { name: "What to change" });
+  const go = await screen.findByRole("button", { name: "Approve & Go" });
+  await waitFor(() => expect(go).toBeEnabled());
+
+  await userEvent.clear(instruction);
+  await userEvent.type(instruction, "x");
+  await userEvent.click(go);
+
+  await screen.findByText(/Say what to change in a sentence or two\./);
+  expect(submitted(studio)).toHaveLength(0);
+});
+
+test("Approve & Go is disabled while a reply runs and enabled when it ends", async () => {
+  const stream = new FakeStream();
+  const { show } = open(draft({ replying: true }), { stream });
+  const go = await screen.findByRole("button", { name: "Approve & Go" });
+  await screen.findByText(/Optimus will use 2 images/);
+  expect(go).toBeDisabled();
+
+  show(draft({ replying: false }));
+  await act(async () => stream.emit("branches"));
+
+  await waitFor(() => expect(go).toBeEnabled());
 });
