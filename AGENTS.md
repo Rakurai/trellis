@@ -6,8 +6,8 @@ At assignment start, apply published and local-only entries in `docs/agents/over
 
 ## Document owners
 
-- `docs/PRD.md` owns durable product purpose, users, behavior, vocabulary, interface contracts and acceptance scenarios across features. Optimus's product requirements own Optimus's behavior; the PRD says what Trellis must supply and read.
-- `docs/architecture.md` owns approved engineering structure and architectural constraints.
+- `docs/PRD.md` owns durable product purpose, users, behavior, vocabulary, interface contracts and acceptance scenarios across features, as target state. Optimus's product requirements own Optimus's behavior; the PRD says what Trellis must supply and read.
+- `docs/architecture.md` owns approved engineering structure and architectural constraints, and describes what is built. Where it differs from `docs/PRD.md`, the PRD wins and the difference is a gap.
 - `plans/roadmap.html` owns the order and outcomes of planned features, and the follow-up changes the sibling repositories need.
 - `docs/stories/<slug>/story.md` owns the feature's outcome, behavior and acceptance criteria.
 - `plans/<feature>/spec.md` owns the feature's approved implementation requirements and changes to established behavior.
