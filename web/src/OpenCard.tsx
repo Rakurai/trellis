@@ -1,9 +1,9 @@
 import { Alert, Box, Button, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { AttachmentThumb } from "./Attachment";
-import { ChangeDraft, useVerdict } from "./ChangeDraft";
+import { ChangeDraft, useVerdict, type Settle } from "./ChangeDraft";
 import { Part } from "./Part";
 import { branchesKey, cardsKey, ensureOk, short, type OpenCard, type Refusal } from "./queries";
 import { panel, quiet, sectionLabel } from "./theme";
@@ -38,13 +38,25 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
   const submit = useMutation(act(() => api.POST("/api/project/branches/{branch}/card/submit", path), "The studio did not start the run."));
   const stop = useMutation(act(() => api.POST("/api/project/branches/{branch}/card/stop", path), "The studio did not stop the run."));
   const cancel = useMutation(act(() => api.DELETE("/api/project/branches/{branch}/card", path), "The studio did not cancel the card."));
+  const settleRef = useRef<Settle | null>(null);
+  const register = useCallback((settle: Settle | null) => void (settleRef.current = settle), []);
+  const [settling, setSettling] = useState(false);
+  /** Approve & Go sends what the form shows: it settles the form first and submits only a valid draft with every file placed. */
+  const approve = async () => {
+    setSettling(true);
+    try {
+      if (await (settleRef.current?.() ?? true)) submit.mutate();
+    } finally {
+      setSettling(false);
+    }
+  };
   const elapsed = useElapsed(card.started_at);
   const experiment = card.kind === "experiment";
   const verdict = useVerdict(branch, !experiment);
   const unassigned = card.files.some((file) => !file.input);
   const failure = [submit, stop, cancel].find((mutation) => mutation.isError)?.error;
   const { error } = card;
-  const blocked = runningElsewhere !== null || submit.isPending || (!experiment && (verdict.data?.valid !== true || unassigned));
+  const blocked = runningElsewhere !== null || submit.isPending || settling || (!experiment && (card.replying || verdict.data?.valid !== true || unassigned));
 
   return (
     <Box component="section" aria-label="Open card" sx={{ ...panel, borderLeft: "3px solid #7AA7FF", display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -65,7 +77,7 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
           </Part>
         </>
       ) : (
-        <ChangeDraft branch={branch} card={card} locked={card.state !== "draft"} />
+        <ChangeDraft branch={branch} card={card} locked={card.state !== "draft"} register={register} />
       )}
       {experiment && card.files.length > 0 && (
         <Part name="Files">
@@ -94,7 +106,7 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
       {failure && <Alert severity="error">{failure.message}</Alert>}
       {card.state !== "running" && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-          <Button variant="contained" disabled={blocked} onClick={() => submit.mutate()}>
+          <Button variant="contained" disabled={blocked} onClick={() => (experiment ? submit.mutate() : void approve())}>
             {experiment ? (card.state === "failed" ? "Submit again" : "Submit") : "Approve & Go"}
           </Button>
           <Button variant="outlined" color="inherit" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
