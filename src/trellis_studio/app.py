@@ -30,6 +30,7 @@ from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.open_card import OpenCard, OpenCards
 from trellis_studio.optimus import Optimus, RunResult
 from trellis_studio.project_store import HeldProject, ProjectView, create_project, open_project, state_directory
+from trellis_studio.records import RecordDetail, RecordPage, Records
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.thread import MessageAccepted, StopAccepted, ThreadView
 from trellis_studio.watcher import Events, stream, watch
@@ -40,6 +41,7 @@ BUILT_WEB_APP = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 _STATUS = {
     ErrorKind.DIRECTORY_NOT_EMPTY: 409,
+    ErrorKind.RECORD_REFUSED: 404,
     ErrorKind.PROJECT_ALREADY_OPEN: 409,
     ErrorKind.NO_PROJECT_OPEN: 409,
     ErrorKind.INVALID_DIRECTORY: 422,
@@ -141,6 +143,7 @@ class _Project:
     events: Events
     branches: Branches
     cards: Cards
+    records: Records
     lifecycle: Lifecycle
     attachments: Attachments
     open_cards: OpenCards
@@ -191,7 +194,10 @@ def create_app(
 
         threads = Threads(branches, state / "agent", agent, operations, thread_changed)
         lifecycle = Lifecycle(path, branches, cards, open_cards, optimus)
-        return _Project(held, events, branches, cards, lifecycle, attachments, open_cards, threads, observe)
+        records = Records(optimus, path)
+        return _Project(
+            held, events, branches, cards, records, lifecycle, attachments, open_cards, threads, observe
+        )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -360,6 +366,23 @@ def create_app(
         open_card = await asyncio.to_thread(found.open_cards.view, branch)
         last_run = await asyncio.to_thread(found.open_cards.last_run, branch)
         return CardsView(cards=page.cards, has_older=page.has_older, open=open_card, last_run=last_run)
+
+    @app.get(
+        "/api/project/branches/{branch:path}/records",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.RECORD_REFUSED),
+    )
+    async def branch_records(
+        branch: str, before: str | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 20
+    ) -> RecordPage:
+        found = known(branch)
+        return await asyncio.to_thread(found.records.page, branch, before, limit)
+
+    @app.get(
+        "/api/project/records/{commit}",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED),
+    )
+    async def record(commit: str) -> RecordDetail:
+        return await asyncio.to_thread(open_project_parts().records.detail, commit)
 
     @app.get(
         "/api/project/cards/{sha}",

@@ -107,6 +107,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/branches/{branch}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Branch Records */
+        get: operations["branch_records_api_project_branches__branch__records_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/records/{commit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Record */
+        get: operations["record_api_project_records__commit__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/cards/{sha}": {
         parameters: {
             query?: never;
@@ -549,6 +583,21 @@ export interface components {
             /** Parent */
             parent?: string | null;
         };
+        /** Diff */
+        Diff: {
+            /** Against */
+            against?: string | null;
+            /**
+             * Paths
+             * @default []
+             */
+            paths: string[];
+            /**
+             * Patch
+             * @default
+             */
+            patch: string;
+        };
         /** DirectoryRequest */
         DirectoryRequest: {
             /** Directory */
@@ -577,7 +626,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -650,6 +699,26 @@ export interface components {
             /** Reply Id */
             reply_id: string;
         };
+        /** Observation */
+        Observation: {
+            /**
+             * Subject
+             * @default {}
+             */
+            subject: {
+                [key: string]: unknown;
+            };
+            /** Question Id */
+            question_id: string;
+            /** Source */
+            source?: string | null;
+            /** Availability */
+            availability: string;
+            /** Value */
+            value?: unknown;
+            /** Reason */
+            reason?: string | null;
+        };
         /** OpenCard */
         OpenCard: {
             /**
@@ -695,12 +764,143 @@ export interface components {
              */
             sent_at: string;
         };
+        /** Output */
+        Output: {
+            /** Output Id */
+            output_id: string;
+            /** Sample Id */
+            sample_id?: string | null;
+            /** Media Type */
+            media_type?: string | null;
+        };
         /** ProjectView */
         ProjectView: {
             /** Name */
             name: string;
             /** Path */
             path: string;
+        };
+        /** Question */
+        Question: {
+            /** Question Id */
+            question_id: string;
+            /** Text */
+            text?: string | null;
+            /** Answer Type */
+            answer_type?: string | null;
+        };
+        /**
+         * RecordCard
+         * @description One card in a branch's history. Vocabularies stay the plain strings Optimus wrote.
+         */
+        RecordCard: {
+            /**
+             * Status
+             * @default card
+             * @constant
+             */
+            status: "card";
+            /** Kind */
+            kind: string;
+            /** Commit */
+            commit: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Branch */
+            branch: string;
+            /** Project Name */
+            project_name?: string | null;
+            /** Platform */
+            platform?: string | null;
+            /** Try Id */
+            try_id?: string | null;
+            /** Request */
+            request?: string | null;
+            /** Optimization Id */
+            optimization_id?: string | null;
+            /** State */
+            state?: string | null;
+            /** Goal */
+            goal?: string | null;
+            /** Target */
+            target?: string | null;
+            /** Reserves Target */
+            reserves_target?: boolean | null;
+            /** Stop Reason */
+            stop_reason?: string | null;
+            /** Target Status */
+            target_status?: string | null;
+            /** Selected Commit */
+            selected_commit?: string | null;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            } | null;
+            /** Summaries */
+            summaries?: components["schemas"]["Summary"][] | null;
+            /** Measurement Status */
+            measurement_status?: string | null;
+        };
+        /** RecordDetail */
+        RecordDetail: {
+            /** Kind */
+            kind: string;
+            /** Commit */
+            commit: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Branch */
+            branch: string;
+            /** Try Id */
+            try_id?: string | null;
+            request?: components["schemas"]["RecordRequest"] | null;
+            /** Hypothesis */
+            hypothesis?: string | null;
+            /** Intervention */
+            intervention?: string | null;
+            /**
+             * Outputs
+             * @default []
+             */
+            outputs: components["schemas"]["Output"][];
+            /**
+             * Observations
+             * @default []
+             */
+            observations: components["schemas"]["Observation"][];
+            /**
+             * Summaries
+             * @default []
+             */
+            summaries: components["schemas"]["Summary"][];
+            /** Measurement Status */
+            measurement_status?: string | null;
+            /** Lesson */
+            lesson?: string | null;
+            /** Lesson Absent Reason */
+            lesson_absent_reason?: string | null;
+            diff?: components["schemas"]["Diff"] | null;
+            rubric?: components["schemas"]["Rubric"] | null;
+        };
+        /** RecordPage */
+        RecordPage: {
+            /** Cards */
+            cards: (components["schemas"]["RecordCard"] | components["schemas"]["UnreadableRecord"])[];
+            /** Next Before */
+            next_before?: string | null;
+        };
+        /** RecordRequest */
+        RecordRequest: {
+            /** Instruction */
+            instruction?: string | null;
+            /** Context */
+            context?: string | null;
         };
         /**
          * RecordedCheck
@@ -731,6 +931,21 @@ export interface components {
          * @enum {string}
          */
         ReplyState: "streaming" | "stopping" | "completed" | "stopped" | "partial" | "failed";
+        /** Rubric */
+        Rubric: {
+            /**
+             * Questions
+             * @default []
+             */
+            questions: components["schemas"]["Question"][];
+            /**
+             * Summaries
+             * @default []
+             */
+            summaries: {
+                [key: string]: unknown;
+            }[];
+        };
         /**
          * RunError
          * @description Optimus's own `CLIError`, one line of a run's standard error among the render server's log lines.
@@ -791,6 +1006,19 @@ export interface components {
             /** Missing Settings */
             missing_settings: string[];
         };
+        /** Summary */
+        Summary: {
+            /** Summary Id */
+            summary_id: string;
+            /** Value */
+            value?: unknown;
+            /** Total */
+            total?: number | null;
+            /** Available */
+            available?: number | null;
+            /** Missing */
+            missing?: number | null;
+        };
         /** ThreadView */
         ThreadView: {
             /** Id */
@@ -814,6 +1042,22 @@ export interface components {
              */
             status: "unavailable";
             reason: components["schemas"]["ImageUnavailableReason"];
+            /** Message */
+            message: string;
+        };
+        /**
+         * UnreadableRecord
+         * @description A history entry that failed validation, with the reason.
+         */
+        UnreadableRecord: {
+            /**
+             * Status
+             * @default unreadable
+             * @constant
+             */
+            status: "unreadable";
+            /** Commit */
+            commit?: string | null;
             /** Message */
             message: string;
         };
@@ -1129,6 +1373,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardsView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    branch_records_api_project_branches__branch__records_get: {
+        parameters: {
+            query?: {
+                before?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordPage"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_api_project_records__commit__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordDetail"];
                 };
             };
             /** @description Not Found */

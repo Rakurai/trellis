@@ -35,6 +35,7 @@ class ErrorKind(StrEnum):
     NOT_APPROVABLE = "not_approvable"
     TARGET_MOVED = "target_moved"
     INTEGRATE_REFUSED = "integrate_refused"
+    RECORD_REFUSED = "record_refused"
 
 
 class ErrorBody(BaseModel):
