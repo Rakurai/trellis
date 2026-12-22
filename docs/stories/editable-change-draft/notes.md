@@ -60,6 +60,20 @@ The shape of the `clo schema plugin` answer is not spelled. The plugin contract 
 - **The removal warning names no objective.** A change draft has no objective (slice 2), so the "Removed rows" and every-image warnings name the summaries that go and nothing else.
 - **Architecture.** `docs/architecture.md` says Approve & Go calls the builder, and states that the shape of the `clo schema plugin` answer and the file error path `inputs.<name>[<i>]` are Trellis's reading, not confirmed by Optimus. The plan's slice states are corrected in the feature's retirement, not here.
 
+### Slice 5 design decisions (corrective, issue #387)
+
+From the lead's direction review of PR #386: a control the operator can set must reach Optimus (PRD D1, "exactly what the operator sees").
+
+- **No Value control on a change draft.** `RowValue` is removed from the form for every kind, whatever the kind's bounds or allowed values. The row keeps its type, question, "must be true for every image" and remove controls. The kind's `units` text that sat beside the number goes with it.
+- **The value is still stored, never shown, never sent.** `Row.value`, `RowEdit.value` and the card view's `value` stay as they are, so the exploration draft (PRD D4) can give the value a home without a migration. The form round-trips the stored value untouched in its save; changing a row's type still clears it. `change_request.py` is untouched: it never read `value`.
+- **The agent cannot set it.** `CardRow` in `write_card` drops `value`. The arguments forbid unknown fields, so a row with a `value` is refused naming `rows.<n>.value`, and the stored draft is unchanged. A row the agent writes holds a null `value`: a write replaces all rows, and no row made now carries a value. The `write_card` description says a change's rows have no value; the rows field says what the rows are. An experiment card has no rows and is untouched.
+- **Wording.** "the questions the operator scores the result by" becomes "how to judge it" wording in the rows field description (PRD D1).
+- **R4, how a visible control is checked against the request.** The request is built from the stored draft and only the browser knows which controls are visible, so the check is two tests that share one list, `SENT_FORM_FIELDS`: `change`, `context`, `sample_count`, `rows[].kind_id`, `rows[].text`, `rows[].every_image`, `files[].input`.
+  - `web/src/ChangeDraft.test.tsx` ("every control the form shows saves a field the request carries") sets every control the form shows to a new value, one at a time, and collects the fields of the saved form that each change altered. Any field outside the list fails it. It finds the controls from the page, so a control added later is exercised without editing the test.
+  - `tests/test_approve_and_go.py` sets each listed field to a marker, has Approve & Go send the request through the fake `clo`, and asserts each marker is in the request and a stored row value is not. It holds the same list, so a field added to the web list and not carried by the request fails here.
+  - A new visible control must either save one of the listed fields or have its field added to both lists with the request carrying it. The second test is a regression guard and passes on the base: only the web test is red.
+- **Not changed.** The story and PRD text stay (the planner proposes the PRD amendment). The error table, validation and the request builder are unchanged.
+
 ## Review follow-ups not fixed
 
 - A change is found after a restart by its recorded pid alone, so a reused pid could show a refused draft as running; between a success document and the next one-second settle a direct second Approve & Go could send the change again. "Change and live card" replaces this following.
