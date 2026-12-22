@@ -291,6 +291,9 @@ SETUP_COMMIT = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
 RECORDS = {
     SETUP_COMMIT: "record-project-setup.json",
     "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d": "record-change.json",
+    "d3f5a7c9e1b3455d7f9b1d3f5a7c9e1b3c4e6a8c": "record-optimization-try.json",
+    "opt-4": "optimization-record.json",
+    "optimize/opt-4": "optimization-record.json",
 }
 
 
@@ -339,7 +342,8 @@ def history(arguments: list[str]) -> int:
 
 def show(arguments: list[str]) -> int:
     """`clo show REF [--view record|diff|rubric] -o json`. `script.json` `show` maps a ref to a view to the view's
-    value or `{"fail": ...}`; the fixtures answer the two commits they hold and Optimus refuses any other."""
+    value or `{"fail": ...}`; the fixtures answer the commits and optimization `opt-4` they hold and Optimus refuses any
+    other. The `optimization-record.json` fixture is hand-assembled, as `tests/fixtures/caller/README.md` records."""
     values, _, _ = options(arguments)
     ref, view = positional(arguments[1:]), values.get("view", "record")
     log_call("clo", arguments, {})
