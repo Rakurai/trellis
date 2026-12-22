@@ -7,7 +7,11 @@ commits look (trailers, a `clo-metrics` block, `clo/output/<run>/<exp>/<attempt>
     clo start --platform comfy-opt --project NAME
     clo optimize --branch B [--experiment] [--instruction TEXT] [--file DEST=SOURCE]... -o json
     clo integrate --branch B --into main --message TEXT -o json
+    clo history [BRANCH] [--limit N] [--before COMMIT] -o json
+    clo show REF [--view record|diff|rubric] -o json
     comfy-opt import UI.json --output FILE
+
+`history` and `show` replay `tests/fixtures/caller` and do no Git work; `script.json` can replace what they return.
 
 Everything else exits 64. `$FAKE_CLO_DIR` holds `script.json`, which says what each command does, and receives
 `calls.jsonl`, one line per call. The `optimize` script is a list of steps run in order:
@@ -282,6 +286,82 @@ def start(arguments: list[str]) -> int:
     return 0
 
 
+FIXTURES = Path(__file__).parent / "fixtures" / "caller"
+SETUP_COMMIT = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+RECORDS = {
+    SETUP_COMMIT: "record-project-setup.json",
+    "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d": "record-change.json",
+}
+
+
+def fixture(name: str) -> Any:
+    return json.loads((FIXTURES / name).read_text())
+
+
+def positional(arguments: list[str]) -> str | None:
+    """The first argument that is neither a flag nor a flag's value."""
+    position = 0
+    while position < len(arguments):
+        if arguments[position].startswith("-"):
+            position += 2
+        else:
+            return arguments[position]
+    return None
+
+
+def history(arguments: list[str]) -> int:
+    """`clo history [BRANCH] [--limit N] [--before COMMIT] -o json`, paged as the contract spells: a page is oldest
+    first, `next_before` names its oldest card and is present only when older cards remain. `script.json` `history`
+    replaces the list (a document, or `{"fail": ...}`)."""
+    values, _, _ = options(arguments)
+    log_call("clo", arguments, {})
+    scripted = script().get("history")
+    if (refusal := failure(scripted)) is not None:
+        return refusal
+    result = dict(scripted) if scripted else fixture("history-cards.json")
+    cards = list(result["cards"])
+    if "before" in values:
+        commits = [card.get("commit") for card in cards]
+        if values["before"] not in commits:
+            return refuse("REVISION_NOT_FOUND", f"No commit {values['before']} on the branch.")
+        cards = cards[: commits.index(values["before"])]
+    older = False
+    if "limit" in values and len(cards) > int(values["limit"]):
+        older = True
+        cards = cards[len(cards) - int(values["limit"]) :]
+    result = {key: value for key, value in result.items() if key != "next_before"}
+    result["cards"] = cards
+    if older:
+        result["next_before"] = cards[0]["commit"]
+    sys.stdout.write(json.dumps(result, indent=2) + "\n")
+    return 0
+
+
+def show(arguments: list[str]) -> int:
+    """`clo show REF [--view record|diff|rubric] -o json`. `script.json` `show` maps a ref to a view to the view's
+    value or `{"fail": ...}`; the fixtures answer the two commits they hold and Optimus refuses any other."""
+    values, _, _ = options(arguments)
+    ref, view = positional(arguments[1:]), values.get("view", "record")
+    log_call("clo", arguments, {})
+    scripted = script().get("show", {}).get(ref, {}).get(view)
+    if (refusal := failure(scripted)) is not None:
+        return refusal
+    if scripted is not None:
+        body = scripted
+    elif ref not in RECORDS:
+        return refuse("NOT_A_RECORD", f"{ref} is not a commit Optimus wrote.")
+    elif view == "record":
+        body = fixture(RECORDS[ref])
+    elif view == "rubric":
+        body = fixture("rubric.json")
+    elif view == "diff":
+        body = {"against": SETUP_COMMIT, "paths": ["workflow.json"], "patch": "-seed 1\n+seed 2\n"}
+    else:
+        return refuse("FIELD_VALUE", f"Unsupported view {view}.")
+    sys.stdout.write(json.dumps({"operation": "show", "disposition": "succeeded", view: body}, indent=2) + "\n")
+    return 0
+
+
 def import_workflow(arguments: list[str]) -> int:
     values, _, _ = options(arguments)
     log_call("comfy-opt", arguments, {})
@@ -295,6 +375,8 @@ COMMANDS = {
     ("clo", "start"): start,
     ("clo", "optimize"): optimize,
     ("clo", "integrate"): integrate,
+    ("clo", "history"): history,
+    ("clo", "show"): show,
     ("comfy-opt", "import"): import_workflow,
 }
 
