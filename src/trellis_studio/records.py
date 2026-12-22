@@ -11,7 +11,6 @@ from trellis_studio.errors import ErrorKind, OptimusFailure, StudioError
 from trellis_studio.optimus import Optimus
 
 _COMMIT = re.compile(r"[0-9a-f]{40}")
-NOT_A_RECORD = "NOT_A_RECORD"
 
 
 class RecordRef(BaseModel):
@@ -419,17 +418,16 @@ class Records:
         return RecordRef(commit=commit, time=time, title=_title(commit, record))
 
     def has_image(self, commit: str) -> bool:
-        """Whether Optimus vouches for at least one output image of the record. A commit Optimus did not write has
-        none; any other failure is raised."""
+        """Whether Optimus vouches for at least one output image of the record. A commit Optimus did not write, or
+        one Optimus cannot answer for, has none: the image is unavailable and Approve is not offered, and the failure
+        reaches no other branch."""
         try:
             parsed = self._contract(commit, self._record(commit))
-        except StudioError as error:
-            if error.optimus is not None and error.optimus.code == NOT_A_RECORD:
+            if not parsed.outputs:
                 return False
-            raise
-        if not parsed.outputs:
+            results = self._resolve(parsed, parsed.outputs)
+        except StudioError:
             return False
-        results = self._resolve(parsed, parsed.outputs)
         return any(
             isinstance(self._image(parsed.commit, output, result), ImageAvailable)
             for output, result in zip(parsed.outputs, results, strict=True)

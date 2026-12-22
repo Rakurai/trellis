@@ -16,7 +16,7 @@ Apply the following guidance when a feature introduces or changes the behavior i
 
 - Exercise real application routes and real Git behavior in routine tests. Substitute only at the boundaries to Optimus and comfy-opt, through the commands the settings name, and to the agent runtime. Do not stub the project store or the event stream, because most of the product's risk sits in how they assemble.
 - Simulated generation belongs in tests. Give a fake only the behavior needed to expose the in-scope failure. For example, exercising an unavailable image needs one output whose file is intact and one whose file is missing or altered. Creating and reopening an empty project needs no simulated renderer.
-- Test pure parsing and validation, such as reading a card from a commit message or checking a goal, through the cheapest interface that establishes the claim.
+- Test pure parsing and validation, such as validating a goal file or decoding a record document, through the cheapest interface that establishes the claim.
 - Drive time, process liveness and event ordering with controllable fakes. Do not use sleeps to order concurrent work. Concurrency claims, such as one active run per project and a second Submit while a run is active, need a test that interleaves the competing operations.
 - Test recovery from real interruption states: a run that outlived its studio, a run whose studio crashed, a missing image, and a client reconnecting between snapshot and stream. Assert that user changes survive and that no unrelated process is touched.
 - Authority is a tested property. Show that drafting, viewing, branching and agent messages do not start a run, and that the agent has no tool that submits.

@@ -85,6 +85,25 @@ def test_approve_is_offered_only_with_a_card_with_images_and_no_run_and_it_squas
     assert argv[argv.index("--message") + 1] == title
 
 
+def test_an_evidence_failure_makes_one_branchs_image_unavailable_and_never_fails_the_branch_list(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    studio, agent, _, source = started(start_server, tmp_path)
+    integrate(studio, agent, source)
+    fake_clo.script(optimize=[{"do": "commit"}])
+    submit(studio.http, BRANCH).raise_for_status()
+    wait_for_state(studio.http, None, BRANCH)
+    offered = branch_named(studio.http, BRANCH)["approvable"]
+
+    fake_clo.script(evidence={"fail": {"code": "REVISION_NOT_FOUND", "message": "No such record."}})
+    listed = studio.http.get("/api/project/branches")
+
+    assert offered is True
+    assert listed.status_code == 200
+    names = {branch["name"]: branch for branch in listed.json()["branches"]}
+    assert names[BRANCH]["approvable"] is False and "main" in names and "red" in names
+
+
 def test_a_main_that_moved_and_optimuss_other_refusals_reach_the_client_in_its_words(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
