@@ -208,3 +208,21 @@ def test_a_branch_without_a_rubric_file_starts_a_draft_with_no_rows(
 
     card = open_card(studio.http, "red")
     assert card is not None and card["rows"] == []
+
+
+def test_a_change_drafts_rows_take_no_value_from_the_agent_which_is_refused_in_words_and_the_rows_it_writes_hold_none(
+    start_server: StartServer, tmp_path: Path
+) -> None:
+    studio, agent, _ = started(start_server, tmp_path)
+    send(studio.http, "Please prepare this")
+    reply = agent.reply()
+    row = {"question_id": "q-duration", "kind_id": "execution_duration", "text": "How long did it take?"}
+
+    refused = reply.call("write_card", draft_arguments(rows=[{**row, "value": 3}]))
+    accepted = reply.call("write_card", draft_arguments(rows=[row]))
+
+    assert refused.refused and "value" in str(refused.content["message"])
+    assert not accepted.refused
+    card = open_card(studio.http)
+    assert card is not None
+    assert [(each["question_id"], each["value"]) for each in card["rows"]] == [("q-duration", None)]

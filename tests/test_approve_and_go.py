@@ -268,3 +268,57 @@ def test_approve_and_go_is_refused_while_a_reply_runs_and_works_once_it_ends(
     fake_clo.script(change=[{"do": "commit"}])
     after = submit(studio.http)
     assert after.status_code == 202
+
+
+# Every form field the operator can set, as a path into the saved form, that Approve & Go carries in the request.
+# `web/src/ChangeDraft.test.tsx` holds the same list and fails when a control the form shows saves any other field, so
+# a visible control whose value the request lacks fails there or here.
+SENT_FORM_FIELDS = (
+    "change",
+    "context",
+    "sample_count",
+    "rows[].kind_id",
+    "rows[].text",
+    "rows[].every_image",
+    "files[].input",
+)
+
+
+def test_every_form_field_the_operator_can_set_reaches_the_request_and_a_rows_stored_value_does_not(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    studio, agent, project = started(start_server, tmp_path)
+    ((reference, reference_path),) = uploaded(studio, project, "lighthouse.png")
+    card = draft(studio, agent, files=[{"attachment_id": reference, "input": None}])
+    rows = form_of(card)["rows"]
+    assert isinstance(rows, list)
+    rows[0] = {**rows[0], "kind_id": "warning_count", "text": "MARK-ROW-0", "value": 424242}
+    rows[1] = {**rows[1], "text": "MARK-ROW-1"}
+    rows[4] = {**rows[4], "every_image": True, "text": "MARK-ROW-4"}
+    form = form_of(
+        card,
+        change="MARK-CHANGE",
+        context="MARK-CONTEXT",
+        sample_count=7,
+        rows=rows,
+        files=[{"attachment": reference, "name": "lighthouse.png", "dest": None, "input": "reference_image"}],
+    )
+    assert edit_draft(studio.http, form).status_code == 200
+    fake_clo.script(change=[{"do": "hold"}, {"do": "commit"}])
+
+    assert submit(studio.http).status_code == 202
+    fake_clo.wait_until_holding()
+
+    (call,) = fake_clo.calls("clo", "change")
+    request = call["request"]
+    assert isinstance(request, dict)
+    assert (request["instruction"], request["context"], request["sample_count"]) == ("MARK-CHANGE", "MARK-CONTEXT", 7)
+    assert request["inputs"] == {"reference_image": [reference_path]}
+    edits = json.dumps(request["rubric_edits"])
+    for marker in ("MARK-ROW-0", "MARK-ROW-1", "MARK-ROW-4", "warning_count", "s-cottage-visible-every-image"):
+        assert marker in edits, f"{marker} is a form field the request does not carry"
+    assert "424242" not in json.dumps(request), "a row's stored value is not part of the request"
+    stored = open_card(studio.http)
+    assert stored is not None and stored["rows"][0]["value"] == 424242
+    fake_clo.release()
+    wait_for_state(studio.http, None)
