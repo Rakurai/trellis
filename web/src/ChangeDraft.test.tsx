@@ -182,6 +182,21 @@ test("an edit is saved as the whole form as it reads, and removing and adding ro
   expect(added).toMatchObject({ question_id: null, kind_id: "execution_duration" });
 });
 
+test("a stored row value is kept when another field is edited and cleared when the row's type changes", async () => {
+  const { saved } = open(draft({ rows: [{ ...row("q-duration", "execution_duration", "How long?"), value: 12 }] }));
+  const question = within((await rowsOf())[0]).getByRole("textbox", { name: "Question" });
+
+  await userEvent.clear(question);
+  await userEvent.type(question, "How long did it run?");
+  await userEvent.tab();
+  await waitFor(() => expect(saved).toHaveLength(1));
+  expect(saved[0]?.rows).toMatchObject([{ question_id: "q-duration", text: "How long did it run?", value: 12 }]);
+
+  await userEvent.selectOptions(within((await rowsOf())[0]).getByRole("combobox", { name: "Row type" }), "warning_count");
+  await waitFor(() => expect(saved).toHaveLength(2));
+  expect(saved[1]?.rows).toMatchObject([{ question_id: "q-duration", kind_id: "warning_count", value: null }]);
+});
+
 test("while an agent reply runs every field and control of the draft is read-only", async () => {
   open(draft({ replying: true }));
 

@@ -226,3 +226,20 @@ def test_a_change_drafts_rows_take_no_value_from_the_agent_which_is_refused_in_w
     card = open_card(studio.http)
     assert card is not None
     assert [(each["question_id"], each["value"]) for each in card["rows"]] == [("q-duration", None)]
+
+
+def test_the_rows_the_agent_reads_carry_no_value_so_they_can_be_written_back_as_read(
+    start_server: StartServer, tmp_path: Path
+) -> None:
+    studio, agent, _ = started(start_server, tmp_path)
+    send(studio.http, "Please prepare this")
+    reply = agent.reply()
+    reply.call("write_card", draft_arguments(rows=None))
+
+    read = reply.call("read_card", {"sha": None})
+    rows = read.content["card"]["rows"]  # type: ignore[index]
+    written_back = reply.call("write_card", draft_arguments(rows=rows))
+
+    assert [row["question_id"] for row in rows] == [question for question, _ in FIXTURE_ROWS]
+    assert all("value" not in row for row in rows)
+    assert not written_back.refused

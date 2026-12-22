@@ -171,7 +171,10 @@ class StudioOperations:
             if card is None:
                 source = self._branches.integrates(self._branch)
                 return _done({"kind": "none", **({} if source is None else {"integrates": source.model_dump()})})
-            return _done({"kind": "open_card", "card": card.model_dump(mode="json", exclude={"goal_words"})})
+            view = card.model_dump(mode="json", exclude={"goal_words"})
+            if view.get("rows") is not None:
+                view["rows"] = [{k: v for k, v in row.items() if k != "value"} for row in view["rows"]]
+            return _done({"kind": "open_card", "card": view})
         detail = await asyncio.to_thread(self._records.detail, wanted.sha)
         goal = await asyncio.to_thread(self._git.file, wanted.sha, "goal.yaml")
         return _done({"kind": "card", "card": detail.model_dump(mode="json"), "goal_yaml": goal})
