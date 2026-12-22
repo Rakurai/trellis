@@ -94,7 +94,7 @@ test("opening a card reads its record: request, intervention, each answer as rec
   expect(article.getByText(/\+seed 2/)).toBeVisible();
 });
 
-test("a card without a hypothesis shows none, and an unscored card says so with the reason there is no lesson, and no number", async () => {
+test("a card without a hypothesis shows none, an unscored card shows Optimus's recorded reason beside Not scored without opening Details, and no number", async () => {
   const unscored = recordCard({ commit: "d".repeat(40), request: "Try a sharper sampler", measurement_status: "unscored", summaries: [] });
   renderStudio(
     workspaceRoutes({
@@ -105,11 +105,58 @@ test("a card without a hypothesis shows none, and an unscored card says so with 
   );
 
   const article = within(await screen.findByRole("article", { name: "Try a sharper sampler" }));
-  expect(article.getByText("Not scored.")).toBeVisible();
-  await userEvent.click(article.getByRole("button", { name: /Details/ }));
-  expect(await article.findByText("No lesson: No requested measurement succeeded.")).toBeVisible();
+  expect(await article.findByText("Not scored: No requested measurement succeeded.")).toBeVisible();
   expect(article.queryByText(/Hypothesis/)).toBeNull();
   expect(article.queryByText(/^0(\.0+)?$/)).toBeNull();
+  await userEvent.click(article.getByRole("button", { name: /Details/ }));
+  expect(await article.findByText("No lesson: No requested measurement succeeded.")).toBeVisible();
+});
+
+test("an unscored card whose record gives no reason says only that it is not scored, and invents none", async () => {
+  const unscored = recordCard({ commit: "d".repeat(40), request: "Try a sharper sampler", measurement_status: "unscored", summaries: [] });
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches/main/records": () => recordsPage([unscored]),
+      [`GET /api/project/records/${unscored.commit}`]: () => recordDetail({ commit: unscored.commit, measurement_status: "unscored", lesson: null, lesson_absent_reason: null }),
+    }),
+  );
+
+  const article = within(await screen.findByRole("article", { name: "Try a sharper sampler" }));
+  expect(await article.findByText("Not scored.")).toBeVisible();
+  expect(article.queryByText(/Not scored:/)).toBeNull();
+});
+
+test("an unscored card whose record cannot be read says so, and does not pass for a card with no reason", async () => {
+  const unscored = recordCard({ commit: "d".repeat(40), request: "Try a sharper sampler", measurement_status: "unscored", summaries: [] });
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches/main/records": () => recordsPage([unscored]),
+      [`GET /api/project/records/${unscored.commit}`]: () => new Response(JSON.stringify({ error: { kind: "unreadable", message: "unreadable" } }), { status: 500 }),
+    }),
+  );
+
+  const article = within(await screen.findByRole("article", { name: "Try a sharper sampler" }));
+  expect(await article.findByText("Not scored. The reason could not be read.")).toBeVisible();
+});
+
+test("a card with an empty rubric shows its outputs and lesson and nothing resembling a score, rank or verdict", async () => {
+  const unrated = recordCard({ commit: "2".repeat(40), request: "Unrated change", measurement_status: "no_rubric", summaries: [] });
+  const output = { output_id: "output-1", sample_id: "s-output-1", media_type: "image/png", image: { status: "available", media_type: "image/png", url: `/api/project/records/${unrated.commit}/outputs/output-1/image` } };
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches/main/records": () => recordsPage([unrated]),
+      [`GET /api/project/records/${unrated.commit}`]: () =>
+        recordDetail({ commit: unrated.commit, measurement_status: "no_rubric", outputs: [output], observations: [], summaries: [], rubric: { questions: [], summaries: [] }, lesson: "The grain survives the upscale." }),
+    }),
+  );
+
+  const article = within(await screen.findByRole("article", { name: "Unrated change" }));
+  await userEvent.click(article.getByRole("button", { name: /Details/ }));
+  expect(await article.findByRole("img", { name: "Output output-1" })).toBeVisible();
+  expect(article.getByText("The grain survives the upscale.")).toBeVisible();
+  expect(article.queryByText(/score|rank|verdict|best|winner/i)).toBeNull();
+  expect(article.queryByText(/^0(\.0+)?$/)).toBeNull();
+  expect(article.queryByText(/Summaries/)).toBeNull();
 });
 
 test("a card that could not be read says so, a refused record shows Optimus's words, and the other cards still show", async () => {

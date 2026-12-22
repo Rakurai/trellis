@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, Fragment, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { AttachmentThumb } from "./Attachment";
-import { type AttachmentView, branchLabel, ensureOk, threadKey, unwrap, useThread } from "./queries";
+import { type AttachmentView, branchesKey, branchLabel, cardsKey, ensureOk, threadKey, unwrap, useBranches, useThread } from "./queries";
 import { quiet } from "./theme";
 import { useUnsent } from "./unsent";
 import { usePinnedBottom } from "./usePinnedBottom";
@@ -47,6 +47,10 @@ export function Conversation({ branch }: { branch: string }) {
       ensureOk(await api.POST("/api/project/branches/{branch}/thread/replies/{reply_id}/stop", { params: { path: { branch, reply_id: replyId } } }), "The studio did not stop the reply."),
     onSuccess: refetch,
   });
+  const stopOperation = useMutation({
+    mutationFn: async () => ensureOk(await api.POST("/api/project/branches/{branch}/card/stop", { params: { path: { branch } } }), "The studio did not stop the run."),
+    onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: cardsKey(branch) }), queries.invalidateQueries({ queryKey: branchesKey })]),
+  });
   const attach = useMutation({
     mutationFn: async (file: File) =>
       unwrap(
@@ -65,10 +69,12 @@ export function Conversation({ branch }: { branch: string }) {
     onSuccess: (uploaded) => setStaged((files) => [...files, uploaded]),
   });
 
+  const branches = useBranches();
+  const operating = branches.data?.run?.branch === branch;
   const entries = thread.data?.entries ?? [];
   const streaming = entries.find((entry): entry is AgentEntry => entry.kind === "agent" && entry.state === "streaming");
   const replying = entries.some((entry) => entry.kind === "agent" && (entry.state === "streaming" || entry.state === "stopping"));
-  const canSend = draft.trim() !== "" && !replying && !send.isPending;
+  const canSend = draft.trim() !== "" && !replying && !operating && !send.isPending;
   const upload = (files: Iterable<File>) => [...files].forEach((file) => attach.mutate(file));
   const drop = (event: DragEvent) => {
     event.preventDefault();
@@ -102,6 +108,8 @@ export function Conversation({ branch }: { branch: string }) {
         sx={{ flex: "none", p: 2, borderTop: "1px solid #23262C", display: "flex", flexDirection: "column", gap: 1 }}
       >
         {send.isError && <Alert severity="error">{send.error.message}</Alert>}
+        {branches.isError && <Alert severity="error">{branches.error.message}</Alert>}
+        {stopOperation.isError && <Alert severity="error">{stopOperation.error.message}</Alert>}
         {stop.isError && <Alert severity="error">{stop.error.message}</Alert>}
         {attach.isError && <Alert severity="error">{attach.error.message}</Alert>}
         {staged.length > 0 && (
@@ -135,12 +143,17 @@ export function Conversation({ branch }: { branch: string }) {
           <Button variant="outlined" color="inherit" onClick={() => picker.current?.click()}>Attach</Button>
           {replying && !streaming && <Typography sx={quiet}>Reply in progress</Typography>}
           <Box sx={{ flex: 1 }} />
-          {streaming && (
-            <Button variant="outlined" color="inherit" disabled={stop.isPending} onClick={() => stop.mutate(streaming.id)}>
-              Stop reply
+          {replying ? (
+            <Button key="stop-reply" type="button" variant="outlined" color="inherit" disabled={!streaming || stop.isPending} onClick={() => streaming && stop.mutate(streaming.id)}>
+              Stop
             </Button>
+          ) : operating ? (
+            <Button key="stop-operation" type="button" variant="outlined" color="inherit" disabled={stopOperation.isPending} onClick={() => stopOperation.mutate()}>
+              Stop
+            </Button>
+          ) : (
+            <Button key="send" type="submit" variant="contained" disabled={!canSend}>Send</Button>
           )}
-          <Button type="submit" variant="contained" disabled={!canSend}>Send</Button>
         </Box>
       </Box>
     </>
