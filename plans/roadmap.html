@@ -14,8 +14,8 @@
   <p class="project">Project roadmap</p>
   <h1>Trellis Studio</h1>
   <dl>
-    <div><dt>Reconciled</dt><dd><time datetime="2026-12-22">22 Dec 2026</time> against <a href="../docs/PRD.md">the PRD</a> and Optimus's published caller and plugin contracts</dd></div>
-    <div><dt>State</dt><dd>Trellis on main works with the earlier Optimus: create, change, explore and integrate run in the real Studio, and it reads cards from Git trailers. It cannot drive the redesigned Optimus. The contracts are merged on Optimus main with worked fixtures, and neither Optimus nor comfy-opt has shipped its side. Every item below is proposed and none is authorized.</dd></div>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-22">22 Dec 2026</time> against <a href="../docs/PRD.md">the PRD</a>, Optimus's published caller and plugin contracts, and <a href="https://github.com/Rakurai/trellis/pull/367">PR 367</a></dd></div>
+    <div><dt>State</dt><dd>Trellis on main reads every card from Optimus's records, tested against the contract's fixtures and not yet against a real Optimus. Submitting, running and following a run still use the earlier Optimus's interface, a lock file and Git commits, so it cannot drive the redesigned Optimus. The contracts are merged on Optimus main with worked fixtures. Optimus's run and batch work is in review (<a href="https://github.com/Rakurai/optimus/pull/323">PR 323</a>), and neither sibling has shipped the rest. The items below are proposed and none is authorized.</dd></div>
   </dl>
 </header>
 
@@ -27,7 +27,7 @@
 
 <section class="outcome" id="cutover">
   <h2>Cutover order</h2>
-  <p>The siblings go first, because Trellis reads and writes only what they publish. Optimus ships change, records, history, status and evidence resolution. comfy-opt then ports to the plugin interface. Trellis then replaces its trailer and lock readers and its submit path. Optimus's own route builds the plugin interface and <code>clo run</code> before change, so the comfy-opt port can begin while its change work is under way.</p>
+  <p>The siblings go first, because Trellis reads and writes only what they publish. Optimus ships change, records, history, status and evidence resolution. comfy-opt then ports to the plugin interface. Trellis then replaces its lock reader, run following and submit path. Optimus's own route builds the plugin interface and <code>clo run</code> before change, so the comfy-opt port can begin while its change work is under way.</p>
   <p>Work that needs only the contract's fixtures (<code>docs/fixtures/caller</code> in Optimus) starts before either sibling ships, and is tested against those files.</p>
 </section>
 
@@ -35,17 +35,9 @@
   <h2>Route toward the outcome</h2>
   <ol>
     <li class="parallel">
-      <p>These three need only the contract's fixtures and touch different parts of the interface, so they can proceed together. The records reader goes first because every later item reads through it.</p>
+      <p>These two need only the contract's fixtures and touch different parts of the interface, so they can proceed together. The draft goes first because the change item needs it and the polish does not need anything.</p>
       <ol>
-        <li class="slice" id="s-records" data-state="proposed" data-next>
-          <h3>Cards from Optimus's records</h3>
-          <p>Cards come from <code>clo history</code> and <code>clo show</code> and nothing else: paged branch histories, change cards, one card per exploration with its members, outcomes as recorded, errors by category and code, and an image's integrity state from evidence resolution. The trailer and lock readers go away. PRD K1, K2, K3, K5, K6.</p>
-          <p class="why">Live runs, drafts and every exploration screen depend on this reader. It can be finished against the fixtures, so it does not wait for Optimus.</p>
-          <aside>
-            <p class="awaits"><a href="#l-opt-change">Optimus change, records, history, status and evidence</a> to read a real project</p>
-          </aside>
-        </li>
-        <li class="slice" id="s-draft" data-state="proposed">
+        <li class="slice" id="s-draft" data-state="proposed" data-next>
           <h3>Editable change draft</h3>
           <p>The Studio agent's draft is a form the operator edits, with "what to change" (the instruction) and "how to judge it" (rubric rows rendered from Optimus's schema and row kinds, each boolean row with a "must be true for every image" flag), optional context, the image count Optimus reports as effective, and the files supplied. The form is read-only while the agent replies. Optimus validates it and its corrections appear on the fields. The submit control is <strong>Approve &amp; Go</strong>. PRD D1, D2, D3, A4.</p>
           <aside>
@@ -55,6 +47,7 @@
         <li class="slice" id="s-polish" data-state="proposed">
           <h3>Workspace polish</h3>
           <p>Each panel's collapse chevron sits in its title bar, and Send becomes Stop while an operation runs. PRD W1, W2.</p>
+          <p>Also from the records review: an unscored card shows its reason on the card and not only in Details (PRD K2), and a test covers an empty rubric showing no score or verdict.</p>
           <p class="why">Interface only. It needs nothing from the siblings.</p>
         </li>
       </ol>
@@ -62,16 +55,16 @@
 
     <li class="slice" id="s-change" data-state="proposed">
       <h3>Change and live card on the redesigned Optimus</h3>
-      <p>The operator submits a change and watches its card fill in from Optimus's progress events, provisional until its commit lands. Reopening during a run follows it, and a dead run reports only what is durable. Refusals, abandonments, halts and checkout refusals appear in Optimus's words. PRD K7, R1 to R5, D6.</p>
+      <p>The operator submits a change and watches its card fill in from Optimus's progress events, provisional until its commit lands. Reopening during a run follows it, and a dead run reports only what is durable. Refusals, abandonments, halts and checkout refusals appear in Optimus's words. Run following moves off the lock file, <code>run.err</code> and Git commit counts onto Optimus's progress and status, and the browser suite's fake <code>history</code> lists the commits its change makes. PRD K7, R1 to R5, D6.</p>
       <aside>
-        <p class="requires"><a href="#s-records">Cards from Optimus's records</a>, <a href="#s-draft">Editable change draft</a></p>
+        <p class="requires"><a href="#s-draft">Editable change draft</a>. <a href="#s-records">Cards from Optimus's records</a> is delivered.</p>
         <p class="awaits"><a href="#l-opt-change">Optimus change, records, history, status and evidence</a>, then <a href="#l-copt-port">the comfy-opt port</a></p>
       </aside>
     </li>
 
     <li class="slice" id="s-explore" data-state="proposed">
       <h3>Explorations within a branch</h3>
-      <p>On any branch except Main the operator drafts an exploration with a goal, scope, budget and one "stop when every check passes" control, watches its tries arrive, stops or continues it, selects one try, applies it or discards the lot. The merged exploration collapses to its goal and result and expands to every try. Trellis refuses an exploration on Main and says to branch first. PRD D4, K3, K4, S1 to S4, B2, B4.</p>
+      <p>On any branch except Main the operator drafts an exploration with a goal, scope, budget and one "stop when every check passes" control, watches its tries arrive, stops or continues it, selects one try, applies it or discards the lot. The merged exploration collapses to its goal and result and expands to every try. Trellis refuses an exploration on Main and says to branch first. The exploration card also shows each condition result with its evidence and the end explanation Optimus recorded, which the records reader leaves out. PRD D4, K3, K4, K5, S1 to S4, B2, B4.</p>
       <aside>
         <p class="requires"><a href="#s-change">Change and live card on the redesigned Optimus</a></p>
         <p class="awaits"><a href="#l-opt-optimize">Optimus optimize, continue and apply</a></p>
@@ -93,7 +86,7 @@
           <p>The operator asks for more outputs from a card. The card then shows Optimus's combined view by default, each batch expands to its own labelled outputs and observations, and the card's recorded outputs stay unchanged. PRD S5, T10.</p>
           <aside>
             <p class="requires"><a href="#s-change">Change and live card on the redesigned Optimus</a></p>
-            <p class="awaits"><a href="#l-opt-run">Optimus run and batches</a>, <a href="#l-copt-port">the comfy-opt port</a> for a sample sequence that gives different images</p>
+            <p class="awaits"><a href="#l-opt-run">Optimus run and batches</a>, including its widened slice 7, and <a href="#l-copt-port">the comfy-opt port</a> for a sample sequence that gives different images</p>
           </aside>
         </li>
       </ol>
@@ -102,9 +95,13 @@
   </ol>
 
   <details class="landed"><summary>Completed work</summary><ol>
+    <li class="slice" id="s-records" data-state="delivered">
+      <h3>Cards from Optimus's records</h3>
+      <p>Cards, card detail, explorations and images come only from <code>clo history</code>, <code>clo show</code> and <code>clo evidence</code>. The Git trailer reader is gone. Delivered in <a href="https://github.com/Rakurai/trellis/pull/367">PR 367</a> (<a href="../docs/stories/records-reader/story.md">story</a>). Tested against the contract's fixtures and hand-written documents, and not against a real Optimus. PRD K1, K2, K3, K5, K6.</p>
+    </li>
     <li class="slice" id="s-earlier" data-state="delivered">
       <h3>Trellis over the earlier Optimus</h3>
-      <p>Create, change, explore and integrate run in the real Studio with local ComfyUI and a local model, with cards read from Git trailers and runs followed through a lock file. The PRD replaces this behavior, and each item above replaces its part of the code in place.</p>
+      <p>Create, change, explore and integrate run in the real Studio with local ComfyUI and a local model. Cards now come from Optimus's records, and runs are still followed through a lock file and Git commits. The PRD replaces this behavior, and each item above replaces its part of the code in place.</p>
     </li>
   </ol></details>
 </section>
@@ -114,9 +111,9 @@
   <p>Each entry names what the PRD requires Trellis to supply or read. The siblings' own routes decide how they deliver it.</p>
   <h3>Optimus</h3>
   <ul>
-    <li id="l-opt-change"><strong>Change, records, history, status and evidence.</strong> <code>clo change</code>, the records it writes, <code>clo history</code> with paging, <code>clo show</code> views, <code>clo status</code>, the progress event file, <code>clo schema</code> and <code>clo validate</code> with effective controls, <code>clo evidence</code>, and error documents with category and exit status. Evidence resolution belongs here because a card cannot show its images through the contract without it. Needed by <a href="#s-change">Change and live card</a>. First in the cutover.</li>
+    <li id="l-opt-change"><strong>Change, records, history, status and evidence.</strong> <code>clo change</code>, the records it writes, <code>clo history</code> with paging, <code>clo show</code> views, <code>clo status</code>, the progress event file, <code>clo schema</code> and <code>clo validate</code> with effective controls, <code>clo evidence</code>, and error documents with category and exit status. Evidence resolution belongs here because a card cannot show its images through the contract without it. Needed by <a href="#s-change">Change and live card</a>, and by every delivered card to read a real project. First in the cutover. The change must also write its samples where the run's sample sequence reads them (below).</li>
     <li id="l-opt-optimize"><strong>Optimize, continue and apply.</strong> <code>clo optimize</code> with target conditions, <code>clo continue</code>, <code>clo apply</code> and integration through <code>integration_source</code> and rubric resolutions. Needed by <a href="#s-explore">Explorations</a> and <a href="#s-integrate">Integrate</a>.</li>
-    <li id="l-opt-run"><strong>Run and batches.</strong> <code>clo run --at --count</code>, batch listing and the combined view. Needed by <a href="#s-more">Generate more</a>.</li>
+    <li id="l-opt-run"><strong>Run and batches.</strong> <code>clo run --at --count</code>, batch listing and the combined view. Needed by <a href="#s-more">Generate more</a>. Optimus's review of Trellis's requests is in slice 7 of <a href="https://github.com/Rakurai/optimus/pull/323">PR 323</a>: recorded answers as the combined view's reference, a sample sequence that counts the try's own samples, completed counts and failures kept in each batch, the revision on run events and status, a reason on an abandoned run's last event, and agreed fixtures. It lands before Trellis needs it. Trellis re-checks its use of each on that PR once the slice merges, including whether a run can take a card's recorded input files.</li>
   </ul>
   <h3>comfy-opt</h3>
   <ul>
