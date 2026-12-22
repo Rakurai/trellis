@@ -119,7 +119,8 @@ export interface paths {
         };
         /** Branch Card */
         get: operations["branch_card_api_project_branches__branch__card_get"];
-        put?: never;
+        /** Edit Card */
+        put: operations["edit_card_api_project_branches__branch__card_put"];
         post?: never;
         /** Cancel */
         delete: operations["cancel_api_project_branches__branch__card_delete"];
@@ -515,6 +516,22 @@ export interface components {
             /** Directory */
             directory: string;
         };
+        /**
+         * DraftEdit
+         * @description The whole change-draft form as the operator's edit replaces it.
+         */
+        DraftEdit: {
+            /** Change */
+            change: string;
+            /** Context */
+            context: string;
+            /** Sample Count */
+            sample_count: number | null;
+            /** Files */
+            files: components["schemas"]["FileRef"][];
+            /** Rows */
+            rows: components["schemas"]["RowEdit"][];
+        };
         /** Element */
         Element: {
             /**
@@ -539,7 +556,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "approval_unavailable";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -732,6 +749,14 @@ export interface components {
             goal_words: string[];
             /** Files */
             files: components["schemas"]["FileRef"][];
+            /** Context */
+            context: string;
+            /** Sample Count */
+            sample_count: number | null;
+            /** Rows */
+            rows: components["schemas"]["Row"][];
+            /** Replying */
+            replying: boolean;
             integrates: components["schemas"]["Integrates"] | null;
             /**
              * State
@@ -930,6 +955,35 @@ export interface components {
          * @enum {string}
          */
         ReplyState: "streaming" | "stopping" | "completed" | "stopped" | "partial" | "failed";
+        /**
+         * Row
+         * @description One question of a change draft: a question of the branch's rubric that has a row kind. The kind's labels,
+         *     bounds and allowed values stay Optimus's and are read from `clo schema row-kinds`, not stored.
+         */
+        Row: {
+            /** Question Id */
+            question_id: string;
+            /** Kind Id */
+            kind_id: string;
+            /** Text */
+            text: string;
+            /** Value */
+            value: number | string | null;
+        };
+        /**
+         * RowEdit
+         * @description A row as the agent or the operator's form states it. A row added in the form has no question id yet.
+         */
+        RowEdit: {
+            /** Question Id */
+            question_id: string | null;
+            /** Kind Id */
+            kind_id: string;
+            /** Text */
+            text: string;
+            /** Value */
+            value: number | string | null;
+        };
         /** Rubric */
         Rubric: {
             /**
@@ -1536,6 +1590,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_card_api_project_branches__branch__card_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenCard"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

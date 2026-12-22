@@ -19,7 +19,16 @@ GOAL = {
 
 
 def card_arguments(**fields: object) -> dict[str, object]:
-    return {"kind": "change", "change": "Make it red", "goal": GOAL, "files": [], **fields}
+    return {
+        "kind": "change",
+        "change": "Make it red",
+        "context": "",
+        "sample_count": None,
+        "goal": GOAL,
+        "files": [],
+        "rows": None,
+        **fields,
+    }
 
 
 def agent_writes(

@@ -481,6 +481,73 @@
           }
         }
       },
+      "put": {
+        "summary": "Edit Card",
+        "operationId": "edit_card_api_project_branches__branch__card_put",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenCard"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
       "delete": {
         "summary": "Cancel",
         "operationId": "cancel_api_project_branches__branch__card_delete",
@@ -1882,6 +1949,53 @@
         ],
         "title": "DirectoryRequest"
       },
+      "DraftEdit": {
+        "properties": {
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "context": {
+            "type": "string",
+            "title": "Context"
+          },
+          "sample_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Count"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileRef"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowEdit"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "change",
+          "context",
+          "sample_count",
+          "files",
+          "rows"
+        ],
+        "title": "DraftEdit",
+        "description": "The whole change-draft form as the operator's edit replaces it."
+      },
       "Element": {
         "properties": {
           "name": {
@@ -1969,7 +2083,9 @@
           "not_approvable",
           "target_moved",
           "integrate_refused",
-          "record_refused"
+          "record_refused",
+          "reply_running",
+          "approval_unavailable"
         ],
         "title": "ErrorKind"
       },
@@ -2513,6 +2629,32 @@
             "type": "array",
             "title": "Files"
           },
+          "context": {
+            "type": "string",
+            "title": "Context"
+          },
+          "sample_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Count"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/Row"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "replying": {
+            "type": "boolean",
+            "title": "Replying"
+          },
           "integrates": {
             "anyOf": [
               {
@@ -2566,6 +2708,10 @@
           "goal",
           "goal_words",
           "files",
+          "context",
+          "sample_count",
+          "rows",
+          "replying",
           "integrates",
           "state",
           "started_at",
@@ -3222,6 +3368,97 @@
           "failed"
         ],
         "title": "ReplyState"
+      },
+      "Row": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "kind_id": {
+            "type": "string",
+            "title": "Kind Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "kind_id",
+          "text",
+          "value"
+        ],
+        "title": "Row",
+        "description": "One question of a change draft: a question of the branch's rubric that has a row kind. The kind's labels,\nbounds and allowed values stay Optimus's and are read from `clo schema row-kinds`, not stored."
+      },
+      "RowEdit": {
+        "properties": {
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id"
+          },
+          "kind_id": {
+            "type": "string",
+            "title": "Kind Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "kind_id",
+          "text",
+          "value"
+        ],
+        "title": "RowEdit",
+        "description": "A row as the agent or the operator's form states it. A row added in the form has no question id yet."
       },
       "Rubric": {
         "properties": {
