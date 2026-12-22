@@ -1,6 +1,7 @@
 import { Alert, Box, Button, TextField, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Checkbox, FormControlLabel } from "@mui/material";
+import { useEffect, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { Part } from "./Part";
 import { branchesKey, cardsKey, ensureOk, unwrap, type OpenCard } from "./queries";
@@ -19,13 +20,25 @@ type RowKind = {
   allowed_values?: (number | string)[];
 };
 
-function useRowKinds(): RowKind[] {
+function useRowKinds(): { kinds: RowKind[]; ready: boolean } {
   const api = useApi();
   const kinds = useQuery({
     queryKey: ["row-kinds"] as const,
     queryFn: async () => unwrap(await api.GET("/api/project/row-kinds"), "The studio did not read the row kinds.") as { row_kinds?: RowKind[] },
   });
-  return kinds.data?.row_kinds ?? [];
+  return { kinds: kinds.data?.row_kinds ?? [], ready: !kinds.isPending };
+}
+
+type Verdict = { valid: boolean; errors: { path: string; code: string; correction: string; field: string | null; question_id: string | null }[]; sample_count: number; removed: { question_id: string; text: string; summaries: string[] }[] };
+
+/** Optimus's verdict on the stored draft; it is re-requested whenever the card's queries are invalidated, which each save does when it settles. */
+function useVerdict(branch: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...cardsKey(branch), "validation"] as const,
+    queryFn: async () => unwrap(await api.POST("/api/project/branches/{branch}/card/validate", { params: { path: { branch } } }), "The studio did not validate the draft.") as Verdict,
+    retry: false,
+  });
 }
 
 const formOf = (card: OpenCard): Form => ({
@@ -39,18 +52,32 @@ const formOf = (card: OpenCard): Form => ({
 export function ChangeDraft({ branch, card, locked }: { branch: string; card: OpenCard; locked: boolean }) {
   const api = useApi();
   const queries = useQueryClient();
-  const kinds = useRowKinds();
+  const { kinds, ready } = useRowKinds();
   const [form, setForm] = useState<Form>(() => formOf(card));
   const stored = JSON.stringify(formOf(card));
   const [sent, setSent] = useState(stored);
   // When what the studio holds changes, the form shows it (React's adjust-state-during-render pattern).
+  // A field holding text the studio has not stored keeps it; the others show the studio's, and the kept text is saved once the form is editable.
   const [seen, setSeen] = useState(stored);
+  const [pending, setPending] = useState(false);
   if (seen !== stored) {
+    const before = JSON.parse(seen) as Form;
+    const next = JSON.parse(stored) as Form;
+    const keep = <K extends keyof Form>(key: K) =>
+      JSON.stringify(form[key]) !== JSON.stringify(before[key]) && JSON.stringify(form[key]) !== JSON.stringify(next[key]);
+    const kept = { change: keep("change"), context: keep("context"), sample_count: keep("sample_count"), rows: keep("rows") };
     setSeen(stored);
     setSent(stored);
-    setForm(JSON.parse(stored) as Form);
+    setForm({
+      change: kept.change ? form.change : next.change,
+      context: kept.context ? form.context : next.context,
+      sample_count: kept.sample_count ? form.sample_count : next.sample_count,
+      rows: kept.rows ? form.rows : next.rows,
+    });
+    if (Object.values(kept).some(Boolean)) setPending(true);
   }
   const disabled = locked || card.replying;
+  const verdict = useVerdict(branch);
 
   const save = useMutation({
     mutationFn: async (next: Form) => {
@@ -63,6 +90,10 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
     onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: cardsKey(branch) }), queries.invalidateQueries({ queryKey: branchesKey })]),
   });
 
+  useEffect(() => {
+    if (pending && !disabled && !save.isPending) save.mutate(form, { onSettled: () => setPending(false) });
+  }, [pending, disabled, form, save]);
+
   /** Edit the form in the browser; `now` also saves it, for controls that finish with one action. */
   const edit = (next: Form, now = false) => {
     setForm(next);
@@ -70,10 +101,22 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
   };
   /** A field saves when it loses focus, but only if the form differs from the one last sent or read. */
   const saveForm = () => {
-    if (JSON.stringify(form) !== sent) save.mutate(form);
+    if (!disabled && JSON.stringify(form) !== sent) save.mutate(form);
   };
   const setRow = (index: number, row: Row, now = false) => edit({ ...form, rows: form.rows.map((existing, at) => (at === index ? row : existing)) }, now);
   const kindOf = (id: string) => kinds.find((kind) => kind.kind_id === id);
+
+  const errors = verdict.data?.errors ?? [];
+  const fieldErrors = (field: string, questionId?: string | null) =>
+    errors.filter((each) => each.field === field && (field !== "row" || each.question_id === questionId)).map((each) => each.correction);
+  /** The props that mark a field invalid and describe why. */
+  const problem = (corrections: string[], helper?: string) => {
+    const lines = [...corrections, ...(helper ? [helper] : [])];
+    return { error: corrections.length > 0, helperText: lines.length > 0 ? lines.join(" ") : undefined };
+  };
+  const unplaced = errors.filter((each) => each.field === null || each.field === "files").map((each) => each.correction);
+  const validationMessages = [...(verdict.isError ? [verdict.error.message] : []), ...unplaced];
+  const removed = (verdict.data?.removed ?? []).filter((each) => each.summaries.length > 0);
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -83,6 +126,7 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
         size="small"
         value={form.change}
         disabled={disabled}
+        {...problem(fieldErrors("change"))}
         onChange={(event) => edit({ ...form, change: event.target.value })}
         onBlur={saveForm}
       />
@@ -92,6 +136,7 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
         size="small"
         value={form.context}
         disabled={disabled}
+        {...problem(fieldErrors("context"))}
         onChange={(event) => edit({ ...form, context: event.target.value })}
         onBlur={saveForm}
       />
@@ -101,13 +146,14 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
         size="small"
         value={form.sample_count ?? ""}
         disabled={disabled}
+        {...problem(fieldErrors("sample_count"), verdict.data ? `Optimus will use ${verdict.data.sample_count} images` : undefined)}
         slotProps={{ htmlInput: { min: 1 } }}
         onChange={(event) => edit({ ...form, sample_count: event.target.value === "" ? null : Number(event.target.value) })}
         onBlur={saveForm}
-        sx={{ maxWidth: 160 }}
+        sx={{ maxWidth: 240 }}
       />
       <Part name="How to judge it">
-        <Box component="ul" aria-label="How to judge it" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 1 }}>
+        {ready && <Box component="ul" aria-label="How to judge it" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 1 }}>
           {form.rows.map((row, index) => {
             const kind = kindOf(row.kind_id);
             return (
@@ -132,11 +178,19 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
                   size="small"
                   value={row.text}
                   disabled={disabled}
+                  {...problem(row.question_id ? fieldErrors("row", row.question_id) : [])}
                   onChange={(event) => setRow(index, { ...row, text: event.target.value })}
                   onBlur={saveForm}
                   sx={{ flex: 1, minWidth: 240 }}
                 />
                 <RowValue row={row} kind={kind} disabled={disabled} onChange={(value, now) => setRow(index, { ...row, value }, now)} onBlur={saveForm} />
+                {kind?.answer_type === "boolean" && (
+                  <FormControlLabel
+                    label="Must be true for every image"
+                    disabled={disabled}
+                    control={<Checkbox checked={row.every_image} onChange={(event) => setRow(index, { ...row, every_image: event.target.checked }, true)} />}
+                  />
+                )}
                 <Button
                   variant="outlined"
                   color="inherit"
@@ -148,7 +202,7 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
               </Box>
             );
           })}
-        </Box>
+        </Box>}
         <Button
           variant="outlined"
           color="inherit"
@@ -162,6 +216,22 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
           Add row
         </Button>
       </Part>
+      {removed.length > 0 && (
+        <Alert severity="warning" role="status" aria-label="Removed rows">
+          {removed.map((each) => (
+            <Typography key={each.question_id} variant="body2">
+              Removing &ldquo;{each.text}&rdquo; also removes {each.summaries.join(", ")}, and any objective that names it goes too.
+            </Typography>
+          ))}
+        </Alert>
+      )}
+      {validationMessages.length > 0 && (
+        <Alert severity="error" role="alert" aria-label="Validation">
+          {validationMessages.map((message, at) => (
+            <Typography key={at} variant="body2">{message}</Typography>
+          ))}
+        </Alert>
+      )}
       {save.isError && <Alert severity="error">{save.error.message}</Alert>}
     </Box>
   );
