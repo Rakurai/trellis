@@ -9,7 +9,7 @@ Copied unchanged from `docs/fixtures/caller/` in `github.com/Rakurai/optimus` (m
 | `history-cards.json` | A `clo history` result: a setup, a change and an adoption card, oldest first |
 | `record-change.json` | The `record` of `clo show` for the change card |
 | `record-project-setup.json` | The `record` of `clo show` for the setup card |
-| `request-change.json`, `validate-result.json` | A `clo change` request and a `clo validate` result (`valid`, `errors`, `effective`) |
+| `request-change.json`, `result-change.json`, `validate-result.json` | A `clo change` request, its success document and a `clo validate` result (`valid`, `errors`, `effective`) |
 | `rubric.json` | The `rubric` of `clo show --view rubric` |
 | `record-optimization-start.json`, `record-optimization-try.json`, `record-abandoned-member.json`, `record-optimization-end.json`, `record-selection.json`, `record-adoption.json` | The records of one exploration, `opt-4`, one record each |
 | `optimization-record.json` | The `record` of `clo show opt-4`: hand-assembled, see below |

@@ -42,7 +42,7 @@ The agent writes the draft during its reply; the operator's form replaces the wh
 
 ## Starting and reading a run
 
-Submit writes `card.json` (with `submitted_at`, the branch tip as `base` and the child's pid), writes `goal.yaml` and a first `clo/policy.yaml` into `run/`, passes attachments from where they are stored, and starts one detached `clo optimize` on the branch, with stdout to `run.out` and stderr to `run.err`. The child outlives Trellis. Only an experiment starts a run. Submit of a change draft is refused with `approval_unavailable` and starts nothing, since Approve & Go does not exist yet. An experiment passes `--experiment` with the card's idea as the instruction, or "Render the workflow unchanged." when empty. `clo/policy.yaml` is supplied from `policy.default.yaml` only when the branch has none, so the first run commits it.
+Submit of an experiment card writes `card.json` (with `submitted_at`, the branch tip as `base` and the child's pid), writes `goal.yaml` and a first `clo/policy.yaml` into `run/`, passes attachments from where they are stored, and starts one detached `clo optimize` on the branch, with stdout to `run.out` and stderr to `run.err`. The child outlives Trellis. An experiment passes `--experiment` with the card's idea as the instruction, or "Render the workflow unchanged." when empty. `clo/policy.yaml` is supplied from `policy.default.yaml` only when the branch has none, so the first run commits it.
 
 - Submit holds the one run slot. A second Submit while a run is active is refused naming the branch.
 - While Trellis holds the child, running means the process is alive. Stop sends SIGINT to its process group; Optimus exits, discards the try in flight and keeps committed cards.
@@ -50,9 +50,21 @@ Submit writes `card.json` (with `submitted_at`, the branch tip as `base` and the
 - Results are commits. `run.err` supplies the error that marks a run failed. `run.out` is read only for Optimus's stop reason and a scoring error, shown in words.
 - New cards on a running branch are the commits after `base`.
 
+### Approve & Go: the change call
+
+Submit of a change draft is Approve & Go. It is refused with `run_active` while any run is active. It builds the request once with `build_request`, has `clo validate change` check that document, and sends that same document. A file with no input, or a request Optimus finds invalid, is refused with 422 `draft_invalid` in words (the file's name, or each correction Optimus gave) and starts nothing. Otherwise it writes the document to `change.request.json` in the thread directory, starts one detached `clo change --request <file> -o json` in its own session, with stdout to `change.out` and stderr to `change.err`, records `submitted_at` and the pid in `card.json` and answers 202. The child outlives Trellis. Stop sends SIGINT to its process group, as for an experiment.
+
+A change card is a `draft` or `running`, never `failed`. It is running while the studio holds the child alive, or, after a restart, while the recorded pid is alive; the run lock, `run.err` and the commit count are never read for it. When the child is gone, the two documents it wrote decide the card:
+
+- a success document (`operation` `change`, with `commit`) in `change.out`: the card file is deleted and the commit is the result;
+- an error document: the card is a `draft` again with `refusal` carrying Optimus's `code`, `category`, `stage`, `message`, `guidance`, `lesson`, `last_durable` (the commit) and `errors` (`details.errors`, each resolved to its form field as a verdict's are). A refused call, an abandoned change and an interruption all return this way;
+- neither (the process died): the draft with `refusal` code `no_answer`, saying no answer came back and to read the branch's cards before sending again.
+
+The next edit or Approve & Go clears `refusal`. Edit, Cancel and an agent write are refused while the change runs.
+
 ## State after a restart
 
-Card state is derived, never stored. At open, if the run lock is held and an open card records a live pid, that run is adopted as running. Otherwise a submitted card is:
+Card state is derived, never stored. At open, an open experiment card that records a live pid while the run lock is held is adopted as running, and a change card that records a live pid is adopted as running (the lock is not read for it); the studio lets go of a change when its pid is gone, and of an experiment when the lock is released. Otherwise a submitted change card is read from its two documents as above, and a submitted experiment card is:
 
 - **done** when it has commits after `base` and `run.err` ends in no error: the card file is deleted and the commits are the result;
 - **failed** otherwise, showing the last `CLIError` line of `run.err` (its `code` and `message`), or Optimus's stop reason from `run.out`, or "The run ended without a commit."

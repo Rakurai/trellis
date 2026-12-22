@@ -37,7 +37,6 @@ class ErrorKind(StrEnum):
     INTEGRATE_REFUSED = "integrate_refused"
     RECORD_REFUSED = "record_refused"
     REPLY_RUNNING = "reply_running"
-    APPROVAL_UNAVAILABLE = "approval_unavailable"
     DRAFT_INVALID = "draft_invalid"
 
 

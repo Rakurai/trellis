@@ -71,7 +71,6 @@ _STATUS = {
     ErrorKind.TARGET_MOVED: 409,
     ErrorKind.INTEGRATE_REFUSED: 422,
     ErrorKind.REPLY_RUNNING: 409,
-    ErrorKind.APPROVAL_UNAVAILABLE: 409,
     ErrorKind.DRAFT_INVALID: 422,
 }
 
@@ -483,7 +482,9 @@ def create_app(
             ErrorKind.NO_OPEN_CARD,
             ErrorKind.RUN_ACTIVE,
             ErrorKind.OPTIMUS_UNAVAILABLE,
-            ErrorKind.APPROVAL_UNAVAILABLE,
+            ErrorKind.DRAFT_INVALID,
+            ErrorKind.RECORD_REFUSED,
+            optimus=True,
         ),
     )
     async def submit(branch: str) -> None:

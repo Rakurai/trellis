@@ -69,7 +69,7 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
           <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: 1.5 }}>
             {card.files.map((file) => (
               <Box component="li" key={file.dest} sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-                <AttachmentThumb id={file.attachment} name={file.dest} />
+                <AttachmentThumb id={file.attachment} name={file.dest ?? file.name} />
                 <Typography sx={quiet}>{file.dest}</Typography>
               </Box>
             ))}
