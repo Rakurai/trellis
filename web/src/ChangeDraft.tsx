@@ -6,19 +6,15 @@ import { useApi } from "./api/ApiContext";
 import { Part } from "./Part";
 import { AttachmentThumb } from "./Attachment";
 import { branchesKey, cardsKey, ensureOk, unwrap, type FileRef, type OpenCard, type Verdict } from "./queries";
-import { quiet } from "./theme";
 
 type Row = { question_id: string | null; kind_id: string; text: string; value: number | string | null; every_image: boolean };
 type Form = { change: string; context: string; sample_count: number | null; rows: Row[]; files: FileRef[] };
 
-/** What Optimus's `clo schema row-kinds` says of one kind; the form reads labels, bounds, units and allowed values from here only. */
+/** What Optimus's `clo schema row-kinds` says of one kind; the form reads each kind's label and answer type from here only. */
 type RowKind = {
   kind_id: string;
   label: string;
   answer_type: string;
-  bounds?: { min?: number; max?: number };
-  units?: string;
-  allowed_values?: (number | string)[];
 };
 
 function useRowKinds(): { kinds: RowKind[]; ready: boolean } {
@@ -253,7 +249,6 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
                   onBlur={saveForm}
                   sx={{ flex: 1, minWidth: 240 }}
                 />
-                <RowValue row={row} kind={kind} disabled={disabled} onChange={(value, now) => setRow(index, { ...row, value }, now)} onBlur={saveForm} />
                 {kind?.answer_type === "boolean" && (
                   <FormControlLabel
                     label="Must be true for every image"
@@ -339,53 +334,6 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
         </Alert>
       )}
       {save.isError && <Alert severity="error">{save.error.message}</Alert>}
-    </Box>
-  );
-}
-
-/** The value control the kind gives: a bounded number, a choice of allowed values, or none. */
-function RowValue({ row, kind, disabled, onChange, onBlur }: {
-  row: Row;
-  kind: RowKind | undefined;
-  disabled: boolean;
-  onChange: (value: number | string | null, now: boolean) => void;
-  onBlur: () => void;
-}) {
-  if (!kind) return null;
-  if (kind.allowed_values && kind.allowed_values.length > 0) {
-    return (
-      <TextField
-        select
-        label="Value"
-        size="small"
-        value={row.value === null ? "" : String(row.value)}
-        disabled={disabled}
-        onChange={(event) => onChange(kind.allowed_values?.find((allowed) => String(allowed) === event.target.value) ?? null, true)}
-        sx={{ minWidth: 160 }}
-        slotProps={{ select: { native: true } }}
-      >
-        <option value="" />
-        {kind.allowed_values.map((allowed) => (
-          <option key={String(allowed)} value={String(allowed)}>{String(allowed)}</option>
-        ))}
-      </TextField>
-    );
-  }
-  if (kind.answer_type !== "float" && kind.answer_type !== "integer") return null;
-  return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-      <TextField
-        label="Value"
-        type="number"
-        size="small"
-        value={row.value ?? ""}
-        disabled={disabled}
-        slotProps={{ htmlInput: { min: kind.bounds?.min, max: kind.bounds?.max, step: kind.answer_type === "integer" ? 1 : "any" } }}
-        onChange={(event) => onChange(event.target.value === "" ? null : Number(event.target.value), false)}
-        onBlur={onBlur}
-        sx={{ width: 140 }}
-      />
-      {kind.units && <Typography sx={quiet}>{kind.units}</Typography>}
     </Box>
   );
 }

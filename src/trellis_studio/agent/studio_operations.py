@@ -214,7 +214,7 @@ class StudioOperations:
 
     async def _write_card(self, wanted: WriteCardArguments) -> OperationResult:
         files = [FileRef(attachment=f.attachment_id, dest=f.dest, input=f.input) for f in wanted.files]
-        rows = None if wanted.rows is None else [RowEdit(**row.model_dump()) for row in wanted.rows]
+        rows = None if wanted.rows is None else [RowEdit(**row.model_dump(), value=None) for row in wanted.rows]
         card = await asyncio.to_thread(
             self._open_cards.write,
             self._branch,
