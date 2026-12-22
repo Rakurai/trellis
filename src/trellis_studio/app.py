@@ -41,7 +41,7 @@ BUILT_WEB_APP = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 _STATUS = {
     ErrorKind.DIRECTORY_NOT_EMPTY: 409,
-    ErrorKind.RECORD_REFUSED: 404,
+    ErrorKind.RECORD_REFUSED: 422,
     ErrorKind.PROJECT_ALREADY_OPEN: 409,
     ErrorKind.NO_PROJECT_OPEN: 409,
     ErrorKind.INVALID_DIRECTORY: 422,
@@ -71,6 +71,10 @@ _STATUS = {
     ErrorKind.TARGET_MOVED: 409,
     ErrorKind.INTEGRATE_REFUSED: 422,
 }
+
+_OPTIMUS_STATUS = {"refusal": 422, "abandonment": 422, "halt": 502, "interruption": 503}
+"""The status each of Optimus's error categories implies; any other category is a bad gateway."""
+_OTHER_OPTIMUS_STATUS = 502
 
 
 class StudioView(BaseModel):
@@ -131,8 +135,18 @@ class ThreadChangedEvent(BaseModel):
     revision: int
 
 
-def _declared_failures(*kinds: ErrorKind) -> dict[int | str, dict[str, object]]:
-    return {status: {"model": ErrorResponse} for status in sorted({_STATUS[kind] for kind in kinds})}
+def _declared_failures(*kinds: ErrorKind, optimus: bool = False) -> dict[int | str, dict[str, object]]:
+    """The statuses `kinds` map to; `optimus` adds the ones a refusal carrying Optimus's error document can answer."""
+    statuses = {_STATUS[kind] for kind in kinds}
+    if optimus:
+        statuses |= {*_OPTIMUS_STATUS.values(), _OTHER_OPTIMUS_STATUS}
+    return {status: {"model": ErrorResponse} for status in sorted(statuses)}
+
+
+class OpenCardView(BaseModel):
+    open: OpenCard | None
+    last_run: RunResult | None
+    """What the branch's last run said when it ended, in Optimus's own words."""
 
 
 @dataclass
@@ -267,8 +281,12 @@ def create_app(
 
     @app.exception_handler(StudioError)
     def studio_error(_: Request, error: StudioError) -> JSONResponse:
-        body = ErrorResponse(error=ErrorBody(kind=error.kind, message=error.message))
-        return JSONResponse(body.model_dump(mode="json"), status_code=_STATUS[error.kind])
+        body = ErrorResponse(error=ErrorBody(kind=error.kind, message=error.message, optimus=error.optimus))
+        if error.optimus is None:
+            status = _STATUS[error.kind]
+        else:
+            status = _OPTIMUS_STATUS.get(error.optimus.category, _OTHER_OPTIMUS_STATUS)
+        return JSONResponse(body.model_dump(mode="json", exclude_none=True), status_code=status)
 
     @app.get("/api/studio")
     def studio() -> StudioView:
@@ -368,8 +386,20 @@ def create_app(
         return CardsView(cards=page.cards, has_older=page.has_older, open=open_card, last_run=last_run)
 
     @app.get(
+        "/api/project/branches/{branch:path}/card",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND),
+    )
+    async def branch_card(branch: str) -> OpenCardView:
+        found = known(branch)
+        open_card = await asyncio.to_thread(found.open_cards.view, branch)
+        last_run = await asyncio.to_thread(found.open_cards.last_run, branch)
+        return OpenCardView(open=open_card, last_run=last_run)
+
+    @app.get(
         "/api/project/branches/{branch:path}/records",
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.RECORD_REFUSED),
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True
+        ),
     )
     async def branch_records(
         branch: str, before: str | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 20
@@ -379,14 +409,28 @@ def create_app(
 
     @app.get(
         "/api/project/records/{commit}",
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED),
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
     )
     async def record(commit: str) -> RecordDetail:
         return await asyncio.to_thread(open_project_parts().records.detail, commit)
 
     @app.get(
+        "/api/project/records/{commit}/outputs/{output_id}/image",
+        response_class=Response,
+        responses={
+            200: {"content": {"image/*": {}}},
+            **_declared_failures(
+                ErrorKind.NO_PROJECT_OPEN, ErrorKind.OUTPUT_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True
+            ),
+        },
+    )
+    async def record_image(commit: str, output_id: str) -> Response:
+        content, media_type = await asyncio.to_thread(open_project_parts().records.image, commit, output_id)
+        return Response(content, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})
+
+    @app.get(
         "/api/project/explorations/{optimization_id}",
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED),
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
     )
     async def exploration(optimization_id: str) -> ExplorationDetail:
         return await asyncio.to_thread(open_project_parts().records.exploration, optimization_id)

@@ -2,11 +2,11 @@
 
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
-from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.errors import ErrorKind, OptimusFailure, StudioError
 from trellis_studio.optimus import Optimus
 
 
@@ -63,10 +63,52 @@ class RecordRequest(BaseModel):
     context: str | None = None
 
 
+class EvidenceReference(BaseModel):
+    """Where Optimus recorded an output's image: sent back to `clo evidence`, never to the client."""
+
+    path: str
+    media_type: str
+    digest: str
+
+
+class ContractOutput(BaseModel):
+    output_id: str
+    sample_id: str | None = None
+    media_type: str | None = None
+    evidence: EvidenceReference
+
+
+class ImageAvailable(BaseModel):
+    status: Literal["available"] = "available"
+    url: str
+    media_type: str
+
+
+class ImageUnavailable(BaseModel):
+    """Optimus does not vouch for the image; `outcome` is its word, as written."""
+
+    status: Literal["unavailable"] = "unavailable"
+    outcome: str
+    media_type: str
+    digest: str
+
+
+class ImageUnresolved(BaseModel):
+    """The image could not be asked about: the evidence call was refused or its answer was unusable."""
+
+    status: Literal["unresolved"] = "unresolved"
+    message: str
+    optimus: OptimusFailure | None = None
+
+
+Image = Annotated[ImageAvailable | ImageUnavailable | ImageUnresolved, Field(discriminator="status")]
+
+
 class Output(BaseModel):
     output_id: str
     sample_id: str | None = None
     media_type: str | None = None
+    image: Image
 
 
 class Observation(BaseModel):
@@ -96,16 +138,16 @@ class Diff(BaseModel):
     patch: str = ""
 
 
-class RecordDetail(BaseModel):
+class _RecordFields(BaseModel):
     kind: str
     commit: str
     time: datetime
     branch: str
     try_id: str | None = None
+    execution_id: str | None = None
     request: RecordRequest | None = None
     hypothesis: str | None = None
     intervention: str | None = None
-    outputs: list[Output] = []
     observations: list[Observation] = []
     summaries: list[Summary] = []
     measurement_status: str | None = None
@@ -113,6 +155,14 @@ class RecordDetail(BaseModel):
     lesson_absent_reason: str | None = None
     diff: Diff | None = None
     rubric: Rubric | None = None
+
+
+class RecordDetail(_RecordFields):
+    outputs: list[Output] = []
+
+
+class _ContractRecord(_RecordFields):
+    outputs: list[ContractOutput] = []
 
 
 class TryMember(BaseModel):
@@ -255,6 +305,59 @@ class Records:
         except ValidationError as error:
             raise _malformed(optimization_id, error) from error
 
+    def _record(self, commit: str) -> dict[str, Any]:
+        document = self._optimus.show(self._project, commit, "record")
+        record = document.get("record") if isinstance(document, dict) else None
+        if not isinstance(record, dict):
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"{commit}: Optimus returned no record.")
+        return record
+
+    def _contract(self, commit: str, record: dict[str, Any]) -> _ContractRecord:
+        try:
+            return _ContractRecord.model_validate(record)
+        except ValidationError as error:
+            raise _malformed(commit, error) from error
+
+    def _resolve(self, record: _ContractRecord, outputs: list[ContractOutput]) -> list[Any]:
+        """`clo evidence`'s result for each of `outputs`, in order. Raises `StudioError` when Optimus refuses."""
+        identity = {
+            "commit": record.commit,
+            "try_id": record.try_id,
+            "execution_id": record.execution_id,
+        }
+        references = [
+            {
+                "evidence": output.evidence.model_dump(),
+                "identity": {
+                    key: value
+                    for key, value in {**identity, "sample_id": output.sample_id, "output_id": output.output_id}.items()
+                    if value is not None
+                },
+            }
+            for output in outputs
+        ]
+        document = self._optimus.evidence(self._project, references)
+        results = document.get("results") if isinstance(document, dict) else None
+        if not isinstance(results, list) or len(results) != len(outputs):
+            raise StudioError(ErrorKind.RECORD_REFUSED, "Optimus returned no result for each image asked about.")
+        return results
+
+    def _image(self, commit: str, output: ContractOutput, result: Any) -> Image:
+        outcome = result.get("outcome") if isinstance(result, dict) else None
+        if not isinstance(outcome, str):
+            return ImageUnresolved(message=f"Optimus gave no outcome for the image of {output.output_id}.")
+        path = result.get("path")
+        if outcome != "ok":
+            named = output.evidence
+            return ImageUnavailable(outcome=outcome, media_type=named.media_type, digest=named.digest)
+        if not isinstance(path, str) or not path:
+            return ImageUnresolved(message=f"Optimus reported the image of {output.output_id} ok but named no file.")
+        media_type = result.get("media_type")
+        return ImageAvailable(
+            url=f"/api/project/records/{commit}/outputs/{output.output_id}/image",
+            media_type=media_type if isinstance(media_type, str) else output.evidence.media_type,
+        )
+
     def detail(self, commit: str) -> RecordDetail:
         views = {}
         for view in ("record", "diff", "rubric"):
@@ -265,7 +368,47 @@ class Records:
         record = views["record"]
         if not isinstance(record, dict):
             raise StudioError(ErrorKind.RECORD_REFUSED, f"{commit}: Optimus returned no record.")
+        parsed = self._contract(commit, record)
+        images: list[Image]
+        if not parsed.outputs:
+            images = []
+        else:
+            try:
+                results = self._resolve(parsed, parsed.outputs)
+                images = [
+                    self._image(parsed.commit, output, result)
+                    for output, result in zip(parsed.outputs, results, strict=True)
+                ]
+            except StudioError as error:
+                images = [ImageUnresolved(message=error.message, optimus=error.optimus) for _ in parsed.outputs]
+        outputs = [
+            Output(output_id=o.output_id, sample_id=o.sample_id, media_type=o.media_type, image=image)
+            for o, image in zip(parsed.outputs, images, strict=True)
+        ]
         try:
-            return RecordDetail.model_validate({**record, "diff": views["diff"], "rubric": views["rubric"]})
+            return RecordDetail.model_validate(
+                {**record, "outputs": outputs, "diff": views["diff"], "rubric": views["rubric"]}
+            )
         except ValidationError as error:
             raise _malformed(commit, error) from error
+
+    def image(self, commit: str, output_id: str) -> tuple[bytes, str]:
+        """The bytes of one output's image and their media type, read only from the file Optimus names for it, inside
+        the project, when it says `ok`."""
+        parsed = self._contract(commit, self._record(commit))
+        output = next((o for o in parsed.outputs if o.output_id == output_id), None)
+        if output is None:
+            raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, f"{commit} has no output {output_id}.")
+        result = self._resolve(parsed, parsed.outputs)[parsed.outputs.index(output)]
+        image = self._image(parsed.commit, output, result)
+        if not isinstance(image, ImageAvailable) or not image.media_type.startswith("image/"):
+            raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, f"The image of {output_id} is not available.")
+        named = Path(result["path"])
+        root = self._project.resolve()
+        target = (root / named).resolve()
+        if named.is_absolute() or not target.is_relative_to(root):
+            raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, f"The image of {output_id} is not inside the project.")
+        try:
+            return target.read_bytes(), image.media_type
+        except OSError as error:
+            raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, f"The image of {output_id} cannot be read.") from error
