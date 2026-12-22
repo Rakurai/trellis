@@ -535,6 +535,65 @@
         }
       }
     },
+    "/api/project/explorations/{optimization_id}": {
+      "get": {
+        "summary": "Exploration",
+        "operationId": "exploration_api_project_explorations__optimization_id__get",
+        "parameters": [
+          {
+            "name": "optimization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Optimization Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorationDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/cards/{sha}": {
       "get": {
         "summary": "Card",
@@ -1329,6 +1388,161 @@
           "attempts"
         ],
         "title": "Abandoned"
+      },
+      "AbandonedMember": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "abandoned",
+            "title": "Status",
+            "default": "abandoned"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "try_id": {
+            "type": "string",
+            "title": "Try Id"
+          },
+          "ordinal": {
+            "type": "integer",
+            "title": "Ordinal"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "failed_stage": {
+            "type": "string",
+            "title": "Failed Stage"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "diagnostic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diagnostic"
+          },
+          "lesson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "time",
+          "try_id",
+          "ordinal",
+          "failed_stage"
+        ],
+        "title": "AbandonedMember",
+        "description": "A try Optimus gave up on, with why."
+      },
+      "Adoption": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "selected_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Commit"
+          },
+          "end_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Commit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit"
+        ],
+        "title": "Adoption"
       },
       "AgentEntry": {
         "properties": {
@@ -2126,6 +2340,222 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "ExplorationDetail": {
+        "properties": {
+          "optimization_id": {
+            "type": "string",
+            "title": "Optimization Id"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "found_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found Via"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "reserves_target": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserves Target"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "target_conditions": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Conditions"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "controls": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Controls"
+          },
+          "members": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TryMember"
+                },
+                {
+                  "$ref": "#/components/schemas/AbandonedMember"
+                },
+                {
+                  "$ref": "#/components/schemas/UnreadableRecord"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationEnd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Selection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adoption": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Adoption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "optimization_id",
+          "members"
+        ],
+        "title": "ExplorationDetail",
+        "description": "One exploration as Optimus recorded it; members keep the document's order."
+      },
+      "ExplorationEnd": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "target_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Status"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit"
+        ],
+        "title": "ExplorationEnd"
       },
       "Failure": {
         "properties": {
@@ -3128,6 +3558,30 @@
         ],
         "title": "RunningView"
       },
+      "Selection": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "selected_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Commit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit"
+        ],
+        "title": "Selection"
+      },
       "SendRequest": {
         "properties": {
           "text": {
@@ -3321,6 +3775,88 @@
           "entries"
         ],
         "title": "ThreadView"
+      },
+      "TryMember": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "try",
+            "title": "Status",
+            "default": "try"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "try_id": {
+            "type": "string",
+            "title": "Try Id"
+          },
+          "ordinal": {
+            "type": "integer",
+            "title": "Ordinal"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "measurement_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement Status"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "time",
+          "try_id",
+          "ordinal"
+        ],
+        "title": "TryMember",
+        "description": "A completed try of an exploration."
       },
       "UnavailableImage": {
         "properties": {

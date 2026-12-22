@@ -141,6 +141,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/explorations/{optimization_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exploration */
+        get: operations["exploration_api_project_explorations__optimization_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/cards/{sha}": {
         parameters: {
             query?: never;
@@ -361,6 +378,55 @@ export interface components {
             stage: string | null;
             /** Attempts */
             attempts: number | null;
+        };
+        /**
+         * AbandonedMember
+         * @description A try Optimus gave up on, with why.
+         */
+        AbandonedMember: {
+            /**
+             * Status
+             * @default abandoned
+             * @constant
+             */
+            status: "abandoned";
+            /** Commit */
+            commit: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Try Id */
+            try_id: string;
+            /** Ordinal */
+            ordinal: number;
+            request?: components["schemas"]["RecordRequest"] | null;
+            /** Hypothesis */
+            hypothesis?: string | null;
+            /** Failed Stage */
+            failed_stage: string;
+            /** Reason */
+            reason?: string | null;
+            /** Diagnostic */
+            diagnostic?: string | null;
+            /** Lesson */
+            lesson?: string | null;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            } | null;
+        };
+        /** Adoption */
+        Adoption: {
+            /** Commit */
+            commit: string;
+            /** Target */
+            target?: string | null;
+            /** Selected Commit */
+            selected_commit?: string | null;
+            /** End Commit */
+            end_commit?: string | null;
         };
         /** AgentEntry */
         AgentEntry: {
@@ -630,6 +696,54 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
+        };
+        /**
+         * ExplorationDetail
+         * @description One exploration as Optimus recorded it; members keep the document's order.
+         */
+        ExplorationDetail: {
+            /** Optimization Id */
+            optimization_id: string;
+            /** State */
+            state?: string | null;
+            /** Found Via */
+            found_via?: string | null;
+            /** Target */
+            target?: string | null;
+            /** Reserves Target */
+            reserves_target?: boolean | null;
+            /** Goal */
+            goal?: string | null;
+            /** Target Conditions */
+            target_conditions?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Budget */
+            budget?: number | null;
+            /** Controls */
+            controls?: {
+                [key: string]: unknown;
+            } | null;
+            /** Members */
+            members: (components["schemas"]["TryMember"] | components["schemas"]["AbandonedMember"] | components["schemas"]["UnreadableRecord"])[];
+            end?: components["schemas"]["ExplorationEnd"] | null;
+            selection?: components["schemas"]["Selection"] | null;
+            adoption?: components["schemas"]["Adoption"] | null;
+        };
+        /** ExplorationEnd */
+        ExplorationEnd: {
+            /** Commit */
+            commit: string;
+            /** Time */
+            time?: string | null;
+            /** Stop Reason */
+            stop_reason?: string | null;
+            /** Target Status */
+            target_status?: string | null;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            } | null;
         };
         /** Failure */
         Failure: {
@@ -976,6 +1090,13 @@ export interface components {
              */
             started_at: string;
         };
+        /** Selection */
+        Selection: {
+            /** Commit */
+            commit: string;
+            /** Selected Commit */
+            selected_commit?: string | null;
+        };
         /** SendRequest */
         SendRequest: {
             /** Text */
@@ -1033,6 +1154,38 @@ export interface components {
             revision: number;
             /** Entries */
             entries: (components["schemas"]["OperatorEntry"] | components["schemas"]["AgentEntry"])[];
+        };
+        /**
+         * TryMember
+         * @description A completed try of an exploration.
+         */
+        TryMember: {
+            /**
+             * Status
+             * @default try
+             * @constant
+             */
+            status: "try";
+            /** Commit */
+            commit: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Try Id */
+            try_id: string;
+            /** Ordinal */
+            ordinal: number;
+            request?: components["schemas"]["RecordRequest"] | null;
+            /** Hypothesis */
+            hypothesis?: string | null;
+            /** Measurement Status */
+            measurement_status?: string | null;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            } | null;
         };
         /** UnavailableImage */
         UnavailableImage: {
@@ -1474,6 +1627,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecordDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exploration_api_project_explorations__optimization_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                optimization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationDetail"];
                 };
             };
             /** @description Not Found */
