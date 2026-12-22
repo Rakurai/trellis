@@ -1,5 +1,6 @@
 """Cards and card detail as Optimus's `clo history` and `clo show` return them: read, never derived or ranked."""
 
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -8,6 +9,17 @@ from pydantic import BaseModel, Field, ValidationError
 
 from trellis_studio.errors import ErrorKind, OptimusFailure, StudioError
 from trellis_studio.optimus import Optimus
+
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+NOT_A_RECORD = "NOT_A_RECORD"
+
+
+class RecordRef(BaseModel):
+    """What branching, exploring and integrating need to know of a card: its commit, its time and its title."""
+
+    commit: str
+    time: datetime
+    title: str
 
 
 class RecordCard(BaseModel):
@@ -260,6 +272,32 @@ def _malformed(commit: str, error: ValidationError) -> StudioError:
     return StudioError(ErrorKind.RECORD_REFUSED, f"{commit}: {error.errors()[0]['msg']}")
 
 
+def card_title(
+    commit: str, kind: str | None, instruction: str | None, optimization_id: str | None, project_name: str | None
+) -> str:
+    """A card's title from what Optimus recorded: a change's instruction, else what the card is, else its commit."""
+    if kind == "change" and instruction is not None and instruction.strip():
+        return instruction.strip().splitlines()[0]
+    if kind == "project_setup":
+        return f"Project setup {project_name}"
+    if optimization_id is not None:
+        return f"Exploration {optimization_id}"
+    return f"Card {commit[:7]}"
+
+
+def _title(commit: str, record: dict[str, Any]) -> str:
+    request = record.get("request")
+    instruction = request.get("instruction") if isinstance(request, dict) else None
+    name, optimization = record.get("project_name"), record.get("optimization_id")
+    return card_title(
+        commit,
+        record.get("kind"),
+        instruction if isinstance(instruction, str) else None,
+        optimization if isinstance(optimization, str) else None,
+        name if isinstance(name, str) else None,
+    )
+
+
 class Records:
     def __init__(self, optimus: Optimus, project: Path) -> None:
         self._optimus = optimus
@@ -358,6 +396,45 @@ class Records:
             media_type=media_type if isinstance(media_type, str) else output.evidence.media_type,
         )
 
+    def _images(self, parsed: _ContractRecord) -> list[Image]:
+        """One image state per output, in order; a refused or unusable evidence call leaves each unresolved."""
+        if not parsed.outputs:
+            return []
+        try:
+            results = self._resolve(parsed, parsed.outputs)
+            pairs = zip(parsed.outputs, results, strict=True)
+            return [self._image(parsed.commit, output, result) for output, result in pairs]
+        except StudioError as error:
+            return [ImageUnresolved(message=error.message, optimus=error.optimus) for _ in parsed.outputs]
+
+    def reference(self, commit: str) -> RecordRef:
+        """The commit, time and title of a card, from one `clo show`. Only a full commit id is asked about."""
+        if not _COMMIT.fullmatch(commit):
+            raise StudioError(ErrorKind.CARD_NOT_FOUND, "There is no card with that identifier.")
+        record = self._record(commit)
+        try:
+            time = datetime.fromisoformat(str(record.get("time")))
+        except ValueError as error:
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"{commit}: Optimus gave the record no time.") from error
+        return RecordRef(commit=commit, time=time, title=_title(commit, record))
+
+    def has_image(self, commit: str) -> bool:
+        """Whether Optimus vouches for at least one output image of the record. A commit Optimus did not write has
+        none; any other failure is raised."""
+        try:
+            parsed = self._contract(commit, self._record(commit))
+        except StudioError as error:
+            if error.optimus is not None and error.optimus.code == NOT_A_RECORD:
+                return False
+            raise
+        if not parsed.outputs:
+            return False
+        results = self._resolve(parsed, parsed.outputs)
+        return any(
+            isinstance(self._image(parsed.commit, output, result), ImageAvailable)
+            for output, result in zip(parsed.outputs, results, strict=True)
+        )
+
     def detail(self, commit: str) -> RecordDetail:
         views = {}
         for view in ("record", "diff", "rubric"):
@@ -369,18 +446,7 @@ class Records:
         if not isinstance(record, dict):
             raise StudioError(ErrorKind.RECORD_REFUSED, f"{commit}: Optimus returned no record.")
         parsed = self._contract(commit, record)
-        images: list[Image]
-        if not parsed.outputs:
-            images = []
-        else:
-            try:
-                results = self._resolve(parsed, parsed.outputs)
-                images = [
-                    self._image(parsed.commit, output, result)
-                    for output, result in zip(parsed.outputs, results, strict=True)
-                ]
-            except StudioError as error:
-                images = [ImageUnresolved(message=error.message, optimus=error.optimus) for _ in parsed.outputs]
+        images = self._images(parsed)
         outputs = [
             Output(output_id=o.output_id, sample_id=o.sample_id, media_type=o.media_type, image=image)
             for o, image in zip(parsed.outputs, images, strict=True)

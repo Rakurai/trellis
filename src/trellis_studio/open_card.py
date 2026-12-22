@@ -22,11 +22,11 @@ from pydantic import AwareDatetime, BaseModel
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.attachments import Attachments
 from trellis_studio.branches import MAIN, Branches, RunningView
-from trellis_studio.cards import INTEGRATION_DIFF_LIMIT, Cards
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import run_git
 from trellis_studio.goal import Goal
 from trellis_studio.optimus import RENDER_UNCHANGED, Optimus, RunError, RunResult, lock_held, read_error, read_result
+from trellis_studio.project_git import INTEGRATION_DIFF_LIMIT, ProjectGit
 from trellis_studio.thread import Integrates
 
 CARD_FILE = "card.json"
@@ -85,14 +85,14 @@ class OpenCards:
         self,
         project: Path,
         branches: Branches,
-        cards: Cards,
+        git: ProjectGit,
         attachments: Attachments,
         optimus: Optimus,
         publish: Callable[[], None],
     ) -> None:
         self._project = project
         self._branches = branches
-        self._cards = cards
+        self._git = git
         self._attachments = attachments
         self._optimus = optimus
         self._publish = publish
@@ -143,7 +143,7 @@ class OpenCards:
         started = card.submitted_at
         new, error, state = 0, None, "draft"
         if started is not None and card.base is not None:
-            new = self._cards.count_after(card.base, branch)
+            new = self._git.count_after(card.base, branch)
             run = self.running()
             if run is not None and run.branch == branch:
                 state = "running"
@@ -217,7 +217,7 @@ class OpenCards:
                 raise CardRefused("This branch is running its card. Wait for it to finish before you change it.")
             if goal is None and (replaced := self._stored(branch)) is not None:
                 goal = replaced.goal
-            if goal is None and self._cards.file(f"refs/heads/{branch}", "goal.yaml") is None:
+            if goal is None and self._git.file(f"refs/heads/{branch}", "goal.yaml") is None:
                 raise CardRefused("This branch has no goal to keep, so nothing could be scored. Write the goal.")
             stored = StoredCard(kind=kind, change=change.strip(), goal=goal, files=files)
             write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, stored)
@@ -260,7 +260,7 @@ class OpenCards:
 
     def _with_difference(self, instruction: str, source: Integrates) -> str:
         """The instruction and what the source card's branch changed since it left Main, for the builder to bring in."""
-        difference, cut = self._cards.workflow_difference(MAIN, source.sha)
+        difference, cut = self._git.workflow_difference(MAIN, source.sha)
         note = f"\n[cut: only the first {INTEGRATION_DIFF_LIMIT // 1024} KB is shown]" if cut else ""
         return (
             f"{instruction}\n\nCard {source.sha[:7]} is being integrated. Its branch changed workflow.json as "
@@ -289,7 +289,7 @@ class OpenCards:
         if card.goal is not None:
             files["goal.yaml"] = run_directory / "goal.yaml"
             files["goal.yaml"].write_text(card.goal.yaml())
-        if self._cards.file(f"refs/heads/{branch}", "clo/policy.yaml") is None:
+        if self._git.file(f"refs/heads/{branch}", "clo/policy.yaml") is None:
             files["clo/policy.yaml"] = run_directory / "policy.yaml"
             files["clo/policy.yaml"].write_text(self._optimus.policy())
         for ref in card.files:

@@ -90,23 +90,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/project/branches/{branch}/cards": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Branch Cards */
-        get: operations["branch_cards_api_project_branches__branch__cards_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/project/branches/{branch}/card": {
         parameters: {
             query?: never;
@@ -185,40 +168,6 @@ export interface paths {
         };
         /** Exploration */
         get: operations["exploration_api_project_explorations__optimization_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/cards/{sha}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Card */
-        get: operations["card_api_project_cards__sha__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/cards/{sha}/images/{number}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Card Image */
-        get: operations["card_image_api_project_cards__sha__images__number__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -388,15 +337,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** Abandoned */
-        Abandoned: {
-            /** Reason */
-            reason: string;
-            /** Stage */
-            stage: string | null;
-            /** Attempts */
-            attempts: number | null;
-        };
         /**
          * AbandonedMember
          * @description A try Optimus gave up on, with why.
@@ -478,22 +418,6 @@ export interface components {
             /** Size */
             size: number;
         };
-        /** AvailableImage */
-        AvailableImage: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "available";
-            /**
-             * Media Type
-             * @default image/png
-             * @constant
-             */
-            media_type: "image/png";
-            /** Url */
-            url: string;
-        };
         /** Axis */
         Axis: {
             /**
@@ -539,122 +463,6 @@ export interface components {
             running: boolean;
             /** Approvable */
             approvable: boolean;
-        };
-        /** Card */
-        Card: {
-            /** Sha */
-            sha: string;
-            /** Parent */
-            parent: string | null;
-            /**
-             * Time
-             * Format: date-time
-             */
-            time: string;
-            /** Title */
-            title: string;
-            /**
-             * Outcome
-             * @enum {string}
-             */
-            outcome: "measured" | "unscored" | "abandoned";
-            /** Request */
-            request: string;
-            /** Hypothesis */
-            hypothesis: string;
-            /** Result */
-            result: string;
-            /** Lesson */
-            lesson: string;
-            /** Metrics */
-            metrics: {
-                [key: string]: number;
-            };
-            /** Constraints */
-            constraints: {
-                [key: string]: string;
-            };
-            /** Eligible */
-            eligible: boolean;
-            abandoned: components["schemas"]["Abandoned"] | null;
-            /** Outputs */
-            outputs: components["schemas"]["CardOutput"][];
-            images_unavailable: components["schemas"]["UnavailableImage"] | null;
-        };
-        /** CardDetail */
-        CardDetail: {
-            /** Sha */
-            sha: string;
-            /** Parent */
-            parent: string | null;
-            /**
-             * Time
-             * Format: date-time
-             */
-            time: string;
-            /** Title */
-            title: string;
-            /**
-             * Outcome
-             * @enum {string}
-             */
-            outcome: "measured" | "unscored" | "abandoned";
-            /** Request */
-            request: string;
-            /** Hypothesis */
-            hypothesis: string;
-            /** Result */
-            result: string;
-            /** Lesson */
-            lesson: string;
-            /** Metrics */
-            metrics: {
-                [key: string]: number;
-            };
-            /** Constraints */
-            constraints: {
-                [key: string]: string;
-            };
-            /** Eligible */
-            eligible: boolean;
-            abandoned: components["schemas"]["Abandoned"] | null;
-            /** Outputs */
-            outputs: components["schemas"]["CardOutput"][];
-            images_unavailable: components["schemas"]["UnavailableImage"] | null;
-            /** Diff */
-            diff: string;
-            /** Diff Truncated */
-            diff_truncated: boolean;
-            /** Goal Yaml */
-            goal_yaml: string | null;
-        };
-        /** CardOutput */
-        CardOutput: {
-            /** Scores */
-            scores: {
-                [key: string]: number;
-            } | null;
-            /** Checks */
-            checks: components["schemas"]["RecordedCheck"][];
-            /** Detections */
-            detections: {
-                [key: string]: "present" | "absent" | "not_judged";
-            } | null;
-            /** Missing Evidence */
-            missing_evidence: components["schemas"]["RecordedMissingEvidence"][] | null;
-            /** Error */
-            error: string | null;
-            /** Image */
-            image: components["schemas"]["AvailableImage"] | components["schemas"]["UnavailableImage"];
-        };
-        /** CardsView */
-        CardsView: {
-            /** Cards */
-            cards: components["schemas"]["Card"][];
-            /** Has Older */
-            has_older: boolean;
-            open: components["schemas"]["OpenCard"] | null;
-            last_run: components["schemas"]["RunResult"] | null;
         };
         /** CreateBranchRequest */
         CreateBranchRequest: {
@@ -842,11 +650,6 @@ export interface components {
             /** Digest */
             digest: string;
         };
-        /**
-         * ImageUnavailableReason
-         * @enum {string}
-         */
-        ImageUnavailableReason: "not_recorded" | "missing_file" | "unsafe_path" | "identity_mismatch" | "unsupported_layout";
         /**
          * ImageUnresolved
          * @description The image could not be asked about: the evidence call was refused or its answer was unusable.
@@ -1103,30 +906,6 @@ export interface components {
             context?: string | null;
         };
         /**
-         * RecordedCheck
-         * @description One of an output's checks: its name, its status, and the reason the engine gave (`reason` is None when it gave
-         *     none, as for a passed check).
-         */
-        RecordedCheck: {
-            /** Name */
-            name: string;
-            /** Status */
-            status: string;
-            /** Reason */
-            reason?: string | null;
-        };
-        /**
-         * RecordedMissingEvidence
-         * @description Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written. An entry
-         *     about the whole output, such as `analyst_not_configured`, has no target.
-         */
-        RecordedMissingEvidence: {
-            /** Kind */
-            kind: string;
-            /** Target */
-            target?: string | null;
-        };
-        /**
          * ReplyState
          * @enum {string}
          */
@@ -1272,17 +1051,6 @@ export interface components {
             counts?: {
                 [key: string]: number;
             } | null;
-        };
-        /** UnavailableImage */
-        UnavailableImage: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "unavailable";
-            reason: components["schemas"]["ImageUnavailableReason"];
-            /** Message */
-            message: string;
         };
         /**
          * UnreadableRecord
@@ -1471,6 +1239,33 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     create_branch_api_project_branches_post: {
@@ -1524,6 +1319,24 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1589,56 +1402,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-        };
-    };
-    branch_cards_api_project_branches__branch__cards_get: {
-        parameters: {
-            query?: {
-                before?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                branch: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CardsView"];
-                };
-            };
-            /** @description Not Found */
-            404: {
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1989,105 +1759,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    card_api_project_cards__sha__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sha: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CardDetail"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    card_image_api_project_cards__sha__images__number__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sha: string;
-                number: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/png": unknown;
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
