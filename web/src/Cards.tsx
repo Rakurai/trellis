@@ -94,8 +94,10 @@ export function CommitCard({ card, branch, newest }: { card: RecordCard; branch:
 
 /** "Not scored", with the reason Optimus recorded when the record gives one; nothing is invented. */
 function UnscoredNote({ commit }: { commit: string }) {
-  const reason = useRecordDetail(commit).data?.lesson_absent_reason;
-  return <Typography sx={{ fontSize: 13.5 }}>{reason ? `Not scored: ${reason}` : "Not scored."}</Typography>;
+  const detail = useRecordDetail(commit);
+  const reason = detail.data?.lesson_absent_reason;
+  const text = detail.isError ? "Not scored. The reason could not be read." : reason ? `Not scored: ${reason}` : "Not scored.";
+  return <Typography sx={{ fontSize: 13.5 }}>{text}</Typography>;
 }
 
 /** The recorded measurement status and counts, as written: no verdict is derived from them. */

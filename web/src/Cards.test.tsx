@@ -126,6 +126,19 @@ test("an unscored card whose record gives no reason says only that it is not sco
   expect(article.queryByText(/Not scored:/)).toBeNull();
 });
 
+test("an unscored card whose record cannot be read says so, and does not pass for a card with no reason", async () => {
+  const unscored = recordCard({ commit: "d".repeat(40), request: "Try a sharper sampler", measurement_status: "unscored", summaries: [] });
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches/main/records": () => recordsPage([unscored]),
+      [`GET /api/project/records/${unscored.commit}`]: () => new Response(JSON.stringify({ error: { kind: "unreadable", message: "unreadable" } }), { status: 500 }),
+    }),
+  );
+
+  const article = within(await screen.findByRole("article", { name: "Try a sharper sampler" }));
+  expect(await article.findByText("Not scored. The reason could not be read.")).toBeVisible();
+});
+
 test("a card with an empty rubric shows its outputs and lesson and nothing resembling a score, rank or verdict", async () => {
   const unrated = recordCard({ commit: "2".repeat(40), request: "Unrated change", measurement_status: "no_rubric", summaries: [] });
   const output = { output_id: "output-1", sample_id: "s-output-1", media_type: "image/png", image: { status: "available", media_type: "image/png", url: `/api/project/records/${unrated.commit}/outputs/output-1/image` } };
