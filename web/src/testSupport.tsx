@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
 import type { EventStreamLike } from "./api/events";
-import type { BranchList, BranchView, Card, OpenCard, StudioView } from "./queries";
+import type { BranchList, BranchView, OpenCard, StudioView } from "./queries";
 
 export type Handler = (request: Request) => unknown | Promise<unknown>;
 
@@ -71,25 +71,6 @@ export const studioView = (overrides: Partial<StudioView> = {}): StudioView => (
 export const branchList = (overrides: Partial<BranchList> = {}): BranchList => ({
   branches: [{ name: "main", tip: "a".repeat(40), main: true, integrates: null, running: false, approvable: false }],
   run: null,
-  ...overrides,
-});
-
-export const card = (overrides: Partial<Card> = {}): Card => ({
-  sha: "1".repeat(40),
-  parent: null,
-  time: "2026-12-01T10:00:00Z",
-  title: "Add film grain",
-  outcome: "measured",
-  request: "Add film grain",
-  hypothesis: "Grain makes the render feel photographic.",
-  result: "",
-  lesson: "",
-  metrics: { weighted_blend: 0.5 },
-  constraints: {},
-  eligible: true,
-  abandoned: null,
-  outputs: [{ scores: { subject: 0.9 }, checks: [], detections: null, missing_evidence: null, error: null, image: { status: "available", media_type: "image/png", url: "/api/project/cards/1/images/0" } }],
-  images_unavailable: null,
   ...overrides,
 });
 

@@ -1,13 +1,11 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useApi } from "./api/ApiContext";
-import { failureMessage } from "./api/failureMessage";
+import { failureMessage, failureOptimus, type OptimusFailure } from "./api/failureMessage";
 import type { components } from "./api/schema";
 
 type Schemas = components["schemas"];
 export type StudioView = Schemas["StudioView"];
 export type BranchList = Schemas["BranchList"];
-export type Card = Schemas["Card"];
-export type CardOutput = Schemas["CardOutput"];
 export type RecordCard = Schemas["RecordCard"];
 export type UnreadableRecord = Schemas["UnreadableRecord"];
 export type RecordDetail = Schemas["RecordDetail"];
@@ -24,9 +22,20 @@ export const branchesKey = ["branches"] as const;
 export const cardsKey = (branch: string) => ["cards", branch] as const;
 export const threadKey = (branch: string) => ["thread", branch] as const;
 
+/** A failure in the studio's words; `optimus` is what Optimus's own error document said, when the body had it. */
+export class StudioError extends Error {
+  readonly optimus: OptimusFailure | null;
+  constructor(message: string, optimus: OptimusFailure | null = null) {
+    super(message);
+    this.optimus = optimus;
+  }
+}
+
+const failure = (error: unknown, fallback: string) => new StudioError(failureMessage(error, fallback), failureOptimus(error));
+
 /** The body of a result, or an error carrying the studio's own words for the failure. */
 export function unwrap<T>(result: { data?: T; error?: unknown }, fallback: string): T {
-  if (result.error !== undefined || result.data === undefined) throw new Error(failureMessage(result.error, fallback));
+  if (result.error !== undefined || result.data === undefined) throw failure(result.error, fallback);
   return result.data;
 }
 
@@ -40,13 +49,13 @@ export function useBranches() {
   return useQuery({ queryKey: branchesKey, queryFn: async () => unwrap(await api.GET("/api/project/branches"), "The studio did not list the branches.") });
 }
 
-/** The open card and the last run of a branch; the route's own `cards` are not displayed, so one is asked for. */
+/** The open card and the last run of a branch. */
 export function useOpenCard(branch: string) {
   const api = useApi();
   const view = useQuery({
     queryKey: cardsKey(branch),
     queryFn: async () =>
-      unwrap(await api.GET("/api/project/branches/{branch}/cards", { params: { path: { branch }, query: { limit: 1 } } }), "The studio did not read the open card."),
+      unwrap(await api.GET("/api/project/branches/{branch}/card", { params: { path: { branch } } }), "The studio did not read the open card."),
   });
   return { ...view, open: view.data?.open ?? null, lastRun: view.data?.last_run ?? null };
 }
