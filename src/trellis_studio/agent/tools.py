@@ -34,14 +34,17 @@ SERVER = "trellis"
 ALLOWED_TOOLS = [f"mcp__{SERVER}__{name}" for name in OPERATION_NAMES]
 
 _LIST_DESCRIPTION = (
-    "List the latest 20 cards of a branch, newest first. Returns {cards: [{sha, title, outcome, time, metrics}]}. "
-    "A card is one commit: a change or one try of an experiment, with its rendered images and scores."
+    "List the latest 20 cards of a branch, newest first, as Optimus's history returns them. Returns {cards: [{sha, "
+    "title, kind, time, measurement_status}], has_older}. A card the history cannot read is listed with its sha and "
+    "a message. A card is one commit Optimus wrote: a change, a project setup or an exploration's start, end or "
+    "adoption."
 )
 _READ_DESCRIPTION = (
-    "Read one card by sha, or this branch's open card when sha is null. A card returns {kind: 'card', sha, title, "
-    "outcome ('measured', 'unscored' or 'abandoned'), hypothesis, result, lesson, metrics, constraints, eligible, "
-    "abandoned ({reason, stage, attempts} or null), outputs: [{scores, checks, detections, error, image}], "
-    "goal_yaml}. Everything is as the engine recorded it; Trellis judges nothing. The open card returns {kind: "
+    "Read one card by sha, or this branch's open card when sha is null. A card returns {kind: 'card', card: the "
+    "record as Optimus gave it (kind, time, request, hypothesis, intervention, observations, summaries, "
+    "measurement_status, lesson, diff, rubric, outputs: [{output_id, sample_id, media_type, image: {status: "
+    "'available', 'unavailable' or 'unresolved', ...}}]), goal_yaml}. Everything is as Optimus recorded it; Trellis "
+    "judges nothing. A card Optimus refuses is refused in its words. The open card returns {kind: "
     "'open_card', card: {kind ('change' or 'experiment'), change, goal, files, integrates ({sha, title} of the card "
     "this branch brings into Main, or null), state ('draft', 'running' or 'failed'), error}} or {kind: 'none'} "
     "with integrates when this is an integration branch."

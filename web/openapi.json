@@ -163,6 +163,36 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -222,6 +252,26 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -298,14 +348,133 @@
               }
             },
             "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
     },
-    "/api/project/branches/{branch}/cards": {
+    "/api/project/branches/{branch}/card": {
       "get": {
-        "summary": "Branch Cards",
-        "operationId": "branch_cards_api_project_branches__branch__cards_get",
+        "summary": "Branch Card",
+        "operationId": "branch_card_api_project_branches__branch__card_get",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenCardView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancel",
+        "operationId": "cancel_api_project_branches__branch__card_delete",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/branches/{branch}/records": {
+      "get": {
+        "summary": "Branch Records",
+        "operationId": "branch_records_api_project_branches__branch__records_get",
         "parameters": [
           {
             "name": "branch",
@@ -351,7 +520,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CardsView"
+                  "$ref": "#/components/schemas/RecordPage"
                 }
               }
             }
@@ -377,30 +546,50 @@
             "description": "Conflict"
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
     },
-    "/api/project/cards/{sha}": {
+    "/api/project/records/{commit}": {
       "get": {
-        "summary": "Card",
-        "operationId": "card_api_project_cards__sha__get",
+        "summary": "Record",
+        "operationId": "record_api_project_records__commit__get",
         "parameters": [
           {
-            "name": "sha",
+            "name": "commit",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Sha"
+              "title": "Commit"
             }
           }
         ],
@@ -410,20 +599,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CardDetail"
+                  "$ref": "#/components/schemas/RecordDetail"
                 }
               }
             }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -436,39 +615,59 @@
             "description": "Conflict"
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
     },
-    "/api/project/cards/{sha}/images/{number}": {
+    "/api/project/records/{commit}/outputs/{output_id}/image": {
       "get": {
-        "summary": "Card Image",
-        "operationId": "card_image_api_project_cards__sha__images__number__get",
+        "summary": "Record Image",
+        "operationId": "record_image_api_project_records__commit__outputs__output_id__image_get",
         "parameters": [
           {
-            "name": "sha",
+            "name": "commit",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Sha"
+              "title": "Commit"
             }
           },
           {
-            "name": "number",
+            "name": "output_id",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "integer",
-              "title": "Number"
+              "type": "string",
+              "title": "Output Id"
             }
           }
         ],
@@ -476,7 +675,7 @@
           "200": {
             "description": "Successful Response",
             "content": {
-              "image/png": {}
+              "image/*": {}
             }
           },
           "404": {
@@ -500,14 +699,103 @@
             "description": "Conflict"
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/project/explorations/{optimization_id}": {
+      "get": {
+        "summary": "Exploration",
+        "operationId": "exploration_api_project_explorations__optimization_id__get",
+        "parameters": [
+          {
+            "name": "optimization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Optimization Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorationDetail"
                 }
               }
             }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -602,58 +890,6 @@
                 "schema": {}
               }
             }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/project/branches/{branch}/card": {
-      "delete": {
-        "summary": "Cancel",
-        "operationId": "cancel_api_project_branches__branch__card_delete",
-        "parameters": [
-          {
-            "name": "branch",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Branch"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
           },
           "404": {
             "content": {
@@ -1147,13 +1383,42 @@
   },
   "components": {
     "schemas": {
-      "Abandoned": {
+      "AbandonedMember": {
         "properties": {
-          "reason": {
+          "status": {
             "type": "string",
-            "title": "Reason"
+            "const": "abandoned",
+            "title": "Status",
+            "default": "abandoned"
           },
-          "stage": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "try_id": {
+            "type": "string",
+            "title": "Try Id"
+          },
+          "ordinal": {
+            "type": "integer",
+            "title": "Ordinal"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hypothesis": {
             "anyOf": [
               {
                 "type": "string"
@@ -1162,27 +1427,116 @@
                 "type": "null"
               }
             ],
-            "title": "Stage"
+            "title": "Hypothesis"
           },
-          "attempts": {
+          "failed_stage": {
+            "type": "string",
+            "title": "Failed Stage"
+          },
+          "reason": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Attempts"
+            "title": "Reason"
+          },
+          "diagnostic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diagnostic"
+          },
+          "lesson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
           }
         },
         "type": "object",
         "required": [
-          "reason",
-          "stage",
-          "attempts"
+          "commit",
+          "time",
+          "try_id",
+          "ordinal",
+          "failed_stage"
         ],
-        "title": "Abandoned"
+        "title": "AbandonedMember",
+        "description": "A try Optimus gave up on, with why."
+      },
+      "Adoption": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "selected_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Commit"
+          },
+          "end_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Commit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit"
+        ],
+        "title": "Adoption"
       },
       "AgentEntry": {
         "properties": {
@@ -1268,31 +1622,6 @@
           "size"
         ],
         "title": "AttachmentView"
-      },
-      "AvailableImage": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "available",
-            "title": "Status",
-            "default": "available"
-          },
-          "media_type": {
-            "type": "string",
-            "const": "image/png",
-            "title": "Media Type",
-            "default": "image/png"
-          },
-          "url": {
-            "type": "string",
-            "title": "Url"
-          }
-        },
-        "type": "object",
-        "required": [
-          "url"
-        ],
-        "title": "AvailableImage"
       },
       "Axis": {
         "properties": {
@@ -1409,402 +1738,6 @@
         ],
         "title": "BranchView"
       },
-      "Card": {
-        "properties": {
-          "sha": {
-            "type": "string",
-            "title": "Sha"
-          },
-          "parent": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent"
-          },
-          "time": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Time"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "measured",
-              "unscored",
-              "abandoned"
-            ],
-            "title": "Outcome"
-          },
-          "request": {
-            "type": "string",
-            "title": "Request"
-          },
-          "hypothesis": {
-            "type": "string",
-            "title": "Hypothesis"
-          },
-          "result": {
-            "type": "string",
-            "title": "Result"
-          },
-          "lesson": {
-            "type": "string",
-            "title": "Lesson"
-          },
-          "metrics": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "type": "object",
-            "title": "Metrics"
-          },
-          "constraints": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Constraints"
-          },
-          "eligible": {
-            "type": "boolean",
-            "title": "Eligible"
-          },
-          "abandoned": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Abandoned"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "outputs": {
-            "items": {
-              "$ref": "#/components/schemas/CardOutput"
-            },
-            "type": "array",
-            "title": "Outputs"
-          },
-          "images_unavailable": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UnavailableImage"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "sha",
-          "parent",
-          "time",
-          "title",
-          "outcome",
-          "request",
-          "hypothesis",
-          "result",
-          "lesson",
-          "metrics",
-          "constraints",
-          "eligible",
-          "abandoned",
-          "outputs",
-          "images_unavailable"
-        ],
-        "title": "Card"
-      },
-      "CardDetail": {
-        "properties": {
-          "sha": {
-            "type": "string",
-            "title": "Sha"
-          },
-          "parent": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent"
-          },
-          "time": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Time"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "measured",
-              "unscored",
-              "abandoned"
-            ],
-            "title": "Outcome"
-          },
-          "request": {
-            "type": "string",
-            "title": "Request"
-          },
-          "hypothesis": {
-            "type": "string",
-            "title": "Hypothesis"
-          },
-          "result": {
-            "type": "string",
-            "title": "Result"
-          },
-          "lesson": {
-            "type": "string",
-            "title": "Lesson"
-          },
-          "metrics": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "type": "object",
-            "title": "Metrics"
-          },
-          "constraints": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Constraints"
-          },
-          "eligible": {
-            "type": "boolean",
-            "title": "Eligible"
-          },
-          "abandoned": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Abandoned"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "outputs": {
-            "items": {
-              "$ref": "#/components/schemas/CardOutput"
-            },
-            "type": "array",
-            "title": "Outputs"
-          },
-          "images_unavailable": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UnavailableImage"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "diff": {
-            "type": "string",
-            "title": "Diff"
-          },
-          "diff_truncated": {
-            "type": "boolean",
-            "title": "Diff Truncated"
-          },
-          "goal_yaml": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Goal Yaml"
-          }
-        },
-        "type": "object",
-        "required": [
-          "sha",
-          "parent",
-          "time",
-          "title",
-          "outcome",
-          "request",
-          "hypothesis",
-          "result",
-          "lesson",
-          "metrics",
-          "constraints",
-          "eligible",
-          "abandoned",
-          "outputs",
-          "images_unavailable",
-          "diff",
-          "diff_truncated",
-          "goal_yaml"
-        ],
-        "title": "CardDetail"
-      },
-      "CardOutput": {
-        "properties": {
-          "scores": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "number"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scores"
-          },
-          "checks": {
-            "items": {
-              "$ref": "#/components/schemas/RecordedCheck"
-            },
-            "type": "array",
-            "title": "Checks"
-          },
-          "detections": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string",
-                  "enum": [
-                    "present",
-                    "absent",
-                    "not_judged"
-                  ]
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Detections"
-          },
-          "missing_evidence": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/RecordedMissingEvidence"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Missing Evidence"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "image": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/AvailableImage"
-              },
-              {
-                "$ref": "#/components/schemas/UnavailableImage"
-              }
-            ],
-            "title": "Image",
-            "discriminator": {
-              "propertyName": "status",
-              "mapping": {
-                "available": "#/components/schemas/AvailableImage",
-                "unavailable": "#/components/schemas/UnavailableImage"
-              }
-            }
-          }
-        },
-        "type": "object",
-        "required": [
-          "scores",
-          "checks",
-          "detections",
-          "missing_evidence",
-          "error",
-          "image"
-        ],
-        "title": "CardOutput"
-      },
-      "CardsView": {
-        "properties": {
-          "cards": {
-            "items": {
-              "$ref": "#/components/schemas/Card"
-            },
-            "type": "array",
-            "title": "Cards"
-          },
-          "has_older": {
-            "type": "boolean",
-            "title": "Has Older"
-          },
-          "open": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OpenCard"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "last_run": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RunResult"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "cards",
-          "has_older",
-          "open",
-          "last_run"
-        ],
-        "title": "CardsView"
-      },
       "CreateBranchRequest": {
         "properties": {
           "name": {
@@ -1844,6 +1777,36 @@
           "from"
         ],
         "title": "CreateBranchRequest"
+      },
+      "Diff": {
+        "properties": {
+          "against": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Against"
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Paths",
+            "default": []
+          },
+          "patch": {
+            "type": "string",
+            "title": "Patch",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "Diff"
       },
       "DirectoryRequest": {
         "properties": {
@@ -1894,6 +1857,16 @@
           "message": {
             "type": "string",
             "title": "Message"
+          },
+          "optimus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptimusFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1934,7 +1907,8 @@
           "branch_protected",
           "not_approvable",
           "target_moved",
-          "integrate_refused"
+          "integrate_refused",
+          "record_refused"
         ],
         "title": "ErrorKind"
       },
@@ -1949,6 +1923,222 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "ExplorationDetail": {
+        "properties": {
+          "optimization_id": {
+            "type": "string",
+            "title": "Optimization Id"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "found_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found Via"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "reserves_target": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserves Target"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "target_conditions": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Conditions"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "controls": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Controls"
+          },
+          "members": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TryMember"
+                },
+                {
+                  "$ref": "#/components/schemas/AbandonedMember"
+                },
+                {
+                  "$ref": "#/components/schemas/UnreadableRecord"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationEnd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Selection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adoption": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Adoption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "optimization_id",
+          "members"
+        ],
+        "title": "ExplorationDetail",
+        "description": "One exploration as Optimus recorded it; members keep the document's order."
+      },
+      "ExplorationEnd": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "target_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Status"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit"
+        ],
+        "title": "ExplorationEnd"
       },
       "Failure": {
         "properties": {
@@ -2055,16 +2245,89 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
-      "ImageUnavailableReason": {
-        "type": "string",
-        "enum": [
-          "not_recorded",
-          "missing_file",
-          "unsafe_path",
-          "identity_mismatch",
-          "unsupported_layout"
+      "ImageAvailable": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "available",
+            "title": "Status",
+            "default": "available"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "media_type"
         ],
-        "title": "ImageUnavailableReason"
+        "title": "ImageAvailable"
+      },
+      "ImageUnavailable": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Status",
+            "default": "unavailable"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "digest": {
+            "type": "string",
+            "title": "Digest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "media_type",
+          "digest"
+        ],
+        "title": "ImageUnavailable",
+        "description": "Optimus does not vouch for the image; `outcome` is its word, as written."
+      },
+      "ImageUnresolved": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unresolved",
+            "title": "Status",
+            "default": "unresolved"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "optimus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptimusFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "ImageUnresolved",
+        "description": "The image could not be asked about: the evidence call was refused or its answer was unusable."
       },
       "Integrates": {
         "properties": {
@@ -2101,6 +2364,55 @@
           "reply_id"
         ],
         "title": "MessageAccepted"
+      },
+      "Observation": {
+        "properties": {
+          "subject": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Subject",
+            "default": {}
+          },
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "availability": {
+            "type": "string",
+            "title": "Availability"
+          },
+          "value": {
+            "title": "Value"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "availability"
+        ],
+        "title": "Observation"
       },
       "OpenCard": {
         "properties": {
@@ -2201,6 +2513,36 @@
         ],
         "title": "OpenCard"
       },
+      "OpenCardView": {
+        "properties": {
+          "open": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "open",
+          "last_run"
+        ],
+        "title": "OpenCardView"
+      },
       "OperatorEntry": {
         "properties": {
           "kind": {
@@ -2239,6 +2581,93 @@
         ],
         "title": "OperatorEntry"
       },
+      "OptimusFailure": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "guidance": {
+            "type": "string",
+            "title": "Guidance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "category",
+          "stage",
+          "guidance"
+        ],
+        "title": "OptimusFailure",
+        "description": "What Optimus's own error document said besides its message, which stays the error's message. The vocabularies\nare open strings: Optimus may add to them."
+      },
+      "Output": {
+        "properties": {
+          "output_id": {
+            "type": "string",
+            "title": "Output Id"
+          },
+          "sample_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Id"
+          },
+          "media_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Type"
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageAvailable"
+              },
+              {
+                "$ref": "#/components/schemas/ImageUnavailable"
+              },
+              {
+                "$ref": "#/components/schemas/ImageUnresolved"
+              }
+            ],
+            "title": "Image",
+            "discriminator": {
+              "propertyName": "status",
+              "mapping": {
+                "available": "#/components/schemas/ImageAvailable",
+                "unavailable": "#/components/schemas/ImageUnavailable",
+                "unresolved": "#/components/schemas/ImageUnresolved"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "output_id",
+          "image"
+        ],
+        "title": "Output"
+      },
       "ProjectView": {
         "properties": {
           "name": {
@@ -2257,17 +2686,13 @@
         ],
         "title": "ProjectView"
       },
-      "RecordedCheck": {
+      "Question": {
         "properties": {
-          "name": {
+          "question_id": {
             "type": "string",
-            "title": "Name"
+            "title": "Question Id"
           },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "reason": {
+          "text": {
             "anyOf": [
               {
                 "type": "string"
@@ -2276,22 +2701,127 @@
                 "type": "null"
               }
             ],
-            "title": "Reason"
+            "title": "Text"
+          },
+          "answer_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Type"
           }
         },
         "type": "object",
         "required": [
-          "name",
-          "status"
+          "question_id"
         ],
-        "title": "RecordedCheck",
-        "description": "One of an output's checks: its name, its status, and the reason the engine gave (`reason` is None when it gave\nnone, as for a passed check)."
+        "title": "Question"
       },
-      "RecordedMissingEvidence": {
+      "RecordCard": {
         "properties": {
+          "status": {
+            "type": "string",
+            "const": "card",
+            "title": "Status",
+            "default": "card"
+          },
           "kind": {
             "type": "string",
             "title": "Kind"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "try_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Try Id"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request"
+          },
+          "optimization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optimization Id"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
           },
           "target": {
             "anyOf": [
@@ -2303,14 +2833,322 @@
               }
             ],
             "title": "Target"
+          },
+          "reserves_target": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserves Target"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "target_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Status"
+          },
+          "selected_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Commit"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
+          },
+          "summaries": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Summary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summaries"
+          },
+          "measurement_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement Status"
           }
         },
         "type": "object",
         "required": [
-          "kind"
+          "kind",
+          "commit",
+          "time",
+          "branch"
         ],
-        "title": "RecordedMissingEvidence",
-        "description": "Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written. An entry\nabout the whole output, such as `analyst_not_configured`, has no target."
+        "title": "RecordCard",
+        "description": "One card in a branch's history. Vocabularies stay the plain strings Optimus wrote."
+      },
+      "RecordDetail": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "try_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Try Id"
+          },
+          "execution_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Id"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "intervention": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intervention"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "type": "array",
+            "title": "Observations",
+            "default": []
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/Summary"
+            },
+            "type": "array",
+            "title": "Summaries",
+            "default": []
+          },
+          "measurement_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement Status"
+          },
+          "lesson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson"
+          },
+          "lesson_absent_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Absent Reason"
+          },
+          "diff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Diff"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rubric": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rubric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/Output"
+            },
+            "type": "array",
+            "title": "Outputs",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "commit",
+          "time",
+          "branch"
+        ],
+        "title": "RecordDetail"
+      },
+      "RecordPage": {
+        "properties": {
+          "cards": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RecordCard"
+                },
+                {
+                  "$ref": "#/components/schemas/UnreadableRecord"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Cards"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "title": "RecordPage"
+      },
+      "RecordRequest": {
+        "properties": {
+          "instruction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "title": "RecordRequest"
       },
       "ReplyState": {
         "type": "string",
@@ -2323,6 +3161,29 @@
           "failed"
         ],
         "title": "ReplyState"
+      },
+      "Rubric": {
+        "properties": {
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "type": "array",
+            "title": "Questions",
+            "default": []
+          },
+          "summaries": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Summaries",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "Rubric"
       },
       "RunError": {
         "properties": {
@@ -2390,6 +3251,30 @@
           "started_at"
         ],
         "title": "RunningView"
+      },
+      "Selection": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "selected_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Commit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit"
+        ],
+        "title": "Selection"
       },
       "SendRequest": {
         "properties": {
@@ -2474,6 +3359,55 @@
         ],
         "title": "StudioView"
       },
+      "Summary": {
+        "properties": {
+          "summary_id": {
+            "type": "string",
+            "title": "Summary Id"
+          },
+          "value": {
+            "title": "Value"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "available": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary_id"
+        ],
+        "title": "Summary"
+      },
       "ThreadView": {
         "properties": {
           "id": {
@@ -2536,16 +3470,106 @@
         ],
         "title": "ThreadView"
       },
-      "UnavailableImage": {
+      "TryMember": {
         "properties": {
           "status": {
             "type": "string",
-            "const": "unavailable",
+            "const": "try",
             "title": "Status",
-            "default": "unavailable"
+            "default": "try"
           },
-          "reason": {
-            "$ref": "#/components/schemas/ImageUnavailableReason"
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "try_id": {
+            "type": "string",
+            "title": "Try Id"
+          },
+          "ordinal": {
+            "type": "integer",
+            "title": "Ordinal"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "measurement_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement Status"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "time",
+          "try_id",
+          "ordinal"
+        ],
+        "title": "TryMember",
+        "description": "A completed try of an exploration."
+      },
+      "UnreadableRecord": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unreadable",
+            "title": "Status",
+            "default": "unreadable"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
           },
           "message": {
             "type": "string",
@@ -2554,10 +3578,10 @@
         },
         "type": "object",
         "required": [
-          "reason",
           "message"
         ],
-        "title": "UnavailableImage"
+        "title": "UnreadableRecord",
+        "description": "A history entry that failed validation, with the reason."
       },
       "ValidationError": {
         "properties": {

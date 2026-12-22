@@ -4,15 +4,17 @@ A sibling's own words stay visible: a refusal carries the `CLIError` message Opt
 """
 
 import fcntl
+import json
 import os
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, ValidationError
 
-from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.errors import ErrorKind, OptimusFailure, StudioError
 from trellis_studio.settings import Settings
 
 LOCK = Path(".clo-worktrees") / "run.lock"
@@ -24,6 +26,12 @@ class RunError(BaseModel):
     """Optimus's own `CLIError`, one line of a run's standard error among the render server's log lines."""
 
     code: str
+    message: str
+
+
+class ErrorDocument(OptimusFailure):
+    """Optimus's error document as the caller contract spells it; keys beyond these are ignored."""
+
     message: str
 
 
@@ -48,6 +56,16 @@ def error_in(text: str) -> RunError | None:
     for line in reversed(text.splitlines()):
         try:
             return RunError.model_validate_json(line)
+        except ValidationError:
+            continue
+    return None
+
+
+def document_in(text: str) -> ErrorDocument | None:
+    """The last line of `text` that is an error document, or None when no line is one."""
+    for line in reversed(text.splitlines()):
+        try:
+            return ErrorDocument.model_validate_json(line)
         except ValidationError:
             continue
     return None
@@ -89,17 +107,32 @@ class Optimus:
         return {**os.environ, **extra}
 
     def _run(
-        self, command: list[str], cwd: Path, refusal: ErrorKind, kinds: Mapping[str, ErrorKind] | None = None
+        self,
+        command: list[str],
+        cwd: Path,
+        refusal: ErrorKind,
+        kinds: Mapping[str, ErrorKind] | None = None,
+        *,
+        stdin: str | None = None,
+        documented: bool = False,
     ) -> str:
         """Run a command to completion and return its standard output. A failure carries Optimus's own message and,
-        for a code in `kinds`, the kind that code stands for."""
+        for a code in `kinds`, the kind that code stands for. With `documented`, a failure that printed an error
+        document carries all of it."""
         try:
-            done = subprocess.run(command, cwd=cwd, env=self._environment(), capture_output=True, text=True)
+            done = subprocess.run(
+                command, cwd=cwd, env=self._environment(), capture_output=True, text=True, input=stdin
+            )
         except OSError as error:
             raise StudioError(
                 ErrorKind.OPTIMUS_UNAVAILABLE, f"{command[0]} could not be started. Check TRELLIS_CLO and PATH."
             ) from error
         if done.returncode != 0:
+            if documented and (document := document_in(done.stderr)) is not None:
+                failure = OptimusFailure(
+                    code=document.code, category=document.category, stage=document.stage, guidance=document.guidance
+                )
+                raise StudioError(refusal, document.message, failure)
             reported = error_in(done.stderr)
             kind = (kinds or {}).get(reported.code, refusal) if reported else refusal
             raise StudioError(kind, reported.message if reported else f"{command[0]} exited {done.returncode}.")
@@ -117,6 +150,30 @@ class Optimus:
             return IntegrateResult.model_validate_json(out)
         except ValidationError as error:
             raise StudioError(ErrorKind.INTEGRATE_REFUSED, "clo integrate printed no commit.") from error
+
+    def _document(self, command: list[str], project: Path, stdin: str | None = None) -> Any:
+        """The JSON document a read command printed; a refusal is Optimus's own message and error document."""
+        out = self._run([*command, "-o", "json"], project, ErrorKind.RECORD_REFUSED, stdin=stdin, documented=True)
+        try:
+            return json.loads(out)
+        except ValueError as error:
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"{command[1]} printed no JSON document.") from error
+
+    def history(self, project: Path, branch: str, limit: int, before: str | None) -> Any:
+        """`clo history`: the branch's cards as Optimus returned them."""
+        command = [self._settings.clo, "history", branch, "--limit", str(limit)]
+        if before is not None:
+            command += ["--before", before]
+        return self._document(command, project)
+
+    def show(self, project: Path, ref: str, view: str) -> Any:
+        """`clo show`: one view of a record as Optimus returned it."""
+        return self._document([self._settings.clo, "show", ref, "--view", view], project)
+
+    def evidence(self, project: Path, references: list[Any]) -> Any:
+        """`clo evidence`: where each referenced output's image lies and whether Optimus vouches for it."""
+        command = [self._settings.clo, "evidence", "--request", "-"]
+        return self._document(command, project, json.dumps({"references": references}))
 
     def convert(self, source: Path, output: Path) -> None:
         """A ComfyUI UI export as an API workflow at `output`."""

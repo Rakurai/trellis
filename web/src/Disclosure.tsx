@@ -2,8 +2,8 @@ import { Box, Button } from "@mui/material";
 import { type ReactNode, useId, useState } from "react";
 
 /** Detail kept out of the way until asked for: one button that says what it opens and whether it is open, and the detail beneath it. */
-export function Disclosure({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function Disclosure({ label, children, defaultOpen = false }: { label: string; children: ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const panel = useId();
   return (
     <Box sx={{ mt: 1.5 }}>

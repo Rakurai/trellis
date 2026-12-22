@@ -36,9 +36,10 @@ from trellis_studio.agent.operations import (
 )
 from trellis_studio.attachments import Attachments
 from trellis_studio.branches import Branches
-from trellis_studio.cards import Cards
 from trellis_studio.errors import StudioError
 from trellis_studio.open_card import CardRefused, FileRef, OpenCards
+from trellis_studio.project_git import ProjectGit
+from trellis_studio.records import Records, UnreadableRecord, card_title
 
 logger = logging.getLogger("trellis_studio")
 
@@ -70,11 +71,18 @@ def _page(name: str, text: str, offset: int | None) -> OperationResult:
 
 class StudioOperations:
     def __init__(
-        self, branch: str, branches: Branches, cards: Cards, open_cards: OpenCards, attachments: Attachments
+        self,
+        branch: str,
+        branches: Branches,
+        git: ProjectGit,
+        records: Records,
+        open_cards: OpenCards,
+        attachments: Attachments,
     ) -> None:
         self._branch = branch
         self._branches = branches
-        self._cards = cards
+        self._git = git
+        self._records = records
         self._open_cards = open_cards
         self._attachments = attachments
         self._ended = False
@@ -140,12 +148,22 @@ class StudioOperations:
     async def _list(self, wanted: ListCardsArguments) -> OperationResult:
         branch = wanted.branch or self._branch
         self._branches.require(branch)
-        page = await asyncio.to_thread(self._cards.page, branch, None, 20)
+        page = await asyncio.to_thread(self._records.page, branch, None, 20)
         listing = [
-            {"sha": c.sha, "title": c.title, "outcome": c.outcome, "time": c.time.isoformat(), "metrics": c.metrics}
+            {"sha": c.commit, "message": c.message}
+            if isinstance(c, UnreadableRecord)
+            else {
+                "sha": c.commit,
+                "title": card_title(c.commit, c.kind, c.request, c.optimization_id, c.project_name),
+                "kind": c.kind,
+                "time": c.time.isoformat(),
+                "measurement_status": c.measurement_status,
+            }
             for c in reversed(page.cards)
         ]
-        return _done({"kind": "cards", "branch": branch, "cards": listing, "has_older": page.has_older})
+        return _done(
+            {"kind": "cards", "branch": branch, "cards": listing, "has_older": page.next_before is not None}
+        )
 
     async def _read_card(self, wanted: ReadCardArguments) -> OperationResult:
         if wanted.sha is None:
@@ -154,15 +172,15 @@ class StudioOperations:
                 source = self._branches.integrates(self._branch)
                 return _done({"kind": "none", **({} if source is None else {"integrates": source.model_dump()})})
             return _done({"kind": "open_card", "card": card.model_dump(mode="json", exclude={"goal_words"})})
-        card_read = await asyncio.to_thread(self._cards.one, wanted.sha)
-        goal = await asyncio.to_thread(self._cards.file, wanted.sha, "goal.yaml")
-        return _done({"kind": "card", **card_read.model_dump(mode="json"), "goal_yaml": goal})
+        detail = await asyncio.to_thread(self._records.detail, wanted.sha)
+        goal = await asyncio.to_thread(self._git.file, wanted.sha, "goal.yaml")
+        return _done({"kind": "card", "card": detail.model_dump(mode="json"), "goal_yaml": goal})
 
     async def _read_file(self, wanted: ReadFileArguments) -> OperationResult:
         rev = wanted.rev if _SHA.fullmatch(wanted.rev) else f"refs/heads/{wanted.rev}"
         if rev != wanted.rev:
             self._branches.require(wanted.rev)
-        text = await asyncio.to_thread(self._cards.file, rev, wanted.path)
+        text = await asyncio.to_thread(self._git.file, rev, wanted.path)
         if text is None:
             return refused(Refusal.NOT_FOUND, f"{wanted.rev} has no {wanted.path}.")
         page = _page("", text, wanted.offset)
@@ -171,15 +189,19 @@ class StudioOperations:
         return _done({"kind": "file", "rev": wanted.rev, "path": wanted.path, **page.content})
 
     async def _read_image(self, wanted: ReadImageArguments) -> OperationResult:
-        content = await asyncio.to_thread(self._cards.image, wanted.sha, wanted.n)
+        detail = await asyncio.to_thread(self._records.detail, wanted.sha)
+        if not 0 <= wanted.n < len(detail.outputs):
+            return refused(Refusal.NOT_FOUND, f"{wanted.sha} has no output number {wanted.n}.")
+        output_id = detail.outputs[wanted.n].output_id
+        content, media_type = await asyncio.to_thread(self._records.image, wanted.sha, output_id)
         description: dict[str, object] = {
             "kind": "image",
             "sha": wanted.sha,
             "n": wanted.n,
-            "media_type": "image/png",
+            "media_type": media_type,
             "size_bytes": len(content),
         }
-        return _done(description, ImageBlock(content, "image/png"))
+        return _done(description, ImageBlock(content, media_type))
 
     async def _read_attachment(self, wanted: ReadAttachmentArguments) -> OperationResult:
         view = await asyncio.to_thread(self._attachments.view, wanted.id)

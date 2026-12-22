@@ -1,10 +1,12 @@
 """Helpers for tests of the open card and the run it starts: the agent writes a card, the operator submits it."""
 
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 from clo_support import wait_until
+from conftest import git
 from fake_agent import FakeAgent
 from studio_server import Studio
 from thread_support import branch_path, entries, send
@@ -33,16 +35,22 @@ def agent_writes(
     return result
 
 
-def cards(http: httpx.Client, branch: str = "main") -> dict[str, Any]:
-    response = http.get(f"{branch_path(branch)}/cards")
+def card_view(http: httpx.Client, branch: str = "main") -> dict[str, Any]:
+    """The branch's open card and what its last run said: `GET /api/project/branches/{branch}/card`."""
+    response = http.get(f"{branch_path(branch)}/card")
     response.raise_for_status()
     body: dict[str, Any] = response.json()
     return body
 
 
 def open_card(http: httpx.Client, branch: str = "main") -> dict[str, Any] | None:
-    card: dict[str, Any] | None = cards(http, branch)["open"]
+    card: dict[str, Any] | None = card_view(http, branch)["open"]
     return card
+
+
+def new_commits(project: Path, branch: str = "main") -> int:
+    """The commits `branch` holds beyond the project's setup commit, counted in Git and read as no card."""
+    return int(git(project, "rev-list", "--count", branch)) - 1
 
 
 def submit(http: httpx.Client, branch: str = "main") -> httpx.Response:

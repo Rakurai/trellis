@@ -35,6 +35,7 @@ def test_a_branch_is_made_from_a_card_with_a_draft_experiment_and_a_bad_name_or_
 
     refused = {name: create_branch(studio.http, name, sha) for name in ("bad name", "a..b", "-x", "main")}
     missing = create_branch(studio.http, "red", "0" * 40)
+    unknown = missing.json()["error"]
     made = create_branch(studio.http, "try/red", sha)
 
     assert {name: (r.status_code, r.json()["error"]["kind"]) for name, r in refused.items()} == {
@@ -43,7 +44,8 @@ def test_a_branch_is_made_from_a_card_with_a_draft_experiment_and_a_bad_name_or_
         "-x": (422, "invalid_branch_name"),
         "main": (409, "branch_exists"),
     }
-    assert (missing.status_code, missing.json()["error"]["kind"]) == (404, "card_not_found")
+    assert (missing.status_code, unknown["kind"], unknown["optimus"]["code"]) == (422, "record_refused", "NOT_A_RECORD")
+    assert unknown["message"] == f"{'0' * 40} is not a commit Optimus wrote."
     assert made.status_code == 201 and made.json()["name"] == "try/red"
     assert git(project, "rev-parse", "try/red") == sha
     draft = open_card(studio.http, "try/red")
@@ -68,7 +70,7 @@ def test_a_branch_cannot_be_deleted_while_it_runs_or_when_it_is_main_and_then_it
 
     assert [(r.status_code, r.json()["error"]["kind"]) for r in (main, running)] == [(409, "branch_protected")] * 2
     assert removed.status_code == 204 and git(project, "branch", "--list", "red") == ""
-    assert thread_directories(project) == [] and studio.http.get("/api/project/branches/red/cards").status_code == 404
+    assert thread_directories(project) == [] and studio.http.get("/api/project/branches/red/records").status_code == 404
 
 
 def test_a_new_branch_reads_its_parents_conversation_up_to_the_cards_time_and_nothing_is_copied(

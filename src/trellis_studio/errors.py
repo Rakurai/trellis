@@ -35,11 +35,23 @@ class ErrorKind(StrEnum):
     NOT_APPROVABLE = "not_approvable"
     TARGET_MOVED = "target_moved"
     INTEGRATE_REFUSED = "integrate_refused"
+    RECORD_REFUSED = "record_refused"
+
+
+class OptimusFailure(BaseModel):
+    """What Optimus's own error document said besides its message, which stays the error's message. The vocabularies
+    are open strings: Optimus may add to them."""
+
+    code: str
+    category: str
+    stage: str
+    guidance: str
 
 
 class ErrorBody(BaseModel):
     kind: ErrorKind
     message: str
+    optimus: OptimusFailure | None = None
 
 
 class ErrorResponse(BaseModel):
@@ -49,7 +61,8 @@ class ErrorResponse(BaseModel):
 class StudioError(Exception):
     """A declared failure; the route boundary maps its kind to a status."""
 
-    def __init__(self, kind: ErrorKind, message: str) -> None:
+    def __init__(self, kind: ErrorKind, message: str, optimus: OptimusFailure | None = None) -> None:
         super().__init__(message)
         self.kind = kind
         self.message = message
+        self.optimus = optimus

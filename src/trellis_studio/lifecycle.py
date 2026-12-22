@@ -4,11 +4,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from trellis_studio.branches import MAIN, Branches, BranchView, RunningView
-from trellis_studio.cards import Cards
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import run_git
 from trellis_studio.open_card import OpenCards
 from trellis_studio.optimus import Optimus
+from trellis_studio.project_git import ProjectGit
+from trellis_studio.records import Records
 from trellis_studio.thread import Integrates, ParentLink, PrefixUnreadable, record_in, shared_count
 
 NOT_APPROVABLE = "Approve is offered only for an integration branch with a card that has images and no run active."
@@ -16,11 +17,18 @@ NOT_APPROVABLE = "Approve is offered only for an integration branch with a card 
 
 class Lifecycle:
     def __init__(
-        self, project: Path, branches: Branches, cards: Cards, open_cards: OpenCards, optimus: Optimus
+        self,
+        project: Path,
+        branches: Branches,
+        git: ProjectGit,
+        records: Records,
+        open_cards: OpenCards,
+        optimus: Optimus,
     ) -> None:
         self._project = project
         self._branches = branches
-        self._cards = cards
+        self._git = git
+        self._records = records
         self._open_cards = open_cards
         self._optimus = optimus
 
@@ -43,7 +51,7 @@ class Lifecycle:
         return views
 
     def _has_images(self, branch: str) -> bool:
-        return any(card.outputs and card.images_unavailable is None for card in self._cards.since(MAIN, branch))
+        return any(self._records.has_image(commit) for commit in self._git.commits_after(MAIN, branch))
 
     def create(self, name: str, source: str, integrates: str | None, parent: str | None) -> BranchView:
         """A branch from card `source`; an integration branch starts at Main's tip whatever `source` says. Its thread
@@ -57,12 +65,12 @@ class Lifecycle:
             raise StudioError(ErrorKind.BRANCH_EXISTS, f"A branch named {name} already exists.")
         link: Integrates | None = None
         if integrates is not None:
-            card = self._cards.one(integrates)
-            link = Integrates(sha=card.sha, title=card.title)
+            card = self._records.reference(integrates)
+            link = Integrates(sha=card.commit, title=card.title)
             start, parent, cutoff = self._branches.require(MAIN), MAIN, datetime.now(UTC)
         else:
-            card = self._cards.one(source)
-            start, parent, cutoff = card.sha, parent or self._holder(card.sha), card.time
+            card = self._records.reference(source)
+            start, parent, cutoff = card.commit, parent or self._holder(card.commit), card.time
         self._branches.require(parent)
         made = run_git(self._project, "branch", name, start, check=False)
         if made.returncode != 0:

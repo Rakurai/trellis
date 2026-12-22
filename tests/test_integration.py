@@ -15,14 +15,14 @@ StartServer = Callable[..., Studio]
 BRANCH = "integrate-red"
 
 
-def started(start_server: StartServer, tmp_path: Path) -> tuple[Studio, FakeAgent, Path, str]:
-    """Main with one card; `red` left Main with two cards, each adding a line to `workflow.json`. Returns the studio,
-    its agent, the project and the sha of red's last card."""
+def started(start_server: StartServer, tmp_path: Path, instruction: str = "") -> tuple[Studio, FakeAgent, Path, str]:
+    """Main with one card; `red` left Main with two cards, each adding a line to `workflow.json`, the last recorded
+    with `instruction` when given. Returns the studio, its agent, the project and the sha of red's last card."""
     project = make_project(tmp_path / "project")
     card_with_workflow(project, "main", "base\n")
     git(project, "branch", "red", "main")
     card_with_workflow(project, "red", "base\nfirst\n")
-    source = card_with_workflow(project, "red", "base\nfirst\nsecond\n")
+    source = card_with_workflow(project, "red", "base\nfirst\nsecond\n", instruction)
     agent = FakeAgent()
     return start_server(project, agent), agent, project, source
 
@@ -57,7 +57,7 @@ def test_an_integration_starts_at_mains_tip_and_submit_adds_the_whole_branchs_wo
 def test_approve_is_offered_only_with_a_card_with_images_and_no_run_and_it_squashes_into_main_and_removes_the_branch(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
-    studio, agent, project, source = started(start_server, tmp_path)
+    studio, agent, project, source = started(start_server, tmp_path, "Render the workflow unchanged.")
     integrate(studio, agent, source)
     early = studio.http.post(f"/api/project/branches/{BRANCH}/approve")
     fake_clo.script(optimize=[{"do": "commit"}, {"do": "hold"}])
@@ -83,6 +83,25 @@ def test_approve_is_offered_only_with_a_card_with_images_and_no_run_and_it_squas
     argv = call["argv"]
     assert isinstance(argv, list) and argv[argv.index("--into") + 1] == "main"
     assert argv[argv.index("--message") + 1] == title
+
+
+def test_an_evidence_failure_makes_one_branchs_image_unavailable_and_never_fails_the_branch_list(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    studio, agent, _, source = started(start_server, tmp_path)
+    integrate(studio, agent, source)
+    fake_clo.script(optimize=[{"do": "commit"}])
+    submit(studio.http, BRANCH).raise_for_status()
+    wait_for_state(studio.http, None, BRANCH)
+    offered = branch_named(studio.http, BRANCH)["approvable"]
+
+    fake_clo.script(evidence={"fail": {"code": "REVISION_NOT_FOUND", "message": "No such record."}})
+    listed = studio.http.get("/api/project/branches")
+
+    assert offered is True
+    assert listed.status_code == 200
+    names = {branch["name"]: branch for branch in listed.json()["branches"]}
+    assert names[BRANCH]["approvable"] is False and "main" in names and "red" in names
 
 
 def test_a_main_that_moved_and_optimuss_other_refusals_reach_the_client_in_its_words(

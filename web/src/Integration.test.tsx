@@ -1,12 +1,12 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { branchList, branchView, cardsView, refusal, renderStudio, workspaceRoutes } from "./testSupport";
+import { branchList, branchView, openCardView, refusal, renderStudio, workspaceRoutes } from "./testSupport";
 
 const source = { sha: "3".repeat(40), title: "Add film grain" };
 const integration = (approvable: boolean) => branchView("integrate-3333333", { integrates: source, approvable });
 const branchRoutes = (approvable: boolean) => ({
   "GET /api/project/branches": () => branchList({ branches: [branchView("main"), integration(approvable)] }),
-  "GET /api/project/branches/integrate-3333333/cards": () => cardsView(),
+  "GET /api/project/branches/integrate-3333333/card": () => openCardView(),
   "GET /api/project/branches/integrate-3333333/thread": () => ({ id: "t2", branch: "integrate-3333333", parent: "main", shared: 0, revision: 0, entries: [] }),
 });
 

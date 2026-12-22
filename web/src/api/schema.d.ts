@@ -90,15 +90,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/project/branches/{branch}/cards": {
+    "/api/project/branches/{branch}/card": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Branch Cards */
-        get: operations["branch_cards_api_project_branches__branch__cards_get"];
+        /** Branch Card */
+        get: operations["branch_card_api_project_branches__branch__card_get"];
+        put?: never;
+        post?: never;
+        /** Cancel */
+        delete: operations["cancel_api_project_branches__branch__card_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/branches/{branch}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Branch Records */
+        get: operations["branch_records_api_project_branches__branch__records_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -107,15 +125,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/project/cards/{sha}": {
+    "/api/project/records/{commit}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Card */
-        get: operations["card_api_project_cards__sha__get"];
+        /** Record */
+        get: operations["record_api_project_records__commit__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -124,15 +142,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/project/cards/{sha}/images/{number}": {
+    "/api/project/records/{commit}/outputs/{output_id}/image": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Card Image */
-        get: operations["card_image_api_project_cards__sha__images__number__get"];
+        /** Record Image */
+        get: operations["record_image_api_project_records__commit__outputs__output_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/explorations/{optimization_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exploration */
+        get: operations["exploration_api_project_explorations__optimization_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -170,23 +205,6 @@ export interface paths {
         /** Stop */
         post: operations["stop_api_project_branches__branch__card_stop_post"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/branches/{branch}/card": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Cancel */
-        delete: operations["cancel_api_project_branches__branch__card_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -319,14 +337,54 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** Abandoned */
-        Abandoned: {
+        /**
+         * AbandonedMember
+         * @description A try Optimus gave up on, with why.
+         */
+        AbandonedMember: {
+            /**
+             * Status
+             * @default abandoned
+             * @constant
+             */
+            status: "abandoned";
+            /** Commit */
+            commit: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Try Id */
+            try_id: string;
+            /** Ordinal */
+            ordinal: number;
+            request?: components["schemas"]["RecordRequest"] | null;
+            /** Hypothesis */
+            hypothesis?: string | null;
+            /** Failed Stage */
+            failed_stage: string;
             /** Reason */
-            reason: string;
-            /** Stage */
-            stage: string | null;
-            /** Attempts */
-            attempts: number | null;
+            reason?: string | null;
+            /** Diagnostic */
+            diagnostic?: string | null;
+            /** Lesson */
+            lesson?: string | null;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            } | null;
+        };
+        /** Adoption */
+        Adoption: {
+            /** Commit */
+            commit: string;
+            /** Target */
+            target?: string | null;
+            /** Selected Commit */
+            selected_commit?: string | null;
+            /** End Commit */
+            end_commit?: string | null;
         };
         /** AgentEntry */
         AgentEntry: {
@@ -359,22 +417,6 @@ export interface components {
             media_type: string;
             /** Size */
             size: number;
-        };
-        /** AvailableImage */
-        AvailableImage: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "available";
-            /**
-             * Media Type
-             * @default image/png
-             * @constant
-             */
-            media_type: "image/png";
-            /** Url */
-            url: string;
         };
         /** Axis */
         Axis: {
@@ -422,122 +464,6 @@ export interface components {
             /** Approvable */
             approvable: boolean;
         };
-        /** Card */
-        Card: {
-            /** Sha */
-            sha: string;
-            /** Parent */
-            parent: string | null;
-            /**
-             * Time
-             * Format: date-time
-             */
-            time: string;
-            /** Title */
-            title: string;
-            /**
-             * Outcome
-             * @enum {string}
-             */
-            outcome: "measured" | "unscored" | "abandoned";
-            /** Request */
-            request: string;
-            /** Hypothesis */
-            hypothesis: string;
-            /** Result */
-            result: string;
-            /** Lesson */
-            lesson: string;
-            /** Metrics */
-            metrics: {
-                [key: string]: number;
-            };
-            /** Constraints */
-            constraints: {
-                [key: string]: string;
-            };
-            /** Eligible */
-            eligible: boolean;
-            abandoned: components["schemas"]["Abandoned"] | null;
-            /** Outputs */
-            outputs: components["schemas"]["CardOutput"][];
-            images_unavailable: components["schemas"]["UnavailableImage"] | null;
-        };
-        /** CardDetail */
-        CardDetail: {
-            /** Sha */
-            sha: string;
-            /** Parent */
-            parent: string | null;
-            /**
-             * Time
-             * Format: date-time
-             */
-            time: string;
-            /** Title */
-            title: string;
-            /**
-             * Outcome
-             * @enum {string}
-             */
-            outcome: "measured" | "unscored" | "abandoned";
-            /** Request */
-            request: string;
-            /** Hypothesis */
-            hypothesis: string;
-            /** Result */
-            result: string;
-            /** Lesson */
-            lesson: string;
-            /** Metrics */
-            metrics: {
-                [key: string]: number;
-            };
-            /** Constraints */
-            constraints: {
-                [key: string]: string;
-            };
-            /** Eligible */
-            eligible: boolean;
-            abandoned: components["schemas"]["Abandoned"] | null;
-            /** Outputs */
-            outputs: components["schemas"]["CardOutput"][];
-            images_unavailable: components["schemas"]["UnavailableImage"] | null;
-            /** Diff */
-            diff: string;
-            /** Diff Truncated */
-            diff_truncated: boolean;
-            /** Goal Yaml */
-            goal_yaml: string | null;
-        };
-        /** CardOutput */
-        CardOutput: {
-            /** Scores */
-            scores: {
-                [key: string]: number;
-            } | null;
-            /** Checks */
-            checks: components["schemas"]["RecordedCheck"][];
-            /** Detections */
-            detections: {
-                [key: string]: "present" | "absent" | "not_judged";
-            } | null;
-            /** Missing Evidence */
-            missing_evidence: components["schemas"]["RecordedMissingEvidence"][] | null;
-            /** Error */
-            error: string | null;
-            /** Image */
-            image: components["schemas"]["AvailableImage"] | components["schemas"]["UnavailableImage"];
-        };
-        /** CardsView */
-        CardsView: {
-            /** Cards */
-            cards: components["schemas"]["Card"][];
-            /** Has Older */
-            has_older: boolean;
-            open: components["schemas"]["OpenCard"] | null;
-            last_run: components["schemas"]["RunResult"] | null;
-        };
         /** CreateBranchRequest */
         CreateBranchRequest: {
             /** Name */
@@ -548,6 +474,21 @@ export interface components {
             integrates?: string | null;
             /** Parent */
             parent?: string | null;
+        };
+        /** Diff */
+        Diff: {
+            /** Against */
+            against?: string | null;
+            /**
+             * Paths
+             * @default []
+             */
+            paths: string[];
+            /**
+             * Patch
+             * @default
+             */
+            patch: string;
         };
         /** DirectoryRequest */
         DirectoryRequest: {
@@ -572,15 +513,64 @@ export interface components {
             kind: components["schemas"]["ErrorKind"];
             /** Message */
             message: string;
+            optimus?: components["schemas"]["OptimusFailure"] | null;
         };
         /**
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
+        };
+        /**
+         * ExplorationDetail
+         * @description One exploration as Optimus recorded it; members keep the document's order.
+         */
+        ExplorationDetail: {
+            /** Optimization Id */
+            optimization_id: string;
+            /** State */
+            state?: string | null;
+            /** Found Via */
+            found_via?: string | null;
+            /** Target */
+            target?: string | null;
+            /** Reserves Target */
+            reserves_target?: boolean | null;
+            /** Goal */
+            goal?: string | null;
+            /** Target Conditions */
+            target_conditions?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Budget */
+            budget?: number | null;
+            /** Controls */
+            controls?: {
+                [key: string]: unknown;
+            } | null;
+            /** Members */
+            members: (components["schemas"]["TryMember"] | components["schemas"]["AbandonedMember"] | components["schemas"]["UnreadableRecord"])[];
+            end?: components["schemas"]["ExplorationEnd"] | null;
+            selection?: components["schemas"]["Selection"] | null;
+            adoption?: components["schemas"]["Adoption"] | null;
+        };
+        /** ExplorationEnd */
+        ExplorationEnd: {
+            /** Commit */
+            commit: string;
+            /** Time */
+            time?: string | null;
+            /** Stop Reason */
+            stop_reason?: string | null;
+            /** Target Status */
+            target_status?: string | null;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            } | null;
         };
         /** Failure */
         Failure: {
@@ -631,11 +621,49 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** ImageAvailable */
+        ImageAvailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "available";
+            /** Url */
+            url: string;
+            /** Media Type */
+            media_type: string;
+        };
         /**
-         * ImageUnavailableReason
-         * @enum {string}
+         * ImageUnavailable
+         * @description Optimus does not vouch for the image; `outcome` is its word, as written.
          */
-        ImageUnavailableReason: "not_recorded" | "missing_file" | "unsafe_path" | "identity_mismatch" | "unsupported_layout";
+        ImageUnavailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
+            /** Outcome */
+            outcome: string;
+            /** Media Type */
+            media_type: string;
+            /** Digest */
+            digest: string;
+        };
+        /**
+         * ImageUnresolved
+         * @description The image could not be asked about: the evidence call was refused or its answer was unusable.
+         */
+        ImageUnresolved: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unresolved";
+            /** Message */
+            message: string;
+            optimus?: components["schemas"]["OptimusFailure"] | null;
+        };
         /** Integrates */
         Integrates: {
             /** Sha */
@@ -649,6 +677,26 @@ export interface components {
             message_id: string;
             /** Reply Id */
             reply_id: string;
+        };
+        /** Observation */
+        Observation: {
+            /**
+             * Subject
+             * @default {}
+             */
+            subject: {
+                [key: string]: unknown;
+            };
+            /** Question Id */
+            question_id: string;
+            /** Source */
+            source?: string | null;
+            /** Availability */
+            availability: string;
+            /** Value */
+            value?: unknown;
+            /** Reason */
+            reason?: string | null;
         };
         /** OpenCard */
         OpenCard: {
@@ -676,6 +724,11 @@ export interface components {
             new_cards: number;
             error: components["schemas"]["RunError"] | null;
         };
+        /** OpenCardView */
+        OpenCardView: {
+            open: components["schemas"]["OpenCard"] | null;
+            last_run: components["schemas"]["RunResult"] | null;
+        };
         /** OperatorEntry */
         OperatorEntry: {
             /**
@@ -695,6 +748,32 @@ export interface components {
              */
             sent_at: string;
         };
+        /**
+         * OptimusFailure
+         * @description What Optimus's own error document said besides its message, which stays the error's message. The vocabularies
+         *     are open strings: Optimus may add to them.
+         */
+        OptimusFailure: {
+            /** Code */
+            code: string;
+            /** Category */
+            category: string;
+            /** Stage */
+            stage: string;
+            /** Guidance */
+            guidance: string;
+        };
+        /** Output */
+        Output: {
+            /** Output Id */
+            output_id: string;
+            /** Sample Id */
+            sample_id?: string | null;
+            /** Media Type */
+            media_type?: string | null;
+            /** Image */
+            image: components["schemas"]["ImageAvailable"] | components["schemas"]["ImageUnavailable"] | components["schemas"]["ImageUnresolved"];
+        };
         /** ProjectView */
         ProjectView: {
             /** Name */
@@ -702,35 +781,150 @@ export interface components {
             /** Path */
             path: string;
         };
-        /**
-         * RecordedCheck
-         * @description One of an output's checks: its name, its status, and the reason the engine gave (`reason` is None when it gave
-         *     none, as for a passed check).
-         */
-        RecordedCheck: {
-            /** Name */
-            name: string;
-            /** Status */
-            status: string;
-            /** Reason */
-            reason?: string | null;
+        /** Question */
+        Question: {
+            /** Question Id */
+            question_id: string;
+            /** Text */
+            text?: string | null;
+            /** Answer Type */
+            answer_type?: string | null;
         };
         /**
-         * RecordedMissingEvidence
-         * @description Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written. An entry
-         *     about the whole output, such as `analyst_not_configured`, has no target.
+         * RecordCard
+         * @description One card in a branch's history. Vocabularies stay the plain strings Optimus wrote.
          */
-        RecordedMissingEvidence: {
+        RecordCard: {
+            /**
+             * Status
+             * @default card
+             * @constant
+             */
+            status: "card";
             /** Kind */
             kind: string;
+            /** Commit */
+            commit: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Branch */
+            branch: string;
+            /** Project Name */
+            project_name?: string | null;
+            /** Platform */
+            platform?: string | null;
+            /** Try Id */
+            try_id?: string | null;
+            /** Request */
+            request?: string | null;
+            /** Optimization Id */
+            optimization_id?: string | null;
+            /** State */
+            state?: string | null;
+            /** Goal */
+            goal?: string | null;
             /** Target */
             target?: string | null;
+            /** Reserves Target */
+            reserves_target?: boolean | null;
+            /** Stop Reason */
+            stop_reason?: string | null;
+            /** Target Status */
+            target_status?: string | null;
+            /** Selected Commit */
+            selected_commit?: string | null;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            } | null;
+            /** Summaries */
+            summaries?: components["schemas"]["Summary"][] | null;
+            /** Measurement Status */
+            measurement_status?: string | null;
+        };
+        /** RecordDetail */
+        RecordDetail: {
+            /** Kind */
+            kind: string;
+            /** Commit */
+            commit: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Branch */
+            branch: string;
+            /** Try Id */
+            try_id?: string | null;
+            /** Execution Id */
+            execution_id?: string | null;
+            request?: components["schemas"]["RecordRequest"] | null;
+            /** Hypothesis */
+            hypothesis?: string | null;
+            /** Intervention */
+            intervention?: string | null;
+            /**
+             * Observations
+             * @default []
+             */
+            observations: components["schemas"]["Observation"][];
+            /**
+             * Summaries
+             * @default []
+             */
+            summaries: components["schemas"]["Summary"][];
+            /** Measurement Status */
+            measurement_status?: string | null;
+            /** Lesson */
+            lesson?: string | null;
+            /** Lesson Absent Reason */
+            lesson_absent_reason?: string | null;
+            diff?: components["schemas"]["Diff"] | null;
+            rubric?: components["schemas"]["Rubric"] | null;
+            /**
+             * Outputs
+             * @default []
+             */
+            outputs: components["schemas"]["Output"][];
+        };
+        /** RecordPage */
+        RecordPage: {
+            /** Cards */
+            cards: (components["schemas"]["RecordCard"] | components["schemas"]["UnreadableRecord"])[];
+            /** Next Before */
+            next_before?: string | null;
+        };
+        /** RecordRequest */
+        RecordRequest: {
+            /** Instruction */
+            instruction?: string | null;
+            /** Context */
+            context?: string | null;
         };
         /**
          * ReplyState
          * @enum {string}
          */
         ReplyState: "streaming" | "stopping" | "completed" | "stopped" | "partial" | "failed";
+        /** Rubric */
+        Rubric: {
+            /**
+             * Questions
+             * @default []
+             */
+            questions: components["schemas"]["Question"][];
+            /**
+             * Summaries
+             * @default []
+             */
+            summaries: {
+                [key: string]: unknown;
+            }[];
+        };
         /**
          * RunError
          * @description Optimus's own `CLIError`, one line of a run's standard error among the render server's log lines.
@@ -760,6 +954,13 @@ export interface components {
              * Format: date-time
              */
             started_at: string;
+        };
+        /** Selection */
+        Selection: {
+            /** Commit */
+            commit: string;
+            /** Selected Commit */
+            selected_commit?: string | null;
         };
         /** SendRequest */
         SendRequest: {
@@ -791,6 +992,19 @@ export interface components {
             /** Missing Settings */
             missing_settings: string[];
         };
+        /** Summary */
+        Summary: {
+            /** Summary Id */
+            summary_id: string;
+            /** Value */
+            value?: unknown;
+            /** Total */
+            total?: number | null;
+            /** Available */
+            available?: number | null;
+            /** Missing */
+            missing?: number | null;
+        };
         /** ThreadView */
         ThreadView: {
             /** Id */
@@ -806,14 +1020,51 @@ export interface components {
             /** Entries */
             entries: (components["schemas"]["OperatorEntry"] | components["schemas"]["AgentEntry"])[];
         };
-        /** UnavailableImage */
-        UnavailableImage: {
+        /**
+         * TryMember
+         * @description A completed try of an exploration.
+         */
+        TryMember: {
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * Status
+             * @default try
+             * @constant
              */
-            status: "unavailable";
-            reason: components["schemas"]["ImageUnavailableReason"];
+            status: "try";
+            /** Commit */
+            commit: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Try Id */
+            try_id: string;
+            /** Ordinal */
+            ordinal: number;
+            request?: components["schemas"]["RecordRequest"] | null;
+            /** Hypothesis */
+            hypothesis?: string | null;
+            /** Measurement Status */
+            measurement_status?: string | null;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            } | null;
+        };
+        /**
+         * UnreadableRecord
+         * @description A history entry that failed validation, with the reason.
+         */
+        UnreadableRecord: {
+            /**
+             * Status
+             * @default unreadable
+             * @constant
+             */
+            status: "unreadable";
+            /** Commit */
+            commit?: string | null;
             /** Message */
             message: string;
         };
@@ -988,6 +1239,33 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     create_branch_api_project_branches_post: {
@@ -1041,6 +1319,24 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1106,9 +1402,114 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
-    branch_cards_api_project_branches__branch__cards_get: {
+    branch_card_api_project_branches__branch__card_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenCardView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_project_branches__branch__card_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    branch_records_api_project_branches__branch__records_get: {
         parameters: {
             query?: {
                 before?: string | null;
@@ -1128,7 +1529,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CardsView"];
+                    "application/json": components["schemas"]["RecordPage"];
                 };
             };
             /** @description Not Found */
@@ -1149,23 +1550,41 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
     };
-    card_api_project_cards__sha__get: {
+    record_api_project_records__commit__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                sha: string;
+                commit: string;
             };
             cookie?: never;
         };
@@ -1177,16 +1596,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CardDetail"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["RecordDetail"];
                 };
             };
             /** @description Conflict */
@@ -1198,24 +1608,42 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
     };
-    card_image_api_project_cards__sha__images__number__get: {
+    record_image_api_project_records__commit__outputs__output_id__image_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                sha: string;
-                number: number;
+                commit: string;
+                output_id: string;
             };
             cookie?: never;
         };
@@ -1227,7 +1655,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "image/png": unknown;
+                    "image/*": unknown;
                 };
             };
             /** @description Not Found */
@@ -1248,13 +1676,89 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    exploration_api_project_explorations__optimization_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                optimization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorationDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -1336,53 +1840,6 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cancel_api_project_branches__branch__card_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                branch: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Not Found */
             404: {

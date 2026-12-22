@@ -28,7 +28,7 @@ A thread is keyed by an id Trellis makes, never by branch name. The per-user rec
 
 A project is the top level of a Git repository whose `main` holds `clo/manifest.json`; creating one runs `clo start --platform comfy-opt`.
 
-A commit is a card only if its trailers say `CLO-Outcome` is `measured`, `unscored` or `abandoned`. Cards are read from `git log --first-parent`.
+A card is what Optimus's `clo history` returns for a branch. Its detail is read with `clo show` and its images with `clo evidence`; Trellis reads no card from a commit message or from the file layout.
 
 ## Starting and reading a run
 
@@ -57,6 +57,6 @@ REST carries commands and reads. One server-sent-event stream carries `ready`, `
 
 The agent prepares the open card of the branch it is on and does nothing else. The SDK session is built with built-in tools disabled, only the Trellis operations allowed, no settings sources, permission mode `dontAsk` and a private working directory, so it has no shell, filesystem, Git or `clo` access: the agent runner refuses any other tool as unknown. The runner's simple mode (`CLAUDE_CODE_SIMPLE`) is on because local models' chat templates refuse the system message it otherwise adds after the first turn; that mode also turns SDK hooks off, so none is used.
 
-The operations are in-process tools. Reads cover the cards of a branch, one card or the open card, a branch's or card's `workflow.json`, `goal.yaml` and `clo/policy.yaml`, a card's images and attachments. Long text is paged. The one write, `write_card`, replaces the whole open card.
+The operations are in-process tools. Reads cover the cards of a branch and one card, both through the same `clo history`, `clo show` and `clo evidence` path as the studio, the open card, a branch's or card's `workflow.json`, `goal.yaml` and `clo/policy.yaml`, a card's images and attachments. Long text is paged. The one write, `write_card`, replaces the whole open card.
 
 `write_card` is refused, with words saying what to change, on a running card, an experiment on Main and a change card on an integration branch, as well as for fields that could not be submitted. There is no submit operation: only the operator's Submit starts a run. A refusal is a result the agent can act on, never an exception. Browsing needs no agent session, and an unset `ANTHROPIC_API_KEY` is reported to the operator.
