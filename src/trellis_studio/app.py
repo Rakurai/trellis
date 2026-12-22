@@ -342,6 +342,15 @@ def create_app(
         found = open_project_parts()
         return await asyncio.to_thread(optimus.row_kinds, Path(found.held.view.path))
 
+    @app.get(
+        "/api/project/plugin-inputs",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
+    )
+    async def plugin_inputs() -> dict[str, Any]:
+        """The inputs the project's plugin declares, as `clo schema plugin` printed them."""
+        found = open_project_parts()
+        return {"inputs": await asyncio.to_thread(optimus.plugin_inputs, Path(found.held.view.path))}
+
     @app.post(
         "/api/project/branches",
         status_code=201,

@@ -93,6 +93,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/plugin-inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plugin Inputs
+         * @description The inputs the project's plugin declares, as `clo schema plugin` printed them.
+         */
+        get: operations["plugin_inputs_api_project_plugin_inputs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/branches/{branch}/approve": {
         parameters: {
             query?: never;
@@ -643,12 +663,32 @@ export interface components {
          * @enum {string}
          */
         FailureKind: "runtime_unavailable" | "reply_failed";
-        /** FileRef */
+        /**
+         * FileRef
+         * @description A file the card supplies. A change's file goes to a declared input (`input`, null until assigned) and has no
+         *     `dest`; an experiment's file goes to `dest` and has no `input`.
+         */
         FileRef: {
             /** Attachment */
             attachment: string;
             /** Dest */
-            dest: string;
+            dest?: string | null;
+            /** Input */
+            input?: string | null;
+        };
+        /**
+         * FileView
+         * @description A file as the card view shows it: the upload's file name labels it on the form.
+         */
+        FileView: {
+            /** Attachment */
+            attachment: string;
+            /** Dest */
+            dest?: string | null;
+            /** Input */
+            input?: string | null;
+            /** Name */
+            name: string;
         };
         /** Goal */
         Goal: {
@@ -768,7 +808,7 @@ export interface components {
             /** Goal Words */
             goal_words: string[];
             /** Files */
-            files: components["schemas"]["FileRef"][];
+            files: components["schemas"]["FileView"][];
             /** Context */
             context: string;
             /** Sample Count */
@@ -854,6 +894,8 @@ export interface components {
             field: ("change" | "context" | "sample_count" | "files" | "row") | null;
             /** Question Id */
             question_id: string | null;
+            /** Attachment */
+            attachment?: string | null;
         };
         /** ProjectView */
         ProjectView: {
@@ -1226,6 +1268,8 @@ export interface components {
             sample_count: number;
             /** Removed */
             removed: components["schemas"]["RemovedRow"][];
+            /** Every Image Removed */
+            every_image_removed: components["schemas"]["RemovedRow"][];
         };
     };
     responses: never;
@@ -1493,6 +1537,64 @@ export interface operations {
         };
     };
     row_kinds_api_project_row_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    plugin_inputs_api_project_plugin_inputs_get: {
         parameters: {
             query?: never;
             header?: never;

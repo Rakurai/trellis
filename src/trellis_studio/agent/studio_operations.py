@@ -213,7 +213,7 @@ class StudioOperations:
         return page if page.refused else _done({"kind": "text", **page.content})
 
     async def _write_card(self, wanted: WriteCardArguments) -> OperationResult:
-        files = [FileRef(attachment=f.attachment_id, dest=f.dest) for f in wanted.files]
+        files = [FileRef(attachment=f.attachment_id, dest=f.dest, input=f.input) for f in wanted.files]
         rows = None if wanted.rows is None else [RowEdit(**row.model_dump()) for row in wanted.rows]
         card = await asyncio.to_thread(
             self._open_cards.write,

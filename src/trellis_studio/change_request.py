@@ -7,8 +7,9 @@ file.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
@@ -19,6 +20,7 @@ KIND_KEYS = ("answer_type", "source", "subject_scope", "measurement", "units", "
 """What a row kind declares that its questions carry, besides the kind's own id."""
 
 _EDIT_PATH = re.compile(r"^rubric_edits\[(\d+)\]")
+_INPUT_PATH = re.compile(r"^inputs\.(.+)\[(\d+)\]$")
 
 Field = Literal["change", "context", "sample_count", "files", "row"]
 
@@ -38,6 +40,9 @@ class Draft(Protocol):
     @property
     def rows(self) -> Sequence[Any]: ...
 
+    @property
+    def files(self) -> Sequence[Any]: ...
+
 
 class RemovedRow(BaseModel):
     """A row of the rubric the draft no longer has, with the summaries that go with it."""
@@ -53,6 +58,10 @@ class BuiltRequest:
     origins: list[str | None]
     """For each entry of `rubric_edits`, the `question_id` of the row it came from; None for a removal."""
     removed: list[RemovedRow]
+    every_image_removed: list[RemovedRow]
+    """For each row still on the form whose every-image choice is off, the summaries the request removes."""
+    assigned: dict[str, list[str]]
+    """For each input name, the attachment ids of the files assigned to it, in draft order."""
 
 
 def holds_every_image(summary: Mapping[str, Any]) -> bool:
@@ -105,7 +114,11 @@ def _every_image_summary(question_id: str) -> dict[str, Any]:
 
 
 def build_request(
-    branch: str, draft: Draft, row_kinds: Mapping[str, Any], rubric: Mapping[str, Any]
+    branch: str,
+    draft: Draft,
+    row_kinds: Mapping[str, Any],
+    rubric: Mapping[str, Any],
+    path_of: Callable[[str], Path],
 ) -> BuiltRequest:
     """The `clo change` request of `draft` against the rubric at the branch tip, in the order Optimus applies edits:
     summary removals, question removals, question replaces, question adds, summary adds."""
@@ -115,17 +128,14 @@ def build_request(
     summaries = rubric.get("summaries", [])
 
     removed_ids = [qid for qid in rubric_questions if qid not in rows]
-    dropped = {
-        s["summary_id"]
+    unchosen = {
+        s["summary_id"]: row.question_id
         for s in summaries
-        if s.get("question_id") in removed_ids
-        or (
-            (row := rows.get(s.get("question_id", ""))) is not None
-            and not row.every_image
-            and holds_every_image(s)
-            and _boolean(kinds, row)
-        )
+        if (row := rows.get(s.get("question_id", ""))) is not None
+        and holds_every_image(s)
+        and not (row.every_image and _boolean(kinds, row))
     }
+    dropped = {s["summary_id"] for s in summaries if s.get("question_id") in removed_ids} | set(unchosen)
     edits: list[dict[str, Any]] = []
     origins: list[str | None] = []
 
@@ -157,6 +167,12 @@ def build_request(
         request["sample_count"] = draft.sample_count
     if edits:
         request["rubric_edits"] = edits
+    assigned: dict[str, list[str]] = {}
+    for file in draft.files:
+        if file.input is not None:
+            assigned.setdefault(file.input, []).append(file.attachment)
+    if assigned:
+        request["inputs"] = {name: [str(path_of(a)) for a in ids] for name, ids in assigned.items()}
     removed = [
         RemovedRow(
             question_id=question_id,
@@ -165,7 +181,16 @@ def build_request(
         )
         for question_id in removed_ids
     ]
-    return BuiltRequest(request, origins, removed)
+    every_image_removed = [
+        RemovedRow(
+            question_id=question_id,
+            text=rows[question_id].text,
+            summaries=[summary_id for summary_id, owner in unchosen.items() if owner == question_id],
+        )
+        for question_id in dict.fromkeys(unchosen.values())
+        if not rows[question_id].every_image
+    ]
+    return BuiltRequest(request, origins, removed, every_image_removed, assigned)
 
 
 def _boolean(kinds: Mapping[str, Mapping[str, Any]], row: DraftRow) -> bool:
@@ -178,16 +203,23 @@ def _has_every_image(rubric: Mapping[str, Any], row: DraftRow, rubric_questions:
     return row.question_id in rubric_questions and bool(every_image_summaries(rubric, row.question_id))
 
 
-def field_of(path: str, origins: Sequence[str | None]) -> tuple[Field | None, str | None]:
-    """The form field an Optimus error path resolves to and, for a row, the question id of that row."""
+def field_of(
+    path: str, origins: Sequence[str | None], assigned: Mapping[str, Sequence[str]]
+) -> tuple[Field | None, str | None, str | None]:
+    """The form field an Optimus error path resolves to and, for a row, the question id of that row; for
+    `inputs.<name>[<i>]`, the attachment id of the i-th file assigned that name."""
     if path == "instruction":
-        return "change", None
+        return "change", None, None
     if path in ("context", "sample_count"):
-        return path, None  # type: ignore[return-value]  # the two literals above
+        return path, None, None  # type: ignore[return-value]  # the two literals above
+    if (file := _INPUT_PATH.match(path)) is not None:
+        ids = assigned.get(file.group(1), [])
+        index = int(file.group(2))
+        return "files", None, ids[index] if index < len(ids) else None
     if path == "inputs" or path.startswith("inputs."):
-        return "files", None
+        return "files", None, None
     if (found := _EDIT_PATH.match(path)) is not None:
         index = int(found.group(1))
         origin = origins[index] if index < len(origins) else None
-        return ("row", origin) if origin is not None else (None, None)
-    return None, None
+        return ("row", origin, None) if origin is not None else (None, None, None)
+    return None, None, None

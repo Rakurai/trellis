@@ -195,6 +195,10 @@ class Optimus:
         """`clo schema row-kinds`: the plugin's row kinds and measurements, exactly as Optimus printed them."""
         return self._document([self._settings.clo, "schema", "row-kinds"], project)["schema"]
 
+    def plugin_inputs(self, project: Path) -> Any:
+        """`clo schema plugin`: the inputs the active plugin declares, exactly as Optimus printed them."""
+        return self._document([self._settings.clo, "schema", "plugin"], project)["schema"]["inputs"]
+
     def rubric(self, project: Path, branch: str) -> Any:
         """`clo show <branch> --view rubric`: the rubric at the branch tip, as Optimus returned it."""
         return self.show(project, branch, "rubric")["rubric"]

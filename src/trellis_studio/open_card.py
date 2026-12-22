@@ -39,8 +39,18 @@ class CardRefused(Exception):
 
 
 class FileRef(BaseModel):
+    """A file the card supplies. A change's file goes to a declared input (`input`, null until assigned) and has no
+    `dest`; an experiment's file goes to `dest` and has no `input`."""
+
     attachment: str
-    dest: str
+    dest: str | None = None
+    input: str | None = None
+
+
+class FileView(FileRef):
+    """A file as the card view shows it: the upload's file name labels it on the form."""
+
+    name: str
 
 
 class Problem(BaseModel):
@@ -52,6 +62,8 @@ class Problem(BaseModel):
     field: Literal["change", "context", "sample_count", "files", "row"] | None
     question_id: str | None
     """The row the error is on, when `field` is `row`."""
+    attachment: str | None = None
+    """The file the error is on, when `field` is `files` and the path names one."""
 
 
 class Verdict(BaseModel):
@@ -62,6 +74,8 @@ class Verdict(BaseModel):
     sample_count: int
     """The image count Optimus would use: the override when one is set, its default otherwise."""
     removed: list[RemovedRow]
+    every_image_removed: list[RemovedRow]
+    """For each row still on the form, the every-image summaries an unchecked or no-longer-boolean choice removes."""
 
 
 class Row(BaseModel):
@@ -115,7 +129,7 @@ class OpenCard(BaseModel):
     change: str
     goal: Goal | None
     goal_words: list[str]
-    files: list[FileRef]
+    files: list[FileView]
     context: str
     sample_count: int | None
     rows: list[Row]
@@ -258,7 +272,7 @@ class OpenCards:
             change=card.change,
             goal=card.goal,
             goal_words=[] if card.goal is None else card.goal.words(),
-            files=card.files,
+            files=[self._file_view(ref) for ref in card.files],
             context=card.context,
             sample_count=card.sample_count,
             rows=card.rows,
@@ -269,6 +283,13 @@ class OpenCards:
             new_cards=new,
             error=error,
         )
+
+    def _file_view(self, ref: FileRef) -> FileView:
+        try:
+            name = self._attachments.file(ref.attachment).name
+        except StudioError:
+            name = ref.attachment
+        return FileView(**ref.model_dump(), name=name)
 
     def _no_commit(self, branch: str) -> RunError:
         """Why a run that reported no error made no card, in Optimus's words when it gave any."""
@@ -326,12 +347,18 @@ class OpenCards:
         if kind == "experiment" and (context or sample_count is not None or rows is not None):
             raise CardRefused("An experiment has no context, sample count or rows. Leave them empty and null.")
         for ref in files:
-            if not _valid_dest(ref.dest):
+            if ref.dest is not None and not _valid_dest(ref.dest):
                 raise CardRefused(f"{ref.dest} is not a place a file can go. Use workflow.json or input/<file name>.")
             try:
                 self._attachments.file(ref.attachment)
             except StudioError:
                 raise CardRefused(f"There is no attachment {ref.attachment}. Use an id from the message.") from None
+            if kind == "change" and ref.dest is not None:
+                raise CardRefused("A change's file goes to a declared input. Leave dest null and name the input.")
+            if kind == "experiment" and ref.input is not None:
+                raise CardRefused("An experiment's file goes to a place. Leave input null and give the dest.")
+            if kind == "experiment" and ref.dest is None:
+                raise CardRefused("An experiment's file needs a dest: workflow.json or input/<file name>.")
         with self._changing:
             if self._runs(branch):
                 raise CardRefused("This branch is running its card. Wait for it to finish before you change it.")
@@ -387,10 +414,10 @@ class OpenCards:
                 ErrorKind.DRAFT_INVALID, f"Two rows are the question {repeated}. Give each row its own question id."
             )
         for ref in form.files:
-            if not _valid_dest(ref.dest):
+            if ref.dest is not None:
                 raise StudioError(
                     ErrorKind.ATTACHMENT_INVALID,
-                    f"{ref.dest} is not a place a file can go. Use workflow.json or input/<file name>.",
+                    "A change's file goes to a declared input, not a place. Leave dest null; use input.",
                 )
             self._attachments.file(ref.attachment)
         with self._changing:
@@ -426,15 +453,23 @@ class OpenCards:
         if card is None or card.kind != "change":
             raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no change draft to validate.")
         built = build_request(
-            branch, card, self._optimus.row_kinds(self._project), self._optimus.rubric(self._project, branch)
+            branch,
+            card,
+            self._optimus.row_kinds(self._project),
+            self._optimus.rubric(self._project, branch),
+            self._attachments.file,
         )
         result = self._optimus.validate(self._project, "change", built.request)
         errors = []
         for error in result.errors:
-            field, question_id = field_of(error.path, built.origins)
-            errors.append(Problem(**error.model_dump(), field=field, question_id=question_id))
+            field, question_id, attachment = field_of(error.path, built.origins, built.assigned)
+            errors.append(Problem(**error.model_dump(), field=field, question_id=question_id, attachment=attachment))
         return Verdict(
-            valid=result.valid, errors=errors, sample_count=result.effective.sample_count, removed=built.removed
+            valid=result.valid,
+            errors=errors,
+            sample_count=result.effective.sample_count,
+            removed=built.removed,
+            every_image_removed=built.every_image_removed,
         )
 
     def cancel(self, branch: str) -> None:
@@ -508,7 +543,8 @@ class OpenCards:
             files["clo/policy.yaml"] = run_directory / "policy.yaml"
             files["clo/policy.yaml"].write_text(self._optimus.policy())
         for ref in card.files:
-            files[ref.dest] = self._attachments.file(ref.attachment)
+            if ref.dest is not None:
+                files[ref.dest] = self._attachments.file(ref.attachment)
         return files
 
     def stop(self, branch: str) -> None:
