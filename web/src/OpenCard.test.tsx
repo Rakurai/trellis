@@ -1,5 +1,5 @@
 import { screen } from "@testing-library/react";
-import { card, cardsView, openCard, renderStudio, workspaceRoutes } from "./testSupport";
+import { cardsView, openCard, recordCard, recordsPage, renderStudio, workspaceRoutes } from "./testSupport";
 
 const cardsOf = (card: ReturnType<typeof openCard>, extra: Parameters<typeof cardsView>[0] = {}) => ({ "GET /api/project/branches/main/cards": () => cardsView({ open: card, ...extra }) });
 
@@ -13,7 +13,7 @@ test("a failed card shows the studio's message, Submit again and Cancel", async 
 
 test("the last run always shows a scoring error", async () => {
   const last_run = { stop_reason: "change committed", scoring_error: "The judge was offline." };
-  renderStudio(workspaceRoutes({ "GET /api/project/branches/main/cards": () => cardsView({ cards: [card()], last_run }) }));
+  renderStudio(workspaceRoutes({ "GET /api/project/branches/main/cards": () => cardsView({ last_run }), "GET /api/project/branches/main/records": () => recordsPage([recordCard()]) }));
   await screen.findByRole("article", { name: "Add film grain" });
   expect(screen.getByText("Scoring failed: The judge was offline.")).toBeVisible();
 });

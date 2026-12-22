@@ -103,11 +103,51 @@ export const cardsView = (overrides: { cards?: Card[]; has_older?: boolean; open
   ...overrides,
 });
 
+/** A card of `clo history`; `status: "card"` marks one Trellis could read. */
+export const recordCard = (overrides: Record<string, unknown> = {}) => ({
+  status: "card",
+  kind: "change",
+  commit: "1".repeat(40),
+  time: "2026-12-21T09:14:40Z",
+  branch: "main",
+  try_id: "try-3",
+  request: "Add film grain",
+  counts: { samples_requested: 1, samples_actual: 1, attempts: 1, completed: 1, abandoned: 0 },
+  summaries: [{ summary_id: "s-grain", value: 0.5, total: 1, available: 1, missing: 0 }],
+  measurement_status: "measured",
+  ...overrides,
+});
+
+/** What `GET /api/project/branches/{branch}/records` returns: the page's cards oldest first, and where older ones start. */
+export const recordsPage = (cards: Record<string, unknown>[] = [], next_before: string | null = null) => ({ cards, next_before });
+
+/** What `GET /api/project/records/{commit}` returns for a change card. */
+export const recordDetail = (overrides: Record<string, unknown> = {}) => ({
+  kind: "change",
+  commit: "1".repeat(40),
+  time: "2026-12-21T09:14:40Z",
+  branch: "main",
+  try_id: "try-3",
+  request: { instruction: "Add film grain", context: null },
+  hypothesis: null,
+  intervention: "Add a grain node after the decoder.",
+  outputs: [],
+  observations: [],
+  summaries: [],
+  measurement_status: "measured",
+  lesson: "Grain reads as photographic.",
+  lesson_absent_reason: null,
+  diff: { against: "0".repeat(40), paths: ["workflow.json"], patch: "-seed 1\n+seed 2\n" },
+  rubric: { questions: [], summaries: [] },
+  ...overrides,
+});
+
 /** The routes every workspace test needs; a test overrides what it is about. */
 export const workspaceRoutes = (overrides: Record<string, Handler> = {}): Record<string, Handler> => ({
   "GET /api/studio": () => studioView(),
   "GET /api/project/branches": () => branchList(),
   "GET /api/project/branches/main/cards": () => cardsView(),
+  "GET /api/project/branches/main/records": () => recordsPage(),
   "GET /api/project/branches/main/thread": () => ({ id: "t1", branch: "main", parent: null, shared: 0, revision: 0, entries: [] }),
   ...overrides,
 });

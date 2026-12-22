@@ -1,20 +1,18 @@
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
-import { useQuery } from "@tanstack/react-query";
-import { useApi } from "./api/ApiContext";
 import { CardMenu } from "./CardMenu";
 import { Disclosure } from "./Disclosure";
 import { Part } from "./Part";
 import { OpenCardView } from "./OpenCard";
-import { type Card, type CardOutput, short, unwrap, useBranches, useCards } from "./queries";
-import { mono, panel, quiet } from "./theme";
+import { type RecordCard, type RecordDetail, type UnreadableRecord, short, useBranches, useOpenCard, useRecordDetail, useRecords } from "./queries";
+import { mono, panel } from "./theme";
 import { usePinnedBottom } from "./usePinnedBottom";
 
-/** A branch's cards oldest to newest, then its open card, scrolled to the newest. */
+/** A branch's cards as clo history returned them, oldest to newest, then its open card, scrolled to the newest. */
 export function Cards({ branch }: { branch: string }) {
-  const cards = useCards(branch);
+  const cards = useRecords(branch);
+  const { open, lastRun } = useOpenCard(branch);
   const running = useBranches().data?.run ?? null;
   const { scroller, content, onScroll } = usePinnedBottom();
-  const { open, lastRun } = cards;
   const stopReason = lastRun?.stop_reason?.trim();
   // "change committed" says nothing the new card does not; a reason already shown on a failed open card is not repeated.
   const shownReason =
@@ -30,9 +28,13 @@ export function Cards({ branch }: { branch: string }) {
             Show older
           </Button>
         )}
-        {cards.cards.map((card, position) => (
-          <CommitCard key={card.sha} card={card} branch={branch} newest={position === cards.cards.length - 1} />
-        ))}
+        {cards.cards.map((card, position) =>
+          card.status === "unreadable" ? (
+            <UnreadableCard key={card.commit ?? `unreadable-${position}`} card={card} />
+          ) : (
+            <CommitCard key={card.commit} card={card} branch={branch} newest={position === cards.cards.length - 1} />
+          ),
+        )}
         {shownReason && <Alert severity="info">{`Last run: ${shownReason}`}</Alert>}
         {scoringError && <Alert severity="warning">{`Scoring failed: ${scoringError}`}</Alert>}
         {open && <OpenCardView branch={branch} card={open} runningElsewhere={running && running.branch !== branch ? running.branch : null} />}
@@ -46,111 +48,133 @@ export function Cards({ branch }: { branch: string }) {
   );
 }
 
-const words = (name: string) => {
-  const spaced = name.replaceAll("_", " ");
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-};
-const figure = (value: number) => String(Number(value.toFixed(3)));
-const scoreWords = (scores: Record<string, number>) => Object.entries(scores).map(([name, value]) => `${words(name)} ${figure(value)}`).join(" · ");
+const block = { ...mono, m: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "text.secondary", maxHeight: 360, overflow: "auto" } as const;
 
-/** One commit: its images first and large, how it scored in words and numbers, a failed try with its reason, and the rest on request. */
-export function CommitCard({ card, branch, newest }: { card: Card; branch: string; newest: boolean }) {
-  const { abandoned } = card;
+const isExploration = (card: RecordCard) => card.kind === "adoption" || card.kind.startsWith("optimization_");
+
+/** The name a card goes by: a change by its request's first line, the others by what they are. */
+function titleOf(card: RecordCard): string {
+  if (card.kind === "project_setup") return `Project setup ${card.project_name ?? short(card.commit)}`;
+  if (isExploration(card)) return `Exploration ${card.optimization_id ?? short(card.commit)}`;
+  return card.request?.split("\n", 1)[0]?.trim() || `Change ${short(card.commit)}`;
+}
+
+function UnreadableCard({ card }: { card: UnreadableRecord }) {
   return (
-    <Box component="article" aria-label={card.title} sx={panel}>
+    <Box component="article" aria-label={card.commit ? `Unreadable card ${short(card.commit)}` : "Unreadable card"} sx={panel}>
+      <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600, mb: 1 }}>
+        {card.commit ? `Unreadable card ${short(card.commit)}` : "Unreadable card"}
+      </Typography>
+      <Typography sx={{ fontSize: 13.5, overflowWrap: "anywhere" }}>{card.message}</Typography>
+    </Box>
+  );
+}
+
+/** One card of the history: its name and commit, what it says about itself, and the record on request. */
+export function CommitCard({ card, branch, newest }: { card: RecordCard; branch: string; newest: boolean }) {
+  const title = titleOf(card);
+  return (
+    <Box component="article" aria-label={title} sx={panel}>
       <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 1.5 }}>
         <Typography component="h2" sx={{ flex: 1, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>
-          {card.title}
+          {title}
         </Typography>
-        <Typography sx={{ ...mono, color: "text.secondary" }}>{short(card.sha)}</Typography>
-        <CardMenu card={card} branch={branch} newest={newest} />
+        <Typography sx={{ ...mono, color: "text.secondary" }}>{short(card.commit)}</Typography>
+        <CardMenu commit={card.commit} title={title} branch={branch} newest={newest} />
       </Box>
-      {abandoned ? (
-        <Alert severity="warning" sx={{ mb: 1 }}>
-          {`Failed try: ${abandoned.reason.replaceAll("_", " ")}`}
-          {abandoned.stage ? ` (stage ${abandoned.stage}` + (abandoned.attempts ? `, ${abandoned.attempts} attempts)` : ")") : ""}
-        </Alert>
-      ) : (
-        <>
-          <Images card={card} />
-          <Typography sx={{ fontSize: 13.5, mt: 1.5 }}>
-            {card.outcome === "unscored" ? "Not scored." : scoreWords(card.metrics)}
-            {card.outcome === "measured" && !card.eligible && ". A required check did not pass."}
-          </Typography>
-        </>
-      )}
+      {isExploration(card) && card.state && <Typography sx={{ fontSize: 13.5 }}>{card.state}</Typography>}
+      {card.kind === "change" && <Outcome card={card} />}
       <Disclosure label="Details">
-        <Details card={card} />
+        <Details commit={card.commit} />
       </Disclosure>
     </Box>
   );
 }
 
-function Images({ card }: { card: Card }) {
-  if (card.images_unavailable) return <Missing text={`Images unavailable: ${card.images_unavailable.message}`} />;
+/** The recorded measurement status and counts, as written: no verdict is derived from them. */
+function Outcome({ card }: { card: RecordCard }) {
+  const counts = Object.entries(card.counts ?? {}).filter(([name]) => name === "completed" || name === "abandoned");
   return (
-    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
-      {card.outputs.map((output, position) => (
-        <Box key={position} sx={{ flex: card.outputs.length > 1 ? "0 1 calc(50% - 8px)" : "1 1 320px", maxWidth: 520 }}>
-          {output.image.status === "available" ? (
-            <Box component="img" src={output.image.url} alt={`${card.title}, image ${position + 1}`} sx={{ width: "100%", display: "block", borderRadius: "8px", bgcolor: "#101114" }} />
-          ) : (
-            <Missing text={`Image unavailable: ${output.image.message}`} />
-          )}
-          {output.error && <Typography sx={{ ...quiet, mt: 0.5 }}>{`Error: ${output.error}`}</Typography>}
-        </Box>
-      ))}
-    </Box>
+    <>
+      {card.measurement_status === "unscored" ? (
+        <Typography sx={{ fontSize: 13.5 }}>Not scored.</Typography>
+      ) : (
+        card.measurement_status && <Typography sx={{ fontSize: 13.5 }}>{`Measurement: ${card.measurement_status}`}</Typography>
+      )}
+      {counts.length > 0 && <Typography sx={{ fontSize: 13.5 }}>{counts.map(([name, count]) => `${name} ${count}`).join(" · ")}</Typography>}
+    </>
   );
 }
 
-const Missing = ({ text }: { text: string }) => <Typography sx={{ fontSize: 13, p: 2, border: "1px dashed #3A3F47", borderRadius: "8px" }}>{text}</Typography>;
+const summaryLine = (summary: RecordDetail["summaries"][number]) =>
+  `${summary.summary_id}: ${summary.value === null || summary.value === undefined ? "no value" : String(summary.value)} (${summary.available ?? 0} of ${summary.total ?? 0} available, ${summary.missing ?? 0} missing)`;
 
-/** Without a goal nothing is judged. comfy-opt records that as `goal_missing`; cards made before it did say `analyst_not_configured`. */
-const NO_GOAL_KINDS = new Set(["goal_missing", "analyst_not_configured"]);
-
-/** What the engine recorded for one output, as plain lines. Without a goal nothing is judged, which is not a missing analyst. */
-function evidence(output: CardOutput, hasGoal: boolean): string[] {
-  return [
-    ...(output.scores ? [`Scores: ${scoreWords(output.scores)}`] : []),
-    ...output.checks.map((check) => `Check ${check.name}: ${check.status}${check.reason ? ` (${check.reason})` : ""}`),
-    ...Object.entries(output.detections ?? {}).map(([element, verdict]) => `Detection ${element}: ${verdict.replaceAll("_", " ")}`),
-    ...(output.missing_evidence ?? []).filter((entry) => hasGoal || !NO_GOAL_KINDS.has(entry.kind)).map((entry) => `Missing evidence: ${entry.kind}${entry.target ? ` for ${entry.target}` : ""}`),
-  ];
+/** One recorded answer as the operator reads it; a value is shown as recorded, so 0 stays 0. */
+function answerText(observation: RecordDetail["observations"][number]): string {
+  if (observation.availability !== "available") return `Unavailable (${observation.reason ?? observation.availability})`;
+  const { value } = observation;
+  if (value === true) return "Yes";
+  if (value === false) return "No";
+  if (value === "") return "Empty answer";
+  return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-const block = { ...mono, m: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "text.secondary", maxHeight: 360, overflow: "auto" } as const;
-
-/** Hypothesis, lesson, checks, goal and the workflow difference. The goal and the difference are read when the details open. */
-function Details({ card }: { card: Card }) {
-  const api = useApi();
-  const detail = useQuery({
-    queryKey: ["card", card.sha],
-    queryFn: async () => unwrap(await api.GET("/api/project/cards/{sha}", { params: { path: { sha: card.sha } } }), "The studio did not read the card."),
-  });
-  const hasGoal = detail.data?.goal_yaml !== null;
-  const checks = [
-    ...Object.entries(card.constraints).map(([name, status]) => `${words(name)}: ${status}`),
-    ...card.outputs.flatMap((output, position) => evidence(output, hasGoal).map((line) => (card.outputs.length > 1 ? `Image ${position + 1} · ${line}` : line))),
-  ];
+/** Request, hypothesis, intervention, every answer, summaries, lesson, the difference and the rubric, read when the details open. */
+function Details({ commit }: { commit: string }) {
+  const detail = useRecordDetail(commit);
+  if (detail.isPending) return <CircularProgress size={18} aria-label="Loading details" />;
+  if (detail.isError) return <Alert severity="error">{detail.error.message}</Alert>;
+  const record = detail.data;
+  const questions = new Map((record.rubric?.questions ?? []).map((question) => [question.question_id, question.text ?? question.question_id]));
+  const observationLine = (observation: RecordDetail["observations"][number]) => {
+    const text = questions.get(observation.question_id) ?? observation.question_id;
+    const output = observation.subject.output_id;
+    return `${text}${typeof output === "string" ? ` · ${output}` : ""}: ${answerText(observation)}`;
+  };
+  const outputIds = new Set(record.outputs.map((output) => output.output_id));
+  const general = record.observations.filter((observation) => !outputIds.has(observation.subject.output_id as string));
+  const request = record.request;
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-      {card.request && <Part name="Request"><Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{card.request}</Typography></Part>}
-      {card.hypothesis && <Part name="Hypothesis"><Typography sx={{ fontSize: 13 }}>{card.hypothesis}</Typography></Part>}
-      {card.lesson && <Part name="Lesson"><Typography sx={{ fontSize: 13 }}>{card.lesson}</Typography></Part>}
-      <Part name="Checks">
-        {checks.length === 0 ? <Typography sx={{ fontSize: 13 }}>No checks were recorded.</Typography> : checks.map((line) => <Typography key={line} sx={{ fontSize: 13 }}>{line}</Typography>)}
-      </Part>
-      {detail.isPending && <CircularProgress size={18} aria-label="Loading details" />}
-      {detail.isError && <Alert severity="error">{detail.error.message}</Alert>}
-      {detail.data && (
-        <>
-          <Part name="Goal">{detail.data.goal_yaml ? <Box component="pre" sx={block}>{detail.data.goal_yaml}</Box> : <Typography sx={{ fontSize: 13 }}>This commit has no goal, so its images were not judged.</Typography>}</Part>
-          <Part name="Workflow difference">
-            {detail.data.diff ? <Box component="pre" sx={block}>{detail.data.diff}</Box> : <Typography sx={{ fontSize: 13 }}>No file changed.</Typography>}
-            {detail.data.diff_truncated && <Typography sx={quiet}>The difference is cut short.</Typography>}
+      {(request?.instruction || request?.context) && (
+        <Part name="Request">
+          <Box>
+            {request.instruction && <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{request.instruction}</Typography>}
+            {request.context && <Typography sx={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{request.context}</Typography>}
+          </Box>
+        </Part>
+      )}
+      {record.hypothesis && <Part name="Hypothesis"><Typography sx={{ fontSize: 13 }}>{record.hypothesis}</Typography></Part>}
+      {record.intervention && <Part name="Intervention"><Typography sx={{ fontSize: 13 }}>{record.intervention}</Typography></Part>}
+      {record.outputs.map((output) => {
+        const own = record.observations.filter((observation) => observation.subject.output_id === output.output_id);
+        return (
+          <Part key={output.output_id} name={`Output ${output.output_id}`}>
+            {own.length === 0 && <Typography sx={{ fontSize: 13 }}>No observations.</Typography>}
+            {own.map((observation, position) => <Typography key={position} sx={{ fontSize: 13 }}>{observationLine(observation)}</Typography>)}
           </Part>
-        </>
+        );
+      })}
+      {general.length > 0 && (
+        <Part name="Observations">
+          {general.map((observation, position) => <Typography key={position} sx={{ fontSize: 13 }}>{observationLine(observation)}</Typography>)}
+        </Part>
+      )}
+      {record.summaries.length > 0 && (
+        <Part name="Summaries">
+          {record.summaries.map((summary) => <Typography key={summary.summary_id} sx={{ fontSize: 13 }}>{summaryLine(summary)}</Typography>)}
+        </Part>
+      )}
+      {record.lesson ? (
+        <Part name="Lesson"><Typography sx={{ fontSize: 13 }}>{record.lesson}</Typography></Part>
+      ) : (
+        record.lesson_absent_reason && <Typography sx={{ fontSize: 13 }}>{`No lesson: ${record.lesson_absent_reason}`}</Typography>
+      )}
+      {record.diff?.patch && <Part name="Workflow difference"><Box component="pre" sx={block}>{record.diff.patch}</Box></Part>}
+      {record.rubric && record.rubric.questions.length > 0 && (
+        <Part name="Rubric">
+          {record.rubric.questions.map((question) => <Typography key={question.question_id} sx={{ fontSize: 13 }}>{question.text ?? question.question_id}</Typography>)}
+        </Part>
       )}
     </Box>
   );

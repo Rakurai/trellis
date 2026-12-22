@@ -4,10 +4,12 @@ A sibling's own words stay visible: a refusal carries the `CLIError` message Opt
 """
 
 import fcntl
+import json
 import os
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, ValidationError
@@ -117,6 +119,25 @@ class Optimus:
             return IntegrateResult.model_validate_json(out)
         except ValidationError as error:
             raise StudioError(ErrorKind.INTEGRATE_REFUSED, "clo integrate printed no commit.") from error
+
+    def _document(self, command: list[str], project: Path) -> Any:
+        """The JSON document a read command printed; a refusal is Optimus's own message."""
+        out = self._run([*command, "-o", "json"], project, ErrorKind.RECORD_REFUSED)
+        try:
+            return json.loads(out)
+        except ValueError as error:
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"{command[1]} printed no JSON document.") from error
+
+    def history(self, project: Path, branch: str, limit: int, before: str | None) -> Any:
+        """`clo history`: the branch's cards as Optimus returned them."""
+        command = [self._settings.clo, "history", branch, "--limit", str(limit)]
+        if before is not None:
+            command += ["--before", before]
+        return self._document(command, project)
+
+    def show(self, project: Path, ref: str, view: str) -> Any:
+        """`clo show`: one view of a record as Optimus returned it."""
+        return self._document([self._settings.clo, "show", ref, "--view", view], project)
 
     def convert(self, source: Path, output: Path) -> None:
         """A ComfyUI UI export as an API workflow at `output`."""
