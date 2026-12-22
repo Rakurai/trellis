@@ -59,6 +59,13 @@ Approve & Go follows `docs/caller-contract.md` O2 and F3 and the error table. Th
 
 The shape of the `clo schema plugin` answer is not spelled. The plugin contract lists the members of an input declaration (name, kind, destination, media types, whether required) without keys, and the caller contract says only that the selector returns "the active plugin's declarations as JSON Schema". The fake's `tests/fixtures/plugin/description.json` and the adapter read `schema.inputs` with the keys of Optimus's typed model (`src/clo/models/plugin.py` on main). Likewise the path Optimus gives an error on a supplied file (`inputs.<name>[<i>]`) follows the contract's `references[<index>]` style and is not spelled. Both are confined to `Optimus.plugin_inputs` and `field_of`, so Optimus's answer changes one place each. It does not block this slice.
 
+## Slice 4 design decisions (corrective, issue #383)
+
+- **The web enforces "sends what is shown".** The studio builds the request from the stored draft and only the browser holds text that is not yet stored, so Approve & Go in the web first settles the form and only then submits. The submit route keeps its shape (no body, no second write path). Pressing Approve & Go (1) waits for any save in flight, (2) saves the form if it differs from what was last sent or read, (3) re-reads the verdict for the stored draft, and (4) submits only if that verdict is valid and no file lacks an input; otherwise it submits nothing and the form shows Optimus's words. Saves are serialized so an older save cannot land after a newer one. The same path serves a blur save that is already in flight when the click arrives, so no second request races the first. The control stays disabled while the last known verdict is invalid, as now.
+- **A reply makes submit unavailable at both ends.** The control is disabled while `replying`. The studio refuses a change draft's submit with 409 `reply_running` while a reply runs on the branch, before it validates or starts anything, under the same lock as the edit's refusal. An experiment's submit is unchanged.
+- **The removal warning names no objective.** A change draft has no objective (slice 2), so the "Removed rows" and every-image warnings name the summaries that go and nothing else.
+- **Architecture.** `docs/architecture.md` says Approve & Go calls the builder, and states that the shape of the `clo schema plugin` answer and the file error path `inputs.<name>[<i>]` are Trellis's reading, not confirmed by Optimus. The plan's slice states are corrected in the feature's retirement, not here.
+
 ## Constraints
 
 - Rows, value controls and error paths come from Optimus's documents; error text is Optimus's own.
