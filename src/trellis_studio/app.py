@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
@@ -328,6 +328,15 @@ def create_app(
         run = found.open_cards.running()
         views = await asyncio.to_thread(found.lifecycle.views, run)
         return BranchList(branches=views, run=run)
+
+    @app.get(
+        "/api/project/row-kinds",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
+    )
+    async def row_kinds() -> dict[str, Any]:
+        """The row kinds and measurements the project's plugin declares, as `clo schema row-kinds` printed them."""
+        found = open_project_parts()
+        return await asyncio.to_thread(optimus.row_kinds, Path(found.held.view.path))
 
     @app.post(
         "/api/project/branches",

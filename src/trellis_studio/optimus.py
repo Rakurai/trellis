@@ -170,6 +170,14 @@ class Optimus:
         """`clo show`: one view of a record as Optimus returned it."""
         return self._document([self._settings.clo, "show", ref, "--view", view], project)
 
+    def row_kinds(self, project: Path) -> Any:
+        """`clo schema row-kinds`: the plugin's row kinds and measurements, exactly as Optimus printed them."""
+        return self._document([self._settings.clo, "schema", "row-kinds"], project)["schema"]
+
+    def rubric(self, project: Path, branch: str) -> Any:
+        """`clo show <branch> --view rubric`: the rubric at the branch tip, as Optimus returned it."""
+        return self.show(project, branch, "rubric")["rubric"]
+
     def evidence(self, project: Path, references: list[Any]) -> Any:
         """`clo evidence`: where each referenced output's image lies and whether Optimus vouches for it."""
         command = [self._settings.clo, "evidence", "--request", "-"]
