@@ -399,7 +399,7 @@ class Records:
         output = next((o for o in parsed.outputs if o.output_id == output_id), None)
         if output is None:
             raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, f"{commit} has no output {output_id}.")
-        result = self._resolve(parsed, parsed.outputs)[parsed.outputs.index(output)]
+        result = self._resolve(parsed, [output])[0]
         image = self._image(parsed.commit, output, result)
         if not isinstance(image, ImageAvailable) or not image.media_type.startswith("image/"):
             raise StudioError(ErrorKind.OUTPUT_NOT_FOUND, f"The image of {output_id} is not available.")
