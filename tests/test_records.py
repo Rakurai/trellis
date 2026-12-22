@@ -172,11 +172,10 @@ def test_a_record_optimus_refuses_is_reported_in_its_own_words(start_server: Sta
 
     refused = studio.http.get(f"/api/project/records/{elsewhere}")
 
-    assert refused.status_code == 404
-    assert refused.json()["error"] == {
-        "kind": "record_refused",
-        "message": f"{elsewhere} is not a commit Optimus wrote.",
-    }
+    assert refused.status_code == 422
+    error = refused.json()["error"]
+    assert (error["kind"], error["message"]) == ("record_refused", f"{elsewhere} is not a commit Optimus wrote.")
+    assert (error["optimus"]["code"], error["optimus"]["category"]) == ("NOT_A_RECORD", "refusal")
 
 
 class StubOptimus:

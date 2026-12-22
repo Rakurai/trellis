@@ -1,15 +1,15 @@
 import { act, screen } from "@testing-library/react";
-import { branchList, cardsView, FakeStream, openCard, recordCard, recordsPage, renderStudio, workspaceRoutes } from "./testSupport";
+import { branchList, openCardView, FakeStream, openCard, recordCard, recordsPage, renderStudio, workspaceRoutes } from "./testSupport";
 
 test("the page follows branches and thread events and refetches everything after a reconnect", async () => {
   const stream = new FakeStream();
-  let cards = cardsView({ open: openCard({ state: "running", started_at: "2026-12-01T10:00:00Z" }) });
+  let cards = openCardView({ open: openCard({ state: "running", started_at: "2026-12-01T10:00:00Z" }) });
   let records = recordsPage([recordCard()]);
   let branches = branchList();
   let thread: unknown[] = [];
   renderStudio(
     workspaceRoutes({
-      "GET /api/project/branches/main/cards": () => cards,
+      "GET /api/project/branches/main/card": () => cards,
       "GET /api/project/branches/main/records": () => records,
       "GET /api/project/branches": () => branches,
       "GET /api/project/branches/main/thread": () => ({ id: "t1", branch: "main", parent: null, shared: 0, revision: 1, entries: thread }),
@@ -19,7 +19,7 @@ test("the page follows branches and thread events and refetches everything after
   expect(await screen.findByRole("region", { name: "Open card" })).toBeVisible();
 
   // The run finished and a card landed while no event reached the page; the stream's return is the only signal.
-  cards = cardsView();
+  cards = openCardView();
   records = recordsPage([recordCard(), recordCard({ commit: "9".repeat(40), request: "Add rain" })]);
   await act(async () => stream.emit("ready"));
   expect(await screen.findByRole("article", { name: "Add rain" })).toBeVisible();

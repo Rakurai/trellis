@@ -132,7 +132,7 @@ def test_an_exploration_record_without_its_start_is_refused_for_that_exploration
 
     refused = studio.http.get(EXPLORATION)
 
-    assert refused.status_code == 404
+    assert refused.status_code == 422
     assert refused.json()["error"]["kind"] == "record_refused"
     assert "start" in refused.json()["error"]["message"]
     assert studio.http.get("/api/project/branches/main/records").status_code == 200

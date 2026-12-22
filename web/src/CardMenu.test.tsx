@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { branchList, branchView, cardsView, recordCard, recordsPage, refusal, renderStudio, workspaceRoutes } from "./testSupport";
+import { branchList, branchView, openCardView, recordCard, recordsPage, refusal, renderStudio, workspaceRoutes } from "./testSupport";
 
 const first = recordCard({ commit: "1".repeat(40), request: "Start from the lighthouse" });
 
@@ -14,7 +14,7 @@ test("Branch from here proposes a name the operator edits, shows the studio's re
         made.push(await request.json());
         return made.length === 1 ? refusal(409, "branch_exists", "A branch named branch-1111111 already exists.") : branchView("try/grain");
       },
-      "GET /api/project/branches/try%2Fgrain/cards": () => cardsView(),
+      "GET /api/project/branches/try%2Fgrain/card": () => openCardView(),
       "GET /api/project/branches/try%2Fgrain/records": () => recordsPage(),
       "GET /api/project/branches/try%2Fgrain/thread": () => ({ id: "t2", branch: "try/grain", parent: "main", shared: 0, revision: 0, entries: [] }),
     }),
