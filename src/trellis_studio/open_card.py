@@ -620,6 +620,10 @@ class OpenCards:
             card = self._stored(branch)
             if card is None:
                 raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no open card to submit.")
+            if card.kind == "change" and self._replying(branch):
+                raise StudioError(
+                    ErrorKind.REPLY_RUNNING, "The Studio Agent is replying, so the card is read-only. Wait for it."
+                )
             if (run := self.running()) is not None:
                 raise StudioError(ErrorKind.RUN_ACTIVE, f"A run is active on {run.branch}. Wait for it or stop it.")
             directory = self._branches.thread_directory(branch)

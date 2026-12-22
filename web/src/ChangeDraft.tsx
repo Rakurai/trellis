@@ -1,7 +1,7 @@
 import { Alert, Box, Button, TextField, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Checkbox, FormControlLabel } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { Part } from "./Part";
 import { AttachmentThumb } from "./Attachment";
@@ -45,13 +45,19 @@ function useDeclaredInputs(): DeclaredInput[] {
 /** Optimus's verdict on the stored draft; it is re-requested whenever the card's queries are invalidated, which each save does when it settles. */
 export function useVerdict(branch: string, enabled = true) {
   const api = useApi();
-  return useQuery({
+  return useQuery({ ...verdictQuery(api, branch), enabled });
+}
+
+function verdictQuery(api: ReturnType<typeof useApi>, branch: string) {
+  return {
     queryKey: [...cardsKey(branch), "validation"] as const,
     queryFn: async () => unwrap(await api.POST("/api/project/branches/{branch}/card/validate", { params: { path: { branch } } }), "The studio did not validate the draft.") as Verdict,
     retry: false,
-    enabled,
-  });
+  };
 }
+
+/** What Approve & Go calls before it submits: settles the form and answers whether the stored draft is valid and ready to send. */
+export type Settle = () => Promise<boolean>;
 
 const formOf = (card: OpenCard): Form => ({
   change: card.change,
@@ -62,7 +68,7 @@ const formOf = (card: OpenCard): Form => ({
 });
 
 /** The change card as a form the operator edits; each save sends the whole form, and while a reply runs nothing can be edited. */
-export function ChangeDraft({ branch, card, locked }: { branch: string; card: OpenCard; locked: boolean }) {
+export function ChangeDraft({ branch, card, locked, register }: { branch: string; card: OpenCard; locked: boolean; register?: (settle: Settle | null) => void }) {
   const api = useApi();
   const queries = useQueryClient();
   const { kinds, ready } = useRowKinds();
@@ -94,16 +100,40 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
   const disabled = locked || card.replying;
   const verdict = useVerdict(branch);
 
+  /** Every save waits for the one before it, so an older save cannot land after a newer one. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const save = useMutation({
-    mutationFn: async (next: Form) => {
+    mutationFn: (next: Form) => {
       setSent(JSON.stringify(next));
-      return ensureOk(
-        await api.PUT("/api/project/branches/{branch}/card", { params: { path: { branch } }, body: next }),
-        "The studio did not save the draft.",
-      );
+      const run = queue.current
+        .catch(() => undefined)
+        .then(async () =>
+          ensureOk(await api.PUT("/api/project/branches/{branch}/card", { params: { path: { branch } }, body: next }), "The studio did not save the draft."),
+        );
+      queue.current = run;
+      return run;
     },
     onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: cardsKey(branch) }), queries.invalidateQueries({ queryKey: branchesKey })]),
   });
+
+  const latest = useRef({ form, sent });
+  useLayoutEffect(() => {
+    latest.current = { form, sent };
+    register?.(async () => {
+      // A save already in flight (a blur's, say) is waited for, not repeated; then anything it did not send is saved.
+      await queue.current.catch(() => undefined);
+      const { form: current, sent: last } = latest.current;
+      try {
+        if (JSON.stringify(current) !== last) await save.mutateAsync(current);
+        await queries.cancelQueries({ queryKey: verdictQuery(api, branch).queryKey });
+        const read = await queries.fetchQuery({ ...verdictQuery(api, branch), staleTime: 0 });
+        return read.valid && current.files.every((file) => file.input !== null);
+      } catch {
+        return false;
+      }
+    });
+  });
+  useEffect(() => () => register?.(null), [register]);
 
   useEffect(() => {
     if (pending && !disabled && !save.isPending) save.mutate(form, { onSettled: () => setPending(false) });
@@ -274,12 +304,12 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
         <Alert severity="warning" role="status" aria-label="Removed rows">
           {removed.map((each) => (
             <Typography key={each.question_id} variant="body2">
-              Removing &ldquo;{each.text}&rdquo; also removes {each.summaries.join(", ")}, and any objective that names it goes too.
+              Removing &ldquo;{each.text}&rdquo; also removes {each.summaries.join(", ")}.
             </Typography>
           ))}
           {unchecked.map((each) => (
             <Typography key={`every-image-${each.question_id}`} variant="body2">
-              Without &ldquo;must be true for every image&rdquo;, &ldquo;{each.text}&rdquo; no longer has {each.summaries.join(", ")}, and any objective that names it goes too.
+              Without &ldquo;must be true for every image&rdquo;, &ldquo;{each.text}&rdquo; no longer has {each.summaries.join(", ")}.
             </Typography>
           ))}
         </Alert>

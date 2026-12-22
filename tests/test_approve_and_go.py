@@ -262,7 +262,7 @@ def test_approve_and_go_is_refused_while_a_reply_runs_and_works_once_it_ends(
     assert (during.status_code, during.json()["error"]["kind"]) == (409, "reply_running")
     assert fake_clo.calls("clo", "validate") == [] and fake_clo.calls("clo", "change") == []
     still = open_card(studio.http)
-    assert still is not None and still["state"] == "draft" and still["submitted_at"] is None
+    assert still is not None and still["state"] == "draft" and still["started_at"] is None
     reply.complete()
     wait_until(lambda: entries(studio.http)[-1]["state"] == "completed", "the reply to finish")
     fake_clo.script(change=[{"do": "commit"}])
