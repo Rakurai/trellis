@@ -32,10 +32,13 @@ export function Workspace({ project, missingSettings }: { project: Project; miss
         toggle={{ label: sidebarOpen ? "Collapse sidebar" : "Expand sidebar", onClick: () => setSidebarOpen(!sidebarOpen) }}
         edge="left"
         width={232}
+        headerHeight={48}
+        title={
+          <Typography noWrap sx={{ fontSize: 14.5, fontWeight: 700 }}>
+            {project.name}
+          </Typography>
+        }
       >
-        <Typography noWrap sx={{ height: 48, display: "flex", alignItems: "center", px: "14px", flex: "none", fontSize: 14.5, fontWeight: 700 }}>
-          {project.name}
-        </Typography>
         <Branches open={branch} />
         {missingSettings.length > 0 && (
           <Alert severity="warning" sx={{ m: 1, fontSize: 12.5 }}>
@@ -60,10 +63,13 @@ export function Workspace({ project, missingSettings }: { project: Project; miss
         toggle={{ label: conversationOpen ? "Hide conversation" : "Show conversation", onClick: () => setConversationOpen(!conversationOpen) }}
         edge="right"
         width={360}
+        headerHeight={56}
+        title={
+          <Typography component="h2" noWrap sx={{ fontWeight: 600, fontSize: 13.5 }}>
+            {branchLabel(branch)}
+          </Typography>
+        }
       >
-        <Typography component="h2" sx={{ height: 56, px: 2, display: "flex", alignItems: "center", flex: "none", fontWeight: 600, fontSize: 13.5, borderBottom: "1px solid #23262C" }}>
-          {branchLabel(branch)}
-        </Typography>
         <Conversation key={branch} branch={branch} />
       </Side>
     </Box>
@@ -78,6 +84,8 @@ function Side({
   toggle,
   edge,
   width,
+  headerHeight,
+  title,
   children,
 }: {
   label: string;
@@ -86,6 +94,8 @@ function Side({
   toggle: { label: string; onClick: () => void };
   edge: "left" | "right";
   width: number;
+  headerHeight: number;
+  title: ReactNode;
   children: ReactNode;
 }) {
   const pointsLeft = open === (edge === "left");
@@ -103,14 +113,27 @@ function Side({
         overflow: "hidden",
       }}
     >
-      {open && <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "auto" }}>{children}</Box>}
-      <Box sx={{ mt: open ? 0 : "auto", height: 48, flex: "none", display: "flex", alignItems: "center", justifyContent: open && edge === "left" ? "flex-end" : open ? "flex-start" : "center", px: open ? "10px" : 0, borderTop: "1px solid #23262C" }}>
+      <Box
+        sx={{
+          height: headerHeight,
+          flex: "none",
+          display: "flex",
+          flexDirection: edge === "left" ? "row" : "row-reverse",
+          alignItems: "center",
+          justifyContent: open ? "space-between" : "center",
+          gap: 1,
+          px: open ? "10px" : 0,
+          borderBottom: "1px solid #23262C",
+        }}
+      >
+        {open && <Box sx={{ minWidth: 0, flex: 1, px: edge === "left" ? "4px" : 0 }}>{title}</Box>}
         <IconButton aria-label={toggle.label} aria-expanded={open} onClick={toggle.onClick} size="small" sx={{ color: "#9097A1" }}>
           <SvgIcon fontSize="small">
             <path d={pointsLeft ? "M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" : "M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"} />
           </SvgIcon>
         </IconButton>
       </Box>
+      {open && <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "auto" }}>{children}</Box>}
     </Box>
   );
 }
