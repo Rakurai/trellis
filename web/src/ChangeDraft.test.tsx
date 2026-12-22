@@ -74,19 +74,91 @@ test("the draft shows what to change, context and image count, rows from the sch
   expect(screen.getByRole("textbox", { name: "Context" })).toHaveValue("The reference shows a lighthouse");
   expect(screen.getByRole("spinbutton", { name: "Image count" })).toHaveValue(2);
   expect(screen.queryByText(/goal/i)).toBeNull();
-  const [duration, warnings, subject, style, cottage] = await rowsOf();
+  const [duration, , subject, , cottage] = await rowsOf();
   expect(within(duration).getByRole("combobox", { name: "Row type" })).toHaveDisplayValue("Execution duration");
   expect(within(duration).getByRole("textbox", { name: "Question" })).toHaveValue("How long did the execution take?");
-  expect(within(duration).getByRole("spinbutton", { name: "Value" })).toHaveAttribute("min", "0");
-  expect(within(duration).getByText("seconds")).toBeVisible();
-  expect(within(warnings).getByRole("spinbutton", { name: "Value" })).toHaveAttribute("min", "0");
-  expect(within(subject).queryByRole("spinbutton", { name: "Value" })).toBeNull();
-  expect(within(subject).queryByRole("combobox", { name: "Value" })).toBeNull();
-  const allowed = within(style).getByRole("combobox", { name: "Value" });
-  expect(within(allowed).getAllByRole("option").map((option) => option.textContent)).toEqual(expect.arrayContaining(["photographic", "illustrated", "diagrammatic"]));
+  expect(within(subject).getByRole("checkbox", { name: "Must be true for every image" })).toBeChecked();
   expect(within(cottage).getByRole("combobox", { name: "Row type" })).toHaveDisplayValue("Named subject is visible");
   const kinds = within(duration).getByRole("combobox", { name: "Row type" });
   expect(within(kinds).getAllByRole("option").map((option) => option.textContent)).toEqual(["Execution duration", "Warnings logged", "Named subject is visible", "Dominant visual style"]);
+});
+
+// R1 (#387): a row's value has no place in a change request, so the form offers no control for it. Supersedes the
+// Value assertions the test above held for bounded numbers, allowed values and kinds with none.
+test("no row of a change draft offers a Value control, whatever its kind bounds or allows, and a stored value is not shown", async () => {
+  open(draft({ rows: [{ ...row("q-duration", "execution_duration", "How long?"), value: 12 }, { ...row("q-dominant-style", "dominant_style", "Which style?"), value: "illustrated" }] }));
+
+  await rowsOf();
+  expect(screen.queryByRole("spinbutton", { name: "Value" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Value" })).toBeNull();
+  expect(screen.queryByDisplayValue("12")).toBeNull();
+  expect(screen.queryByDisplayValue("illustrated")).toBeNull();
+  expect(screen.queryByText("seconds")).toBeNull();
+});
+
+// Every field of the saved form that Approve & Go carries in the request. `tests/test_approve_and_go.py` holds the same
+// list and shows the request carries each one.
+const SENT_FORM_FIELDS = ["change", "context", "sample_count", "rows[].kind_id", "rows[].text", "rows[].every_image", "files[].input"];
+
+/** The paths of `form` whose value differs from `before`, with row and file indexes written `[]`. */
+function changedFields(before: unknown, after: unknown, path = ""): string[] {
+  if (Array.isArray(before) && Array.isArray(after)) {
+    return after.flatMap((each, at) => changedFields(before[at], each, `${path}[]`));
+  }
+  if (before !== null && after !== null && typeof before === "object" && typeof after === "object") {
+    return Object.keys(after).flatMap((key) => changedFields((before as Record<string, unknown>)[key], (after as Record<string, unknown>)[key], path === "" ? key : `${path}.${key}`));
+  }
+  return Object.is(before, after) ? [] : [path];
+}
+
+// R4 (#387, PRD D1 "exactly what the operator sees"): the form must not show a control the request cannot carry.
+test("every control the form shows saves a field the request carries", async () => {
+  const files = [{ attachment: "a1", name: "lighthouse.png", dest: null, input: null }];
+  const { saved } = open(draft({ files }));
+  await rowsOf();
+  const unsaved = { change: "Make the sky red", context: "The reference shows a lighthouse", sample_count: 2, rows: rows(), files };
+  const lastSaved = () => JSON.stringify(saved.at(-1) ?? null);
+  const used: string[] = [];
+
+  /** Set one control to a new value, leave it, and return the form fields that saving it changed. */
+  const set = async (control: HTMLElement) => {
+    const before = saved.at(-1) ?? unsaved;
+    const was = lastSaved();
+    const role = control.getAttribute("role") ?? control.tagName.toLowerCase();
+    if (control instanceof HTMLSelectElement) {
+      const other = [...control.options].find((option) => option.value !== control.value && option.value !== "");
+      await userEvent.selectOptions(control, other?.value ?? "");
+    } else if (control instanceof HTMLInputElement && control.type === "checkbox") {
+      await userEvent.click(control);
+    } else if (control instanceof HTMLInputElement && control.type === "number") {
+      await userEvent.clear(control);
+      await userEvent.type(control, "7");
+    } else {
+      await userEvent.clear(control);
+      await userEvent.type(control, "changed");
+    }
+    await userEvent.tab();
+    await waitFor(() => expect(lastSaved()).not.toBe(was), { timeout: 2000 });
+    const changed = changedFields(before, saved.at(-1));
+    used.push(...changed.map((field) => `${control.getAttribute("aria-label") ?? control.id}:${role}:${field}`));
+    return changed;
+  };
+  const stray = async (control: HTMLElement) => (await set(control)).filter((field) => !SENT_FORM_FIELDS.includes(field));
+
+  const strays: string[] = [];
+  for (const name of ["What to change", "Context"]) strays.push(...(await stray(screen.getByRole("textbox", { name }))));
+  strays.push(...(await stray(screen.getByRole("spinbutton", { name: "Image count" }))));
+  strays.push(...(await stray(await screen.findByRole("combobox", { name: /^Input for / }))));
+  for (let at = 0; at < 5; at += 1) {
+    // Every control of the row except its type, then the type, which can change what else the row shows.
+    const controls = () => [...(within(screen.getByRole("list", { name: "How to judge it" })).getAllByRole("listitem")[at] as HTMLElement).querySelectorAll<HTMLElement>("input, select")];
+    const isType = (control: HTMLElement) => ((control as HTMLInputElement).labels?.[0]?.textContent ?? "").startsWith("Row type");
+    for (const control of controls().filter((each) => !isType(each))) strays.push(...(await stray(control)));
+    const type = controls().find(isType);
+    if (type) strays.push(...(await stray(type)));
+  }
+
+  expect(strays, `controls on the form save fields the request does not carry (${used.join(", ")})`).toEqual([]);
 });
 
 test("an edit is saved as the whole form as it reads, and removing and adding rows are saved too", async () => {
@@ -108,6 +180,21 @@ test("an edit is saved as the whole form as it reads, and removing and adding ro
   await waitFor(() => expect(saved).toHaveLength(3));
   const added = (saved[2]?.rows as { question_id: string | null; kind_id: string }[]).at(-1);
   expect(added).toMatchObject({ question_id: null, kind_id: "execution_duration" });
+});
+
+test("a stored row value is kept when another field is edited and cleared when the row's type changes", async () => {
+  const { saved } = open(draft({ rows: [{ ...row("q-duration", "execution_duration", "How long?"), value: 12 }] }));
+  const question = within((await rowsOf())[0]).getByRole("textbox", { name: "Question" });
+
+  await userEvent.clear(question);
+  await userEvent.type(question, "How long did it run?");
+  await userEvent.tab();
+  await waitFor(() => expect(saved).toHaveLength(1));
+  expect(saved[0]?.rows).toMatchObject([{ question_id: "q-duration", text: "How long did it run?", value: 12 }]);
+
+  await userEvent.selectOptions(within((await rowsOf())[0]).getByRole("combobox", { name: "Row type" }), "warning_count");
+  await waitFor(() => expect(saved).toHaveLength(2));
+  expect(saved[1]?.rows).toMatchObject([{ question_id: "q-duration", kind_id: "warning_count", value: null }]);
 });
 
 test("while an agent reply runs every field and control of the draft is read-only", async () => {

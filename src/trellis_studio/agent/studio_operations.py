@@ -37,7 +37,7 @@ from trellis_studio.agent.operations import (
 from trellis_studio.attachments import Attachments
 from trellis_studio.branches import Branches
 from trellis_studio.errors import StudioError
-from trellis_studio.open_card import CardRefused, FileRef, OpenCards, RowEdit
+from trellis_studio.open_card import CardRefused, FileRef, OpenCard, OpenCards, RowEdit
 from trellis_studio.project_git import ProjectGit
 from trellis_studio.records import Records, UnreadableRecord, card_title
 
@@ -51,6 +51,14 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 
 def _done(content: dict[str, object], image: ImageBlock | None = None) -> OperationResult:
     return OperationResult(refused=False, content=content, image=image)
+
+
+def _agent_view(card: OpenCard) -> dict[str, object]:
+    """The open card as the agent sees it: its rows leave out the stored value, so rows copy back as read."""
+    view = card.model_dump(mode="json", exclude={"goal_words"})
+    if view.get("rows") is not None:
+        view["rows"] = [{k: v for k, v in row.items() if k != "value"} for row in view["rows"]]
+    return view
 
 
 def _page(name: str, text: str, offset: int | None) -> OperationResult:
@@ -171,7 +179,7 @@ class StudioOperations:
             if card is None:
                 source = self._branches.integrates(self._branch)
                 return _done({"kind": "none", **({} if source is None else {"integrates": source.model_dump()})})
-            return _done({"kind": "open_card", "card": card.model_dump(mode="json", exclude={"goal_words"})})
+            return _done({"kind": "open_card", "card": _agent_view(card)})
         detail = await asyncio.to_thread(self._records.detail, wanted.sha)
         goal = await asyncio.to_thread(self._git.file, wanted.sha, "goal.yaml")
         return _done({"kind": "card", "card": detail.model_dump(mode="json"), "goal_yaml": goal})
@@ -214,7 +222,7 @@ class StudioOperations:
 
     async def _write_card(self, wanted: WriteCardArguments) -> OperationResult:
         files = [FileRef(attachment=f.attachment_id, dest=f.dest, input=f.input) for f in wanted.files]
-        rows = None if wanted.rows is None else [RowEdit(**row.model_dump()) for row in wanted.rows]
+        rows = None if wanted.rows is None else [RowEdit(**row.model_dump(), value=None) for row in wanted.rows]
         card = await asyncio.to_thread(
             self._open_cards.write,
             self._branch,
@@ -226,4 +234,4 @@ class StudioOperations:
             wanted.sample_count,
             rows,
         )
-        return _done({"kind": "written", "card": card.model_dump(mode="json", exclude={"goal_words"})})
+        return _done({"kind": "written", "card": _agent_view(card)})

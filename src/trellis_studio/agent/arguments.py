@@ -63,9 +63,6 @@ class CardRow(_Arguments):
     question_id: str | None = Field(description="The question's id, or null for a new row; the studio gives it an id.")
     kind_id: str = Field(description="The row kind, as the rubric's question names it.")
     text: str = Field(description="The question, as the operator reads it.")
-    value: int | float | str | None = Field(
-        description="A number, one of the kind's allowed values, or null while it is not set."
-    )
     every_image: bool = Field(
         default=False,
         description="For a yes/no kind: true when the answer must be true for every image. Otherwise false.",
@@ -93,7 +90,7 @@ class WriteCardArguments(_Arguments):
     )
     files: list[CardFile] = Field(description="Every attachment this card supplies. A write replaces the whole list.")
     rows: list[CardRow] | None = Field(
-        description="Change only: the questions the operator scores the result by. Null seeds them from the branch's "
+        description="Change only: the questions that say how to judge it. Null seeds them from the branch's "
         "rubric the first time and keeps the draft's own afterwards; a list replaces them all. For an experiment, null."
     )
 

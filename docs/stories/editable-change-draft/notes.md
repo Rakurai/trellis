@@ -2,7 +2,7 @@
 
 ## Open decisions (2026-12-22, from slice 2 design)
 
-1. **A row's `value`.** The caller contract gives a question no place for it: bounds and allowed values belong to the kind, and a kind's `parameters` go into the question text, not a key. A change request has no conditions to carry a threshold. Until settled the value is stored and shown and is not sent. The likely home is a threshold on an exploration's target condition (PRD D4), so it is a gap for the exploration draft and for Optimus's contract to settle. It does not block slices 2 or 3.
+1. **A row's `value`.** The caller contract gives a question no place for it: bounds and allowed values belong to the kind, and a kind's `parameters` go into the question text, not a key. A change request has no conditions to carry a threshold. Until settled the value is stored and is neither shown nor sent (slice 5 removed the form control and the agent's row value, see "Slice 5 design decisions"). The likely home is a threshold on an exploration's target condition (PRD D4), so it is a gap for the exploration draft and for Optimus's contract to settle. It does not block slices 2 or 3.
 2. **Supplied files as `inputs`** (settled for slice 3 in "Slice 3 design decisions" below, 2026-12-22; the remaining gap is the unspelled `clo schema plugin` answer, returned as an open question there). Read for slice 3: the caller contract O2/F3 settles the shape. `inputs` maps a declared input name from the plugin description (`clo schema plugin`) to a list of caller source paths, and the destination comes from the description, never the caller. So the form must offer the declared inputs and assign each supplied file to one, and the old `workflow.json`/`input/<name>` destinations do not go in the request. Which declared inputs comfy-opt publishes is not in a fixture; the designer builds the fake `clo schema plugin` answer from the plugin contract, and anything the contract cannot settle returns to the lead. Original note: The contract maps a declared input name to caller paths, and the caller states no destination. Slice 2 sends no `inputs`. Slice 3 settles this from `clo schema plugin` and the plugin contract before it builds the final request, and returns the gap to the lead if the contract cannot settle it.
 
 ## Decisions the next features read
@@ -60,10 +60,24 @@ The shape of the `clo schema plugin` answer is not spelled. The plugin contract 
 - **The removal warning names no objective.** A change draft has no objective (slice 2), so the "Removed rows" and every-image warnings name the summaries that go and nothing else.
 - **Architecture.** `docs/architecture.md` says Approve & Go calls the builder, and states that the shape of the `clo schema plugin` answer and the file error path `inputs.<name>[<i>]` are Trellis's reading, not confirmed by Optimus. The plan's slice states are corrected in the feature's retirement, not here.
 
+### Slice 5 design decisions (corrective, issue #387)
+
+From the lead's direction review of PR #386: a control the operator can set must reach Optimus (PRD D1, "exactly what the operator sees").
+
+- **No Value control on a change draft.** `RowValue` is removed from the form for every kind, whatever the kind's bounds or allowed values. The row keeps its type, question, "must be true for every image" and remove controls. The kind's `units` text that sat beside the number goes with it.
+- **The value is still stored, never shown, never sent.** `Row.value`, `RowEdit.value` and the card view's `value` stay as they are, so the exploration draft (PRD D4) can give the value a home without a migration. The form round-trips the stored value untouched in its save; changing a row's type still clears it. `change_request.py` is untouched: it never read `value`.
+- **The agent cannot set it.** `CardRow` in `write_card` drops `value`. The arguments forbid unknown fields, so a row with a `value` is refused naming `rows.<n>.value`, and the stored draft is unchanged. A row the agent writes holds a null `value`: a write replaces all rows, and no row made now carries a value. The `write_card` description says a change's rows have no value; the rows field says what the rows are. An experiment card has no rows and is untouched.
+- **Wording.** "the questions the operator scores the result by" becomes "how to judge it" wording in the rows field description (PRD D1).
+- **R4, how a visible control is checked against the request.** The request is built from the stored draft and only the browser knows which controls are visible, so the check is two tests that share one list, `SENT_FORM_FIELDS`: `change`, `context`, `sample_count`, `rows[].kind_id`, `rows[].text`, `rows[].every_image`, `files[].input`.
+  - `web/src/ChangeDraft.test.tsx` ("every control the form shows saves a field the request carries") sets every control the form shows to a new value, one at a time, and collects the fields of the saved form that each change altered. Any field outside the list fails it. It finds the controls from the page, so a control added later is exercised without editing the test.
+  - `tests/test_approve_and_go.py` sets each listed field to a marker, has Approve & Go send the request through the fake `clo`, and asserts each marker is in the request and a stored row value is not. It holds the same list, so a field added to the web list and not carried by the request fails here.
+  - A new visible control must either save one of the listed fields or have its field added to both lists with the request carrying it. The second test is a regression guard and passes on the base: only the web test is red.
+- **Not changed.** The story and PRD text stay (the planner proposes the PRD amendment). The error table, validation and the request builder are unchanged.
+
 ## Review follow-ups not fixed
 
 - A change is found after a restart by its recorded pid alone, so a reused pid could show a refused draft as running; between a success document and the next one-second settle a direct second Approve & Go could send the change again. "Change and live card" replaces this following.
 - `read_success` needs the whole stdout of `clo change` to be one JSON document; extra output after a success would show as `no_answer` though a commit landed.
-- A row's `value` is not sent. The every-image flag stores the choice; its `target_conditions` form belongs to the exploration draft (PRD D4).
+- A row's `value` is stored, not shown and not sent (slice 5 removed the control that showed it). The every-image flag stores the choice; its `target_conditions` form belongs to the exploration draft (PRD D4).
 - The `clo schema plugin` answer shape and the file error path `inputs.<name>[<i>]` are Trellis's reading, confined to `Optimus.plugin_inputs` and `field_of`; Optimus should confirm both.
 - Refused-card derivation repeats the row-kinds and rubric reads each second.
