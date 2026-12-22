@@ -1,6 +1,6 @@
 # Trellis product requirements
 
-**Draft for the owner's review.** Where this draft and an older Trellis document disagree, this draft states the direction. It becomes the authority on approval.
+**Approved by the owner on 2026-12-21 as the product direction; the open questions at the end stay open.** Where this document and an older Trellis document disagree, this document states the direction. The older documents are retired or reconciled separately.
 
 Trellis is a local GUI and helper over a Git repository that Optimus works on, in the way a Git client is a view over Git. Branches form a tree. Each branch, main included, is a conversation thread, and each commit Optimus records is a card showing the change and its outputs. A Studio agent translates the operator's requests into drafts of Optimus operations. The operator decides what to run, what to keep and what to discard.
 
