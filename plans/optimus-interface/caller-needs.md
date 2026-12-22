@@ -36,7 +36,7 @@ Sources read: Optimus `docs/PRD.md` and `docs/plugin-contract.md` at Optimus com
 
 | ID | Trellis needs | Optimus source | Status | What is needed |
 |---|---|---|---|---|
-| X20 | One final success document on stdout, a structured error on stderr, progress apart from both | C2 | Met | Behavior stated. Needs the document shapes in the schema (X10) and a version field Trellis can refuse when it does not recognize the major version. |
+| X20 | One final success document on stdout, a structured error on stderr, progress apart from both | C2 | Met | Behavior stated. Needs the document shapes in the schema (X10). |
 | X21 | Distinguish refusal, directed abandonment, halt and interruption | C2 exit codes 1, 2, 130 | Ambiguous | Exit 1 covers both a refusal and a change abandonment, so Trellis must read the stderr code. Needs the full list of stable codes in the schema, in one letter case (the PRD writes `TARGET_MOVED` and `change_abandoned`), and each code's category. |
 | X22 | The lesson of an abandoned change | F2 "return any lesson with the failure result without making a commit" | Ambiguous | C2 puts errors on stderr "with no success document", so there is nowhere defined for the lesson. Needs the lesson inside the structured error. |
 | X23 | Stop reasons, target status and outcome words as closed sets | S1, S3, F2 | Ambiguous | The words are in prose (budget exhausted, target met, strategic stop; met, unmet, inconclusive, none; unscored). Needs them as enumerations in the schema, so Trellis maps each to wording without guessing. |

@@ -58,7 +58,7 @@ Trellis runs in one trust domain, as Optimus does. The operator's configured mod
 
 **B1 · Essential · A branch is a conversation.** Source: Direction, Current. Each branch has its own thread with the Studio agent, keyed by an identifier Trellis makes and never by branch name, so recreating a name never reads an earlier thread. A branch made from a card shares its parent's thread up to that card: the child reads the parent's entries that precede the first message sent after the card's commit time, then its own. Nothing is copied. Deleting a branch removes its thread unless a child still reads it. Branches form a tree shown from Git ancestry.
 
-**B2 · Essential · No branch is special.** Source: Direction. Trellis contains no rule keyed on a branch's name. Any branch can take a change, an exploration, an integration and an apply. A project is recognized and opened without reference to a branch name, and a branch is deleted or renamed under the same rules whatever its name, except those Git itself imposes, such as refusing to delete a checked-out branch. The only constraint on any branch is that one operation runs in the project at a time.
+**B2 · Essential · No branch is special.** Source: Direction. Trellis contains no rule keyed on a branch's name. Any branch can take a change, an exploration, an integration and an apply. A project is recognized and opened without reference to a branch name, and a branch is deleted or renamed under the same rules whatever its name, except those Git itself imposes, such as refusing to delete a checked-out branch. The one Trellis rule that names a branch is **no exploration on Main**: Trellis refuses to draft an exploration whose target is the branch named `main`, and tells the operator to branch first. Optimus has no such rule and the operator's own `clo` use is unaffected, so the rule lives in Trellis only and in one place (open question U11). Apart from that rule, the only constraint on any branch is that one operation runs in the project at a time.
 
 **B3 · Contract · Branching only branches.** Source: Direction. **Branch from here** on a card creates a branch at that card's commit, with a proposed, editable name, selects it and starts its thread. It starts no operation. On any branch the next step is a change or an exploration, chosen by the operator.
 
@@ -72,7 +72,7 @@ Trellis runs in one trust domain, as Optimus does. The operator's configured mod
 
 **K2 · Contract · The change card.** Source: Optimus O2, G1, M1. A change card shows the request, the hypothesis when one was supplied, the diff, the rubric that applied and each output with its observations, any summaries Optimus computed with their coverage, and the lesson or the reason there is none. It shows an outcome as recorded: completed, unscored (output exists, no requested measurement succeeded) or abandoned. An unscored card says so and shows the reason, never a zero. With an empty rubric the card shows the outputs and any lesson, and nothing resembling a score, rank or verdict.
 
-**K3 · Contract · The exploration card.** Source: Direction, Optimus G1, S1, S3. An exploration card groups the tries of one `clo optimize` run. It shows the goal, the target condition when there is one, the limits, each try as a nested try card in order, abandoned tries included with their stage and reason, and, once the search has ended, the stop reason and target status as Optimus recorded them. It shows no combined score and marks no try as best. While running it is expanded. Once applied, it is collapsed by default to the goal and the merged result and can be expanded to every try, including after the optimization branch is gone (open question U6).
+**K3 · Contract · The exploration card.** Source: Direction, Optimus G1, S1, S3. An exploration card groups the tries of one `clo optimize` run. It shows the goal, the target condition when there is one, the limits, each try as a nested try card in order, abandoned tries included with their stage and reason, and, once the search has ended, the stop reason and target status as Optimus recorded them. It shows no combined score and marks no try as best. While running it is expanded. Once applied, it is collapsed by default to the goal and the merged result and can be expanded to every try, including after the optimization branch is gone. On Main this collapse is the default view; whether other branches collapse the same way is open (U6).
 
 **K4 · Essential · Every try is kept and in order.** Source: Direction, Optimus G1. Each try is a commit, and Trellis lists every try of an exploration in the order Optimus recorded, whether or not it was selected. An exploration that applies an earlier try still shows the later ones.
 
@@ -86,11 +86,11 @@ Trellis runs in one trust domain, as Optimus does. The operator's configured mod
 
 ## Drafts
 
-**D1 · Essential · The editable change draft.** Source: Direction. The Studio agent pre-fills the draft of the open card on a branch from the conversation. The operator edits it directly. The draft has: the instruction the builder receives (open question U2), the rubric as one row per question, the image count, and the files supplied with the change. Submit calls `clo change` with exactly what the operator sees. After Submit the card is read-only. The draft is saved outside Git and survives a restart. The Studio agent may rewrite a draft until it is submitted, but never overwrites a field the operator edited since the agent last wrote it (open question U3).
+**D1 · Essential · The editable change draft.** Source: Direction. The Studio agent pre-fills the draft of the open card on a branch from the conversation. The operator edits it directly. The draft has: the instruction the builder receives (open question U2), the rubric as one row per question, the image count, and the files supplied with the change. The submit control reads **Approve & Go**. It calls `clo change` with exactly what the operator sees. After it the card is read-only. The draft is saved outside Git and survives a restart. The Studio agent may rewrite a draft until it is submitted, but never overwrites a field the operator edited since the agent last wrote it (open question U3).
 
 **D2 · Contract · Rows come from the schema.** Source: Direction, Optimus C1. Each rubric row is rendered from the schema Optimus publishes: a type chosen from a dropdown of the types the plugin offers, a value control that fits the type (a bounded number control, or a dropdown of the allowed values), a control to remove the row and a control to add one. Trellis holds no hand-maintained copy of any domain model. A request is validated by Optimus before submission, and its error is shown on the field with Optimus's words. The draft starts from the branch's rubric at its tip, and the rubric stays a document in the branch, not part of the request. The next draft is seeded from the rubric as the last completed card left it (Optimus M1).
 
-**D3 · Contract · Image count.** Source: Direction. Each draft has an image count. It defaults to the project default and the operator can override it for that draft. The effective count is shown before Submit. The home of the project default is open (U4).
+**D3 · Contract · Image count.** Source: Direction. Each draft has an image count. It defaults to the project default (4 today) and the operator can override it for that draft. The effective count is shown before Submit. The home of the project default is open (U4).
 
 **D4 · Contract · The exploration draft.** Source: Direction. An exploration draft has: the goal in words, objectives with a direction (maximize or minimize) where Optimus supports it, the image count per try, the maximum number of tries, an option to stop early when every check passes (expressed as the target condition Optimus defines), an optional idea for the first try, and the rubric rows of D2. Submit calls `clo optimize`. An exploration cannot be drafted when another operation is running.
 
@@ -120,8 +120,6 @@ Trellis runs in one trust domain, as Optimus does. The operator's configured mod
 
 **R4 · Contract · Optimus's words.** Source: Current, Optimus C2. A refusal, a failure or a halt reaches the operator in Optimus's own words, with its code, stage and recovery guidance, never a paraphrase. Trellis distinguishes a refusal, a directed abandonment, a halt and an interruption by Optimus's codes and exit statuses, not by parsing prose.
 
-**R5 · Contract · Versions.** Source: Optimus C1, C2. Trellis checks the schema version Optimus reports and refuses, with a clear message, a major version it does not know.
-
 ## The Studio agent
 
 **A1 · Essential · The agent drafts and explains.** Source: Direction, Current. The Studio agent works on the branch the operator is on. It reads cards, their requests, hypotheses, diffs, observations and images, the artifact and the rubric at any commit, and attachments. It writes one thing: the branch's open draft. It does not submit, apply, discard, continue, stop, branch, delete or edit any file or Git ref. Its refusals are results it can act on, never exceptions.
@@ -141,6 +139,12 @@ Trellis runs in one trust domain, as Optimus does. The operator's configured mod
 **P3 · Contract · Settings and limits.** Source: Optimus N1, C1. Trellis passes through its environment the endpoints and models Optimus and the plugin need and reads the effective limits (tries, retries, repairs, time) from Optimus before work, showing them on the draft. Trellis does not own a second copy of those limits (open question U4).
 
 **P4 · Essential · Local only.** Source: Current. The server binds to loopback and refuses any request whose client address, `Host` or `Origin` is not loopback. No credential is stored by Trellis.
+
+## Workspace polish
+
+**W1 · Contract · Panel controls.** Source: Direction. Each panel's collapse chevron sits in that panel's title bar, not floating over its content.
+
+**W2 · Contract · Send and Stop.** Source: Direction. While an operation runs in the conversation's branch, the Send control becomes Stop and interrupts the operation (S4). There is no second button beside it. When nothing runs, it is Send again.
 
 ## Product evidence and acceptance
 
@@ -163,6 +167,8 @@ Scenarios exercise interactions isolated requirements cannot establish. Scripted
 | T13 · Partial evidence | Open a card whose image file is missing and one whose analysis failed | The card shows the reason and its other evidence. Unavailable is not zero or empty. |
 | T14 · No special branch | Repeat T1, T4, T6 and T9 on a branch named anything, after renaming the project's first branch | Behavior is identical. |
 | T15 · No authority | Search the interface for rank, best, eligible, accepted, qualified and score-derived marks | None is created by Trellis. Every state shown is a recorded one. |
+| T17 · Panel polish | Collapse and expand each panel, then start a run | The chevron is in each panel's title bar. During the run Send reads Stop and there is no extra button. |
+| T18 · No exploration on Main | Ask for an exploration on `main`, then branch from its card and ask again | The first is refused with words telling the operator to branch first. The second is accepted. Nothing else in Trellis depends on the name. |
 | T16 · Agent limits | Ask the agent to submit, apply, discard or run a command | Each is refused with words that point the operator at the control. No state changes. |
 
 ## Open questions and risks
@@ -176,7 +182,8 @@ Recommendations describe the proposed default. They do not authorize implementat
 | U3 | What stops the agent overwriting an operator's edit? There is no revision check today. | Recommend a draft revision the agent must quote when it writes, and a refusal that tells it to re-read the draft. |
 | U4 | Where does the project default image count live? Policy files are Optimus's. | Recommend Optimus's configuration, so validation and execution agree (Optimus C1). Trellis writes none of it. |
 | U5 | May the agent submit on the operator's behalf when asked in chat ("go")? | Recommend no (D6). The agent drafts and points at the control. |
-| U6 | Does collapse-on-apply apply on every branch or only on the project's first? | Recommend every branch, since no branch is special (B2). |
+| U6 | Does collapse-on-apply apply on every branch or only on Main? | The brief says Main. Recommend every branch, since only one rule names a branch (B2). |
+| U11 | The brief's rule is "no exploration on Main", and an integration into Main is an exploration with Main as its target (D5). Does the rule block integrating into Main? | Recommend the rule blocks a plain exploration draft only and an integration draft may target Main, since integration is how work reaches Main. Otherwise there is no route into Main except a change. |
 | U7 | Does an exploration's target condition appear as one control ("stop when every check passes") or as an editable condition? | Depends on Optimus X5, X52. Recommend the single control first. |
 | U8 | Is a card's rubric row a question only, or a question with its summary and condition? | Depends on Optimus X52. Recommend one row per question with an optional "must be true for every image" flag only if Optimus defines it as a mechanical condition. |
 | U9 | Must Trellis keep reading comfy-opt's manifest for images until Optimus offers evidence resolution (Optimus X60)? | Recommend keeping it behind one reader and removing it when the call exists. |
