@@ -47,9 +47,8 @@
         </li>
         <li class="slice" id="s-draft" data-state="proposed">
           <h3>Editable change draft</h3>
-          <p>The Studio agent's draft is a form the operator edits: the instruction, optional context, rubric rows rendered from Optimus's schema and row kinds, the image count Optimus reports as effective, and the files supplied. Optimus validates it and its corrections appear on the fields. The submit control is <strong>Approve &amp; Go</strong>. PRD D1, D2, D3, A4.</p>
+          <p>The Studio agent's draft is a form the operator edits, with "what to change" (the instruction) and "how to judge it" (rubric rows rendered from Optimus's schema and row kinds, each boolean row with a "must be true for every image" flag), optional context, the image count Optimus reports as effective, and the files supplied. The form is read-only while the agent replies. Optimus validates it and its corrections appear on the fields. The submit control is <strong>Approve &amp; Go</strong>. PRD D1, D2, D3, A4.</p>
           <aside>
-            <p class="awaits"><a href="#d-goal">What a change draft's goal is</a>, <a href="#d-overwrite">How the agent avoids overwriting an edit</a></p>
             <p class="awaits"><a href="#l-opt-change">Optimus change, records, history, status and evidence</a> to validate against a real project</p>
           </aside>
         </li>
@@ -72,10 +71,10 @@
 
     <li class="slice" id="s-explore" data-state="proposed">
       <h3>Explorations within a branch</h3>
-      <p>On any branch except Main the operator drafts an exploration with a goal, scope, budget and stop condition, watches its tries arrive, stops or continues it, selects one try, applies it or discards the lot. The merged exploration collapses to its goal and result and expands to every try. Trellis refuses an exploration on Main and says to branch first. PRD D4, K3, K4, S1 to S4, B2, B4.</p>
+      <p>On any branch except Main the operator drafts an exploration with a goal, scope, budget and one "stop when every check passes" control, watches its tries arrive, stops or continues it, selects one try, applies it or discards the lot. The merged exploration collapses to its goal and result and expands to every try. Trellis refuses an exploration on Main and says to branch first. PRD D4, K3, K4, S1 to S4, B2, B4.</p>
       <aside>
         <p class="requires"><a href="#s-change">Change and live card on the redesigned Optimus</a></p>
-        <p class="awaits"><a href="#l-opt-optimize">Optimus optimize, continue and apply</a>, <a href="#d-stop-control">How the stop condition is edited</a></p>
+        <p class="awaits"><a href="#l-opt-optimize">Optimus optimize, continue and apply</a></p>
       </aside>
     </li>
 
@@ -84,15 +83,14 @@
       <ol>
         <li class="slice" id="s-integrate" data-state="proposed" data-tentative>
           <h3>Integrate into any branch</h3>
-          <p>The operator integrates a card or branch into the tip of any branch as an exploration there, with a reference example from the source and a choice for each rubric conflict. Nothing changes the target until Apply. PRD D5, B3.</p>
+          <p>The operator integrates a card or branch into the tip of any branch as an exploration there, Main included, with a reference example from the source and a choice for each rubric conflict. Nothing changes the target until Apply. PRD D5, B3.</p>
           <aside>
             <p class="requires"><a href="#s-explore">Explorations within a branch</a></p>
-            <p class="awaits"><a href="#d-main-integrate">Whether an integration may target Main</a></p>
           </aside>
         </li>
         <li class="slice" id="s-more" data-state="proposed" data-tentative>
           <h3>Generate more</h3>
-          <p>The operator asks for more outputs from a card. They appear as a labelled batch with their own observations, the card stays unchanged, and Optimus's combined view can be shown beside it. PRD S5, T10.</p>
+          <p>The operator asks for more outputs from a card. The card then shows Optimus's combined view by default, each batch expands to its own labelled outputs and observations, and the card's recorded outputs stay unchanged. PRD S5, T10.</p>
           <aside>
             <p class="requires"><a href="#s-change">Change and live card on the redesigned Optimus</a></p>
             <p class="awaits"><a href="#l-opt-run">Optimus run and batches</a>, <a href="#l-copt-port">the comfy-opt port</a> for a sample sequence that gives different images</p>
@@ -101,45 +99,6 @@
       </ol>
     </li>
 
-    <li class="decision" id="d-goal">
-      <h3>What is a change draft's "goal"?</h3>
-      <p>PRD question U2. Optimus's change takes an instruction as its only statement of intent and no goal.</p>
-      <ul class="options">
-        <li data-recommended><strong>Two fields.</strong> "What to change" is the instruction and "how to judge it" is the rubric rows. <span class="then">The draft form is built as in the PRD.</span></li>
-        <li><strong>One field called goal.</strong> <span class="then">It would have to be sent as the instruction, and the form hides that the rubric is judged separately.</span></li>
-      </ul>
-      <aside><p class="affects"><a href="#s-draft">Editable change draft</a></p></aside>
-    </li>
-
-    <li class="decision" id="d-overwrite">
-      <h3>How does the agent avoid overwriting an operator's edit?</h3>
-      <p>PRD question U3. There is no revision check today.</p>
-      <ul class="options">
-        <li data-recommended><strong>The agent quotes a draft revision.</strong> A stale write is refused with words that tell it to re-read the draft. <span class="then">The draft store gains a revision.</span></li>
-        <li><strong>The agent writes only fields the operator has not touched.</strong> <span class="then">Needs per-field edit tracking.</span></li>
-      </ul>
-      <aside><p class="affects"><a href="#s-draft">Editable change draft</a></p></aside>
-    </li>
-
-    <li class="decision" id="d-stop-control">
-      <h3>How is an exploration's stop condition edited?</h3>
-      <p>PRD questions U7 and U8. Optimus takes mechanical conditions on a declared summary, relative conditions and interpretive conditions in words.</p>
-      <ul class="options">
-        <li data-recommended><strong>One control, "stop when every check passes".</strong> Each boolean row gets a "must be true for every image" flag that adds its summary and condition. <span class="then">The first exploration draft is small.</span></li>
-        <li><strong>Editable conditions.</strong> <span class="then">The draft exposes summaries and condition types, and the form grows.</span></li>
-      </ul>
-      <aside><p class="affects"><a href="#s-explore">Explorations within a branch</a></p></aside>
-    </li>
-
-    <li class="decision" id="d-main-integrate">
-      <h3>May an integration target Main?</h3>
-      <p>PRD question U11. "No exploration on Main" is a Trellis rule, and an integration is an exploration whose target is the branch.</p>
-      <ul class="options">
-        <li data-recommended><strong>Allow it.</strong> The rule blocks a plain exploration draft only. <span class="then">Integration is how work reaches Main without a change.</span></li>
-        <li><strong>Block it.</strong> <span class="then">Main receives only changes and applies from branches, so integrating into Main means branching first.</span></li>
-      </ul>
-      <aside><p class="affects"><a href="#s-integrate">Integrate into any branch</a></p></aside>
-    </li>
   </ol>
 
   <details class="landed"><summary>Completed work</summary><ol>
