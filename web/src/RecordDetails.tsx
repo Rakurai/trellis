@@ -1,4 +1,5 @@
-import { Alert, Box, CircularProgress, Typography } from "@mui/material";
+import { Box, CircularProgress, Typography } from "@mui/material";
+import { FailureAlert, FailureBlock } from "./FailureBlock";
 import { Part } from "./Part";
 import { type RecordDetail, useRecordDetail } from "./queries";
 import { mono } from "./theme";
@@ -18,11 +19,26 @@ function answerText(observation: RecordDetail["observations"][number]): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
+/** An output's image from the studio's URL, or the state Optimus reported for it, as recorded. */
+function OutputImage({ output }: { output: RecordDetail["outputs"][number] }) {
+  const { image } = output;
+  if (image.status === "available") {
+    return <Box component="img" src={image.url} alt={`Output ${output.output_id}`} sx={{ maxWidth: "100%", maxHeight: 360, objectFit: "contain", alignSelf: "flex-start" }} />;
+  }
+  if (image.status === "unavailable") return <Typography sx={{ fontSize: 13 }}>{`Image unavailable: ${image.outcome}`}</Typography>;
+  return (
+    <Box>
+      <Typography sx={{ fontSize: 13 }}>Image not resolved.</Typography>
+      <FailureBlock message={image.message} optimus={image.optimus} />
+    </Box>
+  );
+}
+
 /** Request, hypothesis, intervention, every answer, summaries, lesson, the difference and the rubric, read when the details open. */
 export function Details({ commit }: { commit: string }) {
   const detail = useRecordDetail(commit);
   if (detail.isPending) return <CircularProgress size={18} aria-label="Loading details" />;
-  if (detail.isError) return <Alert severity="error">{detail.error.message}</Alert>;
+  if (detail.isError) return <FailureAlert error={detail.error} />;
   const record = detail.data;
   const questions = new Map((record.rubric?.questions ?? []).map((question) => [question.question_id, question.text ?? question.question_id]));
   const observationLine = (observation: RecordDetail["observations"][number]) => {
@@ -49,6 +65,7 @@ export function Details({ commit }: { commit: string }) {
         const own = record.observations.filter((observation) => observation.subject.output_id === output.output_id);
         return (
           <Part key={output.output_id} name={`Output ${output.output_id}`}>
+            <OutputImage output={output} />
             {own.length === 0 && <Typography sx={{ fontSize: 13 }}>No observations.</Typography>}
             {own.map((observation, position) => <Typography key={position} sx={{ fontSize: 13 }}>{observationLine(observation)}</Typography>)}
           </Part>

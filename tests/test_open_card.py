@@ -9,11 +9,10 @@ from pathlib import Path
 
 import yaml
 
-from card_support import GOAL, agent_writes, card_arguments, cards, open_card, submit, wait_for_state
+from card_support import GOAL, agent_writes, card_arguments, card_view, new_commits, open_card, submit, wait_for_state
 from clo_support import FakeClo, wait_until
 from conftest import git, make_project
 from fake_agent import FakeAgent
-from fake_clo import PNG
 from studio_server import Studio
 from thread_support import attach
 from trellis_studio.optimus import Optimus
@@ -48,13 +47,9 @@ def test_submit_runs_one_command_with_the_branch_instruction_goal_and_first_poli
     assert isinstance(files, dict) and set(files) == {"goal.yaml", "clo/policy.yaml"}
     assert "name: red" in files["goal.yaml"] and "a lighthouse" in files["goal.yaml"]
     assert "max_iterations: 8" in files["clo/policy.yaml"]
-    page = cards(studio.http)
-    (card,) = page["cards"]
-    assert card["title"] == "Make it red" and page["open"] is None
-    assert page["last_run"]["stop_reason"] == "Reached the goal"
-    image = studio.http.get(card["outputs"][0]["image"]["url"])
-    assert (image.status_code, image.content) == (200, PNG)
-    assert git(project, "status", "--porcelain") == ""
+    view = card_view(studio.http)
+    assert view["open"] is None and view["last_run"]["stop_reason"] == "Reached the goal"
+    assert new_commits(project) == 1 and git(project, "status", "--porcelain") == ""
 
 
 def test_the_first_policy_names_the_analyst_only_when_both_its_settings_are_set() -> None:
@@ -97,7 +92,7 @@ def test_the_policy_is_supplied_only_while_the_branch_has_none(
 def test_submit_is_refused_while_a_run_holds_the_project_and_the_running_card_shows_its_progress(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
-    studio, agent, _ = started(start_server, tmp_path)
+    studio, agent, project = started(start_server, tmp_path)
     fake_clo.script(optimize=[{"do": "commit"}, {"do": "hold"}])
     agent_writes(studio, agent, card_arguments())
     submit(studio.http).raise_for_status()
@@ -120,7 +115,7 @@ def test_submit_is_refused_while_a_run_holds_the_project_and_the_running_card_sh
 def test_a_run_that_ends_with_clos_error_leaves_a_failed_card_with_that_error_and_submit_again_runs_it_again(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
-    studio, agent, _ = started(start_server, tmp_path)
+    studio, agent, project = started(start_server, tmp_path)
     fake_clo.script(optimize=[{"do": "fail", "code": "ENDPOINT_UNCONFIGURED", "message": "No endpoint."}])
     agent_writes(studio, agent, card_arguments())
     submit(studio.http).raise_for_status()
@@ -132,13 +127,13 @@ def test_a_run_that_ends_with_clos_error_leaves_a_failed_card_with_that_error_an
     fake_clo.script()
     submit(studio.http).raise_for_status()
     wait_for_state(studio.http, None)
-    assert len(cards(studio.http)["cards"]) == 1 and len(fake_clo.calls("clo", "optimize")) == 2
+    assert new_commits(project) == 1 and len(fake_clo.calls("clo", "optimize")) == 2
 
 
 def test_stop_interrupts_the_run_and_keeps_the_cards_it_made(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
-    studio, agent, _ = started(start_server, tmp_path)
+    studio, agent, project = started(start_server, tmp_path)
     fake_clo.script(optimize=[{"do": "commit"}, {"do": "hold"}])
     agent_writes(studio, agent, card_arguments())
     submit(studio.http).raise_for_status()
@@ -149,7 +144,7 @@ def test_stop_interrupts_the_run_and_keeps_the_cards_it_made(
 
     assert stopped.status_code == 202
     assert failed is not None and failed["error"]["code"] == "interrupted" and failed["new_cards"] == 1
-    assert len(cards(studio.http)["cards"]) == 1
+    assert new_commits(project) == 1
     assert studio.http.post("/api/project/branches/main/card/stop").status_code == 409
 
 
@@ -189,7 +184,7 @@ def test_a_reopened_studio_finds_a_run_it_did_not_start_still_running_and_then_d
     assert submit(second.http).status_code == 409
     fake_clo.release()
     wait_for_state(second.http, None)
-    assert len(cards(second.http)["cards"]) == 1
+    assert new_commits(project) == 1
 
 
 def test_a_reopened_studio_after_a_crash_shows_the_card_failed_and_submit_runs_it_again(
@@ -211,7 +206,7 @@ def test_a_reopened_studio_after_a_crash_shows_the_card_failed_and_submit_runs_i
     fake_clo.script()
     submit(second.http).raise_for_status()
     wait_for_state(second.http, None)
-    assert len(cards(second.http)["cards"]) == 1
+    assert new_commits(project) == 1
 
 
 def test_an_experiment_runs_with_the_experiment_flag_and_the_unchanged_instruction_when_the_idea_is_empty(
@@ -229,8 +224,7 @@ def test_an_experiment_runs_with_the_experiment_flag_and_the_unchanged_instructi
     assert isinstance(argv, list) and "--experiment" in argv
     assert argv[argv.index("--branch") + 1] == "red"
     assert argv[argv.index("--instruction") + 1] == "Render the workflow unchanged."
-    assert [c["title"] for c in cards(studio.http, "red")["cards"]] == ["Render the workflow unchanged."]
-    assert cards(studio.http, "main")["cards"] == []
+    assert (new_commits(project, "red"), new_commits(project, "main")) == (1, 0)
 
 
 def test_the_files_a_card_names_are_passed_by_destination_and_a_ui_export_arrives_converted(

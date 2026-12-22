@@ -90,18 +90,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/project/branches/{branch}/cards": {
+    "/api/project/branches/{branch}/card": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Branch Cards */
-        get: operations["branch_cards_api_project_branches__branch__cards_get"];
+        /** Branch Card */
+        get: operations["branch_card_api_project_branches__branch__card_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Cancel */
+        delete: operations["cancel_api_project_branches__branch__card_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -141,6 +142,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/records/{commit}/outputs/{output_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Record Image */
+        get: operations["record_image_api_project_records__commit__outputs__output_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/explorations/{optimization_id}": {
         parameters: {
             query?: never;
@@ -150,40 +168,6 @@ export interface paths {
         };
         /** Exploration */
         get: operations["exploration_api_project_explorations__optimization_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/cards/{sha}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Card */
-        get: operations["card_api_project_cards__sha__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/cards/{sha}/images/{number}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Card Image */
-        get: operations["card_image_api_project_cards__sha__images__number__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -221,23 +205,6 @@ export interface paths {
         /** Stop */
         post: operations["stop_api_project_branches__branch__card_stop_post"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/branches/{branch}/card": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Cancel */
-        delete: operations["cancel_api_project_branches__branch__card_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -370,15 +337,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** Abandoned */
-        Abandoned: {
-            /** Reason */
-            reason: string;
-            /** Stage */
-            stage: string | null;
-            /** Attempts */
-            attempts: number | null;
-        };
         /**
          * AbandonedMember
          * @description A try Optimus gave up on, with why.
@@ -460,22 +418,6 @@ export interface components {
             /** Size */
             size: number;
         };
-        /** AvailableImage */
-        AvailableImage: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "available";
-            /**
-             * Media Type
-             * @default image/png
-             * @constant
-             */
-            media_type: "image/png";
-            /** Url */
-            url: string;
-        };
         /** Axis */
         Axis: {
             /**
@@ -521,122 +463,6 @@ export interface components {
             running: boolean;
             /** Approvable */
             approvable: boolean;
-        };
-        /** Card */
-        Card: {
-            /** Sha */
-            sha: string;
-            /** Parent */
-            parent: string | null;
-            /**
-             * Time
-             * Format: date-time
-             */
-            time: string;
-            /** Title */
-            title: string;
-            /**
-             * Outcome
-             * @enum {string}
-             */
-            outcome: "measured" | "unscored" | "abandoned";
-            /** Request */
-            request: string;
-            /** Hypothesis */
-            hypothesis: string;
-            /** Result */
-            result: string;
-            /** Lesson */
-            lesson: string;
-            /** Metrics */
-            metrics: {
-                [key: string]: number;
-            };
-            /** Constraints */
-            constraints: {
-                [key: string]: string;
-            };
-            /** Eligible */
-            eligible: boolean;
-            abandoned: components["schemas"]["Abandoned"] | null;
-            /** Outputs */
-            outputs: components["schemas"]["CardOutput"][];
-            images_unavailable: components["schemas"]["UnavailableImage"] | null;
-        };
-        /** CardDetail */
-        CardDetail: {
-            /** Sha */
-            sha: string;
-            /** Parent */
-            parent: string | null;
-            /**
-             * Time
-             * Format: date-time
-             */
-            time: string;
-            /** Title */
-            title: string;
-            /**
-             * Outcome
-             * @enum {string}
-             */
-            outcome: "measured" | "unscored" | "abandoned";
-            /** Request */
-            request: string;
-            /** Hypothesis */
-            hypothesis: string;
-            /** Result */
-            result: string;
-            /** Lesson */
-            lesson: string;
-            /** Metrics */
-            metrics: {
-                [key: string]: number;
-            };
-            /** Constraints */
-            constraints: {
-                [key: string]: string;
-            };
-            /** Eligible */
-            eligible: boolean;
-            abandoned: components["schemas"]["Abandoned"] | null;
-            /** Outputs */
-            outputs: components["schemas"]["CardOutput"][];
-            images_unavailable: components["schemas"]["UnavailableImage"] | null;
-            /** Diff */
-            diff: string;
-            /** Diff Truncated */
-            diff_truncated: boolean;
-            /** Goal Yaml */
-            goal_yaml: string | null;
-        };
-        /** CardOutput */
-        CardOutput: {
-            /** Scores */
-            scores: {
-                [key: string]: number;
-            } | null;
-            /** Checks */
-            checks: components["schemas"]["RecordedCheck"][];
-            /** Detections */
-            detections: {
-                [key: string]: "present" | "absent" | "not_judged";
-            } | null;
-            /** Missing Evidence */
-            missing_evidence: components["schemas"]["RecordedMissingEvidence"][] | null;
-            /** Error */
-            error: string | null;
-            /** Image */
-            image: components["schemas"]["AvailableImage"] | components["schemas"]["UnavailableImage"];
-        };
-        /** CardsView */
-        CardsView: {
-            /** Cards */
-            cards: components["schemas"]["Card"][];
-            /** Has Older */
-            has_older: boolean;
-            open: components["schemas"]["OpenCard"] | null;
-            last_run: components["schemas"]["RunResult"] | null;
         };
         /** CreateBranchRequest */
         CreateBranchRequest: {
@@ -687,6 +513,7 @@ export interface components {
             kind: components["schemas"]["ErrorKind"];
             /** Message */
             message: string;
+            optimus?: components["schemas"]["OptimusFailure"] | null;
         };
         /**
          * ErrorKind
@@ -794,11 +621,49 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** ImageAvailable */
+        ImageAvailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "available";
+            /** Url */
+            url: string;
+            /** Media Type */
+            media_type: string;
+        };
         /**
-         * ImageUnavailableReason
-         * @enum {string}
+         * ImageUnavailable
+         * @description Optimus does not vouch for the image; `outcome` is its word, as written.
          */
-        ImageUnavailableReason: "not_recorded" | "missing_file" | "unsafe_path" | "identity_mismatch" | "unsupported_layout";
+        ImageUnavailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
+            /** Outcome */
+            outcome: string;
+            /** Media Type */
+            media_type: string;
+            /** Digest */
+            digest: string;
+        };
+        /**
+         * ImageUnresolved
+         * @description The image could not be asked about: the evidence call was refused or its answer was unusable.
+         */
+        ImageUnresolved: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unresolved";
+            /** Message */
+            message: string;
+            optimus?: components["schemas"]["OptimusFailure"] | null;
+        };
         /** Integrates */
         Integrates: {
             /** Sha */
@@ -859,6 +724,11 @@ export interface components {
             new_cards: number;
             error: components["schemas"]["RunError"] | null;
         };
+        /** OpenCardView */
+        OpenCardView: {
+            open: components["schemas"]["OpenCard"] | null;
+            last_run: components["schemas"]["RunResult"] | null;
+        };
         /** OperatorEntry */
         OperatorEntry: {
             /**
@@ -878,6 +748,21 @@ export interface components {
              */
             sent_at: string;
         };
+        /**
+         * OptimusFailure
+         * @description What Optimus's own error document said besides its message, which stays the error's message. The vocabularies
+         *     are open strings: Optimus may add to them.
+         */
+        OptimusFailure: {
+            /** Code */
+            code: string;
+            /** Category */
+            category: string;
+            /** Stage */
+            stage: string;
+            /** Guidance */
+            guidance: string;
+        };
         /** Output */
         Output: {
             /** Output Id */
@@ -886,6 +771,8 @@ export interface components {
             sample_id?: string | null;
             /** Media Type */
             media_type?: string | null;
+            /** Image */
+            image: components["schemas"]["ImageAvailable"] | components["schemas"]["ImageUnavailable"] | components["schemas"]["ImageUnresolved"];
         };
         /** ProjectView */
         ProjectView: {
@@ -973,16 +860,13 @@ export interface components {
             branch: string;
             /** Try Id */
             try_id?: string | null;
+            /** Execution Id */
+            execution_id?: string | null;
             request?: components["schemas"]["RecordRequest"] | null;
             /** Hypothesis */
             hypothesis?: string | null;
             /** Intervention */
             intervention?: string | null;
-            /**
-             * Outputs
-             * @default []
-             */
-            outputs: components["schemas"]["Output"][];
             /**
              * Observations
              * @default []
@@ -1001,6 +885,11 @@ export interface components {
             lesson_absent_reason?: string | null;
             diff?: components["schemas"]["Diff"] | null;
             rubric?: components["schemas"]["Rubric"] | null;
+            /**
+             * Outputs
+             * @default []
+             */
+            outputs: components["schemas"]["Output"][];
         };
         /** RecordPage */
         RecordPage: {
@@ -1015,30 +904,6 @@ export interface components {
             instruction?: string | null;
             /** Context */
             context?: string | null;
-        };
-        /**
-         * RecordedCheck
-         * @description One of an output's checks: its name, its status, and the reason the engine gave (`reason` is None when it gave
-         *     none, as for a passed check).
-         */
-        RecordedCheck: {
-            /** Name */
-            name: string;
-            /** Status */
-            status: string;
-            /** Reason */
-            reason?: string | null;
-        };
-        /**
-         * RecordedMissingEvidence
-         * @description Evidence an output lacked: the `kind` of evidence and the `target` it was wanted for, as written. An entry
-         *     about the whole output, such as `analyst_not_configured`, has no target.
-         */
-        RecordedMissingEvidence: {
-            /** Kind */
-            kind: string;
-            /** Target */
-            target?: string | null;
         };
         /**
          * ReplyState
@@ -1186,17 +1051,6 @@ export interface components {
             counts?: {
                 [key: string]: number;
             } | null;
-        };
-        /** UnavailableImage */
-        UnavailableImage: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "unavailable";
-            reason: components["schemas"]["ImageUnavailableReason"];
-            /** Message */
-            message: string;
         };
         /**
          * UnreadableRecord
@@ -1385,6 +1239,33 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     create_branch_api_project_branches_post: {
@@ -1438,6 +1319,24 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1503,14 +1402,20 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
-    branch_cards_api_project_branches__branch__cards_get: {
+    branch_card_api_project_branches__branch__card_get: {
         parameters: {
-            query?: {
-                before?: string | null;
-                limit?: number;
-            };
+            query?: never;
             header?: never;
             path: {
                 branch: string;
@@ -1525,8 +1430,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CardsView"];
+                    "application/json": components["schemas"]["OpenCardView"];
                 };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_project_branches__branch__card_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not Found */
             404: {
@@ -1598,13 +1550,31 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -1629,6 +1599,65 @@ export interface operations {
                     "application/json": components["schemas"]["RecordDetail"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    record_image_api_project_records__commit__outputs__output_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                commit: string;
+                output_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -1647,13 +1676,31 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -1678,15 +1725,6 @@ export interface operations {
                     "application/json": components["schemas"]["ExplorationDetail"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -1696,39 +1734,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-        };
-    };
-    card_api_project_cards__sha__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sha: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CardDetail"];
-                };
-            };
-            /** @description Not Found */
-            404: {
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1736,72 +1752,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Conflict */
-            409: {
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    card_image_api_project_cards__sha__images__number__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sha: string;
-                number: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/png": unknown;
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1883,53 +1840,6 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cancel_api_project_branches__branch__card_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                branch: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Not Found */
             404: {

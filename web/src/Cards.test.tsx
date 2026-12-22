@@ -44,7 +44,7 @@ test("older cards load by next_before, above the cards already shown, and are ne
 });
 
 test("opening a card reads its record: request, intervention, each answer as recorded, summaries with coverage and the lesson", async () => {
-  const output = (id: string) => ({ output_id: id, sample_id: `s-${id}`, media_type: "image/png" });
+  const output = (id: string) => ({ output_id: id, sample_id: `s-${id}`, media_type: "image/png", image: { status: "available", media_type: "image/png", url: `/api/project/records/${change.commit}/outputs/${id}/image` } });
   const answer = (output_id: string, fields: Record<string, unknown>) => ({ subject: { execution_id: "exec-7", sample_id: `s-${output_id}`, output_id }, question_id: "q-lighthouse", source: "vlm", availability: "available", ...fields });
   const detailRequests: string[] = [];
   renderStudio(
@@ -168,7 +168,7 @@ test("opening a card shows every output with its observations, one without any, 
       [`GET /api/project/records/${withOutputs.commit}`]: () =>
         recordDetail({
           commit: withOutputs.commit,
-          outputs: [{ output_id: "output-1" }, { output_id: "output-2" }],
+          outputs: [{ output_id: "output-1", image: { status: "unavailable", outcome: "missing" } }, { output_id: "output-2", image: { status: "unavailable", outcome: "missing" } }],
           observations: [answer],
           summaries: [{ summary_id: "s-none", value: null, total: 2, available: 0, missing: 2 }],
           rubric: { questions: [{ question_id: "q-a", text: "Is it sharp?" }], summaries: [] },

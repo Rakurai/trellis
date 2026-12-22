@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from branch_support import card_with_workflow, create_branch
-from card_support import GOAL, card_arguments, cards, open_card, submit, wait_for_state
+from card_support import GOAL, card_arguments, open_card, submit, wait_for_state
 from clo_support import FakeClo, optimize, wait_until
 from conftest import git, make_project
 from fake_agent import FakeAgent, FakeReply
@@ -16,6 +16,11 @@ from thread_support import attach, send
 
 StartServer = Callable[..., Studio]
 
+SETUP = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+CHANGE = "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d"
+ADOPTION = "2b4d6f8a0c2e4a6c8e0b1d3f5a7c9e1b3d5f7a9c"
+TITLE = "Render the workflow unchanged."  # the instruction the card is recorded with; its title is the first line
+
 
 def replying(start_server: StartServer, project: Path) -> tuple[Studio, FakeReply]:
     agent = FakeAgent()
@@ -24,7 +29,7 @@ def replying(start_server: StartServer, project: Path) -> tuple[Studio, FakeRepl
     return studio, agent.reply()
 
 
-def test_the_agent_lists_and_reads_cards_files_and_images_as_the_project_recorded_them(
+def test_the_agent_lists_and_reads_cards_files_and_images_as_optimus_recorded_them(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     project = make_project(tmp_path / "project")
@@ -40,11 +45,26 @@ def test_the_agent_lists_and_reads_cards_files_and_images_as_the_project_recorde
     image = reply.call("read_image", {"sha": sha, "n": 0})
     none = reply.call("read_card", {"sha": None}).content
 
-    assert [(c["sha"], c["title"]) for c in listed["cards"]] == [(sha, "Make it red")]  # type: ignore[attr-defined]
-    assert card["title"] == "Make it red" and card["goal_yaml"] == "axes: []\n"
+    # `clo history` is the fake's fixture list, newest first; the commit `optimize` made is not in it.
+    assert [(c["sha"], c["kind"]) for c in listed["cards"]] == [  # type: ignore[attr-defined]
+        (ADOPTION, "adoption"),
+        (CHANGE, "change"),
+        (SETUP, "project_setup"),
+    ]
+    assert listed["has_older"] is False
+    assert card["card"]["request"]["instruction"] == "Make it red"  # type: ignore[index]
+    assert card["goal_yaml"] == "axes: []\n"
     assert (file["text"], file["next_offset"]) == ("axes: []\n", None)
     assert image.image is not None and image.image.data == PNG and image.content["media_type"] == "image/png"
     assert none == {"kind": "none"}
+
+
+def test_the_agent_is_told_in_optimuss_words_when_clo_refuses_a_card(start_server: StartServer, tmp_path: Path) -> None:
+    _, reply = replying(start_server, make_project(tmp_path / "project"))
+
+    refused = reply.call("read_card", {"sha": "a" * 40})
+
+    assert refused.refused and refused.content["message"] == f"{'a' * 40} is not a commit Optimus wrote."
 
 
 def test_a_long_file_is_read_in_pages_the_agent_can_continue(start_server: StartServer, tmp_path: Path) -> None:
@@ -179,7 +199,7 @@ def test_the_agent_has_no_tool_that_submits_and_its_calls_end_with_its_reply(
     studio, reply = replying(start_server, make_project(tmp_path / "project"))
     reply.call("write_card", card_arguments())
     reply.complete()
-    wait_until(lambda: cards(studio.http)["open"] is not None, "the card")
+    wait_until(lambda: open_card(studio.http) is not None, "the card")
 
     wait_until(lambda: not studio.agent or len(studio.agent.requests) == 1, "the reply")
     after = reply.call("write_card", card_arguments(change="Late"))
@@ -194,7 +214,7 @@ def test_the_open_card_and_an_empty_branch_both_tell_the_agent_which_card_is_bei
     start_server: StartServer, tmp_path: Path
 ) -> None:
     project = make_project(tmp_path / "project")
-    sha = card_with_workflow(project, "main", "line\n")
+    sha = card_with_workflow(project, "main", "line\n", TITLE)
     agent = FakeAgent()
     studio = start_server(project, agent)
     create_branch(studio.http, "integrate-red", sha, integrates=sha).raise_for_status()
@@ -205,6 +225,6 @@ def test_the_open_card_and_an_empty_branch_both_tell_the_agent_which_card_is_bei
     studio.http.delete("/api/project/branches/integrate-red/card").raise_for_status()
     emptied = reply.call("read_card", {"sha": None}).content
 
-    source = {"sha": sha, "title": "Render the workflow unchanged."}
+    source = {"sha": sha, "title": TITLE}
     assert drafted["card"]["integrates"] == source and drafted["card"]["kind"] == "experiment"  # type: ignore[index]
     assert emptied == {"kind": "none", "integrates": source}

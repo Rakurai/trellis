@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { branchList, branchView, cardsView, renderStudio, workspaceRoutes } from "./testSupport";
+import { branchList, branchView, openCardView, renderStudio, workspaceRoutes } from "./testSupport";
 
 const thread = (entries: unknown[]) => ({ id: "t1", branch: "main", parent: null, shared: 0, revision: 1, entries });
 
@@ -52,7 +52,7 @@ test("a reply can be stopped, and the unsent text stays with its branch", async 
   renderStudio(
     workspaceRoutes({
       "GET /api/project/branches": () => branches,
-      "GET /api/project/branches/grain/cards": () => cardsView(),
+      "GET /api/project/branches/grain/card": () => openCardView(),
       "GET /api/project/branches/grain/thread": () => ({ ...thread([]), branch: "grain" }),
       "GET /api/project/branches/main/thread": () => thread([{ kind: "agent", id: "r1", message_id: "m1", text: "Looking at it", state: "streaming", failure: null }]),
       "POST /api/project/branches/main/thread/replies/r1/stop": (request) => (stopped.push(request.url), null),
@@ -76,7 +76,7 @@ test("a branch's conversation shows where the shared entries end", async () => {
   renderStudio(
     workspaceRoutes({
       "GET /api/project/branches": () => branchList({ branches: [branchView("main"), branchView("grain")] }),
-      "GET /api/project/branches/grain/cards": () => cardsView(),
+      "GET /api/project/branches/grain/card": () => openCardView(),
       "GET /api/project/branches/grain/thread": () => ({ ...thread([operator("m1", "from Main"), operator("m2", "also from Main"), operator("m3", "only here")]), branch: "grain", parent: "main", shared: 2 }),
     }),
     { path: "/branch/grain" },

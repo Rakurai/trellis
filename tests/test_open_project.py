@@ -27,7 +27,7 @@ def test_creating_a_project_runs_clo_start_and_leaves_a_setup_commit_that_is_not
     (call,) = fake_clo.calls("clo", "start")
     assert call["argv"] == ["start", "--platform", "comfy-opt", "--project", "created", "-o", "json"]
     assert git(target, "log", "--format=%s") == "clo: start"
-    assert client.get("/api/project/branches/main/cards").json()["cards"] == []
+    assert client.get("/api/project/branches/main/card").json() == {"open": None, "last_run": None}
     assert git(target, "status", "--porcelain") == ""
 
 

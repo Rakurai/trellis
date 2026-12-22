@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { App } from "./App";
 import { createApiClient } from "./api/client";
 import type { EventStreamLike } from "./api/events";
-import type { BranchList, BranchView, Card, OpenCard, StudioView } from "./queries";
+import type { BranchList, BranchView, OpenCard, StudioView } from "./queries";
 
 export type Handler = (request: Request) => unknown | Promise<unknown>;
 
@@ -22,6 +22,18 @@ export function fakeStudio(routes: Record<string, Handler>) {
 
 /** The refusal body the studio sends, with its status. */
 export const refusal = (status: number, kind: string, message: string) => new Response(JSON.stringify({ error: { kind, message } }), { status });
+
+/** What Optimus said, as the studio forwards it: the studio's `record_refused` with Optimus's code, category, stage and guidance. */
+export const optimusFailure = (overrides: Record<string, string> = {}) => ({
+  code: "NOT_A_RECORD",
+  category: "refusal",
+  stage: "input",
+  guidance: "Name a commit Optimus wrote.",
+  ...overrides,
+});
+
+export const optimusRefusal = (message: string, overrides: Record<string, string> = {}, status = 422) =>
+  new Response(JSON.stringify({ error: { kind: "record_refused", message, optimus: optimusFailure(overrides) } }), { status });
 
 /** An event stream the test drives. */
 export class FakeStream implements EventStreamLike {
@@ -62,25 +74,6 @@ export const branchList = (overrides: Partial<BranchList> = {}): BranchList => (
   ...overrides,
 });
 
-export const card = (overrides: Partial<Card> = {}): Card => ({
-  sha: "1".repeat(40),
-  parent: null,
-  time: "2026-12-01T10:00:00Z",
-  title: "Add film grain",
-  outcome: "measured",
-  request: "Add film grain",
-  hypothesis: "Grain makes the render feel photographic.",
-  result: "",
-  lesson: "",
-  metrics: { weighted_blend: 0.5 },
-  constraints: {},
-  eligible: true,
-  abandoned: null,
-  outputs: [{ scores: { subject: 0.9 }, checks: [], detections: null, missing_evidence: null, error: null, image: { status: "available", media_type: "image/png", url: "/api/project/cards/1/images/0" } }],
-  images_unavailable: null,
-  ...overrides,
-});
-
 export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   kind: "change",
   change: "Add film grain",
@@ -95,9 +88,8 @@ export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   ...overrides,
 });
 
-export const cardsView = (overrides: { cards?: Card[]; has_older?: boolean; open?: OpenCard | null; last_run?: { stop_reason?: string | null; scoring_error?: string | null } | null } = {}) => ({
-  cards: [],
-  has_older: false,
+/** What `GET /api/project/branches/{branch}/card` returns: the branch's open card and what its last run said. */
+export const openCardView = (overrides: { open?: OpenCard | null; last_run?: { stop_reason?: string | null; scoring_error?: string | null } | null } = {}) => ({
   open: null,
   last_run: null,
   ...overrides,
@@ -202,7 +194,7 @@ export const explorationDetail = (overrides: Record<string, unknown> = {}) => ({
 export const workspaceRoutes = (overrides: Record<string, Handler> = {}): Record<string, Handler> => ({
   "GET /api/studio": () => studioView(),
   "GET /api/project/branches": () => branchList(),
-  "GET /api/project/branches/main/cards": () => cardsView(),
+  "GET /api/project/branches/main/card": () => openCardView(),
   "GET /api/project/branches/main/records": () => recordsPage(),
   "GET /api/project/branches/main/thread": () => ({ id: "t1", branch: "main", parent: null, shared: 0, revision: 0, entries: [] }),
   ...overrides,

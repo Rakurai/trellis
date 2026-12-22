@@ -1,6 +1,7 @@
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import { CardMenu } from "./CardMenu";
 import { Disclosure } from "./Disclosure";
+import { FailureAlert } from "./FailureBlock";
 import { ExplorationCard } from "./Exploration";
 import { OpenCardView } from "./OpenCard";
 import { Details } from "./RecordDetails";
@@ -23,7 +24,7 @@ export function Cards({ branch }: { branch: string }) {
     <Box ref={scroller} onScroll={onScroll} sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
       <Box ref={content} sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2.5, maxWidth: 900 }}>
         {cards.isPending && <CircularProgress aria-label="Loading cards" sx={{ m: "auto" }} />}
-        {cards.isError && <Alert severity="error">{cards.error.message}</Alert>}
+        {cards.isError && <FailureAlert error={cards.error} />}
         {cards.hasNextPage && (
           <Button variant="outlined" color="inherit" disabled={cards.isFetchingNextPage} onClick={() => void cards.fetchNextPage()} sx={{ alignSelf: "center" }}>
             Show older

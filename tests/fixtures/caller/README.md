@@ -12,10 +12,14 @@ Copied unchanged from `docs/fixtures/caller/` in `github.com/Rakurai/optimus` (m
 | `rubric.json` | The `rubric` of `clo show --view rubric` |
 | `record-optimization-start.json`, `record-optimization-try.json`, `record-abandoned-member.json`, `record-optimization-end.json`, `record-selection.json`, `record-adoption.json` | The records of one exploration, `opt-4`, one record each |
 | `optimization-record.json` | The `record` of `clo show opt-4`: hand-assembled, see below |
+| `request-evidence.json`, `result-evidence.json` | A `clo evidence` request of two references and its two results (`ok`, with `provisional`) |
+| `error-change-abandoned.json`, `error-target-moved.json` | Error documents: category `abandonment` and category `refusal`, each with `guidance` and `last_durable` |
 
-The contract has no fixture for the `diff` view, a `NOT_A_RECORD` refusal or a card whose `measurement_status` is
-`unscored`. `fake_clo.py` supplies a minimal diff shaped by the contract, and tests derive the others from these files
-or write them by hand, as `plans/records-reader/notes.md` records.
+The contract has no fixture for the `diff` view, a `NOT_A_RECORD` refusal, a card whose `measurement_status` is
+`unscored`, an evidence result whose `outcome` is not `ok`, an error document of category `halt` or `interruption`, or an
+evidence refusal. `fake_clo.py` supplies a minimal diff shaped by the contract, and tests derive the others from these
+files or write them by hand, as `plans/records-reader/notes.md` records. Documents the fake writes for the commits its
+`optimize` makes (`made.json`) are hand-written change records, not Optimus files.
 
 `optimization-record.json` is not an Optimus file. Optimus's fixtures hold single records, so this document was
 assembled by hand from the six exploration records above, following the "Optimization record" table of the contract:

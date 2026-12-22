@@ -1,6 +1,7 @@
-import { Alert, Box, CircularProgress, Typography } from "@mui/material";
+import { Box, CircularProgress, Typography } from "@mui/material";
 import { CardMenu } from "./CardMenu";
 import { Disclosure } from "./Disclosure";
+import { FailureAlert } from "./FailureBlock";
 import { Part } from "./Part";
 import { type ExplorationDetail, type RecordCard, short, useExploration } from "./queries";
 import { Details } from "./RecordDetails";
@@ -51,7 +52,7 @@ const scalar = (value: unknown) => ["string", "number", "boolean"].includes(type
 function Tries({ optimizationId }: { optimizationId: string }) {
   const exploration = useExploration(optimizationId, true);
   if (exploration.isPending) return <CircularProgress size={18} aria-label="Loading tries" />;
-  if (exploration.isError) return <Alert severity="error">{exploration.error.message}</Alert>;
+  if (exploration.isError) return <FailureAlert error={exploration.error} />;
   const { target_conditions: conditions, budget, controls, members, end } = exploration.data;
   const limits = Object.entries(controls ?? {}).filter(([, value]) => scalar(value));
   return (
