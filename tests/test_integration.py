@@ -15,14 +15,14 @@ StartServer = Callable[..., Studio]
 BRANCH = "integrate-red"
 
 
-def started(start_server: StartServer, tmp_path: Path) -> tuple[Studio, FakeAgent, Path, str]:
-    """Main with one card; `red` left Main with two cards, each adding a line to `workflow.json`. Returns the studio,
-    its agent, the project and the sha of red's last card."""
+def started(start_server: StartServer, tmp_path: Path, instruction: str = "") -> tuple[Studio, FakeAgent, Path, str]:
+    """Main with one card; `red` left Main with two cards, each adding a line to `workflow.json`, the last recorded
+    with `instruction` when given. Returns the studio, its agent, the project and the sha of red's last card."""
     project = make_project(tmp_path / "project")
     card_with_workflow(project, "main", "base\n")
     git(project, "branch", "red", "main")
     card_with_workflow(project, "red", "base\nfirst\n")
-    source = card_with_workflow(project, "red", "base\nfirst\nsecond\n")
+    source = card_with_workflow(project, "red", "base\nfirst\nsecond\n", instruction)
     agent = FakeAgent()
     return start_server(project, agent), agent, project, source
 
@@ -57,7 +57,7 @@ def test_an_integration_starts_at_mains_tip_and_submit_adds_the_whole_branchs_wo
 def test_approve_is_offered_only_with_a_card_with_images_and_no_run_and_it_squashes_into_main_and_removes_the_branch(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
-    studio, agent, project, source = started(start_server, tmp_path)
+    studio, agent, project, source = started(start_server, tmp_path, "Render the workflow unchanged.")
     integrate(studio, agent, source)
     early = studio.http.post(f"/api/project/branches/{BRANCH}/approve")
     fake_clo.script(optimize=[{"do": "commit"}, {"do": "hold"}])

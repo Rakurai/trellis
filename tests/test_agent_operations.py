@@ -19,6 +19,7 @@ StartServer = Callable[..., Studio]
 SETUP = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
 CHANGE = "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d"
 ADOPTION = "2b4d6f8a0c2e4a6c8e0b1d3f5a7c9e1b3d5f7a9c"
+TITLE = "Render the workflow unchanged."  # the instruction the card is recorded with; its title is the first line
 
 
 def replying(start_server: StartServer, project: Path) -> tuple[Studio, FakeReply]:
@@ -213,7 +214,7 @@ def test_the_open_card_and_an_empty_branch_both_tell_the_agent_which_card_is_bei
     start_server: StartServer, tmp_path: Path
 ) -> None:
     project = make_project(tmp_path / "project")
-    sha = card_with_workflow(project, "main", "line\n")
+    sha = card_with_workflow(project, "main", "line\n", TITLE)
     agent = FakeAgent()
     studio = start_server(project, agent)
     create_branch(studio.http, "integrate-red", sha, integrates=sha).raise_for_status()
@@ -224,6 +225,6 @@ def test_the_open_card_and_an_empty_branch_both_tell_the_agent_which_card_is_bei
     studio.http.delete("/api/project/branches/integrate-red/card").raise_for_status()
     emptied = reply.call("read_card", {"sha": None}).content
 
-    source = {"sha": sha, "title": "Render the workflow unchanged."}
+    source = {"sha": sha, "title": TITLE}
     assert drafted["card"]["integrates"] == source and drafted["card"]["kind"] == "experiment"  # type: ignore[index]
     assert emptied == {"kind": "none", "integrates": source}

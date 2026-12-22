@@ -15,11 +15,13 @@ STARTED = '{{"kind":"reply_started","reply_id":"r{id}","message_id":"{id}","star
 COMPLETED = '{{"kind":"reply_completed","reply_id":"r{id}"}}\n'
 
 
-def card_with_workflow(project: Path, branch: str, text: str) -> str:
-    """One card on `branch` whose tree holds `workflow.json` with `text`, and its sha."""
+def card_with_workflow(project: Path, branch: str, text: str, instruction: str = "") -> str:
+    """One card on `branch` whose tree holds `workflow.json` with `text`, and its sha. Without an instruction the
+    record has none, and the card's title is the fallback from its commit."""
     file = project.parent / "workflow-input.json"
     file.write_text(text)
-    optimize(project, branch, "--file", f"workflow.json={file}")
+    given = ["--instruction", instruction] if instruction else []
+    optimize(project, branch, *given, "--file", f"workflow.json={file}")
     return git(project, "rev-parse", branch)
 
 
