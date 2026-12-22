@@ -129,6 +129,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/branches/{branch}/card/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Card
+         * @description Optimus's verdict on the stored change draft, built as the request Approve & Go will send.
+         */
+        post: operations["validate_card_api_project_branches__branch__card_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/branches/{branch}/records": {
         parameters: {
             query?: never;
@@ -556,7 +576,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "approval_unavailable";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "approval_unavailable" | "draft_invalid";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -819,6 +839,22 @@ export interface components {
             /** Image */
             image: components["schemas"]["ImageAvailable"] | components["schemas"]["ImageUnavailable"] | components["schemas"]["ImageUnresolved"];
         };
+        /**
+         * Problem
+         * @description One error of Optimus's verdict and the form field the studio resolves it to.
+         */
+        Problem: {
+            /** Path */
+            path: string;
+            /** Code */
+            code: string;
+            /** Correction */
+            correction: string;
+            /** Field */
+            field: ("change" | "context" | "sample_count" | "files" | "row") | null;
+            /** Question Id */
+            question_id: string | null;
+        };
         /** ProjectView */
         ProjectView: {
             /** Name */
@@ -951,6 +987,18 @@ export interface components {
             context?: string | null;
         };
         /**
+         * RemovedRow
+         * @description A row of the rubric the draft no longer has, with the summaries that go with it.
+         */
+        RemovedRow: {
+            /** Question Id */
+            question_id: string;
+            /** Text */
+            text: string;
+            /** Summaries */
+            summaries: string[];
+        };
+        /**
          * ReplyState
          * @enum {string}
          */
@@ -969,6 +1017,11 @@ export interface components {
             text: string;
             /** Value */
             value: number | string | null;
+            /**
+             * Every Image
+             * @default false
+             */
+            every_image: boolean;
         };
         /**
          * RowEdit
@@ -983,6 +1036,11 @@ export interface components {
             text: string;
             /** Value */
             value: number | string | null;
+            /**
+             * Every Image
+             * @default false
+             */
+            every_image: boolean;
         };
         /** Rubric */
         Rubric: {
@@ -1154,6 +1212,20 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * Verdict
+         * @description Optimus's verdict on the stored change draft as the request it would take.
+         */
+        Verdict: {
+            /** Valid */
+            valid: boolean;
+            /** Errors */
+            errors: components["schemas"]["Problem"][];
+            /** Sample Count */
+            sample_count: number;
+            /** Removed */
+            removed: components["schemas"]["RemovedRow"][];
         };
     };
     responses: never;
@@ -1690,6 +1762,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_card_api_project_branches__branch__card_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Verdict"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

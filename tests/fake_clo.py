@@ -10,6 +10,7 @@ commits look (trailers, a `clo-metrics` block, `clo/output/<run>/<exp>/<attempt>
     clo history [BRANCH] [--limit N] [--before COMMIT] -o json
     clo show REF [--view record|diff|rubric] -o json
     clo schema row-kinds -o json
+    clo validate OPERATION --request FILE|- -o json
     clo evidence --request FILE|- -o json
     comfy-opt import UI.json --output FILE
 
@@ -470,6 +471,26 @@ def schema(arguments: list[str]) -> int:
     return 0
 
 
+def validate(arguments: list[str]) -> int:
+    """`clo validate OPERATION --request FILE|- -o json`: the contract's validate result, replayed from
+    `tests/fixtures/caller/validate-result.json` with the effective sample count the request overrides, as Optimus
+    reports the controls it would apply to that request. `script.json` `validate` replaces the result (the keys `valid`,
+    `errors` and `effective`) or is `{"fail": ...}`. The request is logged with the call."""
+    values, _, _ = options(arguments)
+    operation = positional(arguments[1:])
+    source = values["request"]
+    request = json.loads(sys.stdin.read() if source == "-" else Path(source).read_text())
+    log_call("clo", arguments, {}, request)
+    scripted = script().get("validate")
+    if (refusal := failure(scripted)) is not None:
+        return refusal
+    result = dict(scripted) if scripted else fixture("validate-result.json")
+    if not scripted and "sample_count" in request:
+        result["effective"] = {**result["effective"], "sample_count": request["sample_count"]}
+    sys.stdout.write(json.dumps({**result, "operation": operation, "disposition": "succeeded"}, indent=2) + "\n")
+    return 0
+
+
 def evidence_result(reference: dict[str, Any], root: str | None) -> dict[str, Any]:
     """What Optimus reports for one reference of a commit this fake made: its image is `ok` where it lies, `missing`
     when it is gone and `mismatched` when its bytes are no longer the recorded digest."""
@@ -525,6 +546,7 @@ COMMANDS = {
     ("clo", "history"): history,
     ("clo", "show"): show,
     ("clo", "schema"): schema,
+    ("clo", "validate"): validate,
     ("clo", "evidence"): evidence,
     ("comfy-opt", "import"): import_workflow,
 }

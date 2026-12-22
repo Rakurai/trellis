@@ -100,3 +100,23 @@ def edit_draft(http: httpx.Client, body: dict[str, object], branch: str = "main"
 def row_ids(card: dict[str, Any]) -> list[tuple[str, str]]:
     """The draft's rows as (question id, row kind id)."""
     return [(row["question_id"], row["kind_id"]) for row in card["rows"]]
+
+
+def validate_draft(http: httpx.Client, branch: str = "main") -> httpx.Response:
+    """Optimus's verdict on the draft as it is saved: `POST /api/project/branches/{branch}/card/validate`."""
+    return http.post(f"{branch_path(branch)}/card/validate")
+
+
+def form_of(card: dict[str, Any], **changes: object) -> dict[str, object]:
+    """The draft as the form would send it back, with `changes` laid over it."""
+    rows = [
+        {key: row[key] for key in ("question_id", "kind_id", "text", "value", "every_image")} for row in card["rows"]
+    ]
+    form: dict[str, object] = {
+        "change": card["change"],
+        "context": card["context"],
+        "sample_count": card["sample_count"],
+        "files": card["files"],
+        "rows": rows,
+    }
+    return {**form, **changes}

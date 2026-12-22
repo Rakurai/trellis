@@ -44,6 +44,27 @@ class IntegrateResult(BaseModel):
 _INTEGRATE_REFUSALS = {"TARGET_MOVED": ErrorKind.TARGET_MOVED, "RUN_IN_PROGRESS": ErrorKind.RUN_ACTIVE}
 
 
+class ValidationProblem(BaseModel):
+    """One error of Optimus's verdict: where in the request, which rule and what to do."""
+
+    path: str
+    code: str
+    correction: str
+
+
+class Effective(BaseModel):
+    sample_count: int
+
+
+class ValidateResult(BaseModel):
+    """The part of `clo validate` Trellis uses: whether the request holds, its errors and the sample count Optimus
+    would apply."""
+
+    valid: bool
+    errors: list[ValidationProblem]
+    effective: Effective
+
+
 class RunResult(BaseModel):
     """What the run printed on standard output, as recorded: its own stop reason and any scoring error."""
 
@@ -177,6 +198,17 @@ class Optimus:
     def rubric(self, project: Path, branch: str) -> Any:
         """`clo show <branch> --view rubric`: the rubric at the branch tip, as Optimus returned it."""
         return self.show(project, branch, "rubric")["rubric"]
+
+    def validate(self, project: Path, operation: str, request: Mapping[str, Any]) -> ValidateResult:
+        """`clo validate <operation> --request -`: Optimus's verdict on a request. A refusal keeps Optimus's words; a
+        verdict that cannot be read is a failure, never a pass."""
+        command = [self._settings.clo, "validate", operation, "--request", "-"]
+        document = self._document(command, project, json.dumps(request))
+        try:
+            return ValidateResult.model_validate(document)
+        except ValidationError as error:
+            message = "clo validate printed a verdict Trellis cannot read."
+            raise StudioError(ErrorKind.RECORD_REFUSED, message) from error
 
     def evidence(self, project: Path, references: list[Any]) -> Any:
         """`clo evidence`: where each referenced output's image lies and whether Optimus vouches for it."""
