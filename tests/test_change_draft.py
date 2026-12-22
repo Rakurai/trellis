@@ -243,3 +243,18 @@ def test_the_rows_the_agent_reads_carry_no_value_so_they_can_be_written_back_as_
     assert [row["question_id"] for row in rows] == [question for question, _ in FIXTURE_ROWS]
     assert all("value" not in row for row in rows)
     assert not written_back.refused
+
+
+def test_the_rows_in_a_write_result_carry_no_value_so_they_can_be_written_back(
+    start_server: StartServer, tmp_path: Path
+) -> None:
+    studio, agent, _ = started(start_server, tmp_path)
+    send(studio.http, "Please prepare this")
+    reply = agent.reply()
+
+    written = reply.call("write_card", draft_arguments(rows=None))
+    rows = written.content["card"]["rows"]  # type: ignore[index]
+    written_back = reply.call("write_card", draft_arguments(rows=rows))
+
+    assert rows and all("value" not in row for row in rows)
+    assert not written_back.refused
