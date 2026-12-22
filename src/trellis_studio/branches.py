@@ -145,6 +145,11 @@ class Threads:
             )
         return self._open[branch]
 
+    def replying(self, branch: str) -> bool:
+        """Whether a reply is running on the branch's thread."""
+        thread = self._open.get(branch)
+        return thread is not None and thread.replying
+
     async def forget(self, branch: str) -> None:
         """Close the branch's open thread, as its branch is going."""
         thread = self._open.pop(branch, None)

@@ -9,6 +9,7 @@ import contextlib
 import os
 import signal
 import threading
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -41,11 +42,44 @@ class FileRef(BaseModel):
     dest: str
 
 
+class Row(BaseModel):
+    """One question of a change draft: a question of the branch's rubric that has a row kind. The kind's labels,
+    bounds and allowed values stay Optimus's and are read from `clo schema row-kinds`, not stored."""
+
+    question_id: str
+    kind_id: str
+    text: str
+    value: int | float | str | None
+    """A number, one of the kind's allowed values, or null while unset."""
+
+
+class RowEdit(BaseModel):
+    """A row as the agent or the operator's form states it. A row added in the form has no question id yet."""
+
+    question_id: str | None
+    kind_id: str
+    text: str
+    value: int | float | str | None
+
+
+class DraftEdit(BaseModel):
+    """The whole change-draft form as the operator's edit replaces it."""
+
+    change: str
+    context: str
+    sample_count: int | None
+    files: list[FileRef]
+    rows: list[RowEdit]
+
+
 class StoredCard(BaseModel):
     kind: Literal["change", "experiment"]
     change: str
     goal: Goal | None
     files: list[FileRef]
+    context: str = ""
+    sample_count: int | None = None
+    rows: list[Row] = []
     submitted_at: AwareDatetime | None = None
     base: str | None = None
     pid: int | None = None
@@ -57,6 +91,11 @@ class OpenCard(BaseModel):
     goal: Goal | None
     goal_words: list[str]
     files: list[FileRef]
+    context: str
+    sample_count: int | None
+    rows: list[Row]
+    replying: bool
+    """True exactly while a reply runs on the branch's thread: the form is read-only then."""
     integrates: Integrates | None
     """The card this branch brings into Main. Its workflow difference is added to the instruction at Submit."""
     state: Literal["draft", "running", "failed"]
@@ -80,6 +119,19 @@ def _valid_dest(dest: str) -> bool:
     )
 
 
+def _with_ids(wanted: list[RowEdit]) -> list[Row]:
+    """The rows as stated, a new question id for each row that has none."""
+    taken = {row.question_id for row in wanted if row.question_id}
+    rows: list[Row] = []
+    for row in wanted:
+        question_id = row.question_id
+        while question_id is None or question_id in taken and row.question_id is None:
+            question_id = f"q-{uuid.uuid4().hex[:8]}"
+        taken.add(question_id)
+        rows.append(Row(question_id=question_id, kind_id=row.kind_id, text=row.text, value=row.value))
+    return rows
+
+
 class OpenCards:
     def __init__(
         self,
@@ -97,8 +149,13 @@ class OpenCards:
         self._optimus = optimus
         self._publish = publish
         self._run: _Run | None = None
+        self._replying: Callable[[str], bool] = lambda _: False
         self._changing = threading.Lock()
         """Held by every change of a card file, so clearing a finished card never takes the draft that replaced it."""
+
+    def watch_replies(self, replying: Callable[[str], bool]) -> None:
+        """Tell the cards whether a branch's thread has a reply running; the threads are built after the cards."""
+        self._replying = replying
 
     def running(self) -> RunningView | None:
         run = self._run
@@ -158,6 +215,10 @@ class OpenCards:
             goal=card.goal,
             goal_words=[] if card.goal is None else card.goal.words(),
             files=card.files,
+            context=card.context,
+            sample_count=card.sample_count,
+            rows=card.rows,
+            replying=self._replying(branch),
             integrates=self._branches.integrates(branch),
             state=state,  # type: ignore[arg-type]  # one of the three literals above
             started_at=started,
@@ -194,17 +255,30 @@ class OpenCards:
         self._publish()
 
     def write(
-        self, branch: str, kind: Literal["change", "experiment"], change: str, goal: Goal | None, files: list[FileRef]
+        self,
+        branch: str,
+        kind: Literal["change", "experiment"],
+        change: str,
+        goal: Goal | None,
+        files: list[FileRef],
+        context: str = "",
+        sample_count: int | None = None,
+        rows: list[RowEdit] | None = None,
     ) -> OpenCard:
-        """Replace the card with a draft. No goal keeps the goal of the card it replaces, which may not be committed
-        yet. Refusals say what to change."""
+        """Replace the card with a draft. A change draft has no goal; its rows null seed from the branch's rubric once
+        and keep the stored rows afterwards. An experiment with no goal keeps the goal of the card it replaces, which
+        may not be committed yet. Refusals say what to change."""
         self._branches.require(branch)
         if kind == "experiment" and branch == MAIN:
             raise CardRefused("An experiment cannot run on Main. Branch from a card, then explore on that branch.")
         if kind == "change" and self._branches.integrates(branch) is not None:
             raise CardRefused("An integration branch runs one experiment. Write an experiment card.")
+        if kind == "change" and goal is not None:
+            raise CardRefused("A change has no goal. Leave the goal null; a goal belongs to an experiment card.")
         if kind == "change" and not change.strip():
             raise CardRefused("A change needs an instruction for the builder. Say what to change.")
+        if kind == "experiment" and (context or sample_count is not None or rows is not None):
+            raise CardRefused("An experiment has no context, sample count or rows. Leave them empty and null.")
         for ref in files:
             if not _valid_dest(ref.dest):
                 raise CardRefused(f"{ref.dest} is not a place a file can go. Use workflow.json or input/<file name>.")
@@ -215,12 +289,74 @@ class OpenCards:
         with self._changing:
             if self._runs(branch):
                 raise CardRefused("This branch is running its card. Wait for it to finish before you change it.")
-            if goal is None and (replaced := self._stored(branch)) is not None:
-                goal = replaced.goal
-            if goal is None and self._git.file(f"refs/heads/{branch}", "goal.yaml") is None:
-                raise CardRefused("This branch has no goal to keep, so nothing could be scored. Write the goal.")
-            stored = StoredCard(kind=kind, change=change.strip(), goal=goal, files=files)
+            replaced = self._stored(branch)
+            if kind == "change":
+                stored = StoredCard(
+                    kind=kind,
+                    change=change.strip(),
+                    goal=None,
+                    files=files,
+                    context=context,
+                    sample_count=sample_count,
+                    rows=self._rows(branch, replaced, rows),
+                )
+            else:
+                if goal is None and replaced is not None:
+                    goal = replaced.goal
+                if goal is None and self._git.file(f"refs/heads/{branch}", "goal.yaml") is None:
+                    raise CardRefused("This branch has no goal to keep, so nothing could be scored. Write the goal.")
+                stored = StoredCard(kind=kind, change=change.strip(), goal=goal, files=files)
             write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, stored)
+        self._publish()
+        written = self._derive(branch, stored)
+        assert written is not None
+        return written
+
+    def _rows(self, branch: str, replaced: StoredCard | None, wanted: list[RowEdit] | None) -> list[Row]:
+        """The rows `wanted` names, or null: the draft's own when it has them, else the rubric's questions that have a
+        row kind at the branch tip."""
+        if wanted is not None:
+            return _with_ids(wanted)
+        if replaced is not None and replaced.kind == "change":
+            return replaced.rows
+        rubric = self._optimus.rubric(self._project, branch)
+        return [
+            Row(question_id=q["question_id"], kind_id=q["kind_id"], text=q["text"], value=None)
+            for q in rubric.get("questions", [])
+            if q.get("kind_id")
+        ]
+
+    def edit(self, branch: str, form: DraftEdit) -> OpenCard:
+        """The operator's edit: the whole form replaces the draft's fields. Refused while a reply runs on the branch,
+        which is the agent's turn to write."""
+        self._branches.require(branch)
+        for ref in form.files:
+            if not _valid_dest(ref.dest):
+                raise StudioError(
+                    ErrorKind.ATTACHMENT_INVALID,
+                    f"{ref.dest} is not a place a file can go. Use workflow.json or input/<file name>.",
+                )
+            self._attachments.file(ref.attachment)
+        with self._changing:
+            if self._replying(branch):
+                raise StudioError(
+                    ErrorKind.REPLY_RUNNING, "The Studio Agent is replying, so the card is read-only. Wait for it."
+                )
+            if self._runs(branch):
+                raise StudioError(ErrorKind.CARD_RUNNING, "The card is running. Stop it first.")
+            card = self._stored(branch)
+            if card is None or card.kind != "change":
+                raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no change draft to edit.")
+            stored = card.model_copy(
+                update={
+                    "change": form.change.strip(),
+                    "context": form.context,
+                    "sample_count": form.sample_count,
+                    "files": form.files,
+                    "rows": _with_ids(form.rows),
+                }
+            )
+            write_json_atomically(self._file(branch), stored)
         self._publish()
         written = self._derive(branch, stored)
         assert written is not None
@@ -241,16 +377,20 @@ class OpenCards:
             card = self._stored(branch)
             if card is None:
                 raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no open card to submit.")
+            if card.kind == "change":
+                raise StudioError(
+                    ErrorKind.APPROVAL_UNAVAILABLE,
+                    "Approve & Go is not available yet, so a change draft cannot be submitted.",
+                )
             if (run := self.running()) is not None:
                 raise StudioError(ErrorKind.RUN_ACTIVE, f"A run is active on {run.branch}. Wait for it or stop it.")
             directory = self._branches.thread_directory(branch)
             files = self._files(branch, card, directory / "run")
-            experiment = card.kind == "experiment"
-            instruction = (card.change or RENDER_UNCHANGED) if experiment else card.change
+            instruction = card.change or RENDER_UNCHANGED
             if (source := self._branches.integrates(branch)) is not None:
                 instruction = self._with_difference(instruction, source)
             process = self._optimus.launch(
-                self._project, branch, instruction, experiment, files, directory / "run.out", directory / "run.err"
+                self._project, branch, instruction, True, files, directory / "run.out", directory / "run.err"
             )
             now = datetime.now(UTC)
             self._run = _Run(branch, now, process)

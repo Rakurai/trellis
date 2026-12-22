@@ -9,6 +9,7 @@ commits look (trailers, a `clo-metrics` block, `clo/output/<run>/<exp>/<attempt>
     clo integrate --branch B --into main --message TEXT -o json
     clo history [BRANCH] [--limit N] [--before COMMIT] -o json
     clo show REF [--view record|diff|rubric] -o json
+    clo schema row-kinds -o json
     clo evidence --request FILE|- -o json
     comfy-opt import UI.json --output FILE
 
@@ -354,6 +355,7 @@ def start(arguments: list[str]) -> int:
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "caller"
+PLUGIN_FIXTURES = Path(__file__).parent / "fixtures" / "plugin"
 SETUP_COMMIT = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
 RECORDS = {
     SETUP_COMMIT: "record-project-setup.json",
@@ -423,6 +425,8 @@ def show(arguments: list[str]) -> int:
     elif made is not None:
         diff = {"against": made["parents"][0], "paths": [], "patch": ""}
         body = {"record": made, "rubric": fixture("rubric.json"), "diff": diff}[view]
+    elif view == "rubric" and branch_exists(ref):
+        body = fixture("rubric.json")
     elif ref not in RECORDS:
         return refuse("NOT_A_RECORD", f"{ref} is not a commit Optimus wrote.")
     elif view == "record":
@@ -434,6 +438,35 @@ def show(arguments: list[str]) -> int:
     else:
         return refuse("FIELD_VALUE", f"Unsupported view {view}.")
     sys.stdout.write(json.dumps({"operation": "show", "disposition": "succeeded", view: body}, indent=2) + "\n")
+    return 0
+
+
+def branch_exists(ref: str | None) -> bool:
+    """Whether `ref` names a branch of the project the call runs in, as `clo show <branch>` accepts."""
+    if ref is None:
+        return False
+    found = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{ref}"], capture_output=True)
+    return found.returncode == 0
+
+
+def schema(arguments: list[str]) -> int:
+    """`clo schema row-kinds -o json`: the plugin's row kinds and measurements, from `tests/fixtures/plugin`.
+    `script.json` `schema` maps a selector to its document or `{"fail": ...}`. Other selectors are refused."""
+    selector = positional(arguments[1:])
+    log_call("clo", arguments, {})
+    scripted = script().get("schema", {}).get(selector)
+    if (refusal := failure(scripted)) is not None:
+        return refusal
+    if scripted is not None:
+        body = scripted
+    elif selector == "row-kinds":
+        body = json.loads((PLUGIN_FIXTURES / "row-kinds.json").read_text())
+    else:
+        return refuse("FIELD_VALUE", f"Unsupported schema selector {selector}.")
+    sys.stdout.write(
+        json.dumps({"operation": "schema", "disposition": "succeeded", "selector": selector, "schema": body}, indent=2)
+        + "\n"
+    )
     return 0
 
 
@@ -491,6 +524,7 @@ COMMANDS = {
     ("clo", "integrate"): integrate,
     ("clo", "history"): history,
     ("clo", "show"): show,
+    ("clo", "schema"): schema,
     ("clo", "evidence"): evidence,
     ("comfy-opt", "import"): import_workflow,
 }

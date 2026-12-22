@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { AttachmentThumb } from "./Attachment";
+import { ChangeDraft } from "./ChangeDraft";
 import { Part } from "./Part";
 import { branchesKey, cardsKey, ensureOk, type OpenCard } from "./queries";
 import { panel, quiet, sectionLabel } from "./theme";
@@ -45,20 +46,24 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
   return (
     <Box component="section" aria-label="Open card" sx={{ ...panel, borderLeft: "3px solid #7AA7FF", display: "flex", flexDirection: "column", gap: 1.5 }}>
       <Typography component="h2" sx={sectionLabel}>{experiment ? "Next experiment" : "Next change"}</Typography>
-      <Part name={experiment ? "Idea" : "Change"}>
-        {experiment && !card.change ? "Explore toward the goal on its own." : card.change}
-      </Part>
-      <Part name="Goal">
-        {card.goal_words.length > 0 ? (
-          <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-            {card.goal_words.map((line) => (
-              <Typography component="li" key={line} sx={{ fontSize: 13.5 }}>{line}</Typography>
-            ))}
-          </Box>
-        ) : (
-          "The goal stays as it is."
-        )}
-      </Part>
+      {experiment ? (
+        <>
+          <Part name="Idea">{card.change || "Explore toward the goal on its own."}</Part>
+          <Part name="Goal">
+            {card.goal_words.length > 0 ? (
+              <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                {card.goal_words.map((line) => (
+                  <Typography component="li" key={line} sx={{ fontSize: 13.5 }}>{line}</Typography>
+                ))}
+              </Box>
+            ) : (
+              "The goal stays as it is."
+            )}
+          </Part>
+        </>
+      ) : (
+        <ChangeDraft branch={branch} card={card} locked={card.state !== "draft"} />
+      )}
       {card.files.length > 0 && (
         <Part name="Files">
           <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: 1.5 }}>
@@ -85,13 +90,14 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
       {failure && <Alert severity="error">{failure.message}</Alert>}
       {card.state !== "running" && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-          <Button variant="contained" disabled={runningElsewhere !== null || submit.isPending} onClick={() => submit.mutate()}>
+          <Button variant="contained" disabled={!experiment || runningElsewhere !== null || submit.isPending} onClick={() => submit.mutate()}>
             {card.state === "failed" ? "Submit again" : "Submit"}
           </Button>
           <Button variant="outlined" color="inherit" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
             Cancel
           </Button>
-          {runningElsewhere !== null && <Typography sx={quiet}>{`Another branch is running (${runningElsewhere}). Submit when it finishes.`}</Typography>}
+          {!experiment && <Typography sx={quiet}>Approve &amp; Go is not available yet.</Typography>}
+          {experiment && runningElsewhere !== null && <Typography sx={quiet}>{`Another branch is running (${runningElsewhere}). Submit when it finishes.`}</Typography>}
         </Box>
       )}
     </Box>

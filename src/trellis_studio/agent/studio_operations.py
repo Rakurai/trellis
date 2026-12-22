@@ -37,7 +37,7 @@ from trellis_studio.agent.operations import (
 from trellis_studio.attachments import Attachments
 from trellis_studio.branches import Branches
 from trellis_studio.errors import StudioError
-from trellis_studio.open_card import CardRefused, FileRef, OpenCards
+from trellis_studio.open_card import CardRefused, FileRef, OpenCards, RowEdit
 from trellis_studio.project_git import ProjectGit
 from trellis_studio.records import Records, UnreadableRecord, card_title
 
@@ -214,7 +214,16 @@ class StudioOperations:
 
     async def _write_card(self, wanted: WriteCardArguments) -> OperationResult:
         files = [FileRef(attachment=f.attachment_id, dest=f.dest) for f in wanted.files]
+        rows = None if wanted.rows is None else [RowEdit(**row.model_dump()) for row in wanted.rows]
         card = await asyncio.to_thread(
-            self._open_cards.write, self._branch, wanted.kind, wanted.change, wanted.goal, files
+            self._open_cards.write,
+            self._branch,
+            wanted.kind,
+            wanted.change,
+            wanted.goal,
+            files,
+            wanted.context,
+            wanted.sample_count,
+            rows,
         )
         return _done({"kind": "written", "card": card.model_dump(mode="json", exclude={"goal_words"})})

@@ -15,6 +15,14 @@ The story owns behavior and acceptance. Implementation decisions agreed with the
 3. **Storage.** The draft stays in the thread's `card.json`, outside Git, extended for the new fields.
 4. **Schema and validation.** The form reads rubric row kinds from `clo schema` and validates through `clo validate`, at the same call sites the real Optimus will use, fed from the fixtures in tests. Trellis holds no copy of any domain model.
 
+## Slice 1 design decisions
+
+- **Change draft only.** The form and its fields apply to a card of kind `change`. An `experiment` card keeps its idea, goal and old run path untouched until the exploration draft feature; nothing in this feature extends it. A change draft carries no goal and `write_card` refuses one for a change.
+- **Stored fields.** `card.json` of a change draft holds `change` (the instruction), `context`, `sample_count` (null until the operator sets it), `files` and `rows`. A row is `question_id`, `kind_id`, `text` and `value` (a number, one of the kind's allowed values, or null). A row added in the form has a null `question_id` and the studio assigns one on save. The kind's labels, bounds, units and allowed values are read from `clo schema row-kinds` and not stored.
+- **Rows.** The draft's rows are the questions of the branch tip's rubric that carry a `kind_id`, read with `clo show <branch> --view rubric`, seeded once when the draft is first written with rows null. A question with no `kind_id` is not a form row and is left alone. A later write with rows null keeps the stored rows.
+- **Read-only.** The card view carries `replying`, true exactly while a reply runs on the branch's thread. `PUT /api/project/branches/{branch}/card` replaces the whole form and is refused with 409 `reply_running` during a reply.
+- **Submit meanwhile.** A change draft cannot be submitted until Approve & Go exists: `POST .../card/submit` is refused with 409 `approval_unavailable` and starts nothing, and the control stays disabled with "Approve & Go is not available yet." The old goal-file run path is not kept for a change.
+
 ## Constraints
 
 - Rows, value controls and error paths come from Optimus's documents; error text is Optimus's own.

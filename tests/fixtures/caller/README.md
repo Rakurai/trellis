@@ -31,3 +31,9 @@ the abandoned member) was written by hand from `record-optimization-try.json` wi
 intervention, summaries and lesson. `candidates` is absent because the exploration is applied. Tests derive the
 unfinished, unapplied, branch-gone and unreadable variants from it in code. Replace it with Optimus's own
 document when the contract ships one.
+
+## Plugin fixture
+
+`tests/fixtures/plugin/row-kinds.json` is copied unchanged from `docs/fixtures/plugin/row-kinds.json` in
+`github.com/Rakurai/optimus` (main at `6c0f8830b791f2d7c8ade443fe39a63f8105bdec`). It is the `schema` of
+`clo schema row-kinds`: the plugin's `row_kinds` and `measurements`. `fake_clo.py` answers `clo schema row-kinds` with it.

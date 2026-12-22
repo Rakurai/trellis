@@ -409,6 +409,11 @@ class Thread:
         self._log: BinaryIO | None = None
         self._live: dict[str, _LiveReply] = {}
 
+    @property
+    def replying(self) -> bool:
+        """Whether a reply is running on this thread."""
+        return bool(self._live)
+
     async def view(self) -> ThreadView:
         records = await self._loaded()
         return ThreadView(
