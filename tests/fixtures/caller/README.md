@@ -38,3 +38,5 @@ document when the contract ships one.
 `tests/fixtures/plugin/row-kinds.json` is copied unchanged from `docs/fixtures/plugin/row-kinds.json` in
 `github.com/Rakurai/optimus` (main at `6c0f8830b791f2d7c8ade443fe39a63f8105bdec`). It is the `schema` of
 `clo schema row-kinds`: the plugin's `row_kinds` and `measurements`. `fake_clo.py` answers `clo schema row-kinds` with it.
+
+`tests/fixtures/plugin/description.json` is not an Optimus file. It is the `schema` of `clo schema plugin` as Trellis reads it for the declared inputs: `inputs` holds each input's `name`, `kind` (`file` or `directory`), `destination`, `media_types` and `required`, the members the plugin contract lists under "Domain description". The contract spells no keys for them and no fixture shows the schema answer (an open question the editable-draft notes record), so the keys follow Optimus's typed plugin model (`src/clo/models/plugin.py`) and `reference_image` is the input `request-change.json` names. `fake_clo.py` answers `clo schema plugin` with it. Replace it with Optimus's own document when the contract ships one.

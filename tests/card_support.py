@@ -9,7 +9,7 @@ from clo_support import wait_until
 from conftest import git
 from fake_agent import FakeAgent
 from studio_server import Studio
-from thread_support import branch_path, entries, send
+from thread_support import attach, branch_path, entries, send
 from trellis_studio.agent.operations import OperationResult
 
 GOAL = {
@@ -120,3 +120,15 @@ def form_of(card: dict[str, Any], **changes: object) -> dict[str, object]:
         "rows": rows,
     }
     return {**form, **changes}
+
+
+def uploaded(studio: Studio, project: Path, *names: str) -> list[tuple[str, str]]:
+    """Upload one file per name; each is its attachment id and the path the studio keeps it at, which is the caller
+    source path a request names."""
+    found = []
+    for name in names:
+        identifier = attach(studio.http, name.encode(), name).json()["id"]
+        path = project / ".git/trellis-studio/attachments" / identifier / name
+        assert path.is_file()
+        found.append((identifier, str(path)))
+    return found
