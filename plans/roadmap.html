@@ -15,7 +15,7 @@
   <h1>Trellis Studio</h1>
   <dl>
     <div><dt>Reconciled</dt><dd><time datetime="2026-12-19">19 Dec 2026</time></dd></div>
-    <div><dt>State</dt><dd>Rebuilt over Git. Create, change, explore and integrate are merged and have each run in the real Studio with local ComfyUI and a local model. The engineer has hand-tested create and change; explore and integrate are next.</dd></div>
+    <div><dt>State</dt><dd>Rebuilt over Git. Create, change, explore and integrate are merged and have each run in the real Studio with local ComfyUI and a local model. The engineer has hand-tested create and change; explore and integrate are next. On 22 Dec 2026 the product direction moved to <code>docs/PRD.md</code> against Optimus's redesigned product requirements. The older intent, model and story documents are retired, and the journeys, outcome and ledger below describe behavior the PRD replaces. This roadmap is rewritten next.</dd></div>
   </dl>
 </header>
 
@@ -28,16 +28,16 @@
   <h2>Three journeys</h2>
   <ol>
     <li class="slice" id="s-change" data-state="delivered">
-      <h3><a href="../docs/stories/change/story.md">1 · Change a workflow</a></h3>
+      <h3>1 · Change a workflow</h3>
       <p>Create or open a project, describe the result with pictures and an optional ComfyUI export, review the open card, submit and read the card that lands. Reopening during a run shows it still running.</p>
     </li>
     <li class="slice" id="s-explore" data-state="delivered">
-      <h3><a href="../docs/stories/explore/story.md">2 · Explore from a card</a></h3>
+      <h3>2 · Explore from a card</h3>
       <p>Branch from a card, let an experiment try changes toward a goal, keep every try including abandoned ones, stop it, and delete branches that led nowhere.</p>
       <aside><p class="requires"><strong>Not yet hand-tested.</strong> Run in the real Studio, but not yet tested by the engineer.</p></aside>
     </li>
     <li class="slice" id="s-integrate" data-state="delivered">
-      <h3><a href="../docs/stories/integrate/story.md">3 · Integrate a card into Main</a></h3>
+      <h3>3 · Integrate a card into Main</h3>
       <p>Bring a card into Main's current workflow through an experiment on a branch from Main's tip, then Approve to squash it into Main, or start again when Main moved.</p>
       <aside><p class="requires"><strong>Not yet hand-tested.</strong> Run in the real Studio, but not yet tested by the engineer.</p></aside>
     </li>

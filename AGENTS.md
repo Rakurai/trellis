@@ -6,15 +6,14 @@ At assignment start, apply published and local-only entries in `docs/agents/over
 
 ## Document owners
 
-- `docs/intent.md` owns durable product purpose, users, behavior, and boundaries across features.
+- `docs/PRD.md` owns durable product purpose, users, behavior, vocabulary, interface contracts and acceptance scenarios across features. Optimus's product requirements own Optimus's behavior; the PRD says what Trellis must supply and read.
 - `docs/architecture.md` owns approved engineering structure and architectural constraints.
 - `plans/roadmap.html` owns the order and outcomes of planned features, and the follow-up changes the sibling repositories need.
-- `docs/model.md` owns distinctive domain semantics needing explanation.
 - `docs/stories/<slug>/story.md` owns the feature's outcome, behavior and acceptance criteria.
 - `plans/<feature>/spec.md` owns the feature's approved implementation requirements and changes to established behavior.
 - `plans/<feature>/plan.md` owns the feature's route through slices and spikes. Tentative later work is planning context.
 - `plans/<feature>/notes.md` and `spike-results/` hold unresolved reasoning and supporting evidence.
-- `docs/design/mockups/` is the visual reference for the studio workspace. `docs/intent.md` governs where a board differs.
+- `docs/design/mockups/` is the visual reference for the studio workspace. `docs/PRD.md` governs where a board differs.
 
 The slice issue selects an increment and its acceptance criteria against the feature specification and applicable repository docs. Read those owners before design or implementation. Setup placeholders identify missing decisions, not approved requirements.
 
