@@ -11,7 +11,7 @@
 - The draft is saved outside Git and survives a restart.
 - Rubric rows are rendered from the schema Optimus publishes (`clo schema`): a type dropdown of the offered row kinds, a value control that fits the kind (bounded number, or dropdown of allowed values), remove and add controls. Trellis keeps no copy of any domain model. The draft starts from the branch's rubric at its tip.
 - A boolean row carries "must be true for every image".
-- Removing a row also removes the summary and objective that name it, and the draft says so before the operator submits.
+- Removing a row also removes the summaries that name it, and the draft says so before the operator submits. A change has no objective.
 - Optimus validates the draft (`clo validate`); each error appears on its field, at the path Optimus names, in Optimus's words.
 - The image count defaults to the effective sample count Optimus reports for the branch, shown before submit; the operator can override it for that draft.
 - The submit control reads **Approve & Go**. Only the operator's action submits; the agent cannot. It builds the request document from exactly what the operator sees, has Optimus validate it, and calls `clo change`. After it the card is read-only.
@@ -24,7 +24,7 @@
 3. The effective image count from `validate-result.json` is shown and an override is kept for that draft.
 4. The draft survives a restart and is never overwritten by the agent after the operator edits it.
 5. The form is read-only exactly while an agent reply runs.
-6. Removing a row warns about the summary and objective that go with it.
+6. Removing a row warns about the summaries that go with it.
 7. Approve & Go sends `clo change` a request document equal in shape to `request-change.json`, built only from the visible form, and the card is read-only afterwards. The fake `clo` records the request, and the test compares it with the form.
 
 ## Out of scope
