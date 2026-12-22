@@ -89,6 +89,7 @@ export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   started_at: null,
   new_cards: 0,
   error: null,
+  refusal: null,
   ...overrides,
 });
 

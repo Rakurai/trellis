@@ -1,5 +1,5 @@
 """The editable change draft through the real routes with the fake `clo`: what the agent writes, what the operator
-edits, when the form is read-only, what survives a restart, and what Submit does until Approve & Go exists.
+edits, when the form is read-only, and what survives a restart. Approve & Go is in `test_approve_and_go.py`.
 
 Row kinds and the rubric come from Optimus's fixtures (`tests/fixtures/plugin/row-kinds.json`, `caller/rubric.json`);
 the expected ids below are spelled out here so a Trellis-side copy of either would not satisfy them."""
@@ -8,7 +8,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
-from card_support import agent_writes, card_arguments, draft_arguments, edit_draft, open_card, row_ids, submit
+from card_support import agent_writes, card_arguments, draft_arguments, edit_draft, open_card, row_ids
 from clo_support import FakeClo, wait_until
 from conftest import git, make_project
 from fake_agent import FakeAgent
@@ -178,20 +178,23 @@ def test_the_agent_reads_the_context_the_operator_added(start_server: StartServe
     assert isinstance(card, dict) and card["context"] == "From the operator"
 
 
-def test_submit_of_a_change_draft_is_refused_until_approve_and_go_exists_and_starts_nothing(
+def test_the_inputs_the_form_offers_are_the_ones_clo_schema_plugin_declares_and_a_refusal_keeps_optimuss_words(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
-    studio, agent, project = started(start_server, tmp_path)
-    agent_writes(studio, agent, draft_arguments())
+    studio, _, _ = started(start_server, tmp_path)
 
-    refused = submit(studio.http)
+    offered = studio.http.get("/api/project/plugin-inputs")
 
-    assert refused.status_code == 409 and refused.json()["error"]["kind"] == "approval_unavailable"
-    assert "Approve & Go" in refused.json()["error"]["message"]
-    assert fake_clo.calls("clo", "optimize") == [] and fake_clo.calls("clo", "change") == []
-    card = open_card(studio.http)
-    assert card is not None and card["state"] == "draft" and card["change"] == "Make it red"
-    assert git(project, "status", "--porcelain") == ""
+    assert offered.status_code == 200
+    assert [(i["name"], i["kind"], i["required"]) for i in offered.json()["inputs"]] == [
+        ("reference_image", "file", False),
+        ("pose_images", "directory", False),
+    ]
+    fake_clo.script(schema={"plugin": {"inputs": []}})
+    assert studio.http.get("/api/project/plugin-inputs").json() == {"inputs": []}
+    fake_clo.script(schema={"plugin": {"fail": {"code": "NOT_A_PROJECT", "message": "No plugin is active."}}})
+    refused = studio.http.get("/api/project/plugin-inputs")
+    assert refused.status_code >= 400 and "No plugin is active." in refused.json()["error"]["message"]
 
 
 def test_a_branch_without_a_rubric_file_starts_a_draft_with_no_rows(

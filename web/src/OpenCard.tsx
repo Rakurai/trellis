@@ -3,9 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { AttachmentThumb } from "./Attachment";
-import { ChangeDraft } from "./ChangeDraft";
+import { ChangeDraft, useVerdict } from "./ChangeDraft";
 import { Part } from "./Part";
-import { branchesKey, cardsKey, ensureOk, type OpenCard } from "./queries";
+import { branchesKey, cardsKey, ensureOk, short, type OpenCard, type Refusal } from "./queries";
 import { panel, quiet, sectionLabel } from "./theme";
 
 /** "2 min 14 s", counted in the browser from the time the studio recorded; the studio holds no elapsed time. */
@@ -40,8 +40,11 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
   const cancel = useMutation(act(() => api.DELETE("/api/project/branches/{branch}/card", path), "The studio did not cancel the card."));
   const elapsed = useElapsed(card.started_at);
   const experiment = card.kind === "experiment";
+  const verdict = useVerdict(branch, !experiment);
+  const unassigned = card.files.some((file) => !file.input);
   const failure = [submit, stop, cancel].find((mutation) => mutation.isError)?.error;
   const { error } = card;
+  const blocked = runningElsewhere !== null || submit.isPending || (!experiment && (verdict.data?.valid !== true || unassigned));
 
   return (
     <Box component="section" aria-label="Open card" sx={{ ...panel, borderLeft: "3px solid #7AA7FF", display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -64,12 +67,12 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
       ) : (
         <ChangeDraft branch={branch} card={card} locked={card.state !== "draft"} />
       )}
-      {card.files.length > 0 && (
+      {experiment && card.files.length > 0 && (
         <Part name="Files">
           <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: 1.5 }}>
             {card.files.map((file) => (
               <Box component="li" key={file.dest} sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-                <AttachmentThumb id={file.attachment} name={file.dest} />
+                <AttachmentThumb id={file.attachment} name={file.dest ?? file.name} />
                 <Typography sx={quiet}>{file.dest}</Typography>
               </Box>
             ))}
@@ -77,6 +80,7 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
         </Part>
       )}
 
+      {card.refusal && <OptimusAnswer refusal={card.refusal} />}
       {card.state === "running" && (
         <Box role="status" sx={{ display: "flex", alignItems: "center", gap: 2 }}>
           <Typography sx={{ fontSize: 14, fontWeight: 600, color: "warning.main" }}>{`Working, ${elapsed}`}</Typography>
@@ -90,14 +94,13 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
       {failure && <Alert severity="error">{failure.message}</Alert>}
       {card.state !== "running" && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-          <Button variant="contained" disabled={!experiment || runningElsewhere !== null || submit.isPending} onClick={() => submit.mutate()}>
-            {card.state === "failed" ? "Submit again" : "Submit"}
+          <Button variant="contained" disabled={blocked} onClick={() => submit.mutate()}>
+            {experiment ? (card.state === "failed" ? "Submit again" : "Submit") : "Approve & Go"}
           </Button>
           <Button variant="outlined" color="inherit" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
             Cancel
           </Button>
-          {!experiment && <Typography sx={quiet}>Approve &amp; Go is not available yet.</Typography>}
-          {experiment && runningElsewhere !== null && <Typography sx={quiet}>{`Another branch is running (${runningElsewhere}). Submit when it finishes.`}</Typography>}
+          {runningElsewhere !== null && <Typography sx={quiet}>{`Another branch is running (${runningElsewhere}). ${experiment ? "Submit" : "Approve & Go"} when it finishes.`}</Typography>}
         </Box>
       )}
     </Box>
@@ -118,4 +121,20 @@ function RunFailure({ error, experiment, newCards }: { error: NonNullable<OpenCa
     );
   }
   return <Alert severity="error">{error.message}</Alert>;
+}
+
+/** What Optimus answered to a change it did not complete, in its own words. */
+function OptimusAnswer({ refusal }: { refusal: Refusal }) {
+  return (
+    <Alert severity="error" role="alert" aria-label="Optimus's answer">
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>{refusal.code}</Typography>
+      <Typography variant="body2">{refusal.message}</Typography>
+      {refusal.guidance && <Typography variant="body2">{refusal.guidance}</Typography>}
+      {refusal.lesson && <Typography variant="body2">{`Lesson: ${refusal.lesson}`}</Typography>}
+      {refusal.last_durable && <Typography variant="body2">{`Last commit kept: ${short(refusal.last_durable)}`}</Typography>}
+      {refusal.errors.map((each, at) => (
+        <Typography key={at} variant="body2">{`${each.path} (${each.code}): ${each.correction}`}</Typography>
+      ))}
+    </Alert>
+  );
 }

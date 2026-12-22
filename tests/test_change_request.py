@@ -10,7 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from card_support import agent_writes, draft_arguments, edit_draft, form_of, open_card, validate_draft
+from card_support import agent_writes, draft_arguments, edit_draft, form_of, open_card, uploaded, validate_draft
 from clo_support import FakeClo
 from conftest import git, make_project
 from fake_agent import FakeAgent
@@ -71,7 +71,13 @@ def test_the_fixture_draft_is_validated_as_the_request_the_form_shows_and_report
     verdict = validate_draft(studio.http)
 
     assert verdict.status_code == 200
-    assert verdict.json() == {"valid": True, "errors": [], "sample_count": 2, "removed": []}
+    assert verdict.json() == {
+        "valid": True,
+        "errors": [],
+        "sample_count": 2,
+        "removed": [],
+        "every_image_removed": [],
+    }
     assert sent(fake_clo) == {"branch": "main", "instruction": "Make it red", "context": DRAFT_CONTEXT}
     assert set(sent(fake_clo)) <= set(json.loads((FIXTURES / "request-change.json").read_text()))
     assert fake_clo.calls("clo", "optimize") == []
@@ -248,3 +254,81 @@ def test_a_form_that_repeats_a_question_id_is_refused_in_words_and_the_draft_kee
     repeated = [{**rows[0]}, {**rows[0]}]
     written = agent_writes(studio, agent, draft_arguments(rows=repeated))
     assert written.refused and "q-duration" in str(written.content["message"])
+
+
+def test_supplied_files_are_sent_under_the_declared_input_each_is_assigned_to_and_an_unassigned_file_is_not(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    studio, agent, project = started(start_server, tmp_path)
+    (lighthouse, lighthouse_path), (one, one_path), (two, two_path), (spare, _) = uploaded(
+        studio, project, "lighthouse.png", "one.png", "two.png", "spare.png"
+    )
+    files: list[dict[str, str | None]] = [
+        {"attachment_id": lighthouse, "input": "reference_image"},
+        {"attachment_id": one, "input": "pose_images"},
+        {"attachment_id": spare, "input": None},
+        {"attachment_id": two, "input": "pose_images"},
+    ]
+    draft_of(studio, agent, files=files)
+
+    assert validate_draft(studio.http).status_code == 200
+
+    request = sent(fake_clo)
+    assert request["inputs"] == {"reference_image": [lighthouse_path], "pose_images": [one_path, two_path]}
+    assert set(request) <= set(json.loads((FIXTURES / "request-change.json").read_text()))
+    assert "workflow.json" not in json.dumps(request) and "spare.png" not in json.dumps(request)
+    card = open_card(studio.http)
+    assert card is not None
+    assert [(f["attachment"], f["input"]) for f in card["files"]] == [(f["attachment_id"], f["input"]) for f in files]
+
+
+def test_an_error_optimus_puts_on_one_supplied_file_lands_on_that_file(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    studio, agent, project = started(start_server, tmp_path)
+    (one, _), (two, _) = uploaded(studio, project, "one.png", "two.png")
+    draft_of(
+        studio,
+        agent,
+        files=[{"attachment_id": one, "input": "pose_images"}, {"attachment_id": two, "input": "pose_images"}],
+    )
+    error = {"path": "inputs.pose_images[1]", "code": "INVALID_FILE", "correction": "Supply a PNG or JPEG image."}
+    fake_clo.script(validate={"valid": False, "errors": [error], "effective": {"sample_count": 2}})
+
+    body = validate_draft(studio.http).json()
+
+    (found,) = body["errors"]
+    assert (found["field"], found["attachment"], found["code"]) == ("files", two, "INVALID_FILE")
+    assert found["correction"] == "Supply a PNG or JPEG image."
+
+
+def test_a_row_whose_kind_leaves_boolean_removes_its_every_image_summary_and_unchecking_is_named_in_the_verdict(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    studio, agent, _ = started(start_server, tmp_path)
+    card = draft_of(studio, agent)
+    rows = form_of(card)["rows"]
+    assert isinstance(rows, list)
+    rows[2] = {**rows[2], "kind_id": "dominant_style"}
+    assert edit_draft(studio.http, form_of(card, rows=rows)).status_code == 200
+
+    changed = validate_draft(studio.http)
+
+    assert [(e["op"], e["target"], e["id"]) for e in sent(fake_clo)["rubric_edits"]] == [
+        ("remove", "summary", "s-lighthouse-fraction"),
+        ("replace", "question", "q-subject-present"),
+    ]
+    assert changed.json()["every_image_removed"] == []
+    rows[2] = {**rows[2], "kind_id": "subject_present", "every_image": False}
+    assert edit_draft(studio.http, form_of(card, rows=rows)).status_code == 200
+
+    unchecked = validate_draft(studio.http)
+
+    assert unchecked.json()["removed"] == []
+    assert unchecked.json()["every_image_removed"] == [
+        {
+            "question_id": "q-subject-present",
+            "text": "Is a lighthouse visible?",
+            "summaries": ["s-lighthouse-fraction"],
+        }
+    ]

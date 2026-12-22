@@ -344,6 +344,67 @@
         }
       }
     },
+    "/api/project/plugin-inputs": {
+      "get": {
+        "summary": "Plugin Inputs",
+        "description": "The inputs the project's plugin declares, as `clo schema plugin` printed them.",
+        "operationId": "plugin_inputs_api_project_plugin_inputs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Plugin Inputs Api Project Plugin Inputs Get"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/branches/{branch}/approve": {
       "post": {
         "summary": "Approve",
@@ -1052,6 +1113,16 @@
             },
             "description": "Conflict"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "502": {
             "content": {
               "application/json": {
@@ -1062,15 +1133,15 @@
             },
             "description": "Bad Gateway"
           },
-          "422": {
-            "description": "Validation Error",
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -2165,7 +2236,6 @@
           "integrate_refused",
           "record_refused",
           "reply_running",
-          "approval_unavailable",
           "draft_invalid"
         ],
         "title": "ErrorKind"
@@ -2436,16 +2506,75 @@
             "title": "Attachment"
           },
           "dest": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Dest"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attachment"
+        ],
+        "title": "FileRef",
+        "description": "A file the card supplies. A change's file goes to a declared input (`input`, null until assigned) and has no\n`dest`; an experiment's file goes to `dest` and has no `input`."
+      },
+      "FileView": {
+        "properties": {
+          "attachment": {
+            "type": "string",
+            "title": "Attachment"
+          },
+          "dest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dest"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
           }
         },
         "type": "object",
         "required": [
           "attachment",
-          "dest"
+          "name"
         ],
-        "title": "FileRef"
+        "title": "FileView",
+        "description": "A file as the card view shows it: the upload's file name labels it on the form."
       },
       "Goal": {
         "properties": {
@@ -2705,7 +2834,7 @@
           },
           "files": {
             "items": {
-              "$ref": "#/components/schemas/FileRef"
+              "$ref": "#/components/schemas/FileView"
             },
             "type": "array",
             "title": "Files"
@@ -2775,6 +2904,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RunError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
               },
               {
                 "type": "null"
@@ -2998,6 +3137,17 @@
               }
             ],
             "title": "Question Id"
+          },
+          "attachment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachment"
           }
         },
         "type": "object",
@@ -3492,6 +3642,88 @@
         },
         "type": "object",
         "title": "RecordRequest"
+      },
+      "Refusal": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance"
+          },
+          "lesson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson"
+          },
+          "last_durable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Durable"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array",
+            "title": "Errors",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "Refusal",
+        "description": "What came back instead of a commit, in Optimus's words: its error document, or `no_answer` when the change\nended without one. The vocabularies are open strings."
       },
       "RemovedRow": {
         "properties": {
@@ -4117,6 +4349,13 @@
             },
             "type": "array",
             "title": "Removed"
+          },
+          "every_image_removed": {
+            "items": {
+              "$ref": "#/components/schemas/RemovedRow"
+            },
+            "type": "array",
+            "title": "Every Image Removed"
           }
         },
         "type": "object",
@@ -4124,7 +4363,8 @@
           "valid",
           "errors",
           "sample_count",
-          "removed"
+          "removed",
+          "every_image_removed"
         ],
         "title": "Verdict",
         "description": "Optimus's verdict on the stored change draft as the request it would take."

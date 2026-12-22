@@ -9,7 +9,7 @@ Copied unchanged from `docs/fixtures/caller/` in `github.com/Rakurai/optimus` (m
 | `history-cards.json` | A `clo history` result: a setup, a change and an adoption card, oldest first |
 | `record-change.json` | The `record` of `clo show` for the change card |
 | `record-project-setup.json` | The `record` of `clo show` for the setup card |
-| `request-change.json`, `validate-result.json` | A `clo change` request and a `clo validate` result (`valid`, `errors`, `effective`) |
+| `request-change.json`, `result-change.json`, `validate-result.json` | A `clo change` request, its success document and a `clo validate` result (`valid`, `errors`, `effective`) |
 | `rubric.json` | The `rubric` of `clo show --view rubric` |
 | `record-optimization-start.json`, `record-optimization-try.json`, `record-abandoned-member.json`, `record-optimization-end.json`, `record-selection.json`, `record-adoption.json` | The records of one exploration, `opt-4`, one record each |
 | `optimization-record.json` | The `record` of `clo show opt-4`: hand-assembled, see below |
@@ -38,3 +38,5 @@ document when the contract ships one.
 `tests/fixtures/plugin/row-kinds.json` is copied unchanged from `docs/fixtures/plugin/row-kinds.json` in
 `github.com/Rakurai/optimus` (main at `6c0f8830b791f2d7c8ade443fe39a63f8105bdec`). It is the `schema` of
 `clo schema row-kinds`: the plugin's `row_kinds` and `measurements`. `fake_clo.py` answers `clo schema row-kinds` with it.
+
+`tests/fixtures/plugin/description.json` is not an Optimus file. It is the `schema` of `clo schema plugin` as Trellis reads it for the declared inputs: `inputs` holds each input's `name`, `kind` (`file` or `directory`), `destination`, `media_types` and `required`, the members the plugin contract lists under "Domain description". The contract spells no keys for them and no fixture shows the schema answer (an open question the editable-draft notes record), so the keys follow Optimus's typed plugin model (`src/clo/models/plugin.py`) and `reference_image` is the input `request-change.json` names. `fake_clo.py` answers `clo schema plugin` with it. Replace it with Optimus's own document when the contract ships one.

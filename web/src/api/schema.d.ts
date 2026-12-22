@@ -93,6 +93,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/plugin-inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plugin Inputs
+         * @description The inputs the project's plugin declares, as `clo schema plugin` printed them.
+         */
+        get: operations["plugin_inputs_api_project_plugin_inputs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/branches/{branch}/approve": {
         parameters: {
             query?: never;
@@ -576,7 +596,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "approval_unavailable" | "draft_invalid";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "draft_invalid";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -643,12 +663,32 @@ export interface components {
          * @enum {string}
          */
         FailureKind: "runtime_unavailable" | "reply_failed";
-        /** FileRef */
+        /**
+         * FileRef
+         * @description A file the card supplies. A change's file goes to a declared input (`input`, null until assigned) and has no
+         *     `dest`; an experiment's file goes to `dest` and has no `input`.
+         */
         FileRef: {
             /** Attachment */
             attachment: string;
             /** Dest */
-            dest: string;
+            dest?: string | null;
+            /** Input */
+            input?: string | null;
+        };
+        /**
+         * FileView
+         * @description A file as the card view shows it: the upload's file name labels it on the form.
+         */
+        FileView: {
+            /** Attachment */
+            attachment: string;
+            /** Dest */
+            dest?: string | null;
+            /** Input */
+            input?: string | null;
+            /** Name */
+            name: string;
         };
         /** Goal */
         Goal: {
@@ -768,7 +808,7 @@ export interface components {
             /** Goal Words */
             goal_words: string[];
             /** Files */
-            files: components["schemas"]["FileRef"][];
+            files: components["schemas"]["FileView"][];
             /** Context */
             context: string;
             /** Sample Count */
@@ -788,6 +828,7 @@ export interface components {
             /** New Cards */
             new_cards: number;
             error: components["schemas"]["RunError"] | null;
+            refusal?: components["schemas"]["Refusal"] | null;
         };
         /** OpenCardView */
         OpenCardView: {
@@ -854,6 +895,8 @@ export interface components {
             field: ("change" | "context" | "sample_count" | "files" | "row") | null;
             /** Question Id */
             question_id: string | null;
+            /** Attachment */
+            attachment?: string | null;
         };
         /** ProjectView */
         ProjectView: {
@@ -985,6 +1028,32 @@ export interface components {
             instruction?: string | null;
             /** Context */
             context?: string | null;
+        };
+        /**
+         * Refusal
+         * @description What came back instead of a commit, in Optimus's words: its error document, or `no_answer` when the change
+         *     ended without one. The vocabularies are open strings.
+         */
+        Refusal: {
+            /** Code */
+            code: string;
+            /** Category */
+            category?: string | null;
+            /** Stage */
+            stage?: string | null;
+            /** Message */
+            message: string;
+            /** Guidance */
+            guidance?: string | null;
+            /** Lesson */
+            lesson?: string | null;
+            /** Last Durable */
+            last_durable?: string | null;
+            /**
+             * Errors
+             * @default []
+             */
+            errors: components["schemas"]["Problem"][];
         };
         /**
          * RemovedRow
@@ -1226,6 +1295,8 @@ export interface components {
             sample_count: number;
             /** Removed */
             removed: components["schemas"]["RemovedRow"][];
+            /** Every Image Removed */
+            every_image_removed: components["schemas"]["RemovedRow"][];
         };
     };
     responses: never;
@@ -1493,6 +1564,64 @@ export interface operations {
         };
     };
     row_kinds_api_project_row_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    plugin_inputs_api_project_plugin_inputs_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2125,17 +2254,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

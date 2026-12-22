@@ -9,8 +9,9 @@ commits look (trailers, a `clo-metrics` block, `clo/output/<run>/<exp>/<attempt>
     clo integrate --branch B --into main --message TEXT -o json
     clo history [BRANCH] [--limit N] [--before COMMIT] -o json
     clo show REF [--view record|diff|rubric] -o json
-    clo schema row-kinds -o json
+    clo schema row-kinds|plugin -o json
     clo validate OPERATION --request FILE|- -o json
+    clo change --request FILE|- -o json
     clo evidence --request FILE|- -o json
     comfy-opt import UI.json --output FILE
 
@@ -19,6 +20,13 @@ Each commit `optimize` makes also leaves a change record in `$FAKE_CLO_DIR/made.
 `evidence` resolves against the image `optimize` wrote, the way Optimus does with its own layout. `history` does not
 list those commits. A refusal is the contract's error document, so a step's `fail` may name `category`, `stage`,
 `guidance`, `details` and `last_durable` as well as `code` and `message`.
+
+`change` logs its request, then follows the `change` script, a list of steps run in order: `{"do": "commit"}` (the
+default) makes one change commit on the request's branch and prints the contract's `result-change.json` for it,
+`{"do": "hold"}` waits for SIGINT (the contract's `INTERRUPTED` document, exit 130) or a `release` file, and
+`{"do": "fail", "code": ..., "message": ...}` prints the error document with whatever else the step names (`category`,
+`stage`, `guidance`, `lesson`, `details`, `last_durable`) and exits as its category says. `schema plugin` answers
+`tests/fixtures/plugin/description.json`.
 
 Everything else exits 64. `$FAKE_CLO_DIR` holds `script.json`, which says what each command does, and receives
 `calls.jsonl`, one line per call. The `optimize` script is a list of steps run in order:
@@ -277,13 +285,14 @@ def take_lock() -> int | None:
     return handle
 
 
-def hold() -> int:
+def hold() -> bool:
+    """Wait for a SIGINT (True) or a `release` file (False)."""
     interrupted: list[bool] = []
     signal.signal(signal.SIGINT, lambda *_: interrupted.append(True))
     (control() / "holding").write_text("")
     while not interrupted and not (control() / "release").exists():
         time.sleep(0.02)
-    return refuse("interrupted", "Interrupted", 130) if interrupted else 0
+    return bool(interrupted)
 
 
 def optimize(arguments: list[str]) -> int:
@@ -301,8 +310,8 @@ def optimize(arguments: list[str]) -> int:
             case "fail":
                 return refuse(step["code"], step["message"])
             case "hold":
-                if status := hold():
-                    return status
+                if hold():
+                    return refuse("interrupted", "Interrupted", 130)
             case _:
                 message, output_dir = card_message(branch, step, instruction)
                 sha = commit(branch, message, contents)
@@ -312,6 +321,43 @@ def optimize(arguments: list[str]) -> int:
                 if step["do"] == "commit":
                     instruction = ""
     sys.stdout.write(json.dumps(script().get("stdout", {"stop_reason": "Reached the goal"}), indent=2) + "\n")
+    return 0
+
+
+def change(arguments: list[str]) -> int:
+    """`clo change --request FILE|- -o json`: one change commit per `commit` step, then the contract's success document
+    for the last one."""
+    values, _, _ = options(arguments)
+    source = values["request"]
+    request = json.loads(sys.stdin.read() if source == "-" else Path(source).read_text())
+    log_call("clo", arguments, {}, request)
+    if take_lock() is None:
+        return refuse("RUN_IN_PROGRESS", "Another run holds the project.", category="refusal", stage="project_state")
+    branch, instruction = request["branch"], request["instruction"]
+    pinned = git("rev-parse", f"refs/heads/{branch}")
+    made = pinned
+    for step in script().get("change", [{"do": "commit"}]):
+        match step["do"]:
+            case "fail":
+                category = step.get("category", "refusal")
+                document = {k: v for k, v in step.items() if k not in ("do", "code", "message")}
+                return refuse(step["code"], step["message"], EXIT_CODES[category], **document)
+            case "hold":
+                if hold():
+                    return refuse(
+                        "INTERRUPTED",
+                        "The change was interrupted.",
+                        130,
+                        category="interruption",
+                        stage="execution",
+                        guidance="Send the change again.",
+                    )
+            case _:
+                message, output_dir = card_message(branch, step, instruction)
+                made = commit(branch, message, {})
+                register(made, branch, instruction, step, output_dir)
+    document = {**fixture("result-change.json"), "branch": branch, "pinned_revision": pinned, "commit": made}
+    sys.stdout.write(json.dumps(document, indent=2) + "\n")
     return 0
 
 
@@ -451,7 +497,8 @@ def branch_exists(ref: str | None) -> bool:
 
 
 def schema(arguments: list[str]) -> int:
-    """`clo schema row-kinds -o json`: the plugin's row kinds and measurements, from `tests/fixtures/plugin`.
+    """`clo schema row-kinds|plugin -o json`: the plugin's row kinds and measurements, or its declared inputs, from
+    `tests/fixtures/plugin`.
     `script.json` `schema` maps a selector to its document or `{"fail": ...}`. Other selectors are refused."""
     selector = positional(arguments[1:])
     log_call("clo", arguments, {})
@@ -462,6 +509,8 @@ def schema(arguments: list[str]) -> int:
         body = scripted
     elif selector == "row-kinds":
         body = json.loads((PLUGIN_FIXTURES / "row-kinds.json").read_text())
+    elif selector == "plugin":
+        body = json.loads((PLUGIN_FIXTURES / "description.json").read_text())
     else:
         return refuse("FIELD_VALUE", f"Unsupported schema selector {selector}.")
     sys.stdout.write(
@@ -542,6 +591,7 @@ def import_workflow(arguments: list[str]) -> int:
 COMMANDS = {
     ("clo", "start"): start,
     ("clo", "optimize"): optimize,
+    ("clo", "change"): change,
     ("clo", "integrate"): integrate,
     ("clo", "history"): history,
     ("clo", "show"): show,

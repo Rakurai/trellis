@@ -47,7 +47,16 @@ class ReadAttachmentArguments(_Arguments):
 
 class CardFile(_Arguments):
     attachment_id: str = Field(description="The attachment's id.")
-    dest: str = Field(description="`workflow.json` for a ComfyUI export, or `input/<file name>` for an input image.")
+    dest: str | None = Field(
+        default=None,
+        description="Experiment only: `workflow.json` for a ComfyUI export, or `input/<file name>` for an input image. "
+        "A change's file has no dest: leave it null.",
+    )
+    input: str | None = Field(
+        default=None,
+        description="Change only: the name of the plugin input this file is for, or null while unassigned. An "
+        "experiment's file has no input: leave it null.",
+    )
 
 
 class CardRow(_Arguments):

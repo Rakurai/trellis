@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { FakeStream, openCard, openCardView, optimusRefusal, renderStudio, workspaceRoutes } from "./testSupport";
+import { FakeStream, openCard, openCardView, optimusRefusal, renderStudio, workspaceRoutes, type Handler } from "./testSupport";
 import type { OpenCard } from "./queries";
 
 // Optimus's row kinds (`clo schema row-kinds`) and the rows of its caller fixture rubric. They are the studio's answers
@@ -26,21 +26,31 @@ const rows = () => [
   row("q-cottage-visible", "subject_present", "Is a keeper's cottage visible?"),
 ];
 
-type Validation = { valid: boolean; errors: Record<string, unknown>[]; sample_count: number; removed: { question_id: string; text: string; summaries: string[] }[] };
-const verdict = (overrides: Partial<Validation> = {}): Validation => ({ valid: true, errors: [], sample_count: 2, removed: [], ...overrides });
+// The inputs Optimus's plugin declares (`clo schema plugin`); the page offers these and no others.
+const declaredInputs = {
+  inputs: [
+    { name: "reference_image", kind: "file", destination: "refs/reference.png", media_types: ["image/png"], required: false },
+    { name: "pose_images", kind: "directory", destination: "input/poses", media_types: ["image/png", "image/jpeg"], required: false },
+  ],
+};
+
+type Removed = { question_id: string; text: string; summaries: string[] };
+type Validation = { valid: boolean; errors: Record<string, unknown>[]; sample_count: number; removed: Removed[]; every_image_removed: Removed[] };
+const verdict = (overrides: Partial<Validation> = {}): Validation => ({ valid: true, errors: [], sample_count: 2, removed: [], every_image_removed: [], ...overrides });
 const error = (path: string, field: string | null, correction: string, question_id: string | null = null) => ({ path, code: "FIELD_VALUE", correction, field, question_id });
 
 const draft = (overrides: Record<string, unknown> = {}) =>
   ({ ...openCard({ change: "Make the sky red" }), context: "The reference shows a lighthouse", sample_count: 2, rows: rows(), replying: false, ...overrides }) as unknown as OpenCard;
 
 /** The studio with `card` open. `current` is what GET returns and changes with each save; `validation` answers the draft's validation. */
-function open(card: OpenCard, options: { validation?: (saved: Record<string, unknown>[]) => Response | Validation; stream?: FakeStream } = {}) {
+function open(card: OpenCard, options: { validation?: (saved: Record<string, unknown>[]) => Response | Validation; stream?: FakeStream; routes?: Record<string, Handler> } = {}) {
   const saved: Record<string, unknown>[] = [];
   let current = card;
   const studio = renderStudio(
     workspaceRoutes({
       "GET /api/project/branches/main/card": () => openCardView({ open: current }),
       "GET /api/project/row-kinds": () => rowKinds,
+      "GET /api/project/plugin-inputs": () => declaredInputs,
       "PUT /api/project/branches/main/card": async (request) => {
         const body = await request.json();
         saved.push(body);
@@ -48,6 +58,7 @@ function open(card: OpenCard, options: { validation?: (saved: Record<string, unk
         return current;
       },
       "POST /api/project/branches/main/card/validate": () => (options.validation ?? ((all) => verdict({ sample_count: (all.at(-1)?.sample_count as number | undefined) ?? 2 })))(saved),
+      ...options.routes,
     }),
     { stream: options.stream },
   );
@@ -112,12 +123,120 @@ test("while an agent reply runs every field and control of the draft is read-onl
   expect(within(first).getByRole("button", { name: "Remove row" })).toBeDisabled();
 });
 
-test("Submit cannot start a change draft yet and says that Approve & Go is not available", async () => {
-  const { studio } = open(draft());
+const submitRoute = { "POST /api/project/branches/main/card/submit": () => new Response(null, { status: 202 }) };
+const submitted = (studio: { calls: string[] }) => studio.calls.filter((call) => call === "POST /api/project/branches/main/card/submit");
 
-  expect(await screen.findByRole("button", { name: "Submit" })).toBeDisabled();
-  expect(screen.getByText(/Approve & Go is not available yet/)).toBeVisible();
-  expect(studio.calls).not.toContain("POST /api/project/branches/main/card/submit");
+test("the submit control reads Approve & Go, sends the draft to the studio when pressed and no longer says it is unavailable", async () => {
+  const { studio } = open(draft(), { routes: submitRoute });
+
+  const go = await screen.findByRole("button", { name: "Approve & Go" });
+  expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
+  expect(screen.queryByText(/not available yet/)).toBeNull();
+  await waitFor(() => expect(go).toBeEnabled());
+  await userEvent.click(go);
+
+  await waitFor(() => expect(submitted(studio)).toHaveLength(1));
+});
+
+test("Approve & Go waits while a supplied file has no input", async () => {
+  const unassigned = [{ attachment: "a1", name: "lighthouse.png", dest: null, input: null }];
+  open(draft({ files: unassigned }), { routes: submitRoute });
+  const go = await screen.findByRole("button", { name: "Approve & Go" });
+  await screen.findByText(/Optimus will use 2 images/);
+  expect(go).toBeDisabled();
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Input for lighthouse.png" }), "reference_image");
+  await waitFor(() => expect(go).toBeEnabled());
+});
+
+test("Approve & Go stays disabled while Optimus finds the draft invalid", async () => {
+  const { studio } = open(draft(), {
+    routes: submitRoute,
+    validation: () => verdict({ valid: false, errors: [error("instruction", "change", "Say what to change in a sentence or two.")] }),
+  });
+
+  const go = await screen.findByRole("button", { name: "Approve & Go" });
+  await screen.findByText(/Say what to change in a sentence or two\./);
+  expect(go).toBeDisabled();
+  expect(submitted(studio)).toHaveLength(0);
+});
+
+test("what Optimus answered to a change it did not complete is shown in its words with the lesson, and the draft stays editable", async () => {
+  const refusal = {
+    code: "CHANGE_ABANDONED",
+    category: "abandonment",
+    stage: "execution",
+    message: "The change could not produce a candidate that runs within the repair allowance.",
+    guidance: "No commit was made. Send the change again with a narrower instruction, using the lesson.",
+    lesson: "Every attempt stopped at node 14 with a latent size mismatch.",
+    last_durable: "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d",
+    errors: [],
+  };
+  open(draft({ refusal }));
+
+  const answer = await screen.findByRole("alert", { name: "Optimus's answer" });
+  expect(answer).toHaveTextContent("CHANGE_ABANDONED");
+  expect(answer).toHaveTextContent(refusal.message);
+  expect(answer).toHaveTextContent(refusal.guidance);
+  expect(answer).toHaveTextContent(refusal.lesson);
+  expect(screen.getByRole("textbox", { name: "What to change" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Approve & Go" })).toBeVisible();
+});
+
+test("each supplied file is assigned to one of the declared inputs and no other, an unassigned file says it is not sent, and an error Optimus puts on a file shows on that file", async () => {
+  const files = [
+    { attachment: "a1", name: "lighthouse.png", dest: null, input: null },
+    { attachment: "a2", name: "pose.png", dest: null, input: "pose_images" },
+  ];
+  const { saved } = open(draft({ files }), {
+    validation: () =>
+      verdict({
+        valid: false,
+        errors: [{ path: "inputs.pose_images[0]", code: "INVALID_FILE", correction: "Supply a PNG or JPEG image.", field: "files", question_id: null, attachment: "a2" }],
+      }),
+  });
+
+  const choose = await screen.findByRole("combobox", { name: "Input for lighthouse.png" });
+  await waitFor(() => expect(within(choose).getAllByRole("option").map((option) => option.textContent)).toEqual(["", "reference_image", "pose_images"]));
+  expect(choose).toHaveAccessibleDescription(/not sent/i);
+  const pose = screen.getByRole("combobox", { name: "Input for pose.png" });
+  expect(pose).toHaveDisplayValue("pose_images");
+  await waitFor(() => expect(pose).toHaveAccessibleDescription(/Supply a PNG or JPEG image\./));
+  expect(pose).toBeInvalid();
+  expect(screen.queryByRole("alert", { name: "Validation" })).toBeNull();
+
+  await userEvent.selectOptions(choose, "reference_image");
+
+  await waitFor(() => expect(saved).toHaveLength(1));
+  expect(saved[0]?.files).toMatchObject([
+    { attachment: "a1", input: "reference_image" },
+    { attachment: "a2", input: "pose_images" },
+  ]);
+});
+
+test("a row whose kind leaves boolean is saved without its every-image choice", async () => {
+  const { saved } = open(draft());
+  const [, , lighthouse] = await rowsOf();
+  expect(within(lighthouse).getByRole("checkbox", { name: "Must be true for every image" })).toBeChecked();
+
+  await userEvent.selectOptions(within(lighthouse).getByRole("combobox", { name: "Row type" }), "dominant_style");
+
+  await waitFor(() => expect(saved).toHaveLength(1));
+  expect((saved[0]?.rows as { question_id: string }[])[2]).toMatchObject({ question_id: "q-subject-present", kind_id: "dominant_style", every_image: false });
+});
+
+test("unchecking the every-image choice says, before Approve & Go, that its summary goes too", async () => {
+  open(draft(), {
+    validation: (saved) =>
+      saved.length === 0 ? verdict() : verdict({ every_image_removed: [{ question_id: "q-subject-present", text: "Is a lighthouse visible?", summaries: ["s-lighthouse-fraction"] }] }),
+  });
+  const [, , lighthouse] = await rowsOf();
+  expect(screen.queryByRole("status", { name: "Removed rows" })).toBeNull();
+
+  await userEvent.click(within(lighthouse).getByRole("checkbox", { name: "Must be true for every image" }));
+
+  const warning = await screen.findByRole("status", { name: "Removed rows" });
+  expect(warning).toHaveTextContent("Is a lighthouse visible?");
+  expect(warning).toHaveTextContent("s-lighthouse-fraction");
 });
 
 test("the effective image count Optimus reports is shown before submit, and an override is saved and followed by Optimus's new count", async () => {
@@ -158,6 +277,8 @@ test("an error Optimus names for a field is shown on that field with its correct
   expect(within(warnings).getByRole("textbox", { name: "Question" })).toBeInvalid();
   expect(within(duration).getByRole("textbox", { name: "Question" })).toBeValid();
   expect(screen.getByRole("alert", { name: "Validation" })).toHaveTextContent("Steps run from 1 to 100.");
+  expect(screen.getByRole("alert", { name: "Validation" })).toHaveTextContent("execution_controls.steps");
+  expect(screen.getByRole("alert", { name: "Validation" })).toHaveTextContent("FIELD_VALUE");
   expect(instruction).toBeEnabled();
 });
 

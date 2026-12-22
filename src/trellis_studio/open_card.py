@@ -6,6 +6,7 @@ the run lock, probed once at open and then only while such a run holds the lock.
 """
 
 import contextlib
+import json
 import os
 import signal
 import threading
@@ -18,20 +19,39 @@ from subprocess import Popen
 from typing import Literal
 
 import psutil
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, TypeAdapter, ValidationError
 
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.attachments import Attachments
 from trellis_studio.branches import MAIN, Branches, RunningView
-from trellis_studio.change_request import RemovedRow, build_request, every_image_summaries, field_of
+from trellis_studio.change_request import BuiltRequest, RemovedRow, build_request, every_image_summaries, field_of
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import run_git
 from trellis_studio.goal import Goal
-from trellis_studio.optimus import RENDER_UNCHANGED, Optimus, RunError, RunResult, lock_held, read_error, read_result
+from trellis_studio.optimus import (
+    RENDER_UNCHANGED,
+    ErrorDocument,
+    Optimus,
+    RunError,
+    RunResult,
+    ValidationProblem,
+    lock_held,
+    read_document,
+    read_error,
+    read_result,
+    read_success,
+)
 from trellis_studio.project_git import INTEGRATION_DIFF_LIMIT, ProjectGit
 from trellis_studio.thread import Integrates
 
 CARD_FILE = "card.json"
+REQUEST_FILE = "change.request.json"
+CHANGE_OUT = "change.out"
+CHANGE_ERR = "change.err"
+NO_ANSWER = (
+    "No answer came back from Optimus: the change ended without a result. "
+    "Read the branch's cards to see whether it landed before you send the change again."
+)
 
 
 class CardRefused(Exception):
@@ -39,8 +59,18 @@ class CardRefused(Exception):
 
 
 class FileRef(BaseModel):
+    """A file the card supplies. A change's file goes to a declared input (`input`, null until assigned) and has no
+    `dest`; an experiment's file goes to `dest` and has no `input`."""
+
     attachment: str
-    dest: str
+    dest: str | None = None
+    input: str | None = None
+
+
+class FileView(FileRef):
+    """A file as the card view shows it: the upload's file name labels it on the form."""
+
+    name: str
 
 
 class Problem(BaseModel):
@@ -52,6 +82,8 @@ class Problem(BaseModel):
     field: Literal["change", "context", "sample_count", "files", "row"] | None
     question_id: str | None
     """The row the error is on, when `field` is `row`."""
+    attachment: str | None = None
+    """The file the error is on, when `field` is `files` and the path names one."""
 
 
 class Verdict(BaseModel):
@@ -62,6 +94,8 @@ class Verdict(BaseModel):
     sample_count: int
     """The image count Optimus would use: the override when one is set, its default otherwise."""
     removed: list[RemovedRow]
+    every_image_removed: list[RemovedRow]
+    """For each row still on the form, the every-image summaries an unchecked or no-longer-boolean choice removes."""
 
 
 class Row(BaseModel):
@@ -110,12 +144,28 @@ class StoredCard(BaseModel):
     pid: int | None = None
 
 
+class Refusal(BaseModel):
+    """What came back instead of a commit, in Optimus's words: its error document, or `no_answer` when the change
+    ended without one. The vocabularies are open strings."""
+
+    code: str
+    category: str | None = None
+    stage: str | None = None
+    message: str
+    guidance: str | None = None
+    lesson: str | None = None
+    last_durable: str | None = None
+    """The commit the branch was last durable at."""
+    errors: list[Problem] = []
+    """The request's errors, each resolved to its field as a verdict's are."""
+
+
 class OpenCard(BaseModel):
     kind: Literal["change", "experiment"]
     change: str
     goal: Goal | None
     goal_words: list[str]
-    files: list[FileRef]
+    files: list[FileView]
     context: str
     sample_count: int | None
     rows: list[Row]
@@ -127,6 +177,8 @@ class OpenCard(BaseModel):
     started_at: AwareDatetime | None
     new_cards: int
     error: RunError | None
+    refusal: Refusal | None = None
+    """For a change draft: why its last Approve & Go came back without a commit. The next edit clears it."""
 
 
 @dataclass
@@ -135,6 +187,17 @@ class _Run:
     started_at: datetime
     process: Popen[bytes] | None
     """None for a run a closed studio started."""
+    pid: int | None = None
+    change: bool = False
+    """A change is found by its recorded pid alone; an experiment also by the run lock."""
+
+
+def _alive(pid: int) -> bool:
+    """Whether the process `pid` runs (a zombie has ended)."""
+    try:
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
 
 
 def _valid_dest(dest: str) -> bool:
@@ -212,18 +275,29 @@ class OpenCards:
         return run is not None and run.branch == branch
 
     def adopt(self) -> None:
-        """At open: a run this studio did not start is the one whose recorded pid lives while the lock is held."""
-        if not lock_held(self._project):
-            return
+        """At open: a run this studio did not start is the one whose recorded pid lives. A change is found by that pid
+        alone; an experiment also needs the run lock held."""
+        locked: bool | None = None
         for branch in self._branches.tips():
             card = self._stored(branch)
-            if card is not None and card.submitted_at and card.pid and psutil.pid_exists(card.pid):
-                self._run = _Run(branch, card.submitted_at, None)
-                return
+            if card is None or not card.submitted_at or not card.pid or not _alive(card.pid):
+                continue
+            if card.kind == "experiment":
+                locked = lock_held(self._project) if locked is None else locked
+                if not locked:
+                    continue
+            self._run = _Run(branch, card.submitted_at, None, card.pid, card.kind == "change")
+            return
 
     def refresh(self) -> None:
-        """Each tick while a run this studio did not start holds the lock: notice when it lets go."""
-        if self._run is not None and self._run.process is None and not lock_held(self._project):
+        """Each tick while a run this studio did not start lives: notice when it lets go."""
+        run = self._run
+        if run is None or run.process is not None:
+            return
+        if run.change:
+            if run.pid is None or not _alive(run.pid):
+                self._run = None
+        elif not lock_held(self._project):
             self._run = None
 
     def _file(self, branch: str) -> Path:
@@ -242,6 +316,8 @@ class OpenCards:
     def _derive(self, branch: str, card: StoredCard) -> OpenCard | None:
         """The card with its state, or None when its run finished with new commits and no error: it is done."""
         started = card.submitted_at
+        if card.kind == "change":
+            return self._derive_change(branch, card)
         new, error, state = 0, None, "draft"
         if started is not None and card.base is not None:
             new = self._git.count_after(card.base, branch)
@@ -258,7 +334,7 @@ class OpenCards:
             change=card.change,
             goal=card.goal,
             goal_words=[] if card.goal is None else card.goal.words(),
-            files=card.files,
+            files=[self._file_view(ref) for ref in card.files],
             context=card.context,
             sample_count=card.sample_count,
             rows=card.rows,
@@ -269,6 +345,87 @@ class OpenCards:
             new_cards=new,
             error=error,
         )
+
+    def _derive_change(self, branch: str, card: StoredCard) -> OpenCard | None:
+        """A change card is a draft or running. Once its call has ended, its success document means it is done (None)
+        and its error document, or none, returns the draft with that refusal."""
+        refusal = None
+        state: Literal["draft", "running"] = "draft"
+        if card.submitted_at is not None:
+            if self._runs(branch):
+                state = "running"
+            else:
+                directory = self._branches.thread_directory(branch)
+                if read_success(directory / CHANGE_OUT, "change") is not None:
+                    return None
+                refusal = self._refusal(branch, card, directory)
+        return OpenCard(
+            kind=card.kind,
+            change=card.change,
+            goal=None,
+            goal_words=[],
+            files=[self._file_view(ref) for ref in card.files],
+            context=card.context,
+            sample_count=card.sample_count,
+            rows=card.rows,
+            replying=self._replying(branch),
+            integrates=self._branches.integrates(branch),
+            state=state,
+            started_at=card.submitted_at,
+            new_cards=0,
+            error=None,
+            refusal=refusal,
+        )
+
+    def _refusal(self, branch: str, card: StoredCard, directory: Path) -> Refusal:
+        document = read_document(directory / CHANGE_ERR) or read_document(directory / CHANGE_OUT)
+        if document is None:
+            return Refusal(code="no_answer", message=NO_ANSWER)
+        return Refusal(
+            code=document.code,
+            category=document.category,
+            stage=document.stage,
+            message=document.message,
+            guidance=document.guidance,
+            lesson=document.lesson,
+            last_durable=document.last_durable.commit if document.last_durable else None,
+            errors=self._problems(branch, card, document),
+        )
+
+    def _problems(self, branch: str, card: StoredCard, document: ErrorDocument) -> list[Problem]:
+        """The errors Optimus gave, each resolved to its form field as a verdict's are."""
+        try:
+            given = TypeAdapter(list[ValidationProblem]).validate_python((document.details or {}).get("errors", []))
+        except ValidationError:
+            return []
+        if not given:
+            return []
+        try:
+            built = self._built(branch, card)
+            origins, assigned = built.origins, built.assigned
+        except StudioError:
+            origins, assigned = [], {}
+        problems = []
+        for error in given:
+            field, question_id, attachment = field_of(error.path, origins, assigned)
+            problems.append(Problem(**error.model_dump(), field=field, question_id=question_id, attachment=attachment))
+        return problems
+
+    def _built(self, branch: str, card: StoredCard) -> BuiltRequest:
+        return build_request(
+            branch,
+            card,
+            self._optimus.row_kinds(self._project),
+            self._optimus.rubric(self._project, branch),
+            self._attachments.file,
+        )
+
+    def _file_view(self, ref: FileRef) -> FileView:
+        try:
+            name = self._attachments.file(ref.attachment).name
+        except StudioError:
+            name = ref.attachment
+        return FileView(**ref.model_dump(), name=name)
 
     def _no_commit(self, branch: str) -> RunError:
         """Why a run that reported no error made no card, in Optimus's words when it gave any."""
@@ -326,12 +483,18 @@ class OpenCards:
         if kind == "experiment" and (context or sample_count is not None or rows is not None):
             raise CardRefused("An experiment has no context, sample count or rows. Leave them empty and null.")
         for ref in files:
-            if not _valid_dest(ref.dest):
+            if ref.dest is not None and not _valid_dest(ref.dest):
                 raise CardRefused(f"{ref.dest} is not a place a file can go. Use workflow.json or input/<file name>.")
             try:
                 self._attachments.file(ref.attachment)
             except StudioError:
                 raise CardRefused(f"There is no attachment {ref.attachment}. Use an id from the message.") from None
+            if kind == "change" and ref.dest is not None:
+                raise CardRefused("A change's file goes to a declared input. Leave dest null and name the input.")
+            if kind == "experiment" and ref.input is not None:
+                raise CardRefused("An experiment's file goes to a place. Leave input null and give the dest.")
+            if kind == "experiment" and ref.dest is None:
+                raise CardRefused("An experiment's file needs a dest: workflow.json or input/<file name>.")
         with self._changing:
             if self._runs(branch):
                 raise CardRefused("This branch is running its card. Wait for it to finish before you change it.")
@@ -387,10 +550,10 @@ class OpenCards:
                 ErrorKind.DRAFT_INVALID, f"Two rows are the question {repeated}. Give each row its own question id."
             )
         for ref in form.files:
-            if not _valid_dest(ref.dest):
+            if ref.dest is not None:
                 raise StudioError(
                     ErrorKind.ATTACHMENT_INVALID,
-                    f"{ref.dest} is not a place a file can go. Use workflow.json or input/<file name>.",
+                    "A change's file goes to a declared input, not a place. Leave dest null; use input.",
                 )
             self._attachments.file(ref.attachment)
         with self._changing:
@@ -410,6 +573,9 @@ class OpenCards:
                     "sample_count": form.sample_count,
                     "files": form.files,
                     "rows": _with_ids(form.rows),
+                    "submitted_at": None,
+                    "pid": None,
+                    "base": None,
                 }
             )
             write_json_atomically(self._file(branch), stored)
@@ -425,16 +591,18 @@ class OpenCards:
         card = self._stored(branch)
         if card is None or card.kind != "change":
             raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no change draft to validate.")
-        built = build_request(
-            branch, card, self._optimus.row_kinds(self._project), self._optimus.rubric(self._project, branch)
-        )
+        built = self._built(branch, card)
         result = self._optimus.validate(self._project, "change", built.request)
         errors = []
         for error in result.errors:
-            field, question_id = field_of(error.path, built.origins)
-            errors.append(Problem(**error.model_dump(), field=field, question_id=question_id))
+            field, question_id, attachment = field_of(error.path, built.origins, built.assigned)
+            errors.append(Problem(**error.model_dump(), field=field, question_id=question_id, attachment=attachment))
         return Verdict(
-            valid=result.valid, errors=errors, sample_count=result.effective.sample_count, removed=built.removed
+            valid=result.valid,
+            errors=errors,
+            sample_count=result.effective.sample_count,
+            removed=built.removed,
+            every_image_removed=built.every_image_removed,
         )
 
     def cancel(self, branch: str) -> None:
@@ -452,26 +620,46 @@ class OpenCards:
             card = self._stored(branch)
             if card is None:
                 raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no open card to submit.")
-            if card.kind == "change":
-                raise StudioError(
-                    ErrorKind.APPROVAL_UNAVAILABLE,
-                    "Approve & Go is not available yet, so a change draft cannot be submitted.",
-                )
             if (run := self.running()) is not None:
                 raise StudioError(ErrorKind.RUN_ACTIVE, f"A run is active on {run.branch}. Wait for it or stop it.")
             directory = self._branches.thread_directory(branch)
+            if card.kind == "change":
+                self._approve(branch, card, directory)
+                self._publish()
+                return
             files = self._files(branch, card, directory / "run")
             instruction = card.change or RENDER_UNCHANGED
             if (source := self._branches.integrates(branch)) is not None:
                 instruction = self._with_difference(instruction, source)
             process = self._optimus.launch(
-                self._project, branch, instruction, True, files, directory / "run.out", directory / "run.err"
+                self._project, branch, instruction, files, directory / "run.out", directory / "run.err"
             )
             now = datetime.now(UTC)
-            self._run = _Run(branch, now, process)
+            self._run = _Run(branch, now, process, process.pid)
             submitted = card.model_copy(update={"submitted_at": now, "base": tip, "pid": process.pid})
             write_json_atomically(directory / CARD_FILE, submitted)
         self._publish()
+
+    def _approve(self, branch: str, card: StoredCard, directory: Path) -> None:
+        """Approve & Go: build the request once, have Optimus validate that document, and send that same document."""
+        unassigned = [self._file_view(ref).name for ref in card.files if ref.input is None]
+        if unassigned:
+            raise StudioError(
+                ErrorKind.DRAFT_INVALID,
+                f"{', '.join(unassigned)} has no input to go to. Give each file an input, or remove it.",
+            )
+        built = self._built(branch, card)
+        verdict = self._optimus.validate(self._project, "change", built.request)
+        if not verdict.valid:
+            corrections = " ".join(f"{error.path} ({error.code}): {error.correction}" for error in verdict.errors)
+            raise StudioError(ErrorKind.DRAFT_INVALID, f"Optimus finds this change invalid. {corrections}".strip())
+        request = directory / REQUEST_FILE
+        request.write_text(json.dumps(built.request, indent=2))
+        process = self._optimus.change(self._project, request, directory / CHANGE_OUT, directory / CHANGE_ERR)
+        now = datetime.now(UTC)
+        self._run = _Run(branch, now, process, process.pid, change=True)
+        started = card.model_copy(update={"submitted_at": now, "pid": process.pid, "base": None})
+        write_json_atomically(directory / CARD_FILE, started)
 
     def _with_difference(self, instruction: str, source: Integrates) -> str:
         """The instruction and what the source card's branch changed since it left Main, for the builder to bring in."""
@@ -508,7 +696,8 @@ class OpenCards:
             files["clo/policy.yaml"] = run_directory / "policy.yaml"
             files["clo/policy.yaml"].write_text(self._optimus.policy())
         for ref in card.files:
-            files[ref.dest] = self._attachments.file(ref.attachment)
+            if ref.dest is not None:
+                files[ref.dest] = self._attachments.file(ref.attachment)
         return files
 
     def stop(self, branch: str) -> None:

@@ -4,11 +4,12 @@ import { Checkbox, FormControlLabel } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { Part } from "./Part";
-import { branchesKey, cardsKey, ensureOk, unwrap, type OpenCard } from "./queries";
+import { AttachmentThumb } from "./Attachment";
+import { branchesKey, cardsKey, ensureOk, unwrap, type FileRef, type OpenCard, type Verdict } from "./queries";
 import { quiet } from "./theme";
 
 type Row = { question_id: string | null; kind_id: string; text: string; value: number | string | null; every_image: boolean };
-type Form = { change: string; context: string; sample_count: number | null; rows: Row[] };
+type Form = { change: string; context: string; sample_count: number | null; rows: Row[]; files: FileRef[] };
 
 /** What Optimus's `clo schema row-kinds` says of one kind; the form reads labels, bounds, units and allowed values from here only. */
 type RowKind = {
@@ -29,15 +30,26 @@ function useRowKinds(): { kinds: RowKind[]; ready: boolean } {
   return { kinds: kinds.data?.row_kinds ?? [], ready: !kinds.isPending };
 }
 
-type Verdict = { valid: boolean; errors: { path: string; code: string; correction: string; field: string | null; question_id: string | null }[]; sample_count: number; removed: { question_id: string; text: string; summaries: string[] }[] };
+/** An input Optimus's plugin declares (`clo schema plugin`); the form offers the names and no others. */
+type DeclaredInput = { name: string };
+
+function useDeclaredInputs(): DeclaredInput[] {
+  const api = useApi();
+  const inputs = useQuery({
+    queryKey: ["plugin-inputs"] as const,
+    queryFn: async () => unwrap(await api.GET("/api/project/plugin-inputs"), "The studio did not read the plugin's inputs.") as { inputs?: DeclaredInput[] },
+  });
+  return inputs.data?.inputs ?? [];
+}
 
 /** Optimus's verdict on the stored draft; it is re-requested whenever the card's queries are invalidated, which each save does when it settles. */
-function useVerdict(branch: string) {
+export function useVerdict(branch: string, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: [...cardsKey(branch), "validation"] as const,
     queryFn: async () => unwrap(await api.POST("/api/project/branches/{branch}/card/validate", { params: { path: { branch } } }), "The studio did not validate the draft.") as Verdict,
     retry: false,
+    enabled,
   });
 }
 
@@ -46,6 +58,7 @@ const formOf = (card: OpenCard): Form => ({
   context: card.context,
   sample_count: card.sample_count,
   rows: card.rows.map(({ question_id, kind_id, text, value, every_image }) => ({ question_id, kind_id, text, value, every_image })),
+  files: card.files.map(({ attachment, input }) => ({ attachment, dest: null, input: input ?? null })),
 });
 
 /** The change card as a form the operator edits; each save sends the whole form, and while a reply runs nothing can be edited. */
@@ -53,6 +66,7 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
   const api = useApi();
   const queries = useQueryClient();
   const { kinds, ready } = useRowKinds();
+  const declared = useDeclaredInputs();
   const [form, setForm] = useState<Form>(() => formOf(card));
   const stored = JSON.stringify(formOf(card));
   const [sent, setSent] = useState(stored);
@@ -65,7 +79,7 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
     const next = JSON.parse(stored) as Form;
     const keep = <K extends keyof Form>(key: K) =>
       JSON.stringify(form[key]) !== JSON.stringify(before[key]) && JSON.stringify(form[key]) !== JSON.stringify(next[key]);
-    const kept = { change: keep("change"), context: keep("context"), sample_count: keep("sample_count"), rows: keep("rows") };
+    const kept = { change: keep("change"), context: keep("context"), sample_count: keep("sample_count"), rows: keep("rows"), files: keep("files") };
     setSeen(stored);
     setSent(stored);
     setForm({
@@ -73,6 +87,7 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
       context: kept.context ? form.context : next.context,
       sample_count: kept.sample_count ? form.sample_count : next.sample_count,
       rows: kept.rows ? form.rows : next.rows,
+      files: kept.files ? form.files : next.files,
     });
     if (Object.values(kept).some(Boolean)) setPending(true);
   }
@@ -83,7 +98,7 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
     mutationFn: async (next: Form) => {
       setSent(JSON.stringify(next));
       return ensureOk(
-        await api.PUT("/api/project/branches/{branch}/card", { params: { path: { branch } }, body: { ...next, files: card.files } }),
+        await api.PUT("/api/project/branches/{branch}/card", { params: { path: { branch } }, body: next }),
         "The studio did not save the draft.",
       );
     },
@@ -114,9 +129,17 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
     const lines = [...corrections, ...(helper ? [helper] : [])];
     return { error: corrections.length > 0, helperText: lines.length > 0 ? lines.join(" ") : undefined };
   };
-  const unplaced = errors.filter((each) => each.field === null || each.field === "files").map((each) => each.correction);
+  const fileError = (attachment: string) => errors.filter((each) => each.field === "files" && each.attachment === attachment).map((each) => each.correction);
+  const inWords = (each: Verdict["errors"][number]) => `${each.path} (${each.code}): ${each.correction}`;
+  const unplaced = errors.filter((each) => each.field === null || (each.field === "files" && !each.attachment)).map(inWords);
   const validationMessages = [...(verdict.isError ? [verdict.error.message] : []), ...unplaced];
-  const removed = (verdict.data?.removed ?? []).filter((each) => each.summaries.length > 0);
+  const refusedFiles = card.refusal?.code === "INVALID_FILE";
+  const withSummaries = (rows: Verdict["removed"] | undefined) => (rows ?? []).filter((each) => each.summaries.length > 0);
+  const removed = withSummaries(verdict.data?.removed);
+  const unchecked = withSummaries(verdict.data?.every_image_removed);
+  const nameOf = (attachment: string) => card.files.find((file) => file.attachment === attachment)?.name ?? attachment;
+  const assign = (index: number, input: string) =>
+    edit({ ...form, files: form.files.map((file, at) => (at === index ? { ...file, input: input === "" ? null : input } : file)) }, true);
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -164,7 +187,7 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
                   size="small"
                   value={row.kind_id}
                   disabled={disabled}
-                  onChange={(event) => setRow(index, { ...row, kind_id: event.target.value, value: null }, true)}
+                  onChange={(event) => setRow(index, { ...row, kind_id: event.target.value, value: null, every_image: false }, true)}
                   sx={{ minWidth: 200 }}
                   slotProps={{ select: { native: true } }}
                 >
@@ -216,11 +239,47 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
           Add row
         </Button>
       </Part>
-      {removed.length > 0 && (
+      {form.files.length > 0 && (
+        <Part name="Files">
+          {refusedFiles && <Typography variant="body2" color="error">Optimus did not accept a supplied file; see its answer.</Typography>}
+          <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 1 }}>
+            {form.files.map((file, index) => {
+              const name = nameOf(file.attachment);
+              return (
+                <Box component="li" key={file.attachment} sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+                  <AttachmentThumb id={file.attachment} name={name} />
+                  <TextField
+                    select
+                    label={`Input for ${name}`}
+                    size="small"
+                    value={file.input ?? ""}
+                    disabled={disabled}
+                    {...problem(fileError(file.attachment), file.input === null ? "Not sent until an input is chosen." : undefined)}
+                    onChange={(event) => assign(index, event.target.value)}
+                    sx={{ minWidth: 240 }}
+                    slotProps={{ select: { native: true } }}
+                  >
+                    <option value="" />
+                    {declared.map((each) => (
+                      <option key={each.name} value={each.name}>{each.name}</option>
+                    ))}
+                  </TextField>
+                </Box>
+              );
+            })}
+          </Box>
+        </Part>
+      )}
+      {(removed.length > 0 || unchecked.length > 0) && (
         <Alert severity="warning" role="status" aria-label="Removed rows">
           {removed.map((each) => (
             <Typography key={each.question_id} variant="body2">
               Removing &ldquo;{each.text}&rdquo; also removes {each.summaries.join(", ")}, and any objective that names it goes too.
+            </Typography>
+          ))}
+          {unchecked.map((each) => (
+            <Typography key={`every-image-${each.question_id}`} variant="body2">
+              Without &ldquo;must be true for every image&rdquo;, &ldquo;{each.text}&rdquo; no longer has {each.summaries.join(", ")}, and any objective that names it goes too.
             </Typography>
           ))}
         </Alert>
