@@ -67,8 +67,11 @@ def test_each_output_image_is_resolved_through_clo_evidence_by_the_identity_of_i
         {**record, "sample_id": "sample-2", "output_id": "output-1"},
         {**record, "sample_id": "sample-3", "output_id": "output-2"},
     ]
+    fake_clo.script(evidence={"results": results[:1]})
     image = studio.http.get(detail["outputs"][0]["image"]["url"])
     assert (image.status_code, image.content, image.headers["content-type"]) == (200, PNG, "image/png")
+    asked_again = evidence_requests(fake_clo)[1:]
+    assert [[r["identity"]["output_id"] for r in request["references"]] for request in asked_again] == [["output-1"]]
 
 
 @pytest.mark.parametrize("outcome", ["missing", "unreadable", "unsupported", "mismatched"])
@@ -187,7 +190,8 @@ def test_an_exploration_tries_images_resolve_the_same_way_as_a_changes(
 
     (output,) = detail["outputs"]
     assert output["image"]["status"] == "available"
-    assert studio.http.get(output["image"]["url"]).content == PNG
     (asked,) = evidence_requests(fake_clo)
     identity = asked["references"][0]["identity"]
     assert (identity["commit"], identity["try_id"], identity["execution_id"]) == (LAST_TRY, "try-7", "exec-10")
+    assert studio.http.get(output["image"]["url"]).content == PNG
+    assert evidence_requests(fake_clo)[1:] == [asked]
