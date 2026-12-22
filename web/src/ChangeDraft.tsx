@@ -75,7 +75,18 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
   const declared = useDeclaredInputs();
   const [form, setForm] = useState<Form>(() => formOf(card));
   const stored = JSON.stringify(formOf(card));
-  const [sent, setSent] = useState(stored);
+  const [sent, setSentState] = useState(stored);
+  /** The same value, readable at once by Approve & Go, which must not wait for a render to see a save fail. */
+  const sentNow = useRef(stored);
+  const setSent = (value: string) => {
+    sentNow.current = value;
+    setSentState(value);
+  };
+  const storedNow = useRef(stored);
+  useLayoutEffect(() => {
+    storedNow.current = stored;
+    sentNow.current = sent;
+  });
   // When what the studio holds changes, the form shows it (React's adjust-state-during-render pattern).
   // A field holding text the studio has not stored keeps it; the others show the studio's, and the kept text is saved once the form is editable.
   const [seen, setSeen] = useState(stored);
@@ -87,7 +98,7 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
       JSON.stringify(form[key]) !== JSON.stringify(before[key]) && JSON.stringify(form[key]) !== JSON.stringify(next[key]);
     const kept = { change: keep("change"), context: keep("context"), sample_count: keep("sample_count"), rows: keep("rows"), files: keep("files") };
     setSeen(stored);
-    setSent(stored);
+    setSentState(stored);
     setForm({
       change: kept.change ? form.change : next.change,
       context: kept.context ? form.context : next.context,
@@ -104,27 +115,33 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const save = useMutation({
     mutationFn: (next: Form) => {
-      setSent(JSON.stringify(next));
+      const sending = JSON.stringify(next);
+      setSent(sending);
       const run = queue.current
         .catch(() => undefined)
         .then(async () =>
           ensureOk(await api.PUT("/api/project/branches/{branch}/card", { params: { path: { branch } }, body: next }), "The studio did not save the draft."),
-        );
+        )
+        .catch((error: unknown) => {
+          // A failed save leaves the studio holding what it held, so the form counts as unsent again.
+          if (sentNow.current === sending) setSent(storedNow.current);
+          throw error;
+        });
       queue.current = run;
       return run;
     },
     onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: cardsKey(branch) }), queries.invalidateQueries({ queryKey: branchesKey })]),
   });
 
-  const latest = useRef({ form, sent });
+  const latest = useRef({ form });
   useLayoutEffect(() => {
-    latest.current = { form, sent };
+    latest.current = { form };
     register?.(async () => {
       // A save already in flight (a blur's, say) is waited for, not repeated; then anything it did not send is saved.
       await queue.current.catch(() => undefined);
-      const { form: current, sent: last } = latest.current;
+      const current = latest.current.form;
       try {
-        if (JSON.stringify(current) !== last) await save.mutateAsync(current);
+        if (JSON.stringify(current) !== sentNow.current) await save.mutateAsync(current);
         await queries.cancelQueries({ queryKey: verdictQuery(api, branch).queryKey });
         const read = await queries.fetchQuery({ ...verdictQuery(api, branch), staleTime: 0 });
         return read.valid && current.files.every((file) => file.input !== null);

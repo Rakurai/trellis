@@ -424,3 +424,30 @@ test("Approve & Go is disabled while a reply runs and enabled when it ends", asy
 
   await waitFor(() => expect(go).toBeEnabled());
 });
+
+test("Approve & Go does not submit after the save of the typed text failed, and tries the save again", async () => {
+  let puts = 0;
+  const { studio } = open(draft(), {
+    routes: {
+      ...submitRoute,
+      "PUT /api/project/branches/main/card": async () => {
+        puts += 1;
+        return new Response(null, { status: 500 });
+      },
+    },
+  });
+  const instruction = await screen.findByRole("textbox", { name: "What to change" });
+  const go = await screen.findByRole("button", { name: "Approve & Go" });
+  await waitFor(() => expect(go).toBeEnabled());
+
+  await userEvent.clear(instruction);
+  await userEvent.type(instruction, "Make the sky blue");
+  await userEvent.tab();
+  await waitFor(() => expect(puts).toBe(1));
+  await screen.findByText("The studio did not save the draft.");
+  await userEvent.click(go);
+
+  await waitFor(() => expect(puts).toBeGreaterThanOrEqual(2));
+  await waitFor(() => expect(go).toBeEnabled());
+  expect(submitted(studio)).toHaveLength(0);
+});
