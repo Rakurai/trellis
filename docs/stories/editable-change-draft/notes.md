@@ -1,21 +1,15 @@
-# Specification: Editable change draft
+# Notes: Editable change draft
 
-**Story.** `docs/stories/editable-change-draft/story.md` (repository Markdown, approved by the engineer 2026-12-22 with the submit scope below). Roadmap item "Editable change draft"; PRD D1, D2, D3, A4, D6.
+## Open decisions (2026-12-22, from slice 2 design)
 
-**Branch.** `feature/editable-change-draft/main`, base `main` at `fee5f13`. Worktree `.claude/worktrees/feature-editable-change-draft`, created by this workflow.
+1. **A row's `value`.** The caller contract gives a question no place for it: bounds and allowed values belong to the kind, and a kind's `parameters` go into the question text, not a key. A change request has no conditions to carry a threshold. Until settled the value is stored and shown and is not sent. The likely home is a threshold on an exploration's target condition (PRD D4), so it is a gap for the exploration draft and for Optimus's contract to settle. It does not block slices 2 or 3.
+2. **Supplied files as `inputs`** (settled for slice 3 in "Slice 3 design decisions" below, 2026-12-22; the remaining gap is the unspelled `clo schema plugin` answer, returned as an open question there). Read for slice 3: the caller contract O2/F3 settles the shape. `inputs` maps a declared input name from the plugin description (`clo schema plugin`) to a list of caller source paths, and the destination comes from the description, never the caller. So the form must offer the declared inputs and assign each supplied file to one, and the old `workflow.json`/`input/<name>` destinations do not go in the request. Which declared inputs comfy-opt publishes is not in a fixture; the designer builds the fake `clo schema plugin` answer from the plugin contract, and anything the contract cannot settle returns to the lead. Original note: The contract maps a declared input name to caller paths, and the caller states no destination. Slice 2 sends no `inputs`. Slice 3 settles this from `clo schema plugin` and the plugin contract before it builds the final request, and returns the gap to the lead if the contract cannot settle it.
 
-**Slice plan.** `plans/editable-change-draft/plan.md`; at completion it moves to `docs/stories/editable-change-draft/` and `plans/editable-change-draft/` is deleted.
+## Decisions the next features read
 
-## Agreed behavior
+The slice design decisions recorded while the feature was built, kept because the exploration draft and "Change and live card" build on them.
 
-The story owns behavior and acceptance. Implementation decisions agreed with the engineer:
-
-1. **Approve & Go calls `clo change`, narrowly.** It builds the request document from the visible form, has `clo validate` check it, and calls `clo change`, tested against the contract fixtures with the existing fake `clo`. Since PR 367 `main` reads cards only in the contract format, so the old lock-file submit path is not kept. The live card, progress events and run following remain in "Change and live card"; until then a submitted change's result appears as a card once Optimus's commit lands and history is read.
-2. **The goal model is replaced.** A change draft has an instruction and rubric rows and no goal. The existing open card's change and goal fields give way to the new draft in this feature.
-3. **Storage.** The draft stays in the thread's `card.json`, outside Git, extended for the new fields.
-4. **Schema and validation.** The form reads rubric row kinds from `clo schema` and validates through `clo validate`, at the same call sites the real Optimus will use, fed from the fixtures in tests. Trellis holds no copy of any domain model.
-
-## Slice 1 design decisions
+### Slice 1 design decisions
 
 - **Change draft only.** The form and its fields apply to a card of kind `change`. An `experiment` card keeps its idea, goal and old run path untouched until the exploration draft feature; nothing in this feature extends it. A change draft carries no goal and `write_card` refuses one for a change.
 - **Stored fields.** `card.json` of a change draft holds `change` (the instruction), `context`, `sample_count` (null until the operator sets it), `files` and `rows`. A row is `question_id`, `kind_id`, `text` and `value` (a number, one of the kind's allowed values, or null). A row added in the form has a null `question_id` and the studio assigns one on save. The kind's labels, bounds, units and allowed values are read from `clo schema row-kinds` and not stored.
@@ -23,7 +17,7 @@ The story owns behavior and acceptance. Implementation decisions agreed with the
 - **Read-only.** The card view carries `replying`, true exactly while a reply runs on the branch's thread. `PUT /api/project/branches/{branch}/card` replaces the whole form and is refused with 409 `reply_running` during a reply.
 - **Submit meanwhile.** Slice 1 refused a change draft's submit with 409 `approval_unavailable` and kept the control disabled. Slice 3 removes the refusal and the message, and the old goal-file run path is not kept for a change.
 
-## Slice 2 design decisions
+### Slice 2 design decisions
 
 The request document follows `docs/caller-contract.md` and `docs/fixtures/caller/request-change.json` in Optimus; tests replay those fixtures through the fake `clo`.
 
@@ -42,7 +36,7 @@ The request document follows `docs/caller-contract.md` and `docs/fixtures/caller
 
 **A row's `value`.** The contract gives a question no place for a chosen value: its `bounds` and `allowed_values` are the kind's, and a change request has no conditions to carry one. The value is stored and shown as slice 1 left it and is not part of the request until the decision is made. Do not invent a mapping. Supplied files, the other decision slice 2 left open, are settled in "Slice 3 design decisions".
 
-## Slice 3 design decisions
+### Slice 3 design decisions
 
 Approve & Go follows `docs/caller-contract.md` O2 and F3 and the error table. The fake `clo` answers `clo change` and `clo schema plugin`; no real Optimus runs.
 
@@ -59,20 +53,17 @@ Approve & Go follows `docs/caller-contract.md` O2 and F3 and the error table. Th
 
 The shape of the `clo schema plugin` answer is not spelled. The plugin contract lists the members of an input declaration (name, kind, destination, media types, whether required) without keys, and the caller contract says only that the selector returns "the active plugin's declarations as JSON Schema". The fake's `tests/fixtures/plugin/description.json` and the adapter read `schema.inputs` with the keys of Optimus's typed model (`src/clo/models/plugin.py` on main). Likewise the path Optimus gives an error on a supplied file (`inputs.<name>[<i>]`) follows the contract's `references[<index>]` style and is not spelled. Both are confined to `Optimus.plugin_inputs` and `field_of`, so Optimus's answer changes one place each. It does not block this slice.
 
-## Slice 4 design decisions (corrective, issue #383)
+### Slice 4 design decisions (corrective, issue #383)
 
 - **The web enforces "sends what is shown".** The studio builds the request from the stored draft and only the browser holds text that is not yet stored, so Approve & Go in the web first settles the form and only then submits. The submit route keeps its shape (no body, no second write path). Pressing Approve & Go (1) waits for any save in flight, (2) saves the form if it differs from what was last sent or read, (3) re-reads the verdict for the stored draft, and (4) submits only if that verdict is valid and no file lacks an input; otherwise it submits nothing and the form shows Optimus's words. Saves are serialized so an older save cannot land after a newer one. The same path serves a blur save that is already in flight when the click arrives, so no second request races the first. The control stays disabled while the last known verdict is invalid, as now.
 - **A reply makes submit unavailable at both ends.** The control is disabled while `replying`. The studio refuses a change draft's submit with 409 `reply_running` while a reply runs on the branch, before it validates or starts anything, under the same lock as the edit's refusal. An experiment's submit is unchanged.
 - **The removal warning names no objective.** A change draft has no objective (slice 2), so the "Removed rows" and every-image warnings name the summaries that go and nothing else.
 - **Architecture.** `docs/architecture.md` says Approve & Go calls the builder, and states that the shape of the `clo schema plugin` answer and the file error path `inputs.<name>[<i>]` are Trellis's reading, not confirmed by Optimus. The plan's slice states are corrected in the feature's retirement, not here.
 
-## Constraints
+## Review follow-ups not fixed
 
-- Rows, value controls and error paths come from Optimus's documents; error text is Optimus's own.
-- The agent writes the draft only during its reply; the form is read-only then. No revision numbers.
-- Only the operator's action submits (PRD D6).
-- Validation follows the primer: `make check-fast` and named tests only. No sibling repository is changed. Nothing runs against a real Optimus.
-
-## Out of scope
-
-As in the story.
+- A change is found after a restart by its recorded pid alone, so a reused pid could show a refused draft as running; between a success document and the next one-second settle a direct second Approve & Go could send the change again. "Change and live card" replaces this following.
+- `read_success` needs the whole stdout of `clo change` to be one JSON document; extra output after a success would show as `no_answer` though a commit landed.
+- A row's `value` is not sent. The every-image flag stores the choice; its `target_conditions` form belongs to the exploration draft (PRD D4).
+- The `clo schema plugin` answer shape and the file error path `inputs.<name>[<i>]` are Trellis's reading, confined to `Optimus.plugin_inputs` and `field_of`; Optimus should confirm both.
+- Refused-card derivation repeats the row-kinds and rubric reads each second.

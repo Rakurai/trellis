@@ -2,8 +2,8 @@
 branch's rubric at its tip.
 
 Validation and Approve & Go both call `build_request`, so what is validated is what is sent. The mappings are
-recorded in `plans/editable-change-draft/spec.md` ("Slice 2 design decisions"). Nothing here runs `clo` or reads a
-file.
+recorded in `docs/stories/editable-change-draft/notes.md` ("Slice 2 design decisions"). Nothing here runs `clo` or
+reads a file.
 """
 
 import re

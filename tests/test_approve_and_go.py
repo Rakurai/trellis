@@ -4,7 +4,7 @@ Optimus's words with the card editable.
 
 The expected request is spelled from Optimus's caller contract and fixtures (`request-change.json`). Optimus's own
 documents are replayed from `tests/fixtures/caller` (`error-change-abandoned.json`). The mapping is recorded in
-`plans/editable-change-draft/spec.md` ("Slice 3 design decisions")."""
+`docs/stories/editable-change-draft/notes.md` ("Slice 3 design decisions")."""
 
 import json
 import os

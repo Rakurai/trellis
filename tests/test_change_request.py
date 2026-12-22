@@ -2,8 +2,9 @@
 Optimus's verdict says on the fields, and the effective image count, through the real routes with the fake `clo`.
 
 The expected requests are spelled out from Optimus's caller contract and fixtures (`request-change.json`,
-`rubric.json`, `validate-result.json`); the mapping is recorded in `plans/editable-change-draft/spec.md` ("Slice 2
-design decisions"). A request is read from the fake's call log, so what Trellis sent is what is asserted."""
+`rubric.json`, `validate-result.json`); the mapping is recorded in
+`docs/stories/editable-change-draft/notes.md` ("Slice 2 design decisions").
+A request is read from the fake's call log, so what Trellis sent is what is asserted."""
 
 import json
 from collections.abc import Callable
