@@ -115,7 +115,95 @@ class RecordDetail(BaseModel):
     rubric: Rubric | None = None
 
 
+class TryMember(BaseModel):
+    """A completed try of an exploration."""
+
+    status: Literal["try"] = "try"
+    commit: str
+    time: datetime
+    try_id: str
+    ordinal: int
+    request: RecordRequest | None = None
+    hypothesis: str | None = None
+    measurement_status: str | None = None
+    counts: dict[str, int] | None = None
+
+
+class AbandonedMember(BaseModel):
+    """A try Optimus gave up on, with why."""
+
+    status: Literal["abandoned"] = "abandoned"
+    commit: str
+    time: datetime
+    try_id: str
+    ordinal: int
+    request: RecordRequest | None = None
+    hypothesis: str | None = None
+    failed_stage: str
+    reason: str | None = None
+    diagnostic: str | None = None
+    lesson: str | None = None
+    counts: dict[str, int] | None = None
+
+
+class ExplorationEnd(BaseModel):
+    commit: str
+    time: datetime | None = None
+    stop_reason: str | None = None
+    target_status: str | None = None
+    counts: dict[str, int] | None = None
+
+
+class Selection(BaseModel):
+    commit: str
+    selected_commit: str | None = None
+
+
+class Adoption(BaseModel):
+    commit: str
+    target: str | None = None
+    selected_commit: str | None = None
+    end_commit: str | None = None
+
+
+class ExplorationDetail(BaseModel):
+    """One exploration as Optimus recorded it; members keep the document's order."""
+
+    optimization_id: str
+    state: str | None = None
+    found_via: str | None = None
+    target: str | None = None
+    reserves_target: bool | None = None
+    goal: str | None = None
+    target_conditions: list[dict[str, Any]] | None = None
+    budget: int | None = None
+    controls: dict[str, Any] | None = None
+    members: list[TryMember | AbandonedMember | UnreadableRecord]
+    end: ExplorationEnd | None = None
+    selection: Selection | None = None
+    adoption: Adoption | None = None
+
+
 RecordCard.model_rebuild()
+
+_MEMBER_MODELS: dict[str, type[TryMember | AbandonedMember]] = {
+    "optimization_try": TryMember,
+    "abandoned_member": AbandonedMember,
+}
+
+
+def _member(entry: Any) -> TryMember | AbandonedMember | UnreadableRecord:
+    commit = entry.get("commit") if isinstance(entry, dict) else None
+    commit = commit if isinstance(commit, str) else None
+    kind = entry.get("kind") if isinstance(entry, dict) else None
+    model = _MEMBER_MODELS.get(kind) if isinstance(kind, str) else None
+    if model is None:
+        return UnreadableRecord(commit=commit, message=f"Not a member of an exploration: kind {kind!r}.")
+    try:
+        return model.model_validate(entry)
+    except ValidationError as error:
+        problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
+        return UnreadableRecord(commit=commit, message=problems)
 
 
 def _malformed(commit: str, error: ValidationError) -> StudioError:
@@ -141,6 +229,31 @@ class Records:
                 problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
                 cards.append(UnreadableRecord(commit=commit if isinstance(commit, str) else None, message=problems))
         return RecordPage(cards=cards, next_before=document.get("next_before"))
+
+    def exploration(self, optimization_id: str) -> ExplorationDetail:
+        document = self._optimus.show(self._project, optimization_id, "record")
+        record = document.get("record") if isinstance(document, dict) else None
+        if not isinstance(record, dict):
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"{optimization_id}: Optimus returned no record.")
+        start = record.get("start")
+        if not isinstance(start, dict):
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"{optimization_id}: Optimus returned no start.")
+        members = record.get("members")
+        if not isinstance(members, list):
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"{optimization_id}: Optimus returned no members.")
+        try:
+            return ExplorationDetail.model_validate(
+                {
+                    **record,
+                    "goal": start.get("goal"),
+                    "target_conditions": start.get("target_conditions"),
+                    "budget": start.get("budget"),
+                    "controls": start.get("effective_controls"),
+                    "members": [_member(entry) for entry in members],
+                }
+            )
+        except ValidationError as error:
+            raise _malformed(optimization_id, error) from error
 
     def detail(self, commit: str) -> RecordDetail:
         views = {}

@@ -1,0 +1,463 @@
+{
+  "optimization_id": "opt-4",
+  "state": "applied",
+  "target": "main",
+  "reserves_target": false,
+  "found_via": "branch",
+  "start": {
+    "kind": "optimization_start",
+    "commit": "7d9fb1c3e5a7092b4d6f8a0c2e4a6c8e0b1d3f5a",
+    "parents": [
+      "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d"
+    ],
+    "time": "2026-12-21T11:00:00Z",
+    "branch": "optimize/opt-4",
+    "optimization_id": "opt-4",
+    "target": "main",
+    "starting_revision": "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d",
+    "goal": "Cut the execution time and keep a lighthouse visible in every image.",
+    "target_conditions": [
+      {
+        "condition_id": "c-duration",
+        "type": "mechanical",
+        "summary_id": "s-duration-median",
+        "comparator": "ge",
+        "threshold": 0.25,
+        "relative": {
+          "against": "starting_artifact",
+          "form": "fractional_reduction"
+        }
+      },
+      {
+        "condition_id": "c-lighthouse",
+        "type": "interpretive",
+        "text": "A lighthouse is clearly visible in every image",
+        "reference": {
+          "commit": "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d"
+        }
+      }
+    ],
+    "direction": {
+      "sense": "minimize",
+      "summary_id": "s-duration-median"
+    },
+    "scope": "The workflow graph and its sampler settings. Not the reference image.",
+    "budget": 6,
+    "effective_controls": {
+      "sample_count": 2,
+      "check_retries": 2,
+      "repairs": 2,
+      "model_turns": 40,
+      "deadlines": {
+        "agent_seconds": 900,
+        "execution_seconds": 600,
+        "observation_seconds": 300
+      },
+      "execution_controls": {
+        "steps": 30
+      },
+      "budget": 6
+    },
+    "initial_instruction": "Start by lowering the cost of the second stage.",
+    "context": "Duration matters more than fine texture.",
+    "inputs": [
+      {
+        "name": "reference_image",
+        "path": "inputs/reference.png",
+        "digest": "sha256:43a63f85d3dcd3191b2e86fb7194e6ea0db3181d2cbc13b4dcc05f8ce860facd"
+      }
+    ],
+    "reference_commit": "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d",
+    "rubric_additions": [
+      {
+        "op": "add",
+        "target": "question",
+        "id": "q-cottage-visible",
+        "definition": {
+          "question_id": "q-cottage-visible",
+          "text": "Is a keeper's cottage visible?",
+          "answer_type": "boolean",
+          "source": "vlm",
+          "subject_scope": "output",
+          "kind_id": "subject_present"
+        }
+      }
+    ],
+    "reference_execution": {
+      "observations": [
+        {
+          "subject": {
+            "execution_id": "exec-8"
+          },
+          "question_id": "q-duration",
+          "source": "run",
+          "availability": "available",
+          "value": 15.0,
+          "provenance": {
+            "plugin": "example-image-plugin",
+            "revision": "3f9a1c2",
+            "measurement": "run_duration",
+            "settings": {
+              "steps": 30
+            },
+            "evidence": []
+          }
+        }
+      ],
+      "settings": {
+        "steps": 30
+      },
+      "evidence": []
+    }
+  },
+  "members": [
+    {
+      "kind": "optimization_try",
+      "commit": "9fb1d3e5a7c9112b3d5f7a9c1e3b5d7f9a0c2e4b",
+      "parents": [
+        "7d9fb1c3e5a7092b4d6f8a0c2e4a6c8e0b1d3f5a"
+      ],
+      "time": "2026-12-21T11:20:00Z",
+      "branch": "optimize/opt-4",
+      "try_id": "try-5",
+      "optimization_id": "opt-4",
+      "ordinal": 1,
+      "request": {
+        "branch": "optimize/opt-4",
+        "instruction": "Shrink the first-stage latent.",
+        "sample_count": 2
+      },
+      "pinned_revision": "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d",
+      "supplied_inputs": [
+        {
+          "name": "reference_image",
+          "path": "inputs/reference.png",
+          "digest": "sha256:43a63f85d3dcd3191b2e86fb7194e6ea0db3181d2cbc13b4dcc05f8ce860facd"
+        }
+      ],
+      "hypothesis": "A smaller first-stage latent shortens the run.",
+      "intervention": "Reduced the first-stage latent size from 1024 to 768.",
+      "criteria": [
+        "Duration falls by a quarter or more",
+        "A lighthouse stays visible"
+      ],
+      "execution_id": "exec-9",
+      "counts": {
+        "samples_requested": 2,
+        "samples_actual": 2,
+        "attempts": 2,
+        "completed": 1,
+        "abandoned": 0
+      },
+      "effective_controls": {
+        "sample_count": 2,
+        "check_retries": 2,
+        "repairs": 2,
+        "model_turns": 40,
+        "deadlines": {
+          "agent_seconds": 900,
+          "execution_seconds": 600,
+          "observation_seconds": 300
+        },
+        "execution_controls": {
+          "steps": 30
+        },
+        "budget": 6
+      },
+      "provenance": {
+        "plugin": "example-image-plugin",
+        "revision": "3f9a1c2"
+      },
+      "outputs": [],
+      "observations": [],
+      "summaries": [
+        {
+          "summary_id": "s-duration-median",
+          "value": 11.0,
+          "total": 1,
+          "available": 1,
+          "missing": 0
+        },
+        {
+          "summary_id": "s-lighthouse-fraction",
+          "value": 0,
+          "total": 1,
+          "available": 1,
+          "missing": 0
+        }
+      ],
+      "measurement_status": "measured",
+      "lesson": "A smaller first-stage latent cut the time but lost the lighthouse.",
+      "condition_results": [],
+      "evidence_status": []
+    },
+    {
+      "kind": "abandoned_member",
+      "commit": "b1d3f5a7c9e1233b5d7f9b1d3f5a7c9e1b2d4f6a",
+      "parents": [
+        "9fb1d3e5a7c9112b3d5f7a9c1e3b5d7f9a0c2e4b"
+      ],
+      "time": "2026-12-21T11:41:00Z",
+      "branch": "optimize/opt-4",
+      "optimization_id": "opt-4",
+      "try_id": "try-6",
+      "ordinal": 2,
+      "request": {
+        "branch": "optimize/opt-4",
+        "instruction": "Drop the second stage and upscale the first-stage image.",
+        "sample_count": 2
+      },
+      "hypothesis": "Skipping the second stage removes most of the run time.",
+      "criteria": [
+        "Duration falls by a quarter or more"
+      ],
+      "failed_stage": "execution",
+      "reason": "No attempt produced a runnable candidate within the repair allowance.",
+      "diagnostic": "Node 14 expected a 1024x1024 latent and received 512x512.",
+      "counts": {
+        "samples_requested": 2,
+        "samples_actual": 0,
+        "attempts": 3,
+        "completed": 0,
+        "abandoned": 1
+      },
+      "lesson": "A first-stage image cannot feed a node that expects the second-stage latent."
+    },
+    {
+      "kind": "optimization_try",
+      "commit": "d3f5a7c9e1b3455d7f9b1d3f5a7c9e1b3c4e6a8c",
+      "parents": [
+        "b1d3f5a7c9e1233b5d7f9b1d3f5a7c9e1b2d4f6a"
+      ],
+      "time": "2026-12-21T12:05:00Z",
+      "branch": "optimize/opt-4",
+      "try_id": "try-7",
+      "optimization_id": "opt-4",
+      "ordinal": 3,
+      "request": {
+        "branch": "optimize/opt-4",
+        "instruction": "Lower the second-stage step count and keep the first-stage settings.",
+        "sample_count": 2
+      },
+      "pinned_revision": "b1d3f5a7c9e1233b5d7f9b1d3f5a7c9e1b2d4f6a",
+      "supplied_inputs": [
+        {
+          "name": "reference_image",
+          "path": "inputs/reference.png",
+          "digest": "sha256:43a63f85d3dcd3191b2e86fb7194e6ea0db3181d2cbc13b4dcc05f8ce860facd"
+        }
+      ],
+      "hypothesis": "The second stage dominates the run time and tolerates fewer steps.",
+      "intervention": "Reduced the second-stage steps from 30 to 18.",
+      "criteria": [
+        "Duration falls by a quarter or more",
+        "A lighthouse stays visible"
+      ],
+      "execution_id": "exec-10",
+      "counts": {
+        "samples_requested": 2,
+        "samples_actual": 1,
+        "attempts": 1,
+        "completed": 1,
+        "abandoned": 0
+      },
+      "effective_controls": {
+        "sample_count": 2,
+        "check_retries": 2,
+        "repairs": 2,
+        "model_turns": 40,
+        "deadlines": {
+          "agent_seconds": 900,
+          "execution_seconds": 600,
+          "observation_seconds": 300
+        },
+        "execution_controls": {
+          "steps": 30
+        },
+        "budget": 6
+      },
+      "provenance": {
+        "plugin": "example-image-plugin",
+        "revision": "3f9a1c2"
+      },
+      "outputs": [
+        {
+          "output_id": "output-1",
+          "sample_id": "sample-1",
+          "media_type": "image/png",
+          "evidence": {
+            "path": "outputs/sample-1/output-1.png",
+            "media_type": "image/png",
+            "digest": "sha256:8ac5f1ab9e59d8013e08853ad7b09233dbde8cdf49b520f55b619ebf4c9b343a"
+          },
+          "content_digest": "sha256:8ac5f1ab9e59d8013e08853ad7b09233dbde8cdf49b520f55b619ebf4c9b343a",
+          "measurement_context": "endpoint=analyst-a;instruction=lighthouse-check-1"
+        }
+      ],
+      "observations": [
+        {
+          "subject": {
+            "execution_id": "exec-10"
+          },
+          "question_id": "q-duration",
+          "source": "run",
+          "availability": "available",
+          "value": 10.5,
+          "provenance": {
+            "plugin": "example-image-plugin",
+            "revision": "3f9a1c2",
+            "measurement": "run_duration",
+            "settings": {
+              "steps": 30
+            },
+            "evidence": []
+          }
+        },
+        {
+          "subject": {
+            "execution_id": "exec-10",
+            "sample_id": "sample-1",
+            "output_id": "output-1"
+          },
+          "question_id": "q-subject-present",
+          "source": "vlm",
+          "availability": "available",
+          "value": true,
+          "output": {
+            "output_id": "output-1",
+            "sample_id": "sample-1",
+            "media_type": "image/png",
+            "evidence": {
+              "path": "outputs/sample-1/output-1.png",
+              "media_type": "image/png",
+              "digest": "sha256:8ac5f1ab9e59d8013e08853ad7b09233dbde8cdf49b520f55b619ebf4c9b343a"
+            },
+            "content_digest": "sha256:8ac5f1ab9e59d8013e08853ad7b09233dbde8cdf49b520f55b619ebf4c9b343a",
+            "measurement_context": "endpoint=analyst-a;instruction=lighthouse-check-1"
+          },
+          "provenance": {
+            "plugin": "example-image-plugin",
+            "revision": "3f9a1c2",
+            "settings": {
+              "endpoint": "analyst-a"
+            },
+            "evidence": [
+              {
+                "path": "outputs/sample-1/output-1.png",
+                "media_type": "image/png",
+                "digest": "sha256:8ac5f1ab9e59d8013e08853ad7b09233dbde8cdf49b520f55b619ebf4c9b343a"
+              }
+            ]
+          }
+        }
+      ],
+      "summaries": [
+        {
+          "summary_id": "s-duration-median",
+          "value": 10.5,
+          "total": 1,
+          "available": 1,
+          "missing": 0
+        },
+        {
+          "summary_id": "s-lighthouse-fraction",
+          "value": 1,
+          "total": 1,
+          "available": 1,
+          "missing": 0
+        }
+      ],
+      "measurement_status": "measured",
+      "lesson": "Fewer second-stage steps cut the time without losing the lighthouse.",
+      "condition_results": [
+        {
+          "condition_id": "c-duration",
+          "status": "met",
+          "evidence": []
+        },
+        {
+          "condition_id": "c-lighthouse",
+          "status": "met",
+          "evidence": [
+            {
+              "path": "outputs/sample-1/output-1.png",
+              "media_type": "image/png",
+              "digest": "sha256:8ac5f1ab9e59d8013e08853ad7b09233dbde8cdf49b520f55b619ebf4c9b343a"
+            }
+          ]
+        }
+      ],
+      "evidence_status": [
+        {
+          "output_id": "output-1",
+          "sample_id": "sample-1",
+          "outcome": "ok"
+        }
+      ]
+    }
+  ],
+  "end": {
+    "kind": "optimization_end",
+    "commit": "f5a7c9e1b3d5677f9b1d3f5a7c9e1b3d5e6a8c0e",
+    "parents": [
+      "d3f5a7c9e1b3455d7f9b1d3f5a7c9e1b3c4e6a8c"
+    ],
+    "time": "2026-12-21T12:05:30Z",
+    "branch": "optimize/opt-4",
+    "optimization_id": "opt-4",
+    "stop_reason": "target_met",
+    "counts": {
+      "completed": 2,
+      "abandoned": 1,
+      "budget": 6
+    },
+    "target_status": "met",
+    "condition_results": [
+      {
+        "condition_id": "c-duration",
+        "status": "met",
+        "evidence": []
+      },
+      {
+        "condition_id": "c-lighthouse",
+        "status": "met",
+        "evidence": [
+          {
+            "path": "outputs/sample-1/output-1.png",
+            "media_type": "image/png",
+            "digest": "sha256:8ac5f1ab9e59d8013e08853ad7b09233dbde8cdf49b520f55b619ebf4c9b343a"
+          }
+        ]
+      }
+    ],
+    "assessed": {
+      "try_id": "try-7",
+      "commit": "d3f5a7c9e1b3455d7f9b1d3f5a7c9e1b3c4e6a8c"
+    }
+  },
+  "selection": {
+    "kind": "selection",
+    "commit": "1a3c5e7092b4d68f0a2c4e6b8d0f2a4c6e8b0d2f",
+    "parents": [
+      "f5a7c9e1b3d5677f9b1d3f5a7c9e1b3d5e6a8c0e"
+    ],
+    "time": "2026-12-22T08:30:00Z",
+    "branch": "optimize/opt-4",
+    "optimization_id": "opt-4",
+    "selected_commit": "d3f5a7c9e1b3455d7f9b1d3f5a7c9e1b3c4e6a8c"
+  },
+  "adoption": {
+    "kind": "adoption",
+    "commit": "2b4d6f8a0c2e4a6c8e0b1d3f5a7c9e1b3d5f7a9c",
+    "parents": [
+      "4d6f8a0c2e4a6c8e0b1d3f5a7c9e1b3d5f7a9c1e",
+      "1a3c5e7092b4d68f0a2c4e6b8d0f2a4c6e8b0d2f"
+    ],
+    "time": "2026-12-22T08:31:00Z",
+    "branch": "main",
+    "optimization_id": "opt-4",
+    "target": "main",
+    "end_commit": "f5a7c9e1b3d5677f9b1d3f5a7c9e1b3d5e6a8c0e",
+    "selected_commit": "d3f5a7c9e1b3455d7f9b1d3f5a7c9e1b3c4e6a8c"
+  }
+}

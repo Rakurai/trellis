@@ -142,6 +142,62 @@ export const recordDetail = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+/** A try of an exploration as `GET /api/project/explorations/{id}` lists it: a completed member. */
+export const tryMember = (overrides: Record<string, unknown> = {}) => ({
+  status: "try",
+  commit: "5".repeat(40),
+  time: "2026-12-21T11:20:00Z",
+  try_id: "try-5",
+  ordinal: 1,
+  request: { instruction: "Shrink the first-stage latent.", context: null },
+  hypothesis: "A smaller first-stage latent shortens the run.",
+  measurement_status: "measured",
+  counts: { samples_requested: 2, samples_actual: 2, attempts: 2, completed: 1, abandoned: 0 },
+  ...overrides,
+});
+
+/** An abandoned member of an exploration, with the stage and reason Optimus recorded. */
+export const abandonedMember = (overrides: Record<string, unknown> = {}) => ({
+  status: "abandoned",
+  commit: "6".repeat(40),
+  time: "2026-12-21T11:41:00Z",
+  try_id: "try-6",
+  ordinal: 2,
+  request: { instruction: "Drop the second stage and upscale the first-stage image.", context: null },
+  hypothesis: "Skipping the second stage removes most of the run time.",
+  failed_stage: "execution",
+  reason: "No attempt produced a runnable candidate within the repair allowance.",
+  diagnostic: "Node 14 expected a 1024x1024 latent and received 512x512.",
+  lesson: "A first-stage image cannot feed a node that expects the second-stage latent.",
+  counts: { samples_requested: 2, samples_actual: 0, attempts: 3, completed: 0, abandoned: 1 },
+  ...overrides,
+});
+
+/** What `GET /api/project/explorations/{id}` returns: an exploration finished and not yet applied, with three members. */
+export const explorationDetail = (overrides: Record<string, unknown> = {}) => ({
+  optimization_id: "opt-4",
+  state: "finished_unapplied",
+  found_via: "branch",
+  target: "main",
+  reserves_target: true,
+  goal: "Cut the execution time and keep a lighthouse visible in every image.",
+  target_conditions: [
+    { condition_id: "c-duration", type: "mechanical", summary_id: "s-duration-median", comparator: "ge", threshold: 0.25 },
+    { condition_id: "c-lighthouse", type: "interpretive", text: "A lighthouse is clearly visible in every image" },
+  ],
+  budget: 6,
+  controls: { sample_count: 2, check_retries: 2, repairs: 2, model_turns: 40 },
+  members: [
+    tryMember(),
+    abandonedMember(),
+    tryMember({ commit: "7".repeat(40), try_id: "try-7", ordinal: 3, request: { instruction: "Lower the second-stage step count.", context: null }, hypothesis: null }),
+  ],
+  end: { commit: "8".repeat(40), time: "2026-12-21T12:05:30Z", stop_reason: "target_met", target_status: "met", counts: { completed: 2, abandoned: 1, budget: 6 } },
+  selection: null,
+  adoption: null,
+  ...overrides,
+});
+
 /** The routes every workspace test needs; a test overrides what it is about. */
 export const workspaceRoutes = (overrides: Record<string, Handler> = {}): Record<string, Handler> => ({
   "GET /api/studio": () => studioView(),

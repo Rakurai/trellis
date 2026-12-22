@@ -30,7 +30,7 @@ from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.open_card import OpenCard, OpenCards
 from trellis_studio.optimus import Optimus, RunResult
 from trellis_studio.project_store import HeldProject, ProjectView, create_project, open_project, state_directory
-from trellis_studio.records import RecordDetail, RecordPage, Records
+from trellis_studio.records import ExplorationDetail, RecordDetail, RecordPage, Records
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.thread import MessageAccepted, StopAccepted, ThreadView
 from trellis_studio.watcher import Events, stream, watch
@@ -383,6 +383,13 @@ def create_app(
     )
     async def record(commit: str) -> RecordDetail:
         return await asyncio.to_thread(open_project_parts().records.detail, commit)
+
+    @app.get(
+        "/api/project/explorations/{optimization_id}",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED),
+    )
+    async def exploration(optimization_id: str) -> ExplorationDetail:
+        return await asyncio.to_thread(open_project_parts().records.exploration, optimization_id)
 
     @app.get(
         "/api/project/cards/{sha}",
