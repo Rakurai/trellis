@@ -11,6 +11,7 @@ export type CardOutput = Schemas["CardOutput"];
 export type RecordCard = Schemas["RecordCard"];
 export type UnreadableRecord = Schemas["UnreadableRecord"];
 export type RecordDetail = Schemas["RecordDetail"];
+export type ExplorationDetail = Schemas["ExplorationDetail"];
 export type OpenCard = Schemas["OpenCard"];
 export type ThreadView = Schemas["ThreadView"];
 export type AttachmentView = Schemas["AttachmentView"];
@@ -64,12 +65,18 @@ export function useRecords(branch: string) {
     getNextPageParam: (page) => page.next_before ?? undefined,
   });
   const seen = new Set<string>();
-  const cards = (pages.data ? [...pages.data.pages].reverse().flatMap((page) => page.cards) : []).filter((card) => {
+  const distinct = (pages.data ? [...pages.data.pages].reverse().flatMap((page) => page.cards) : []).filter((card) => {
     if (!card.commit) return true;
     if (seen.has(card.commit)) return false;
     seen.add(card.commit);
     return true;
   });
+  // One card per exploration: if entries repeat an optimization_id, the latest one stays, at its own position.
+  const latest = new Map<string, number>();
+  distinct.forEach((card, position) => {
+    if (card.status !== "unreadable" && card.optimization_id) latest.set(card.optimization_id, position);
+  });
+  const cards = distinct.filter((card, position) => card.status === "unreadable" || !card.optimization_id || latest.get(card.optimization_id) === position);
   return { ...pages, cards };
 }
 
@@ -79,6 +86,17 @@ export function useRecordDetail(commit: string) {
   return useQuery({
     queryKey: ["record", commit] as const,
     queryFn: async () => unwrap(await api.GET("/api/project/records/{commit}", { params: { path: { commit } } }), "The studio did not read the card."),
+  });
+}
+
+/** One exploration's record with its tries, read only while `enabled`. */
+export function useExploration(optimizationId: string, enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["exploration", optimizationId] as const,
+    enabled,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/project/explorations/{optimization_id}", { params: { path: { optimization_id: optimizationId } } }), "The studio did not read the exploration."),
   });
 }
 
