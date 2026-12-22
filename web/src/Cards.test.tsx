@@ -127,3 +127,60 @@ test("a card that could not be read says so, a refused record shows Optimus's wo
   await userEvent.click(article.getByRole("button", { name: /Details/ }));
   expect(await article.findByText(`${change.commit} is not a commit Optimus wrote.`)).toBeVisible();
 });
+
+test("every exploration card kind is titled as an exploration with its recorded state, never as a change", async () => {
+  const exploration = (kind: string, id: string, state: string, fill: string) =>
+    recordCard({ kind, commit: fill.repeat(40), optimization_id: id, state, request: undefined, summaries: undefined, measurement_status: undefined, counts: undefined });
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches/main/records": () =>
+        recordsPage([exploration("optimization_start", "opt-1", "unfinished", "1"), exploration("optimization_end", "opt-2", "finished", "2"), exploration("adoption", "opt-3", "applied", "3")]),
+    }),
+  );
+
+  const articles = await screen.findAllByRole("article");
+  expect(articles.map((article) => article.getAttribute("aria-label"))).toEqual(["Exploration opt-1", "Exploration opt-2", "Exploration opt-3"]);
+  expect(within(articles[0]!).getByText("unfinished")).toBeVisible();
+  expect(within(articles[1]!).getByText("finished")).toBeVisible();
+  expect(within(articles[2]!).getByText("applied")).toBeVisible();
+});
+
+test("a change card shows its recorded measurement status and counts as written, with no verdict", async () => {
+  const measured = recordCard({ commit: "1".repeat(40), request: "Measured change", measurement_status: "measured", counts: { completed: 2, abandoned: 1 } });
+  const noRubric = recordCard({ commit: "2".repeat(40), request: "Unrated change", measurement_status: "no_rubric", counts: { completed: 1, abandoned: 0 } });
+  renderStudio(workspaceRoutes({ "GET /api/project/branches/main/records": () => recordsPage([measured, noRubric]) }));
+
+  const first = within(await screen.findByRole("article", { name: "Measured change" }));
+  expect(first.getByText("Measurement: measured")).toBeVisible();
+  expect(first.getByText("completed 2 · abandoned 1")).toBeVisible();
+  const second = within(screen.getByRole("article", { name: "Unrated change" }));
+  expect(second.getByText("Measurement: no_rubric")).toBeVisible();
+  expect(second.getByText("completed 1 · abandoned 0")).toBeVisible();
+  expect(screen.queryByText(/best|score|rank/i)).toBeNull();
+});
+
+test("opening a card shows every output with its observations, one without any, and a summary with no value as unavailable", async () => {
+  const withOutputs = recordCard({ commit: "4".repeat(40), request: "Two outputs" });
+  const answer = { subject: { execution_id: "exec-7", output_id: "output-1" }, question_id: "q-a", source: "vlm", availability: "available", value: true };
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches/main/records": () => recordsPage([withOutputs]),
+      [`GET /api/project/records/${withOutputs.commit}`]: () =>
+        recordDetail({
+          commit: withOutputs.commit,
+          outputs: [{ output_id: "output-1" }, { output_id: "output-2" }],
+          observations: [answer],
+          summaries: [{ summary_id: "s-none", value: null, total: 2, available: 0, missing: 2 }],
+          rubric: { questions: [{ question_id: "q-a", text: "Is it sharp?" }], summaries: [] },
+        }),
+    }),
+  );
+
+  const article = within(await screen.findByRole("article", { name: "Two outputs" }));
+  await userEvent.click(article.getByRole("button", { name: /Details/ }));
+
+  const first = within(await article.findByRole("region", { name: "Output output-1" }));
+  expect(first.getByText("Is it sharp? · output-1: Yes")).toBeVisible();
+  expect(within(article.getByRole("region", { name: "Output output-2" })).getByText("No observations.")).toBeVisible();
+  expect(article.getByText("s-none: no value (0 of 2 available, 2 missing)")).toBeVisible();
+});

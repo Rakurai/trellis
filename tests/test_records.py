@@ -4,10 +4,14 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
+
 from clo_support import FakeClo
 from conftest import git, make_project
 from fake_agent import FakeAgent
 from studio_server import Studio
+from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.records import Records
 
 StartServer = Callable[..., Studio]
 
@@ -173,3 +177,29 @@ def test_a_record_optimus_refuses_is_reported_in_its_own_words(start_server: Sta
         "kind": "record_refused",
         "message": f"{elsewhere} is not a commit Optimus wrote.",
     }
+
+
+class StubOptimus:
+    """An `Optimus` whose read commands return a fixed document, whatever its shape."""
+
+    def __init__(self, document: object) -> None:
+        self.document = document
+
+    def history(self, project: Path, branch: str, limit: int, before: str | None) -> object:
+        return self.document
+
+    def show(self, project: Path, ref: str, view: str) -> object:
+        return self.document
+
+
+def test_a_history_document_without_a_list_of_cards_is_refused_not_shown_as_an_empty_branch(tmp_path: Path) -> None:
+    for document in ({"next_before": None}, {"cards": None}, ["not", "an", "object"]):
+        with pytest.raises(StudioError) as refused:
+            Records(StubOptimus(document), tmp_path).page("main", None, 10)  # type: ignore[arg-type]
+        assert refused.value.kind == ErrorKind.RECORD_REFUSED
+
+
+def test_a_show_document_that_is_not_an_object_is_refused_not_a_server_error(tmp_path: Path) -> None:
+    with pytest.raises(StudioError) as refused:
+        Records(StubOptimus(["not", "an", "object"]), tmp_path).detail(CHANGE)  # type: ignore[arg-type]
+    assert refused.value.kind == ErrorKind.RECORD_REFUSED

@@ -129,7 +129,9 @@ class Records:
 
     def page(self, branch: str, before: str | None, limit: int) -> RecordPage:
         document = self._optimus.history(self._project, branch, limit, before)
-        entries = document.get("cards", []) if isinstance(document, dict) else []
+        if not isinstance(document, dict) or not isinstance(document.get("cards"), list):
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"{branch}: Optimus returned no list of cards.")
+        entries = document["cards"]
         cards: list[RecordCard | UnreadableRecord] = []
         for entry in entries:
             try:
@@ -138,13 +140,15 @@ class Records:
                 commit = entry.get("commit") if isinstance(entry, dict) else None
                 problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
                 cards.append(UnreadableRecord(commit=commit if isinstance(commit, str) else None, message=problems))
-        next_before = document.get("next_before") if isinstance(document, dict) else None
-        return RecordPage(cards=cards, next_before=next_before)
+        return RecordPage(cards=cards, next_before=document.get("next_before"))
 
     def detail(self, commit: str) -> RecordDetail:
         views = {}
         for view in ("record", "diff", "rubric"):
-            views[view] = self._optimus.show(self._project, commit, view).get(view)
+            document = self._optimus.show(self._project, commit, view)
+            if not isinstance(document, dict):
+                raise StudioError(ErrorKind.RECORD_REFUSED, f"{commit}: Optimus returned no {view} view.")
+            views[view] = document.get(view)
         record = views["record"]
         if not isinstance(record, dict):
             raise StudioError(ErrorKind.RECORD_REFUSED, f"{commit}: Optimus returned no record.")

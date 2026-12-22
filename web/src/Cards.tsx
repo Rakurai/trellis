@@ -50,10 +50,12 @@ export function Cards({ branch }: { branch: string }) {
 
 const block = { ...mono, m: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "text.secondary", maxHeight: 360, overflow: "auto" } as const;
 
+const isExploration = (card: RecordCard) => card.kind === "adoption" || card.kind.startsWith("optimization_");
+
 /** The name a card goes by: a change by its request's first line, the others by what they are. */
 function titleOf(card: RecordCard): string {
   if (card.kind === "project_setup") return `Project setup ${card.project_name ?? short(card.commit)}`;
-  if (card.kind === "adoption") return `Exploration ${card.optimization_id ?? short(card.commit)}`;
+  if (isExploration(card)) return `Exploration ${card.optimization_id ?? short(card.commit)}`;
   return card.request?.split("\n", 1)[0]?.trim() || `Change ${short(card.commit)}`;
 }
 
@@ -80,8 +82,8 @@ export function CommitCard({ card, branch, newest }: { card: RecordCard; branch:
         <Typography sx={{ ...mono, color: "text.secondary" }}>{short(card.commit)}</Typography>
         <CardMenu commit={card.commit} title={title} branch={branch} newest={newest} />
       </Box>
-      {card.kind === "adoption" && card.state && <Typography sx={{ fontSize: 13.5 }}>{card.state}</Typography>}
-      {card.measurement_status === "unscored" && <Typography sx={{ fontSize: 13.5 }}>Not scored.</Typography>}
+      {isExploration(card) && card.state && <Typography sx={{ fontSize: 13.5 }}>{card.state}</Typography>}
+      {card.kind === "change" && <Outcome card={card} />}
       <Disclosure label="Details">
         <Details commit={card.commit} />
       </Disclosure>
@@ -89,8 +91,23 @@ export function CommitCard({ card, branch, newest }: { card: RecordCard; branch:
   );
 }
 
+/** The recorded measurement status and counts, as written: no verdict is derived from them. */
+function Outcome({ card }: { card: RecordCard }) {
+  const counts = Object.entries(card.counts ?? {}).filter(([name]) => name === "completed" || name === "abandoned");
+  return (
+    <>
+      {card.measurement_status === "unscored" ? (
+        <Typography sx={{ fontSize: 13.5 }}>Not scored.</Typography>
+      ) : (
+        card.measurement_status && <Typography sx={{ fontSize: 13.5 }}>{`Measurement: ${card.measurement_status}`}</Typography>
+      )}
+      {counts.length > 0 && <Typography sx={{ fontSize: 13.5 }}>{counts.map(([name, count]) => `${name} ${count}`).join(" · ")}</Typography>}
+    </>
+  );
+}
+
 const summaryLine = (summary: RecordDetail["summaries"][number]) =>
-  `${summary.summary_id}: ${String(summary.value)} (${summary.available ?? 0} of ${summary.total ?? 0} available, ${summary.missing ?? 0} missing)`;
+  `${summary.summary_id}: ${summary.value === null || summary.value === undefined ? "no value" : String(summary.value)} (${summary.available ?? 0} of ${summary.total ?? 0} available, ${summary.missing ?? 0} missing)`;
 
 /** One recorded answer as the operator reads it; a value is shown as recorded, so 0 stays 0. */
 function answerText(observation: RecordDetail["observations"][number]): string {
@@ -114,6 +131,8 @@ function Details({ commit }: { commit: string }) {
     const output = observation.subject.output_id;
     return `${text}${typeof output === "string" ? ` · ${output}` : ""}: ${answerText(observation)}`;
   };
+  const outputIds = new Set(record.outputs.map((output) => output.output_id));
+  const general = record.observations.filter((observation) => !outputIds.has(observation.subject.output_id as string));
   const request = record.request;
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -127,9 +146,18 @@ function Details({ commit }: { commit: string }) {
       )}
       {record.hypothesis && <Part name="Hypothesis"><Typography sx={{ fontSize: 13 }}>{record.hypothesis}</Typography></Part>}
       {record.intervention && <Part name="Intervention"><Typography sx={{ fontSize: 13 }}>{record.intervention}</Typography></Part>}
-      {record.observations.length > 0 && (
+      {record.outputs.map((output) => {
+        const own = record.observations.filter((observation) => observation.subject.output_id === output.output_id);
+        return (
+          <Part key={output.output_id} name={`Output ${output.output_id}`}>
+            {own.length === 0 && <Typography sx={{ fontSize: 13 }}>No observations.</Typography>}
+            {own.map((observation, position) => <Typography key={position} sx={{ fontSize: 13 }}>{observationLine(observation)}</Typography>)}
+          </Part>
+        );
+      })}
+      {general.length > 0 && (
         <Part name="Observations">
-          {record.observations.map((observation, position) => <Typography key={position} sx={{ fontSize: 13 }}>{observationLine(observation)}</Typography>)}
+          {general.map((observation, position) => <Typography key={position} sx={{ fontSize: 13 }}>{observationLine(observation)}</Typography>)}
         </Part>
       )}
       {record.summaries.length > 0 && (
