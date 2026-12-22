@@ -14,8 +14,8 @@
   <p class="project">Project roadmap</p>
   <h1>Trellis Studio</h1>
   <dl>
-    <div><dt>Reconciled</dt><dd><time datetime="2026-12-22">22 Dec 2026</time> against <a href="../docs/PRD.md">the PRD</a>, Optimus's published caller and plugin contracts, and <a href="https://github.com/Rakurai/trellis/pull/367">PR 367</a></dd></div>
-    <div><dt>State</dt><dd>Trellis on main reads every card from Optimus's records, tested against the contract's fixtures and not yet against a real Optimus. Submitting, running and following a run still use the earlier Optimus's interface, a lock file and Git commits, so it cannot drive the redesigned Optimus. The contracts are merged on Optimus main with worked fixtures. Optimus's run and batch work is in review (<a href="https://github.com/Rakurai/optimus/pull/323">PR 323</a>), and neither sibling has shipped the rest. The items below are proposed and none is authorized.</dd></div>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-22">22 Dec 2026</time> against <a href="../docs/PRD.md">the PRD</a>, Optimus's published caller and plugin contracts, and <a href="https://github.com/Rakurai/trellis/pull/386">PR 386</a></dd></div>
+    <div><dt>State</dt><dd>Trellis on main reads every card from Optimus's records and edits a change as a draft the operator approves, validated by Optimus and sent to <code>clo change</code>. Both are tested against the contract's fixtures and a fake <code>clo</code>, and not yet against a real Optimus. Running and following a run still use the earlier Optimus's interface, a lock file and Git commits, so Trellis cannot yet follow a run on the redesigned Optimus. The contracts are merged on Optimus main with worked fixtures. Optimus's run and batch work is in review (<a href="https://github.com/Rakurai/optimus/pull/323">PR 323</a>), and neither sibling has shipped the rest. The items below are proposed and none is authorized.</dd></div>
   </dl>
 </header>
 
@@ -34,37 +34,26 @@
 <section class="route" id="route">
   <h2>Route toward the outcome</h2>
   <ol>
-    <li class="parallel">
-      <p>These two need only the contract's fixtures and touch different parts of the interface, so they can proceed together. The draft goes first because the change item needs it and the polish does not need anything.</p>
-      <ol>
-        <li class="slice" id="s-draft" data-state="proposed" data-next>
-          <h3>Editable change draft</h3>
-          <p>The Studio agent's draft is a form the operator edits, with "what to change" (the instruction) and "how to judge it" (rubric rows rendered from Optimus's schema and row kinds, each boolean row with a "must be true for every image" flag), optional context, the image count Optimus reports as effective, and the files supplied. The form is read-only while the agent replies. Optimus validates it and its corrections appear on the fields. The submit control is <strong>Approve &amp; Go</strong>. PRD D1, D2, D3, A4.</p>
-          <aside>
-            <p class="awaits"><a href="#l-opt-change">Optimus change, records, history, status and evidence</a> to validate against a real project</p>
-          </aside>
-        </li>
-        <li class="slice" id="s-polish" data-state="proposed">
-          <h3>Workspace polish</h3>
-          <p>Each panel's collapse chevron sits in its title bar, and Send becomes Stop while an operation runs. PRD W1, W2.</p>
-          <p>Also from the records review: an unscored card shows its reason on the card and not only in Details (PRD K2), and a test covers an empty rubric showing no score or verdict.</p>
-          <p class="why">Interface only. It needs nothing from the siblings.</p>
-        </li>
-      </ol>
+    <li class="slice" id="s-polish" data-state="proposed" data-next>
+      <h3>Workspace polish</h3>
+      <p>Each panel's collapse chevron sits in its title bar, and Send becomes Stop while an operation runs. PRD W1, W2.</p>
+      <p>Also from the records review: an unscored card shows its reason on the card and not only in Details (PRD K2), and a test covers an empty rubric showing no score or verdict.</p>
+      <p class="why">Interface only. It needs nothing from the siblings, and every other item waits on them, so it is the one piece of work that can start now.</p>
     </li>
 
     <li class="slice" id="s-change" data-state="proposed">
       <h3>Change and live card on the redesigned Optimus</h3>
       <p>The operator submits a change and watches its card fill in from Optimus's progress events, provisional until its commit lands. Reopening during a run follows it, and a dead run reports only what is durable. Refusals, abandonments, halts and checkout refusals appear in Optimus's words. Run following moves off the lock file, <code>run.err</code> and Git commit counts onto Optimus's progress and status, and the browser suite's fake <code>history</code> lists the commits its change makes. PRD K7, R1 to R5, D6.</p>
+      <p>Carried from the draft's review. Approve &amp; Go starts a detached <code>clo change</code> and finds it again after a restart by its recorded process id alone, which a reused id could mislead. A second Approve &amp; Go in the second after a success could resend. The success document is read only when the call's whole output is one JSON document. Run following replaces all three.</p>
       <aside>
-        <p class="requires"><a href="#s-draft">Editable change draft</a>. <a href="#s-records">Cards from Optimus's records</a> is delivered.</p>
+        <p class="requires"><a href="#s-draft">Editable change draft</a> and <a href="#s-records">Cards from Optimus's records</a>, both delivered.</p>
         <p class="awaits"><a href="#l-opt-change">Optimus change, records, history, status and evidence</a>, then <a href="#l-copt-port">the comfy-opt port</a></p>
       </aside>
     </li>
 
     <li class="slice" id="s-explore" data-state="proposed">
       <h3>Explorations within a branch</h3>
-      <p>On any branch except Main the operator drafts an exploration with a goal, scope, budget and one "stop when every check passes" control, watches its tries arrive, stops or continues it, selects one try, applies it or discards the lot. The merged exploration collapses to its goal and result and expands to every try. Trellis refuses an exploration on Main and says to branch first. The exploration card also shows each condition result with its evidence and the end explanation Optimus recorded, which the records reader leaves out. PRD D4, K3, K4, K5, S1 to S4, B2, B4.</p>
+      <p>On any branch except Main the operator drafts an exploration with a goal, scope, budget and one "stop when every check passes" control, watches its tries arrive, stops or continues it, selects one try, applies it or discards the lot. The merged exploration collapses to its goal and result and expands to every try. Trellis refuses an exploration on Main and says to branch first. The exploration card also shows each condition result with its evidence and the end explanation Optimus recorded, which the records reader leaves out. The draft also gives a rubric row's chosen value a home, as a threshold on a target condition, and turns the "must be true for every image" flag into a target condition. The change draft stores both and sends neither. PRD D4, K3, K4, K5, S1 to S4, B2, B4.</p>
       <aside>
         <p class="requires"><a href="#s-change">Change and live card on the redesigned Optimus</a></p>
         <p class="awaits"><a href="#l-opt-optimize">Optimus optimize, continue and apply</a></p>
@@ -95,6 +84,10 @@
   </ol>
 
   <details class="landed"><summary>Completed work</summary><ol>
+    <li class="slice" id="s-draft" data-state="delivered">
+      <h3>Editable change draft</h3>
+      <p>A change card is a form the operator edits: "what to change" (the instruction), "how to judge it" (rubric rows rendered from Optimus's schema and row kinds, each boolean row with "must be true for every image"), optional context, the image count Optimus reports as effective, and the supplied files, each assigned to an input the plugin declares. The form is read-only while the agent replies and the draft survives a restart. Optimus validates it and its corrections appear on the fields. <strong>Approve &amp; Go</strong> sends exactly what the form shows to <code>clo change</code>. Delivered in <a href="https://github.com/Rakurai/trellis/pull/386">PR 386</a> (<a href="../docs/stories/editable-change-draft/story.md">story</a>), after the direction review's change: a row's value is no longer shown, because the contract gives it no place in a request. Tested against the contract's fixtures and a fake <code>clo</code>. PRD D1, D2, D3, A4, D6.</p>
+    </li>
     <li class="slice" id="s-records" data-state="delivered">
       <h3>Cards from Optimus's records</h3>
       <p>Cards, card detail, explorations and images come only from <code>clo history</code>, <code>clo show</code> and <code>clo evidence</code>. The Git trailer reader is gone. Delivered in <a href="https://github.com/Rakurai/trellis/pull/367">PR 367</a> (<a href="../docs/stories/records-reader/story.md">story</a>). Tested against the contract's fixtures and hand-written documents, and not against a real Optimus. PRD K1, K2, K3, K5, K6.</p>
@@ -111,7 +104,7 @@
   <p>Each entry names what the PRD requires Trellis to supply or read. The siblings' own routes decide how they deliver it.</p>
   <h3>Optimus</h3>
   <ul>
-    <li id="l-opt-change"><strong>Change, records, history, status and evidence.</strong> <code>clo change</code>, the records it writes, <code>clo history</code> with paging, <code>clo show</code> views, <code>clo status</code>, the progress event file, <code>clo schema</code> and <code>clo validate</code> with effective controls, <code>clo evidence</code>, and error documents with category and exit status. Evidence resolution belongs here because a card cannot show its images through the contract without it. Needed by <a href="#s-change">Change and live card</a>, and by every delivered card to read a real project. First in the cutover. The change must also write its samples where the run's sample sequence reads them (below).</li>
+    <li id="l-opt-change"><strong>Change, records, history, status and evidence.</strong> <code>clo change</code>, the records it writes, <code>clo history</code> with paging, <code>clo show</code> views, <code>clo status</code>, the progress event file, <code>clo schema</code> and <code>clo validate</code> with effective controls, <code>clo evidence</code>, and error documents with category and exit status. Evidence resolution belongs here because a card cannot show its images through the contract without it. Needed by <a href="#s-change">Change and live card</a>, and by every delivered card to read a real project. First in the cutover. The change must also write its samples where the run's sample sequence reads them (below). Trellis read two things from Optimus's typed model that the contract does not spell, and asks Optimus to confirm them: the answer of <code>clo schema plugin</code> (<code>schema.inputs</code>, each with <code>name</code>, <code>kind</code>, <code>destination</code>, <code>media_types</code> and <code>required</code>), and the error path <code>inputs.&lt;name&gt;[&lt;i&gt;]</code> for a bad supplied file. Nothing is filed in Optimus's tracker.</li>
     <li id="l-opt-optimize"><strong>Optimize, continue and apply.</strong> <code>clo optimize</code> with target conditions, <code>clo continue</code>, <code>clo apply</code> and integration through <code>integration_source</code> and rubric resolutions. Needed by <a href="#s-explore">Explorations</a> and <a href="#s-integrate">Integrate</a>.</li>
     <li id="l-opt-run"><strong>Run and batches.</strong> <code>clo run --at --count</code>, batch listing and the combined view. Needed by <a href="#s-more">Generate more</a>. Optimus's review of Trellis's requests is in slice 7 of <a href="https://github.com/Rakurai/optimus/pull/323">PR 323</a>: recorded answers as the combined view's reference, a sample sequence that counts the try's own samples, completed counts and failures kept in each batch, the revision on run events and status, a reason on an abandoned run's last event, and agreed fixtures. It lands before Trellis needs it. Trellis re-checks its use of each on that PR once the slice merges, including whether a run can take a card's recorded input files.</li>
   </ul>
