@@ -1,0 +1,19 @@
+{
+  "identity": {"plugin": "example-image-plugin", "revision": "3f9a1c2"},
+  "inputs": [
+    {
+      "name": "reference_image",
+      "kind": "file",
+      "destination": "refs/reference.png",
+      "media_types": ["image/png"],
+      "required": false
+    },
+    {
+      "name": "pose_images",
+      "kind": "directory",
+      "destination": "input/poses",
+      "media_types": ["image/png", "image/jpeg"],
+      "required": false
+    }
+  ]
+}

@@ -11,6 +11,9 @@ export type UnreadableRecord = Schemas["UnreadableRecord"];
 export type RecordDetail = Schemas["RecordDetail"];
 export type ExplorationDetail = Schemas["ExplorationDetail"];
 export type OpenCard = Schemas["OpenCard"];
+export type Verdict = Schemas["Verdict"];
+export type Refusal = Schemas["Refusal"];
+export type FileRef = Schemas["FileRef"];
 export type ThreadView = Schemas["ThreadView"];
 export type AttachmentView = Schemas["AttachmentView"];
 

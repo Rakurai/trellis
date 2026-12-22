@@ -22,11 +22,22 @@ ADOPTION = "2b4d6f8a0c2e4a6c8e0b1d3f5a7c9e1b3d5f7a9c"
 TITLE = "Render the workflow unchanged."  # the instruction the card is recorded with; its title is the first line
 
 
-def replying(start_server: StartServer, project: Path) -> tuple[Studio, FakeReply]:
+def replying(start_server: StartServer, project: Path, branch: str = "main") -> tuple[Studio, FakeReply]:
     agent = FakeAgent()
     studio = start_server(project, agent)
-    send(studio.http, "Hello")
+    send(studio.http, "Hello", branch)
     return studio, agent.reply()
+
+
+def replying_on_red(start_server: StartServer, tmp_path: Path) -> tuple[Studio, FakeReply]:
+    """An experiment card, which carries a goal and runs on a branch other than Main."""
+    project = make_project(tmp_path / "project")
+    git(project, "branch", "red", "main")
+    return replying(start_server, project, "red")
+
+
+def experiment(**fields: object) -> dict[str, object]:
+    return card_arguments(kind="experiment", **fields)
 
 
 def test_the_agent_lists_and_reads_cards_files_and_images_as_optimus_recorded_them(
@@ -115,33 +126,33 @@ def test_the_agent_reads_an_attachment_as_an_image_or_as_pages_of_text(
 def test_write_card_stores_a_draft_and_a_later_write_replaces_it_but_null_keeps_its_goal(
     start_server: StartServer, tmp_path: Path
 ) -> None:
-    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+    studio, reply = replying_on_red(start_server, tmp_path)
 
-    written = reply.call("write_card", card_arguments())
-    replaced = reply.call("write_card", card_arguments(change="Make it blue", goal=None))
+    written = reply.call("write_card", experiment())
+    replaced = reply.call("write_card", experiment(change="Make it blue", goal=None))
 
     assert not written.refused and written.content["kind"] == "written"
-    card = open_card(studio.http)
+    card = open_card(studio.http, "red")
     assert card is not None
-    assert (card["state"], card["kind"], card["change"]) == ("draft", "change", "Make it blue")
+    assert (card["state"], card["kind"], card["change"]) == ("draft", "experiment", "Make it blue")
     assert not replaced.refused and card["goal"]["axes"] == GOAL["axes"]
 
 
 def test_write_card_refuses_to_keep_a_goal_that_does_not_exist(start_server: StartServer, tmp_path: Path) -> None:
-    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+    studio, reply = replying_on_red(start_server, tmp_path)
 
-    written = reply.call("write_card", card_arguments(goal=None))
+    written = reply.call("write_card", experiment(goal=None))
 
     assert written.refused and "goal" in str(written.content["message"])
-    assert open_card(studio.http) is None
+    assert open_card(studio.http, "red") is None
 
 
 def test_write_card_stores_the_goal_in_words_for_the_operator(start_server: StartServer, tmp_path: Path) -> None:
-    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+    studio, reply = replying_on_red(start_server, tmp_path)
 
-    reply.call("write_card", card_arguments())
+    reply.call("write_card", experiment())
 
-    card = open_card(studio.http)
+    card = open_card(studio.http, "red")
     assert card is not None and card["goal_words"] == [
         "Score red: The image looks red (weight 1).",
         "Must show a lighthouse.",
@@ -161,10 +172,10 @@ def test_write_card_refuses_what_could_not_be_submitted_and_says_which_field_to_
     refusals = {
         "goal.axes.0.weight": reply.call("write_card", card_arguments(goal=bad_weight)),
         "listed twice": reply.call("write_card", card_arguments(goal=twice)),
-        "no attachment": reply.call("write_card", card_arguments(files=unknown)),
-        "not a place": reply.call("write_card", card_arguments(files=outside)),
-        "needs an instruction": reply.call("write_card", card_arguments(change="  ")),
-        "cannot run on Main": reply.call("write_card", card_arguments(kind="experiment")),
+        "no attachment": reply.call("write_card", card_arguments(goal=None, files=unknown)),
+        "not a place": reply.call("write_card", card_arguments(goal=None, files=outside)),
+        "needs an instruction": reply.call("write_card", card_arguments(goal=None, change="  ")),
+        "cannot run on Main": reply.call("write_card", experiment()),
         "not valid": reply.call("write_card", {"kind": "change"}),
     }
 
@@ -176,20 +187,20 @@ def test_write_card_refuses_what_could_not_be_submitted_and_says_which_field_to_
 def test_write_card_is_refused_on_a_running_card_and_re_drafts_a_failed_one(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
-    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+    studio, reply = replying_on_red(start_server, tmp_path)
     fake_clo.script(optimize=[{"do": "hold"}])
-    reply.call("write_card", card_arguments())
-    submit(studio.http).raise_for_status()
+    reply.call("write_card", experiment())
+    submit(studio.http, "red").raise_for_status()
     fake_clo.wait_until_holding()
 
-    while_running = reply.call("write_card", card_arguments(change="Other"))
+    while_running = reply.call("write_card", experiment(change="Other"))
     fake_clo.release()
-    wait_for_state(studio.http, "failed")
-    redrafted = reply.call("write_card", card_arguments(change="Other"))
+    wait_for_state(studio.http, "failed", "red")
+    redrafted = reply.call("write_card", experiment(change="Other"))
 
     assert while_running.refused and "running" in str(while_running.content["message"])
     assert not redrafted.refused
-    card = open_card(studio.http)
+    card = open_card(studio.http, "red")
     assert card is not None and (card["state"], card["change"], card["error"]) == ("draft", "Other", None)
 
 
@@ -197,12 +208,12 @@ def test_the_agent_has_no_tool_that_submits_and_its_calls_end_with_its_reply(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     studio, reply = replying(start_server, make_project(tmp_path / "project"))
-    reply.call("write_card", card_arguments())
+    reply.call("write_card", card_arguments(goal=None))
     reply.complete()
     wait_until(lambda: open_card(studio.http) is not None, "the card")
 
     wait_until(lambda: not studio.agent or len(studio.agent.requests) == 1, "the reply")
-    after = reply.call("write_card", card_arguments(change="Late"))
+    after = reply.call("write_card", card_arguments(goal=None, change="Late"))
 
     assert fake_clo.calls("clo", "optimize") == []
     assert after.refused and after.content["reason"] == "unavailable"

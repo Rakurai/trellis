@@ -45,8 +45,11 @@ _READ_DESCRIPTION = (
     "measurement_status, lesson, diff, rubric, outputs: [{output_id, sample_id, media_type, image: {status: "
     "'available', 'unavailable' or 'unresolved', ...}}]), goal_yaml}. Everything is as Optimus recorded it; Trellis "
     "judges nothing. A card Optimus refuses is refused in its words. The open card returns {kind: "
-    "'open_card', card: {kind ('change' or 'experiment'), change, goal, files, integrates ({sha, title} of the card "
-    "this branch brings into Main, or null), state ('draft', 'running' or 'failed'), error}} or {kind: 'none'} "
+    "'open_card', card: {kind ('change' or 'experiment'), change, context, sample_count (or null), goal "
+    "(experiment only), files, rows: [{question_id, kind_id, text, every_image}] (a change's questions, which the "
+    "operator may edit; a row has no value), "
+    "replying, integrates ({sha, title} of the card this branch brings into Main, or null), state ('draft', "
+    "'running' or 'failed'), error}} or {kind: 'none'} "
     "with integrates when this is an integration branch."
 )
 _FILE_DESCRIPTION = (
@@ -63,9 +66,13 @@ _ATTACHMENT_DESCRIPTION = (
     "'text', name, text, offset, next_offset, total_characters}, paged like read_file."
 )
 _WRITE_DESCRIPTION = (
-    "Write this branch's open card: the one thing the operator will review and Submit. A write replaces the whole "
-    "card, so state everything it should hold. Returns {kind: 'written', card} or a refusal that says what to "
-    "change. Nothing is submitted: the operator presses Submit."
+    "Write this branch's open card: the one thing the operator will review and approve. A write replaces the whole "
+    "card, so state everything it should hold, and read the card first so the operator's edits of the context, "
+    "sample count and rows are kept. A change takes change, context, sample_count, files and rows, and no goal: "
+    "rows null seeds the questions of the branch's rubric the first time and keeps the draft's own afterwards. A "
+    "change's rows have no value: a row with a value is refused. An "
+    "experiment takes the goal. Returns {kind: 'written', card} or a refusal that says what to change. Nothing is "
+    "submitted: only the operator's action does."
 )
 
 

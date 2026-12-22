@@ -146,3 +146,15 @@ def test_an_image_read_arrives_as_an_image_block_with_its_bytes_and_media_type_b
     assert blocks[1].mime_type == "image/png"  # type: ignore[union-attr]
 
 
+def test_write_cards_description_tells_the_agent_a_changes_rows_have_no_value_and_names_them_how_to_judge_it() -> None:
+    async def listed() -> Any:
+        async with Client(tool_server(RecordingOperations())) as client:
+            return {tool.name: tool for tool in (await client.list_tools()).tools}
+
+    write = asyncio.run(listed())[WRITE_CARD]
+    rows = write.input_schema["$defs"]["CardRow"]["properties"]
+    rows_description = write.input_schema["properties"]["rows"]["description"]
+
+    assert "value" not in rows
+    assert "how to judge it" in rows_description and "scores" not in rows_description
+    assert "no value" in write.description.lower()

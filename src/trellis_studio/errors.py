@@ -36,6 +36,8 @@ class ErrorKind(StrEnum):
     TARGET_MOVED = "target_moved"
     INTEGRATE_REFUSED = "integrate_refused"
     RECORD_REFUSED = "record_refused"
+    REPLY_RUNNING = "reply_running"
+    DRAFT_INVALID = "draft_invalid"
 
 
 class OptimusFailure(BaseModel):

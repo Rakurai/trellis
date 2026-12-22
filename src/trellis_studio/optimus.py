@@ -29,10 +29,17 @@ class RunError(BaseModel):
     message: str
 
 
+class Durable(BaseModel):
+    commit: str
+
+
 class ErrorDocument(OptimusFailure):
     """Optimus's error document as the caller contract spells it; keys beyond these are ignored."""
 
     message: str
+    lesson: str | None = None
+    last_durable: Durable | None = None
+    details: dict[str, Any] | None = None
 
 
 class IntegrateResult(BaseModel):
@@ -42,6 +49,27 @@ class IntegrateResult(BaseModel):
 
 
 _INTEGRATE_REFUSALS = {"TARGET_MOVED": ErrorKind.TARGET_MOVED, "RUN_IN_PROGRESS": ErrorKind.RUN_ACTIVE}
+
+
+class ValidationProblem(BaseModel):
+    """One error of Optimus's verdict: where in the request, which rule and what to do."""
+
+    path: str
+    code: str
+    correction: str
+
+
+class Effective(BaseModel):
+    sample_count: int
+
+
+class ValidateResult(BaseModel):
+    """The part of `clo validate` Trellis uses: whether the request holds, its errors and the sample count Optimus
+    would apply."""
+
+    valid: bool
+    errors: list[ValidationProblem]
+    effective: Effective
 
 
 class RunResult(BaseModel):
@@ -69,6 +97,21 @@ def document_in(text: str) -> ErrorDocument | None:
         except ValidationError:
             continue
     return None
+
+
+def read_document(file: Path) -> ErrorDocument | None:
+    """The error document a finished call printed to `file`, or None when it printed none."""
+    return document_in(file.read_text(errors="replace")) if file.is_file() else None
+
+
+def read_success(file: Path, operation: str) -> dict[str, Any] | None:
+    """The success document of `operation` a finished call printed to `file`, or None when it printed none."""
+    try:
+        document = json.loads(file.read_text(errors="replace"))
+    except (FileNotFoundError, ValueError):
+        return None
+    ok = isinstance(document, dict) and document.get("operation") == operation and "commit" in document
+    return document if ok else None
 
 
 def read_error(file: Path) -> RunError | None:
@@ -170,6 +213,29 @@ class Optimus:
         """`clo show`: one view of a record as Optimus returned it."""
         return self._document([self._settings.clo, "show", ref, "--view", view], project)
 
+    def row_kinds(self, project: Path) -> Any:
+        """`clo schema row-kinds`: the plugin's row kinds and measurements, exactly as Optimus printed them."""
+        return self._document([self._settings.clo, "schema", "row-kinds"], project)["schema"]
+
+    def plugin_inputs(self, project: Path) -> Any:
+        """`clo schema plugin`: the inputs the active plugin declares, exactly as Optimus printed them."""
+        return self._document([self._settings.clo, "schema", "plugin"], project)["schema"]["inputs"]
+
+    def rubric(self, project: Path, branch: str) -> Any:
+        """`clo show <branch> --view rubric`: the rubric at the branch tip, as Optimus returned it."""
+        return self.show(project, branch, "rubric")["rubric"]
+
+    def validate(self, project: Path, operation: str, request: Mapping[str, Any]) -> ValidateResult:
+        """`clo validate <operation> --request -`: Optimus's verdict on a request. A refusal keeps Optimus's words; a
+        verdict that cannot be read is a failure, never a pass."""
+        command = [self._settings.clo, "validate", operation, "--request", "-"]
+        document = self._document(command, project, json.dumps(request))
+        try:
+            return ValidateResult.model_validate(document)
+        except ValidationError as error:
+            message = "clo validate printed a verdict Trellis cannot read."
+            raise StudioError(ErrorKind.RECORD_REFUSED, message) from error
+
     def evidence(self, project: Path, references: list[Any]) -> Any:
         """`clo evidence`: where each referenced output's image lies and whether Optimus vouches for it."""
         command = [self._settings.clo, "evidence", "--request", "-"]
@@ -185,20 +251,26 @@ class Optimus:
         project: Path,
         branch: str,
         instruction: str | None,
-        experiment: bool,
         files: Mapping[str, Path],
         out: Path,
         err: Path,
     ) -> subprocess.Popen[bytes]:
-        """Start one detached run: it outlives the studio, and its output goes to `out` and `err`."""
-        command = [self._settings.clo, "optimize", "--branch", branch]
-        if experiment:
-            command.append("--experiment")
+        """Start one detached experiment run: it outlives the studio, and its output goes to `out` and `err`."""
+        command = [self._settings.clo, "optimize", "--branch", branch, "--experiment"]
         if instruction is not None:
             command += ["--instruction", instruction]
         for destination, source in files.items():
             command += ["--file", f"{destination}={source}"]
-        command += ["-o", "json"]
+        return self._detach([*command, "-o", "json"], project, out, err)
+
+    def change(self, project: Path, request: Path, out: Path, err: Path) -> subprocess.Popen[bytes]:
+        """Start one detached `clo change` on the request document in `request`; its two documents go to `out` and
+        `err`."""
+        command = [self._settings.clo, "change", "--request", str(request), "-o", "json"]
+        return self._detach(command, project, out, err)
+
+    def _detach(self, command: list[str], project: Path, out: Path, err: Path) -> subprocess.Popen[bytes]:
+        """Start `command` in its own session, so a SIGINT to its process group reaches it and its children."""
         with out.open("wb") as stdout, err.open("wb") as stderr:
             try:
                 return subprocess.Popen(

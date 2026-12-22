@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
@@ -26,7 +26,7 @@ from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioErr
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.lifecycle import Lifecycle
 from trellis_studio.loopback import LoopbackOnlyMiddleware
-from trellis_studio.open_card import OpenCard, OpenCards
+from trellis_studio.open_card import DraftEdit, OpenCard, OpenCards, Verdict
 from trellis_studio.optimus import Optimus, RunResult
 from trellis_studio.project_git import ProjectGit
 from trellis_studio.project_store import HeldProject, ProjectView, create_project, open_project, state_directory
@@ -70,6 +70,8 @@ _STATUS = {
     ErrorKind.NOT_APPROVABLE: 409,
     ErrorKind.TARGET_MOVED: 409,
     ErrorKind.INTEGRATE_REFUSED: 422,
+    ErrorKind.REPLY_RUNNING: 409,
+    ErrorKind.DRAFT_INVALID: 422,
 }
 
 _OPTIMUS_STATUS = {"refusal": 422, "abandonment": 422, "halt": 502, "interruption": 503}
@@ -199,6 +201,7 @@ def create_app(
             return tips, run.branch if run else None, {name: open_cards.view(name) for name in tips}
 
         threads = Threads(branches, state / "agent", agent, operations, thread_changed)
+        open_cards.watch_replies(threads.replying)
         lifecycle = Lifecycle(path, branches, git, records, open_cards, optimus)
         return _Project(
             held, events, branches, git, records, lifecycle, attachments, open_cards, threads, observe
@@ -329,6 +332,24 @@ def create_app(
         views = await asyncio.to_thread(found.lifecycle.views, run)
         return BranchList(branches=views, run=run)
 
+    @app.get(
+        "/api/project/row-kinds",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
+    )
+    async def row_kinds() -> dict[str, Any]:
+        """The row kinds and measurements the project's plugin declares, as `clo schema row-kinds` printed them."""
+        found = open_project_parts()
+        return await asyncio.to_thread(optimus.row_kinds, Path(found.held.view.path))
+
+    @app.get(
+        "/api/project/plugin-inputs",
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
+    )
+    async def plugin_inputs() -> dict[str, Any]:
+        """The inputs the project's plugin declares, as `clo schema plugin` printed them."""
+        found = open_project_parts()
+        return {"inputs": await asyncio.to_thread(optimus.plugin_inputs, Path(found.held.view.path))}
+
     @app.post(
         "/api/project/branches",
         status_code=201,
@@ -380,6 +401,38 @@ def create_app(
         last_run = await asyncio.to_thread(found.open_cards.last_run, branch)
         return OpenCardView(open=open_card, last_run=last_run)
 
+    @app.put(
+        "/api/project/branches/{branch:path}/card",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.BRANCH_NOT_FOUND,
+            ErrorKind.NO_OPEN_CARD,
+            ErrorKind.CARD_RUNNING,
+            ErrorKind.REPLY_RUNNING,
+            ErrorKind.ATTACHMENT_INVALID,
+            ErrorKind.ATTACHMENT_NOT_FOUND,
+            ErrorKind.DRAFT_INVALID,
+        ),
+    )
+    async def edit_card(branch: str, form: DraftEdit) -> OpenCard:
+        return await asyncio.to_thread(known(branch).open_cards.edit, branch, form)
+
+    @app.post(
+        "/api/project/branches/{branch:path}/card/validate",
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN,
+            ErrorKind.BRANCH_NOT_FOUND,
+            ErrorKind.NO_OPEN_CARD,
+            ErrorKind.DRAFT_INVALID,
+            ErrorKind.RECORD_REFUSED,
+            ErrorKind.OPTIMUS_UNAVAILABLE,
+            optimus=True,
+        ),
+    )
+    async def validate_card(branch: str) -> Verdict:
+        """Optimus's verdict on the stored change draft, built as the request Approve & Go will send."""
+        return await asyncio.to_thread(known(branch).open_cards.validate, branch)
+
     @app.get(
         "/api/project/branches/{branch:path}/records",
         responses=_declared_failures(
@@ -429,6 +482,9 @@ def create_app(
             ErrorKind.NO_OPEN_CARD,
             ErrorKind.RUN_ACTIVE,
             ErrorKind.OPTIMUS_UNAVAILABLE,
+            ErrorKind.DRAFT_INVALID,
+            ErrorKind.RECORD_REFUSED,
+            optimus=True,
         ),
     )
     async def submit(branch: str) -> None:

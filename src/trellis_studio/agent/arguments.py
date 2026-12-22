@@ -47,7 +47,26 @@ class ReadAttachmentArguments(_Arguments):
 
 class CardFile(_Arguments):
     attachment_id: str = Field(description="The attachment's id.")
-    dest: str = Field(description="`workflow.json` for a ComfyUI export, or `input/<file name>` for an input image.")
+    dest: str | None = Field(
+        default=None,
+        description="Experiment only: `workflow.json` for a ComfyUI export, or `input/<file name>` for an input image. "
+        "A change's file has no dest: leave it null.",
+    )
+    input: str | None = Field(
+        default=None,
+        description="Change only: the name of the plugin input this file is for, or null while unassigned. An "
+        "experiment's file has no input: leave it null.",
+    )
+
+
+class CardRow(_Arguments):
+    question_id: str | None = Field(description="The question's id, or null for a new row; the studio gives it an id.")
+    kind_id: str = Field(description="The row kind, as the rubric's question names it.")
+    text: str = Field(description="The question, as the operator reads it.")
+    every_image: bool = Field(
+        default=False,
+        description="For a yes/no kind: true when the answer must be true for every image. Otherwise false.",
+    )
 
 
 class WriteCardArguments(_Arguments):
@@ -58,10 +77,22 @@ class WriteCardArguments(_Arguments):
         description="The instruction for the builder, in the operator's words, exact values verbatim. For an "
         "experiment, the idea in words, or an empty string to explore plainly."
     )
+    context: str = Field(
+        description="Change only: what the builder should know beyond the instruction, such as what a reference "
+        "shows. Empty for none. For an experiment, empty."
+    )
+    sample_count: int | None = Field(
+        ge=1, description="Change only: how many samples to render, or null while the operator has not set it."
+    )
     goal: Goal | None = Field(
-        description="What this branch should now pass. Null keeps the current goal and is refused when there is none."
+        description="Experiment only: what this branch should now pass; null keeps the current goal and is refused "
+        "when there is none. A change has no goal: leave it null."
     )
     files: list[CardFile] = Field(description="Every attachment this card supplies. A write replaces the whole list.")
+    rows: list[CardRow] | None = Field(
+        description="Change only: the questions that say how to judge it. Null seeds them from the branch's "
+        "rubric the first time and keeps the draft's own afterwards; a list replaces them all. For an experiment, null."
+    )
 
 
 def describe_problems(error: ValidationError) -> str:

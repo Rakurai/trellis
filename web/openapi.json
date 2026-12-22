@@ -283,6 +283,128 @@
         }
       }
     },
+    "/api/project/row-kinds": {
+      "get": {
+        "summary": "Row Kinds",
+        "description": "The row kinds and measurements the project's plugin declares, as `clo schema row-kinds` printed them.",
+        "operationId": "row_kinds_api_project_row_kinds_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Row Kinds Api Project Row Kinds Get"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/plugin-inputs": {
+      "get": {
+        "summary": "Plugin Inputs",
+        "description": "The inputs the project's plugin declares, as `clo schema plugin` printed them.",
+        "operationId": "plugin_inputs_api_project_plugin_inputs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Plugin Inputs Api Project Plugin Inputs Get"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/branches/{branch}/approve": {
       "post": {
         "summary": "Approve",
@@ -420,6 +542,73 @@
           }
         }
       },
+      "put": {
+        "summary": "Edit Card",
+        "operationId": "edit_card_api_project_branches__branch__card_put",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenCard"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
       "delete": {
         "summary": "Cancel",
         "operationId": "cancel_api_project_branches__branch__card_delete",
@@ -467,6 +656,86 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/project/branches/{branch}/card/validate": {
+      "post": {
+        "summary": "Validate Card",
+        "description": "Optimus's verdict on the stored change draft, built as the request Approve & Go will send.",
+        "operationId": "validate_card_api_project_branches__branch__card_validate_post",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verdict"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -844,6 +1113,16 @@
             },
             "description": "Conflict"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "502": {
             "content": {
               "application/json": {
@@ -854,15 +1133,15 @@
             },
             "description": "Bad Gateway"
           },
-          "422": {
-            "description": "Validation Error",
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -1821,6 +2100,53 @@
         ],
         "title": "DirectoryRequest"
       },
+      "DraftEdit": {
+        "properties": {
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "context": {
+            "type": "string",
+            "title": "Context"
+          },
+          "sample_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Count"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileRef"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowEdit"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "change",
+          "context",
+          "sample_count",
+          "files",
+          "rows"
+        ],
+        "title": "DraftEdit",
+        "description": "The whole change-draft form as the operator's edit replaces it."
+      },
       "Element": {
         "properties": {
           "name": {
@@ -1908,7 +2234,9 @@
           "not_approvable",
           "target_moved",
           "integrate_refused",
-          "record_refused"
+          "record_refused",
+          "reply_running",
+          "draft_invalid"
         ],
         "title": "ErrorKind"
       },
@@ -2178,16 +2506,75 @@
             "title": "Attachment"
           },
           "dest": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Dest"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attachment"
+        ],
+        "title": "FileRef",
+        "description": "A file the card supplies. A change's file goes to a declared input (`input`, null until assigned) and has no\n`dest`; an experiment's file goes to `dest` and has no `input`."
+      },
+      "FileView": {
+        "properties": {
+          "attachment": {
+            "type": "string",
+            "title": "Attachment"
+          },
+          "dest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dest"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
           }
         },
         "type": "object",
         "required": [
           "attachment",
-          "dest"
+          "name"
         ],
-        "title": "FileRef"
+        "title": "FileView",
+        "description": "A file as the card view shows it: the upload's file name labels it on the form."
       },
       "Goal": {
         "properties": {
@@ -2447,10 +2834,36 @@
           },
           "files": {
             "items": {
-              "$ref": "#/components/schemas/FileRef"
+              "$ref": "#/components/schemas/FileView"
             },
             "type": "array",
             "title": "Files"
+          },
+          "context": {
+            "type": "string",
+            "title": "Context"
+          },
+          "sample_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Count"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/Row"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "replying": {
+            "type": "boolean",
+            "title": "Replying"
           },
           "integrates": {
             "anyOf": [
@@ -2496,6 +2909,16 @@
                 "type": "null"
               }
             ]
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2505,6 +2928,10 @@
           "goal",
           "goal_words",
           "files",
+          "context",
+          "sample_count",
+          "rows",
+          "replying",
           "integrates",
           "state",
           "started_at",
@@ -2667,6 +3094,72 @@
           "image"
         ],
         "title": "Output"
+      },
+      "Problem": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "correction": {
+            "type": "string",
+            "title": "Correction"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "change",
+                  "context",
+                  "sample_count",
+                  "files",
+                  "row"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id"
+          },
+          "attachment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "code",
+          "correction",
+          "field",
+          "question_id"
+        ],
+        "title": "Problem",
+        "description": "One error of Optimus's verdict and the form field the studio resolves it to."
       },
       "ProjectView": {
         "properties": {
@@ -3150,6 +3643,115 @@
         "type": "object",
         "title": "RecordRequest"
       },
+      "Refusal": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance"
+          },
+          "lesson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson"
+          },
+          "last_durable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Durable"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array",
+            "title": "Errors",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "Refusal",
+        "description": "What came back instead of a commit, in Optimus's words: its error document, or `no_answer` when the change\nended without one. The vocabularies are open strings."
+      },
+      "RemovedRow": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "summaries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Summaries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "text",
+          "summaries"
+        ],
+        "title": "RemovedRow",
+        "description": "A row of the rubric the draft no longer has, with the summaries that go with it."
+      },
       "ReplyState": {
         "type": "string",
         "enum": [
@@ -3161,6 +3763,107 @@
           "failed"
         ],
         "title": "ReplyState"
+      },
+      "Row": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "kind_id": {
+            "type": "string",
+            "title": "Kind Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "every_image": {
+            "type": "boolean",
+            "title": "Every Image",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "kind_id",
+          "text",
+          "value"
+        ],
+        "title": "Row",
+        "description": "One question of a change draft: a question of the branch's rubric that has a row kind. The kind's labels,\nbounds and allowed values stay Optimus's and are read from `clo schema row-kinds`, not stored."
+      },
+      "RowEdit": {
+        "properties": {
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id"
+          },
+          "kind_id": {
+            "type": "string",
+            "title": "Kind Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "every_image": {
+            "type": "boolean",
+            "title": "Every Image",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "kind_id",
+          "text",
+          "value"
+        ],
+        "title": "RowEdit",
+        "description": "A row as the agent or the operator's form states it. A row added in the form has no question id yet."
       },
       "Rubric": {
         "properties": {
@@ -3622,6 +4325,49 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Verdict": {
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "sample_count": {
+            "type": "integer",
+            "title": "Sample Count"
+          },
+          "removed": {
+            "items": {
+              "$ref": "#/components/schemas/RemovedRow"
+            },
+            "type": "array",
+            "title": "Removed"
+          },
+          "every_image_removed": {
+            "items": {
+              "$ref": "#/components/schemas/RemovedRow"
+            },
+            "type": "array",
+            "title": "Every Image Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "valid",
+          "errors",
+          "sample_count",
+          "removed",
+          "every_image_removed"
+        ],
+        "title": "Verdict",
+        "description": "Optimus's verdict on the stored change draft as the request it would take."
       }
     }
   }

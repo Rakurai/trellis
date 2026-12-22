@@ -31,7 +31,7 @@ class FakeClo:
         return [
             call
             for call in found
-            if (program is None or call["program"] == program) and (command is None or command in call["argv"])
+            if (program is None or call["program"] == program) and (command is None or call["argv"][:1] == [command])
         ]
 
     def wait_until_holding(self) -> None:
