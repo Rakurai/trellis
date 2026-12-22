@@ -66,3 +66,28 @@ def wait_for_state(http: httpx.Client, state: str | None, branch: str = "main") 
 
     wait_until(reached, f"the open card to be {state}")
     return open_card(http, branch)
+
+
+def draft_arguments(**fields: object) -> dict[str, object]:
+    """`write_card` arguments for a change draft. `rows` null seeds the rubric rows from the branch tip, or keeps the
+    rows the draft already has."""
+    return {
+        "kind": "change",
+        "change": "Make it red",
+        "context": "",
+        "sample_count": None,
+        "goal": None,
+        "files": [],
+        "rows": None,
+        **fields,
+    }
+
+
+def edit_draft(http: httpx.Client, body: dict[str, object], branch: str = "main") -> httpx.Response:
+    """The operator's edit of the draft: `PUT /api/project/branches/{branch}/card`, the whole form as it now reads."""
+    return http.put(f"{branch_path(branch)}/card", json=body)
+
+
+def row_ids(card: dict[str, Any]) -> list[tuple[str, str]]:
+    """The draft's rows as (question id, row kind id)."""
+    return [(row["question_id"], row["kind_id"]) for row in card["rows"]]
