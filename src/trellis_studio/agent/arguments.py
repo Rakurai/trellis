@@ -57,6 +57,10 @@ class CardRow(_Arguments):
     value: int | float | str | None = Field(
         description="A number, one of the kind's allowed values, or null while it is not set."
     )
+    every_image: bool = Field(
+        default=False,
+        description="For a yes/no kind: true when the answer must be true for every image. Otherwise false.",
+    )
 
 
 class WriteCardArguments(_Arguments):

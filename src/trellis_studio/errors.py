@@ -38,6 +38,7 @@ class ErrorKind(StrEnum):
     RECORD_REFUSED = "record_refused"
     REPLY_RUNNING = "reply_running"
     APPROVAL_UNAVAILABLE = "approval_unavailable"
+    DRAFT_INVALID = "draft_invalid"
 
 
 class OptimusFailure(BaseModel):

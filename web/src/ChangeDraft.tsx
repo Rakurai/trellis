@@ -6,7 +6,7 @@ import { Part } from "./Part";
 import { branchesKey, cardsKey, ensureOk, unwrap, type OpenCard } from "./queries";
 import { quiet } from "./theme";
 
-type Row = { question_id: string | null; kind_id: string; text: string; value: number | string | null };
+type Row = { question_id: string | null; kind_id: string; text: string; value: number | string | null; every_image: boolean };
 type Form = { change: string; context: string; sample_count: number | null; rows: Row[] };
 
 /** What Optimus's `clo schema row-kinds` says of one kind; the form reads labels, bounds, units and allowed values from here only. */
@@ -32,7 +32,7 @@ const formOf = (card: OpenCard): Form => ({
   change: card.change,
   context: card.context,
   sample_count: card.sample_count,
-  rows: card.rows.map(({ question_id, kind_id, text, value }) => ({ question_id, kind_id, text, value })),
+  rows: card.rows.map(({ question_id, kind_id, text, value, every_image }) => ({ question_id, kind_id, text, value, every_image })),
 });
 
 /** The change card as a form the operator edits; each save sends the whole form, and while a reply runs nothing can be edited. */
@@ -155,7 +155,7 @@ export function ChangeDraft({ branch, card, locked }: { branch: string; card: Op
           disabled={disabled || kinds.length === 0}
           onClick={() => {
             const [first] = kinds;
-            if (first) edit({ ...form, rows: [...form.rows, { question_id: null, kind_id: first.kind_id, text: first.label, value: null }] }, true);
+            if (first) edit({ ...form, rows: [...form.rows, { question_id: null, kind_id: first.kind_id, text: first.label, value: null, every_image: false }] }, true);
           }}
           sx={{ mt: 1 }}
         >

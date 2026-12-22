@@ -23,6 +23,7 @@ from pydantic import AwareDatetime, BaseModel
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.attachments import Attachments
 from trellis_studio.branches import MAIN, Branches, RunningView
+from trellis_studio.change_request import RemovedRow, build_request, every_image_summaries, field_of
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import run_git
 from trellis_studio.goal import Goal
@@ -42,6 +43,27 @@ class FileRef(BaseModel):
     dest: str
 
 
+class Problem(BaseModel):
+    """One error of Optimus's verdict and the form field the studio resolves it to."""
+
+    path: str
+    code: str
+    correction: str
+    field: Literal["change", "context", "sample_count", "files", "row"] | None
+    question_id: str | None
+    """The row the error is on, when `field` is `row`."""
+
+
+class Verdict(BaseModel):
+    """Optimus's verdict on the stored change draft as the request it would take."""
+
+    valid: bool
+    errors: list[Problem]
+    sample_count: int
+    """The image count Optimus would use: the override when one is set, its default otherwise."""
+    removed: list[RemovedRow]
+
+
 class Row(BaseModel):
     """One question of a change draft: a question of the branch's rubric that has a row kind. The kind's labels,
     bounds and allowed values stay Optimus's and are read from `clo schema row-kinds`, not stored."""
@@ -51,6 +73,8 @@ class Row(BaseModel):
     text: str
     value: int | float | str | None
     """A number, one of the kind's allowed values, or null while unset."""
+    every_image: bool = False
+    """For a row of a boolean kind: the answer must be true for every image."""
 
 
 class RowEdit(BaseModel):
@@ -60,6 +84,7 @@ class RowEdit(BaseModel):
     kind_id: str
     text: str
     value: int | float | str | None
+    every_image: bool = False
 
 
 class DraftEdit(BaseModel):
@@ -119,6 +144,17 @@ def _valid_dest(dest: str) -> bool:
     )
 
 
+def _repeated(rows: list[RowEdit]) -> str | None:
+    """The first question id that more than one row names, or None."""
+    seen: set[str] = set()
+    for row in rows:
+        if row.question_id is not None and row.question_id in seen:
+            return row.question_id
+        if row.question_id is not None:
+            seen.add(row.question_id)
+    return None
+
+
 def _with_ids(wanted: list[RowEdit]) -> list[Row]:
     """The rows as stated, a new question id for each row that has none."""
     taken = {row.question_id for row in wanted if row.question_id}
@@ -128,7 +164,15 @@ def _with_ids(wanted: list[RowEdit]) -> list[Row]:
         while question_id is None or question_id in taken and row.question_id is None:
             question_id = f"q-{uuid.uuid4().hex[:8]}"
         taken.add(question_id)
-        rows.append(Row(question_id=question_id, kind_id=row.kind_id, text=row.text, value=row.value))
+        rows.append(
+            Row(
+                question_id=question_id,
+                kind_id=row.kind_id,
+                text=row.text,
+                value=row.value,
+                every_image=row.every_image,
+            )
+        )
     return rows
 
 
@@ -277,6 +321,8 @@ class OpenCards:
             raise CardRefused("A change has no goal. Leave the goal null; a goal belongs to an experiment card.")
         if kind == "change" and not change.strip():
             raise CardRefused("A change needs an instruction for the builder. Say what to change.")
+        if rows is not None and (repeated := _repeated(rows)) is not None:
+            raise CardRefused(f"Two rows are the question {repeated}. Give each row its own question id.")
         if kind == "experiment" and (context or sample_count is not None or rows is not None):
             raise CardRefused("An experiment has no context, sample count or rows. Leave them empty and null.")
         for ref in files:
@@ -321,7 +367,13 @@ class OpenCards:
             return replaced.rows
         rubric = self._optimus.rubric(self._project, branch)
         return [
-            Row(question_id=q["question_id"], kind_id=q["kind_id"], text=q["text"], value=None)
+            Row(
+                question_id=q["question_id"],
+                kind_id=q["kind_id"],
+                text=q["text"],
+                value=None,
+                every_image=q.get("answer_type") == "boolean" and bool(every_image_summaries(rubric, q["question_id"])),
+            )
             for q in rubric.get("questions", [])
             if q.get("kind_id")
         ]
@@ -330,6 +382,10 @@ class OpenCards:
         """The operator's edit: the whole form replaces the draft's fields. Refused while a reply runs on the branch,
         which is the agent's turn to write."""
         self._branches.require(branch)
+        if (repeated := _repeated(form.rows)) is not None:
+            raise StudioError(
+                ErrorKind.DRAFT_INVALID, f"Two rows are the question {repeated}. Give each row its own question id."
+            )
         for ref in form.files:
             if not _valid_dest(ref.dest):
                 raise StudioError(
@@ -361,6 +417,25 @@ class OpenCards:
         written = self._derive(branch, stored)
         assert written is not None
         return written
+
+    def validate(self, branch: str) -> Verdict:
+        """Optimus's verdict on the stored change draft, built as the request Approve & Go sends. It reads the draft
+        and changes nothing, so it is allowed during a reply."""
+        self._branches.require(branch)
+        card = self._stored(branch)
+        if card is None or card.kind != "change":
+            raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no change draft to validate.")
+        built = build_request(
+            branch, card, self._optimus.row_kinds(self._project), self._optimus.rubric(self._project, branch)
+        )
+        result = self._optimus.validate(self._project, "change", built.request)
+        errors = []
+        for error in result.errors:
+            field, question_id = field_of(error.path, built.origins)
+            errors.append(Problem(**error.model_dump(), field=field, question_id=question_id))
+        return Verdict(
+            valid=result.valid, errors=errors, sample_count=result.effective.sample_count, removed=built.removed
+        )
 
     def cancel(self, branch: str) -> None:
         self._branches.require(branch)

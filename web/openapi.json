@@ -599,6 +599,86 @@
         }
       }
     },
+    "/api/project/branches/{branch}/card/validate": {
+      "post": {
+        "summary": "Validate Card",
+        "description": "Optimus's verdict on the stored change draft, built as the request Approve & Go will send.",
+        "operationId": "validate_card_api_project_branches__branch__card_validate_post",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verdict"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/project/branches/{branch}/records": {
       "get": {
         "summary": "Branch Records",
@@ -2085,7 +2165,8 @@
           "integrate_refused",
           "record_refused",
           "reply_running",
-          "approval_unavailable"
+          "approval_unavailable",
+          "draft_invalid"
         ],
         "title": "ErrorKind"
       },
@@ -2875,6 +2956,61 @@
         ],
         "title": "Output"
       },
+      "Problem": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "correction": {
+            "type": "string",
+            "title": "Correction"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "change",
+                  "context",
+                  "sample_count",
+                  "files",
+                  "row"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "code",
+          "correction",
+          "field",
+          "question_id"
+        ],
+        "title": "Problem",
+        "description": "One error of Optimus's verdict and the form field the studio resolves it to."
+      },
       "ProjectView": {
         "properties": {
           "name": {
@@ -3357,6 +3493,33 @@
         "type": "object",
         "title": "RecordRequest"
       },
+      "RemovedRow": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "summaries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Summaries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "text",
+          "summaries"
+        ],
+        "title": "RemovedRow",
+        "description": "A row of the rubric the draft no longer has, with the summaries that go with it."
+      },
       "ReplyState": {
         "type": "string",
         "enum": [
@@ -3399,6 +3562,11 @@
               }
             ],
             "title": "Value"
+          },
+          "every_image": {
+            "type": "boolean",
+            "title": "Every Image",
+            "default": false
           }
         },
         "type": "object",
@@ -3448,6 +3616,11 @@
               }
             ],
             "title": "Value"
+          },
+          "every_image": {
+            "type": "boolean",
+            "title": "Every Image",
+            "default": false
           }
         },
         "type": "object",
@@ -3920,6 +4093,41 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Verdict": {
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "sample_count": {
+            "type": "integer",
+            "title": "Sample Count"
+          },
+          "removed": {
+            "items": {
+              "$ref": "#/components/schemas/RemovedRow"
+            },
+            "type": "array",
+            "title": "Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "valid",
+          "errors",
+          "sample_count",
+          "removed"
+        ],
+        "title": "Verdict",
+        "description": "Optimus's verdict on the stored change draft as the request it would take."
       }
     }
   }
