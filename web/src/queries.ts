@@ -8,6 +8,9 @@ export type StudioView = Schemas["StudioView"];
 export type BranchList = Schemas["BranchList"];
 export type Card = Schemas["Card"];
 export type CardOutput = Schemas["CardOutput"];
+export type RecordCard = Schemas["RecordCard"];
+export type UnreadableRecord = Schemas["UnreadableRecord"];
+export type RecordDetail = Schemas["RecordDetail"];
 export type OpenCard = Schemas["OpenCard"];
 export type ThreadView = Schemas["ThreadView"];
 export type AttachmentView = Schemas["AttachmentView"];
@@ -36,26 +39,47 @@ export function useBranches() {
   return useQuery({ queryKey: branchesKey, queryFn: async () => unwrap(await api.GET("/api/project/branches"), "The studio did not list the branches.") });
 }
 
-/** A branch's cards oldest to newest, page by page from the newest; `open` and `last_run` come with the newest page. */
-export function useCards(branch: string) {
+/** The open card and the last run of a branch; the route's own `cards` are not displayed, so one is asked for. */
+export function useOpenCard(branch: string) {
+  const api = useApi();
+  const view = useQuery({
+    queryKey: cardsKey(branch),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/project/branches/{branch}/cards", { params: { path: { branch }, query: { limit: 1 } } }), "The studio did not read the open card."),
+  });
+  return { ...view, open: view.data?.open ?? null, lastRun: view.data?.last_run ?? null };
+}
+
+/** A branch's cards from `clo history`, page by page from the newest; each page is oldest first, older pages go above, and no commit is listed twice. */
+export function useRecords(branch: string) {
   const api = useApi();
   const pages = useInfiniteQuery({
-    queryKey: cardsKey(branch),
+    queryKey: [...cardsKey(branch), "records"] as const,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) =>
       unwrap(
-        await api.GET("/api/project/branches/{branch}/cards", { params: { path: { branch }, query: { before: pageParam } } }),
+        await api.GET("/api/project/branches/{branch}/records", { params: { path: { branch }, query: { before: pageParam } } }),
         "The studio did not read the cards.",
       ),
-    getNextPageParam: (page) => (page.has_older ? page.cards[0]?.sha : undefined),
+    getNextPageParam: (page) => page.next_before ?? undefined,
   });
-  const newest = pages.data?.pages[0];
-  return {
-    ...pages,
-    cards: pages.data ? [...pages.data.pages].reverse().flatMap((page) => page.cards) : [],
-    open: newest?.open ?? null,
-    lastRun: newest?.last_run ?? null,
-  };
+  const seen = new Set<string>();
+  const cards = (pages.data ? [...pages.data.pages].reverse().flatMap((page) => page.cards) : []).filter((card) => {
+    if (!card.commit) return true;
+    if (seen.has(card.commit)) return false;
+    seen.add(card.commit);
+    return true;
+  });
+  return { ...pages, cards };
+}
+
+/** One card's record, read when its details open. */
+export function useRecordDetail(commit: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["record", commit] as const,
+    queryFn: async () => unwrap(await api.GET("/api/project/records/{commit}", { params: { path: { commit } } }), "The studio did not read the card."),
+  });
 }
 
 export function useThread(branch: string) {
