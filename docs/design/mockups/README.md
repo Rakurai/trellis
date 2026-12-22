@@ -5,7 +5,7 @@ Anything left out is listed below.
 
 ## Which boards are the reference
 
-The Round 2 boards at laptop size are the visual reference for the studio workspace: its layout, look and main moments. Round 1 is exploration, and Round 2 governs where the rounds differ. The `_runtime/` folder only runs the pages in a browser and is not part of the design.
+The Round 2 boards at laptop size are the visual reference for the studio workspace: its layout, look and main moments. Round 1 is exploration, and Round 2 governs where the rounds differ, and `docs/PRD.md` governs where a board and the product differ. The `_runtime/` folder only runs the pages in a browser and is not part of the design.
 
 The boards use example data and wording and depict features the product does not have: iterations and Main revisions, brief approval, comparison with a revision and provenance panels. Take layout and look from them, not behavior.
 

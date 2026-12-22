@@ -26,7 +26,7 @@ Use one authoritative home per fact. The document map identifies each owner. Kee
 
 Durable documents state approved intended behavior and design. The session that settles a durable decision updates its owner. The feature specification carries approved changes while implementation progresses on its branch. The tracker records the work remaining to make those statements true. Integrated completed work must support them.
 
-The slice plan and working notes describe planned or unresolved work explicitly. Do not publish unimplemented behavior as current product documentation on the default branch. A setup placeholder says what remains undecided and does not masquerade as an approved design.
+The product requirements document is a target-state document: it states the behavior the product is to have, whether or not the code has it yet, and the architecture document states what is built and lists the gaps against it. The slice plan and working notes describe planned or unresolved work explicitly. Do not present unimplemented behavior as how the code works today, and do not publish it as current behavior in the architecture document, the README or user guidance on the default branch. A setup placeholder says what remains undecided and does not masquerade as an approved design.
 
 Record requirements with sufficient scope to prevent a preference becoming a universal restriction. A consequential decision should be confirmed with the engineer; a recommendation is not approval. State uncertainty as a question or explicit unresolved alternative rather than a normative claim.
 
