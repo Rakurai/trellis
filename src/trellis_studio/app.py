@@ -23,7 +23,7 @@ from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments, AttachmentView
 from trellis_studio.branches import Branches, BranchView, RunningView, Threads
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
-from trellis_studio.iteration_documents import Exploration, HistoryPage, Iteration, Unreadable
+from trellis_studio.iteration_documents import Exploration, HistoryPage, Iteration
 from trellis_studio.iterations import Iterations
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.lifecycle import Lifecycle
@@ -451,7 +451,7 @@ def create_app(
         response_model_exclude_unset=True,
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
     )
-    async def item(identifier: str) -> Iteration | Exploration | Unreadable:
+    async def item(identifier: str) -> Iteration | Exploration:
         """One Iteration or Exploration, or an Exploration's try by its own id."""
         return await asyncio.to_thread(open_project_parts().iterations.item, identifier)
 
@@ -469,7 +469,8 @@ def create_app(
         """A file inside one of the item's runs' output directories, or its artifact; anything else is refused."""
         content, media_type = await asyncio.to_thread(open_project_parts().iterations.file, identifier, path)
         headers = {"X-Content-Type-Options": "nosniff"}
-        if not media_type.startswith("image/"):
+        # SVG is an image type but can carry script, so only raster images serve inline.
+        if not media_type.startswith("image/") or media_type == "image/svg+xml":
             headers["Content-Security-Policy"] = "sandbox"
             headers["Content-Disposition"] = "attachment"
         return Response(content, media_type=media_type, headers=headers)

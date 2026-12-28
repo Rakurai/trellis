@@ -1,7 +1,7 @@
 import { Box, Typography } from "@mui/material";
 import { useState } from "react";
 import { Disclosure } from "./Disclosure";
-import type { ExplorationDocument, HistoryItem, IterationDocument, UnreadableItem } from "./queries";
+import { fileOutcome, type ExplorationDocument, type HistoryItem, type IterationDocument } from "./queries";
 import { mono, panel } from "./theme";
 
 type Run = IterationDocument["runs"][number];
@@ -15,49 +15,27 @@ const title = { flex: 1, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere"
 
 /** One item of a branch's history as one card; what each says is what Optimus's document says, with nothing computed. */
 export function HistoryCard({ item }: { item: HistoryItem }) {
-  if (item.kind === "unreadable") return <UnreadableCard item={item} />;
   if (item.kind === "exploration") return <ExplorationCard exploration={item} />;
   return <IterationCard iteration={item} />;
 }
 
-function UnreadableCard({ item }: { item: UnreadableItem }) {
-  const name = item.id ? `Unreadable item ${item.id}` : "Unreadable item";
-  return (
-    <Box component="article" aria-label={name} sx={panel}>
-      <Typography component="h2" sx={{ ...title, mb: 1 }}>
-        {name}
-      </Typography>
-      <Typography sx={{ fontSize: 13.5, overflowWrap: "anywhere" }}>{item.message}</Typography>
-    </Box>
-  );
-}
-
-/** An exploration: its goal and how it stands, then its tries as cards. Once a result is chosen it shows only the goal and the choice. */
+/** An exploration: its goal and how it stands, then its tries as cards. Once a result is chosen it collapses to the goal and the choice; opening it brings back everything it showed before. */
 function ExplorationCard({ exploration }: { exploration: ExplorationDocument }) {
   const name = `Exploration ${exploration.id}`;
+  const applied = exploration.selected !== null;
+  const details = <ExplorationDetails exploration={exploration} />;
   return (
     <Box component="article" aria-label={name} sx={panel}>
       <Typography component="h2" sx={{ ...title, mb: 1 }}>
         {name}
       </Typography>
       <Box sx={stack}>
-        <Typography sx={line}>{`Goal: ${exploration.goal}`}</Typography>
-        {exploration.selected === null && (
-          <>
-            <Typography sx={line}>{`Scope: ${exploration.scope}`}</Typography>
-            <Typography sx={line}>{`Budget: ${exploration.max_tries} tries`}</Typography>
-            <Typography sx={line}>{`State: ${exploration.state}`}</Typography>
-            <Typography sx={line}>{`Phase: ${exploration.phase}`}</Typography>
-            {exploration.stop_reason && <Typography sx={line}>{`Stop reason: ${exploration.stop_reason}`}</Typography>}
-            {exploration.target && <Typography sx={line}>{`Target: ${exploration.target}`}</Typography>}
-            {exploration.error && <Typography sx={line}>{`Cause: ${exploration.error}`}</Typography>}
-            <Assessments assessments={exploration.assessments} />
-          </>
-        )}
-        {exploration.selected !== null && <Typography sx={line}>{`Chosen: ${exploration.selected}`}</Typography>}
+        <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Goal: ${exploration.goal}`}</Typography>
+        {applied ? <Typography sx={line}>{`Chosen: ${exploration.selected}`}</Typography> : details}
       </Box>
-      <Disclosure label={`Tries (${exploration.tries.length})`} defaultOpen={exploration.selected === null}>
+      <Disclosure label={`Tries (${exploration.tries.length})`} defaultOpen={!applied}>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+          {applied && <Box sx={stack}>{details}</Box>}
           {exploration.tries.map((member) => (
             <IterationCard key={member.id} iteration={member} />
           ))}
@@ -67,8 +45,31 @@ function ExplorationCard({ exploration }: { exploration: ExplorationDocument }) 
   );
 }
 
+/** What an exploration records besides its goal: scope, budget, state, controls, conditions, how it ended, its target and assessments. */
+function ExplorationDetails({ exploration }: { exploration: ExplorationDocument }) {
+  return (
+    <>
+      <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Scope: ${exploration.scope}`}</Typography>
+      <Typography sx={line}>{`Budget: ${exploration.max_tries} tries`}</Typography>
+      <Typography sx={line}>{`State: ${exploration.state}`}</Typography>
+      <Typography sx={line}>{`Phase: ${exploration.phase}`}</Typography>
+      <Entries label="Limit" entries={exploration.controls} />
+      {exploration.conditions?.map((condition, position) => (
+        <Typography key={position} sx={line}>{`Condition: ${conditionText(condition)}`}</Typography>
+      ))}
+      {exploration.stop_reason && <Typography sx={line}>{`Stop reason: ${exploration.stop_reason}`}</Typography>}
+      {exploration.target && <Typography sx={line}>{`Target: ${exploration.target}`}</Typography>}
+      {exploration.error && <Typography sx={line}>{`Cause: ${exploration.error}`}</Typography>}
+      <Assessments assessments={exploration.assessments} />
+    </>
+  );
+}
+
+/** A condition as the contract carries it: a mechanical one's summary, comparator, threshold and relative kind; an interpretive one's text and reference. */
 const conditionText = (condition: Assessment["condition"]) =>
-  condition.type === "interpretive" ? condition.text : `${condition.summary_id} ${condition.comparator} ${condition.threshold}`;
+  condition.type === "interpretive"
+    ? `${condition.text}${condition.reference ? ` (reference ${condition.reference})` : ""}`
+    : `${condition.summary_id} ${condition.comparator} ${condition.threshold}${condition.relative ? ` (${condition.relative})` : ""}`;
 
 function Assessments({ assessments }: { assessments: Assessment[] | undefined }) {
   if (!assessments || assessments.length === 0) return null;
@@ -95,6 +96,11 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
       <Box sx={stack}>
         <Typography sx={line}>{`State: ${iteration.state}`}</Typography>
         <Typography sx={line}>{`Phase: ${iteration.phase}`}</Typography>
+        {iteration.request && <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Request: ${iteration.request}`}</Typography>}
+        {iteration.previous && <Typography sx={line}>{`Basis: ${iteration.previous}`}</Typography>}
+        {iteration.context && <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Context: ${iteration.context}`}</Typography>}
+        <Entries label="Input" entries={iteration.inputs} />
+        <Entries label="Control" entries={iteration.controls} />
         {iteration.reason && <Typography sx={line}>{`Reason: ${iteration.reason}`}</Typography>}
         {iteration.error && <Typography sx={line}>{`Cause: ${iteration.error}`}</Typography>}
         {iteration.change && (
@@ -112,6 +118,12 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
         ))}
         {iteration.artifact && <Typography sx={line}>{`Workflow: ${iteration.artifact}`}</Typography>}
         <Assessments assessments={iteration.assessments} />
+        {iteration.questions.map((question) => (
+          <Typography key={question.question_id} sx={line}>{`Question ${question.question_id}: ${question.text}`}</Typography>
+        ))}
+        {iteration.summaries?.map((summary) => (
+          <Typography key={summary.summary_id} sx={line}>{`Summary ${summary.summary_id}: ${summary.operation} of ${summary.question_id}`}</Typography>
+        ))}
       </Box>
       {iteration.runs.map((run) => (
         <RunRegion key={run.id} run={run} itemId={iteration.id} questions={iteration.questions} />
@@ -128,6 +140,19 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
   );
 }
 
+const recorded = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
+
+/** A mapping the document carries, each entry as supplied. */
+function Entries({ label, entries }: { label: string; entries: Record<string, unknown> | undefined }) {
+  return (
+    <>
+      {Object.entries(entries ?? {}).map(([key, value]) => (
+        <Typography key={key} sx={line}>{`${label} ${key}: ${recorded(value)}`}</Typography>
+      ))}
+    </>
+  );
+}
+
 const summaryLine = (summary: Reduction) =>
   `${summary.summary_id}: ${summary.value === null ? "no value" : summary.value} (${summary.available} of ${summary.total} available, ${summary.missing} missing)`;
 
@@ -141,16 +166,21 @@ function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; quest
   const files = run.samples.flatMap((sample) => sample.files);
   const text = new Map(questions.map((question) => [question.question_id, question]));
   const answered = new Set(run.answers.filter((answer) => answer.file).map((answer) => `${answer.question}\n${answer.file}`));
-  const unasked = questions
+  const awaited = questions
     .filter((question) => question.subject_scope === "output")
     .flatMap((question) => files.filter((file) => !answered.has(`${question.question_id}\n${file}`)).map((file) => ({ question, file })));
   return (
     <Box component="section" aria-label={`Run ${run.id}`} sx={{ mt: 1.5, pl: 1.5, borderLeft: "2px solid #2A2E35", ...stack }}>
+      <Typography sx={line}>{`Run state: ${run.state}`}</Typography>
+      <Typography sx={line}>{`Run phase: ${run.phase}`}</Typography>
       <Typography sx={line}>{`Requested ${run.requested} · Realized ${run.realized} · Files ${run.file_count}`}</Typography>
       {run.samples.map((sample) => (
         <Typography key={sample.number} sx={line}>
           {sample.error ? `Sample ${sample.number} failed: ${sample.error}` : `Sample ${sample.number}: ${sample.files.join(", ")}`}
         </Typography>
+      ))}
+      {run.samples.map((sample) => (
+        <Entries key={sample.number} label={`Sample ${sample.number} setting`} entries={sample.settings} />
       ))}
       {run.error && <Typography sx={line}>{`Run error: ${run.error}`}</Typography>}
       {run.limitation && <Typography sx={line}>{`Limitation: ${run.limitation}`}</Typography>}
@@ -167,8 +197,8 @@ function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; quest
           </Typography>
         );
       })}
-      {unasked.map(({ question, file }) => (
-        <Typography key={`${question.question_id}\n${file}`} sx={line}>{`${file} · ${question.text}: Not asked`}</Typography>
+      {awaited.map(({ question, file }) => (
+        <Typography key={`${question.question_id}\n${file}`} sx={line}>{`${file} · ${question.text}: ${run.state === "running" ? "Pending" : "No answer recorded"}`}</Typography>
       ))}
       {run.summaries.map((summary) => (
         <Typography key={summary.summary_id} sx={line}>{summaryLine(summary)}</Typography>
@@ -185,9 +215,10 @@ function answerValue(value: boolean | number | string, units: string | null | un
   return typeof value === "number" && units ? `${value} ${units}` : String(value);
 }
 
-/** A file's image, or a note that it is missing once it fails to load; the other files stay. */
+/** A file's image, or once it fails to load, what the file route says of it: missing, or could not be loaded. An outcome belongs to the path it was observed for; the other files stay. */
 function OutputFile({ file, src }: { file: string; src: string }) {
-  const [missing, setMissing] = useState(false);
-  if (missing) return <Typography sx={line}>{`${file} is missing`}</Typography>;
-  return <Box component="img" src={src} alt={file} onError={() => setMissing(true)} sx={{ maxWidth: "100%", maxHeight: 360, objectFit: "contain", alignSelf: "flex-start" }} />;
+  const [seen, setSeen] = useState<{ src: string; outcome: "missing" | "failed" } | null>(null);
+  if (seen?.src === src) return <Typography sx={line}>{`${file} ${seen.outcome === "missing" ? "is missing" : "could not be loaded"}`}</Typography>;
+  const failed = () => void fileOutcome(src).then((outcome) => setSeen({ src, outcome }));
+  return <Box component="img" src={src} alt={file} onError={failed} sx={{ maxWidth: "100%", maxHeight: 360, objectFit: "contain", alignSelf: "flex-start" }} />;
 }

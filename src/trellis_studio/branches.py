@@ -11,7 +11,7 @@ from pydantic import AwareDatetime, BaseModel
 from trellis_studio.agent.operations import ReplyOperations
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.atomic_file import write_json_atomically
-from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.errors import ErrorBody, ErrorKind, StudioError
 from trellis_studio.git_support import run_git
 from trellis_studio.thread import Integrates, ParentLink, PrefixUnreadable, Thread, ThreadRecord, new_record, record_in
 
@@ -31,6 +31,8 @@ class BranchView(BaseModel):
     running: bool
     approvable: bool
     """Approve is offered: an integration branch with a card that has images, and no run active."""
+    approve_failure: ErrorBody | None = None
+    """Why the branch's history could not be read, as the studio reports a failure; null otherwise."""
 
 
 class Branches:

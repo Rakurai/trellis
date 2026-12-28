@@ -9,7 +9,6 @@ export type BranchList = Schemas["BranchList"];
 export type HistoryItem = Schemas["HistoryPage"]["items"][number];
 export type IterationDocument = Schemas["Iteration"];
 export type ExplorationDocument = Schemas["Exploration"];
-export type UnreadableItem = Schemas["Unreadable"];
 export type OpenCard = Schemas["OpenCard"];
 export type Verdict = Schemas["Verdict"];
 export type Refusal = Schemas["Refusal"];
@@ -78,10 +77,8 @@ export function useHistory(branch: string) {
   });
   const seen = new Set<string>();
   const items = (pages.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => {
-    if (item.kind === "unreadable" && item.id === null) return true;
-    const id = item.id as string;
-    if (seen.has(id)) return false;
-    seen.add(id);
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
     return true;
   });
   return { ...pages, items };
@@ -107,3 +104,16 @@ export type BranchView = BranchList["branches"][number];
 /** The short form of a card's commit, as the cards show it. */
 export const short = (sha: string) => sha.slice(0, 7);
 export type Integrates = Schemas["Integrates"];
+
+/** What the file route says about a file whose image failed to load: `missing` for a 404 `output_not_found`, `failed` for any other answer or no answer. */
+export async function fileOutcome(url: string): Promise<"missing" | "failed"> {
+  try {
+    const response = await fetch(url);
+    if (response.status !== 404) return "failed";
+    const body: unknown = await response.json().catch(() => null);
+    const kind = (body as { error?: { kind?: unknown } } | null)?.error?.kind;
+    return kind === "output_not_found" ? "missing" : "failed";
+  } catch {
+    return "failed";
+  }
+}

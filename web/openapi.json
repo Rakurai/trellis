@@ -849,9 +849,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/Exploration"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Unreadable"
                     }
                   ],
                   "title": "Response Item Api Project Items  Identifier  Get"
@@ -1910,6 +1907,16 @@
           "approvable": {
             "type": "boolean",
             "title": "Approvable"
+          },
+          "approve_failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2639,9 +2646,6 @@
                 },
                 {
                   "$ref": "#/components/schemas/Exploration"
-                },
-                {
-                  "$ref": "#/components/schemas/Unreadable"
                 }
               ]
             },
@@ -4342,38 +4346,6 @@
           "unavailable"
         ],
         "title": "UnavailableAnswer"
-      },
-      "Unreadable": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "unreadable",
-            "title": "Kind"
-          },
-          "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          }
-        },
-        "type": "object",
-        "required": [
-          "kind",
-          "id",
-          "message"
-        ],
-        "title": "Unreadable",
-        "description": "A document Trellis cannot read, standing in its place so the others still show."
       },
       "ValidationError": {
         "properties": {

@@ -8,11 +8,11 @@ import mimetypes
 from pathlib import Path
 
 from trellis_studio.errors import ErrorKind, StudioError
-from trellis_studio.iteration_documents import Exploration, Iteration, Unreadable
+from trellis_studio.iteration_documents import Exploration, Iteration
 
 
-def _locations(item: Iteration | Exploration | Unreadable) -> tuple[list[Path], list[Path]]:
-    """The resolved directories and artifacts `item` allows; an item Trellis cannot read allows nothing."""
+def _locations(item: Iteration | Exploration) -> tuple[list[Path], list[Path]]:
+    """The resolved directories and artifacts `item` allows."""
     iterations: list[Iteration] = []
     directories: list[str] = []
     match item:
@@ -21,8 +21,6 @@ def _locations(item: Iteration | Exploration | Unreadable) -> tuple[list[Path], 
         case Exploration():
             iterations = list(item.tries)
             directories = [item.baseline.output_dir] if item.baseline is not None else []
-        case Unreadable():
-            pass
     directories += [run.output_dir for iteration in iterations for run in iteration.runs]
     artifacts = [iteration.artifact for iteration in iterations if iteration.artifact is not None]
     return (
@@ -31,7 +29,7 @@ def _locations(item: Iteration | Exploration | Unreadable) -> tuple[list[Path], 
     )
 
 
-def read_item_file(item: Iteration | Exploration | Unreadable, path: str) -> tuple[bytes, str]:
+def read_item_file(item: Iteration | Exploration, path: str) -> tuple[bytes, str]:
     """The bytes and media type of the file at the absolute `path`, only when `item` allows it.
 
     Raises `output_not_found` for a relative path, a path outside every allowed location, a directory, and a file that

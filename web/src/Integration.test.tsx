@@ -37,3 +37,19 @@ test("when Main moved, the studio's message comes with Start again, which delete
   ]);
   expect(screen.queryByText("Main moved since this branch was made.")).toBeNull();
 });
+
+test("when Optimus could not give the branch's history, the bar shows its cause, offers no Approve and never behaves as though history were empty", async () => {
+  const failed = { ...integration(false), approve_failure: { kind: "record_refused", message: "No such branch.", optimus: { code: "NOT_FOUND", category: "", stage: "", guidance: "", iteration: null, exploration: null, run: null } } } as ReturnType<typeof integration>;
+  renderStudio(
+    workspaceRoutes({
+      "GET /api/project/branches": () => branchList({ branches: [branchView("main"), failed] }),
+      "GET /api/project/branches/integrate-3333333/card": () => openCardView(),
+      "GET /api/project/branches/integrate-3333333/thread": () => ({ id: "t2", branch: "integrate-3333333", parent: "main", shared: 0, revision: 0, entries: [] }),
+    }),
+    { path: "/branch/integrate-3333333" },
+  );
+
+  expect(await screen.findByText(/No such branch\./)).toBeVisible();
+  expect(screen.getByText(/NOT_FOUND/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
