@@ -206,7 +206,7 @@ def create_app(
 
         threads = Threads(branches, state / "agent", agent, operations, thread_changed)
         open_cards.watch_replies(threads.replying)
-        lifecycle = Lifecycle(path, branches, git, records, open_cards, optimus)
+        lifecycle = Lifecycle(path, branches, git, iterations, open_cards, optimus)
         return _Project(
             held, events, branches, git, records, iterations, lifecycle, attachments, open_cards, threads, observe
         )
@@ -447,7 +447,7 @@ def create_app(
     )
     async def branch_history(branch: str, page: Annotated[int, Query(ge=1)] = 1) -> HistoryPage:
         """One page of the branch's Iterations and Explorations, newest first as Optimus orders them."""
-        return await asyncio.to_thread(open_project_parts().iterations.page, branch, page)
+        return await asyncio.to_thread(known(branch).iterations.page, branch, page)
 
     @app.get(
         "/api/project/items/{identifier}",

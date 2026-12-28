@@ -670,8 +670,9 @@ class OpenCards:
         difference, cut = self._git.workflow_difference(MAIN, source.sha)
         note = f"\n[cut: only the first {INTEGRATION_DIFF_LIMIT // 1024} KB is shown]" if cut else ""
         return (
-            f"{instruction}\n\nCard {source.sha[:7]} is being integrated. Its branch changed workflow.json as "
-            f"below since it left Main. Bring this change into the workflow; part of it may already be applied.\n"
+            f"{instruction}\n\nCard {source.sha[:7]} ({source.title}) is being integrated. "
+            f"Its branch changed workflow.json as below since it left Main. Bring this change into the workflow; "
+            f"part of it may already be applied.\n"
             f"```diff\n{difference or '(no difference)'}{note}\n```"
         )
 
