@@ -23,7 +23,7 @@ from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments, AttachmentView
 from trellis_studio.branches import Branches, BranchView, RunningView, Threads
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
-from trellis_studio.iteration_documents import Exploration, HistoryPage, Iteration, Unreadable
+from trellis_studio.iteration_documents import Exploration, HistoryPage, Iteration
 from trellis_studio.iterations import Iterations
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.lifecycle import Lifecycle
@@ -451,7 +451,7 @@ def create_app(
         response_model_exclude_unset=True,
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
     )
-    async def item(identifier: str) -> Iteration | Exploration | Unreadable:
+    async def item(identifier: str) -> Iteration | Exploration:
         """One Iteration or Exploration, or an Exploration's try by its own id."""
         return await asyncio.to_thread(open_project_parts().iterations.item, identifier)
 

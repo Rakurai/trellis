@@ -1,7 +1,7 @@
 import { Box, Typography } from "@mui/material";
 import { useState } from "react";
 import { Disclosure } from "./Disclosure";
-import type { ExplorationDocument, HistoryItem, IterationDocument, UnreadableItem } from "./queries";
+import type { ExplorationDocument, HistoryItem, IterationDocument } from "./queries";
 import { mono, panel } from "./theme";
 
 type Run = IterationDocument["runs"][number];
@@ -15,21 +15,8 @@ const title = { flex: 1, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere"
 
 /** One item of a branch's history as one card; what each says is what Optimus's document says, with nothing computed. */
 export function HistoryCard({ item }: { item: HistoryItem }) {
-  if (item.kind === "unreadable") return <UnreadableCard item={item} />;
   if (item.kind === "exploration") return <ExplorationCard exploration={item} />;
   return <IterationCard iteration={item} />;
-}
-
-function UnreadableCard({ item }: { item: UnreadableItem }) {
-  const name = item.id ? `Unreadable item ${item.id}` : "Unreadable item";
-  return (
-    <Box component="article" aria-label={name} sx={panel}>
-      <Typography component="h2" sx={{ ...title, mb: 1 }}>
-        {name}
-      </Typography>
-      <Typography sx={{ fontSize: 13.5, overflowWrap: "anywhere" }}>{item.message}</Typography>
-    </Box>
-  );
 }
 
 /** An exploration: its goal and how it stands, then its tries as cards. Once a result is chosen it shows only the goal and the choice. */

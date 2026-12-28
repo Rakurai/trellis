@@ -740,7 +740,7 @@ export interface components {
             /** Next Page */
             next_page: number | null;
             /** Items */
-            items: (components["schemas"]["Iteration"] | components["schemas"]["Exploration"] | components["schemas"]["Unreadable"])[];
+            items: (components["schemas"]["Iteration"] | components["schemas"]["Exploration"])[];
         };
         /** Identity */
         Identity: {
@@ -1299,21 +1299,6 @@ export interface components {
             unavailable: string;
         } & {
             [key: string]: unknown;
-        };
-        /**
-         * Unreadable
-         * @description A document Trellis cannot read, standing in its place so the others still show.
-         */
-        Unreadable: {
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "unreadable";
-            /** Id */
-            id: string | null;
-            /** Message */
-            message: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -2085,7 +2070,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Iteration"] | components["schemas"]["Exploration"] | components["schemas"]["Unreadable"];
+                    "application/json": components["schemas"]["Iteration"] | components["schemas"]["Exploration"];
                 };
             };
             /** @description Conflict */

@@ -3,7 +3,7 @@ them.
 
 The models mirror Optimus's `src/clo/models/caller.py`. They are read, never derived: a key beyond the contract passes
 through, and an optional field keeps the contract's default. Vocabularies Optimus may extend stay plain strings; the
-states and phases the contract closes are literals, so a document outside them is named unreadable.
+states and phases the contract closes are literals, so a document outside them fails the read.
 """
 
 from typing import Annotated, Any, Literal
@@ -205,31 +205,21 @@ class Exploration(_Assignment):
     actions: list[str]
 
 
-class Unreadable(BaseModel):
-    """A document Trellis cannot read, standing in its place so the others still show."""
-
-    kind: Literal["unreadable"]
-    id: str | None
-    message: str
-
-
 class HistoryPage(BaseModel):
     branch: str
     page: int
     next_page: int | None
-    items: list[Iteration | Exploration | Unreadable]
+    items: list[Iteration | Exploration]
 
 
 def _why(error: ValidationError) -> str:
     return "; ".join(f"{'.'.join(str(part) for part in found['loc'])}: {found['msg']}" for found in error.errors())
 
 
-def read_item(document: Any) -> Iteration | Exploration | Unreadable:
-    """`document` as the Iteration or Exploration it is, or the unreadable stand-in that names why it is not."""
-    identifier = document.get("id") if isinstance(document, dict) else None
-    name = identifier if isinstance(identifier, str) else None
+def read_item(document: Any) -> Iteration | Exploration:
+    """`document` as the Iteration or Exploration it is. Raises `ValueError` naming the field and reason if not."""
     if not isinstance(document, dict):
-        return Unreadable(kind="unreadable", id=None, message="The document is not an object.")
+        raise ValueError("The document is not an object.")
     try:
         match document.get("kind"):
             case "iteration":
@@ -237,7 +227,6 @@ def read_item(document: Any) -> Iteration | Exploration | Unreadable:
             case "exploration":
                 return Exploration.model_validate(document)
             case other:
-                message = f"kind: {other!r} is neither an iteration nor an exploration."
-                return Unreadable(kind="unreadable", id=name, message=message)
+                raise ValueError(f"kind: {other!r} is neither an iteration nor an exploration.")
     except ValidationError as error:
-        return Unreadable(kind="unreadable", id=name, message=_why(error))
+        raise ValueError(_why(error)) from error

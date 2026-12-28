@@ -22,8 +22,8 @@ export function Cards({ branch }: { branch: string }) {
         {shownReason && <Alert severity="info">{`Last run: ${shownReason}`}</Alert>}
         {scoringError && <Alert severity="warning">{`Scoring failed: ${scoringError}`}</Alert>}
         {open && <OpenCardView branch={branch} card={open} runningElsewhere={running && running.branch !== branch ? running.branch : null} />}
-        {history.items.map((item, position) => (
-          <HistoryCard key={item.id ?? `unreadable-${position}`} item={item} />
+        {history.items.map((item) => (
+          <HistoryCard key={item.id} item={item} />
         ))}
         {history.hasNextPage && (
           <Button variant="outlined" color="inherit" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()} sx={{ alignSelf: "center" }}>
