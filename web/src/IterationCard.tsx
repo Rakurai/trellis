@@ -82,6 +82,11 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
       <Box sx={stack}>
         <Typography sx={line}>{`State: ${iteration.state}`}</Typography>
         <Typography sx={line}>{`Phase: ${iteration.phase}`}</Typography>
+        {iteration.request && <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Request: ${iteration.request}`}</Typography>}
+        {iteration.previous && <Typography sx={line}>{`Basis: ${iteration.previous}`}</Typography>}
+        {iteration.context && <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Context: ${iteration.context}`}</Typography>}
+        <Entries label="Input" entries={iteration.inputs} />
+        <Entries label="Control" entries={iteration.controls} />
         {iteration.reason && <Typography sx={line}>{`Reason: ${iteration.reason}`}</Typography>}
         {iteration.error && <Typography sx={line}>{`Cause: ${iteration.error}`}</Typography>}
         {iteration.change && (
@@ -99,6 +104,12 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
         ))}
         {iteration.artifact && <Typography sx={line}>{`Workflow: ${iteration.artifact}`}</Typography>}
         <Assessments assessments={iteration.assessments} />
+        {iteration.questions.map((question) => (
+          <Typography key={question.question_id} sx={line}>{`Question ${question.question_id}: ${question.text}`}</Typography>
+        ))}
+        {iteration.summaries?.map((summary) => (
+          <Typography key={summary.summary_id} sx={line}>{`Summary ${summary.summary_id}: ${summary.operation} of ${summary.question_id}`}</Typography>
+        ))}
       </Box>
       {iteration.runs.map((run) => (
         <RunRegion key={run.id} run={run} itemId={iteration.id} questions={iteration.questions} />
@@ -112,6 +123,19 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
       )}
       {iteration.lesson && <Typography sx={{ ...line, mt: 1.5 }}>{`Lesson: ${iteration.lesson}`}</Typography>}
     </Box>
+  );
+}
+
+const recorded = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
+
+/** A mapping the document carries, each entry as supplied. */
+function Entries({ label, entries }: { label: string; entries: Record<string, unknown> | undefined }) {
+  return (
+    <>
+      {Object.entries(entries ?? {}).map(([key, value]) => (
+        <Typography key={key} sx={line}>{`${label} ${key}: ${recorded(value)}`}</Typography>
+      ))}
+    </>
   );
 }
 
@@ -138,6 +162,9 @@ function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; quest
         <Typography key={sample.number} sx={line}>
           {sample.error ? `Sample ${sample.number} failed: ${sample.error}` : `Sample ${sample.number}: ${sample.files.join(", ")}`}
         </Typography>
+      ))}
+      {run.samples.map((sample) => (
+        <Entries key={sample.number} label={`Sample ${sample.number} setting`} entries={sample.settings} />
       ))}
       {run.error && <Typography sx={line}>{`Run error: ${run.error}`}</Typography>}
       {run.limitation && <Typography sx={line}>{`Limitation: ${run.limitation}`}</Typography>}
