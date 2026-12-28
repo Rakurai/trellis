@@ -206,3 +206,37 @@ def test_a_file_that_is_there_and_cannot_be_read_is_not_reported_missing(
     assert unreadable.status_code == 500
     assert unreadable.json()["error"]["kind"] == "output_unreadable"
     assert "Permission denied" in unreadable.json()["error"]["message"]
+
+
+def test_the_artifact_is_served_byte_for_byte_as_a_download(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    files = Files(start_server, tmp_path, fake_clo)
+    written = b'{"nodes": [{"title": "caf\xc3\xa9"}],\r\n"stray": "\xff\xfe"}\n\n'
+    files.artifact.write_bytes(written)
+
+    workflow = files.get("i1", files.artifact)
+
+    assert (workflow.status_code, workflow.content) == (200, written)
+    assert workflow.headers["content-disposition"] == "attachment"
+
+
+def test_an_artifact_that_names_a_directory_or_cannot_be_read_fails_with_an_existing_kind(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    files = Files(start_server, tmp_path, fake_clo)
+    files.artifact.chmod(0)
+    try:
+        unreadable = files.get("i1", files.artifact)
+    finally:
+        files.artifact.chmod(0o600)
+    files.artifact.unlink()
+    files.artifact.mkdir()
+    (files.artifact / "workflow.json").write_text("secret")
+
+    directory = files.get("i1", files.artifact)
+
+    assert (unreadable.status_code, unreadable.json()["error"]["kind"]) == (500, "output_unreadable")
+    assert "Permission denied" in unreadable.json()["error"]["message"]
+    assert (directory.status_code, directory.json()["error"]["kind"]) == (404, "output_not_found")
+    assert b"secret" not in directory.content
