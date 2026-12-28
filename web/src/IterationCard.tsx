@@ -53,7 +53,7 @@ function ExplorationDetails({ exploration }: { exploration: ExplorationDocument 
       <Typography sx={line}>{`Budget: ${exploration.max_tries} tries`}</Typography>
       <Typography sx={line}>{`State: ${exploration.state}`}</Typography>
       <Typography sx={line}>{`Phase: ${exploration.phase}`}</Typography>
-      <Entries label="Limit" entries={exploration.controls} />
+      <Entries label="Control" entries={exploration.controls} />
       {exploration.conditions?.map((condition, position) => (
         <Typography key={position} sx={line}>{`Condition: ${conditionText(condition)}`}</Typography>
       ))}
@@ -122,7 +122,7 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
           <Typography key={question.question_id} sx={line}>{`Question ${question.question_id}: ${question.text}`}</Typography>
         ))}
         {iteration.summaries?.map((summary) => (
-          <Typography key={summary.summary_id} sx={line}>{`Summary ${summary.summary_id}: ${summary.operation} of ${summary.question_id}`}</Typography>
+          <Typography key={summary.summary_id} sx={line}>{`Summary ${summary.summary_id}: ${summary.operation} of ${summary.question_id}${summary.predicate ? ` (${summary.predicate.comparator} ${summary.predicate.threshold})` : ""}`}</Typography>
         ))}
       </Box>
       {iteration.runs.map((run) => (
@@ -161,14 +161,27 @@ const fileUrl = (itemId: string, path: string) => `/api/project/items/${encodeUR
 
 const filePath = (run: Run, file: string) => (file.startsWith("/") ? file : `${run.output_dir.replace(/\/$/, "")}/${file}`);
 
+type Awaiting = { question: Question; key: string; subject: string | null };
+
 /** One run: what was asked and made, each sample, its files, every answer as recorded and the run's own summaries. */
 function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; questions: Question[] }) {
   const files = run.samples.flatMap((sample) => sample.files);
   const text = new Map(questions.map((question) => [question.question_id, question]));
-  const answered = new Set(run.answers.filter((answer) => answer.file).map((answer) => `${answer.question}\n${answer.file}`));
-  const awaited = questions
-    .filter((question) => question.subject_scope === "output")
-    .flatMap((question) => files.filter((file) => !answered.has(`${question.question_id}\n${file}`)).map((file) => ({ question, file })));
+  const answered = new Set(run.answers.map((answer) => `${answer.question}\n${answer.file ?? ""}\n${answer.sample ?? ""}`));
+  const unanswered = (question: Question, file: string, sample: number | null) => !answered.has(`${question.question_id}\n${file}\n${sample ?? ""}`);
+  /** Each question's subjects that have no answer yet: a file for an output question, a sample for a sample question, the run itself for an execution question. */
+  const awaited = questions.flatMap((question): Awaiting[] => {
+    switch (question.subject_scope) {
+      case "output":
+        return files.filter((file) => unanswered(question, file, null)).map((file) => ({ question, key: file, subject: file }));
+      case "sample":
+        return run.samples.filter((sample) => unanswered(question, "", sample.number)).map((sample) => ({ question, key: `sample ${sample.number}`, subject: `Sample ${sample.number}` }));
+      case "execution":
+        return unanswered(question, "", null) ? [{ question, key: "execution", subject: null }] : [];
+      default:
+        return [];
+    }
+  });
   return (
     <Box component="section" aria-label={`Run ${run.id}`} sx={{ mt: 1.5, pl: 1.5, borderLeft: "2px solid #2A2E35", ...stack }}>
       <Typography sx={line}>{`Run state: ${run.state}`}</Typography>
@@ -197,8 +210,8 @@ function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; quest
           </Typography>
         );
       })}
-      {awaited.map(({ question, file }) => (
-        <Typography key={`${question.question_id}\n${file}`} sx={line}>{`${file} · ${question.text}: ${run.state === "running" ? "Pending" : "No answer recorded"}`}</Typography>
+      {awaited.map(({ question, key, subject }) => (
+        <Typography key={`${question.question_id}\n${key}`} sx={line}>{`${subject ? `${subject} · ` : ""}${question.text}: ${run.state === "running" ? "Pending" : "No answer recorded"}`}</Typography>
       ))}
       {run.summaries.map((summary) => (
         <Typography key={summary.summary_id} sx={line}>{summaryLine(summary)}</Typography>

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useApi } from "./api/ApiContext";
-import { failureMessage, failureOptimus, type OptimusFailure } from "./api/failureMessage";
+import { failureKind, failureMessage, failureOptimus, type OptimusFailure } from "./api/failureMessage";
 import type { components } from "./api/schema";
 
 type Schemas = components["schemas"];
@@ -105,14 +105,12 @@ export type BranchView = BranchList["branches"][number];
 export const short = (sha: string) => sha.slice(0, 7);
 export type Integrates = Schemas["Integrates"];
 
-/** What the file route says about a file whose image failed to load: `missing` for a 404 `output_not_found`, `failed` for any other answer or no answer. */
+/** What the file route says about a file whose image failed to load: `missing` when the studio names the failure `output_not_found`, `failed` for any other answer or no answer. */
 export async function fileOutcome(url: string): Promise<"missing" | "failed"> {
   try {
     const response = await fetch(url);
-    if (response.status !== 404) return "failed";
     const body: unknown = await response.json().catch(() => null);
-    const kind = (body as { error?: { kind?: unknown } } | null)?.error?.kind;
-    return kind === "output_not_found" ? "missing" : "failed";
+    return failureKind(body) === "output_not_found" ? "missing" : "failed";
   } catch {
     return "failed";
   }

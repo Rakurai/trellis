@@ -53,6 +53,7 @@ _STATUS = {
     ErrorKind.START_REFUSED: 422,
     ErrorKind.OPTIMUS_UNAVAILABLE: 502,
     ErrorKind.OUTPUT_NOT_FOUND: 404,
+    ErrorKind.OUTPUT_UNREADABLE: 500,
     ErrorKind.REPLY_IN_PROGRESS: 409,
     ErrorKind.REPLY_NOT_FOUND: 404,
     ErrorKind.REPLY_NOT_ACTIVE: 409,
@@ -461,7 +462,11 @@ def create_app(
         responses={
             200: {"content": {"*/*": {}}},
             **_declared_failures(
-                ErrorKind.NO_PROJECT_OPEN, ErrorKind.OUTPUT_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True
+                ErrorKind.NO_PROJECT_OPEN,
+                ErrorKind.OUTPUT_NOT_FOUND,
+                ErrorKind.OUTPUT_UNREADABLE,
+                ErrorKind.RECORD_REFUSED,
+                optimus=True,
             ),
         },
     )

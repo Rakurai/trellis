@@ -187,3 +187,22 @@ def test_an_svg_is_sandboxed_like_any_file_that_is_not_a_raster_image(
     assert svg.headers["content-disposition"] == "attachment"
     assert svg.headers["x-content-type-options"] == "nosniff"
     assert "content-security-policy" not in image.headers and "content-disposition" not in image.headers
+
+
+def test_a_file_that_is_there_and_cannot_be_read_is_not_reported_missing(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    files = Files(start_server, tmp_path, fake_clo)
+    locked = files.output_dir / "locked.png"
+    locked.write_bytes(b"png")
+    locked.chmod(0)
+    try:
+        unreadable = files.get("i1", locked)
+        absent = files.get("i1", files.output_dir / "gone.png")
+    finally:
+        locked.chmod(0o600)
+
+    assert absent.status_code == 404 and absent.json()["error"]["kind"] == "output_not_found"
+    assert unreadable.status_code == 500
+    assert unreadable.json()["error"]["kind"] == "output_unreadable"
+    assert "Permission denied" in unreadable.json()["error"]["message"]

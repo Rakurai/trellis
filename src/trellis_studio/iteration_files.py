@@ -32,8 +32,8 @@ def _locations(item: Iteration | Exploration) -> tuple[list[Path], list[Path]]:
 def read_item_file(item: Iteration | Exploration, path: str) -> tuple[bytes, str]:
     """The bytes and media type of the file at the absolute `path`, only when `item` allows it.
 
-    Raises `output_not_found` for a relative path, a path outside every allowed location, a directory, and a file that
-    is missing or unreadable.
+    Raises `output_not_found` for a relative path, a path outside every allowed location, a directory and a file that
+    is not there, and `output_unreadable` with the system's reason for a file that is there and cannot be read.
     """
     refused = StudioError(ErrorKind.OUTPUT_NOT_FOUND, "The file is not one this item names.")
     requested = Path(path)
@@ -50,7 +50,10 @@ def read_item_file(item: Iteration | Exploration, path: str) -> tuple[bytes, str
         if not resolved.is_file():
             raise refused
         content = resolved.read_bytes()
-    except OSError as error:
+    except (FileNotFoundError, NotADirectoryError, IsADirectoryError) as error:
         raise refused from error
+    except OSError as error:
+        reason = error.strerror or type(error).__name__
+        raise StudioError(ErrorKind.OUTPUT_UNREADABLE, f"The file could not be read: {reason}.") from error
     media_type = mimetypes.guess_type(resolved.name)[0] or "application/octet-stream"
     return content, media_type

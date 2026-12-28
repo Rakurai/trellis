@@ -157,7 +157,7 @@ test("the card shows the actual basis, context, inputs, controls, rubric and eac
     inputs: { reference: "/inputs/portrait-reference.png" },
     controls: { steps: 31 },
     questions: [{ question_id: "width", text: "How wide is the image?", kind_id: "width", answer_type: "integer", source: "run", subject_scope: "output", units: "pixels" }],
-    summaries: [{ summary_id: "widest", question_id: "width", operation: "maximum" }],
+    summaries: [{ summary_id: "widest", question_id: "width", operation: "fraction", predicate: { comparator: "gte", threshold: 512 } }],
     change: { summary: "Warmer light", diff: "- cool\n+ warm" },
   });
   showing({ ...base, runs: [{ ...base.runs[0]!, samples: [{ number: 1, files: ["i2.png"], settings: { seed: 90731 } }], answers: [] }] });
@@ -171,6 +171,7 @@ test("the card shows the actual basis, context, inputs, controls, rubric and eac
   expect(article.getAllByText(/\b31\b/)[0]).toBeVisible();
   expect(article.getAllByText(/How wide is the image\?/)[0]).toBeVisible();
   expect(article.getAllByText(/widest/)[0]).toBeVisible();
+  expect(article.getAllByText(/fraction of width \(gte 512\)/)[0]).toBeVisible();
   expect(article.getAllByText(/seed/)[0]).toBeVisible();
   expect(article.getAllByText(/90731/)[0]).toBeVisible();
   expect(article.getAllByText(/Warmer light/)[0]).toBeVisible();
@@ -213,6 +214,29 @@ test("an answer that has not arrived for a running run is pending, and an absent
   const none = finished.getByText((_, element) => element?.children.length === 0 && /No answer recorded/.test(element.textContent ?? "") && /What does it show\?/.test(element.textContent ?? ""));
   expect(none).toBeVisible();
   expect(none).toHaveTextContent(/mask\.png/);
+});
+
+test("a sample question and an execution question with no answer are pending on a running run and read No answer recorded on a finished one, each beside its own subject", async () => {
+  const base = iteration("i3", {
+    questions: [
+      { question_id: "tone", text: "Is the tone warm?", kind_id: "tone", answer_type: "boolean", source: "vlm", subject_scope: "sample" },
+      { question_id: "seconds", text: "How long did it take?", kind_id: "seconds", answer_type: "float", source: "run", subject_scope: "execution", units: "seconds" },
+    ],
+  });
+  const samples = [{ number: 1, files: ["a.png"], settings: {} }];
+  const running = run("r1", "i3", samples, { state: "running", phase: "executing", answers: [] });
+  const finished = run("r2", "i3", samples, { answers: [{ question: "tone", sample: 1, value: true }] });
+  showing({ ...base, runs: [running, finished] });
+
+  const article = await card("Change i3");
+
+  const waiting = within(article.getByRole("region", { name: "Run r1" }));
+  expect(waiting.getByText("Sample 1 · Is the tone warm?: Pending")).toBeVisible();
+  expect(waiting.getByText("How long did it take?: Pending")).toBeVisible();
+  const done = within(article.getByRole("region", { name: "Run r2" }));
+  expect(done.getByText("How long did it take?: No answer recorded")).toBeVisible();
+  expect(done.queryByText(/Is the tone warm\?: (Pending|No answer recorded)/)).toBeNull();
+  expect(done.queryByText(/not asked/i)).toBeNull();
 });
 
 test("each additional run shows apart with its own answers, beside Optimus's combined summaries", async () => {

@@ -17,6 +17,7 @@ class ErrorKind(StrEnum):
     START_REFUSED = "start_refused"
     OPTIMUS_UNAVAILABLE = "optimus_unavailable"
     OUTPUT_NOT_FOUND = "output_not_found"
+    OUTPUT_UNREADABLE = "output_unreadable"
     REPLY_IN_PROGRESS = "reply_in_progress"
     REPLY_NOT_FOUND = "reply_not_found"
     REPLY_NOT_ACTIVE = "reply_not_active"

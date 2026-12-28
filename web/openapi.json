@@ -961,6 +961,16 @@
             },
             "description": "Unprocessable Content"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
           "502": {
             "content": {
               "application/json": {
@@ -2118,6 +2128,7 @@
           "start_refused",
           "optimus_unavailable",
           "output_not_found",
+          "output_unreadable",
           "reply_in_progress",
           "reply_not_found",
           "reply_not_active",
