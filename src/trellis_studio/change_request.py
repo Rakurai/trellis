@@ -22,6 +22,12 @@ class Draft(Protocol):
     controls: dict[str, Any]
     reference: str | None
     inputs: dict[str, Any]
+    kind: str
+    goal: str
+    scope: str
+    max_tries: int
+    first_idea: str | None
+    objective: dict[str, Any] | None
 
     @property
     def files(self) -> Sequence[DraftFile]: ...
@@ -36,7 +42,7 @@ class DraftProblems(Exception):
 
 
 def build_request(branch: str, draft: Draft, form: Mapping[str, Any], path_of: Callable[[str], Path]) -> dict[str, Any]:
-    """The ChangeRequest of `draft`. Files replace the same-named path defaults in `draft.inputs`; a declaration with
+    """The ChangeRequest (or, for an explore draft, the OptimizeRequest) of `draft`. Files replace the same-named path defaults in `draft.inputs`; a declaration with
     `multiple` takes a list, any other a single path."""
     declared = {item["name"]: bool(item.get("multiple")) for item in form.get("inputs", [])}
     assigned: dict[str, list[str]] = {}
@@ -56,7 +62,6 @@ def build_request(branch: str, draft: Draft, form: Mapping[str, Any], path_of: C
     inputs = {**draft.inputs, **{name: paths if declared[name] else paths[0] for name, paths in assigned.items()}}
     request: dict[str, Any] = {
         "branch": branch,
-        "instruction": draft.change,
         "context": draft.context,
         "questions": draft.questions,
         "summaries": draft.summaries,
@@ -64,6 +69,14 @@ def build_request(branch: str, draft: Draft, form: Mapping[str, Any], path_of: C
         "inputs": inputs,
         "controls": draft.controls,
     }
+    if draft.kind == "explore":
+        request.update(goal=draft.goal, scope=draft.scope, max_tries=draft.max_tries)
+        if draft.first_idea is not None:
+            request["first_idea"] = draft.first_idea
+        if draft.objective is not None:
+            request["objective"] = draft.objective
+    else:
+        request["instruction"] = draft.change
     if draft.reference is not None:
         request["reference"] = draft.reference
     return request

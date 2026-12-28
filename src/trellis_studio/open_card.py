@@ -1,8 +1,9 @@
-"""A branch's open card: the change draft the operator and the Studio Agent edit, and the blocking `clo change` that
-Submit sends.
+"""A branch's open card: the change or exploration draft the operator and the Studio Agent edit, and the blocking
+`clo change` or `clo optimize` that Submit sends.
 
 The draft is `threads/<id>/card.json`. Sending is held in memory only: a background thread waits for the call, and the
-draft is cleared when Optimus accepted the change. Optimus owns every other fact about the running work.
+draft is cleared once status reports the work running (`accepted`) or the call returns. Optimus owns every other fact
+about the running work.
 """
 
 import logging
@@ -68,15 +69,25 @@ class DraftEdit(BaseModel):
     controls: dict[str, Any]
     reference: str | None
     inputs: dict[str, Any]
+    kind: Literal["change", "explore"] = "change"
+    goal: str = ""
+    scope: str = ""
+    max_tries: int = 1
+    first_idea: str | None = None
+    objective: dict[str, Any] | None = None
 
 
 class StoredCard(DraftEdit):
-    kind: Literal["change"] = "change"
     refusal: Refusal | None = None
 
 
 class OpenCard(BaseModel):
-    kind: Literal["change"]
+    kind: Literal["change", "explore"]
+    goal: str
+    scope: str
+    max_tries: int
+    first_idea: str | None
+    objective: dict[str, Any] | None
     change: str
     context: str
     sample_count: int
@@ -124,10 +135,10 @@ class OpenCards:
         """Tell the cards whether a branch's thread has a reply running; the threads are built after the cards."""
         self._replying = replying
 
-    def form(self, branch: str) -> dict[str, Any]:
-        """Optimus's Form for a change on `branch`."""
+    def form(self, branch: str, action: Literal["change", "explore"] = "change") -> dict[str, Any]:
+        """Optimus's Form for a change or an exploration on `branch`."""
         self._branches.require(branch)
-        return self._optimus.call("schema", self._project, {"action": "change", "branch": branch})
+        return self._optimus.call("schema", self._project, {"action": action, "branch": branch})
 
     def _file(self, branch: str) -> Path:
         return self._branches.thread_directory(branch) / CARD_FILE
@@ -179,12 +190,18 @@ class OpenCards:
         summaries: list[dict[str, Any]] | None = None,
         controls: dict[str, Any] | None = None,
         reference: str | None = None,
+        *,
+        kind: Literal["change", "explore"] | None = None,
+        goal: str | None = None,
+        scope: str | None = None,
+        max_tries: int | None = None,
+        first_idea: str | None = None,
+        objective: dict[str, Any] | None = None,
     ) -> OpenCard:
         """The agent's draft. A new card starts from the form's defaults; an omitted part of an existing card stays
-        as it is. Refusals say what to change."""
+        as it is. Switching the kind starts again from the other form's defaults. An empty `first_idea` clears it.
+        Refusals say what to change."""
         self._branches.require(branch)
-        if not change.strip():
-            raise CardRefused("A change needs an instruction for the builder. Say what to change.")
         try:
             self._check_files(files)
         except StudioError:
@@ -193,9 +210,21 @@ class OpenCards:
             if branch in self._sending:
                 raise CardRefused("This branch is sending its card. Wait for it to finish before you change it.")
             previous = self._stored(branch)
-            base = previous if previous is not None else self._seed(branch)
+            wanted = kind or (previous.kind if previous is not None else "change")
+            base = previous if previous is not None and previous.kind == wanted else self._seed(branch, wanted)
+            if wanted == "change" and not change.strip():
+                raise CardRefused("A change needs an instruction for the builder. Say what to change.")
+            new_goal = base.goal if goal is None else goal
+            if wanted == "explore" and not new_goal.strip():
+                raise CardRefused("An exploration needs a goal. Say what to improve.")
             stored = StoredCard(
-                change=change,
+                kind=wanted,
+                change=change if wanted == "change" else "",
+                goal=new_goal,
+                scope=base.scope if scope is None else scope,
+                max_tries=base.max_tries if max_tries is None else max_tries,
+                first_idea=base.first_idea if first_idea is None else (first_idea or None),
+                objective=base.objective if objective is None else objective,
                 context=context or base.context,
                 sample_count=sample_count if sample_count is not None else base.sample_count,
                 files=files,
@@ -209,11 +238,17 @@ class OpenCards:
         self._publish()
         return self._view(branch, stored)
 
-    def _seed(self, branch: str) -> StoredCard:
+    def _seed(self, branch: str, kind: Literal["change", "explore"] = "change") -> StoredCard:
         """A draft made of the form's defaults."""
-        defaults = self.form(branch).get("defaults", {})
+        defaults = self.form(branch, kind).get("defaults", {})
         return StoredCard(
+            kind=kind,
             change="",
+            goal=defaults.get("goal", ""),
+            scope=defaults.get("scope", ""),
+            max_tries=defaults.get("max_tries", 1),
+            first_idea=defaults.get("first_idea"),
+            objective=defaults.get("objective"),
             context=defaults.get("context", ""),
             sample_count=defaults.get("sample_count", 1),
             files=[],
@@ -259,12 +294,12 @@ class OpenCards:
         """Send the draft in the background: the call returns once the change is under way, and the outcome arrives
         through the publish callback."""
         self._branches.require(branch)
-        if "change" not in self._branches.actions(branch):
-            raise StudioError(ErrorKind.OPERATION_NOT_OFFERED, f"Change isn't available on {branch}.")
         with self._changing:
             card = self._stored(branch)
             if card is None:
                 raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no open card to submit.")
+            if card.kind not in self._branches.actions(branch):
+                raise StudioError(ErrorKind.OPERATION_NOT_OFFERED, f"{card.kind.title()} isn't available on {branch}.")
             if self._replying(branch):
                 raise StudioError(
                     ErrorKind.REPLY_RUNNING, "The Studio Agent is replying, so the card is read-only. Wait for it."
@@ -285,9 +320,9 @@ class OpenCards:
         leaves it with the refusal."""
         refusal: Refusal | None = None
         try:
-            form = self._optimus.call("schema", self._project, {"action": "change", "branch": branch})
+            form = self.form(branch, card.kind)
             request = build_request(branch, card, form, self._attachments.file)
-            self._optimus.call("change", self._project, request)
+            self._optimus.call("change" if card.kind == "change" else "optimize", self._project, request)
         except DraftProblems as error:
             refusal = Refusal(
                 code="INVALID_REQUEST",
@@ -308,6 +343,15 @@ class OpenCards:
             elif file.exists():
                 write_json_atomically(file, card.model_copy(update={"refusal": refusal}))
         self._branches.refresh()
+        self._publish()
+
+    def accepted(self, branch: str) -> None:
+        """Status reports a change or optimize running on `branch`: clear the draft this process sent, so a restart
+        cannot send it twice. A run started elsewhere has no local send and leaves the draft alone."""
+        with self._changing:
+            if branch not in self._sending:
+                return
+            self._file(branch).unlink(missing_ok=True)
         self._publish()
 
     def stop(self, branch: str) -> None:
