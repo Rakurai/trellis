@@ -150,7 +150,7 @@ def test_the_draft_is_kept_outside_git_survives_a_restart_and_a_rewrite_that_nam
     assert (card["change"], card["context"], card["sample_count"]) == ("Make it blue", "Keep the sky", 4)
     assert row_ids(card) == [("q-duration", "execution_duration")]
     assert git(project, "status", "--porcelain") == ""
-    (stored,) = (project / ".git/trellis-studio/threads").glob("*/card.json")
+    (stored,) = (project / ".trellis/threads").glob("*/card.json")
     assert json.loads(stored.read_text())["context"] == "Keep the sky"
     agent_writes(second, reopened, draft_arguments(change="Make it green"))
     rewritten = open_card(second.http)

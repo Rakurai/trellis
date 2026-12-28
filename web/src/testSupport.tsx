@@ -243,3 +243,22 @@ export const branchView = (name: string, overrides: Partial<BranchView> = {}): B
   approvable: false,
   ...overrides,
 });
+
+/**
+ * A branch as `GET /api/project/branches` lists it from Optimus's `status`: where it was made from, its current
+ * workflow (an iteration id, or null before it has one) and whether it is the default branch.
+ */
+export const treeBranch = (name: string, overrides: Record<string, unknown> = {}) => ({
+  name,
+  origin: null,
+  current: null,
+  default: false,
+  integrates: null,
+  running: false,
+  approvable: false,
+  approve_failure: null,
+  ...overrides,
+});
+
+/** The branch list of a project whose default branch is `defaultBranch`, the branches in the order Optimus gave them. */
+export const branchTree = (branches: Record<string, unknown>[], defaultBranch: string) => ({ default_branch: defaultBranch, branches, run: null });

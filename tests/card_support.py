@@ -128,7 +128,7 @@ def uploaded(studio: Studio, project: Path, *names: str) -> list[tuple[str, str]
     found = []
     for name in names:
         identifier = attach(studio.http, name.encode(), name).json()["id"]
-        path = project / ".git/trellis-studio/attachments" / identifier / name
+        path = project / ".trellis/attachments" / identifier / name
         assert path.is_file()
         found.append((identifier, str(path)))
     return found

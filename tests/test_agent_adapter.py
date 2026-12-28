@@ -22,7 +22,7 @@ from trellis_studio.agent.runtime import (
     TextDelta,
 )
 
-STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
+STATE = Path("/projects/lighthouse/.trellis/agent")
 
 
 def request(*, resume: bool) -> ReplyRequest:

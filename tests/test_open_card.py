@@ -206,7 +206,7 @@ def test_a_reopened_studio_after_a_crash_shows_the_card_failed_and_submit_runs_i
     agent_writes(first, agent, experiment(), "red")
     submit(first.http, "red").raise_for_status()
     fake_clo.wait_until_holding()
-    stored = json.loads(next((project / ".git/trellis-studio/threads").glob("*/card.json")).read_text())
+    stored = json.loads(next((project / ".trellis/threads").glob("*/card.json")).read_text())
     os.killpg(stored["pid"], signal.SIGKILL)
     first.stop()
 

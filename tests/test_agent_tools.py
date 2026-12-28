@@ -28,7 +28,7 @@ from trellis_studio.agent.operations import (
 )
 from trellis_studio.agent.runtime import ReplyRequest
 
-STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
+STATE = Path("/projects/lighthouse/.trellis/agent")
 WRITTEN = OperationResult(refused=False, content={"kind": "written", "state": "draft"})
 IMAGE_BYTES = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) + b"synthetic image"
 
