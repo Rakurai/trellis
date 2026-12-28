@@ -26,30 +26,18 @@ def view_of(directory: Path, tmp_path: Path, branch: str) -> ThreadView:
     return asyncio.run(Thread(directory, tmp_path / "agent", None, branch=branch).view())
 
 
-def test_a_branch_reads_the_first_entries_of_its_parent_and_then_its_own_and_the_parents_later_ones_stay_out(
-    tmp_path: Path,
-) -> None:
-    other = MESSAGE.replace('"m1"', '"m2"').replace("hi", "later")
-    write_thread(tmp_path, "parent", "main", MESSAGE + START + DELTA + END + other)
-    child = write_thread(tmp_path, "child", "red", MESSAGE.replace('"m1"', '"c1"').replace("hi", "mine"), ("parent", 4))
-
-    view = view_of(child, tmp_path, "red")
-
-    assert (view.parent, view.shared, view.revision) == ("main", 2, 5)
-    assert [(e.kind, e.text) for e in view.entries] == [("operator", "hi"), ("agent", "Hel"), ("operator", "mine")]
-
-
 def test_a_branch_made_from_a_branch_inherits_through_it_and_a_cut_in_a_reply_folds_as_partial(tmp_path: Path) -> None:
-    write_thread(tmp_path, "root", "main", MESSAGE + START + DELTA + END)
+    later = MESSAGE.replace('"m1"', '"m2"').replace("hi", "later")
+    write_thread(tmp_path, "root", "main", MESSAGE + START + DELTA + END + later)
     write_thread(tmp_path, "middle", "a", "", ("root", 3))
-    leaf = write_thread(tmp_path, "leaf", "b", "", ("middle", 3))
+    own = MESSAGE.replace('"m1"', '"c1"').replace("hi", "mine")
+    leaf = write_thread(tmp_path, "leaf", "b", own, ("middle", 3))
 
     view = view_of(leaf, tmp_path, "b")
 
-    assert (view.parent, view.shared, view.revision) == ("a", 2, 3)
+    assert (view.parent, view.shared, view.revision) == ("a", 2, 4)
     assert [(e.kind, getattr(e, "state", None), e.text) for e in view.entries] == [
         ("operator", None, "hi"),
         ("agent", "partial", "Hel"),
+        ("operator", None, "mine"),
     ]
-
-

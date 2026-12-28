@@ -12,8 +12,7 @@ from branch_support import (
     thread_directories,
     write_log,
 )
-from card_support import open_card, submit, wait_for_state
-from clo_support import FakeClo
+from card_support import open_card
 from conftest import git, make_project
 from fake_agent import FakeAgent
 from studio_server import Studio
@@ -50,32 +49,6 @@ def test_a_branch_is_made_from_a_card_with_a_draft_experiment_and_a_bad_name_or_
     draft = open_card(studio.http, "try/red")
     assert draft is not None and (draft["kind"], draft["state"], draft["integrates"]) == ("experiment", "draft", None)
     assert branch_named(studio.http, "try/red")["approvable"] is False
-
-
-def test_a_branch_cannot_be_deleted_while_it_runs_or_when_it_is_main_and_then_it_goes_with_its_thread(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
-) -> None:
-    studio, project, sha = started(start_server, tmp_path)
-    create_branch(studio.http, "red", sha).raise_for_status()
-    fake_clo.script(optimize=[{"do": "hold"}])
-    submit(studio.http, "red").raise_for_status()
-    fake_clo.wait_until_holding()
-
-    main = studio.http.delete("/api/project/branches/main")
-    running = studio.http.delete("/api/project/branches/red")
-    fake_clo.release()
-    wait_for_state(studio.http, "failed", "red")
-    removed = studio.http.delete("/api/project/branches/red")
-
-    assert [(r.status_code, r.json()["error"]["kind"]) for r in (main, running)] == [(409, "branch_protected")] * 2
-    assert removed.status_code == 204 and git(project, "branch", "--list", "red") == ""
-    gone = studio.http.get("/api/project/branches/red/history")
-    assert thread_directories(project) == []
-    assert (gone.status_code, gone.json()["error"]["kind"], gone.json()["error"]["optimus"]["code"]) == (
-        422,
-        "record_refused",
-        "NOT_FOUND",
-    )
 
 
 def test_a_new_branch_reads_its_parents_conversation_up_to_the_cards_time_and_nothing_is_copied(

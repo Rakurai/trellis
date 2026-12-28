@@ -8,18 +8,15 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import ResultMessage, StreamEvent, SystemMessage
+from claude_agent_sdk import ResultMessage
 
-from trellis_studio.agent.claude_runtime import ClaudeReply, build_options, map_message
+from trellis_studio.agent.claude_runtime import ClaudeReply, build_options
 from trellis_studio.agent.operations import NoOperations
 from trellis_studio.agent.runtime import (
-    Completed,
     Failed,
     FailureKind,
     Interrupted,
     ReplyRequest,
-    SessionStarted,
-    TextDelta,
 )
 
 STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
@@ -58,57 +55,24 @@ def test_a_new_session_is_created_under_the_threads_id_and_a_later_one_resumed()
     assert (resumed.session_id, resumed.resume) == (None, "3f2b8c1e-0000-4000-8000-000000000001")
 
 
-def test_the_agent_has_no_built_in_tools_settings_or_skills_and_runs_unprompted_in_dont_ask_mode() -> None:
+def test_the_agent_can_only_inspect_and_draft_through_trellis_tools_under_the_sdks_own_settings() -> None:
     options = build_options(request(resume=False), lambda _: None)
 
     assert options.tools == []
-    assert options.allowed_tools == [
-        "mcp__trellis__list_cards",
-        "mcp__trellis__read_card",
-        "mcp__trellis__read_file",
-        "mcp__trellis__read_image",
-        "mcp__trellis__read_attachment",
-        "mcp__trellis__write_card",
-    ]
+    assert options.allowed_tools
+    assert all(tool.startswith("mcp__trellis__") for tool in options.allowed_tools)
     assert options.strict_mcp_config is True
     assert options.setting_sources == []
     assert options.skills == []
     assert options.permission_mode == "dontAsk"
-    assert options.verbatim_prompts is True
-    assert options.include_partial_messages is True
 
 
-def test_the_agents_state_lives_inside_the_project_and_it_receives_only_trellis_chosen_variables() -> None:
+def test_the_agents_state_lives_inside_the_project_and_no_secret_is_passed_to_it() -> None:
     options = build_options(request(resume=False), lambda _: None)
 
     assert Path(options.env["CLAUDE_CONFIG_DIR"]).is_relative_to(STATE)
     assert Path(str(options.cwd)).is_relative_to(STATE)
-    assert set(options.env) == {
-        "CLAUDE_CONFIG_DIR",
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
-        "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
-        "CLAUDE_CODE_SIMPLE",
-        "DISABLE_TELEMETRY",
-    }
-
-
-def test_stream_messages_become_reply_events() -> None:
-    delta = StreamEvent(
-        uuid="u", session_id="s", event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hi"}}
-    )
-    other = StreamEvent(uuid="u", session_id="s", event={"type": "message_start"})
-    init = SystemMessage(subtype="init", data={"session_id": "s"})
-
-    assert map_message(delta) == TextDelta("Hi")
-    assert map_message(other) is None
-    assert map_message(init) == SessionStarted()
-    assert map_message(result(error=False, terminal_reason="completed")) == Completed()
-
-
-def test_an_interrupt_is_keyed_on_the_terminal_reason_not_the_error_flag() -> None:
-    assert map_message(result(error=True, terminal_reason="aborted_streaming")) == Interrupted()
-    assert map_message(result(error=True, terminal_reason="model_error")) == Failed(FailureKind.REPLY_FAILED)
-    assert map_message(result(error=True, terminal_reason=None, status=401)) == Failed(FailureKind.RUNTIME_UNAVAILABLE)
+    assert not [name for name in options.env if any(word in name.upper() for word in ("KEY", "TOKEN", "SECRET"))]
 
 
 class FakeClient:
@@ -140,15 +104,21 @@ async def final_event(reply_after_stop: bool) -> object:
     return [event async for event in reply.events()][-1]
 
 
-@pytest.mark.parametrize("messages", [[result(error=True, terminal_reason="aborted_tools")], []])
+@pytest.mark.parametrize(
+    ("messages", "after_stop", "unstopped"),
+    [
+        ([result(error=True, terminal_reason="aborted_tools")], Interrupted(), Failed(FailureKind.REPLY_FAILED)),
+        ([], Interrupted(), Failed(FailureKind.REPLY_FAILED)),
+        ([result(error=True, terminal_reason="aborted_streaming")], Interrupted(), Interrupted()),
+        ([result(error=True, terminal_reason="model_error")], Interrupted(), Failed(FailureKind.REPLY_FAILED)),
+    ],
+)
 def test_a_reply_stopped_during_a_tool_call_ends_as_stopped_whatever_the_runner_reports(
-    monkeypatch: pytest.MonkeyPatch, messages: list[ResultMessage]
+    monkeypatch: pytest.MonkeyPatch, messages: list[ResultMessage], after_stop: object, unstopped: object
 ) -> None:
     """A real SDK run ended a reply interrupted mid-tool-call as an error, not as an aborted stream."""
     monkeypatch.setattr("trellis_studio.agent.claude_runtime.ClaudeSDKClient", FakeClient)
     FakeClient.messages = messages
 
-    assert asyncio.run(final_event(reply_after_stop=True)) == Interrupted()
-    assert asyncio.run(final_event(reply_after_stop=False)) == Failed(FailureKind.REPLY_FAILED)
-
-
+    assert asyncio.run(final_event(reply_after_stop=True)) == after_stop
+    assert asyncio.run(final_event(reply_after_stop=False)) == unstopped

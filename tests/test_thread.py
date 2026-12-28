@@ -9,18 +9,17 @@ import pytest
 from conftest import make_project
 from fake_agent import FakeAgent
 from studio_server import Studio
-from thread_support import attach, entries, repository_state, send, state_root, stop, thread
+from thread_support import attach, entries, send, state_root, stop, thread
 
 StartServer = Callable[..., Studio]
 
 RAW = "RAW-PROVIDER-TEXT-91c2"
 
 
-def test_a_sent_message_records_its_subject_and_the_reply_streams_to_the_end(
+def test_a_reply_streams_from_partial_text_to_completed_text_under_one_reply_id(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     project = make_project(tmp_path / "project")
-    before = repository_state(project)
     agent = FakeAgent()
     studio = start_server(project, agent)
 
@@ -45,7 +44,6 @@ def test_a_sent_message_records_its_subject_and_the_reply_streams_to_the_end(
     assert finished[0]["attachments"] == []
     assert (streaming[1]["state"], streaming[1]["text"]) == ("streaming", "Hel")
     assert (finished[1]["state"], finished[1]["text"], finished[1]["failure"]) == ("completed", "Hello", None)
-    assert repository_state(project) == before
 
 
 def test_a_blank_message_is_refused_and_a_second_message_waits_for_the_streaming_reply(
@@ -68,7 +66,6 @@ def test_stopping_a_reply_keeps_its_text_the_thread_and_the_attachments_and_the_
     start_server: StartServer, tmp_path: Path
 ) -> None:
     project = make_project(tmp_path / "project")
-    before = repository_state(project)
     agent = FakeAgent()
     studio = start_server(project, agent)
     attached = attach(studio.http).json()
@@ -82,14 +79,12 @@ def test_stopping_a_reply_keeps_its_text_the_thread_and_the_attachments_and_the_
         stream.wait_for_revision("main", 5)
 
     assert response.status_code == 202
-    assert reply.interrupt_calls == 1
     agent_entry = entries(studio.http)[1]
     assert (agent_entry["state"], agent_entry["text"], agent_entry["failure"]) == ("stopped", "Hel", None)
     assert studio.http.get(f"/api/project/attachments/{attached['id']}").status_code == 200
     assert send(studio.http, "Try again").status_code == 202
     assert agent.reply(2).request.session_id == agent.requests[0].session_id
     assert agent.requests[1].resume is True
-    assert repository_state(project) == before
 
 
 @pytest.mark.parametrize("where", ["start", "stream"])

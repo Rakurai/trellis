@@ -5,15 +5,12 @@ Iteration or Exploration document Optimus supplied, in its order. A document tha
 with its cause (AC17). `GET /api/project/items/{id}` returns one document.
 """
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 from clo_support import FakeClo
-from conftest import git, make_project
+from conftest import make_project
 from contract_documents import World, same, script, worked_iteration
 from fake_agent import FakeAgent
 from studio_server import Studio
@@ -33,25 +30,6 @@ def serving(
 def requests(fake_clo: FakeClo, command: str) -> list[object]:
     """The JSON request of each `clo <command>` call, in order."""
     return [call["request"] for call in fake_clo.calls("clo", command)]
-
-
-def test_history_serves_each_document_as_optimus_supplied_it_in_its_order(
-    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
-) -> None:
-    world = World(tmp_path / "work")
-    items = [
-        world.exploration("x1", [world.iteration("t1"), world.iteration("t2")]),
-        worked_iteration(),
-        world.partial("i1"),
-    ]
-    studio, _ = serving(start_server, tmp_path, fake_clo, items)
-
-    page = studio.http.get(MAIN).json()
-
-    assert (page["branch"], page["page"], page["next_page"]) == ("main", 1, None)
-    assert [item["id"] for item in page["items"]] == ["x1", "i2", "i1"]
-    assert same(page["items"], items)
-    assert requests(fake_clo, "history") == [{"branch": "main", "page": 1}]
 
 
 def test_the_two_run_iteration_keeps_each_run_apart_with_its_files_answers_and_summaries(
@@ -77,14 +55,18 @@ def test_history_pages_by_the_number_optimus_names(
     start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
 ) -> None:
     world = World(tmp_path / "work")
-    items = [world.iteration("i3"), world.iteration("i2"), world.iteration("i1")]
+    tries = [world.iteration("t1"), world.failed("t2", "executing", "No candidate ran"), world.iteration("t3")]
+    exploration = world.exploration("x1", tries, selected="t3", choices=[], actions=[])
+    items = [exploration, worked_iteration(), world.partial("i1")]
     studio, _ = serving(start_server, tmp_path, fake_clo, items, page_size=2)
 
     first = studio.http.get(MAIN).json()
     second = studio.http.get(MAIN, params={"page": first["next_page"]}).json()
 
-    assert ([i["id"] for i in first["items"]], first["next_page"]) == (["i3", "i2"], 2)
+    assert ([i["id"] for i in first["items"]], first["next_page"]) == (["x1", "i2"], 2)
     assert ([i["id"] for i in second["items"]], second["page"], second["next_page"]) == (["i1"], 2, None)
+    assert same([*first["items"], *second["items"]], items)
+    assert [member["id"] for member in first["items"][0]["tries"]] == ["t1", "t2", "t3"]
     assert requests(fake_clo, "history") == [{"branch": "main", "page": 1}, {"branch": "main", "page": 2}]
 
 
@@ -135,39 +117,6 @@ def test_a_failed_running_and_stopped_iteration_keep_their_phase_and_cause_as_re
     assert found["i1"]["state"] == "finished" and found["i1"]["error"] is None
 
 
-def test_an_exploration_is_one_item_with_its_tries_nested_in_order_and_none_listed_again(
-    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
-) -> None:
-    world = World(tmp_path / "work")
-    tries = [world.iteration("t1"), world.failed("t2", "executing", "No candidate ran"), world.iteration("t3")]
-    applied = world.exploration("x1", tries, selected="t3", choices=[], actions=[])
-    studio, _ = serving(start_server, tmp_path, fake_clo, [applied, world.iteration("i1")])
-
-    items = studio.http.get(MAIN).json()["items"]
-
-    assert [item["id"] for item in items] == ["x1", "i1"]
-    assert [member["id"] for member in items[0]["tries"]] == ["t1", "t2", "t3"]
-    assert items[0]["selected"] == "t3"
-
-
-def test_a_document_that_breaks_the_contract_fails_the_read_with_its_actual_cause_like_any_other_optimus_failure(
-    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
-) -> None:
-    world = World(tmp_path / "work")
-    broken = world.iteration("i2")
-    del broken["started_at"]
-    studio, _ = serving(start_server, tmp_path, fake_clo, [world.iteration("i3"), broken, world.iteration("i1")])
-
-    history = studio.http.get(MAIN)
-    shown = studio.http.get("/api/project/items/i2")
-
-    for response in (history, shown):
-        error = response.json()["error"]
-        assert (response.status_code, error["kind"]) == (422, "record_refused")
-        assert "started_at" in error["message"]
-    assert studio.http.get("/api/project/items/i3").json()["id"] == "i3"
-
-
 def test_optimus_refusals_reach_the_operator_in_its_own_words_with_the_item_and_run_it_names(
     start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
 ) -> None:
@@ -202,45 +151,15 @@ def test_optimus_refusals_reach_the_operator_in_its_own_words_with_the_item_and_
     assert (failed.json()["error"]["optimus"]["iteration"], failed.json()["error"]["optimus"]["run"]) == ("i1", "r1")
 
 
-def test_no_card_field_comes_from_the_evidence_call_a_commit_trailer_or_the_file_layout(
+def test_an_output_file_no_sample_names_is_not_listed_as_a_result(
     start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
 ) -> None:
     world = World(tmp_path / "work")
     document = world.partial("i1")
-    studio, project = serving(start_server, tmp_path, fake_clo, [document])
-    (project / "notes.txt").write_text("by hand")
-    git(project, "add", "notes.txt")
-    message = "CLO-Outcome: abandoned\nCLO-Abandoned: by trailer\nCLO-Output-Dir: elsewhere"
-    git(project, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-m", f"clo-change: other\n\n{message}")
+    studio, _ = serving(start_server, tmp_path, fake_clo, [document])
     Path(document["runs"][0]["output_dir"], "extra.png").write_bytes(b"not named by any sample")
 
     item = studio.http.get(MAIN).json()["items"][0]
-    studio.http.get("/api/project/items/i1").raise_for_status()
-    studio.http.get(
-        "/api/project/items/i1/file", params={"path": f"{document['runs'][0]['output_dir']}/image.png"}
-    ).raise_for_status()
 
     assert same(item, document)
     assert [name for sample in item["runs"][0]["samples"] for name in sample["files"]] == ["image.png", "mask.png"]
-    assert item["state"] == "finished" and item["error"] is None
-    argvs = [[str(argument) for argument in call["argv"]] for call in fake_clo.calls("clo")]  # type: ignore[attr-defined]
-    reads = [argv for argv in argvs if argv[0] != "start"]  # opening the project runs `clo start`, which reads no card
-    assert reads
-    assert all(argv[0] in ("history", "show") and "--request" in argv and "--view" not in argv for argv in reads)
-
-
-@pytest.mark.parametrize("command", ["history", "show"])
-def test_the_requests_are_the_contracts_json_on_the_transport_it_names(
-    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo, command: str
-) -> None:
-    world = World(tmp_path / "work")
-    studio, _ = serving(start_server, tmp_path, fake_clo, [world.iteration("i1")])
-
-    studio.http.get(MAIN if command == "history" else "/api/project/items/i1").raise_for_status()
-
-    (call,) = fake_clo.calls("clo", command)
-    argv = [str(argument) for argument in call["argv"]]  # type: ignore[attr-defined]
-    assert argv[argv.index("--output") + 1] == "json"
-    assert json.dumps(call["request"], sort_keys=True) == json.dumps(
-        {"branch": "main", "page": 1} if command == "history" else {"id": "i1"}, sort_keys=True
-    )

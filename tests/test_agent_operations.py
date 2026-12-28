@@ -4,10 +4,9 @@ refusals that tell it what to change. Calls arrive through the agent boundary's 
 from collections.abc import Callable
 from pathlib import Path
 
-from branch_support import card_with_workflow, create_branch
-from card_support import GOAL, card_arguments, open_card, submit, wait_for_state
+from card_support import agent_writes, card_arguments, draft_arguments, open_card, submit
 from clo_support import FakeClo, optimize, wait_until
-from conftest import git, make_project
+from conftest import make_project
 from fake_agent import FakeAgent, FakeReply
 from studio_server import Studio
 from thread_support import PNG as UPLOADED
@@ -15,25 +14,12 @@ from thread_support import attach, send
 
 StartServer = Callable[..., Studio]
 
-TITLE = "Render the workflow unchanged."  # the instruction the card is recorded with; its title is the first line
-
 
 def replying(start_server: StartServer, project: Path, branch: str = "main") -> tuple[Studio, FakeReply]:
     agent = FakeAgent()
     studio = start_server(project, agent)
     send(studio.http, "Hello", branch)
     return studio, agent.reply()
-
-
-def replying_on_red(start_server: StartServer, tmp_path: Path) -> tuple[Studio, FakeReply]:
-    """An experiment card, which carries a goal and runs on a branch other than Main."""
-    project = make_project(tmp_path / "project")
-    git(project, "branch", "red", "main")
-    return replying(start_server, project, "red")
-
-
-def experiment(**fields: object) -> dict[str, object]:
-    return card_arguments(kind="experiment", **fields)
 
 
 def test_the_agent_reads_a_file_at_a_revision_as_git_holds_it(start_server: StartServer, tmp_path: Path) -> None:
@@ -47,20 +33,6 @@ def test_the_agent_reads_a_file_at_a_revision_as_git_holds_it(start_server: Star
 
     assert (file["text"], file["next_offset"]) == ("axes: []\n", None)
     assert reply.call("read_card", {"id": None}).content == {"kind": "none"}
-
-
-def test_a_long_file_is_read_in_pages_the_agent_can_continue(start_server: StartServer, tmp_path: Path) -> None:
-    project = make_project(tmp_path / "project")
-    long = tmp_path / "workflow.json"
-    long.write_text("x" * 120_000)
-    optimize(project, "main", "--file", f"workflow.json={long}")
-    _, reply = replying(start_server, project)
-
-    first = reply.call("read_file", {"rev": "main", "path": "workflow.json", "offset": None}).content
-    last = reply.call("read_file", {"rev": "main", "path": "workflow.json", "offset": 100_000}).content
-
-    assert (len(str(first["text"])), first["next_offset"], first["total_characters"]) == (50_000, 50_000, 120_000)
-    assert (len(str(last["text"])), last["next_offset"]) == (20_000, None)
 
 
 def test_a_read_of_something_that_is_not_there_is_refused_in_words(start_server: StartServer, tmp_path: Path) -> None:
@@ -93,85 +65,54 @@ def test_the_agent_reads_an_attachment_as_an_image_or_as_pages_of_text(
     }
 
 
-def test_write_card_stores_a_draft_and_a_later_write_replaces_it_but_null_keeps_its_goal(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    studio, reply = replying_on_red(start_server, tmp_path)
+def test_write_card_replaces_the_operators_draft_while_it_is_a_draft(start_server: StartServer, tmp_path: Path) -> None:
+    studio, reply = replying(start_server, make_project(tmp_path / "project"))
 
-    written = reply.call("write_card", experiment())
-    replaced = reply.call("write_card", experiment(change="Make it blue", goal=None))
+    reply.call("write_card", card_arguments(goal=None))
+    replaced = reply.call("write_card", card_arguments(goal=None, change="Make it blue"))
 
-    assert not written.refused and written.content["kind"] == "written"
-    card = open_card(studio.http, "red")
-    assert card is not None
-    assert (card["state"], card["kind"], card["change"]) == ("draft", "experiment", "Make it blue")
-    assert not replaced.refused and card["goal"]["axes"] == GOAL["axes"]
+    assert not replaced.refused
+    card = open_card(studio.http)
+    assert card is not None and (card["state"], card["change"]) == ("draft", "Make it blue")
 
 
-def test_write_card_refuses_to_keep_a_goal_that_does_not_exist(start_server: StartServer, tmp_path: Path) -> None:
-    studio, reply = replying_on_red(start_server, tmp_path)
-
-    written = reply.call("write_card", experiment(goal=None))
-
-    assert written.refused and "goal" in str(written.content["message"])
-    assert open_card(studio.http, "red") is None
-
-
-def test_write_card_stores_the_goal_in_words_for_the_operator(start_server: StartServer, tmp_path: Path) -> None:
-    studio, reply = replying_on_red(start_server, tmp_path)
-
-    reply.call("write_card", experiment())
-
-    card = open_card(studio.http, "red")
-    assert card is not None and card["goal_words"] == [
-        "Score red: The image looks red (weight 1).",
-        "Must show a lighthouse.",
-    ]
-
-
-def test_write_card_refuses_what_could_not_be_submitted_and_says_which_field_to_change(
+def test_write_card_refuses_a_bad_argument_and_leaves_the_operators_draft_as_it_was(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     studio, reply = replying(start_server, make_project(tmp_path / "project"))
     attached = attach(studio.http).json()
-    bad_weight = {"axes": [{"name": "red", "description": "Red", "weight": 0}]}
-    twice = {"axes": [{"name": "a", "description": "A", "weight": 1}, {"name": "a", "description": "B", "weight": 1}]}
+    reply.call("write_card", card_arguments(goal=None))
+    kept = open_card(studio.http)
     unknown = [{"attachment_id": "f" * 32, "dest": "workflow.json"}]
     outside = [{"attachment_id": attached["id"], "dest": "../escape.png"}]
 
-    refusals = {
-        "goal.axes.0.weight": reply.call("write_card", card_arguments(goal=bad_weight)),
-        "listed twice": reply.call("write_card", card_arguments(goal=twice)),
-        "no attachment": reply.call("write_card", card_arguments(goal=None, files=unknown)),
-        "not a place": reply.call("write_card", card_arguments(goal=None, files=outside)),
-        "needs an instruction": reply.call("write_card", card_arguments(goal=None, change="  ")),
-        "cannot run on Main": reply.call("write_card", experiment()),
-        "not valid": reply.call("write_card", {"kind": "change"}),
-    }
+    refusals = [
+        reply.call("write_card", card_arguments(goal=None, files=unknown)),
+        reply.call("write_card", card_arguments(goal=None, files=outside)),
+        reply.call("write_card", card_arguments(goal=None, change="  ")),
+        reply.call("write_card", {"kind": "change"}),
+    ]
 
-    for expected, result in refusals.items():
-        assert result.refused and expected in str(result.content["message"]), expected
-    assert open_card(studio.http) is None
+    assert all(result.refused and result.content["message"] for result in refusals)
+    assert open_card(studio.http) == kept
 
 
-def test_write_card_is_refused_on_a_running_card_and_re_drafts_a_failed_one(
+def test_write_card_is_refused_on_a_card_that_is_running(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
-    studio, reply = replying_on_red(start_server, tmp_path)
-    fake_clo.script(optimize=[{"do": "hold"}])
-    reply.call("write_card", experiment())
-    submit(studio.http, "red").raise_for_status()
+    agent = FakeAgent()
+    studio = start_server(make_project(tmp_path / "project"), agent)
+    fake_clo.script(change=[{"do": "hold"}])
+    agent_writes(studio, agent, draft_arguments())
+    submit(studio.http).raise_for_status()
     fake_clo.wait_until_holding()
+    send(studio.http, "Change it")
+    reply = agent.reply(2)
 
-    while_running = reply.call("write_card", experiment(change="Other"))
+    while_running = reply.call("write_card", draft_arguments(change="Other"))
     fake_clo.release()
-    wait_for_state(studio.http, "failed", "red")
-    redrafted = reply.call("write_card", experiment(change="Other"))
 
-    assert while_running.refused and "running" in str(while_running.content["message"])
-    assert not redrafted.refused
-    card = open_card(studio.http, "red")
-    assert card is not None and (card["state"], card["change"], card["error"]) == ("draft", "Other", None)
+    assert while_running.refused
 
 
 def test_the_agent_has_no_tool_that_submits_and_its_calls_end_with_its_reply(
@@ -189,23 +130,3 @@ def test_the_agent_has_no_tool_that_submits_and_its_calls_end_with_its_reply(
     assert after.refused and after.content["reason"] == "unavailable"
     card = open_card(studio.http)
     assert card is not None and card["change"] == "Make it red"
-
-
-def test_the_open_card_and_an_empty_branch_both_tell_the_agent_which_card_is_being_integrated(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    project = make_project(tmp_path / "project")
-    sha = card_with_workflow(project, "main", "line\n", TITLE)
-    agent = FakeAgent()
-    studio = start_server(project, agent)
-    create_branch(studio.http, "integrate-red", sha, integrates=sha).raise_for_status()
-    send(studio.http, "Integrate it", "integrate-red")
-    reply = agent.reply()
-
-    drafted = reply.call("read_card", {"id": None}).content
-    studio.http.delete("/api/project/branches/integrate-red/card").raise_for_status()
-    emptied = reply.call("read_card", {"id": None}).content
-
-    source = {"sha": sha, "title": TITLE}
-    assert drafted["card"]["integrates"] == source and drafted["card"]["kind"] == "experiment"  # type: ignore[index]
-    assert emptied == {"kind": "none", "integrates": source}

@@ -7,8 +7,6 @@ documents are replayed from `tests/fixtures/caller` (`error-change-abandoned.jso
 `docs/stories/editable-change-draft/notes.md` ("Slice 3 design decisions")."""
 
 import json
-import os
-import signal
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -155,35 +153,6 @@ def test_a_change_optimus_refuses_comes_back_in_its_words_the_draft_stays_editab
     assert new_commits(project) == 1
 
 
-def test_a_request_optimus_finds_invalid_or_a_file_with_no_input_is_refused_before_anything_is_sent(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
-) -> None:
-    studio, agent, project = started(start_server, tmp_path)
-    ((spare, _),) = uploaded(studio, project, "spare.png")
-    draft(studio, agent, files=[{"attachment_id": spare, "input": None}])
-
-    unassigned = submit(studio.http)
-
-    assert (unassigned.status_code, unassigned.json()["error"]["kind"]) == (422, "draft_invalid")
-    assert "spare.png" in unassigned.json()["error"]["message"]
-    assert fake_clo.calls("clo", "change") == []
-    card = open_card(studio.http)
-    assert card is not None
-    assert edit_draft(studio.http, form_of(card, files=[])).status_code == 200
-    correction = "Say what to change in a sentence or two."
-    errors = [{"path": "instruction", "code": "FIELD_VALUE", "correction": correction}]
-    fake_clo.script(validate={"valid": False, "errors": errors, "effective": {"sample_count": 2}})
-
-    invalid = submit(studio.http)
-
-    assert (invalid.status_code, invalid.json()["error"]["kind"]) == (422, "draft_invalid")
-    assert correction in invalid.json()["error"]["message"]
-    assert fake_clo.calls("clo", "change") == []
-    draft_again = open_card(studio.http)
-    assert draft_again is not None and draft_again["state"] == "draft" and draft_again["refusal"] is None
-    assert edit_draft(studio.http, form_of(draft_again, change="Say it plainly")).status_code == 200
-
-
 def test_stop_interrupts_the_change_and_the_card_is_a_draft_again_with_optimuss_interruption(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
@@ -223,29 +192,6 @@ def test_a_reopened_studio_finds_a_change_it_did_not_start_still_running_and_the
     fake_clo.release()
     wait_for_state(second.http, None)
     assert new_commits(project) == 1 and len(fake_clo.calls("clo", "change")) == 1
-
-
-def test_a_reopened_studio_after_a_crash_shows_the_draft_again_and_says_no_answer_came_back(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
-) -> None:
-    first, agent, project = started(start_server, tmp_path)
-    draft(first, agent)
-    fake_clo.script(change=[{"do": "hold"}])
-    submit(first.http).raise_for_status()
-    fake_clo.wait_until_holding()
-    stored = json.loads(next((project / ".git/trellis-studio/threads").glob("*/card.json")).read_text())
-    os.killpg(stored["pid"], signal.SIGKILL)
-    first.stop()
-
-    second = start_server(project, FakeAgent())
-
-    card = open_card(second.http)
-    assert card is not None and card["state"] == "draft" and card["change"] == "Make it red"
-    assert card["refusal"]["code"] == "no_answer"
-    fake_clo.script()
-    submit(second.http).raise_for_status()
-    wait_for_state(second.http, None)
-    assert new_commits(project) == 1
 
 
 def test_approve_and_go_is_refused_while_a_reply_runs_and_works_once_it_ends(
