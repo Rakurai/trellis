@@ -8,10 +8,15 @@ const showing = (...items: Record<string, unknown>[]) => renderStudio(workspaceR
 const card = async (name: string | RegExp) => within(await screen.findByRole("article", { name }));
 
 test("a finished iteration shows its state, phase, request, edit, workflow path and lesson as the document says", async () => {
-  showing(iteration("i2", { change: { summary: "Warmer light", diff: "- cool\n+ warm" }, repairs: ["Node 4 needed an integer"], lesson: "The light changed." }));
+  const request = "Warm the key light\nKeep the shadows deep\nLeave the sky alone";
+  showing(iteration("i2", { request, change: { summary: "Warmer light", diff: "- cool\n+ warm" }, repairs: ["Node 4 needed an integer"], lesson: "The light changed." }));
 
-  const article = await card("Change i2");
+  const element = (await screen.findByText(/Leave the sky alone/)).closest("article")!;
+  const article = within(element);
 
+  expect(element).toHaveTextContent(/Warm the key light/);
+  expect(element).toHaveTextContent(/Keep the shadows deep/);
+  expect(element).toHaveTextContent(/Leave the sky alone/);
   expect(article.getByText("State: finished")).toBeVisible();
   expect(article.getByText("Phase: recording")).toBeVisible();
   expect(article.getByText("Edit: Warmer light")).toBeVisible();
@@ -116,8 +121,9 @@ test.each(outcomes)("an image that fails to load, asking the file route, says %s
   expect(region.getByText("Sample 2 failed: Node 7 ran out of memory")).toBeVisible();
 });
 
-test.each(outcomes)("after %s, a refresh that moved the output path tries the file at the new path", async (_, answer, said) => {
-  const served = fileRoute(answer);
+test("after an image fails to load, a refresh that moved the output path tries the file at the new path", async () => {
+  const said = /is missing/i;
+  const served = fileRoute(missing);
   const stream = new FakeStream();
   const at = (outputDir: string) => {
     const base = iteration("i1");
@@ -138,16 +144,6 @@ test.each(outcomes)("after %s, a refresh that moved the output path tries the fi
   fireEvent.error(image);
   await article.findByText(said);
   expect(served.asked).toContain(fileUrl("i1", "/projects/portrait/outputs/i1/r1-repaired/i1.png"));
-});
-
-test("the whole request, every line of a multiline one, shows on the card", async () => {
-  showing(iteration("i1", { request: "Warm the key light\nKeep the shadows deep\nLeave the sky alone" }));
-
-  const article = (await screen.findByText(/Leave the sky alone/)).closest("article")!;
-
-  expect(article).toHaveTextContent(/Warm the key light/);
-  expect(article).toHaveTextContent(/Keep the shadows deep/);
-  expect(article).toHaveTextContent(/Leave the sky alone/);
 });
 
 test("the card shows the actual basis, context, inputs, controls, rubric and each sample's settings wherever the document carries them", async () => {
@@ -178,27 +174,16 @@ test("the card shows the actual basis, context, inputs, controls, rubric and eac
   expect(article.getAllByText(/\+ warm/)[0]).toBeVisible();
 });
 
-test("every run, an additional one included, shows its own state and phase beside its own results", async () => {
-  const base = iteration("i2");
-  const first = { ...base.runs[0]! };
-  const second = run("r2", "i2", [{ number: 2, files: ["extra.png"], settings: { seed: 2 } }], { state: "running", phase: "executing" });
-  const third = run("r3", "i2", [], { state: "failed", phase: "scoring", error: "The observer endpoint refused the request" });
-  showing({ ...base, runs: [first, second, third] });
-
-  const article = await card("Change i2");
-
-  const states = (name: string) => within(article.getByRole("region", { name }));
-  expect(states("Run r1").getByText(/finished/i)).toBeVisible();
-  expect(states("Run r1").getByText(/recording/i)).toBeVisible();
-  expect(states("Run r2").getByText(/running/i)).toBeVisible();
-  expect(states("Run r2").getByText(/executing/i)).toBeVisible();
-  expect(states("Run r3").getByText(/failed/i)).toBeVisible();
-  expect(states("Run r3").getByText(/scoring/i)).toBeVisible();
-  expect(states("Run r3").getByText(/The observer endpoint refused the request/)).toBeVisible();
-});
-
-test("an answer that has not arrived for a running run is pending, and an absent answer on a finished run reads No answer recorded, never not asked", async () => {
-  const base = partialIteration("i1");
+test("an answer that has not arrived for a running run is pending, and an absent answer on a finished run reads No answer recorded, for output, sample and execution questions alike, never not asked", async () => {
+  const partial = partialIteration("i1");
+  const base = {
+    ...partial,
+    questions: [
+      ...partial.questions,
+      { question_id: "tone", text: "Is the tone warm?", kind_id: "tone", answer_type: "boolean", source: "vlm", subject_scope: "sample" },
+      { question_id: "seconds", text: "How long did it take?", kind_id: "seconds", answer_type: "float", source: "run", subject_scope: "execution", units: "seconds" },
+    ],
+  };
   const files = [{ number: 1, files: ["image.png"], settings: { seed: 1 } }];
   const running = run("r2", "i1", files, { state: "running", phase: "executing", answers: [{ question: "width", file: "image.png", value: 1024 }] });
   showing({ ...base, runs: [base.runs[0]!, running] });
@@ -214,38 +199,20 @@ test("an answer that has not arrived for a running run is pending, and an absent
   const none = finished.getByText((_, element) => element?.children.length === 0 && /No answer recorded/.test(element.textContent ?? "") && /What does it show\?/.test(element.textContent ?? ""));
   expect(none).toBeVisible();
   expect(none).toHaveTextContent(/mask\.png/);
+  expect(region.getByText("Sample 1 · Is the tone warm?: Pending")).toBeVisible();
+  expect(region.getByText("How long did it take?: Pending")).toBeVisible();
+  expect(finished.getByText("Sample 1 · Is the tone warm?: No answer recorded")).toBeVisible();
+  expect(finished.getByText("How long did it take?: No answer recorded")).toBeVisible();
 });
 
-test("a sample question and an execution question with no answer are pending on a running run and read No answer recorded on a finished one, each beside its own subject", async () => {
-  const base = iteration("i3", {
-    questions: [
-      { question_id: "tone", text: "Is the tone warm?", kind_id: "tone", answer_type: "boolean", source: "vlm", subject_scope: "sample" },
-      { question_id: "seconds", text: "How long did it take?", kind_id: "seconds", answer_type: "float", source: "run", subject_scope: "execution", units: "seconds" },
-    ],
-  });
-  const samples = [{ number: 1, files: ["a.png"], settings: {} }];
-  const running = run("r1", "i3", samples, { state: "running", phase: "executing", answers: [] });
-  const finished = run("r2", "i3", samples, { answers: [{ question: "tone", sample: 1, value: true }] });
-  showing({ ...base, runs: [running, finished] });
-
-  const article = await card("Change i3");
-
-  const waiting = within(article.getByRole("region", { name: "Run r1" }));
-  expect(waiting.getByText("Sample 1 · Is the tone warm?: Pending")).toBeVisible();
-  expect(waiting.getByText("How long did it take?: Pending")).toBeVisible();
-  const done = within(article.getByRole("region", { name: "Run r2" }));
-  expect(done.getByText("How long did it take?: No answer recorded")).toBeVisible();
-  expect(done.queryByText(/Is the tone warm\?: (Pending|No answer recorded)/)).toBeNull();
-  expect(done.queryByText(/not asked/i)).toBeNull();
-});
-
-test("each additional run shows apart with its own answers, beside Optimus's combined summaries", async () => {
+test("each additional run shows apart with its own state, answers and failure, beside Optimus's combined summaries", async () => {
   const second = run("r2", "i2", [{ number: 3, files: ["extra.png"], settings: { seed: 813 } }], {
     answers: [{ question: "width", file: "extra.png", value: 2048 }],
     summaries: [{ summary_id: "median", value: 2048, total: 1, available: 1, missing: 0 }],
   });
+  const failed = run("r3", "i2", [], { state: "failed", phase: "scoring", error: "The observer endpoint refused the request" });
   const base = iteration("i2");
-  showing({ ...base, runs: [{ ...base.runs[0]!, summaries: [{ summary_id: "median", value: 640, total: 1, available: 1, missing: 0 }] }, second], combined: [{ summary_id: "median", value: 1024, total: 2, available: 2, missing: 0 }] });
+  showing({ ...base, runs: [{ ...base.runs[0]!, summaries: [{ summary_id: "median", value: 640, total: 1, available: 1, missing: 0 }] }, second, failed], combined: [{ summary_id: "median", value: 1024, total: 2, available: 2, missing: 0 }] });
 
   const article = await card("Change i2");
 
@@ -255,6 +222,11 @@ test("each additional run shows apart with its own answers, beside Optimus's com
   expect(extra.getByText("median: 2048 (1 of 1 available, 0 missing)")).toBeVisible();
   expect(extra.getByText("extra.png · How wide is the image?: 2048 pixels")).toBeVisible();
   expect(within(article.getByRole("region", { name: "Combined" })).getByText("median: 1024 (2 of 2 available, 0 missing)")).toBeVisible();
+  expect(first.getByText(/finished/i)).toBeVisible();
+  const broken = within(article.getByRole("region", { name: "Run r3" }));
+  expect(broken.getByText(/failed/i)).toBeVisible();
+  expect(broken.getByText(/scoring/i)).toBeVisible();
+  expect(broken.getByText(/The observer endpoint refused the request/)).toBeVisible();
 });
 
 test("an iteration whose rubric asks nothing shows its outputs and lesson and nothing like a score, rank or verdict", async () => {

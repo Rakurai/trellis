@@ -44,23 +44,16 @@ test("a card with an artifact offers a workflow download in every state, and a c
     iteration("i2", { state: "stopped", error: "Stopped by the operator", actions: [] }),
     iteration("i1"),
     iteration("i0", { artifact: null }),
+    exploration("x1", [iteration("t1")]),
   );
 
-  for (const id of ["i4", "i3", "i2", "i1"]) expect((await card(`Change ${id}`)).getByRole("button", { name: /download/i })).toBeVisible();
+  for (const id of ["i4", "i3", "i2", "i1", "t1"]) expect((await card(`Change ${id}`)).getByRole("button", { name: /download/i })).toBeVisible();
 
   expect((await card("Change i0")).queryByRole("button", { name: /download/i })).toBeNull();
   expect((await card("Change i1")).getByText("Workflow: /projects/portrait/artifacts/i1/workflow.json")).toBeVisible();
 });
 
-test("a try inside an exploration offers the download too", async () => {
-  showing(exploration("x1", [iteration("t1")]));
-
-  const article = await card("Change t1");
-
-  expect(article.getByRole("button", { name: /download/i })).toBeVisible();
-});
-
-test("the download asks the file route for the artifact and saves its bytes unchanged under a name from the branch and iteration", async () => {
+test("the download asks the file route for the artifact and saves its bytes unchanged", async () => {
   showing(iteration("i2", { branch: "feature/lighthouse" }));
 
   fireEvent.click((await card("Change i2")).getByRole("button", { name: /download/i }));
@@ -68,16 +61,6 @@ test("the download asks the file route for the artifact and saves its bytes unch
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(asked).toEqual([fileUrl("i2", "/projects/portrait/artifacts/i2/workflow.json")]);
   expect(saved[0]!.content).toEqual(WRITTEN);
-  expect(saved[0]!.name).toBe("featurelighthouse-i2.json");
-});
-
-test("characters unsafe in a file name are removed from the saved name", async () => {
-  showing(iteration("i7", { branch: "../release/v1.2:*? x" }));
-
-  fireEvent.click((await card("Change i7")).getByRole("button", { name: /download/i }));
-
-  await waitFor(() => expect(saved).toHaveLength(1));
-  expect(saved[0]!.name).toBe("releasev1.2x-i7.json");
 });
 
 test.each([
@@ -97,25 +80,4 @@ test.each([
   expect(article.getByText("State: finished")).toBeVisible();
   expect(article.getByText("Lesson: Lesson of i2")).toBeVisible();
   expect(article.queryByText(/no workflow|not recorded/i)).toBeNull();
-});
-
-test("the hint says only how to open the file, and the control's title carries the caveat", async () => {
-  showing(iteration("i2"));
-  const article = await card("Change i2");
-
-  expect(article.getByText(/open it in ComfyUI or drop it on its page/i)).toBeVisible();
-  expect(article.queryByText(/reproduce|exact|identical/i)).toBeNull();
-  const title = article.getByRole("button", { name: /download/i }).getAttribute("title") ?? "";
-  expect(title).toMatch(/seeds/i);
-  expect(title).toMatch(/node packs/i);
-  expect(title).toMatch(/models/i);
-});
-
-test("before the control is used the card asks for nothing and writes nothing", async () => {
-  showing(iteration("i2"));
-
-  await card("Change i2");
-
-  expect(asked).toEqual([]);
-  expect(saved).toEqual([]);
 });

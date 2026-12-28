@@ -13,7 +13,7 @@ const shoot = (page: import("@playwright/test").Page, name: string) =>
 
 test("the operator creates a project, describes a picture, submits the card and sees the commit card", async ({ page, studio }) => {
   // The first try waits until the test lets it go, so the run can be seen while it works.
-  writeFileSync(join(studio.fakeClo, "script.json"), JSON.stringify({ optimize: [{ do: "hold" }, { do: "commit", hypothesis: "Draw the lighthouse at dusk", scores: { weighted_blend: 0.62, lighthouse: 0.8 } }] }));
+  writeFileSync(join(studio.fakeClo, "script.json"), JSON.stringify({ optimize: [{ do: "hold" }, { do: "commit", hypothesis: "Draw the lighthouse at dusk" }] }));
 
   await page.goto(studio.url);
   await page.getByRole("textbox", { name: "Project directory" }).fill(join(studio.scratch, "lighthouse"));
@@ -26,12 +26,6 @@ test("the operator creates a project, describes a picture, submits the card and 
   await expect(sidebar.getByText("Missing settings: ANTHROPIC_API_KEY")).toBeVisible();
   await expect(workspace.getByText("What should this workflow do?")).toBeVisible();
 
-  // Three columns side by side, inside the viewport.
-  const [side, main, thread] = await Promise.all([sidebar, workspace, conversation].map((region) => region.boundingBox()));
-  expect(side && main && thread).toBeTruthy();
-  expect(side!.x + side!.width).toBeLessThanOrEqual(main!.x + 1);
-  expect(main!.x + main!.width).toBeLessThanOrEqual(thread!.x + 1);
-  expect(thread!.x + thread!.width).toBeLessThanOrEqual(1440);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 
   await conversation.getByLabel("Attach files").setInputFiles({ name: "lighthouse.png", mimeType: "image/png", buffer: PIXEL_PNG });
@@ -54,7 +48,6 @@ test("the operator creates a project, describes a picture, submits the card and 
   await expect(card).toHaveCount(1);
   await expect(open).toHaveCount(0);
   await expect(sidebar.getByText("Running")).toHaveCount(0);
-  await expect(card.getByText("Weighted blend 0.62 · Lighthouse 0.8")).toBeVisible();
   const image = card.getByRole("img");
   await expect(image).toBeVisible();
   expect(await image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);

@@ -23,18 +23,6 @@ export function fakeStudio(routes: Record<string, Handler>) {
 /** The refusal body the studio sends, with its status. */
 export const refusal = (status: number, kind: string, message: string) => new Response(JSON.stringify({ error: { kind, message } }), { status });
 
-/** What Optimus said, as the studio forwards it: the studio's `record_refused` with Optimus's code, category, stage and guidance. */
-export const optimusFailure = (overrides: Record<string, string> = {}) => ({
-  code: "NOT_A_RECORD",
-  category: "refusal",
-  stage: "input",
-  guidance: "Name a commit Optimus wrote.",
-  ...overrides,
-});
-
-export const optimusRefusal = (message: string, overrides: Record<string, string> = {}, status = 422) =>
-  new Response(JSON.stringify({ error: { kind: "record_refused", message, optimus: optimusFailure(overrides) } }), { status });
-
 /** An event stream the test drives. */
 export class FakeStream implements EventStreamLike {
   private listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>();

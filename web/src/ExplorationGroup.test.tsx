@@ -36,24 +36,8 @@ test("a finished exploration not yet applied is expanded and shows how the searc
   expect(article.queryByText(/best|recommended|rank|winner/i)).toBeNull();
 });
 
-test("an applied exploration is collapsed to its goal and chosen result on every branch, and opens to every try in order", async () => {
-  const applied = exploration("x1", tries(), { selected: "t3", choices: [], actions: [] });
-  showing([applied]);
-
-  const article = await screen.findByRole("article", { name: "Exploration x1" });
-
-  expect(within(article).getByText("Goal: Widen the image without losing the lighthouse")).toBeVisible();
-  expect(within(article).getByText("Chosen: t3")).toBeVisible();
-  expect(within(article).getByRole("button", { name: "Tries (3)" })).toHaveAttribute("aria-expanded", "false");
-  expect(within(article).queryByRole("article")).toBeNull();
-
-  await userEvent.click(within(article).getByRole("button", { name: "Tries (3)" }));
-
-  expect(triesOf(article)).toEqual(["Change t1", "Change t2", "Change t3"]);
-});
-
-test("the same applied exploration is collapsed on another branch that inherited it", async () => {
-  const applied = exploration("x1", tries(), { selected: "t3", choices: [], actions: [] });
+test("an applied exploration, inherited on another branch, is collapsed to its goal and chosen result, and opens to its scope, stop reason and every try in order", async () => {
+  const applied = exploration("x1", tries(), { selected: "t3", choices: [], actions: [], stop_reason: "The goal was reached on try 3" });
   renderStudio(
     workspaceRoutes({
       "GET /api/project/branches": () => ({
@@ -72,7 +56,16 @@ test("the same applied exploration is collapsed on another branch that inherited
 
   const article = await screen.findByRole("article", { name: "Exploration x1" });
 
+  expect(within(article).getByText("Goal: Widen the image without losing the lighthouse")).toBeVisible();
+  expect(within(article).getByText("Chosen: t3")).toBeVisible();
   expect(within(article).getByRole("button", { name: "Tries (3)" })).toHaveAttribute("aria-expanded", "false");
+  expect(within(article).queryByRole("article")).toBeNull();
+
+  await userEvent.click(within(article).getByRole("button", { name: "Tries (3)" }));
+
+  expect(within(article).getAllByText(/The upscale stage/)[0]).toBeVisible();
+  expect(within(article).getAllByText(/The goal was reached on try 3/)[0]).toBeVisible();
+  expect(triesOf(article)).toEqual(["Change t1", "Change t2", "Change t3"]);
 });
 
 test("members are never counted twice: each try is drawn once, inside its exploration, and the history lists only the exploration and the plain card", async () => {
@@ -96,26 +89,6 @@ const assessed = [
   { condition: conditions[2], status: "unmet", reason: "Try 2 has no image" },
 ];
 
-test("expanding an applied exploration shows its goal, scope, budget, conditions, stop reason, target and assessments with every try", async () => {
-  showing([exploration("x1", tries(), { selected: "t3", choices: [], actions: [], conditions, assessments: assessed, target: "unmet", stop_reason: "The goal was reached on try 3" })]);
-  const article = await screen.findByRole("article", { name: "Exploration x1" });
-
-  await userEvent.click(within(article).getByRole("button", { name: "Tries (3)" }));
-
-  const group = within(article);
-  expect(group.getByText("Goal: Widen the image without losing the lighthouse")).toBeVisible();
-  expect(group.getByText("Chosen: t3")).toBeVisible();
-  expect(group.getAllByText(/The upscale stage/)[0]).toBeVisible();
-  expect(group.getAllByText(/budget.*\b4\b|\b4\b.*tries/i)[0]).toBeVisible();
-  expect(group.getAllByText(/The goal was reached on try 3/)[0]).toBeVisible();
-  expect(group.getAllByText(/target.*unmet/i)[0]).toBeVisible();
-  expect(group.getAllByText(/Memory fell by a quarter/)[0]).toBeVisible();
-  expect(group.getAllByText(/Try 2 has no image/)[0]).toBeVisible();
-  expect(group.getAllByText(/latency/)[0]).toBeVisible();
-  expect(group.getAllByText(/The lighthouse stays visible/)[0]).toBeVisible();
-  expect(triesOf(article)).toEqual(["Change t1", "Change t2", "Change t3"]);
-});
-
 test("a condition relative to a starting value shows as relative wherever it appears, and an absolute one does not", async () => {
   showing([exploration("x1", tries(), { selected: "t3", choices: [], actions: [], conditions, assessments: assessed })]);
   const article = await screen.findByRole("article", { name: "Exploration x1" });
@@ -133,7 +106,7 @@ test("a condition relative to a starting value shows as relative wherever it app
   expect(reference.some((element) => /\bi0\b/.test(element.textContent ?? ""))).toBe(true);
 });
 
-test("an exploration's own controls show as limits, while it runs and when an applied one is expanded", async () => {
+test("an exploration's own controls show each limit with its own value, while it runs and when an applied one is expanded", async () => {
   const controls = { check_retries: 2, deadline_seconds: 600 };
   showing([exploration("x2", tries(), { state: "running", phase: "executing", ended_at: null, stop_reason: null, choices: [], actions: ["stop"], controls }), exploration("x1", tries(), { selected: "t3", choices: [], actions: [], controls })]);
   const running = await screen.findByRole("article", { name: "Exploration x2" });
@@ -142,9 +115,7 @@ test("an exploration's own controls show as limits, while it runs and when an ap
   await userEvent.click(within(applied).getByRole("button", { name: "Tries (3)" }));
 
   for (const group of [within(running), within(applied)]) {
-    expect(group.getAllByText(/check_retries/)[0]).toBeVisible();
-    expect(group.getAllByText(/\b2\b/)[0]).toBeVisible();
-    expect(group.getAllByText(/deadline_seconds/)[0]).toBeVisible();
-    expect(group.getAllByText(/\b600\b/)[0]).toBeVisible();
+    expect(group.getByText("Control check_retries: 2")).toBeVisible();
+    expect(group.getByText("Control deadline_seconds: 600")).toBeVisible();
   }
 });

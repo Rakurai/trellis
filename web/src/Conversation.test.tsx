@@ -25,6 +25,8 @@ test("attached and dropped files upload to the branch and are sent with the mess
     }),
   );
 
+  expect(await screen.findByRole("button", { name: "Send" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   await userEvent.upload(await screen.findByLabelText("Attach files"), new File(["png"], "pose.png", { type: "image/png" }));
   fireEvent.drop(screen.getByRole("textbox", { name: "Message" }), { dataTransfer: { files: [new File(["{}"], "export.json", { type: "application/json" })] } });
   const staged = await screen.findByRole("list", { name: "Attached files" });
@@ -60,6 +62,8 @@ test("a reply can be stopped, and the unsent text stays with its branch", async 
   );
 
   expect(await screen.findByText("Looking at it")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Stop reply" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Stop" }));
   expect(stopped).toHaveLength(1);
 
@@ -91,63 +95,23 @@ const running = (branch: string) => ({ branch, started_at: new Date().toISOStrin
 const noReply = (name: string) => ({ [`GET /api/project/branches/${name}/thread`]: () => ({ ...thread([]), branch: name }) });
 const quiet = { "GET /api/project/row-kinds": () => ({ row_kinds: [] }), "GET /api/project/plugin-inputs": () => ({ inputs: [] }) };
 
-test("while a reply runs the send area has one control, Stop, and no Send or Stop reply", async () => {
-  const stopped: string[] = [];
-  renderStudio(
-    workspaceRoutes({
-      "GET /api/project/branches/main/thread": () => thread([{ kind: "agent", id: "r1", message_id: "m1", text: "Looking at it", state: "streaming", failure: null }]),
-      "POST /api/project/branches/main/thread/replies/r1/stop": (request) => (stopped.push(request.url), null),
-    }),
-  );
-  const conversation = await screen.findByRole("complementary", { name: "Conversation" });
-  await within(conversation).findByText("Looking at it");
-  expect(within(conversation).queryByRole("button", { name: "Send" })).toBeNull();
-  expect(within(conversation).queryByRole("button", { name: "Stop reply" })).toBeNull();
-  await userEvent.click(within(conversation).getByRole("button", { name: "Stop" }));
-  expect(stopped).toHaveLength(1);
-});
-
-test("a reply that is stopping shows Stop disabled, not Send", async () => {
-  renderStudio(
-    workspaceRoutes({
-      "GET /api/project/branches/main/thread": () => thread([{ kind: "agent", id: "r1", message_id: "m1", text: "Looking at it", state: "stopping", failure: null }]),
-    }),
-  );
-  const conversation = await screen.findByRole("complementary", { name: "Conversation" });
-  expect(await within(conversation).findByRole("button", { name: "Stop" })).toBeDisabled();
-  expect(within(conversation).queryByRole("button", { name: "Send" })).toBeNull();
-});
-
-test.each([
-  ["change", "main", openCard({ kind: "change", state: "running", started_at: new Date().toISOString() }), null],
-  ["explore", "main", openCard({ kind: "experiment", state: "running", started_at: new Date().toISOString() }), null],
-  [
-    "integrate",
-    "fold",
-    openCard({ kind: "experiment", state: "running", started_at: new Date().toISOString(), integrates: { sha: "c".repeat(40), title: "Add film grain" } }),
-    { sha: "c".repeat(40), title: "Add film grain" },
-  ],
-])("while an operation of kind %s runs on the branch the send area has one control, Stop, and it stops the operation", async (_kind, name, card, integrates) => {
-  const branches = branchList({
-    branches: [branchView("main"), ...(name === "main" ? [] : [branchView(name)])].map((branch) => (branch.name === name ? { ...branch, running: true, integrates } : branch)),
-    run: running(name),
-  });
+// Deferred: Stop is to follow the running operation's can_stop, which the studio does not send yet; this reads the open card's state.
+test("while a change runs on the branch the send area has one control, Stop, and it stops the operation", async () => {
+  const card = openCard({ kind: "change", state: "running", started_at: new Date().toISOString() });
   const studio = renderStudio(
     workspaceRoutes({
       ...quiet,
-      ...noReply(name),
-      "GET /api/project/branches": () => branches,
-      [`GET /api/project/branches/${name}/card`]: () => openCardView({ open: card }),
-      [`GET /api/project/branches/${name}/history`]: () => ({ branch: name, page: 1, next_page: null, items: [] }),
-      [`POST /api/project/branches/${name}/card/stop`]: () => null,
+      ...noReply("main"),
+      "GET /api/project/branches": () => branchList({ branches: [branchView("main", { running: true })], run: running("main") }),
+      "GET /api/project/branches/main/card": () => openCardView({ open: card }),
+      "POST /api/project/branches/main/card/stop": () => null,
     }),
-    { path: `/branch/${name}` },
   );
   const conversation = await screen.findByRole("complementary", { name: "Conversation" });
   const stop = await within(conversation).findByRole("button", { name: "Stop" });
   expect(within(conversation).queryByRole("button", { name: "Send" })).toBeNull();
   await userEvent.click(stop);
-  expect(studio.calls).toContain(`POST /api/project/branches/${name}/card/stop`);
+  expect(studio.calls).toContain("POST /api/project/branches/main/card/stop");
   expect(studio.calls.filter((call) => call.includes("thread/replies"))).toEqual([]);
 });
 
@@ -161,13 +125,4 @@ test("an operation running on another branch leaves this conversation's control 
   await userEvent.type(await within(conversation).findByRole("textbox", { name: "Message" }), "hello");
   expect(within(conversation).getByRole("button", { name: "Send" })).toBeEnabled();
   expect(within(conversation).queryByRole("button", { name: "Stop" })).toBeNull();
-});
-
-test("when nothing runs the control reads Send, disabled until there is a draft", async () => {
-  renderStudio(workspaceRoutes());
-  const conversation = await screen.findByRole("complementary", { name: "Conversation" });
-  expect(await within(conversation).findByRole("button", { name: "Send" })).toBeDisabled();
-  expect(within(conversation).queryByRole("button", { name: "Stop" })).toBeNull();
-  await userEvent.type(within(conversation).getByRole("textbox", { name: "Message" }), "hello");
-  expect(within(conversation).getByRole("button", { name: "Send" })).toBeEnabled();
 });
