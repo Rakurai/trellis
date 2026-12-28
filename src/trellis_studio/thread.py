@@ -31,6 +31,7 @@ from trellis_studio.agent.runtime import (
     ReplyRequest,
     SessionStarted,
     TextDelta,
+    safe_detail,
 )
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.errors import ErrorKind, StudioError
@@ -67,6 +68,8 @@ class Failure(BaseModel):
     kind: FailureKind
     what_failed: str
     what_still_works: str
+    detail: str | None = None
+    """The agent runtime's actual error text, credentials removed."""
 
 
 class OperatorEntry(BaseModel):
@@ -175,6 +178,7 @@ class ReplyFailed(BaseModel):
     kind: Literal["reply_failed"] = "reply_failed"
     reply_id: str
     failure: FailureKind
+    detail: str | None = None
 
 
 ReplyEnd = ReplyCompleted | ReplyInterrupted | ReplyFailed
@@ -273,9 +277,11 @@ def _state(reply_id: str, reply: _ReplyBuilder, live: set[str]) -> tuple[ReplySt
             return ReplyState.COMPLETED, None
         case ReplyInterrupted():
             return ReplyState.STOPPED, None
-        case ReplyFailed(failure=kind):
+        case ReplyFailed(failure=kind, detail=detail):
             what_failed, what_still_works = _FAILURE_TEXT[kind]
-            return ReplyState.FAILED, Failure(kind=kind, what_failed=what_failed, what_still_works=what_still_works)
+            return ReplyState.FAILED, Failure(
+                kind=kind, what_failed=what_failed, what_still_works=what_still_works, detail=detail
+            )
     if reply_id not in live:
         return ReplyState.PARTIAL, None
     return (ReplyState.STOPPING if reply.stop_requested else ReplyState.STREAMING), None
@@ -642,8 +648,8 @@ class Thread:
                     return ReplyCompleted(reply_id=reply_id)
                 case Interrupted():
                     return ReplyInterrupted(reply_id=reply_id)
-                case Failed(kind=kind):
-                    return ReplyFailed(reply_id=reply_id, failure=kind)
+                case Failed(kind=kind, detail=detail):
+                    return ReplyFailed(reply_id=reply_id, failure=kind, detail=detail)
 
     async def _interrupt(self, reply_id: str, reply: AgentReply) -> None:
         """The outcome arrives as the runtime's own event, so a failure to ask only leaves the reply running."""
@@ -653,9 +659,11 @@ class Thread:
             logger.warning("Reply %s could not be interrupted: %s", reply_id, type(error).__name__)
 
     def _runtime_failed(self, reply_id: str, error: Exception) -> ReplyFailed:
-        """Only the class of a runtime error is kept: its text can echo content."""
+        """The log keeps only the class; the operator sees the error's text with credentials removed."""
         logger.warning("Reply %s failed in the runtime: %s", reply_id, type(error).__name__)
-        return ReplyFailed(reply_id=reply_id, failure=FailureKind.REPLY_FAILED)
+        text = str(error).strip()
+        detail = safe_detail(f"{type(error).__name__}: {text}" if text else type(error).__name__)
+        return ReplyFailed(reply_id=reply_id, failure=FailureKind.REPLY_FAILED, detail=detail)
 
     async def _establish_session(self) -> None:
         async with self._lock:

@@ -9,6 +9,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -16,6 +17,7 @@ from trellis_studio.agent.arguments import (
     ListCardsArguments,
     ReadAttachmentArguments,
     ReadCardArguments,
+    ReadFormArguments,
     ReadImageArguments,
     ReadWorkflowArguments,
     WriteCardArguments,
@@ -26,6 +28,7 @@ from trellis_studio.agent.operations import (
     LIST_CARDS,
     READ_ATTACHMENT,
     READ_CARD,
+    READ_FORM,
     READ_IMAGE,
     READ_WORKFLOW,
     WRITE_CARD,
@@ -118,6 +121,9 @@ class StudioOperations:
     async def read_attachment(self, arguments: object) -> OperationResult:
         return await self._run(READ_ATTACHMENT, arguments, ReadAttachmentArguments, self._read_attachment)
 
+    async def read_form(self, arguments: object) -> OperationResult:
+        return await self._run(READ_FORM, arguments, ReadFormArguments, self._read_form)
+
     async def write_card(self, arguments: object) -> OperationResult:
         return await self._run(WRITE_CARD, arguments, WriteCardArguments, self._write_card)
 
@@ -191,10 +197,10 @@ class StudioOperations:
     async def _read_image(self, wanted: ReadImageArguments) -> OperationResult:
         item = await asyncio.to_thread(self._iterations.item, wanted.id)
         if isinstance(item, Exploration):
-            return refused(Refusal.INVALID_INPUT, f"{wanted.id} is an exploration. Ask for one of its tries by id.")
-        files = [
-            str(Path(run.output_dir) / name) for run in item.runs for sample in run.samples for name in sample.files
-        ]
+            runs = ([item.baseline] if item.baseline is not None else []) + [r for t in item.tries for r in t.runs]
+        else:
+            runs = item.runs
+        files = [str(Path(run.output_dir) / name) for run in runs for sample in run.samples for name in sample.files]
         if not 0 <= wanted.n < len(files):
             return refused(Refusal.NOT_FOUND, f"{wanted.id} has no file number {wanted.n}.")
         path = files[wanted.n]
@@ -218,8 +224,24 @@ class StudioOperations:
         page = _page(view.name, content.decode(errors="replace"), wanted.offset)
         return page if page.refused else _done({"kind": "text", **page.content})
 
+    async def _read_form(self, wanted: ReadFormArguments) -> OperationResult:
+        await asyncio.to_thread(self._branches.require, self._branch)
+        form = await asyncio.to_thread(self._open_cards.form, self._branch, wanted.action)
+        return _done({"kind": "form", "action": wanted.action, "form": form})
+
     async def _write_card(self, wanted: WriteCardArguments) -> OperationResult:
         files = [FileRef(attachment=f.attachment_id, input=f.input) for f in wanted.files]
+        explore: dict[str, Any] = {
+            name: value
+            for name, value in (
+                ("goal", wanted.goal),
+                ("scope", wanted.scope),
+                ("max_tries", wanted.max_tries),
+                ("first_idea", wanted.first_idea),
+                ("objective", wanted.objective),
+            )
+            if value is not None
+        }
         card = await asyncio.to_thread(
             self._open_cards.write,
             self._branch,
@@ -231,5 +253,7 @@ class StudioOperations:
             wanted.summaries,
             wanted.controls,
             wanted.reference,
+            kind=wanted.kind,
+            **explore,
         )
         return _done({"kind": "written", "card": card.model_dump(mode="json")})

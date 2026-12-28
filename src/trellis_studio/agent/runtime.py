@@ -1,5 +1,7 @@
 """The agent boundary: Trellis's own vocabulary for a Studio Agent reply, free of any SDK type."""
 
+import os
+import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from enum import StrEnum
@@ -9,8 +11,35 @@ from typing import Protocol
 from trellis_studio.agent.operations import AgentOperations
 
 
+_SECRET_VARIABLES = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+)
+_SECRET_SHAPES = re.compile(
+    r"(sk-[A-Za-z0-9_\-]{8,}|Bearer\s+[A-Za-z0-9._~+/=\-]{8,}"
+    r"|(?i:(?:api[_-]?key|token|secret|authorization|password)\s*[=:]\s*)\S+)"
+)
+_MAX_DETAIL = 2000
+
+
+def safe_detail(text: str | None) -> str | None:
+    """The runtime's own error text for the operator, with credentials removed and the length bounded."""
+    if text is None or not text.strip():
+        return None
+    shown = text.strip()
+    for name in _SECRET_VARIABLES:
+        value = os.environ.get(name)
+        if value:
+            shown = shown.replace(value, "[hidden]")
+    shown = _SECRET_SHAPES.sub("[hidden]", shown)
+    return shown if len(shown) <= _MAX_DETAIL else shown[:_MAX_DETAIL] + "…"
+
+
 class FailureKind(StrEnum):
-    """Why a reply failed, classified at the adapter so no provider or runner text crosses this boundary."""
+    """Why a reply failed, classified at the adapter. The runtime's error text travels beside it, credentials removed."""
 
     RUNTIME_UNAVAILABLE = "runtime_unavailable"
     REPLY_FAILED = "reply_failed"
@@ -77,6 +106,8 @@ class Interrupted:
 @dataclass(frozen=True)
 class Failed:
     kind: FailureKind
+    detail: str | None = None
+    """The runtime's actual error text, already passed through `safe_detail`."""
 
 
 ReplyEvent = SessionStarted | TextDelta | Completed | Interrupted | Failed
