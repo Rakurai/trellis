@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plugins
+         * @description The plugins Optimus can start a project with, with no project open; the first is the default.
+         */
+        get: operations["list_plugins_api_plugins_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -518,6 +538,20 @@ export interface components {
             /** Parent */
             parent?: string | null;
         };
+        /**
+         * CreateRequest
+         * @description What the operator gives to create a project.
+         */
+        CreateRequest: {
+            /** Directory */
+            directory: string;
+            /** Name */
+            name?: string | null;
+            /** Plugin */
+            plugin?: string | null;
+            /** Initial Artifact */
+            initial_artifact?: string | null;
+        };
         /** DirectoryRequest */
         DirectoryRequest: {
             /** Directory */
@@ -572,7 +606,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "output_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "draft_invalid";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "output_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "draft_invalid";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -975,6 +1009,13 @@ export interface components {
             /** Run */
             run?: string | null;
         };
+        /** PluginList */
+        PluginList: {
+            /** Plugins */
+            plugins: string[];
+            /** Default */
+            default: string;
+        };
         /** Predicate */
         Predicate: {
             /** Comparator */
@@ -1359,6 +1400,53 @@ export interface operations {
             };
         };
     };
+    list_plugins_api_plugins_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     create_api_projects_post: {
         parameters: {
             query?: never;
@@ -1368,7 +1456,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DirectoryRequest"];
+                "application/json": components["schemas"]["CreateRequest"];
             };
         };
         responses: {

@@ -31,7 +31,14 @@ from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.open_card import DraftEdit, OpenCard, OpenCards, Verdict
 from trellis_studio.optimus import Optimus, RunResult
 from trellis_studio.project_git import ProjectGit
-from trellis_studio.project_store import HeldProject, ProjectView, create_project, open_project, state_directory
+from trellis_studio.project_store import (
+    CreateRequest,
+    HeldProject,
+    ProjectView,
+    create_project,
+    open_project,
+    state_directory,
+)
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.thread import MessageAccepted, StopAccepted, ThreadView
 from trellis_studio.watcher import Events, stream, watch
@@ -48,7 +55,7 @@ _STATUS = {
     ErrorKind.INVALID_DIRECTORY: 422,
     ErrorKind.DIRECTORY_MISSING: 404,
     ErrorKind.DIRECTORY_UNREADABLE: 422,
-    ErrorKind.NOT_A_TRELLIS_PROJECT: 422,
+    ErrorKind.NOT_A_PROJECT: 422,
     ErrorKind.PROJECT_OPEN_ELSEWHERE: 409,
     ErrorKind.START_REFUSED: 422,
     ErrorKind.OPTIMUS_UNAVAILABLE: 502,
@@ -87,6 +94,11 @@ class StudioView(BaseModel):
     suggested_directory: str
     missing_settings: list[str]
     """Environment variables the Studio Agent and the builder need that are not set."""
+
+
+class PluginList(BaseModel):
+    plugins: list[str]
+    default: str
 
 
 class DirectoryRequest(BaseModel):
@@ -215,9 +227,9 @@ def create_app(
         startup_directory = str(project_path) if project_path else read_last_project(home)
         if startup_directory is not None:
             try:
-                await hold("Open", startup_directory, open_project)
+                await hold("Open", startup_directory, open_directory)
             except StudioError as error:
-                open_failure = ErrorBody(kind=error.kind, message=error.message)
+                open_failure = ErrorBody(kind=error.kind, message=error.message, optimus=error.optimus)
         try:
             yield
         finally:
@@ -230,6 +242,9 @@ def create_app(
 
     app = FastAPI(title="Trellis Studio", lifespan=lifespan)
     app.add_middleware(LoopbackOnlyMiddleware)
+
+    async def open_directory(directory: str) -> HeldProject:
+        return await open_project(directory, optimus)
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
@@ -296,6 +311,15 @@ def create_app(
             missing_settings=list(configured.missing),
         )
 
+    @app.get(
+        "/api/plugins",
+        responses=_declared_failures(ErrorKind.RECORD_REFUSED, ErrorKind.OPTIMUS_UNAVAILABLE, optimus=True),
+    )
+    async def list_plugins() -> PluginList:
+        """The plugins Optimus can start a project with, with no project open; the first is the default."""
+        listed = await asyncio.to_thread(optimus.plugins)
+        return PluginList(plugins=listed, default=listed[0])
+
     @app.post(
         "/api/projects",
         status_code=201,
@@ -303,13 +327,14 @@ def create_app(
             ErrorKind.DIRECTORY_NOT_EMPTY,
             ErrorKind.INVALID_DIRECTORY,
             ErrorKind.START_REFUSED,
+            ErrorKind.RECORD_REFUSED,
             ErrorKind.OPTIMUS_UNAVAILABLE,
             ErrorKind.PROJECT_ALREADY_OPEN,
         ),
     )
-    async def create(request: DirectoryRequest) -> ProjectView:
-        async def acquire(directory: str) -> HeldProject:
-            return await create_project(directory, optimus.start)
+    async def create(request: CreateRequest) -> ProjectView:
+        async def acquire(_: str) -> HeldProject:
+            return await create_project(request, optimus)
 
         return await hold("Create", request.directory, acquire)
 
@@ -318,14 +343,15 @@ def create_app(
         responses=_declared_failures(
             ErrorKind.DIRECTORY_MISSING,
             ErrorKind.DIRECTORY_UNREADABLE,
-            ErrorKind.NOT_A_TRELLIS_PROJECT,
+            ErrorKind.NOT_A_PROJECT,
+            ErrorKind.RECORD_REFUSED,
             ErrorKind.INVALID_DIRECTORY,
             ErrorKind.PROJECT_OPEN_ELSEWHERE,
             ErrorKind.PROJECT_ALREADY_OPEN,
         ),
     )
     async def open_existing(request: DirectoryRequest) -> ProjectView:
-        return await hold("Open", request.directory, open_project)
+        return await hold("Open", request.directory, open_directory)
 
     @app.get(
         "/api/project/branches",

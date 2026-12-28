@@ -21,6 +21,7 @@ export type AttachmentView = Schemas["AttachmentView"];
 export const MAIN = "main";
 
 export const studioKey = ["studio"] as const;
+export const pluginsKey = ["plugins"] as const;
 export const branchesKey = ["branches"] as const;
 export const cardsKey = (branch: string) => ["cards", branch] as const;
 export const threadKey = (branch: string) => ["thread", branch] as const;
@@ -45,6 +46,16 @@ export function unwrap<T>(result: { data?: T; error?: unknown }, fallback: strin
 export function useStudio() {
   const api = useApi();
   return useQuery({ queryKey: studioKey, queryFn: async () => unwrap(await api.GET("/api/studio"), "The studio did not answer.") });
+}
+
+/** The plugins Optimus can start a project with, read when `enabled`; the first is the default. */
+export function usePlugins(enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: pluginsKey,
+    enabled,
+    queryFn: async () => unwrap(await api.GET("/api/plugins"), "The studio could not list the plugins."),
+  });
 }
 
 export function useBranches() {

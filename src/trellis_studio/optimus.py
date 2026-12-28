@@ -15,6 +15,7 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from trellis_studio.errors import ErrorKind, OptimusFailure, StudioError
+from trellis_studio.project_documents import Project, read_plugins, read_project
 from trellis_studio.settings import Settings
 
 LOCK = Path(".clo-worktrees") / "run.lock"
@@ -40,6 +41,15 @@ class ErrorDocument(OptimusFailure):
     lesson: str | None = None
     last_durable: Durable | None = None
     details: dict[str, Any] | None = None
+
+
+class StartRequest(BaseModel):
+    """The caller contract's StartRequest: the folder to make a project, its name, plugin and optional artifact."""
+
+    folder: str
+    name: str
+    plugin: str
+    initial_artifact: str | None = None
 
 
 class IntegrateResult(BaseModel):
@@ -179,9 +189,44 @@ class Optimus:
             raise StudioError(kind, reported.message if reported else f"{command[0]} exited {done.returncode}.")
         return done.stdout
 
-    def start(self, directory: Path, name: str) -> None:
-        command = [self._settings.clo, "start", "--platform", "comfy-opt", "--project", name, "-o", "json"]
-        self._run(command, directory, ErrorKind.START_REFUSED)
+    def _project(self, document: str, command: str) -> Project:
+        try:
+            return read_project(json.loads(document))
+        except ValueError as error:
+            message = f"clo {command} printed a Project Trellis cannot read: {error}"
+            raise StudioError(ErrorKind.RECORD_REFUSED, message) from error
+
+    def status(self, directory: Path) -> Project:
+        """`clo status --project <directory>`: the Project Optimus finds there. A folder that is no project is
+        `NOT_A_PROJECT`; any other refusal keeps Optimus's code and message."""
+        command = [self._settings.clo, "status", "--project", str(directory), "--output", "json"]
+        try:
+            out = self._run(command, directory, ErrorKind.RECORD_REFUSED, documented=True)
+        except StudioError as error:
+            if error.optimus is not None and error.optimus.code == "NOT_A_PROJECT":
+                raise StudioError(ErrorKind.NOT_A_PROJECT, error.message, error.optimus) from error
+            raise
+        return self._project(out, "status")
+
+    def start(self, request: StartRequest) -> Project:
+        """`clo start --request -`: make the folder a project and answer with its Project."""
+        command = [self._settings.clo, "start", "--request", "-", "--output", "json"]
+        out = self._run(
+            command, Path(request.folder), ErrorKind.START_REFUSED, stdin=request.model_dump_json(), documented=True
+        )
+        return self._project(out, "start")
+
+    def plugins(self) -> list[str]:
+        """The plugins `clo schema` offers for `start`, in Optimus's order, read outside any project."""
+        command = [self._settings.clo, "schema", "--request", "-", "--output", "json"]
+        out = self._run(
+            command, Path.home(), ErrorKind.RECORD_REFUSED, stdin=json.dumps({"action": "start"}), documented=True
+        )
+        try:
+            return read_plugins(json.loads(out))
+        except ValueError as error:
+            message = f"clo schema printed a start form Trellis cannot read: {error}"
+            raise StudioError(ErrorKind.RECORD_REFUSED, message) from error
 
     def integrate(self, project: Path, branch: str, into: str, message: str) -> IntegrateResult:
         """Squash `branch` into `into` and delete it. Optimus's refusals reach the caller in its own words."""

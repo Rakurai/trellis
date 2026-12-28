@@ -17,6 +17,9 @@ test("the operator creates a project, describes a picture, submits the card and 
 
   await page.goto(studio.url);
   await page.getByRole("textbox", { name: "Project directory" }).fill(join(studio.scratch, "lighthouse"));
+  // The name follows the folder's; the plugin is the first Optimus lists.
+  await expect(page.getByRole("textbox", { name: "Project name" })).toHaveValue("lighthouse");
+  await expect(page.getByRole("combobox", { name: "Plugin" })).toHaveValue("example-image");
   await page.getByRole("button", { name: "Create project" }).click();
 
   const sidebar = page.getByRole("navigation", { name: "Project sidebar" });

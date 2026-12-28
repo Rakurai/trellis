@@ -23,6 +23,55 @@
         }
       }
     },
+    "/api/plugins": {
+      "get": {
+        "summary": "List Plugins",
+        "description": "The plugins Optimus can start a project with, with no project open; the first is the default.",
+        "operationId": "list_plugins_api_plugins_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects": {
       "post": {
         "summary": "Create",
@@ -31,7 +80,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DirectoryRequest"
+                "$ref": "#/components/schemas/CreateRequest"
               }
             }
           },
@@ -1980,6 +2029,53 @@
         ],
         "title": "CreateBranchRequest"
       },
+      "CreateRequest": {
+        "properties": {
+          "directory": {
+            "type": "string",
+            "title": "Directory"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "plugin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plugin"
+          },
+          "initial_artifact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Artifact"
+          }
+        },
+        "type": "object",
+        "required": [
+          "directory"
+        ],
+        "title": "CreateRequest",
+        "description": "What the operator gives to create a project."
+      },
       "DirectoryRequest": {
         "properties": {
           "directory": {
@@ -2129,7 +2225,7 @@
           "no_project_open",
           "directory_missing",
           "directory_unreadable",
-          "not_a_trellis_project",
+          "not_a_project",
           "project_open_elsewhere",
           "start_refused",
           "optimus_unavailable",
@@ -3367,6 +3463,27 @@
         ],
         "title": "OptimusFailure",
         "description": "What Optimus's own error document said besides its message, which stays the error's message. The vocabularies\nare open strings: Optimus may add to them. The caller contract's Error has a code and the item and run it names, and\nno category, stage or guidance: those stay empty."
+      },
+      "PluginList": {
+        "properties": {
+          "plugins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Plugins"
+          },
+          "default": {
+            "type": "string",
+            "title": "Default"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plugins",
+          "default"
+        ],
+        "title": "PluginList"
       },
       "Predicate": {
         "properties": {

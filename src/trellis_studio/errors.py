@@ -12,7 +12,7 @@ class ErrorKind(StrEnum):
     NO_PROJECT_OPEN = "no_project_open"
     DIRECTORY_MISSING = "directory_missing"
     DIRECTORY_UNREADABLE = "directory_unreadable"
-    NOT_A_TRELLIS_PROJECT = "not_a_trellis_project"
+    NOT_A_PROJECT = "not_a_project"
     PROJECT_OPEN_ELSEWHERE = "project_open_elsewhere"
     START_REFUSED = "start_refused"
     OPTIMUS_UNAVAILABLE = "optimus_unavailable"
