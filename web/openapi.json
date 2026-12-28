@@ -1753,6 +1753,16 @@
       },
       "BranchList": {
         "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectActivity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "default_branch": {
             "type": "string",
             "title": "Default Branch"
@@ -1809,6 +1819,11 @@
               }
             ],
             "title": "Current"
+          },
+          "has_initial_artifact": {
+            "type": "boolean",
+            "title": "Has Initial Artifact",
+            "default": false
           },
           "default": {
             "type": "boolean",
@@ -3288,6 +3303,29 @@
         ],
         "title": "Problem",
         "description": "One error of Optimus's verdict and the form field the studio resolves it to."
+      },
+      "ProjectActivity": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation"
+          },
+          "on": {
+            "type": "string",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch",
+          "operation",
+          "on"
+        ],
+        "title": "ProjectActivity"
       },
       "ProjectView": {
         "properties": {

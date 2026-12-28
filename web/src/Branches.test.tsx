@@ -59,3 +59,17 @@ test("a branch address that is not in the tree goes to the default branch", asyn
   renderStudio(routes(), { path: "/branch/gone" });
   await waitFor(() => expect(window.location.pathname).toBe("/branch/trunk"));
 });
+
+test("the sidebar shows the starting workflow and an operation Optimus reports on open", async () => {
+  renderStudio({
+    ...routes(),
+    "GET /api/project/branches": () => ({
+      ...branchTree([treeBranch("trunk", { default: true, current: null, has_initial_artifact: true, running: true })], "trunk"),
+      activity: { operation: "change", on: "i1", branch: "trunk" },
+    }),
+  }, { path: "/branch/trunk" });
+
+  expect(await screen.findByText("Current workflow: starting artifact")).toBeVisible();
+  expect(screen.getByText("Running change on i1 (trunk)")).toBeVisible();
+  expect(screen.queryByText("No workflow yet")).toBeNull();
+});

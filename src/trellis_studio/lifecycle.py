@@ -41,8 +41,9 @@ class Lifecycle:
         self._open_cards = open_cards
         self._optimus = optimus
 
-    def views(self, running: RunningView | None) -> list[BranchView]:
+    def views(self, running: RunningView | None, reported_branch: str | None = None) -> list[BranchView]:
         """The branches, each with whether Approve is offered on it."""
+        self._branches.ensure_current()
         answer = self._branches.answer
         views = []
         integrable = "integrate" in self._branches.actions(answer.default_branch)
@@ -50,7 +51,7 @@ class Lifecycle:
             name = listed.name
             integrates = self._branches.integrates(name)
             has_images, failure = False, None
-            if integrates is not None and running is None and integrable:
+            if integrates is not None and running is None and answer.running is None and integrable:
                 try:
                     has_images = self._has_images(name)
                 except StudioError as error:
@@ -60,10 +61,11 @@ class Lifecycle:
                     name=name,
                     origin=None if listed.from_ is None else OriginView(**listed.from_.model_dump()),
                     current=listed.current or None,
+                    has_initial_artifact=answer.initial_artifact is not None,
                     default=name == answer.default_branch,
                     integrates=integrates,
                     actions=listed.actions,
-                    running=running is not None and running.branch == name,
+                    running=(running.branch if running else reported_branch) == name,
                     approvable=has_images,
                     approve_failure=failure,
                 )

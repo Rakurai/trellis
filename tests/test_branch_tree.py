@@ -15,7 +15,7 @@ from branch_support import branch_named
 from card_support import agent_writes, draft_arguments, submit, wait_for_state
 from clo_support import FakeClo, wait_until
 from conftest import make_project
-from contract_documents import branch_document, project_document
+from contract_documents import World, branch_document, project_document
 from fake_agent import FakeAgent
 from studio_server import Studio
 from thread_support import attach, branch_path, entries, send
@@ -125,3 +125,21 @@ def test_status_is_read_when_the_project_opens_and_again_when_the_studios_own_ch
     made = json.loads((fake_clo.directory / "made.json").read_text())["iterations"]["main"][-1]["id"]
     wait_until(lambda: branch_named(studio.http, "main")["current"] == made, "the tree to show the new current")
     assert len(fake_clo.calls("clo", "status")) > 1
+
+
+def test_an_operation_already_running_on_open_is_shown_without_a_local_process(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    folder = tmp_path / "project"
+    folder.mkdir()
+    running = {"operation": "change", "on": "i1", "can_stop": False}
+    status = project_document(folder, [branch_document("main", actions=())], running=running)
+    item = World(tmp_path / "work").running("i1")
+    fake_clo.script(status=status, documents={"branches": {"main": [item]}})
+    studio = start_server(folder)
+
+    listed = studio.http.get("/api/project/branches").json()
+
+    assert listed["activity"] == {"branch": "main", "operation": "change", "on": "i1"}
+    assert listed["branches"][0]["running"]
+    assert listed["run"] is None

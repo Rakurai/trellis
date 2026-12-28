@@ -452,7 +452,7 @@ def project_document(directory: Path) -> dict[str, Any]:
         actions = ["change", "integrate"] if name == default else ["change", "explore", "discard"]
         branches.append({"name": name, "from": None, "current": items[-1]["id"] if items else None, "actions": actions})
     return {
-        "project": str(directory),
+        "project": manifest.get("project", directory.name),
         "plugin": manifest.get("plugin", manifest.get("platform", "unknown")),
         "initial_artifact": manifest.get("initial_artifact"),
         "watch": str(directory / ".clo-worktrees" / "watch"),

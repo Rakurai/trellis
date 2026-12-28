@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { branchList, branchView, historyPage, openCard, openCardView, refusal, renderStudio, workspaceRoutes } from "./testSupport";
 import type { BranchView } from "./queries";
 
@@ -33,6 +33,7 @@ test("a branch whose actions list change offers Approve & Go", async () => {
   renderStudio(workspaceRoutes({ "GET /api/project/branches": () => branchList({ branches: tree }), ...withDraft("main") }), { path: "/branch/main" });
 
   expect(await screen.findByRole("button", { name: "Approve & Go" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /integrate/i })).toBeNull();
 });
 
 test("when the history of the open branch is not found the page reads the branch list again and goes to the default branch", async () => {
@@ -52,4 +53,15 @@ test("when the history of the open branch is not found the page reads the branch
 
   await waitFor(() => expect(window.location.pathname).toBe("/branch/main"));
   expect(studio.calls.filter((call) => call === "GET /api/project/branches").length).toBeGreaterThan(1);
+});
+
+test("a draft without a readable list of actions offers no Approve & Go", async () => {
+  renderStudio(workspaceRoutes({
+    "GET /api/project/branches": () => refusal(422, "record_refused", "Status unavailable"),
+    ...withDraft("main"),
+  }), { path: "/branch/main" });
+
+  expect(await within(await screen.findByRole("navigation", { name: "Project sidebar" })).findByText("Status unavailable")).toBeVisible();
+  expect(await screen.findByRole("textbox", { name: "What to change" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Approve & Go" })).toBeNull();
 });

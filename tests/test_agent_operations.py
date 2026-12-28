@@ -215,3 +215,17 @@ def test_an_integration_branch_takes_no_card_and_its_empty_card_tells_the_agent_
     assert written.refused and "integration branch" in str(written.content["message"])
     assert read == {"kind": "none", "integrates": {"sha": sha, "title": TITLE}}
     assert open_card(studio.http, "integrate-red") is None
+
+
+def test_before_the_first_card_the_current_workflow_is_the_starting_artifact(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    project = make_project(tmp_path / "project")
+    artifact = project / "seed.json"
+    artifact.write_text('{"seed": 1}')
+    fake_clo.script(status=project_document(project, [branch_document("main")], initial_artifact=str(artifact)))
+    _, reply = replying(start_server, project)
+
+    current = reply.call("read_workflow", {"id": None, "offset": None}).content
+
+    assert current["id"] is None and current["text"] == '{"seed": 1}'

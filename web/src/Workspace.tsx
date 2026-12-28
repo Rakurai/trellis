@@ -20,10 +20,10 @@ export function Workspace({ project, missingSettings }: { project: Project; miss
   const [conversationOpen, setConversationOpen] = useState(true);
   useProjectEvents();
   const branches = useBranches();
-  const view = branches.data?.branches.find((listed) => listed.name === branch);
+  const view = branches.isError ? undefined : branches.data?.branches.find((listed) => listed.name === branch);
   // A branch that is gone (approved, or never there) leaves nothing to show; the default branch Optimus names is always there.
-  if (branches.data && !branches.isFetching && !view) return <Navigate to={`/branch/${branches.data.default_branch}`} replace />;
-  if (!branch) return null;
+  if (!branches.isError && branches.data && !branches.isFetching && !view) return <Navigate to={`/branch/${branches.data.default_branch}`} replace />;
+  if (!branch) return branches.isError ? <Alert severity="error">{branches.error.message}</Alert> : null;
   return (
     <Box sx={{ height: viewportHeight, display: "flex", overflow: "hidden", bgcolor: "#101114" }}>
       <Side

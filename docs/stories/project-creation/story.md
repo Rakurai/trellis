@@ -2,7 +2,7 @@
 
 **Outcome.** The operator creates or opens a project through Optimus, and sees the branch tree, origins, default branch, current workflows and history exactly as Optimus reports them, with the operations Optimus lists for each branch, card and exploration. Trellis keeps only its own data, in `.trellis/`.
 
-**Source.** `plans/roadmap.html` item "Project creation, inspection and history" (`s-project`); PRD B1, B2, K1, P1, P2, R1, R3, T18. Nothing in this feature ran against a real Optimus: Optimus's code on main does not yet serve `status`, `schema`, `start` as the contract defines it, or `--request` transport for the new reads. Acceptance is against the fake `clo`, built from the contract's types, as the card feature's was.
+**Source.** `plans/roadmap.html` item "Project creation, inspection and history" (`s-project`); PRD B1, B2, K1, P1, P2, R1, R3, T18. No tests ran against real Optimus. Acceptance is against the fake `clo`, built from the contract's types, as the card feature's was.
 
 ## Behavior
 

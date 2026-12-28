@@ -38,7 +38,7 @@ from trellis_studio.attachments import Attachments
 from trellis_studio.branches import Branches
 from trellis_studio.errors import StudioError
 from trellis_studio.iteration_documents import Exploration, Iteration
-from trellis_studio.iteration_files import read_item_file
+from trellis_studio.iteration_files import read_artifact, read_item_file
 from trellis_studio.iterations import Iterations
 from trellis_studio.open_card import CardRefused, FileRef, OpenCard, OpenCards, RowEdit
 
@@ -162,7 +162,7 @@ class StudioOperations:
 
     async def _list(self, wanted: ListCardsArguments) -> OperationResult:
         branch = wanted.branch or self._branch
-        self._branches.require(branch)
+        await asyncio.to_thread(self._branches.require, branch)
         page = await asyncio.to_thread(self._iterations.page, branch, 1)
         listing = [_listed(item) for item in page.items]
         return _done({"kind": "cards", "branch": branch, "cards": listing, "has_older": page.next_page is not None})
@@ -180,17 +180,20 @@ class StudioOperations:
     async def _read_workflow(self, wanted: ReadWorkflowArguments) -> OperationResult:
         identifier = wanted.id
         if identifier is None:
-            self._branches.require(self._branch)
-            current = next(b.current for b in self._branches.answer.branches if b.name == self._branch)
-            if current is None:
+            await asyncio.to_thread(self._branches.require, self._branch)
+            identifier = next(b.current for b in self._branches.answer.branches if b.name == self._branch)
+        if identifier is None:
+            initial = self._branches.answer.initial_artifact
+            if initial is None:
                 return refused(Refusal.NOT_FOUND, f"{self._branch} has no workflow yet: it has no card.")
-            identifier = current
-        item = await asyncio.to_thread(self._iterations.item, identifier)
-        if isinstance(item, Exploration):
-            return refused(Refusal.INVALID_INPUT, f"{identifier} is an exploration. Ask for one of its tries by id.")
-        if item.artifact is None:
-            return refused(Refusal.NOT_FOUND, f"{identifier} has no workflow yet: Optimus records none for it.")
-        content, _ = await asyncio.to_thread(read_item_file, item, item.artifact)
+            content, _ = await asyncio.to_thread(read_artifact, Path(initial))
+        else:
+            item = await asyncio.to_thread(self._iterations.item, identifier)
+            if isinstance(item, Exploration):
+                return refused(Refusal.INVALID_INPUT, f"{identifier} is an exploration. Ask for a try by id.")
+            if item.artifact is None:
+                return refused(Refusal.NOT_FOUND, f"{identifier} has no workflow yet: Optimus records none for it.")
+            content, _ = await asyncio.to_thread(read_item_file, item, item.artifact)
         page = _page("", content.decode(errors="replace"), wanted.offset)
         return page if page.refused else _done({"kind": "workflow", "id": identifier, **page.content})
 

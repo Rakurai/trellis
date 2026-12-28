@@ -80,7 +80,7 @@ def _hold(directory: str, path: Path, project: Project) -> HeldProject:
         ) from error
     except OSError as error:
         raise _unreadable(directory) from error
-    return HeldProject(ProjectView(name=path.name, path=str(path)), lock, project)
+    return HeldProject(ProjectView(name=project.project, path=str(path)), lock, project)
 
 
 def _create(request: CreateRequest, optimus: Optimus) -> HeldProject:

@@ -13,6 +13,7 @@ const listStyle = { m: 0, p: 0, listStyle: "none", display: "flex", flexDirectio
 export function Branches({ open }: { open: string }) {
   const branches = useBranches();
   if (branches.isError) return <Alert severity="error" sx={{ m: 1 }}>{branches.error.message}</Alert>;
+  const activity = branches.data?.activity;
   const listed = branches.data?.branches ?? [];
   const names = new Set(listed.map((branch) => branch.name));
   const childrenOf = (name: string | null) =>
@@ -20,6 +21,7 @@ export function Branches({ open }: { open: string }) {
   return (
     <Box sx={{ p: "6px 8px", display: "flex", flexDirection: "column", gap: "2px" }}>
       <Typography sx={{ ...sectionLabel, p: "0 10px 6px" }}>Branches</Typography>
+      {activity && <Typography sx={quiet}>{`Running ${activity.operation} on ${activity.on} (${activity.branch})`}</Typography>}
       <Box component="ul" aria-label="Branches" sx={listStyle}>
         {childrenOf(null).map((branch) => (
           <Branch key={branch.name} branch={branch} open={open} childrenOf={childrenOf} depth={0} />
@@ -33,7 +35,7 @@ function Branch({ branch, open, childrenOf, depth }: { branch: BranchView; open:
   const children = depth < 64 ? childrenOf(branch.name) : [];
   const words = [
     branch.origin ? `From ${branch.origin.branch} at ${branch.origin.iteration}` : null,
-    branch.current === null ? "No workflow yet" : `Current workflow: ${branch.current}`,
+    branch.current !== null ? `Current workflow: ${branch.current}` : branch.has_initial_artifact ? "Current workflow: starting artifact" : "No workflow yet",
   ];
   return (
     <Box component="li">

@@ -52,7 +52,7 @@ _WORKFLOW_DESCRIPTION = (
     "Read a card's workflow as Optimus recorded it, by the card's id, or this branch's current workflow when id is "
     "null. Returns {kind: 'workflow', id, text, offset, next_offset, total_characters}. When next_offset is not null "
     "the text goes on: call again with offset set to next_offset until it is null. A card or branch with no "
-    "workflow yet is refused in words."
+    "workflow yet is refused in words. The starting workflow has a null id."
 )
 _IMAGE_DESCRIPTION = (
     "Look at one file of an iteration, exactly as stored, counting from 0 across its runs and their samples in "

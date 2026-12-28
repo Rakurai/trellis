@@ -29,6 +29,7 @@ def test_creating_a_project_sends_optimus_the_start_request_and_opens_what_it_ma
     response = create_project(client, target, plugin="sketch")
 
     assert response.status_code == 201 and response.json()["path"] == str(target.resolve())
+    assert response.json()["name"] == "Lighthouse"
     (call,) = fake_clo.calls("clo", "start")
     assert call["argv"] == ["start", "--request", "-", "--output", "json"]
     request = call["request"]
@@ -52,6 +53,8 @@ def test_a_starting_artifact_is_passed_to_optimus_as_the_path_the_operator_gave(
     (call,) = fake_clo.calls("clo", "start")
     request = call["request"]
     assert isinstance(request, dict) and request["initial_artifact"] == str(artifact)
+    branch = client.get("/api/project/branches").json()["branches"][0]
+    assert branch["current"] is None and branch["has_initial_artifact"]
 
 
 def test_the_plugin_choices_are_the_enum_of_the_start_form_with_its_first_entry_as_the_default(

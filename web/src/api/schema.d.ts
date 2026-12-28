@@ -472,6 +472,7 @@ export interface components {
         };
         /** BranchList */
         BranchList: {
+            activity?: components["schemas"]["ProjectActivity"] | null;
             /** Default Branch */
             default_branch: string;
             /** Branches */
@@ -485,6 +486,11 @@ export interface components {
             origin: components["schemas"]["OriginView"] | null;
             /** Current */
             current: string | null;
+            /**
+             * Has Initial Artifact
+             * @default false
+             */
+            has_initial_artifact: boolean;
             /** Default */
             default: boolean;
             integrates: components["schemas"]["Integrates"] | null;
@@ -959,6 +965,15 @@ export interface components {
             question_id: string | null;
             /** Attachment */
             attachment?: string | null;
+        };
+        /** ProjectActivity */
+        ProjectActivity: {
+            /** Branch */
+            branch: string;
+            /** Operation */
+            operation: string;
+            /** On */
+            on: string;
         };
         /** ProjectView */
         ProjectView: {

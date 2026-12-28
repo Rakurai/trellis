@@ -103,7 +103,14 @@ class DirectoryRequest(BaseModel):
     directory: str
 
 
+class ProjectActivity(BaseModel):
+    branch: str
+    operation: str
+    on: str
+
+
 class BranchList(BaseModel):
+    activity: ProjectActivity | None = None
     default_branch: str
     branches: list[BranchView]
     run: RunningView | None
@@ -341,11 +348,17 @@ def create_app(
         "/api/project/branches",
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
     )
-    async def list_branches() -> BranchList:
+    def list_branches() -> BranchList:
         found = open_project_parts()
         run = found.open_cards.running()
-        views = await asyncio.to_thread(found.lifecycle.views, run)
-        return BranchList(default_branch=found.branches.default, branches=views, run=run)
+        found.branches.ensure_current()
+        reported = found.branches.answer.running
+        activity = None
+        if reported is not None and run is None:
+            item = found.iterations.item(reported.on)
+            activity = ProjectActivity(branch=item.branch, operation=reported.operation, on=reported.on)
+        views = found.lifecycle.views(run, activity.branch if activity else None)
+        return BranchList(default_branch=found.branches.default, branches=views, run=run, activity=activity)
 
     @app.get(
         "/api/project/row-kinds",
@@ -446,7 +459,7 @@ def create_app(
                 if error.optimus is None or error.optimus.code not in _UNKNOWN_BRANCH_CODES:
                     raise
                 # The branch is gone: read the list again so the page's re-read no longer lists it.
-                found.branches.refresh()
+                found.branches.refresh(required=True)
                 raise StudioError(ErrorKind.BRANCH_NOT_FOUND, error.message) from None
 
         return await asyncio.to_thread(read)

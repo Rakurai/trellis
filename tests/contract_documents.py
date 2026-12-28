@@ -58,7 +58,7 @@ def project_document(
 ) -> dict[str, Any]:
     """The contract's Project, the answer of `status` and `start`: `watch` is an absolute path and `running` null."""
     return {
-        "project": str(path),
+        "project": path.name,
         "plugin": "example-image",
         "initial_artifact": None,
         "watch": str(path / ".clo" / "watch"),

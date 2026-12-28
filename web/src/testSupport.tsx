@@ -70,7 +70,7 @@ export const studioView = (overrides: Partial<StudioView> = {}): StudioView => (
 
 export const branchList = (overrides: Partial<BranchList> = {}): BranchList => ({
   default_branch: "main",
-  branches: [{ name: "main", origin: null, current: null, default: true, integrates: null, actions: ["change", "integrate"], running: false, approvable: false }],
+  branches: [{ name: "main", origin: null, current: null, has_initial_artifact: false, default: true, integrates: null, actions: ["change", "integrate"], running: false, approvable: false }],
   run: null,
   ...overrides,
 });
@@ -234,6 +234,7 @@ export const branchView = (name: string, overrides: Partial<BranchView> = {}): B
   name,
   origin: null,
   current: null,
+  has_initial_artifact: false,
   default: name === "main",
   integrates: null,
   actions: ["change", "integrate"],
@@ -250,6 +251,7 @@ export const treeBranch = (name: string, overrides: Record<string, unknown> = {}
   name,
   origin: null,
   current: null,
+  has_initial_artifact: false,
   default: false,
   integrates: null,
   running: false,

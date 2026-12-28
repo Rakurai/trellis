@@ -36,6 +36,7 @@ class BranchView(BaseModel):
     """The branch and iteration this branch was made from; null for the first branch."""
     current: str | None
     """The branch's current Iteration, or null while it has none."""
+    has_initial_artifact: bool = False
     default: bool
     integrates: Integrates | None
     running: bool
@@ -56,6 +57,7 @@ class Branches:
         self._threads = threads
         self._answer = first
         self._read_status = read_status
+        self._failed = False
         self._fresh: dict[str, str] = {}
 
     @property
@@ -72,20 +74,30 @@ class Branches:
 
     def actions(self, branch: str) -> list[str]:
         """The operations the latest answer lists for `branch`, in Optimus's words; empty for an unlisted branch."""
+        self.ensure_current()
         return next((listed.actions for listed in self._answer.branches if listed.name == branch), [])
 
-    def refresh(self) -> None:
+    def ensure_current(self) -> None:
+        """Retry a failed post-operation read before displaying or authorizing actions."""
+        if self._failed:
+            self.refresh(required=True)
+
+    def refresh(self, *, required: bool = False) -> None:
         """Read `status` again. When Optimus cannot answer, the last answer stays and the failure is logged."""
         try:
             self._answer = self._read_status()
+            self._failed = False
         except StudioError as error:
+            self._failed = True
+            if required:
+                raise
             logger.warning("The branch list could not be refreshed: %s", error.message)
 
     def require(self, branch: str) -> None:
         """Nothing when the latest answer lists `branch`; branch_not_found otherwise. A name the answer lacks is asked
         of Optimus once more first, as the branch may have been made since (by a change this studio did not see)."""
         if branch not in self.names():
-            self.refresh()
+            self.refresh(required=True)
         if branch not in self.names():
             raise StudioError(ErrorKind.BRANCH_NOT_FOUND, f"There is no branch named {branch}.")
 

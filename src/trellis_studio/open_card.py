@@ -499,6 +499,7 @@ class OpenCards:
         refused naming the branch."""
         with self._changing:
             self._branches.require(branch)
+            run = self.running()
             if "change" not in self._branches.actions(branch):
                 raise StudioError(
                     ErrorKind.OPERATION_NOT_OFFERED,
@@ -511,8 +512,10 @@ class OpenCards:
                 raise StudioError(
                     ErrorKind.REPLY_RUNNING, "The Studio Agent is replying, so the card is read-only. Wait for it."
                 )
-            if (run := self.running()) is not None:
+            if run is not None:
                 raise StudioError(ErrorKind.RUN_ACTIVE, f"A run is active on {run.branch}. Wait for it or stop it.")
+            if (activity := self._branches.answer.running) is not None:
+                raise StudioError(ErrorKind.RUN_ACTIVE, f"Optimus is running {activity.operation} on {activity.on}.")
             self._approve(branch, card, self._branches.thread_directory(branch))
         self._publish()
 
