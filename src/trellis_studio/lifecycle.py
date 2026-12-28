@@ -4,15 +4,30 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from trellis_studio.branches import MAIN, Branches, BranchView, RunningView
-from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.errors import ErrorBody, ErrorKind, StudioError
 from trellis_studio.git_support import run_git
+from trellis_studio.iteration_documents import Exploration, Iteration, Run
+from trellis_studio.iterations import Iterations
 from trellis_studio.open_card import OpenCards
 from trellis_studio.optimus import Optimus
 from trellis_studio.project_git import ProjectGit
-from trellis_studio.records import Records
 from trellis_studio.thread import Integrates, ParentLink, PrefixUnreadable, record_in, shared_count
 
 NOT_APPROVABLE = "Approve is offered only for an integration branch with a card that has images and no run active."
+
+
+def _has_file(run: Run) -> bool:
+    """Whether a sample of `run` names a file that exists inside the run's `output_dir`, `..` and links resolved."""
+    try:
+        root = Path(run.output_dir).resolve()
+        for sample in run.samples:
+            for name in sample.files:
+                found = (root / name).resolve()
+                if found.is_file() and found.is_relative_to(root):
+                    return True
+    except (OSError, ValueError):
+        return False
+    return False
 
 
 class Lifecycle:
@@ -21,14 +36,14 @@ class Lifecycle:
         project: Path,
         branches: Branches,
         git: ProjectGit,
-        records: Records,
+        iterations: Iterations,
         open_cards: OpenCards,
         optimus: Optimus,
     ) -> None:
         self._project = project
         self._branches = branches
         self._git = git
-        self._records = records
+        self._iterations = iterations
         self._open_cards = open_cards
         self._optimus = optimus
 
@@ -38,6 +53,12 @@ class Lifecycle:
         views = []
         for name in sorted(tips, key=lambda name: (name != MAIN, name)):
             integrates = self._branches.integrates(name)
+            has_images, failure = False, None
+            if integrates is not None and running is None:
+                try:
+                    has_images = self._has_images(name)
+                except StudioError as error:
+                    failure = ErrorBody(kind=error.kind, message=error.message, optimus=error.optimus)
             views.append(
                 BranchView(
                     name=name,
@@ -45,13 +66,26 @@ class Lifecycle:
                     main=name == MAIN,
                     integrates=integrates,
                     running=running is not None and running.branch == name,
-                    approvable=integrates is not None and running is None and self._has_images(name),
+                    approvable=has_images,
+                    approve_failure=failure,
                 )
             )
         return views
 
     def _has_images(self, branch: str) -> bool:
-        return any(self._records.has_image(commit) for commit in self._git.commits_after(MAIN, branch))
+        """Whether the branch's history, every page of it, has an iteration (or a try of an exploration) with a sample
+        file that exists inside its run's `output_dir`. A history that cannot be read raises its `StudioError`."""
+        number: int | None = 1
+        while number is not None:
+            page = self._iterations.page(branch, number)
+            for item in page.items:
+                if item.branch != branch:
+                    continue
+                tries = [item] if isinstance(item, Iteration) else item.tries if isinstance(item, Exploration) else []
+                if any(_has_file(run) for found in tries for run in found.runs):
+                    return True
+            number = page.next_page
+        return False
 
     def create(self, name: str, source: str, integrates: str | None, parent: str | None) -> BranchView:
         """A branch from card `source`; an integration branch starts at Main's tip whatever `source` says. Its thread
@@ -65,12 +99,12 @@ class Lifecycle:
             raise StudioError(ErrorKind.BRANCH_EXISTS, f"A branch named {name} already exists.")
         link: Integrates | None = None
         if integrates is not None:
-            card = self._records.reference(integrates)
-            link = Integrates(sha=card.commit, title=card.title)
+            card = self._git.summary(integrates)
+            link = Integrates(sha=card.sha, title=card.title)
             start, parent, cutoff = self._branches.require(MAIN), MAIN, datetime.now(UTC)
         else:
-            card = self._records.reference(source)
-            start, parent, cutoff = card.commit, parent or self._holder(card.commit), card.time
+            card = self._git.summary(source)
+            start, parent, cutoff = card.sha, parent or self._holder(card.sha), card.time
         self._branches.require(parent)
         made = run_git(self._project, "branch", name, start, check=False)
         if made.returncode != 0:
@@ -118,7 +152,11 @@ class Lifecycle:
         """Squash an integration branch into Main with `clo integrate` and return Main's new commit. The branch is
         gone afterwards; the caller closes its thread and then discards it."""
         self._branches.require(branch)
-        if not any(view.name == branch and view.approvable for view in self.views(self._open_cards.running())):
+        view = next(view for view in self.views(self._open_cards.running()) if view.name == branch)
+        if view.approve_failure is not None:
+            failure = view.approve_failure
+            raise StudioError(failure.kind, failure.message, failure.optimus)
+        if not view.approvable:
             raise StudioError(ErrorKind.NOT_APPROVABLE, NOT_APPROVABLE)
         source = self._branches.integrates(branch)
         assert source is not None

@@ -17,6 +17,7 @@ class ErrorKind(StrEnum):
     START_REFUSED = "start_refused"
     OPTIMUS_UNAVAILABLE = "optimus_unavailable"
     OUTPUT_NOT_FOUND = "output_not_found"
+    OUTPUT_UNREADABLE = "output_unreadable"
     REPLY_IN_PROGRESS = "reply_in_progress"
     REPLY_NOT_FOUND = "reply_not_found"
     REPLY_NOT_ACTIVE = "reply_not_active"
@@ -42,12 +43,16 @@ class ErrorKind(StrEnum):
 
 class OptimusFailure(BaseModel):
     """What Optimus's own error document said besides its message, which stays the error's message. The vocabularies
-    are open strings: Optimus may add to them."""
+    are open strings: Optimus may add to them. The caller contract's Error has a code and the item and run it names, and
+    no category, stage or guidance: those stay empty."""
 
     code: str
-    category: str
-    stage: str
-    guidance: str
+    category: str = ""
+    stage: str = ""
+    guidance: str = ""
+    iteration: str | None = None
+    exploration: str | None = None
+    run: str | None = None
 
 
 class ErrorBody(BaseModel):

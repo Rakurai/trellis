@@ -22,14 +22,26 @@ export function failureKind(error: unknown): string | null {
   return null;
 }
 
-/** Optimus's own code, category, stage and guidance when the studio's failure body carries them, else null. */
+/**
+ * Optimus's own code, category, stage and guidance when the studio's failure body carries them, else null. The caller
+ * contract's Error names no category, stage or guidance (they stay empty) and may name the iteration, exploration and
+ * run it concerns.
+ */
 export function failureOptimus(error: unknown): OptimusFailure | null {
   if (typeof error !== "object" || error === null || !("error" in error)) return null;
   const { error: body } = error;
   if (typeof body !== "object" || body === null || !("optimus" in body)) return null;
   const { optimus } = body;
   if (typeof optimus !== "object" || optimus === null) return null;
-  const { code, category, stage, guidance } = optimus as Record<string, unknown>;
-  if (typeof code !== "string" || typeof category !== "string") return null;
-  return { code, category, stage: typeof stage === "string" ? stage : "", guidance: typeof guidance === "string" ? guidance : "" };
+  const { code, category, stage, guidance, iteration, exploration, run } = optimus as Record<string, unknown>;
+  if (typeof code !== "string") return null;
+  return {
+    code,
+    category: typeof category === "string" ? category : "",
+    stage: typeof stage === "string" ? stage : "",
+    guidance: typeof guidance === "string" ? guidance : "",
+    ...(typeof iteration === "string" ? { iteration } : {}),
+    ...(typeof exploration === "string" ? { exploration } : {}),
+    ...(typeof run === "string" ? { run } : {}),
+  };
 }
