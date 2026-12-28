@@ -1,7 +1,7 @@
 import { Box, Typography } from "@mui/material";
 import { useState } from "react";
 import { Disclosure } from "./Disclosure";
-import type { ExplorationDocument, HistoryItem, IterationDocument } from "./queries";
+import { fileOutcome, type ExplorationDocument, type HistoryItem, type IterationDocument } from "./queries";
 import { mono, panel } from "./theme";
 
 type Run = IterationDocument["runs"][number];
@@ -215,9 +215,10 @@ function answerValue(value: boolean | number | string, units: string | null | un
   return typeof value === "number" && units ? `${value} ${units}` : String(value);
 }
 
-/** A file's image, or a note that it is missing once it fails to load; the other files stay. */
+/** A file's image, or once it fails to load, what the file route says of it: missing, or could not be loaded. An outcome belongs to the path it was observed for; the other files stay. */
 function OutputFile({ file, src }: { file: string; src: string }) {
-  const [missing, setMissing] = useState(false);
-  if (missing) return <Typography sx={line}>{`${file} is missing`}</Typography>;
-  return <Box component="img" src={src} alt={file} onError={() => setMissing(true)} sx={{ maxWidth: "100%", maxHeight: 360, objectFit: "contain", alignSelf: "flex-start" }} />;
+  const [seen, setSeen] = useState<{ src: string; outcome: "missing" | "failed" } | null>(null);
+  if (seen?.src === src) return <Typography sx={line}>{`${file} ${seen.outcome === "missing" ? "is missing" : "could not be loaded"}`}</Typography>;
+  const failed = () => void fileOutcome(src).then((outcome) => setSeen({ src, outcome }));
+  return <Box component="img" src={src} alt={file} onError={failed} sx={{ maxWidth: "100%", maxHeight: 360, objectFit: "contain", alignSelf: "flex-start" }} />;
 }

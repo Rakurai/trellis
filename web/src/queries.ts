@@ -104,3 +104,16 @@ export type BranchView = BranchList["branches"][number];
 /** The short form of a card's commit, as the cards show it. */
 export const short = (sha: string) => sha.slice(0, 7);
 export type Integrates = Schemas["Integrates"];
+
+/** What the file route says about a file whose image failed to load: `missing` for a 404 `output_not_found`, `failed` for any other answer or no answer. */
+export async function fileOutcome(url: string): Promise<"missing" | "failed"> {
+  try {
+    const response = await fetch(url);
+    if (response.status !== 404) return "failed";
+    const body: unknown = await response.json().catch(() => null);
+    const kind = (body as { error?: { kind?: unknown } } | null)?.error?.kind;
+    return kind === "output_not_found" ? "missing" : "failed";
+  } catch {
+    return "failed";
+  }
+}
