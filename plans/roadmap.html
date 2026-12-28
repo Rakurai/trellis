@@ -34,16 +34,10 @@
 <section class="route" id="route">
   <h2>Route toward the outcome</h2>
   <ol>
-    <li class="slice" id="s-card" data-state="proposed" data-next>
-      <h3>One card for each iteration</h3>
-      <p>An iteration is one card from acceptance to its end. It shows its phase, request and any proposal reason as they become known, then the edit, Check objections and repairs, outputs, answers and lesson as they arrive. A failure keeps its phase and actual cause. Requested samples, realized samples and file count are shown apart, with partial results, failed samples and a missing file leaving the rest visible. A false answer differs from an unavailable one. Images and the editable workflow come from the absolute paths Optimus supplies, with no evidence call. Each additional run shows separately with Optimus's combined summaries by default. This replaces the delivered reader's shapes. PRD K1, K2, K6, K7, T13, T15.</p>
-      <p class="why">It needs nothing built by the siblings, the worked example covers it, and the card is what every later item shows. The reader is also what the new contract changed most.</p>
-    </li>
-
     <li class="parallel">
       <p>Both build on the card, and neither depends on the other.</p>
       <ol>
-        <li class="slice" id="s-download" data-state="proposed">
+        <li class="slice" id="s-download" data-state="proposed" data-next>
           <h3>Download an iteration's workflow</h3>
           <p>A card with an editable workflow offers a control labelled as a download, because that is what it does. The operator opens the file in ComfyUI or drops it onto the page, where it opens in a new tab and leaves their current workflow alone. Trellis only reads the file Optimus names, writes nothing and needs no ComfyUI address. Opening the graph does not reproduce a run's execution settings, such as seeds and realized sample settings, or resolve every external dependency, such as missing node packs or models. Acceptance includes a real browser check with a representative workflow, and no render. Writing a copy into ComfyUI's own library also works, as the <a href="../spike-results/open-workflow-in-comfyui/findings.md">spike</a> showed, and is left out: no ComfyUI address, library writes or copy management. PRD K6, T19.</p>
           <aside>
@@ -120,6 +114,11 @@
   </ol>
 
   <details class="landed"><summary>Completed work</summary><ol>
+    <li class="slice" id="s-card" data-state="delivered">
+      <h3>One card for each iteration</h3>
+      <p>An iteration is one card, read from the Iteration and Exploration documents Optimus publishes, and shows its state at the time it is read: the whole request, basis, context, inputs, controls, rubric, each run's own state, phase, samples, files and answers, the edit, repairs and lesson. An answer that has not arrived shows pending, an absent one on a finished run reads "No answer recorded", and no card claims a question was never asked. An applied exploration keeps its record when expanded. Images and the workflow path come from the document, the loopback server serves only a run's output directory and the iteration's artifact, and a missing file differs from one that cannot be read. Delivered in <a href="https://github.com/Rakurai/trellis/pull/410">PR 410</a> (<a href="../docs/stories/iteration-card/story.md">story</a>, <a href="../docs/stories/iteration-card/notes.md">notes</a>). PRD K1, K2, K6, K7, T13, T15.</p>
+      <p>Left for the items that follow: the card menu's Branch from here, Integrate and Explore from here actions are gone until <a href="#s-project">the project item</a> and <a href="#s-branch">branching</a> rebuild them on Optimus's own actions, and an unknown branch on the history route answers 422 until <a href="#s-project">the project item</a> decides whether it is 404. <a href="#s-explore">Explorations</a> draw the Exploration fields the card does not yet show (<code>source</code>, <code>objective</code>, <code>first_idea</code>, <code>reference</code>, <code>started_at</code>, <code>baseline</code>). History paging and pinning the list to the newest card wait for <a href="#s-project">the project item</a>, and live refresh for <a href="#s-change">the change item</a>. One malformed history item fails its whole page with its field and reason.</p>
+    </li>
     <li class="slice" id="s-open" data-state="delivered" data-kind="spike">
       <h3>Open an iteration's workflow in ComfyUI</h3>
       <p>Methods exist, so PRD K6 and T19 stand as written. The first feature offers the editable workflow as a download that the operator opens or drops into ComfyUI. A server-side copy into ComfyUI's library also works and is not planned. No URL or push route exists, and a browser page cannot write to ComfyUI across origins. <a href="../spike-results/open-workflow-in-comfyui/findings.md">Findings</a>, with what was observed and what is inference. The route continues in <a href="#s-download">Download an iteration's workflow</a>.</p>
