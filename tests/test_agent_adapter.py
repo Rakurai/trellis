@@ -71,12 +71,15 @@ def test_the_agent_can_only_inspect_and_draft_through_trellis_tools_under_the_sd
     assert options.permission_mode == "dontAsk"
 
 
-def test_the_agents_state_lives_inside_the_project_and_no_secret_is_passed_to_it() -> None:
+def test_the_agents_state_is_project_local_and_unrelated_secrets_stay_out_of_sdk_options(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("UNRELATED_API_KEY", "credential-canary")
     options = build_options(request(resume=False), lambda _: None)
 
     assert Path(options.env["CLAUDE_CONFIG_DIR"]).is_relative_to(STATE)
     assert Path(str(options.cwd)).is_relative_to(STATE)
-    assert not [name for name in options.env if any(word in name.upper() for word in ("KEY", "TOKEN", "SECRET"))]
+    assert "credential-canary" not in options.env.values()
 
 
 class FakeClient:

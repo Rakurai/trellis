@@ -13,6 +13,7 @@ from contract_documents import World, script
 from fake_agent import FakeAgent
 from fake_clo import PNG
 from studio_server import Studio
+from thread_support import send
 
 StartServer = Callable[..., Studio]
 
@@ -34,7 +35,8 @@ class Files:
         exploration = world.exploration("x1", [world.iteration("t1")])
         self.nested = Path(exploration["tries"][0]["runs"][0]["output_dir"]) / "t1.png"
         fake_clo.script(documents=script({"main": [exploration, self.document, self.other]}))
-        self.studio = start_server(make_project(tmp_path / "project"), FakeAgent())
+        self.agent = FakeAgent()
+        self.studio = start_server(make_project(tmp_path / "project"), self.agent)
 
     def get(self, item: str, path: Path | str, **headers: str) -> Any:
         return self.studio.http.get(f"/api/project/items/{item}/file", params={"path": str(path)}, headers=headers)
@@ -86,14 +88,23 @@ def test_a_symlink_that_leads_out_of_the_output_dir_or_the_artifact_is_refused(
     start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
 ) -> None:
     files = Files(start_server, tmp_path, fake_clo)
-    os.symlink(files.outside, files.output_dir / "link.png")
+    image = files.output_dir / "image.png"
+    image.unlink()
+    image.symlink_to(files.outside)
     os.symlink(files.elsewhere, files.output_dir / "linked-dir")
     other = files.artifact.parent / "second.json"
     os.symlink(files.outside, other)
 
-    files.refused("i1", files.output_dir / "link.png")
+    files.refused("i1", image)
     files.refused("i1", files.output_dir / "linked-dir" / "stolen.png")
     files.refused("i1", other)
+
+    send(files.studio.http, "Look at both files")
+    reply = files.agent.reply()
+    refused = reply.call("read_image", {"id": "i1", "n": 0})
+    mask = reply.call("read_image", {"id": "i1", "n": 1})
+    assert refused.refused and refused.image is None
+    assert mask.image is not None and mask.image.data == PNG
 
 
 def test_a_missing_file_is_refused_alone_and_the_other_files_are_still_served(

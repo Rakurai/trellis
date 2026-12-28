@@ -6,7 +6,6 @@ from typing import Any
 import httpx
 
 from clo_support import wait_until
-from conftest import git
 from fake_agent import FakeAgent
 from studio_server import Studio
 from thread_support import attach, branch_path, entries, send
@@ -51,11 +50,6 @@ def card_view(http: httpx.Client, branch: str = "main") -> dict[str, Any]:
 def open_card(http: httpx.Client, branch: str = "main") -> dict[str, Any] | None:
     card: dict[str, Any] | None = card_view(http, branch)["open"]
     return card
-
-
-def new_commits(project: Path, branch: str = "main") -> int:
-    """The commits `branch` holds beyond the project's setup commit, counted in Git and read as no card."""
-    return int(git(project, "rev-list", "--count", branch)) - 1
 
 
 def submit(http: httpx.Client, branch: str = "main") -> httpx.Response:

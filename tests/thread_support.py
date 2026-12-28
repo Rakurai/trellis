@@ -4,8 +4,6 @@ from pathlib import Path
 
 import httpx
 
-from conftest import git
-
 PNG = b"\x89PNG\r\n\x1a\n" + b"not-a-real-image-but-a-png-signature"
 
 
@@ -43,9 +41,3 @@ def attach(
 ) -> httpx.Response:
     """Upload a file through the route."""
     return studio.post(f"{branch_path(branch)}/attachments", files={"file": (filename, content)})
-
-
-def repository_state(project: Path) -> tuple[str, str, str]:
-    """Head, tracked files and working-tree status: what a run or a store write would alter."""
-    head, files = git(project, "rev-parse", "HEAD"), git(project, "ls-tree", "-r", "HEAD")
-    return head, files, git(project, "status", "--porcelain")

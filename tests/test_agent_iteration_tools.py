@@ -2,7 +2,6 @@
 `read_card` take an item `id`, `read_image` takes an `id` and the number of a file counting across the runs' samples in
 the order the document lists them. No tool reads the earlier shapes or calls `clo evidence`."""
 
-import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -86,20 +85,3 @@ def test_the_agent_sees_a_file_by_its_number_across_the_runs_and_only_through_th
     assert first.content["path"] == str(world.root / "outputs" / "i2" / "r1" / "image.png")
     assert second.image is not None and second.content["path"].endswith("mask.png")  # type: ignore[attr-defined]
     assert past.refused
-
-
-def test_a_file_that_leads_out_of_the_output_dir_is_refused_to_the_agent_as_to_the_route(
-    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
-) -> None:
-    reply, world = replying(start_server, tmp_path, fake_clo)
-    secret = tmp_path / "secret.png"
-    secret.write_bytes(b"secret")
-    image = world.root / "outputs" / "i2" / "r1" / "image.png"
-    image.unlink()
-    os.symlink(secret, image)
-
-    refused = reply.call("read_image", {"id": "i2", "n": 0})
-    mask = reply.call("read_image", {"id": "i2", "n": 1})
-
-    assert refused.refused and refused.image is None
-    assert mask.image is not None and mask.image.data == PNG

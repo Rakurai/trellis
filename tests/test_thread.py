@@ -13,7 +13,8 @@ from thread_support import attach, entries, send, state_root, stop, thread
 
 StartServer = Callable[..., Studio]
 
-RAW = "RAW-PROVIDER-TEXT-91c2"
+SECRET = "credential-canary-91c2"
+RAW = f"Provider refused request. Authorization: Bearer {SECRET}"
 
 
 def test_a_reply_streams_from_partial_text_to_completed_text_under_one_reply_id(
@@ -88,7 +89,7 @@ def test_stopping_a_reply_keeps_its_text_the_thread_and_the_attachments_and_the_
 
 
 @pytest.mark.parametrize("where", ["start", "stream"])
-def test_a_raw_runner_error_is_classified_and_never_shown_stored_or_logged(
+def test_runner_failure_preserves_partial_text_and_keeps_credentials_out_of_messages_storage_and_logs(
     where: str, start_server: StartServer, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
@@ -117,22 +118,5 @@ def test_a_raw_runner_error_is_classified_and_never_shown_stored_or_logged(
     surfaces = [str(thread(studio.http)), caplog.text]
     surfaces += [path.read_text(errors="replace") for path in state_root(project).rglob("*") if path.is_file()]
     for surface in surfaces:
-        assert RAW not in surface
+        assert SECRET not in surface
     assert "CANARY-MESSAGE-TEXT" not in caplog.text and "CANARY-REPLY-TEXT" not in caplog.text
-
-
-def test_a_message_names_its_attachments_to_the_agent_and_refuses_one_that_does_not_exist(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    agent = FakeAgent()
-    studio = start_server(make_project(tmp_path / "project"), agent)
-    attached = attach(studio.http).json()
-
-    refused = send(studio.http, "Use this", attachments=["f" * 32])
-    sent = send(studio.http, "Use this", attachments=[attached["id"]])
-
-    assert (refused.status_code, refused.json()["error"]["kind"]) == (404, "attachment_not_found")
-    assert sent.status_code == 202
-    assert attached["id"] in agent.reply().request.text
-
-

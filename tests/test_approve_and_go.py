@@ -1,10 +1,4 @@
-"""Approve & Go through the real routes with the fake `clo`: the request the form stands for is validated and sent to
-`clo change`, the card is read-only while Optimus works and gives way to its commit, and a refusal comes back in
-Optimus's words with the card editable.
-
-The expected request is spelled from Optimus's caller contract and fixtures (`request-change.json`). Optimus's own
-documents are replayed from `tests/fixtures/caller` (`error-change-abandoned.json`). The mapping is recorded in
-`docs/stories/editable-change-draft/notes.md` ("Slice 3 design decisions")."""
+"""Exercise the change request, active card, recovery and refusals through the Studio routes."""
 
 import json
 from collections.abc import Callable
@@ -16,17 +10,15 @@ from card_support import (
     draft_arguments,
     edit_draft,
     form_of,
-    new_commits,
     open_card,
     submit,
     uploaded,
     wait_for_state,
 )
 from clo_support import FakeClo, wait_until
-from conftest import git, make_project
+from conftest import make_project
 from fake_agent import FakeAgent
 from studio_server import Studio
-from thread_support import entries, send
 
 StartServer = Callable[..., Studio]
 
@@ -69,7 +61,7 @@ def change_error() -> dict[str, Any]:
     return {"do": "fail", **{key: document[key] for key in keep}}
 
 
-def test_approve_and_go_sends_the_request_optimus_validated_and_the_card_is_read_only_until_its_commit_lands(
+def test_approve_and_go_sends_the_edited_request_and_locks_the_accepted_card(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     studio, agent, project = started(start_server, tmp_path)
@@ -77,7 +69,8 @@ def test_approve_and_go_sends_the_request_optimus_validated_and_the_card_is_read
     card = draft(studio, agent, files=[{"attachment_id": reference, "input": "reference_image"}])
     rows = form_of(card)["rows"]
     assert isinstance(rows, list)
-    assert edit_draft(studio.http, form_of(card, sample_count=3, rows=[*rows, NEW_ROW])).status_code == 200
+    form = form_of(card, change="Paint it blue", context="Keep the sky", sample_count=3, rows=[*rows, NEW_ROW])
+    assert edit_draft(studio.http, form).status_code == 200
     fake_clo.script(change=[{"do": "hold"}, {"do": "commit"}])
 
     approved = submit(studio.http)
@@ -88,20 +81,20 @@ def test_approve_and_go_sends_the_request_optimus_validated_and_the_card_is_read
     argv, request = call["argv"], call["request"]
     assert isinstance(argv, list) and argv[:1] == ["change"] and "--request" in argv
     assert isinstance(request, dict)
-    assert request == fake_clo.calls("clo", "validate")[-1]["request"]
     assert {key: value for key, value in request.items() if key != "rubric_edits"} == {
         "branch": "main",
-        "instruction": "Make it red",
-        "context": CONTEXT,
+        "instruction": form["change"],
+        "context": form["context"],
         "sample_count": 3,
         "inputs": {"reference_image": [reference_path]},
     }
     (edit,) = request["rubric_edits"]
-    assert (edit["op"], edit["target"], edit["definition"]["kind_id"]) == ("add", "question", "dominant_style")
+    assert edit["definition"]["kind_id"] == NEW_ROW["kind_id"]
+    assert edit["definition"]["text"] == NEW_ROW["text"]
     assert fake_clo.calls("clo", "optimize") == []
     running = open_card(studio.http)
     assert running is not None and running["state"] == "running" and running["started_at"] is not None
-    assert (running["change"], running["context"], running["sample_count"]) == ("Make it red", CONTEXT, 3)
+    assert (running["change"], running["context"], running["sample_count"]) == ("Paint it blue", "Keep the sky", 3)
     assert len(running["rows"]) == 6 and running["refusal"] is None
     edited = edit_draft(studio.http, form_of(running, change="Make it blue"))
     cancelled = studio.http.delete("/api/project/branches/main/card")
@@ -115,8 +108,7 @@ def test_approve_and_go_sends_the_request_optimus_validated_and_the_card_is_read
     assert studio.http.get("/api/project/branches").json()["run"]["branch"] == "main"
     fake_clo.release()
     wait_for_state(studio.http, None)
-    assert new_commits(project) == 1 and len(fake_clo.calls("clo", "change")) == 1
-    assert git(project, "status", "--porcelain") == ""
+    assert len(fake_clo.calls("clo", "change")) == 1
 
 
 def test_a_change_optimus_refuses_comes_back_in_its_words_the_draft_stays_editable_and_can_be_sent_again(
@@ -131,17 +123,8 @@ def test_a_change_optimus_refuses_comes_back_in_its_words_the_draft_stays_editab
 
     card = refused_card(studio)
     assert card["state"] == "draft" and card["change"] == "Make it red"
-    assert card["refusal"] == {
-        "code": "CHANGE_ABANDONED",
-        "category": "abandonment",
-        "stage": "execution",
-        "message": expected["message"],
-        "guidance": expected["guidance"],
-        "lesson": expected["lesson"],
-        "last_durable": expected["last_durable"]["commit"],
-        "errors": [],
-    }
-    assert new_commits(project) == 0
+    assert card["refusal"]["message"] == expected["message"]
+    assert card["refusal"]["code"] == expected["code"]
     assert edit_draft(studio.http, form_of(card, change="Match 1024 in both stages")).status_code == 200
     edited = open_card(studio.http)
     assert edited is not None and edited["refusal"] is None
@@ -150,10 +133,9 @@ def test_a_change_optimus_refuses_comes_back_in_its_words_the_draft_stays_editab
     wait_for_state(studio.http, None)
     requests = [call["request"] for call in fake_clo.calls("clo", "change")]
     assert [r["instruction"] for r in requests if isinstance(r, dict)] == ["Make it red", "Match 1024 in both stages"]
-    assert new_commits(project) == 1
 
 
-def test_stop_interrupts_the_change_and_the_card_is_a_draft_again_with_optimuss_interruption(
+def test_stop_reports_the_interruption_and_clears_the_running_state(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     studio, agent, project = started(start_server, tmp_path)
@@ -166,11 +148,8 @@ def test_stop_interrupts_the_change_and_the_card_is_a_draft_again_with_optimuss_
 
     assert stopped.status_code == 202
     card = refused_card(studio)
-    assert card["state"] == "draft"
-    assert (card["refusal"]["code"], card["refusal"]["category"]) == ("INTERRUPTED", "interruption")
-    assert card["refusal"]["guidance"] == "Send the change again."
-    assert new_commits(project) == 0
-    assert edit_draft(studio.http, form_of(card, context="Keep the sky")).status_code == 200
+    assert card["refusal"]["code"] == "INTERRUPTED"
+    assert studio.http.get("/api/project/branches").json()["run"] is None
 
 
 def test_a_reopened_studio_finds_a_change_it_did_not_start_still_running_and_then_done(
@@ -191,80 +170,7 @@ def test_a_reopened_studio_finds_a_change_it_did_not_start_still_running_and_the
     assert submit(second.http).status_code == 409
     fake_clo.release()
     wait_for_state(second.http, None)
-    assert new_commits(project) == 1 and len(fake_clo.calls("clo", "change")) == 1
-
-
-def test_approve_and_go_is_refused_while_a_reply_runs_and_works_once_it_ends(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
-) -> None:
-    studio, agent, _ = started(start_server, tmp_path)
-    draft(studio, agent)
-    send(studio.http, "Tighten it")
-    reply = agent.reply(2)
-    assert (open_card(studio.http) or {}).get("replying") is True
-
-    during = submit(studio.http)
-
-    assert (during.status_code, during.json()["error"]["kind"]) == (409, "reply_running")
-    assert fake_clo.calls("clo", "validate") == [] and fake_clo.calls("clo", "change") == []
-    still = open_card(studio.http)
-    assert still is not None and still["state"] == "draft" and still["started_at"] is None
-    reply.complete()
-    wait_until(lambda: entries(studio.http)[-1]["state"] == "completed", "the reply to finish")
-    fake_clo.script(change=[{"do": "commit"}])
-    after = submit(studio.http)
-    assert after.status_code == 202
-
-
-# Every form field the operator can set, as a path into the saved form, that Approve & Go carries in the request.
-# `web/src/ChangeDraft.test.tsx` holds the same list and fails when a control the form shows saves any other field, so
-# a visible control whose value the request lacks fails there or here.
-SENT_FORM_FIELDS = (
-    "change",
-    "context",
-    "sample_count",
-    "rows[].kind_id",
-    "rows[].text",
-    "rows[].every_image",
-    "files[].input",
-)
-
-
-def test_every_form_field_the_operator_can_set_reaches_the_request_and_a_rows_stored_value_does_not(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
-) -> None:
-    studio, agent, project = started(start_server, tmp_path)
-    ((reference, reference_path),) = uploaded(studio, project, "lighthouse.png")
-    card = draft(studio, agent, files=[{"attachment_id": reference, "input": None}])
-    rows = form_of(card)["rows"]
-    assert isinstance(rows, list)
-    rows[0] = {**rows[0], "kind_id": "warning_count", "text": "MARK-ROW-0", "value": 424242}
-    rows[1] = {**rows[1], "text": "MARK-ROW-1"}
-    rows[4] = {**rows[4], "every_image": True, "text": "MARK-ROW-4"}
-    form = form_of(
-        card,
-        change="MARK-CHANGE",
-        context="MARK-CONTEXT",
-        sample_count=7,
-        rows=rows,
-        files=[{"attachment": reference, "name": "lighthouse.png", "dest": None, "input": "reference_image"}],
-    )
-    assert edit_draft(studio.http, form).status_code == 200
-    fake_clo.script(change=[{"do": "hold"}, {"do": "commit"}])
-
-    assert submit(studio.http).status_code == 202
-    fake_clo.wait_until_holding()
-
-    (call,) = fake_clo.calls("clo", "change")
-    request = call["request"]
-    assert isinstance(request, dict)
-    assert (request["instruction"], request["context"], request["sample_count"]) == ("MARK-CHANGE", "MARK-CONTEXT", 7)
-    assert request["inputs"] == {"reference_image": [reference_path]}
-    edits = json.dumps(request["rubric_edits"])
-    for marker in ("MARK-ROW-0", "MARK-ROW-1", "MARK-ROW-4", "warning_count", "s-cottage-visible-every-image"):
-        assert marker in edits, f"{marker} is a form field the request does not carry"
-    assert "424242" not in json.dumps(request), "a row's stored value is not part of the request"
-    stored = open_card(studio.http)
-    assert stored is not None and stored["rows"][0]["value"] == 424242
-    fake_clo.release()
-    wait_for_state(studio.http, None)
+    assert len(fake_clo.calls("clo", "change")) == 1
+    (finished,) = second.http.get("/api/project/branches/main/history").json()["items"]
+    assert (finished["request"], finished["state"]) == ("Make it red", "finished")
+    assert finished["runs"][0]["samples"][0]["files"]

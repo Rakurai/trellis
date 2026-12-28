@@ -7,7 +7,7 @@ the expected ids below are spelled out here so a Trellis-side copy of either wou
 from collections.abc import Callable
 from pathlib import Path
 
-from card_support import agent_writes, draft_arguments, edit_draft, open_card, row_ids
+from card_support import agent_writes, draft_arguments, edit_draft, open_card, row_ids, submit
 from clo_support import FakeClo, wait_until
 from conftest import make_project
 from fake_agent import FakeAgent
@@ -97,6 +97,8 @@ def test_the_form_is_read_only_exactly_while_a_reply_runs_and_the_operators_edit
     }
 
     during = edit_draft(studio.http, edit)
+    blocked = submit(studio.http)
+    assert (blocked.status_code, blocked.json()["error"]["kind"]) == (409, "reply_running")
     running = open_card(studio.http)
     reply.complete()
     wait_until(lambda: entries(studio.http)[-1]["state"] == "completed", "the reply to finish")
