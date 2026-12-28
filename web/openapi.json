@@ -1907,6 +1907,16 @@
           "approvable": {
             "type": "boolean",
             "title": "Approvable"
+          },
+          "approve_failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
