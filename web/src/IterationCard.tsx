@@ -19,9 +19,11 @@ export function HistoryCard({ item }: { item: HistoryItem }) {
   return <IterationCard iteration={item} />;
 }
 
-/** An exploration: its goal and how it stands, then its tries as cards. Once a result is chosen it shows only the goal and the choice. */
+/** An exploration: its goal and how it stands, then its tries as cards. Once a result is chosen it collapses to the goal and the choice; opening it brings back everything it showed before. */
 function ExplorationCard({ exploration }: { exploration: ExplorationDocument }) {
   const name = `Exploration ${exploration.id}`;
+  const applied = exploration.selected !== null;
+  const details = <ExplorationDetails exploration={exploration} />;
   return (
     <Box component="article" aria-label={name} sx={panel}>
       <Typography component="h2" sx={{ ...title, mb: 1 }}>
@@ -29,22 +31,11 @@ function ExplorationCard({ exploration }: { exploration: ExplorationDocument }) 
       </Typography>
       <Box sx={stack}>
         <Typography sx={line}>{`Goal: ${exploration.goal}`}</Typography>
-        {exploration.selected === null && (
-          <>
-            <Typography sx={line}>{`Scope: ${exploration.scope}`}</Typography>
-            <Typography sx={line}>{`Budget: ${exploration.max_tries} tries`}</Typography>
-            <Typography sx={line}>{`State: ${exploration.state}`}</Typography>
-            <Typography sx={line}>{`Phase: ${exploration.phase}`}</Typography>
-            {exploration.stop_reason && <Typography sx={line}>{`Stop reason: ${exploration.stop_reason}`}</Typography>}
-            {exploration.target && <Typography sx={line}>{`Target: ${exploration.target}`}</Typography>}
-            {exploration.error && <Typography sx={line}>{`Cause: ${exploration.error}`}</Typography>}
-            <Assessments assessments={exploration.assessments} />
-          </>
-        )}
-        {exploration.selected !== null && <Typography sx={line}>{`Chosen: ${exploration.selected}`}</Typography>}
+        {applied ? <Typography sx={line}>{`Chosen: ${exploration.selected}`}</Typography> : details}
       </Box>
-      <Disclosure label={`Tries (${exploration.tries.length})`} defaultOpen={exploration.selected === null}>
+      <Disclosure label={`Tries (${exploration.tries.length})`} defaultOpen={!applied}>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+          {applied && <Box sx={stack}>{details}</Box>}
           {exploration.tries.map((member) => (
             <IterationCard key={member.id} iteration={member} />
           ))}
@@ -54,8 +45,31 @@ function ExplorationCard({ exploration }: { exploration: ExplorationDocument }) 
   );
 }
 
+/** What an exploration records besides its goal: scope, budget, state, controls, conditions, how it ended, its target and assessments. */
+function ExplorationDetails({ exploration }: { exploration: ExplorationDocument }) {
+  return (
+    <>
+      <Typography sx={line}>{`Scope: ${exploration.scope}`}</Typography>
+      <Typography sx={line}>{`Budget: ${exploration.max_tries} tries`}</Typography>
+      <Typography sx={line}>{`State: ${exploration.state}`}</Typography>
+      <Typography sx={line}>{`Phase: ${exploration.phase}`}</Typography>
+      <Entries label="Limit" entries={exploration.controls} />
+      {exploration.conditions?.map((condition, position) => (
+        <Typography key={position} sx={line}>{`Condition: ${conditionText(condition)}`}</Typography>
+      ))}
+      {exploration.stop_reason && <Typography sx={line}>{`Stop reason: ${exploration.stop_reason}`}</Typography>}
+      {exploration.target && <Typography sx={line}>{`Target: ${exploration.target}`}</Typography>}
+      {exploration.error && <Typography sx={line}>{`Cause: ${exploration.error}`}</Typography>}
+      <Assessments assessments={exploration.assessments} />
+    </>
+  );
+}
+
+/** A condition as the contract carries it: a mechanical one's summary, comparator, threshold and relative kind; an interpretive one's text and reference. */
 const conditionText = (condition: Assessment["condition"]) =>
-  condition.type === "interpretive" ? condition.text : `${condition.summary_id} ${condition.comparator} ${condition.threshold}`;
+  condition.type === "interpretive"
+    ? `${condition.text}${condition.reference ? ` (reference ${condition.reference})` : ""}`
+    : `${condition.summary_id} ${condition.comparator} ${condition.threshold}${condition.relative ? ` (${condition.relative})` : ""}`;
 
 function Assessments({ assessments }: { assessments: Assessment[] | undefined }) {
   if (!assessments || assessments.length === 0) return null;
