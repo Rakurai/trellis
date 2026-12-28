@@ -2043,7 +2043,14 @@
       "Edit": {
         "properties": {
           "summary": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Summary"
           },
           "diff": {
@@ -2054,7 +2061,6 @@
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "summary",
           "diff"
         ],
         "title": "Edit"
@@ -2196,7 +2202,17 @@
           },
           "inputs": {
             "additionalProperties": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "type": "object",
             "title": "Inputs"
@@ -2772,7 +2788,17 @@
           },
           "inputs": {
             "additionalProperties": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "type": "object",
             "title": "Inputs"
