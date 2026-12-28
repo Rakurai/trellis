@@ -28,6 +28,7 @@ from trellis_studio.agent.runtime import (
     ReplyRequest,
     SessionStarted,
     TextDelta,
+    safe_detail,
 )
 from trellis_studio.agent.tools import ALLOWED_TOOLS, SERVER, tool_server
 
@@ -107,17 +108,26 @@ def map_message(message: object) -> ReplyEvent | None:
             return Interrupted()
         if not message.is_error:
             return Completed()
+        errors = getattr(message, "errors", None)
+        text = "; ".join(str(item) for item in errors) if errors else getattr(message, "result", None)
+        detail = safe_detail(text if isinstance(text, str) else None)
         if message.api_error_status in UNAUTHENTICATED_STATUSES:
-            return Failed(FailureKind.RUNTIME_UNAVAILABLE)
-        return Failed(FailureKind.REPLY_FAILED)
+            return Failed(FailureKind.RUNTIME_UNAVAILABLE, detail)
+        return Failed(FailureKind.REPLY_FAILED, detail)
     return None
 
 
 def classify_exception(error: BaseException) -> FailureKind:
-    """The failure kind for an SDK or process exception. Never carries the exception's text."""
+    """The failure kind for an SDK or process exception."""
     if isinstance(error, CLIConnectionError):
         return FailureKind.RUNTIME_UNAVAILABLE
     return FailureKind.REPLY_FAILED
+
+
+def exception_detail(error: BaseException) -> str | None:
+    """The exception's own text with its class, passed through `safe_detail`."""
+    text = str(error).strip()
+    return safe_detail(f"{type(error).__name__}: {text}" if text else type(error).__name__)
 
 
 class ClaudeReply:
@@ -170,7 +180,7 @@ class ClaudeReply:
                 outcome = self._settled(Failed(FailureKind.REPLY_FAILED))
                 yield outcome
         except Exception as error:
-            outcome = self._settled(Failed(classify_exception(error)))
+            outcome = self._settled(Failed(classify_exception(error), exception_detail(error)))
             logger.warning("agent reply error class: %s", type(error).__name__)
             yield outcome
         finally:

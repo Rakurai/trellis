@@ -54,9 +54,25 @@ class CardFile(_Arguments):
     )
 
 
+class ReadFormArguments(_Arguments):
+    action: Literal["change", "explore"] = Field(
+        description="Which form: the change form, or the explore form with its goal, scope and try budget."
+    )
+
+
 class WriteCardArguments(_Arguments):
-    kind: Literal["change"] = "change"
-    change: str = Field(description="Instruction for the builder in the operator's own words.")
+    kind: Literal["change", "explore"] = Field(description="A change, or an exploration of a goal.")
+    change: str = Field(
+        default="",
+        description="For a change: instruction for the builder in the operator's own words. Empty for an exploration.",
+    )
+    goal: str | None = Field(default=None, description="For an exploration: what to achieve.")
+    scope: str | None = Field(default=None, description="For an exploration: what the search may change.")
+    max_tries: int | None = Field(default=None, ge=1, description="For an exploration: the finite try budget.")
+    first_idea: str | None = Field(default=None, description="For an exploration: an optional first idea to try.")
+    objective: dict[str, Any] | None = Field(
+        default=None, description="For an exploration: the objective as the explore form shapes it."
+    )
     context: str = ""
     sample_count: int | None = Field(default=None, ge=1)
     files: list[CardFile] = Field(default_factory=list)

@@ -12,6 +12,7 @@ from trellis_studio.agent.arguments import (
     ListCardsArguments,
     ReadAttachmentArguments,
     ReadCardArguments,
+    ReadFormArguments,
     ReadImageArguments,
     ReadWorkflowArguments,
     WriteCardArguments,
@@ -21,6 +22,7 @@ from trellis_studio.agent.operations import (
     OPERATION_NAMES,
     READ_ATTACHMENT,
     READ_CARD,
+    READ_FORM,
     READ_IMAGE,
     READ_WORKFLOW,
     WRITE_CARD,
@@ -46,17 +48,23 @@ _WORKFLOW_DESCRIPTION = (
     "workflow yet is refused in words. The starting workflow has a null id."
 )
 _IMAGE_DESCRIPTION = (
-    "Look at one file of an iteration, exactly as stored, counting from 0 across its runs and their samples in "
-    "document order. Returns {kind: 'image', id, n, path, media_type, size_bytes} beside the image."
+    "Look at one file of an iteration or exploration, exactly as stored, counting from 0 across its runs and their "
+    "samples in document order (an exploration lists its baseline run first, then each try's runs). Returns "
+    "{kind: 'image', id, n, path, media_type, size_bytes} beside the image."
+)
+_FORM_DESCRIPTION = (
+    "Read Optimus's change or explore form for this branch: defaults, limits, declared inputs and the rubric row "
+    "kinds that questions and summaries may use. Read it before drafting a rubric or an exploration."
 )
 _ATTACHMENT_DESCRIPTION = (
     "Read an uploaded file by id. An image returns {kind: 'image', ...} beside the picture. Text returns {kind: "
     "'text', name, text, offset, next_offset, total_characters}, paged like read_workflow."
 )
 _WRITE_DESCRIPTION = (
-    "Prepare an unsent change. Read the draft first and preserve operator edits. "
+    "Prepare this branch's unsent draft: kind 'change' with an instruction, or kind 'explore' with goal, scope and "
+    "max_tries (change left empty). Read the draft first and preserve operator edits. "
     "Include every attachment with attachment_id and input. An omitted rubric preserves the form defaults. "
-    "Only the operator can approve the change."
+    "Only the operator can start the work."
 )
 
 
@@ -102,6 +110,7 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
         tool(READ_ATTACHMENT, _ATTACHMENT_DESCRIPTION, _schema(ReadAttachmentArguments))(
             _handler(operations.read_attachment)
         ),
+        tool(READ_FORM, _FORM_DESCRIPTION, _schema(ReadFormArguments))(_handler(operations.read_form)),
         tool(WRITE_CARD, _WRITE_DESCRIPTION, _schema(WriteCardArguments))(_handler(operations.write_card)),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)

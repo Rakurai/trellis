@@ -14,8 +14,9 @@ READ_WORKFLOW = "read_workflow"
 READ_IMAGE = "read_image"
 READ_ATTACHMENT = "read_attachment"
 WRITE_CARD = "write_card"
+READ_FORM = "read_form"
 
-OPERATION_NAMES = (LIST_CARDS, READ_CARD, READ_WORKFLOW, READ_IMAGE, READ_ATTACHMENT, WRITE_CARD)
+OPERATION_NAMES = (LIST_CARDS, READ_CARD, READ_WORKFLOW, READ_IMAGE, READ_ATTACHMENT, READ_FORM, WRITE_CARD)
 """Every operation the agent can call. Each name is also the `AgentOperations` method that runs it."""
 
 
@@ -66,6 +67,9 @@ class AgentOperations(Protocol):
     async def read_attachment(self, arguments: object) -> OperationResult:
         """An uploaded file: an image, or one page of text from the offset given."""
 
+    async def read_form(self, arguments: object) -> OperationResult:
+        """Optimus's change or explore form for this branch: defaults, limits, inputs and rubric row kinds."""
+
     async def write_card(self, arguments: object) -> OperationResult:
         """The only write: the whole open card of this branch."""
 
@@ -93,7 +97,7 @@ class NoOperations:
     async def _refuse(self, arguments: object = None) -> OperationResult:
         return refused(Refusal.UNAVAILABLE, ENDED)
 
-    list_cards = read_card = read_workflow = read_image = read_attachment = write_card = _refuse
+    list_cards = read_card = read_workflow = read_image = read_attachment = read_form = write_card = _refuse
 
     def end(self) -> None:
         return None
