@@ -132,3 +132,19 @@ test("a condition relative to a starting value shows as relative wherever it app
   const reference = leaves(/The lighthouse stays visible/);
   expect(reference.some((element) => /\bi0\b/.test(element.textContent ?? ""))).toBe(true);
 });
+
+test("an exploration's own controls show as limits, while it runs and when an applied one is expanded", async () => {
+  const controls = { check_retries: 2, deadline_seconds: 600 };
+  showing([exploration("x2", tries(), { state: "running", phase: "executing", ended_at: null, stop_reason: null, choices: [], actions: ["stop"], controls }), exploration("x1", tries(), { selected: "t3", choices: [], actions: [], controls })]);
+  const running = await screen.findByRole("article", { name: "Exploration x2" });
+  const applied = screen.getByRole("article", { name: "Exploration x1" });
+
+  await userEvent.click(within(applied).getByRole("button", { name: "Tries (3)" }));
+
+  for (const group of [within(running), within(applied)]) {
+    expect(group.getAllByText(/check_retries/)[0]).toBeVisible();
+    expect(group.getAllByText(/\b2\b/)[0]).toBeVisible();
+    expect(group.getAllByText(/deadline_seconds/)[0]).toBeVisible();
+    expect(group.getAllByText(/\b600\b/)[0]).toBeVisible();
+  }
+});

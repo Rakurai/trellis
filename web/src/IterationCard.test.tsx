@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
 import { FakeStream, fileUrl, historyPage, iteration, partialIteration, renderStudio, run, workspaceRoutes } from "./testSupport";
 
 /** The history route answers with `items`, newest first; the card reads each Iteration document as Optimus supplied it. */
@@ -82,21 +83,41 @@ test("a false answer, an unavailable one with its reason, empty text and zero ea
   expect(region.getByText("median: 512 (2 of 2 available, 0 missing)")).toBeVisible();
 });
 
-test("an image that cannot be loaded says so, differently from a missing file, and leaves the other files and answers visible", async () => {
+/** What the studio's file route answers for a file: Optimus-less, a 404 `output_not_found` for a missing one, anything else for another failure. The card's own request for the file is recorded in `asked`. */
+const fileRoute = (answers: () => Response) => {
+  const asked: string[] = [];
+  const handler = (request: Request) => (asked.push(request.url.replace("http://studio.test", "")), answers());
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => handler(input instanceof Request ? input : new Request(new URL(String(input), "http://studio.test"))));
+  return { asked, handler };
+};
+afterEach(() => vi.unstubAllGlobals());
+
+const missing = () => new Response(JSON.stringify({ error: { kind: "output_not_found", message: "The file is not one this item names." } }), { status: 404 });
+const broken = () => new Response("boom", { status: 500 });
+
+const outcomes = [
+  ["a file that is missing", missing, /is missing/i, /could not be loaded/i],
+  ["a file that fails for another reason", broken, /could not be loaded/i, /is missing/i],
+] as const;
+
+test.each(outcomes)("an image that fails to load, asking the file route, says %s as the route answered and leaves the other files and answers visible", async (_, answer, said, notSaid) => {
+  const served = fileRoute(answer);
   showing(partialIteration("i1"));
   const region = within(within(await screen.findByRole("article", { name: "Change i1" })).getByRole("region", { name: "Run r1" }));
 
   fireEvent.error(region.getByRole("img", { name: "image.png" }));
 
-  expect(await region.findByText(/image\.png.*could not be loaded/i)).toBeVisible();
-  expect(region.queryByText(/is missing/i)).toBeNull();
+  expect(await region.findByText((_, element) => element?.children.length === 0 && /image\.png/.test(element.textContent ?? "") && said.test(element.textContent ?? ""))).toBeVisible();
+  expect(region.queryByText(notSaid)).toBeNull();
+  expect(served.asked).toContain(fileUrl("i1", "/projects/portrait/outputs/i1/r1/image.png"));
   expect(region.queryByRole("img", { name: "image.png" })).toBeNull();
   expect(region.getByRole("img", { name: "mask.png" })).toBeVisible();
   expect(region.getByText("image.png · Is the lighthouse visible?: No")).toBeVisible();
   expect(region.getByText("Sample 2 failed: Node 7 ran out of memory")).toBeVisible();
 });
 
-test("after an image failed to load, a refresh that moved the output path tries the file at the new path", async () => {
+test.each(outcomes)("after %s, a refresh that moved the output path tries the file at the new path", async (_, answer, said) => {
+  const served = fileRoute(answer);
   const stream = new FakeStream();
   const at = (outputDir: string) => {
     const base = iteration("i1");
@@ -106,14 +127,17 @@ test("after an image failed to load, a refresh that moved the output path tries 
   renderStudio(workspaceRoutes({ "GET /api/project/branches/main/history": () => historyPage([current]) }), { stream });
   const article = await card("Change i1");
   fireEvent.error(await article.findByRole("img", { name: "i1.png" }));
-  expect(await article.findByText(/could not be loaded/i)).toBeVisible();
+  expect(await article.findByText(said)).toBeVisible();
 
   current = at("/projects/portrait/outputs/i1/r1-repaired");
   await act(async () => stream.emit("ready"));
 
   const image = await article.findByRole("img", { name: "i1.png" });
   expect(image.getAttribute("src")).toBe(fileUrl("i1", "/projects/portrait/outputs/i1/r1-repaired/i1.png"));
-  expect(article.queryByText(/could not be loaded/i)).toBeNull();
+  expect(article.queryByText(said)).toBeNull();
+  fireEvent.error(image);
+  await article.findByText(said);
+  expect(served.asked).toContain(fileUrl("i1", "/projects/portrait/outputs/i1/r1-repaired/i1.png"));
 });
 
 test("the whole request, every line of a multiline one, shows on the card", async () => {
@@ -172,7 +196,7 @@ test("every run, an additional one included, shows its own state and phase besid
   expect(states("Run r3").getByText(/The observer endpoint refused the request/)).toBeVisible();
 });
 
-test("an answer that has not arrived for a running run is pending, and an absent answer on a finished run is never called not asked", async () => {
+test("an answer that has not arrived for a running run is pending, and an absent answer on a finished run reads No answer recorded, never not asked", async () => {
   const base = partialIteration("i1");
   const files = [{ number: 1, files: ["image.png"], settings: { seed: 1 } }];
   const running = run("r2", "i1", files, { state: "running", phase: "executing", answers: [{ question: "width", file: "image.png", value: 1024 }] });
@@ -183,7 +207,12 @@ test("an answer that has not arrived for a running run is pending, and an absent
   const pending = region.getByText((_, element) => element?.children.length === 0 && /pending/i.test(element.textContent ?? "") && /What does it show\?/.test(element.textContent ?? ""));
   expect(pending).toBeVisible();
   expect(region.queryByText(/not asked/i)).toBeNull();
-  expect(within(screen.getByRole("region", { name: "Run r1" })).queryByText(/not asked/i)).toBeNull();
+  const finished = within(screen.getByRole("region", { name: "Run r1" }));
+  expect(finished.queryByText(/not asked/i)).toBeNull();
+  expect(finished.queryByText(/pending/i)).toBeNull();
+  const none = finished.getByText((_, element) => element?.children.length === 0 && /No answer recorded/.test(element.textContent ?? "") && /What does it show\?/.test(element.textContent ?? ""));
+  expect(none).toBeVisible();
+  expect(none).toHaveTextContent(/mask\.png/);
 });
 
 test("each additional run shows apart with its own answers, beside Optimus's combined summaries", async () => {
