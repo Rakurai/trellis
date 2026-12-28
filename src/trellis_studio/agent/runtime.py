@@ -45,7 +45,7 @@ class ReplyRequest:
     resume: bool
     """True once an earlier reply established the session, so the adapter resumes it instead of creating it."""
     state_dir: Path
-    """The project's agent state directory inside `.git/trellis-studio/`."""
+    """The project's agent state directory inside `.trellis/`."""
     operations: AgentOperations
     """What the agent can call during this reply. They refuse once the reply has ended."""
     branch: str

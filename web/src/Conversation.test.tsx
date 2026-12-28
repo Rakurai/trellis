@@ -45,8 +45,8 @@ test("a reply can be stopped, and the unsent text stays with its branch", async 
   const stopped: string[] = [];
   const branches = branchList({
     branches: [
-      { name: "main", tip: "a", main: true, integrates: null, running: false, approvable: false },
-      { name: "grain", tip: "b", main: false, integrates: null, running: false, approvable: false },
+      branchView("main"),
+      branchView("grain"),
     ],
   });
   renderStudio(
@@ -67,7 +67,7 @@ test("a reply can be stopped, and the unsent text stays with its branch", async 
   await userEvent.click(screen.getByRole("link", { name: "grain" }));
   expect(await screen.findByRole("heading", { name: "grain" })).toBeVisible();
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
-  await userEvent.click(screen.getByRole("link", { name: "Main" }));
+  await userEvent.click(screen.getByRole("link", { name: "main" }));
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("half a thought");
 });
 
@@ -81,9 +81,9 @@ test("a branch's conversation shows where the shared entries end", async () => {
     }),
     { path: "/branch/grain" },
   );
-  const divider = await screen.findByText("Shared with Main up to here");
+  const divider = await screen.findByText("Shared with main up to here");
   const texts = screen.getAllByText(/from Main|only here|Shared with/).map((node) => node.textContent);
-  expect(texts).toEqual(["from Main", "also from Main", "Shared with Main up to here", "only here"]);
+  expect(texts).toEqual(["from Main", "also from Main", "Shared with main up to here", "only here"]);
   expect(divider).toBeVisible();
 });
 
@@ -120,11 +120,10 @@ test("a reply that is stopping shows Stop disabled, not Send", async () => {
 
 test.each([
   ["change", "main", openCard({ kind: "change", state: "running", started_at: new Date().toISOString() }), null],
-  ["explore", "main", openCard({ kind: "experiment", state: "running", started_at: new Date().toISOString() }), null],
   [
     "integrate",
     "fold",
-    openCard({ kind: "experiment", state: "running", started_at: new Date().toISOString(), integrates: { sha: "c".repeat(40), title: "Add film grain" } }),
+    openCard({ kind: "change", state: "running", started_at: new Date().toISOString(), integrates: { sha: "c".repeat(40), title: "Add film grain" } }),
     { sha: "c".repeat(40), title: "Add film grain" },
   ],
 ])("while an operation of kind %s runs on the branch the send area has one control, Stop, and it stops the operation", async (_kind, name, card, integrates) => {

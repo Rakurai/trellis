@@ -1,4 +1,4 @@
-"""What changes without a request: a project's event hub and the poll that notices refs, the run and cards moving."""
+"""What changes without a request: a project's event hub and the poll that notices its run and cards moving."""
 
 import asyncio
 import logging

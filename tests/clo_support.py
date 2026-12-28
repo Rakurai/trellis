@@ -44,12 +44,26 @@ class FakeClo:
     def release(self) -> None:
         (self.directory / "release").write_text("")
 
+    def wait_until_status_holding(self) -> None:
+        """Wait until a `status` call is in flight under the script's `status_hold`."""
+        wait_until((self.directory / "status-holding").exists, "a status read to be in flight")
 
-def start_project(directory: Path) -> Path:
-    """A project as `clo start` makes it: a repository whose Main holds the manifest in a setup commit."""
+    def release_status(self) -> None:
+        (self.directory / "status-release").write_text("")
+
+
+def start_project(directory: Path, plugin: str = "example-image") -> Path:
+    """A project as `clo start` makes it from the contract's StartRequest: the fake's own repository holds the manifest
+    in a setup commit. Nothing in the studio may read that repository."""
     directory.mkdir(parents=True)
+    request = {"folder": str(directory), "name": directory.name, "plugin": plugin}
     subprocess.run(
-        ["clo", "start", "--platform", "comfy-opt", "--project", directory.name], cwd=directory, check=True
+        ["clo", "start", "--request", "-", "--output", "json"],
+        cwd=directory,
+        input=json.dumps(request),
+        text=True,
+        capture_output=True,
+        check=True,
     )
     return directory
 

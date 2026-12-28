@@ -17,12 +17,15 @@ test("the operator creates a project, describes a picture, submits the card and 
 
   await page.goto(studio.url);
   await page.getByRole("textbox", { name: "Project directory" }).fill(join(studio.scratch, "lighthouse"));
+  // The name follows the folder's; the plugin is the first Optimus lists.
+  await expect(page.getByRole("textbox", { name: "Project name" })).toHaveValue("lighthouse");
+  await expect(page.getByRole("combobox", { name: "Plugin" })).toHaveValue("example-image");
   await page.getByRole("button", { name: "Create project" }).click();
 
   const sidebar = page.getByRole("navigation", { name: "Project sidebar" });
   const workspace = page.getByRole("main");
   const conversation = page.getByRole("complementary", { name: "Conversation" });
-  await expect(sidebar.getByRole("link", { name: "Main" })).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.getByRole("link", { name: /^main/ })).toHaveAttribute("aria-current", "page");
   await expect(sidebar.getByText("Missing settings: ANTHROPIC_API_KEY")).toBeVisible();
   await expect(workspace.getByText("What should this workflow do?")).toBeVisible();
 
@@ -40,8 +43,6 @@ test("the operator creates a project, describes a picture, submits the card and 
 
   const open = workspace.getByRole("region", { name: "Open card" });
   await expect(open.getByText("Draw a lighthouse at dusk, like the attached picture")).toBeVisible();
-  await expect(open.getByText("A lighthouse stands out clearly")).toBeVisible();
-  await expect(open.getByText("input/pose-1.png")).toBeVisible();
   await expect(conversation.getByText("I wrote the card for you to submit.")).toBeVisible();
   await shoot(page, "draft-card");
 

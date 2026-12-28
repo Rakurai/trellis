@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plugins
+         * @description The plugins Optimus can start a project with, with no project open; the first is the default.
+         */
+        get: operations["list_plugins_api_plugins_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -65,8 +85,7 @@ export interface paths {
         /** List Branches */
         get: operations["list_branches_api_project_branches_get"];
         put?: never;
-        /** Create Branch */
-        post: operations["create_branch_api_project_branches_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -263,23 +282,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/project/branches/{branch}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Branch */
-        delete: operations["delete_branch_api_project_branches__branch__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/project/branches/{branch}/thread": {
         parameters: {
             query?: never;
@@ -374,8 +376,8 @@ export interface paths {
         };
         /**
          * Events
-         * @description `ready`, then `branches` when refs, the run or an open card changed (refetch them) and `thread` with the
-         *     branch and revision after each change of a conversation.
+         * @description `ready`, then `branches` when the branch list, the run or an open card changed (refetch them) and `thread`
+         *     with the branch and revision after each change of a conversation.
          */
         get: operations["events_api_project_events_get"];
         put?: never;
@@ -451,24 +453,6 @@ export interface components {
             /** Size */
             size: number;
         };
-        /** Axis */
-        Axis: {
-            /**
-             * Name
-             * @description The score's name, as a short identifier.
-             */
-            name: string;
-            /**
-             * Description
-             * @description What a high score means, in words a judge can apply to one image.
-             */
-            description: string;
-            /**
-             * Weight
-             * @description This axis's share of the blend; above 0.
-             */
-            weight: number;
-        };
         /** Body_attach_api_project_branches__branch__attachments_post */
         Body_attach_api_project_branches__branch__attachments_post: {
             /**
@@ -488,6 +472,9 @@ export interface components {
         };
         /** BranchList */
         BranchList: {
+            activity?: components["schemas"]["ProjectActivity"] | null;
+            /** Default Branch */
+            default_branch: string;
             /** Branches */
             branches: components["schemas"]["BranchView"][];
             run: components["schemas"]["RunningView"] | null;
@@ -496,27 +483,38 @@ export interface components {
         BranchView: {
             /** Name */
             name: string;
-            /** Tip */
-            tip: string;
-            /** Main */
-            main: boolean;
+            origin: components["schemas"]["OriginView"] | null;
+            /** Current */
+            current: string | null;
+            /**
+             * Has Initial Artifact
+             * @default false
+             */
+            has_initial_artifact: boolean;
+            /** Default */
+            default: boolean;
             integrates: components["schemas"]["Integrates"] | null;
             /** Running */
             running: boolean;
+            /** Actions */
+            actions: string[];
             /** Approvable */
             approvable: boolean;
             approve_failure?: components["schemas"]["ErrorBody"] | null;
         };
-        /** CreateBranchRequest */
-        CreateBranchRequest: {
+        /**
+         * CreateRequest
+         * @description What the operator gives to create a project.
+         */
+        CreateRequest: {
+            /** Directory */
+            directory: string;
             /** Name */
-            name: string;
-            /** From */
-            from: string;
-            /** Integrates */
-            integrates?: string | null;
-            /** Parent */
-            parent?: string | null;
+            name?: string | null;
+            /** Plugin */
+            plugin?: string | null;
+            /** Initial Artifact */
+            initial_artifact?: string | null;
         };
         /** DirectoryRequest */
         DirectoryRequest: {
@@ -542,24 +540,11 @@ export interface components {
         /** Edit */
         Edit: {
             /** Summary */
-            summary: string;
+            summary?: string | null;
             /** Diff */
             diff: string;
         } & {
             [key: string]: unknown;
-        };
-        /** Element */
-        Element: {
-            /**
-             * Name
-             * @description Something that should or should not appear in the image.
-             */
-            name: string;
-            /**
-             * Description
-             * @description More detail, or null.
-             */
-            description?: string | null;
         };
         /** ErrorBody */
         ErrorBody: {
@@ -572,7 +557,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_trellis_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "output_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "card_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "invalid_branch_name" | "branch_exists" | "branch_protected" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "draft_invalid";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "output_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "draft_invalid" | "operation_not_offered";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -594,7 +579,7 @@ export interface components {
             sample_count: number;
             /** Inputs */
             inputs?: {
-                [key: string]: string;
+                [key: string]: string | string[];
             };
             /** Controls */
             controls?: {
@@ -679,14 +664,11 @@ export interface components {
         FailureKind: "runtime_unavailable" | "reply_failed";
         /**
          * FileRef
-         * @description A file the card supplies. A change's file goes to a declared input (`input`, null until assigned) and has no
-         *     `dest`; an experiment's file goes to `dest` and has no `input`.
+         * @description A file the card supplies. It goes to a declared input (`input`, null until assigned).
          */
         FileRef: {
             /** Attachment */
             attachment: string;
-            /** Dest */
-            dest?: string | null;
             /** Input */
             input?: string | null;
         };
@@ -697,35 +679,10 @@ export interface components {
         FileView: {
             /** Attachment */
             attachment: string;
-            /** Dest */
-            dest?: string | null;
             /** Input */
             input?: string | null;
             /** Name */
             name: string;
-        };
-        /** Goal */
-        Goal: {
-            /**
-             * Axes
-             * @description At least one scored axis.
-             */
-            axes: components["schemas"]["Axis"][];
-            /**
-             * Required Elements
-             * @description Must appear in every image.
-             */
-            required_elements?: components["schemas"]["Element"][];
-            /**
-             * Optional Elements
-             * @description Preferred, not required.
-             */
-            optional_elements?: components["schemas"]["Element"][];
-            /**
-             * Forbidden Elements
-             * @description Must not appear.
-             */
-            forbidden_elements?: components["schemas"]["Element"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -790,7 +747,7 @@ export interface components {
             sample_count: number;
             /** Inputs */
             inputs?: {
-                [key: string]: string;
+                [key: string]: string | string[];
             };
             /** Controls */
             controls?: {
@@ -889,14 +846,11 @@ export interface components {
         OpenCard: {
             /**
              * Kind
-             * @enum {string}
+             * @constant
              */
-            kind: "change" | "experiment";
+            kind: "change";
             /** Change */
             change: string;
-            goal: components["schemas"]["Goal"] | null;
-            /** Goal Words */
-            goal_words: string[];
             /** Files */
             files: components["schemas"]["FileView"][];
             /** Context */
@@ -912,18 +866,14 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "draft" | "running" | "failed";
+            state: "draft" | "running";
             /** Started At */
             started_at: string | null;
-            /** New Cards */
-            new_cards: number;
-            error: components["schemas"]["RunError"] | null;
             refusal?: components["schemas"]["Refusal"] | null;
         };
         /** OpenCardView */
         OpenCardView: {
             open: components["schemas"]["OpenCard"] | null;
-            last_run: components["schemas"]["RunResult"] | null;
         };
         /** OperatorEntry */
         OperatorEntry: {
@@ -975,6 +925,20 @@ export interface components {
             /** Run */
             run?: string | null;
         };
+        /** OriginView */
+        OriginView: {
+            /** Branch */
+            branch: string;
+            /** Iteration */
+            iteration: string;
+        };
+        /** PluginList */
+        PluginList: {
+            /** Plugins */
+            plugins: string[];
+            /** Default */
+            default: string;
+        };
         /** Predicate */
         Predicate: {
             /** Comparator */
@@ -1001,6 +965,15 @@ export interface components {
             question_id: string | null;
             /** Attachment */
             attachment?: string | null;
+        };
+        /** ProjectActivity */
+        ProjectActivity: {
+            /** Branch */
+            branch: string;
+            /** Operation */
+            operation: string;
+            /** On */
+            on: string;
         };
         /** ProjectView */
         ProjectView: {
@@ -1184,26 +1157,6 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /**
-         * RunError
-         * @description Optimus's own `CLIError`, one line of a run's standard error among the render server's log lines.
-         */
-        RunError: {
-            /** Code */
-            code: string;
-            /** Message */
-            message: string;
-        };
-        /**
-         * RunResult
-         * @description What the run printed on standard output, as recorded: its own stop reason and any scoring error.
-         */
-        RunResult: {
-            /** Stop Reason */
-            stop_reason?: string | null;
-            /** Scoring Error */
-            scoring_error?: string | null;
-        };
         /** RunningView */
         RunningView: {
             /** Branch */
@@ -1359,6 +1312,53 @@ export interface operations {
             };
         };
     };
+    list_plugins_api_plugins_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     create_api_projects_post: {
         parameters: {
             query?: never;
@@ -1368,7 +1368,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DirectoryRequest"];
+                "application/json": components["schemas"]["CreateRequest"];
             };
         };
         responses: {
@@ -1490,84 +1490,6 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    create_branch_api_project_branches_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateBranchRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BranchView"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2016,6 +1938,15 @@ export interface operations {
                     "application/json": components["schemas"]["HistoryPage"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -2276,53 +2207,6 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_branch_api_project_branches__branch__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                branch: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Not Found */
             404: {

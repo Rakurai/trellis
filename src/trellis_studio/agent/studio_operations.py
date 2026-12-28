@@ -6,7 +6,6 @@ stopped reply ends with one whole card write, and it refuses every call once the
 
 import asyncio
 import logging
-import re
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -17,8 +16,8 @@ from trellis_studio.agent.arguments import (
     ListCardsArguments,
     ReadAttachmentArguments,
     ReadCardArguments,
-    ReadFileArguments,
     ReadImageArguments,
+    ReadWorkflowArguments,
     WriteCardArguments,
     describe_problems,
 )
@@ -27,8 +26,8 @@ from trellis_studio.agent.operations import (
     LIST_CARDS,
     READ_ATTACHMENT,
     READ_CARD,
-    READ_FILE,
     READ_IMAGE,
+    READ_WORKFLOW,
     WRITE_CARD,
     ImageBlock,
     OperationResult,
@@ -39,16 +38,15 @@ from trellis_studio.attachments import Attachments
 from trellis_studio.branches import Branches
 from trellis_studio.errors import StudioError
 from trellis_studio.iteration_documents import Exploration, Iteration
+from trellis_studio.iteration_files import read_artifact, read_item_file
 from trellis_studio.iterations import Iterations
 from trellis_studio.open_card import CardRefused, FileRef, OpenCard, OpenCards, RowEdit
-from trellis_studio.project_git import ProjectGit
 
 logger = logging.getLogger("trellis_studio")
 
 PAGE_CHARACTERS = 50_000
 """The most characters one page of text holds. The next page is one call away."""
 _FAILED = "Trellis could not complete this operation because of an internal error. Tell the operator and go on."
-_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def _done(content: dict[str, object], image: ImageBlock | None = None) -> OperationResult:
@@ -57,7 +55,7 @@ def _done(content: dict[str, object], image: ImageBlock | None = None) -> Operat
 
 def _agent_view(card: OpenCard) -> dict[str, object]:
     """The open card as the agent sees it: its rows leave out the stored value, so rows copy back as read."""
-    view = card.model_dump(mode="json", exclude={"goal_words"})
+    view = card.model_dump(mode="json")
     if view.get("rows") is not None:
         view["rows"] = [{k: v for k, v in row.items() if k != "value"} for row in view["rows"]]
     return view
@@ -93,14 +91,12 @@ class StudioOperations:
         self,
         branch: str,
         branches: Branches,
-        git: ProjectGit,
         iterations: Iterations,
         open_cards: OpenCards,
         attachments: Attachments,
     ) -> None:
         self._branch = branch
         self._branches = branches
-        self._git = git
         self._iterations = iterations
         self._open_cards = open_cards
         self._attachments = attachments
@@ -121,8 +117,8 @@ class StudioOperations:
     async def read_card(self, arguments: object) -> OperationResult:
         return await self._run(READ_CARD, arguments, ReadCardArguments, self._read_card)
 
-    async def read_file(self, arguments: object) -> OperationResult:
-        return await self._run(READ_FILE, arguments, ReadFileArguments, self._read_file)
+    async def read_workflow(self, arguments: object) -> OperationResult:
+        return await self._run(READ_WORKFLOW, arguments, ReadWorkflowArguments, self._read_workflow)
 
     async def read_image(self, arguments: object) -> OperationResult:
         return await self._run(READ_IMAGE, arguments, ReadImageArguments, self._read_image)
@@ -166,7 +162,7 @@ class StudioOperations:
 
     async def _list(self, wanted: ListCardsArguments) -> OperationResult:
         branch = wanted.branch or self._branch
-        self._branches.require(branch)
+        await asyncio.to_thread(self._branches.require, branch)
         page = await asyncio.to_thread(self._iterations.page, branch, 1)
         listing = [_listed(item) for item in page.items]
         return _done({"kind": "cards", "branch": branch, "cards": listing, "has_older": page.next_page is not None})
@@ -181,17 +177,25 @@ class StudioOperations:
         item = await asyncio.to_thread(self._iterations.item, wanted.id)
         return _done({"kind": "card", "card": item.model_dump(mode="json")})
 
-    async def _read_file(self, wanted: ReadFileArguments) -> OperationResult:
-        rev = wanted.rev if _SHA.fullmatch(wanted.rev) else f"refs/heads/{wanted.rev}"
-        if rev != wanted.rev:
-            self._branches.require(wanted.rev)
-        text = await asyncio.to_thread(self._git.file, rev, wanted.path)
-        if text is None:
-            return refused(Refusal.NOT_FOUND, f"{wanted.rev} has no {wanted.path}.")
-        page = _page("", text, wanted.offset)
-        if page.refused:
-            return page
-        return _done({"kind": "file", "rev": wanted.rev, "path": wanted.path, **page.content})
+    async def _read_workflow(self, wanted: ReadWorkflowArguments) -> OperationResult:
+        identifier = wanted.id
+        if identifier is None:
+            await asyncio.to_thread(self._branches.require, self._branch)
+            identifier = next(b.current for b in self._branches.answer.branches if b.name == self._branch)
+        if identifier is None:
+            initial = self._branches.answer.initial_artifact
+            if initial is None:
+                return refused(Refusal.NOT_FOUND, f"{self._branch} has no workflow yet: it has no card.")
+            content, _ = await asyncio.to_thread(read_artifact, Path(initial))
+        else:
+            item = await asyncio.to_thread(self._iterations.item, identifier)
+            if isinstance(item, Exploration):
+                return refused(Refusal.INVALID_INPUT, f"{identifier} is an exploration. Ask for a try by id.")
+            if item.artifact is None:
+                return refused(Refusal.NOT_FOUND, f"{identifier} has no workflow yet: Optimus records none for it.")
+            content, _ = await asyncio.to_thread(read_item_file, item, item.artifact)
+        page = _page("", content.decode(errors="replace"), wanted.offset)
+        return page if page.refused else _done({"kind": "workflow", "id": identifier, **page.content})
 
     async def _read_image(self, wanted: ReadImageArguments) -> OperationResult:
         item = await asyncio.to_thread(self._iterations.item, wanted.id)
@@ -224,14 +228,12 @@ class StudioOperations:
         return page if page.refused else _done({"kind": "text", **page.content})
 
     async def _write_card(self, wanted: WriteCardArguments) -> OperationResult:
-        files = [FileRef(attachment=f.attachment_id, dest=f.dest, input=f.input) for f in wanted.files]
+        files = [FileRef(attachment=f.attachment_id, input=f.input) for f in wanted.files]
         rows = None if wanted.rows is None else [RowEdit(**row.model_dump(), value=None) for row in wanted.rows]
         card = await asyncio.to_thread(
             self._open_cards.write,
             self._branch,
-            wanted.kind,
             wanted.change,
-            wanted.goal,
             files,
             wanted.context,
             wanted.sample_count,

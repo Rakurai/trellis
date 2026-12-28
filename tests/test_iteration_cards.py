@@ -54,6 +54,54 @@ def test_history_serves_each_document_as_optimus_supplied_it_in_its_order(
     assert requests(fake_clo, "history") == [{"branch": "main", "page": 1}]
 
 
+def test_optimus_worked_iteration_reads_with_its_ordered_list_of_input_paths_and_its_artifact_path(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    studio, _ = serving(start_server, tmp_path, fake_clo, [worked_iteration()])
+
+    document = studio.http.get("/api/project/items/i2").json()
+
+    assert document["inputs"] == {
+        "images": ["/projects/portrait/attachments/portrait.png", "/projects/portrait/attachments/lighthouse.png"]
+    }
+    assert document["artifact"] == "/projects/portrait/exports/i2/workflow.json"
+    assert studio.http.get(MAIN).json()["items"][0]["inputs"] == document["inputs"]
+
+
+def test_a_supplied_input_is_a_path_or_a_list_of_paths_and_a_list_keeps_the_order_it_was_given(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    world = World(tmp_path / "work")
+    inputs = {"reference": "/projects/portrait/attachments/ref.png", "images": ["/p/b.png", "/p/a.png", "/p/c.png"]}
+    studio, _ = serving(start_server, tmp_path, fake_clo, [world.iteration("i1", inputs=inputs)])
+
+    shown = studio.http.get("/api/project/items/i1").json()
+    listed = studio.http.get(MAIN).json()["items"][0]
+
+    assert shown["inputs"] == inputs
+    assert listed["inputs"] == inputs
+
+
+@pytest.mark.parametrize(
+    "change", [{"diff": "- a\n+ b"}, {"summary": None, "diff": "- a\n+ b"}], ids=["absent", "null"]
+)
+def test_an_edit_with_no_summary_and_a_diff_reads_and_keeps_its_diff(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo, change: dict[str, Any]
+) -> None:
+    world = World(tmp_path / "work")
+    studio, _ = serving(start_server, tmp_path, fake_clo, [world.iteration("i2", change=change), world.iteration("i1")])
+
+    listed = studio.http.get(MAIN)
+    shown = studio.http.get("/api/project/items/i2")
+
+    for response in (listed, shown):
+        assert response.status_code == 200
+    assert listed.json()["items"][0]["change"]["diff"] == "- a\n+ b"
+    assert shown.json()["change"]["diff"] == "- a\n+ b"
+    assert not shown.json()["change"].get("summary")
+    assert listed.json()["items"][1]["change"]["summary"] == "Edit i1"
+
+
 def test_the_two_run_iteration_keeps_each_run_apart_with_its_files_answers_and_summaries(
     start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
 ) -> None:
@@ -185,12 +233,10 @@ def test_optimus_refusals_reach_the_operator_in_its_own_words_with_the_item_and_
 
     unknown = studio.http.get("/api/project/items/i9")
     failed = studio.http.get("/api/project/items/i1")
-    nobody = studio.http.get("/api/project/branches/nowhere/history")
 
     for response, code, message in (
         (unknown, "NOT_FOUND", "No item i9."),
         (failed, "FAILED", "Node 7 ran out of memory"),
-        (nobody, "NOT_FOUND", "No branch nowhere."),
     ):
         error = response.json()["error"]
         assert (response.status_code, error["kind"], error["message"], error["optimus"]["code"]) == (
@@ -200,6 +246,12 @@ def test_optimus_refusals_reach_the_operator_in_its_own_words_with_the_item_and_
             code,
         )
     assert (failed.json()["error"]["optimus"]["iteration"], failed.json()["error"]["optimus"]["run"]) == ("i1", "r1")
+    nobody = studio.http.get("/api/project/branches/nowhere/history")
+    assert (nobody.status_code, nobody.json()["error"]["kind"], nobody.json()["error"]["message"]) == (
+        404,
+        "branch_not_found",
+        "No branch nowhere.",
+    )
 
 
 def test_no_card_field_comes_from_the_evidence_call_a_commit_trailer_or_the_file_layout(
@@ -224,7 +276,7 @@ def test_no_card_field_comes_from_the_evidence_call_a_commit_trailer_or_the_file
     assert [name for sample in item["runs"][0]["samples"] for name in sample["files"]] == ["image.png", "mask.png"]
     assert item["state"] == "finished" and item["error"] is None
     argvs = [[str(argument) for argument in call["argv"]] for call in fake_clo.calls("clo")]  # type: ignore[attr-defined]
-    reads = [argv for argv in argvs if argv[0] != "start"]  # opening the project runs `clo start`, which reads no card
+    reads = [argv for argv in argvs if argv[0] not in ("start", "status")]  # opening a project asks `status`, no card
     assert reads
     assert all(argv[0] in ("history", "show") and "--request" in argv and "--view" not in argv for argv in reads)
 

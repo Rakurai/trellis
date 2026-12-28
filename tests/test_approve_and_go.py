@@ -233,7 +233,7 @@ def test_a_reopened_studio_after_a_crash_shows_the_draft_again_and_says_no_answe
     fake_clo.script(change=[{"do": "hold"}])
     submit(first.http).raise_for_status()
     fake_clo.wait_until_holding()
-    stored = json.loads(next((project / ".git/trellis-studio/threads").glob("*/card.json")).read_text())
+    stored = json.loads(next((project / ".trellis/threads").glob("*/card.json")).read_text())
     os.killpg(stored["pid"], signal.SIGKILL)
     first.stop()
 

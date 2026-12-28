@@ -60,7 +60,7 @@ const formOf = (card: OpenCard): Form => ({
   context: card.context,
   sample_count: card.sample_count,
   rows: card.rows.map(({ question_id, kind_id, text, value, every_image }) => ({ question_id, kind_id, text, value, every_image })),
-  files: card.files.map(({ attachment, input }) => ({ attachment, dest: null, input: input ?? null })),
+  files: card.files.map(({ attachment, input }) => ({ attachment, input: input ?? null })),
 });
 
 /** The change card as a form the operator edits; each save sends the whole form, and while a reply runs nothing can be edited. */

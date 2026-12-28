@@ -140,7 +140,7 @@ class Run(_Document):
 
 
 class Edit(_Document):
-    summary: str
+    summary: str | None = None
     diff: str
 
 
@@ -150,7 +150,7 @@ class _Assignment(_Document):
     questions: list[Question]
     summaries: list[Summary] = Field(default_factory=list)
     sample_count: int
-    inputs: dict[str, str] = Field(default_factory=dict)
+    inputs: dict[str, str | list[str]] = Field(default_factory=dict)
     controls: dict[str, Any] = Field(default_factory=dict)
     reference: str | None = None
 

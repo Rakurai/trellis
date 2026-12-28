@@ -14,7 +14,7 @@ def branch_path(branch: str = "main") -> str:
 
 
 def state_root(project: Path) -> Path:
-    return project / ".git" / "trellis-studio"
+    return project / ".trellis"
 
 
 def thread(studio: httpx.Client, branch: str = "main") -> dict[str, object]:

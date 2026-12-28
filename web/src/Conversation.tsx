@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, Fragment, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { AttachmentThumb } from "./Attachment";
-import { type AttachmentView, branchesKey, branchLabel, cardsKey, ensureOk, threadKey, unwrap, useBranches, useThread } from "./queries";
+import { type AttachmentView, branchesKey, cardsKey, ensureOk, threadKey, unwrap, useBranches, useThread } from "./queries";
 import { quiet } from "./theme";
 import { useUnsent } from "./unsent";
 import { usePinnedBottom } from "./usePinnedBottom";
@@ -91,7 +91,7 @@ export function Conversation({ branch }: { branch: string }) {
             <Fragment key={entry.id}>
               {entry.kind === "operator" ? <OperatorTurn entry={entry} /> : <AgentTurn entry={entry} />}
               {thread.data?.parent && position === thread.data.shared - 1 && (
-                <Divider sx={{ ...quiet, my: 0.5 }}>{`Shared with ${branchLabel(thread.data.parent)} up to here`}</Divider>
+                <Divider sx={{ ...quiet, my: 0.5 }}>{`Shared with ${thread.data.parent} up to here`}</Divider>
               )}
             </Fragment>
           ))}

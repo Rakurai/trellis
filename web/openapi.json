@@ -23,6 +23,55 @@
         }
       }
     },
+    "/api/plugins": {
+      "get": {
+        "summary": "List Plugins",
+        "description": "The plugins Optimus can start a project with, with no project open; the first is the default.",
+        "operationId": "list_plugins_api_plugins_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects": {
       "post": {
         "summary": "Create",
@@ -31,7 +80,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DirectoryRequest"
+                "$ref": "#/components/schemas/CreateRequest"
               }
             }
           },
@@ -166,92 +215,6 @@
           },
           "422": {
             "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Bad Gateway",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "summary": "Create Branch",
-        "operationId": "create_branch_api_project_branches_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateBranchRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BranchView"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
             "content": {
               "application/json": {
                 "schema": {
@@ -778,6 +741,16 @@
               }
             }
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -1094,58 +1067,6 @@
                 "schema": {}
               }
             }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/project/branches/{branch}": {
-      "delete": {
-        "summary": "Delete Branch",
-        "operationId": "delete_branch_api_project_branches__branch__delete",
-        "parameters": [
-          {
-            "name": "branch",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Branch"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
           },
           "404": {
             "content": {
@@ -1543,7 +1464,7 @@
     "/api/project/events": {
       "get": {
         "summary": "Events",
-        "description": "`ready`, then `branches` when refs, the run or an open card changed (refetch them) and `thread` with the\nbranch and revision after each change of a conversation.",
+        "description": "`ready`, then `branches` when the branch list, the run or an open card changed (refetch them) and `thread`\nwith the branch and revision after each change of a conversation.",
         "operationId": "events_api_project_events_get",
         "responses": {
           "200": {
@@ -1780,35 +1701,6 @@
         ],
         "title": "AttachmentView"
       },
-      "Axis": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Name",
-            "description": "The score's name, as a short identifier."
-          },
-          "description": {
-            "type": "string",
-            "title": "Description",
-            "description": "What a high score means, in words a judge can apply to one image."
-          },
-          "weight": {
-            "type": "number",
-            "exclusiveMinimum": 0.0,
-            "title": "Weight",
-            "description": "This axis's share of the blend; above 0."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "description",
-          "weight"
-        ],
-        "title": "Axis"
-      },
       "Body_attach_api_project_branches__branch__attachments_post": {
         "properties": {
           "file": {
@@ -1861,6 +1753,20 @@
       },
       "BranchList": {
         "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectActivity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default_branch": {
+            "type": "string",
+            "title": "Default Branch"
+          },
           "branches": {
             "items": {
               "$ref": "#/components/schemas/BranchView"
@@ -1881,6 +1787,7 @@
         },
         "type": "object",
         "required": [
+          "default_branch",
           "branches",
           "run"
         ],
@@ -1892,13 +1799,35 @@
             "type": "string",
             "title": "Name"
           },
-          "tip": {
-            "type": "string",
-            "title": "Tip"
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OriginView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "main": {
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "has_initial_artifact": {
             "type": "boolean",
-            "title": "Main"
+            "title": "Has Initial Artifact",
+            "default": false
+          },
+          "default": {
+            "type": "boolean",
+            "title": "Default"
           },
           "integrates": {
             "anyOf": [
@@ -1913,6 +1842,13 @@
           "running": {
             "type": "boolean",
             "title": "Running"
+          },
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Actions"
           },
           "approvable": {
             "type": "boolean",
@@ -1932,25 +1868,34 @@
         "type": "object",
         "required": [
           "name",
-          "tip",
-          "main",
+          "origin",
+          "current",
+          "default",
           "integrates",
           "running",
+          "actions",
           "approvable"
         ],
         "title": "BranchView"
       },
-      "CreateBranchRequest": {
+      "CreateRequest": {
         "properties": {
-          "name": {
+          "directory": {
             "type": "string",
+            "title": "Directory"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
           },
-          "from": {
-            "type": "string",
-            "title": "From"
-          },
-          "integrates": {
+          "plugin": {
             "anyOf": [
               {
                 "type": "string"
@@ -1959,9 +1904,9 @@
                 "type": "null"
               }
             ],
-            "title": "Integrates"
+            "title": "Plugin"
           },
-          "parent": {
+          "initial_artifact": {
             "anyOf": [
               {
                 "type": "string"
@@ -1970,15 +1915,15 @@
                 "type": "null"
               }
             ],
-            "title": "Parent"
+            "title": "Initial Artifact"
           }
         },
         "type": "object",
         "required": [
-          "name",
-          "from"
+          "directory"
         ],
-        "title": "CreateBranchRequest"
+        "title": "CreateRequest",
+        "description": "What the operator gives to create a project."
       },
       "DirectoryRequest": {
         "properties": {
@@ -2043,7 +1988,14 @@
       "Edit": {
         "properties": {
           "summary": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Summary"
           },
           "diff": {
@@ -2054,38 +2006,9 @@
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "summary",
           "diff"
         ],
         "title": "Edit"
-      },
-      "Element": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Name",
-            "description": "Something that should or should not appear in the image."
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description",
-            "description": "More detail, or null."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name"
-        ],
-        "title": "Element"
       },
       "ErrorBody": {
         "properties": {
@@ -2123,7 +2046,7 @@
           "no_project_open",
           "directory_missing",
           "directory_unreadable",
-          "not_a_trellis_project",
+          "not_a_project",
           "project_open_elsewhere",
           "start_refused",
           "optimus_unavailable",
@@ -2134,22 +2057,19 @@
           "reply_not_active",
           "thread_unreadable",
           "branch_not_found",
-          "card_not_found",
           "no_open_card",
           "run_active",
           "card_running",
           "not_running",
           "attachment_invalid",
           "attachment_not_found",
-          "invalid_branch_name",
-          "branch_exists",
-          "branch_protected",
           "not_approvable",
           "target_moved",
           "integrate_refused",
           "record_refused",
           "reply_running",
-          "draft_invalid"
+          "draft_invalid",
+          "operation_not_offered"
         ],
         "title": "ErrorKind"
       },
@@ -2196,7 +2116,17 @@
           },
           "inputs": {
             "additionalProperties": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "type": "object",
             "title": "Inputs"
@@ -2501,17 +2431,6 @@
             "type": "string",
             "title": "Attachment"
           },
-          "dest": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dest"
-          },
           "input": {
             "anyOf": [
               {
@@ -2529,24 +2448,13 @@
           "attachment"
         ],
         "title": "FileRef",
-        "description": "A file the card supplies. A change's file goes to a declared input (`input`, null until assigned) and has no\n`dest`; an experiment's file goes to `dest` and has no `input`."
+        "description": "A file the card supplies. It goes to a declared input (`input`, null until assigned)."
       },
       "FileView": {
         "properties": {
           "attachment": {
             "type": "string",
             "title": "Attachment"
-          },
-          "dest": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dest"
           },
           "input": {
             "anyOf": [
@@ -2571,49 +2479,6 @@
         ],
         "title": "FileView",
         "description": "A file as the card view shows it: the upload's file name labels it on the form."
-      },
-      "Goal": {
-        "properties": {
-          "axes": {
-            "items": {
-              "$ref": "#/components/schemas/Axis"
-            },
-            "type": "array",
-            "minItems": 1,
-            "title": "Axes",
-            "description": "At least one scored axis."
-          },
-          "required_elements": {
-            "items": {
-              "$ref": "#/components/schemas/Element"
-            },
-            "type": "array",
-            "title": "Required Elements",
-            "description": "Must appear in every image."
-          },
-          "optional_elements": {
-            "items": {
-              "$ref": "#/components/schemas/Element"
-            },
-            "type": "array",
-            "title": "Optional Elements",
-            "description": "Preferred, not required."
-          },
-          "forbidden_elements": {
-            "items": {
-              "$ref": "#/components/schemas/Element"
-            },
-            "type": "array",
-            "title": "Forbidden Elements",
-            "description": "Must not appear."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "axes"
-        ],
-        "title": "Goal"
       },
       "HTTPValidationError": {
         "properties": {
@@ -2772,7 +2637,17 @@
           },
           "inputs": {
             "additionalProperties": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
             },
             "type": "object",
             "title": "Inputs"
@@ -3077,32 +2952,12 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": [
-              "change",
-              "experiment"
-            ],
+            "const": "change",
             "title": "Kind"
           },
           "change": {
             "type": "string",
             "title": "Change"
-          },
-          "goal": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Goal"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "goal_words": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Goal Words"
           },
           "files": {
             "items": {
@@ -3151,8 +3006,7 @@
             "type": "string",
             "enum": [
               "draft",
-              "running",
-              "failed"
+              "running"
             ],
             "title": "State"
           },
@@ -3167,20 +3021,6 @@
               }
             ],
             "title": "Started At"
-          },
-          "new_cards": {
-            "type": "integer",
-            "title": "New Cards"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RunError"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "refusal": {
             "anyOf": [
@@ -3197,8 +3037,6 @@
         "required": [
           "kind",
           "change",
-          "goal",
-          "goal_words",
           "files",
           "context",
           "sample_count",
@@ -3206,9 +3044,7 @@
           "replying",
           "integrates",
           "state",
-          "started_at",
-          "new_cards",
-          "error"
+          "started_at"
         ],
         "title": "OpenCard"
       },
@@ -3223,22 +3059,11 @@
                 "type": "null"
               }
             ]
-          },
-          "last_run": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RunResult"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "type": "object",
         "required": [
-          "open",
-          "last_run"
+          "open"
         ],
         "title": "OpenCardView"
       },
@@ -3342,6 +3167,45 @@
         "title": "OptimusFailure",
         "description": "What Optimus's own error document said besides its message, which stays the error's message. The vocabularies\nare open strings: Optimus may add to them. The caller contract's Error has a code and the item and run it names, and\nno category, stage or guidance: those stay empty."
       },
+      "OriginView": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "iteration": {
+            "type": "string",
+            "title": "Iteration"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch",
+          "iteration"
+        ],
+        "title": "OriginView"
+      },
+      "PluginList": {
+        "properties": {
+          "plugins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Plugins"
+          },
+          "default": {
+            "type": "string",
+            "title": "Default"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plugins",
+          "default"
+        ],
+        "title": "PluginList"
+      },
       "Predicate": {
         "properties": {
           "comparator": {
@@ -3439,6 +3303,29 @@
         ],
         "title": "Problem",
         "description": "One error of Optimus's verdict and the form field the studio resolves it to."
+      },
+      "ProjectActivity": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation"
+          },
+          "on": {
+            "type": "string",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch",
+          "operation",
+          "on"
+        ],
+        "title": "ProjectActivity"
       },
       "ProjectView": {
         "properties": {
@@ -4021,54 +3908,6 @@
           "error"
         ],
         "title": "Run"
-      },
-      "RunError": {
-        "properties": {
-          "code": {
-            "type": "string",
-            "title": "Code"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          }
-        },
-        "type": "object",
-        "required": [
-          "code",
-          "message"
-        ],
-        "title": "RunError",
-        "description": "Optimus's own `CLIError`, one line of a run's standard error among the render server's log lines."
-      },
-      "RunResult": {
-        "properties": {
-          "stop_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stop Reason"
-          },
-          "scoring_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scoring Error"
-          }
-        },
-        "type": "object",
-        "title": "RunResult",
-        "description": "What the run printed on standard output, as recorded: its own stop reason and any scoring error."
       },
       "RunningView": {
         "properties": {

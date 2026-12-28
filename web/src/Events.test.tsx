@@ -1,5 +1,5 @@
 import { act, screen } from "@testing-library/react";
-import { branchList, openCardView, FakeStream, openCard, iteration, historyPage, renderStudio, workspaceRoutes } from "./testSupport";
+import { branchList, branchView, openCardView, FakeStream, openCard, iteration, historyPage, renderStudio, workspaceRoutes } from "./testSupport";
 
 test("the page follows branches and thread events and refetches everything after a reconnect", async () => {
   const stream = new FakeStream();
@@ -25,7 +25,7 @@ test("the page follows branches and thread events and refetches everything after
   expect(await screen.findByRole("article", { name: "Add rain" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Open card" })).toBeNull();
 
-  branches = branchList({ branches: [...branchList().branches, { name: "grain", tip: "b", main: false, integrates: null, running: false, approvable: false }] });
+  branches = branchList({ branches: [...branchList().branches, branchView("grain")] });
   await act(async () => stream.emit("branches"));
   expect(await screen.findByRole("link", { name: "grain" })).toBeVisible();
 
