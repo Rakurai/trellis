@@ -1,6 +1,7 @@
-import { Box, Typography } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import { useState } from "react";
 import { Disclosure } from "./Disclosure";
+import { failureKind, failureMessage } from "./api/failureMessage";
 import { fileOutcome, type ExplorationDocument, type HistoryItem, type IterationDocument } from "./queries";
 import { mono, panel } from "./theme";
 
@@ -117,6 +118,7 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
           <Typography key={position} sx={line}>{`Repair ${position + 1}: ${repair}`}</Typography>
         ))}
         {iteration.artifact && <Typography sx={line}>{`Workflow: ${iteration.artifact}`}</Typography>}
+        {iteration.artifact && <WorkflowDownload iteration={iteration} artifact={iteration.artifact} />}
         <Assessments assessments={iteration.assessments} />
         {iteration.questions.map((question) => (
           <Typography key={question.question_id} sx={line}>{`Question ${question.question_id}: ${question.text}`}</Typography>
@@ -136,6 +138,51 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
         </Box>
       )}
       {iteration.lesson && <Typography sx={{ ...line, mt: 1.5 }}>{`Lesson: ${iteration.lesson}`}</Typography>}
+    </Box>
+  );
+}
+
+const safeName = (part: string) => part.replace(/[^A-Za-z0-9._-]/g, "").replace(/^\.+/, "");
+
+/** Saves the iteration's workflow file as the studio's file route serves it; a failed request shows its reason beside the control and leaves the card as it was. */
+function WorkflowDownload({ iteration, artifact }: { iteration: IterationDocument; artifact: string }) {
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const download = async () => {
+    setPending(true);
+    setFailure(null);
+    try {
+      const response = await fetch(fileUrl(iteration.id, artifact));
+      if (!response.ok) {
+        const body: unknown = await response.json().catch(() => null);
+        setFailure(failureKind(body) === "output_not_found" ? "The workflow file is missing or is not a file." : failureMessage(body, "The workflow could not be downloaded."));
+        return;
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${safeName(iteration.branch)}-${safeName(iteration.id)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setFailure("The workflow could not be downloaded.");
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+      <Button
+        size="small"
+        variant="outlined"
+        disabled={pending}
+        onClick={() => void download()}
+        title="Opening shows nodes and links. It does not reproduce seeds or realized sample settings, or resolve missing node packs or models."
+      >
+        Download workflow
+      </Button>
+      <Typography sx={{ ...line, color: "text.secondary" }}>Open it in ComfyUI or drop it on its page.</Typography>
+      {failure && <Typography role="alert" sx={line}>{failure}</Typography>}
     </Box>
   );
 }
