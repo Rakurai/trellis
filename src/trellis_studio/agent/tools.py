@@ -38,16 +38,7 @@ _LIST_DESCRIPTION = (
     "state, title}], has_older}. A card is an iteration or an exploration. A card the history cannot read is listed "
     "with its id and a message."
 )
-_READ_DESCRIPTION = (
-    "Read one card by id, or this branch's open card when id is null. A card returns {kind: 'card', card: the "
-    "iteration or exploration document as Optimus gave it (state, phase, request, change, runs with samples, answers "
-    "and summaries, assessments, error, and for an exploration its tries)}. Everything is as Optimus recorded it; "
-    "Trellis judges nothing. An id Optimus refuses is refused in its words. The open card returns {kind: "
-    "'open_card', card: {kind ('change'), change, context, sample_count (or null), files, rows: "
-    "[{question_id, kind_id, text, every_image}] (the change's questions, which the operator may edit; a row has "
-    "no value), replying, integrates ({sha, title} of the card this branch brings into Main, or null), state "
-    "('draft' or 'running'), refusal}} or {kind: 'none'} with integrates when this is an integration branch."
-)
+_READ_DESCRIPTION = "Read the recorded iteration or exploration by ID. Null returns the branch draft or kind none."
 _WORKFLOW_DESCRIPTION = (
     "Read a card's workflow as Optimus recorded it, by the card's id, or this branch's current workflow when id is "
     "null. Returns {kind: 'workflow', id, text, offset, next_offset, total_characters}. When next_offset is not null "
@@ -63,12 +54,9 @@ _ATTACHMENT_DESCRIPTION = (
     "'text', name, text, offset, next_offset, total_characters}, paged like read_workflow."
 )
 _WRITE_DESCRIPTION = (
-    "Write this branch's open card: the one thing the operator will review and approve. A write replaces the whole "
-    "card, so state everything it should hold, and read the card first so the operator's edits of the context, "
-    "sample count and rows are kept. The card takes change, context, sample_count, files and rows: rows null "
-    "seeds the questions of the branch's rubric the first time and keeps the draft's own afterwards. A row has no "
-    "value: a row with a value is refused. Returns {kind: 'written', card} or a refusal that says what to change. "
-    "Nothing is submitted: only the operator's action does."
+    "Prepare an unsent change. Read the draft first and preserve operator edits. "
+    "Include every attachment with attachment_id and input. An omitted rubric preserves the form defaults. "
+    "Only the operator can approve the change."
 )
 
 
@@ -109,9 +97,7 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
     tools: list[SdkMcpTool[Any]] = [
         tool(LIST_CARDS, _LIST_DESCRIPTION, _schema(ListCardsArguments))(_handler(operations.list_cards)),
         tool(READ_CARD, _READ_DESCRIPTION, _schema(ReadCardArguments))(_handler(operations.read_card)),
-        tool(READ_WORKFLOW, _WORKFLOW_DESCRIPTION, _schema(ReadWorkflowArguments))(
-            _handler(operations.read_workflow)
-        ),
+        tool(READ_WORKFLOW, _WORKFLOW_DESCRIPTION, _schema(ReadWorkflowArguments))(_handler(operations.read_workflow)),
         tool(READ_IMAGE, _IMAGE_DESCRIPTION, _schema(ReadImageArguments))(_handler(operations.read_image)),
         tool(READ_ATTACHMENT, _ATTACHMENT_DESCRIPTION, _schema(ReadAttachmentArguments))(
             _handler(operations.read_attachment)

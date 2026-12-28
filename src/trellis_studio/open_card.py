@@ -16,7 +16,7 @@ from pydantic import AwareDatetime, BaseModel
 
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.attachments import Attachments
-from trellis_studio.branches import Branches, RunningView
+from trellis_studio.branches import Branches
 from trellis_studio.change_request import DraftProblems, build_request
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.optimus import Optimus
@@ -124,12 +124,6 @@ class OpenCards:
         """Tell the cards whether a branch's thread has a reply running; the threads are built after the cards."""
         self._replying = replying
 
-    def running(self) -> RunningView | None:
-        """The branch whose card is being sent, if any."""
-        for branch, started in self._sending.items():
-            return RunningView(branch=branch, started_at=started)
-        return None
-
     def form(self, branch: str) -> dict[str, Any]:
         """Optimus's Form for a change on `branch`."""
         self._branches.require(branch)
@@ -201,7 +195,7 @@ class OpenCards:
             previous = self._stored(branch)
             base = previous if previous is not None else self._seed(branch)
             stored = StoredCard(
-                change=change.strip(),
+                change=change,
                 context=context or base.context,
                 sample_count=sample_count if sample_count is not None else base.sample_count,
                 files=files,
@@ -243,7 +237,6 @@ class OpenCards:
             if branch in self._sending:
                 raise StudioError(ErrorKind.CARD_RUNNING, "The card is running. Stop it first.")
             stored = StoredCard(**form.model_dump(), refusal=None)
-            stored.change = form.change.strip()
             write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, stored)
         self._publish()
         return self._view(branch, stored)
@@ -266,6 +259,8 @@ class OpenCards:
         """Send the draft in the background: the call returns once the change is under way, and the outcome arrives
         through the publish callback."""
         self._branches.require(branch)
+        if "change" not in self._branches.actions(branch):
+            raise StudioError(ErrorKind.OPERATION_NOT_OFFERED, f"Change isn't available on {branch}.")
         with self._changing:
             card = self._stored(branch)
             if card is None:
@@ -317,6 +312,4 @@ class OpenCards:
 
     def stop(self, branch: str) -> None:
         """Ask Optimus to stop its active work. The sending call returns when it has."""
-        if branch not in self._sending:
-            raise StudioError(ErrorKind.NOT_RUNNING, "This branch is not running a card.")
         self._optimus.call("stop", self._project)

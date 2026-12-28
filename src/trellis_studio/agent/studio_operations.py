@@ -40,7 +40,7 @@ from trellis_studio.errors import StudioError
 from trellis_studio.iteration_documents import Exploration, Iteration
 from trellis_studio.iteration_files import read_artifact, read_item_file
 from trellis_studio.iterations import Iterations
-from trellis_studio.open_card import CardRefused, FileRef, OpenCard, OpenCards, RowEdit
+from trellis_studio.open_card import CardRefused, FileRef, OpenCards
 
 logger = logging.getLogger("trellis_studio")
 
@@ -51,14 +51,6 @@ _FAILED = "Trellis could not complete this operation because of an internal erro
 
 def _done(content: dict[str, object], image: ImageBlock | None = None) -> OperationResult:
     return OperationResult(refused=False, content=content, image=image)
-
-
-def _agent_view(card: OpenCard) -> dict[str, object]:
-    """The open card as the agent sees it: its rows leave out the stored value, so rows copy back as read."""
-    view = card.model_dump(mode="json")
-    if view.get("rows") is not None:
-        view["rows"] = [{k: v for k, v in row.items() if k != "value"} for row in view["rows"]]
-    return view
 
 
 def _listed(item: Iteration | Exploration) -> dict[str, object]:
@@ -171,9 +163,8 @@ class StudioOperations:
         if wanted.id is None:
             card = await asyncio.to_thread(self._open_cards.view, self._branch)
             if card is None:
-                source = self._branches.integrates(self._branch)
-                return _done({"kind": "none", **({} if source is None else {"integrates": source.model_dump()})})
-            return _done({"kind": "open_card", "card": _agent_view(card)})
+                return _done({"kind": "none"})
+            return _done({"kind": "open_card", "card": card.model_dump(mode="json")})
         item = await asyncio.to_thread(self._iterations.item, wanted.id)
         return _done({"kind": "card", "card": item.model_dump(mode="json")})
 
@@ -229,7 +220,6 @@ class StudioOperations:
 
     async def _write_card(self, wanted: WriteCardArguments) -> OperationResult:
         files = [FileRef(attachment=f.attachment_id, input=f.input) for f in wanted.files]
-        rows = None if wanted.rows is None else [RowEdit(**row.model_dump(), value=None) for row in wanted.rows]
         card = await asyncio.to_thread(
             self._open_cards.write,
             self._branch,
@@ -237,6 +227,9 @@ class StudioOperations:
             files,
             wanted.context,
             wanted.sample_count,
-            rows,
+            wanted.questions,
+            wanted.summaries,
+            wanted.controls,
+            wanted.reference,
         )
-        return _done({"kind": "written", "card": _agent_view(card)})
+        return _done({"kind": "written", "card": card.model_dump(mode="json")})

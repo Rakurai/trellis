@@ -43,7 +43,7 @@ def build_request(branch: str, draft: Draft, form: Mapping[str, Any], path_of: C
     problems: list[tuple[str, str]] = []
     for file in draft.files:
         if file.input is None:
-            problems.append(("inputs", f"The file {path_of(file.attachment).name} has no input to go to."))
+            continue
         elif file.input not in declared:
             problems.append((f"inputs.{file.input}", f"The plugin declares no input {file.input}."))
         else:

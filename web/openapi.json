@@ -58,16 +58,6 @@
                 }
               }
             }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
           }
         }
       }
@@ -232,146 +222,14 @@
                 }
               }
             }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
           }
         }
       }
     },
-    "/api/project/row-kinds": {
+    "/api/project/branches/{branch}/form": {
       "get": {
-        "summary": "Row Kinds",
-        "description": "The row kinds and measurements the project's plugin declares, as `clo schema row-kinds` printed them.",
-        "operationId": "row_kinds_api_project_row_kinds_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Row Kinds Api Project Row Kinds Get"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Bad Gateway",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/project/plugin-inputs": {
-      "get": {
-        "summary": "Plugin Inputs",
-        "description": "The inputs the project's plugin declares, as `clo schema plugin` printed them.",
-        "operationId": "plugin_inputs_api_project_plugin_inputs_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Plugin Inputs Api Project Plugin Inputs Get"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Bad Gateway",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/project/branches/{branch}/approve": {
-      "post": {
-        "summary": "Approve",
-        "operationId": "approve_api_project_branches__branch__approve_post",
+        "summary": "Change Form",
+        "operationId": "change_form_api_project_branches__branch__form_get",
         "parameters": [
           {
             "name": "branch",
@@ -389,7 +247,9 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Approved"
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Change Form Api Project Branches  Branch  Form Get"
                 }
               }
             }
@@ -433,16 +293,6 @@
               }
             },
             "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
           }
         }
       }
@@ -623,86 +473,6 @@
         }
       }
     },
-    "/api/project/branches/{branch}/card/validate": {
-      "post": {
-        "summary": "Validate Card",
-        "description": "Optimus's verdict on the stored change draft, built as the request Approve & Go will send.",
-        "operationId": "validate_card_api_project_branches__branch__card_validate_post",
-        "parameters": [
-          {
-            "name": "branch",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Branch"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Verdict"
-                }
-              }
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
     "/api/project/branches/{branch}/history": {
       "get": {
         "summary": "Branch History",
@@ -780,16 +550,6 @@
               }
             },
             "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
           }
         }
       }
@@ -858,16 +618,6 @@
               }
             },
             "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
           }
         }
       }
@@ -953,16 +703,6 @@
               }
             },
             "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
           }
         }
       }
@@ -1030,16 +770,6 @@
               }
             },
             "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
           }
         }
       }
@@ -1617,19 +1347,6 @@
         ],
         "title": "Answer"
       },
-      "Approved": {
-        "properties": {
-          "commit": {
-            "type": "string",
-            "title": "Commit"
-          }
-        },
-        "type": "object",
-        "required": [
-          "commit"
-        ],
-        "title": "Approved"
-      },
       "Assessment": {
         "properties": {
           "condition": {
@@ -1949,14 +1666,7 @@
             "title": "Context"
           },
           "sample_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
             "title": "Sample Count"
           },
           "files": {
@@ -1966,12 +1676,42 @@
             "type": "array",
             "title": "Files"
           },
-          "rows": {
+          "questions": {
             "items": {
-              "$ref": "#/components/schemas/RowEdit"
+              "additionalProperties": true,
+              "type": "object"
             },
             "type": "array",
-            "title": "Rows"
+            "title": "Questions"
+          },
+          "summaries": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Summaries"
+          },
+          "controls": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Controls"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "inputs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Inputs"
           }
         },
         "type": "object",
@@ -1980,7 +1720,11 @@
           "context",
           "sample_count",
           "files",
-          "rows"
+          "questions",
+          "summaries",
+          "controls",
+          "reference",
+          "inputs"
         ],
         "title": "DraftEdit",
         "description": "The whole change-draft form as the operator's edit replaces it."
@@ -2063,9 +1807,6 @@
           "not_running",
           "attachment_invalid",
           "attachment_not_found",
-          "not_approvable",
-          "target_moved",
-          "integrate_refused",
           "record_refused",
           "reply_running",
           "draft_invalid",
@@ -2424,6 +2165,24 @@
         ],
         "title": "FailureKind",
         "description": "Why a reply failed, classified at the adapter so no provider or runner text crosses this boundary."
+      },
+      "FieldProblem": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "message"
+        ],
+        "title": "FieldProblem"
       },
       "FileRef": {
         "properties": {
@@ -2959,6 +2718,14 @@
             "type": "string",
             "title": "Change"
           },
+          "context": {
+            "type": "string",
+            "title": "Context"
+          },
+          "sample_count": {
+            "type": "integer",
+            "title": "Sample Count"
+          },
           "files": {
             "items": {
               "$ref": "#/components/schemas/FileView"
@@ -2966,41 +2733,46 @@
             "type": "array",
             "title": "Files"
           },
-          "context": {
-            "type": "string",
-            "title": "Context"
+          "questions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Questions"
           },
-          "sample_count": {
+          "summaries": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Summaries"
+          },
+          "controls": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Controls"
+          },
+          "reference": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Sample Count"
+            "title": "Reference"
           },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/Row"
-            },
-            "type": "array",
-            "title": "Rows"
+          "inputs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Inputs"
           },
           "replying": {
             "type": "boolean",
             "title": "Replying"
-          },
-          "integrates": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Integrates"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "state": {
             "type": "string",
@@ -3037,14 +2809,18 @@
         "required": [
           "kind",
           "change",
-          "files",
           "context",
           "sample_count",
-          "rows",
+          "files",
+          "questions",
+          "summaries",
+          "controls",
+          "reference",
+          "inputs",
           "replying",
-          "integrates",
           "state",
-          "started_at"
+          "started_at",
+          "refusal"
         ],
         "title": "OpenCard"
       },
@@ -3111,20 +2887,16 @@
             "type": "string",
             "title": "Code"
           },
-          "category": {
-            "type": "string",
-            "title": "Category",
-            "default": ""
-          },
-          "stage": {
-            "type": "string",
-            "title": "Stage",
-            "default": ""
-          },
-          "guidance": {
-            "type": "string",
-            "title": "Guidance",
-            "default": ""
+          "fields": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Fields",
+            "default": []
           },
           "iteration": {
             "anyOf": [
@@ -3165,7 +2937,7 @@
           "code"
         ],
         "title": "OptimusFailure",
-        "description": "What Optimus's own error document said besides its message, which stays the error's message. The vocabularies\nare open strings: Optimus may add to them. The caller contract's Error has a code and the item and run it names, and\nno category, stage or guidance: those stay empty."
+        "description": "What Optimus's own error said besides its message, which stays the error's message: the caller contract's Error\ncode, the corrections it lists for an invalid request and the item and run it names."
       },
       "OriginView": {
         "properties": {
@@ -3238,72 +3010,6 @@
         ],
         "title": "Predicate"
       },
-      "Problem": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path"
-          },
-          "code": {
-            "type": "string",
-            "title": "Code"
-          },
-          "correction": {
-            "type": "string",
-            "title": "Correction"
-          },
-          "field": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "change",
-                  "context",
-                  "sample_count",
-                  "files",
-                  "row"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Field"
-          },
-          "question_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Question Id"
-          },
-          "attachment": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Attachment"
-          }
-        },
-        "type": "object",
-        "required": [
-          "path",
-          "code",
-          "correction",
-          "field",
-          "question_id"
-        ],
-        "title": "Problem",
-        "description": "One error of Optimus's verdict and the form field the studio resolves it to."
-      },
       "ProjectActivity": {
         "properties": {
           "branch": {
@@ -3317,6 +3023,11 @@
           "on": {
             "type": "string",
             "title": "On"
+          },
+          "can_stop": {
+            "type": "boolean",
+            "title": "Can Stop",
+            "default": false
           }
         },
         "type": "object",
@@ -3499,72 +3210,23 @@
             "type": "string",
             "title": "Code"
           },
-          "category": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Category"
-          },
-          "stage": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stage"
-          },
           "message": {
             "type": "string",
             "title": "Message"
           },
-          "guidance": {
+          "fields": {
             "anyOf": [
               {
-                "type": "string"
+                "items": {
+                  "$ref": "#/components/schemas/FieldProblem"
+                },
+                "type": "array"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Guidance"
-          },
-          "lesson": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lesson"
-          },
-          "last_durable": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Durable"
-          },
-          "errors": {
-            "items": {
-              "$ref": "#/components/schemas/Problem"
-            },
-            "type": "array",
-            "title": "Errors",
-            "default": []
+            "title": "Fields"
           }
         },
         "type": "object",
@@ -3573,34 +3235,7 @@
           "message"
         ],
         "title": "Refusal",
-        "description": "What came back instead of a commit, in Optimus's words: its error document, or `no_answer` when the change\nended without one. The vocabularies are open strings."
-      },
-      "RemovedRow": {
-        "properties": {
-          "question_id": {
-            "type": "string",
-            "title": "Question Id"
-          },
-          "text": {
-            "type": "string",
-            "title": "Text"
-          },
-          "summaries": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Summaries"
-          }
-        },
-        "type": "object",
-        "required": [
-          "question_id",
-          "text",
-          "summaries"
-        ],
-        "title": "RemovedRow",
-        "description": "A row of the rubric the draft no longer has, with the summaries that go with it."
+        "description": "Why the last Submit left the draft: Optimus's code and message, with the fields to correct."
       },
       "ReplyState": {
         "type": "string",
@@ -3687,107 +3322,6 @@
           "elapsed_seconds"
         ],
         "title": "RoleUsage"
-      },
-      "Row": {
-        "properties": {
-          "question_id": {
-            "type": "string",
-            "title": "Question Id"
-          },
-          "kind_id": {
-            "type": "string",
-            "title": "Kind Id"
-          },
-          "text": {
-            "type": "string",
-            "title": "Text"
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value"
-          },
-          "every_image": {
-            "type": "boolean",
-            "title": "Every Image",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "question_id",
-          "kind_id",
-          "text",
-          "value"
-        ],
-        "title": "Row",
-        "description": "One question of a change draft: a question of the branch's rubric that has a row kind. The kind's labels,\nbounds and allowed values stay Optimus's and are read from `clo schema row-kinds`, not stored."
-      },
-      "RowEdit": {
-        "properties": {
-          "question_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Question Id"
-          },
-          "kind_id": {
-            "type": "string",
-            "title": "Kind Id"
-          },
-          "text": {
-            "type": "string",
-            "title": "Text"
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value"
-          },
-          "every_image": {
-            "type": "boolean",
-            "title": "Every Image",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "question_id",
-          "kind_id",
-          "text",
-          "value"
-        ],
-        "title": "RowEdit",
-        "description": "A row as the agent or the operator's form states it. A row added in the form has no question id yet."
       },
       "Run": {
         "properties": {
@@ -4236,49 +3770,6 @@
           "type"
         ],
         "title": "ValidationError"
-      },
-      "Verdict": {
-        "properties": {
-          "valid": {
-            "type": "boolean",
-            "title": "Valid"
-          },
-          "errors": {
-            "items": {
-              "$ref": "#/components/schemas/Problem"
-            },
-            "type": "array",
-            "title": "Errors"
-          },
-          "sample_count": {
-            "type": "integer",
-            "title": "Sample Count"
-          },
-          "removed": {
-            "items": {
-              "$ref": "#/components/schemas/RemovedRow"
-            },
-            "type": "array",
-            "title": "Removed"
-          },
-          "every_image_removed": {
-            "items": {
-              "$ref": "#/components/schemas/RemovedRow"
-            },
-            "type": "array",
-            "title": "Every Image Removed"
-          }
-        },
-        "type": "object",
-        "required": [
-          "valid",
-          "errors",
-          "sample_count",
-          "removed",
-          "every_image_removed"
-        ],
-        "title": "Verdict",
-        "description": "Optimus's verdict on the stored change draft as the request it would take."
       }
     }
   }

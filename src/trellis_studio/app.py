@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -162,8 +163,8 @@ def create_app(
     from the environment unless given. `poll_seconds` is how often the studio looks for changes it did not make."""
     configured = settings or read_settings()
     optimus = Optimus(configured)
-    suggested_directory = str(Path.home() / "trellis-projects" / "my-project")
-    home = Path.home()
+    home = Path(os.environ.get("TRELLIS_HOME") or Path.home()).expanduser()
+    suggested_directory = str(home / "trellis-projects" / "my-project")
     project: _Project | None = None
     open_failure: ErrorBody | None = None
     opening = asyncio.Lock()

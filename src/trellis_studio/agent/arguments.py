@@ -3,7 +3,7 @@
 These models also describe the operations to the model, so the schema the agent sees is the one that validates.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -54,33 +54,16 @@ class CardFile(_Arguments):
     )
 
 
-class CardRow(_Arguments):
-    question_id: str | None = Field(description="The question's id, or null for a new row; the studio gives it an id.")
-    kind_id: str = Field(description="The row kind, as the rubric's question names it.")
-    text: str = Field(description="The question, as the operator reads it.")
-    every_image: bool = Field(
-        default=False,
-        description="For a yes/no kind: true when the answer must be true for every image. Otherwise false.",
-    )
-
-
 class WriteCardArguments(_Arguments):
-    kind: Literal["change"] = Field(description="`change` makes one change to the workflow.")
-    change: str = Field(
-        description="The instruction for the builder, in the operator's words, exact values verbatim."
-    )
-    context: str = Field(
-        description="What the builder should know beyond the instruction, such as what a reference shows. Empty for "
-        "none."
-    )
-    sample_count: int | None = Field(
-        ge=1, description="How many samples to render, or null while the operator has not set it."
-    )
-    files: list[CardFile] = Field(description="Every attachment this card supplies. A write replaces the whole list.")
-    rows: list[CardRow] | None = Field(
-        description="The questions that say how to judge it. Null seeds them from the branch's rubric the first "
-        "time and keeps the draft's own afterwards; a list replaces them all."
-    )
+    kind: Literal["change"] = "change"
+    change: str = Field(description="Instruction for the builder in the operator's own words.")
+    context: str = ""
+    sample_count: int | None = Field(default=None, ge=1)
+    files: list[CardFile] = Field(default_factory=list)
+    questions: list[dict[str, Any]] | None = None
+    summaries: list[dict[str, Any]] | None = None
+    reference: str | None = None
+    controls: dict[str, Any] | None = None
 
 
 def describe_problems(error: ValidationError) -> str:

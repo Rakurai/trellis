@@ -86,7 +86,7 @@ class Optimus:
         if done.returncode != 0:
             document = document_in(done.stderr)
             if document is None:
-                raise StudioError(refusal, f"{command[0]} exited {done.returncode}.")
+                raise StudioError(refusal, done.stderr.strip() or f"{command[0]} exited {done.returncode}.")
             failure = OptimusFailure.model_validate(document.model_dump(include=set(OptimusFailure.model_fields)))
             raise StudioError((kinds or {}).get(failure.code, refusal), document.message, failure)
         return done.stdout

@@ -92,57 +92,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/project/row-kinds": {
+    "/api/project/branches/{branch}/form": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Row Kinds
-         * @description The row kinds and measurements the project's plugin declares, as `clo schema row-kinds` printed them.
-         */
-        get: operations["row_kinds_api_project_row_kinds_get"];
+        /** Change Form */
+        get: operations["change_form_api_project_branches__branch__form_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/plugin-inputs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Plugin Inputs
-         * @description The inputs the project's plugin declares, as `clo schema plugin` printed them.
-         */
-        get: operations["plugin_inputs_api_project_plugin_inputs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/branches/{branch}/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Approve */
-        post: operations["approve_api_project_branches__branch__approve_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -163,26 +123,6 @@ export interface paths {
         post?: never;
         /** Cancel */
         delete: operations["cancel_api_project_branches__branch__card_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/branches/{branch}/card/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Validate Card
-         * @description Optimus's verdict on the stored change draft, built as the request Approve & Go will send.
-         */
-        post: operations["validate_card_api_project_branches__branch__card_validate_post"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -423,11 +363,6 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** Approved */
-        Approved: {
-            /** Commit */
-            commit: string;
-        };
         /** Assessment */
         Assessment: {
             /** Condition */
@@ -531,11 +466,27 @@ export interface components {
             /** Context */
             context: string;
             /** Sample Count */
-            sample_count: number | null;
+            sample_count: number;
             /** Files */
             files: components["schemas"]["FileRef"][];
-            /** Rows */
-            rows: components["schemas"]["RowEdit"][];
+            /** Questions */
+            questions: {
+                [key: string]: unknown;
+            }[];
+            /** Summaries */
+            summaries: {
+                [key: string]: unknown;
+            }[];
+            /** Controls */
+            controls: {
+                [key: string]: unknown;
+            };
+            /** Reference */
+            reference: string | null;
+            /** Inputs */
+            inputs: {
+                [key: string]: unknown;
+            };
         };
         /** Edit */
         Edit: {
@@ -557,7 +508,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "output_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "draft_invalid" | "operation_not_offered";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "output_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "record_refused" | "reply_running" | "draft_invalid" | "operation_not_offered";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -662,6 +613,13 @@ export interface components {
          * @enum {string}
          */
         FailureKind: "runtime_unavailable" | "reply_failed";
+        /** FieldProblem */
+        FieldProblem: {
+            /** Field */
+            field: string;
+            /** Message */
+            message: string;
+        };
         /**
          * FileRef
          * @description A file the card supplies. It goes to a declared input (`input`, null until assigned).
@@ -851,17 +809,32 @@ export interface components {
             kind: "change";
             /** Change */
             change: string;
-            /** Files */
-            files: components["schemas"]["FileView"][];
             /** Context */
             context: string;
             /** Sample Count */
-            sample_count: number | null;
-            /** Rows */
-            rows: components["schemas"]["Row"][];
+            sample_count: number;
+            /** Files */
+            files: components["schemas"]["FileView"][];
+            /** Questions */
+            questions: {
+                [key: string]: unknown;
+            }[];
+            /** Summaries */
+            summaries: {
+                [key: string]: unknown;
+            }[];
+            /** Controls */
+            controls: {
+                [key: string]: unknown;
+            };
+            /** Reference */
+            reference: string | null;
+            /** Inputs */
+            inputs: {
+                [key: string]: unknown;
+            };
             /** Replying */
             replying: boolean;
-            integrates: components["schemas"]["Integrates"] | null;
             /**
              * State
              * @enum {string}
@@ -869,7 +842,7 @@ export interface components {
             state: "draft" | "running";
             /** Started At */
             started_at: string | null;
-            refusal?: components["schemas"]["Refusal"] | null;
+            refusal: components["schemas"]["Refusal"] | null;
         };
         /** OpenCardView */
         OpenCardView: {
@@ -896,28 +869,19 @@ export interface components {
         };
         /**
          * OptimusFailure
-         * @description What Optimus's own error document said besides its message, which stays the error's message. The vocabularies
-         *     are open strings: Optimus may add to them. The caller contract's Error has a code and the item and run it names, and
-         *     no category, stage or guidance: those stay empty.
+         * @description What Optimus's own error said besides its message, which stays the error's message: the caller contract's Error
+         *     code, the corrections it lists for an invalid request and the item and run it names.
          */
         OptimusFailure: {
             /** Code */
             code: string;
             /**
-             * Category
-             * @default
+             * Fields
+             * @default []
              */
-            category: string;
-            /**
-             * Stage
-             * @default
-             */
-            stage: string;
-            /**
-             * Guidance
-             * @default
-             */
-            guidance: string;
+            fields: {
+                [key: string]: string;
+            }[];
             /** Iteration */
             iteration?: string | null;
             /** Exploration */
@@ -948,24 +912,6 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /**
-         * Problem
-         * @description One error of Optimus's verdict and the form field the studio resolves it to.
-         */
-        Problem: {
-            /** Path */
-            path: string;
-            /** Code */
-            code: string;
-            /** Correction */
-            correction: string;
-            /** Field */
-            field: ("change" | "context" | "sample_count" | "files" | "row") | null;
-            /** Question Id */
-            question_id: string | null;
-            /** Attachment */
-            attachment?: string | null;
-        };
         /** ProjectActivity */
         ProjectActivity: {
             /** Branch */
@@ -974,6 +920,11 @@ export interface components {
             operation: string;
             /** On */
             on: string;
+            /**
+             * Can Stop
+             * @default false
+             */
+            can_stop: boolean;
         };
         /** ProjectView */
         ProjectView: {
@@ -1023,41 +974,15 @@ export interface components {
         };
         /**
          * Refusal
-         * @description What came back instead of a commit, in Optimus's words: its error document, or `no_answer` when the change
-         *     ended without one. The vocabularies are open strings.
+         * @description Why the last Submit left the draft: Optimus's code and message, with the fields to correct.
          */
         Refusal: {
             /** Code */
             code: string;
-            /** Category */
-            category?: string | null;
-            /** Stage */
-            stage?: string | null;
             /** Message */
             message: string;
-            /** Guidance */
-            guidance?: string | null;
-            /** Lesson */
-            lesson?: string | null;
-            /** Last Durable */
-            last_durable?: string | null;
-            /**
-             * Errors
-             * @default []
-             */
-            errors: components["schemas"]["Problem"][];
-        };
-        /**
-         * RemovedRow
-         * @description A row of the rubric the draft no longer has, with the summaries that go with it.
-         */
-        RemovedRow: {
-            /** Question Id */
-            question_id: string;
-            /** Text */
-            text: string;
-            /** Summaries */
-            summaries: string[];
+            /** Fields */
+            fields?: components["schemas"]["FieldProblem"][] | null;
         };
         /**
          * ReplyState
@@ -1080,45 +1005,6 @@ export interface components {
             cost?: number | null;
         } & {
             [key: string]: unknown;
-        };
-        /**
-         * Row
-         * @description One question of a change draft: a question of the branch's rubric that has a row kind. The kind's labels,
-         *     bounds and allowed values stay Optimus's and are read from `clo schema row-kinds`, not stored.
-         */
-        Row: {
-            /** Question Id */
-            question_id: string;
-            /** Kind Id */
-            kind_id: string;
-            /** Text */
-            text: string;
-            /** Value */
-            value: number | string | null;
-            /**
-             * Every Image
-             * @default false
-             */
-            every_image: boolean;
-        };
-        /**
-         * RowEdit
-         * @description A row as the agent or the operator's form states it. A row added in the form has no question id yet.
-         */
-        RowEdit: {
-            /** Question Id */
-            question_id: string | null;
-            /** Kind Id */
-            kind_id: string;
-            /** Text */
-            text: string;
-            /** Value */
-            value: number | string | null;
-            /**
-             * Every Image
-             * @default false
-             */
-            every_image: boolean;
         };
         /** Run */
         Run: {
@@ -1267,22 +1153,6 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
-        /**
-         * Verdict
-         * @description Optimus's verdict on the stored change draft as the request it would take.
-         */
-        Verdict: {
-            /** Valid */
-            valid: boolean;
-            /** Errors */
-            errors: components["schemas"]["Problem"][];
-            /** Sample Count */
-            sample_count: number;
-            /** Removed */
-            removed: components["schemas"]["RemovedRow"][];
-            /** Every Image Removed */
-            every_image_removed: components["schemas"]["RemovedRow"][];
-        };
     };
     responses: never;
     parameters: never;
@@ -1341,15 +1211,6 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1506,134 +1367,9 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
         };
     };
-    row_kinds_api_project_row_kinds_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    plugin_inputs_api_project_plugin_inputs_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    approve_api_project_branches__branch__approve_post: {
+    change_form_api_project_branches__branch__form_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -1650,7 +1386,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Approved"];
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Not Found */
@@ -1682,15 +1420,6 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1849,73 +1578,6 @@ export interface operations {
             };
         };
     };
-    validate_card_api_project_branches__branch__card_validate_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                branch: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Verdict"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     branch_history_api_project_branches__branch__history_get: {
         parameters: {
             query?: {
@@ -1974,15 +1636,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
         };
     };
     item_api_project_items__identifier__get: {
@@ -2025,15 +1678,6 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2110,15 +1754,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
         };
     };
     submit_api_project_branches__branch__card_submit_post: {
@@ -2170,15 +1805,6 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };
