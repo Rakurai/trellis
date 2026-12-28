@@ -20,6 +20,12 @@ const routes = () =>
   });
 
 const itemOf = (name: string) => screen.getByRole("link", { name: new RegExp(`^${name}`) }).closest("li") as HTMLElement;
+// A branch's own row: its `li` without the nested list of the branches made from it, which sit inside that `li`.
+const ownRowOf = (name: string) => {
+  const row = itemOf(name).cloneNode(true) as HTMLElement;
+  row.querySelectorAll("ul, ol").forEach((nested) => nested.remove());
+  return row;
+};
 const parentOf = (name: string) => itemOf(name).parentElement?.closest("li")?.querySelector("a")?.textContent ?? null;
 
 test("the sidebar shows the branches as a tree by origin, the default branch in words, and each current workflow or its absence", async () => {
@@ -37,7 +43,8 @@ test("the sidebar shows the branches as a tree by origin, the default branch in 
   expect(within(itemOf("sketch")).getByText("No workflow yet")).toBeVisible();
   expect(within(sidebar).getAllByText("Default")).toHaveLength(1);
   expect(within(itemOf("trunk")).getByText("Default")).toBeVisible();
-  expect(within(itemOf("trunk")).queryByText("From trunk at i2")).toBeNull();
+  expect(ownRowOf("trunk").textContent).not.toMatch(/From /);
+  expect(ownRowOf("warmer").textContent).toMatch(/From trunk at i2/);
   expect(screen.getByRole("link", { name: /^trunk/ })).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("button", { name: /Delete branch/ })).toBeNull();
 });
