@@ -6,7 +6,7 @@ import { Cards } from "./Cards";
 import { Conversation } from "./Conversation";
 import { IntegrationBar } from "./IntegrationBar";
 import { useProjectEvents } from "./projectEvents";
-import { branchLabel, MAIN, type StudioView, useBranches } from "./queries";
+import { type StudioView, useBranches } from "./queries";
 import { viewportHeight } from "./theme";
 
 const COLLAPSED = 48;
@@ -15,14 +15,15 @@ type Project = NonNullable<StudioView["project"]>;
 
 /** The Round 2 laptop layout: branches on the left, the branch's cards in the middle, its conversation on the right. */
 export function Workspace({ project, missingSettings }: { project: Project; missingSettings: string[] }) {
-  const branch = useParams()["*"] || MAIN;
+  const branch = useParams()["*"] ?? "";
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
   useProjectEvents();
   const branches = useBranches();
   const view = branches.data?.branches.find((listed) => listed.name === branch);
-  // A branch that is gone (deleted here, approved, or never there) leaves nothing to show; Main is always there.
-  if (branches.data && !branches.isFetching && !view) return <Navigate to={`/branch/${MAIN}`} replace />;
+  // A branch that is gone (approved, or never there) leaves nothing to show; the default branch Optimus names is always there.
+  if (branches.data && !branches.isFetching && !view) return <Navigate to={`/branch/${branches.data.default_branch}`} replace />;
+  if (!branch) return null;
   return (
     <Box sx={{ height: viewportHeight, display: "flex", overflow: "hidden", bgcolor: "#101114" }}>
       <Side
@@ -51,7 +52,7 @@ export function Workspace({ project, missingSettings }: { project: Project; miss
           <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em" }}>
             {project.name}
           </Typography>
-          <Chip label={branchLabel(branch)} size="small" sx={{ height: 22, fontSize: 11.5, bgcolor: "rgba(107,214,168,.14)", color: "success.main", border: "1px solid rgba(107,214,168,.35)" }} />
+          <Chip label={branch} size="small" sx={{ height: 22, fontSize: 11.5, bgcolor: "rgba(107,214,168,.14)", color: "success.main", border: "1px solid rgba(107,214,168,.35)" }} />
         </Box>
         {view?.integrates && <IntegrationBar key={branch} branch={branch} source={view.integrates} approvable={view.approvable} approveFailure={view.approve_failure ?? null} />}
         <Cards key={branch} branch={branch} />
@@ -66,7 +67,7 @@ export function Workspace({ project, missingSettings }: { project: Project; miss
         headerHeight={56}
         title={
           <Typography component="h2" noWrap sx={{ fontWeight: 600, fontSize: 13.5 }}>
-            {branchLabel(branch)}
+            {branch}
           </Typography>
         }
       >

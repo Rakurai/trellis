@@ -17,10 +17,8 @@ export type FileRef = Schemas["FileRef"];
 export type ThreadView = Schemas["ThreadView"];
 export type AttachmentView = Schemas["AttachmentView"];
 
-/** The branch Main, whose name the server fixes. */
-export const MAIN = "main";
-
 export const studioKey = ["studio"] as const;
+export const pluginsKey = ["plugins"] as const;
 export const branchesKey = ["branches"] as const;
 export const cardsKey = (branch: string) => ["cards", branch] as const;
 export const threadKey = (branch: string) => ["thread", branch] as const;
@@ -47,12 +45,22 @@ export function useStudio() {
   return useQuery({ queryKey: studioKey, queryFn: async () => unwrap(await api.GET("/api/studio"), "The studio did not answer.") });
 }
 
+/** The plugins Optimus can start a project with, read when `enabled`; the first is the default. */
+export function usePlugins(enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: pluginsKey,
+    enabled,
+    queryFn: async () => unwrap(await api.GET("/api/plugins"), "The studio could not list the plugins."),
+  });
+}
+
 export function useBranches() {
   const api = useApi();
   return useQuery({ queryKey: branchesKey, queryFn: async () => unwrap(await api.GET("/api/project/branches"), "The studio did not list the branches.") });
 }
 
-/** The open card and the last run of a branch. */
+/** The open card of a branch. */
 export function useOpenCard(branch: string) {
   const api = useApi();
   const view = useQuery({
@@ -60,7 +68,7 @@ export function useOpenCard(branch: string) {
     queryFn: async () =>
       unwrap(await api.GET("/api/project/branches/{branch}/card", { params: { path: { branch } } }), "The studio did not read the open card."),
   });
-  return { ...view, open: view.data?.open ?? null, lastRun: view.data?.last_run ?? null };
+  return { ...view, open: view.data?.open ?? null };
 }
 
 /** A branch's history, page by page from the newest; each page lists its items newest first and an item is kept once. */
@@ -115,8 +123,6 @@ export function ensureOk(result: { error?: unknown }, fallback: string): void {
   if (result.error !== undefined) throw new Error(failureMessage(result.error, fallback));
 }
 
-/** What the operator sees for a branch: Main by its proper name, any other by its own. */
-export const branchLabel = (name: string) => (name === MAIN ? "Main" : name);
 export type BranchView = BranchList["branches"][number];
 
 /** The short form of a card's commit, as the cards show it. */

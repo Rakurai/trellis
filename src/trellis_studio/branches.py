@@ -1,6 +1,8 @@
-"""Branches as Git has them, and the thread each one keys. A branch's name is its label; the thread's id, made by
-Trellis, is the key of its directory under `threads/`, so a rename or a recreated name never reads another's files."""
+"""Branches as Optimus's `status` lists them, and the thread each one keys. A branch's name is its label; the thread's
+id, made by Trellis, is the key of its directory under `threads/`, so a rename or a recreated name never reads
+another's files."""
 
+import logging
 import shutil
 import uuid
 from collections.abc import Callable
@@ -12,10 +14,10 @@ from trellis_studio.agent.operations import ReplyOperations
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.errors import ErrorBody, ErrorKind, StudioError
-from trellis_studio.git_support import run_git
-from trellis_studio.thread import Integrates, ParentLink, PrefixUnreadable, Thread, ThreadRecord, new_record, record_in
+from trellis_studio.project_documents import Project
+from trellis_studio.thread import Integrates, PrefixUnreadable, Thread, ThreadRecord, new_record, record_in
 
-MAIN = "main"
+logger = logging.getLogger("trellis_studio")
 
 
 class RunningView(BaseModel):
@@ -23,10 +25,18 @@ class RunningView(BaseModel):
     started_at: AwareDatetime
 
 
+class OriginView(BaseModel):
+    branch: str
+    iteration: str
+
+
 class BranchView(BaseModel):
     name: str
-    tip: str
-    main: bool
+    origin: OriginView | None
+    """The branch and iteration this branch was made from; null for the first branch."""
+    current: str | None
+    """The branch's current Iteration, or null while it has none."""
+    default: bool
     integrates: Integrates | None
     running: bool
     approvable: bool
@@ -36,21 +46,41 @@ class BranchView(BaseModel):
 
 
 class Branches:
-    def __init__(self, project: Path, threads: Path) -> None:
-        self._project = project
+    """The branches of the project as the latest `status` answer lists them, and their threads. The answer is read
+    when the project opens and again by `refresh`; every other read is of that answer."""
+
+    def __init__(self, threads: Path, first: Project, read_status: Callable[[], Project]) -> None:
         self._threads = threads
+        self._answer = first
+        self._read_status = read_status
         self._fresh: dict[str, str] = {}
 
-    def tips(self) -> dict[str, str]:
-        refs = run_git(self._project, "for-each-ref", "--format=%(refname:short)%09%(objectname)", "refs/heads")
-        return dict(line.split("\t") for line in refs.stdout.decode().splitlines())
+    @property
+    def answer(self) -> Project:
+        return self._answer
 
-    def require(self, branch: str) -> str:
-        """The tip of the branch, or branch_not_found."""
-        tip = self.tips().get(branch)
-        if tip is None:
+    @property
+    def default(self) -> str:
+        return self._answer.default_branch
+
+    def names(self) -> list[str]:
+        """The branches in Optimus's order."""
+        return [branch.name for branch in self._answer.branches]
+
+    def refresh(self) -> None:
+        """Read `status` again. When Optimus cannot answer, the last answer stays and the failure is logged."""
+        try:
+            self._answer = self._read_status()
+        except StudioError as error:
+            logger.warning("The branch list could not be refreshed: %s", error.message)
+
+    def require(self, branch: str) -> None:
+        """Nothing when the latest answer lists `branch`; branch_not_found otherwise. A name the answer lacks is asked
+        of Optimus once more first, as the branch may have been made since (by a change this studio did not see)."""
+        if branch not in self.names():
+            self.refresh()
+        if branch not in self.names():
             raise StudioError(ErrorKind.BRANCH_NOT_FOUND, f"There is no branch named {branch}.")
-        return tip
 
     def _records(self) -> list[tuple[Path, ThreadRecord]]:
         found = []
@@ -73,14 +103,6 @@ class Branches:
             if record.branch == branch and not record.deleted:
                 return directory
         return self._threads / self._fresh.setdefault(branch, uuid.uuid4().hex)
-
-    def create_thread(self, branch: str, parent: ParentLink | None, integrates: Integrates | None) -> Path:
-        """Make the thread of a new branch, which reads `parent`'s conversation first."""
-        self._fresh.pop(branch, None)
-        directory = self._threads / uuid.uuid4().hex
-        directory.mkdir(parents=True)
-        write_json_atomically(directory / "thread.json", new_record(directory.name, branch, parent, integrates))
-        return directory
 
     def retire(self, branch: str) -> None:
         """Remove the thread of a branch that is gone, or hide it while a child still reads its conversation.

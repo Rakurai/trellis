@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
@@ -29,9 +29,15 @@ from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.lifecycle import Lifecycle
 from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.open_card import DraftEdit, OpenCard, OpenCards, Verdict
-from trellis_studio.optimus import Optimus, RunResult
-from trellis_studio.project_git import ProjectGit
-from trellis_studio.project_store import HeldProject, ProjectView, create_project, open_project, state_directory
+from trellis_studio.optimus import Optimus
+from trellis_studio.project_store import (
+    CreateRequest,
+    HeldProject,
+    ProjectView,
+    create_project,
+    open_project,
+    state_directory,
+)
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.thread import MessageAccepted, StopAccepted, ThreadView
 from trellis_studio.watcher import Events, stream, watch
@@ -48,7 +54,7 @@ _STATUS = {
     ErrorKind.INVALID_DIRECTORY: 422,
     ErrorKind.DIRECTORY_MISSING: 404,
     ErrorKind.DIRECTORY_UNREADABLE: 422,
-    ErrorKind.NOT_A_TRELLIS_PROJECT: 422,
+    ErrorKind.NOT_A_PROJECT: 422,
     ErrorKind.PROJECT_OPEN_ELSEWHERE: 409,
     ErrorKind.START_REFUSED: 422,
     ErrorKind.OPTIMUS_UNAVAILABLE: 502,
@@ -59,16 +65,12 @@ _STATUS = {
     ErrorKind.REPLY_NOT_ACTIVE: 409,
     ErrorKind.THREAD_UNREADABLE: 500,
     ErrorKind.BRANCH_NOT_FOUND: 404,
-    ErrorKind.CARD_NOT_FOUND: 404,
     ErrorKind.NO_OPEN_CARD: 404,
     ErrorKind.RUN_ACTIVE: 409,
     ErrorKind.CARD_RUNNING: 409,
     ErrorKind.NOT_RUNNING: 409,
     ErrorKind.ATTACHMENT_INVALID: 422,
     ErrorKind.ATTACHMENT_NOT_FOUND: 404,
-    ErrorKind.INVALID_BRANCH_NAME: 422,
-    ErrorKind.BRANCH_EXISTS: 409,
-    ErrorKind.BRANCH_PROTECTED: 409,
     ErrorKind.NOT_APPROVABLE: 409,
     ErrorKind.TARGET_MOVED: 409,
     ErrorKind.INTEGRATE_REFUSED: 422,
@@ -89,23 +91,19 @@ class StudioView(BaseModel):
     """Environment variables the Studio Agent and the builder need that are not set."""
 
 
+class PluginList(BaseModel):
+    plugins: list[str]
+    default: str
+
+
 class DirectoryRequest(BaseModel):
     directory: str
 
 
 class BranchList(BaseModel):
+    default_branch: str
     branches: list[BranchView]
     run: RunningView | None
-
-
-class CreateBranchRequest(BaseModel):
-    name: str
-    source: str = Field(alias="from")
-    """The card to branch from. An integration branch starts at Main's tip whatever this says."""
-    integrates: str | None = None
-    """The card to bring into Main; makes this an integration branch."""
-    parent: str | None = None
-    """The branch whose conversation the new one shares. Default: the branch that holds the card."""
 
 
 class Approved(BaseModel):
@@ -140,8 +138,6 @@ def _declared_failures(*kinds: ErrorKind, optimus: bool = False) -> dict[int | s
 
 class OpenCardView(BaseModel):
     open: OpenCard | None
-    last_run: RunResult | None
-    """What the branch's last run said when it ended, in Optimus's own words."""
 
 
 @dataclass
@@ -151,7 +147,6 @@ class _Project:
     held: HeldProject
     events: Events
     branches: Branches
-    git: ProjectGit
     iterations: Iterations
     lifecycle: Lifecycle
     attachments: Attachments
@@ -182,15 +177,14 @@ def create_app(
         path = Path(held.view.path)
         state = state_directory(path)
         events = Events()
-        branches = Branches(path, state / "threads")
-        git = ProjectGit(path)
+        branches = Branches(state / "threads", held.project, lambda: optimus.status(path))
         iterations = Iterations(optimus, path)
         attachments = Attachments(state / "attachments", optimus)
-        open_cards = OpenCards(path, branches, git, attachments, optimus, lambda: events.publish("branches", {}))
+        open_cards = OpenCards(path, branches, attachments, optimus, lambda: events.publish("branches", {}))
         open_cards.adopt()
 
         def operations(branch: str) -> Callable[[], StudioOperations]:
-            return lambda: StudioOperations(branch, branches, git, iterations, open_cards, attachments)
+            return lambda: StudioOperations(branch, branches, iterations, open_cards, attachments)
 
         def thread_changed(branch: str, revision: int) -> None:
             events.publish("thread", ThreadChangedEvent(branch=branch, revision=revision).model_dump())
@@ -198,15 +192,14 @@ def create_app(
         def observe() -> object:
             open_cards.refresh()
             open_cards.settle()
-            tips = branches.tips()
             run = open_cards.running()
-            return tips, run.branch if run else None, {name: open_cards.view(name) for name in tips}
+            return run.branch if run else None, {name: open_cards.view(name) for name in branches.names()}
 
         threads = Threads(branches, state / "agent", agent, operations, thread_changed)
         open_cards.watch_replies(threads.replying)
-        lifecycle = Lifecycle(path, branches, git, iterations, open_cards, optimus)
+        lifecycle = Lifecycle(path, branches, iterations, open_cards, optimus)
         return _Project(
-            held, events, branches, git, iterations, lifecycle, attachments, open_cards, threads, observe
+            held, events, branches, iterations, lifecycle, attachments, open_cards, threads, observe
         )
 
     @asynccontextmanager
@@ -215,9 +208,9 @@ def create_app(
         startup_directory = str(project_path) if project_path else read_last_project(home)
         if startup_directory is not None:
             try:
-                await hold("Open", startup_directory, open_project)
+                await hold("Open", startup_directory, open_directory)
             except StudioError as error:
-                open_failure = ErrorBody(kind=error.kind, message=error.message)
+                open_failure = ErrorBody(kind=error.kind, message=error.message, optimus=error.optimus)
         try:
             yield
         finally:
@@ -230,6 +223,9 @@ def create_app(
 
     app = FastAPI(title="Trellis Studio", lifespan=lifespan)
     app.add_middleware(LoopbackOnlyMiddleware)
+
+    async def open_directory(directory: str) -> HeldProject:
+        return await open_project(directory, optimus)
 
     async def hold(operation: str, directory: str, acquire: Callable[[str], Awaitable[HeldProject]]) -> ProjectView:
         """Take a project for this studio, logging the operation once at its start, failure or completion."""
@@ -296,6 +292,15 @@ def create_app(
             missing_settings=list(configured.missing),
         )
 
+    @app.get(
+        "/api/plugins",
+        responses=_declared_failures(ErrorKind.RECORD_REFUSED, ErrorKind.OPTIMUS_UNAVAILABLE, optimus=True),
+    )
+    async def list_plugins() -> PluginList:
+        """The plugins Optimus can start a project with, with no project open; the first is the default."""
+        listed = await asyncio.to_thread(optimus.plugins)
+        return PluginList(plugins=listed, default=listed[0])
+
     @app.post(
         "/api/projects",
         status_code=201,
@@ -303,13 +308,14 @@ def create_app(
             ErrorKind.DIRECTORY_NOT_EMPTY,
             ErrorKind.INVALID_DIRECTORY,
             ErrorKind.START_REFUSED,
+            ErrorKind.RECORD_REFUSED,
             ErrorKind.OPTIMUS_UNAVAILABLE,
             ErrorKind.PROJECT_ALREADY_OPEN,
         ),
     )
-    async def create(request: DirectoryRequest) -> ProjectView:
-        async def acquire(directory: str) -> HeldProject:
-            return await create_project(directory, optimus.start)
+    async def create(request: CreateRequest) -> ProjectView:
+        async def acquire(_: str) -> HeldProject:
+            return await create_project(request, optimus)
 
         return await hold("Create", request.directory, acquire)
 
@@ -318,14 +324,15 @@ def create_app(
         responses=_declared_failures(
             ErrorKind.DIRECTORY_MISSING,
             ErrorKind.DIRECTORY_UNREADABLE,
-            ErrorKind.NOT_A_TRELLIS_PROJECT,
+            ErrorKind.NOT_A_PROJECT,
+            ErrorKind.RECORD_REFUSED,
             ErrorKind.INVALID_DIRECTORY,
             ErrorKind.PROJECT_OPEN_ELSEWHERE,
             ErrorKind.PROJECT_ALREADY_OPEN,
         ),
     )
     async def open_existing(request: DirectoryRequest) -> ProjectView:
-        return await hold("Open", request.directory, open_project)
+        return await hold("Open", request.directory, open_directory)
 
     @app.get(
         "/api/project/branches",
@@ -335,7 +342,7 @@ def create_app(
         found = open_project_parts()
         run = found.open_cards.running()
         views = await asyncio.to_thread(found.lifecycle.views, run)
-        return BranchList(branches=views, run=run)
+        return BranchList(default_branch=found.branches.default, branches=views, run=run)
 
     @app.get(
         "/api/project/row-kinds",
@@ -354,26 +361,6 @@ def create_app(
         """The inputs the project's plugin declares, as `clo schema plugin` printed them."""
         found = open_project_parts()
         return {"inputs": await asyncio.to_thread(optimus.plugin_inputs, Path(found.held.view.path))}
-
-    @app.post(
-        "/api/project/branches",
-        status_code=201,
-        responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
-            ErrorKind.INVALID_BRANCH_NAME,
-            ErrorKind.BRANCH_EXISTS,
-            ErrorKind.BRANCH_NOT_FOUND,
-            ErrorKind.CARD_NOT_FOUND,
-            ErrorKind.RECORD_REFUSED,
-            ErrorKind.THREAD_UNREADABLE,
-            optimus=True,
-        ),
-    )
-    async def create_branch(request: CreateBranchRequest) -> BranchView:
-        found = open_project_parts()
-        return await asyncio.to_thread(
-            found.lifecycle.create, request.name, request.source, request.integrates, request.parent
-        )
 
     @app.post(
         "/api/project/branches/{branch:path}/approve",
@@ -403,8 +390,7 @@ def create_app(
     async def branch_card(branch: str) -> OpenCardView:
         found = known(branch)
         open_card = await asyncio.to_thread(found.open_cards.view, branch)
-        last_run = await asyncio.to_thread(found.open_cards.last_run, branch)
-        return OpenCardView(open=open_card, last_run=last_run)
+        return OpenCardView(open=open_card)
 
     @app.put(
         "/api/project/branches/{branch:path}/card",
@@ -513,18 +499,6 @@ def create_app(
     async def cancel(branch: str) -> None:
         await asyncio.to_thread(known(branch).open_cards.cancel, branch)
 
-    # Declared after the card routes: a branch's name may hold slashes, so this path would otherwise take theirs.
-    @app.delete(
-        "/api/project/branches/{branch:path}",
-        status_code=204,
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.BRANCH_PROTECTED),
-    )
-    async def delete_branch(branch: str) -> None:
-        found = known(branch)
-        found.lifecycle.check_deletable(branch)
-        await found.threads.forget(branch)
-        await asyncio.to_thread(found.lifecycle.delete, branch)
-
     @app.get(
         "/api/project/branches/{branch:path}/thread",
         responses=_declared_failures(
@@ -601,8 +575,8 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN),
     )
     async def events(found: Annotated[_Project, Depends(open_project_parts)]) -> AsyncIterator[ServerSentEvent]:
-        """`ready`, then `branches` when refs, the run or an open card changed (refetch them) and `thread` with the
-        branch and revision after each change of a conversation."""
+        """`ready`, then `branches` when the branch list, the run or an open card changed (refetch them) and `thread`
+        with the branch and revision after each change of a conversation."""
         async for name, data in stream(found.events):
             yield ServerSentEvent(event=name, data=data)
 

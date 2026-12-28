@@ -69,7 +69,8 @@ export const studioView = (overrides: Partial<StudioView> = {}): StudioView => (
 });
 
 export const branchList = (overrides: Partial<BranchList> = {}): BranchList => ({
-  branches: [{ name: "main", tip: "a".repeat(40), main: true, integrates: null, running: false, approvable: false }],
+  default_branch: "main",
+  branches: [{ name: "main", origin: null, current: null, default: true, integrates: null, running: false, approvable: false }],
   run: null,
   ...overrides,
 });
@@ -77,8 +78,6 @@ export const branchList = (overrides: Partial<BranchList> = {}): BranchList => (
 export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   kind: "change",
   change: "Add film grain",
-  goal: null,
-  goal_words: [],
   files: [],
   context: "",
   sample_count: null,
@@ -87,16 +86,13 @@ export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   integrates: null,
   state: "draft",
   started_at: null,
-  new_cards: 0,
-  error: null,
   refusal: null,
   ...overrides,
 });
 
-/** What `GET /api/project/branches/{branch}/card` returns: the branch's open card and what its last run said. */
-export const openCardView = (overrides: { open?: OpenCard | null; last_run?: { stop_reason?: string | null; scoring_error?: string | null } | null } = {}) => ({
+/** What `GET /api/project/branches/{branch}/card` returns: the branch's open card. */
+export const openCardView = (overrides: { open?: OpenCard | null } = {}) => ({
   open: null,
-  last_run: null,
   ...overrides,
 });
 
@@ -236,10 +232,30 @@ export const workspaceRoutes = (overrides: Record<string, Handler> = {}): Record
 
 export const branchView = (name: string, overrides: Partial<BranchView> = {}): BranchView => ({
   name,
-  tip: "b".repeat(40),
-  main: name === "main",
+  origin: null,
+  current: null,
+  default: name === "main",
   integrates: null,
   running: false,
   approvable: false,
   ...overrides,
 });
+
+/**
+ * A branch as `GET /api/project/branches` lists it from Optimus's `status`: where it was made from, its current
+ * workflow (an iteration id, or null before it has one) and whether it is the default branch.
+ */
+export const treeBranch = (name: string, overrides: Record<string, unknown> = {}) => ({
+  name,
+  origin: null,
+  current: null,
+  default: false,
+  integrates: null,
+  running: false,
+  approvable: false,
+  approve_failure: null,
+  ...overrides,
+});
+
+/** The branch list of a project whose default branch is `defaultBranch`, the branches in the order Optimus gave them. */
+export const branchTree = (branches: Record<string, unknown>[], defaultBranch: string) => ({ default_branch: defaultBranch, branches, run: null });

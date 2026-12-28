@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
+import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { FailureAlert } from "./FailureBlock";
 import { HistoryCard } from "./IterationCard";
 import { OpenCardView } from "./OpenCard";
@@ -8,13 +8,8 @@ import { useBranches, useHistory, useOpenCard } from "./queries";
 /** A branch's open card above the cards of its history, newest first as Optimus orders them, then older ones on request. */
 export function Cards({ branch }: { branch: string }) {
   const history = useHistory(branch);
-  const { open, lastRun } = useOpenCard(branch);
+  const { open } = useOpenCard(branch);
   const running = useBranches().data?.run ?? null;
-  const stopReason = lastRun?.stop_reason?.trim();
-  // "change committed" says nothing the new card does not; a reason already shown on a failed open card is not repeated.
-  const shownReason =
-    open?.state === "running" || !stopReason || /^change committed\.?$/i.test(stopReason) || stopReason === open?.error?.message ? null : stopReason;
-  const scoringError = open?.state === "running" ? null : lastRun?.scoring_error;
   const scroller = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ card: Element; top: number } | null>(null);
   // The reader's place is the card at the top of the view. Native scroll anchoring is off (below) so only this adjusts.
@@ -42,8 +37,6 @@ export function Cards({ branch }: { branch: string }) {
       <Box sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2.5, maxWidth: 900 }}>
         {history.isPending && <CircularProgress aria-label="Loading cards" sx={{ m: "auto" }} />}
         {history.isError && <FailureAlert error={history.error} />}
-        {shownReason && <Alert severity="info">{`Last run: ${shownReason}`}</Alert>}
-        {scoringError && <Alert severity="warning">{`Scoring failed: ${scoringError}`}</Alert>}
         {open && <OpenCardView branch={branch} card={open} runningElsewhere={running && running.branch !== branch ? running.branch : null} />}
         {history.items.map((item) => (
           <HistoryCard key={item.id} item={item} />

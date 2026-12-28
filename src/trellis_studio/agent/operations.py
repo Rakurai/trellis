@@ -10,12 +10,12 @@ from typing import Protocol
 
 LIST_CARDS = "list_cards"
 READ_CARD = "read_card"
-READ_FILE = "read_file"
+READ_WORKFLOW = "read_workflow"
 READ_IMAGE = "read_image"
 READ_ATTACHMENT = "read_attachment"
 WRITE_CARD = "write_card"
 
-OPERATION_NAMES = (LIST_CARDS, READ_CARD, READ_FILE, READ_IMAGE, READ_ATTACHMENT, WRITE_CARD)
+OPERATION_NAMES = (LIST_CARDS, READ_CARD, READ_WORKFLOW, READ_IMAGE, READ_ATTACHMENT, WRITE_CARD)
 """Every operation the agent can call. Each name is also the `AgentOperations` method that runs it."""
 
 
@@ -57,8 +57,8 @@ class AgentOperations(Protocol):
     async def read_card(self, arguments: object) -> OperationResult:
         """One card by id, or this branch's open card."""
 
-    async def read_file(self, arguments: object) -> OperationResult:
-        """One of the three project files at a branch or commit, one page from the offset given."""
+    async def read_workflow(self, arguments: object) -> OperationResult:
+        """A card's workflow, or this branch's current one, one page from the offset given."""
 
     async def read_image(self, arguments: object) -> OperationResult:
         """One output image of a card."""
@@ -93,7 +93,7 @@ class NoOperations:
     async def _refuse(self, arguments: object = None) -> OperationResult:
         return refused(Refusal.UNAVAILABLE, ENDED)
 
-    list_cards = read_card = read_file = read_image = read_attachment = write_card = _refuse
+    list_cards = read_card = read_workflow = read_image = read_attachment = write_card = _refuse
 
     def end(self) -> None:
         return None
