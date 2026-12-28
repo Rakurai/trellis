@@ -459,6 +459,21 @@ def create_app(
         return await asyncio.to_thread(open_project_parts().iterations.item, identifier)
 
     @app.get(
+        "/api/project/items/{identifier}/file",
+        response_class=Response,
+        responses={
+            200: {"content": {"*/*": {}}},
+            **_declared_failures(
+                ErrorKind.NO_PROJECT_OPEN, ErrorKind.OUTPUT_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True
+            ),
+        },
+    )
+    async def item_file(identifier: str, path: str) -> Response:
+        """A file inside one of the item's runs' output directories, or its artifact; anything else is refused."""
+        content, media_type = await asyncio.to_thread(open_project_parts().iterations.file, identifier, path)
+        return Response(content, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})
+
+    @app.get(
         "/api/project/branches/{branch:path}/records",
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True

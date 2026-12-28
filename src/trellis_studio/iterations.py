@@ -8,6 +8,7 @@ from typing import Any
 
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.iteration_documents import Exploration, HistoryPage, Iteration, Unreadable, read_item
+from trellis_studio.iteration_files import read_item_file
 from trellis_studio.optimus import Optimus
 
 
@@ -38,3 +39,7 @@ class Iterations:
         if not isinstance(document, dict):
             raise _refused("show", "no document")
         return read_item(document)
+
+    def file(self, identifier: str, path: str) -> tuple[bytes, str]:
+        """The bytes and media type of `path`, read only when the item shown now for `identifier` names it."""
+        return read_item_file(self.item(identifier), path)
