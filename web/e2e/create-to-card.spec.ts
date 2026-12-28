@@ -7,56 +7,33 @@ const PIXEL_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAD
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-// SCREENSHOTS=<directory> keeps two pictures of the run for a look at the layout.
-const shoot = (page: import("@playwright/test").Page, name: string) =>
-  process.env.SCREENSHOTS ? page.screenshot({ path: join(process.env.SCREENSHOTS, `${name}.png`) }) : Promise.resolve(undefined);
-
-test("the operator creates a project, describes a picture, submits the card and sees the commit card", async ({ page, studio }) => {
-  // The first try waits until the test lets it go, so the run can be seen while it works.
-  writeFileSync(join(studio.fakeClo, "script.json"), JSON.stringify({ optimize: [{ do: "hold" }, { do: "commit", hypothesis: "Draw the lighthouse at dusk" }] }));
-
+test("the operator edits and approves a change, watches it run and reopens the result", async ({ page, studio }) => {
+  writeFileSync(join(studio.fakeClo, "script.json"), JSON.stringify({ change: [{ do: "hold" }, { do: "commit" }] }));
   await page.goto(studio.url);
   await page.getByRole("textbox", { name: "Project directory" }).fill(join(studio.scratch, "lighthouse"));
   await page.getByRole("button", { name: "Create project" }).click();
 
-  const sidebar = page.getByRole("navigation", { name: "Project sidebar" });
-  const workspace = page.getByRole("main");
   const conversation = page.getByRole("complementary", { name: "Conversation" });
-  await expect(sidebar.getByRole("link", { name: "Main" })).toHaveAttribute("aria-current", "page");
-  await expect(sidebar.getByText("Missing settings: ANTHROPIC_API_KEY")).toBeVisible();
-  await expect(workspace.getByText("What should this workflow do?")).toBeVisible();
-
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
-
+  const instruction = "Draw a lighthouse at dusk";
+  const edited = "Draw a lighthouse at dawn";
   await conversation.getByLabel("Attach files").setInputFiles({ name: "lighthouse.png", mimeType: "image/png", buffer: PIXEL_PNG });
-  await conversation.getByRole("textbox", { name: "Message" }).fill("Draw a lighthouse at dusk, like the attached picture");
+  await conversation.getByRole("textbox", { name: "Message" }).fill(instruction);
   await conversation.getByRole("button", { name: "Send" }).click();
 
-  const open = workspace.getByRole("region", { name: "Open card" });
-  await expect(open.getByText("Draw a lighthouse at dusk, like the attached picture")).toBeVisible();
-  await expect(open.getByText("A lighthouse stands out clearly")).toBeVisible();
-  await expect(open.getByText("input/pose-1.png")).toBeVisible();
-  await expect(conversation.getByText("I wrote the card for you to submit.")).toBeVisible();
-  await shoot(page, "draft-card");
-
-  await open.getByRole("button", { name: "Submit" }).click();
-  await expect(open.getByText(/^Working, \d+ s$/)).toBeVisible();
-  await expect(sidebar.getByText("Running")).toBeVisible();
+  const draft = page.getByRole("region", { name: "Open card" });
+  const change = draft.getByRole("textbox", { name: "What to change" });
+  await expect(change).toHaveValue(instruction);
+  await expect(draft.getByRole("combobox", { name: /Input for lighthouse/ })).toHaveValue("reference_image");
+  await change.fill(edited);
+  await draft.getByRole("button", { name: "Approve & Go" }).click();
+  await expect(draft.getByText(/^Working,/)).toBeVisible();
+  await expect(change).toBeDisabled();
   writeFileSync(join(studio.fakeClo, "release"), "");
 
-  const card = workspace.getByRole("article");
-  await expect(card).toHaveCount(1);
-  await expect(open).toHaveCount(0);
-  await expect(sidebar.getByText("Running")).toHaveCount(0);
-  const image = card.getByRole("img");
-  await expect(image).toBeVisible();
-  expect(await image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
-  await card.getByRole("button", { name: /Details/ }).click();
-  await expect(card.getByText("Draw the lighthouse at dusk")).toBeVisible();
-  await expect(card.getByText(/lighthouse stands out clearly/).first()).toBeVisible();
-  await card.getByRole("button", { name: /Details/ }).click();
-  await shoot(page, "commit-card");
-
+  const card = page.getByRole("article", { name: edited });
+  await expect(draft).toHaveCount(0);
+  await expect(card.getByRole("img")).toBeVisible();
   await page.reload();
-  await expect(workspace.getByRole("article")).toHaveCount(1);
+  await expect(card.getByRole("img")).toHaveJSProperty("complete", true);
+  expect(await card.getByRole("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
 });

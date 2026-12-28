@@ -127,7 +127,7 @@ test("each supplied file is assigned to a declared input and saved in order, and
 
   const choose = await screen.findByRole("combobox", { name: "Input for lighthouse.png" });
   expect(choose).toHaveAccessibleDescription(/not sent/i);
-  expect(screen.getByRole("combobox", { name: "Input for pose.png" })).toHaveDisplayValue("pose_images");
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Input for pose.png" })).toHaveDisplayValue("pose_images"));
 
   await userEvent.selectOptions(choose, "reference_image");
 
