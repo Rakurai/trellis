@@ -144,3 +144,14 @@ def test_the_loopback_checks_apply_to_the_file_route_as_to_every_other(
 
     assert (foreign_host.status_code, foreign_origin.status_code) == (403, 403)
     assert PNG not in foreign_host.content + foreign_origin.content
+
+
+def test_a_path_with_a_nul_byte_is_refused_like_any_other_outside_path(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    files = Files(start_server, tmp_path, fake_clo)
+
+    response = files.studio.http.get("/api/project/items/i1/file", params={"path": f"{files.output_dir}/a\x00b.png"})
+
+    assert response.status_code == 404
+    assert response.json()["error"]["kind"] == "output_not_found"

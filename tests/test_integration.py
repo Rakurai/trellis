@@ -7,6 +7,7 @@ from pathlib import Path
 from branch_support import branch_named, card_with_workflow, create_branch, thread_directories
 from card_support import GOAL, agent_writes, card_arguments, open_card, submit, wait_for_state
 from clo_support import FakeClo, optimize
+from contract_documents import World, script
 from conftest import git, make_project
 from fake_agent import FakeAgent
 from studio_server import Studio
@@ -122,3 +123,15 @@ def test_a_main_that_moved_and_optimuss_other_refusals_reach_the_client_in_its_w
     assert (nothing.status_code, nothing.json()["error"]["kind"]) == (422, "integrate_refused")
     assert nothing.json()["error"]["message"] == "Nothing differs from main."
     assert git(project, "branch", "--list", BRANCH) != "" and open_card(studio.http, BRANCH) is None
+
+
+def test_cards_a_branch_inherits_from_main_do_not_make_an_integration_branch_approvable(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    studio, agent, _, source = started(start_server, tmp_path)
+    integrate(studio, agent, source)
+    inherited = World(tmp_path / "work").iteration("i1")
+    assert inherited["branch"] == "main"
+    fake_clo.script(documents=script({BRANCH: [inherited], "main": [inherited]}))
+
+    assert branch_named(studio.http, BRANCH)["approvable"] is False

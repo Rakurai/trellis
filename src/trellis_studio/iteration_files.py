@@ -41,7 +41,10 @@ def read_item_file(item: Iteration | Exploration | Unreadable, path: str) -> tup
     requested = Path(path)
     if not requested.is_absolute():
         raise refused
-    resolved = requested.resolve()
+    try:
+        resolved = requested.resolve()
+    except (OSError, ValueError) as error:
+        raise refused from error
     directories, artifacts = _locations(item)
     if resolved not in artifacts and not any(resolved.is_relative_to(directory) for directory in directories):
         raise refused

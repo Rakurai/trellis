@@ -6,7 +6,7 @@ from pathlib import Path
 from trellis_studio.branches import MAIN, Branches, BranchView, RunningView
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import run_git
-from trellis_studio.iteration_documents import Exploration, Iteration, Run
+from trellis_studio.iteration_documents import Exploration, Iteration, Run, Unreadable
 from trellis_studio.iterations import Iterations
 from trellis_studio.open_card import OpenCards
 from trellis_studio.optimus import Optimus
@@ -18,12 +18,15 @@ NOT_APPROVABLE = "Approve is offered only for an integration branch with a card 
 
 def _has_file(run: Run) -> bool:
     """Whether a sample of `run` names a file that exists inside the run's `output_dir`, `..` and links resolved."""
-    root = Path(run.output_dir).resolve()
-    for sample in run.samples:
-        for name in sample.files:
-            found = (root / name).resolve()
-            if found.is_file() and found.is_relative_to(root):
-                return True
+    try:
+        root = Path(run.output_dir).resolve()
+        for sample in run.samples:
+            for name in sample.files:
+                found = (root / name).resolve()
+                if found.is_file() and found.is_relative_to(root):
+                    return True
+    except (OSError, ValueError):
+        return False
     return False
 
 
@@ -70,6 +73,8 @@ class Lifecycle:
             while number is not None:
                 page = self._iterations.page(branch, number)
                 for item in page.items:
+                    if isinstance(item, Unreadable) or item.branch != branch:
+                        continue
                     if isinstance(item, Iteration):
                         tries = [item]
                     else:
