@@ -34,28 +34,31 @@
 <section class="route" id="route">
   <h2>Route toward the outcome</h2>
   <ol>
-    <li class="parallel">
-      <p>Neither needs anything built by the siblings, and neither depends on the other.</p>
-      <ol>
-        <li class="slice" id="s-card" data-state="proposed" data-next>
-          <h3>One card for each iteration</h3>
-          <p>An iteration is one card from acceptance to its end. It shows its phase, request and any proposal reason as they become known, then the edit, Check objections and repairs, outputs, answers and lesson as they arrive. A failure keeps its phase and actual cause. Requested samples, realized samples and file count are shown apart, with partial results, failed samples and a missing file leaving the rest visible. A false answer differs from an unavailable one. Images and the editable workflow come from the absolute paths Optimus supplies, with no evidence call. Each additional run shows separately with Optimus's combined summaries by default. This replaces the delivered reader's shapes. PRD K1, K2, K6, K7, T13, T15.</p>
-          <p class="why">The worked example covers it and the card is what every later item shows. The reader is also what the new contract changed most.</p>
-        </li>
-        <li class="slice" id="s-open" data-state="proposed" data-kind="spike">
-          <h3>Open an iteration's workflow in ComfyUI</h3>
-          <p>PRD K6 and T19 already require that the operator can open an iteration's editable workflow in ComfyUI while a different workflow is current, leaving recorded work and the current workflow unchanged. How can Trellis do that with the file at the iteration's <code>artifact</code> path? The finding is a method that works and what the operator needs installed, or the statement that none exists, which returns to the owner as a change to the requirement. Run against the engineer's local ComfyUI.</p>
-        </li>
-      </ol>
+    <li class="slice" id="s-card" data-state="proposed" data-next>
+      <h3>One card for each iteration</h3>
+      <p>An iteration is one card from acceptance to its end. It shows its phase, request and any proposal reason as they become known, then the edit, Check objections and repairs, outputs, answers and lesson as they arrive. A failure keeps its phase and actual cause. Requested samples, realized samples and file count are shown apart, with partial results, failed samples and a missing file leaving the rest visible. A false answer differs from an unavailable one. Images and the editable workflow come from the absolute paths Optimus supplies, with no evidence call. Each additional run shows separately with Optimus's combined summaries by default. This replaces the delivered reader's shapes. PRD K1, K2, K6, K7, T13, T15.</p>
+      <p class="why">It needs nothing built by the siblings, the worked example covers it, and the card is what every later item shows. The reader is also what the new contract changed most.</p>
     </li>
 
-    <li class="slice" id="s-project" data-state="proposed">
-      <h3>Project creation, inspection and history</h3>
-      <p>Trellis asks Optimus whether a folder is a project, creates one with a plugin from Optimus's list, and shows the branch tree, origins, default branch, current workflows and history. It reads state when a project opens and after its own operations. It lists the operations Optimus offers for each branch, card and exploration, so Main shows what Optimus says it accepts and nothing else. Conversations, drafts and attachments live in <code>.trellis/</code>, one conversation for each branch with its own identifier, and it reads nothing else. Files left by the earlier Trellis are not touched. Git discovery, the lock file, run tracking and commit counts go. PRD P1, B1, B2, K1, R1, T18.</p>
-      <aside>
-        <p class="requires"><a href="#s-card">One card for each iteration</a></p>
-        <p class="awaits"><a href="#l-opt-change">Optimus project state and history</a></p>
-      </aside>
+    <li class="parallel">
+      <p>Both build on the card, and neither depends on the other.</p>
+      <ol>
+        <li class="slice" id="s-download" data-state="proposed">
+          <h3>Download an iteration's workflow</h3>
+          <p>A card with an editable workflow offers a control labelled as a download, because that is what it does. The operator opens the file in ComfyUI or drops it onto the page, where it opens in a new tab and leaves their current workflow alone. Trellis only reads the file Optimus names, writes nothing and needs no ComfyUI address. Opening the graph does not reproduce a run's execution settings, such as seeds and realized sample settings, or resolve every external dependency, such as missing node packs or models. Acceptance includes a real browser check with a representative workflow, and no render. Writing a copy into ComfyUI's own library also works, as the <a href="../spike-results/open-workflow-in-comfyui/findings.md">spike</a> showed, and is left out: no ComfyUI address, library writes or copy management. PRD K6, T19.</p>
+          <aside>
+            <p class="requires"><a href="#s-card">One card for each iteration</a></p>
+          </aside>
+        </li>
+        <li class="slice" id="s-project" data-state="proposed">
+          <h3>Project creation, inspection and history</h3>
+          <p>Trellis asks Optimus whether a folder is a project, creates one with a plugin from Optimus's list, and shows the branch tree, origins, default branch, current workflows and history. It reads state when a project opens and after its own operations. It lists the operations Optimus offers for each branch, card and exploration, so Main shows what Optimus says it accepts and nothing else. Conversations, drafts and attachments live in <code>.trellis/</code>, one conversation for each branch with its own identifier, and it reads nothing else. Files left by the earlier Trellis are not touched. Git discovery, the lock file, run tracking and commit counts go. PRD P1, B1, B2, K1, R1, T18.</p>
+          <aside>
+            <p class="requires"><a href="#s-card">One card for each iteration</a></p>
+            <p class="awaits"><a href="#l-opt-change">Optimus project state and history</a></p>
+          </aside>
+        </li>
+      </ol>
     </li>
 
     <li class="slice" id="s-change" data-state="proposed">
@@ -117,6 +120,10 @@
   </ol>
 
   <details class="landed"><summary>Completed work</summary><ol>
+    <li class="slice" id="s-open" data-state="delivered" data-kind="spike">
+      <h3>Open an iteration's workflow in ComfyUI</h3>
+      <p>Methods exist, so PRD K6 and T19 stand as written. The first feature offers the editable workflow as a download that the operator opens or drops into ComfyUI. A server-side copy into ComfyUI's library also works and is not planned. No URL or push route exists, and a browser page cannot write to ComfyUI across origins. <a href="../spike-results/open-workflow-in-comfyui/findings.md">Findings</a>, with what was observed and what is inference. The route continues in <a href="#s-download">Download an iteration's workflow</a>.</p>
+    </li>
     <li class="slice" id="s-polish" data-state="delivered">
       <h3>Workspace polish</h3>
       <p>Each panel's collapse chevron sits in its title bar, Send becomes Stop while the agent replies or a stoppable run is active, and an unscored card shows its reason on the card. Delivered in <a href="https://github.com/Rakurai/trellis/pull/398">PR 398</a> (<a href="../docs/stories/workspace-polish/story.md">story</a>). Stop still ends the earlier run process, and <a href="#s-change">the change item</a> moves it onto Optimus's stop. PRD W1, W2, K2, T17.</p>
