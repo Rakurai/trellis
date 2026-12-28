@@ -9,7 +9,6 @@ export type BranchList = Schemas["BranchList"];
 export type HistoryItem = Schemas["HistoryPage"]["items"][number];
 export type IterationDocument = Schemas["Iteration"];
 export type ExplorationDocument = Schemas["Exploration"];
-export type UnreadableItem = Schemas["Unreadable"];
 export type OpenCard = Schemas["OpenCard"];
 export type Verdict = Schemas["Verdict"];
 export type Refusal = Schemas["Refusal"];
@@ -78,10 +77,8 @@ export function useHistory(branch: string) {
   });
   const seen = new Set<string>();
   const items = (pages.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => {
-    if (item.kind === "unreadable" && item.id === null) return true;
-    const id = item.id as string;
-    if (seen.has(id)) return false;
-    seen.add(id);
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
     return true;
   });
   return { ...pages, items };

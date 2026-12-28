@@ -6,7 +6,7 @@ from pathlib import Path
 from trellis_studio.branches import MAIN, Branches, BranchView, RunningView
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import run_git
-from trellis_studio.iteration_documents import Exploration, Iteration, Run, Unreadable
+from trellis_studio.iteration_documents import Exploration, Iteration, Run
 from trellis_studio.iterations import Iterations
 from trellis_studio.open_card import OpenCards
 from trellis_studio.optimus import Optimus
@@ -73,7 +73,7 @@ class Lifecycle:
             while number is not None:
                 page = self._iterations.page(branch, number)
                 for item in page.items:
-                    if isinstance(item, Unreadable) or item.branch != branch:
+                    if item.branch != branch:
                         continue
                     if isinstance(item, Iteration):
                         tries = [item]

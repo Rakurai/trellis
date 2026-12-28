@@ -38,7 +38,7 @@ from trellis_studio.agent.operations import (
 from trellis_studio.attachments import Attachments
 from trellis_studio.branches import Branches
 from trellis_studio.errors import StudioError
-from trellis_studio.iteration_documents import Exploration, Iteration, Unreadable
+from trellis_studio.iteration_documents import Exploration, Iteration
 from trellis_studio.iterations import Iterations
 from trellis_studio.open_card import CardRefused, FileRef, OpenCard, OpenCards, RowEdit
 from trellis_studio.project_git import ProjectGit
@@ -63,9 +63,7 @@ def _agent_view(card: OpenCard) -> dict[str, object]:
     return view
 
 
-def _listed(item: Iteration | Exploration | Unreadable) -> dict[str, object]:
-    if isinstance(item, Unreadable):
-        return {"id": item.id, "message": item.message}
+def _listed(item: Iteration | Exploration) -> dict[str, object]:
     if isinstance(item, Exploration):
         title = f"Exploration {item.id}"
     else:
@@ -181,8 +179,6 @@ class StudioOperations:
                 return _done({"kind": "none", **({} if source is None else {"integrates": source.model_dump()})})
             return _done({"kind": "open_card", "card": _agent_view(card)})
         item = await asyncio.to_thread(self._iterations.item, wanted.id)
-        if isinstance(item, Unreadable):
-            return refused(Refusal.REFUSED, f"{wanted.id} cannot be read: {item.message}")
         return _done({"kind": "card", "card": item.model_dump(mode="json")})
 
     async def _read_file(self, wanted: ReadFileArguments) -> OperationResult:
@@ -199,8 +195,6 @@ class StudioOperations:
 
     async def _read_image(self, wanted: ReadImageArguments) -> OperationResult:
         item = await asyncio.to_thread(self._iterations.item, wanted.id)
-        if isinstance(item, Unreadable):
-            return refused(Refusal.REFUSED, f"{wanted.id} cannot be read: {item.message}")
         if isinstance(item, Exploration):
             return refused(Refusal.INVALID_INPUT, f"{wanted.id} is an exploration. Ask for one of its tries by id.")
         files = [
