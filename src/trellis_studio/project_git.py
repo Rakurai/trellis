@@ -36,6 +36,13 @@ class ProjectGit:
         diff = run_git(self._project, "diff", "--no-color", base.stdout.decode().strip(), sha, "--", "workflow.json")
         return diff.stdout[:INTEGRATION_DIFF_LIMIT].decode(errors="replace"), len(diff.stdout) > INTEGRATION_DIFF_LIMIT
 
+    def tip(self, branch: str) -> str:
+        """The commit `branch` points at, or `branch_not_found` when Git has no such branch."""
+        found = run_git(self._project, "rev-parse", "--verify", "-q", f"refs/heads/{branch}", check=False)
+        if found.returncode != 0:
+            raise StudioError(ErrorKind.BRANCH_NOT_FOUND, f"There is no branch named {branch}.")
+        return found.stdout.decode().strip()
+
     def file(self, rev: str, path: str) -> str | None:
         shown = run_git(self._project, "show", f"{rev}:{path}", check=False)
         return shown.stdout.decode(errors="replace") if shown.returncode == 0 else None

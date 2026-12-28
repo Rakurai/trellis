@@ -1592,7 +1592,7 @@
     "/api/project/events": {
       "get": {
         "summary": "Events",
-        "description": "`ready`, then `branches` when refs, the run or an open card changed (refetch them) and `thread` with the\nbranch and revision after each change of a conversation.",
+        "description": "`ready`, then `branches` when the branch list, the run or an open card changed (refetch them) and `thread`\nwith the branch and revision after each change of a conversation.",
         "operationId": "events_api_project_events_get",
         "responses": {
           "200": {
@@ -1910,6 +1910,10 @@
       },
       "BranchList": {
         "properties": {
+          "default_branch": {
+            "type": "string",
+            "title": "Default Branch"
+          },
           "branches": {
             "items": {
               "$ref": "#/components/schemas/BranchView"
@@ -1930,6 +1934,7 @@
         },
         "type": "object",
         "required": [
+          "default_branch",
           "branches",
           "run"
         ],
@@ -1941,13 +1946,30 @@
             "type": "string",
             "title": "Name"
           },
-          "tip": {
-            "type": "string",
-            "title": "Tip"
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OriginView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "main": {
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "default": {
             "type": "boolean",
-            "title": "Main"
+            "title": "Default"
           },
           "integrates": {
             "anyOf": [
@@ -1981,8 +2003,9 @@
         "type": "object",
         "required": [
           "name",
-          "tip",
-          "main",
+          "origin",
+          "current",
+          "default",
           "integrates",
           "running",
           "approvable"
@@ -3463,6 +3486,24 @@
         ],
         "title": "OptimusFailure",
         "description": "What Optimus's own error document said besides its message, which stays the error's message. The vocabularies\nare open strings: Optimus may add to them. The caller contract's Error has a code and the item and run it names, and\nno category, stage or guidance: those stay empty."
+      },
+      "OriginView": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "iteration": {
+            "type": "string",
+            "title": "Iteration"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch",
+          "iteration"
+        ],
+        "title": "OriginView"
       },
       "PluginList": {
         "properties": {

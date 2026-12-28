@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.optimus import Optimus, StartRequest
+from trellis_studio.project_documents import Project
 
 logger = logging.getLogger("trellis_studio")
 
@@ -38,6 +39,8 @@ class HeldProject:
 
     view: ProjectView
     lock: FileLock
+    project: Project
+    """The answer Optimus gave as the project was opened or started: the first the studio knows of its branches."""
 
     def release(self) -> None:
         self.lock.release()
@@ -65,7 +68,7 @@ def _unreadable(directory: str) -> StudioError:
     )
 
 
-def _hold(directory: str, path: Path) -> HeldProject:
+def _hold(directory: str, path: Path, project: Project) -> HeldProject:
     lock = FileLock(state_directory(path) / LOCK_FILE, timeout=0, thread_local=False)
     try:
         state_directory(path).mkdir(exist_ok=True)
@@ -77,7 +80,7 @@ def _hold(directory: str, path: Path) -> HeldProject:
         ) from error
     except OSError as error:
         raise _unreadable(directory) from error
-    return HeldProject(ProjectView(name=path.name, path=str(path)), lock)
+    return HeldProject(ProjectView(name=path.name, path=str(path)), lock, project)
 
 
 def _create(request: CreateRequest, optimus: Optimus) -> HeldProject:
@@ -97,8 +100,7 @@ def _create(request: CreateRequest, optimus: Optimus) -> HeldProject:
     started = StartRequest(
         folder=str(path), name=request.name or path.name, plugin=plugin, initial_artifact=request.initial_artifact
     )
-    optimus.start(started)
-    return _hold(request.directory, path)
+    return _hold(request.directory, path, optimus.start(started))
 
 
 def _open(directory: str, optimus: Optimus) -> HeldProject:
@@ -113,8 +115,7 @@ def _open(directory: str, optimus: Optimus) -> HeldProject:
         next(path.iterdir(), None)
     except OSError as error:
         raise _unreadable(directory) from error
-    optimus.status(path)
-    return _hold(directory, path)
+    return _hold(directory, path, optimus.status(path))
 
 
 async def create_project(request: CreateRequest, optimus: Optimus) -> HeldProject:

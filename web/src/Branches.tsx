@@ -12,7 +12,7 @@ export function Branches({ open }: { open: string }) {
   const [deleting, setDeleting] = useState<string | null>(null);
   if (branches.isError) return <Alert severity="error" sx={{ m: 1 }}>{branches.error.message}</Alert>;
   const listed = branches.data?.branches ?? [];
-  const ordered = [...listed.filter((branch) => branch.main), ...listed.filter((branch) => !branch.main)];
+  const ordered = [...listed.filter((branch) => branch.default), ...listed.filter((branch) => !branch.default)];
   return (
     <Box sx={{ p: "6px 8px", display: "flex", flexDirection: "column", gap: "2px" }}>
       <Typography sx={{ ...sectionLabel, p: "0 10px 6px" }}>Branches</Typography>
@@ -37,7 +37,7 @@ export function Branches({ open }: { open: string }) {
                 </Typography>
               )}
             </Link>
-            {!branch.main && !branch.running && (
+            {!branch.default && !branch.running && (
               <IconButton size="small" aria-label={`Delete branch ${branch.name}`} onClick={() => setDeleting(branch.name)} sx={{ color: "text.secondary", mr: 0.5 }}>
                 ×
               </IconButton>

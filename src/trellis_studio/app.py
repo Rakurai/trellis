@@ -106,6 +106,7 @@ class DirectoryRequest(BaseModel):
 
 
 class BranchList(BaseModel):
+    default_branch: str
     branches: list[BranchView]
     run: RunningView | None
 
@@ -194,7 +195,7 @@ def create_app(
         path = Path(held.view.path)
         state = state_directory(path)
         events = Events()
-        branches = Branches(path, state / "threads")
+        branches = Branches(state / "threads", held.project, lambda: optimus.status(path))
         git = ProjectGit(path)
         iterations = Iterations(optimus, path)
         attachments = Attachments(state / "attachments", optimus)
@@ -210,9 +211,8 @@ def create_app(
         def observe() -> object:
             open_cards.refresh()
             open_cards.settle()
-            tips = branches.tips()
             run = open_cards.running()
-            return tips, run.branch if run else None, {name: open_cards.view(name) for name in tips}
+            return run.branch if run else None, {name: open_cards.view(name) for name in branches.names()}
 
         threads = Threads(branches, state / "agent", agent, operations, thread_changed)
         open_cards.watch_replies(threads.replying)
@@ -361,7 +361,7 @@ def create_app(
         found = open_project_parts()
         run = found.open_cards.running()
         views = await asyncio.to_thread(found.lifecycle.views, run)
-        return BranchList(branches=views, run=run)
+        return BranchList(default_branch=found.branches.default, branches=views, run=run)
 
     @app.get(
         "/api/project/row-kinds",
@@ -627,8 +627,8 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN),
     )
     async def events(found: Annotated[_Project, Depends(open_project_parts)]) -> AsyncIterator[ServerSentEvent]:
-        """`ready`, then `branches` when refs, the run or an open card changed (refetch them) and `thread` with the
-        branch and revision after each change of a conversation."""
+        """`ready`, then `branches` when the branch list, the run or an open card changed (refetch them) and `thread`
+        with the branch and revision after each change of a conversation."""
         async for name, data in stream(found.events):
             yield ServerSentEvent(event=name, data=data)
 

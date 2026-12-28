@@ -394,8 +394,8 @@ export interface paths {
         };
         /**
          * Events
-         * @description `ready`, then `branches` when refs, the run or an open card changed (refetch them) and `thread` with the
-         *     branch and revision after each change of a conversation.
+         * @description `ready`, then `branches` when the branch list, the run or an open card changed (refetch them) and `thread`
+         *     with the branch and revision after each change of a conversation.
          */
         get: operations["events_api_project_events_get"];
         put?: never;
@@ -508,6 +508,8 @@ export interface components {
         };
         /** BranchList */
         BranchList: {
+            /** Default Branch */
+            default_branch: string;
             /** Branches */
             branches: components["schemas"]["BranchView"][];
             run: components["schemas"]["RunningView"] | null;
@@ -516,10 +518,11 @@ export interface components {
         BranchView: {
             /** Name */
             name: string;
-            /** Tip */
-            tip: string;
-            /** Main */
-            main: boolean;
+            origin: components["schemas"]["OriginView"] | null;
+            /** Current */
+            current: string | null;
+            /** Default */
+            default: boolean;
             integrates: components["schemas"]["Integrates"] | null;
             /** Running */
             running: boolean;
@@ -1008,6 +1011,13 @@ export interface components {
             exploration?: string | null;
             /** Run */
             run?: string | null;
+        };
+        /** OriginView */
+        OriginView: {
+            /** Branch */
+            branch: string;
+            /** Iteration */
+            iteration: string;
         };
         /** PluginList */
         PluginList: {

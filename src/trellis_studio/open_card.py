@@ -23,7 +23,7 @@ from pydantic import AwareDatetime, BaseModel, TypeAdapter, ValidationError
 
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.attachments import Attachments
-from trellis_studio.branches import MAIN, Branches, RunningView
+from trellis_studio.branches import Branches, RunningView
 from trellis_studio.change_request import BuiltRequest, RemovedRow, build_request, every_image_summaries, field_of
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import run_git
@@ -267,8 +267,17 @@ class OpenCards:
     def running(self) -> RunningView | None:
         run = self._run
         if run is not None and run.process is not None and run.process.poll() is not None:
-            self._run = run = None
+            self._ended(run)
+            run = None
         return None if run is None else RunningView(branch=run.branch, started_at=run.started_at)
+
+    def _ended(self, run: "_Run") -> None:
+        """The run Trellis holds has ended: the project changed, so read `status` again and say so."""
+        if self._run is not run:
+            return
+        self._run = None
+        self._branches.refresh()
+        self._publish()
 
     def _runs(self, branch: str) -> bool:
         run = self.running()
@@ -278,7 +287,7 @@ class OpenCards:
         """At open: a run this studio did not start is the one whose recorded pid lives. A change is found by that pid
         alone; an experiment also needs the run lock held."""
         locked: bool | None = None
-        for branch in self._branches.tips():
+        for branch in self._branches.names():
             card = self._stored(branch)
             if card is None or not card.submitted_at or not card.pid or not _alive(card.pid):
                 continue
@@ -296,9 +305,9 @@ class OpenCards:
             return
         if run.change:
             if run.pid is None or not _alive(run.pid):
-                self._run = None
+                self._ended(run)
         elif not lock_held(self._project):
-            self._run = None
+            self._ended(run)
 
     def _file(self, branch: str) -> Path:
         return self._branches.thread_directory(branch) / CARD_FILE
@@ -442,7 +451,7 @@ class OpenCards:
 
     def settle(self) -> None:
         """Delete the open card of every run that finished with its cards, as its commits are the result."""
-        for branch in self._branches.tips():
+        for branch in self._branches.names():
             with self._changing:
                 card = self._stored(branch)
                 if card is not None and self._derive(branch, card) is None:
@@ -470,8 +479,12 @@ class OpenCards:
         and keep the stored rows afterwards. An experiment with no goal keeps the goal of the card it replaces, which
         may not be committed yet. Refusals say what to change."""
         self._branches.require(branch)
-        if kind == "experiment" and branch == MAIN:
-            raise CardRefused("An experiment cannot run on Main. Branch from a card, then explore on that branch.")
+        default = self._branches.default
+        if kind == "experiment" and branch == default:
+            raise CardRefused(
+                f"An experiment cannot run on Main, the default branch ({default}). "
+                "Branch from a card, then explore on that branch."
+            )
         if kind == "change" and self._branches.integrates(branch) is not None:
             raise CardRefused("An integration branch runs one experiment. Write an experiment card.")
         if kind == "change" and goal is not None:
@@ -616,7 +629,7 @@ class OpenCards:
     def submit(self, branch: str) -> None:
         """Start the run. Idempotent for one card: while it runs, a second Submit is refused naming the branch."""
         with self._changing:
-            tip = self._branches.require(branch)
+            self._branches.require(branch)
             card = self._stored(branch)
             if card is None:
                 raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no open card to submit.")
@@ -631,6 +644,7 @@ class OpenCards:
                 self._approve(branch, card, directory)
                 self._publish()
                 return
+            tip = self._git.tip(branch)
             files = self._files(branch, card, directory / "run")
             instruction = card.change or RENDER_UNCHANGED
             if (source := self._branches.integrates(branch)) is not None:
@@ -664,15 +678,18 @@ class OpenCards:
         self._run = _Run(branch, now, process, process.pid, change=True)
         started = card.model_copy(update={"submitted_at": now, "pid": process.pid, "base": None})
         write_json_atomically(directory / CARD_FILE, started)
+        self._branches.refresh()
 
     def _with_difference(self, instruction: str, source: Integrates) -> str:
-        """The instruction and what the source card's branch changed since it left Main, for the builder to bring in."""
-        difference, cut = self._git.workflow_difference(MAIN, source.sha)
+        """The instruction and what the source card's branch changed since it left the default branch, for the builder
+        to bring in."""
+        default = self._branches.default
+        difference, cut = self._git.workflow_difference(default, source.sha)
         note = f"\n[cut: only the first {INTEGRATION_DIFF_LIMIT // 1024} KB is shown]" if cut else ""
         return (
             f"{instruction}\n\nCard {source.sha[:7]} ({source.title}) is being integrated. "
-            f"Its branch changed workflow.json as below since it left Main. Bring this change into the workflow; "
-            f"part of it may already be applied.\n"
+            f"Its branch changed workflow.json as below since it left Main ({default}). "
+            f"Bring this change into the workflow; part of it may already be applied.\n"
             f"```diff\n{difference or '(no difference)'}{note}\n```"
         )
 

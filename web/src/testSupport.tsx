@@ -69,7 +69,8 @@ export const studioView = (overrides: Partial<StudioView> = {}): StudioView => (
 });
 
 export const branchList = (overrides: Partial<BranchList> = {}): BranchList => ({
-  branches: [{ name: "main", tip: "a".repeat(40), main: true, integrates: null, running: false, approvable: false }],
+  default_branch: "main",
+  branches: [{ name: "main", origin: null, current: null, default: true, integrates: null, running: false, approvable: false }],
   run: null,
   ...overrides,
 });
@@ -236,8 +237,9 @@ export const workspaceRoutes = (overrides: Record<string, Handler> = {}): Record
 
 export const branchView = (name: string, overrides: Partial<BranchView> = {}): BranchView => ({
   name,
-  tip: "b".repeat(40),
-  main: name === "main",
+  origin: null,
+  current: null,
+  default: name === "main",
   integrates: null,
   running: false,
   approvable: false,
