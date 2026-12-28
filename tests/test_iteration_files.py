@@ -168,4 +168,5 @@ def test_only_an_image_is_shown_in_place_and_any_other_file_is_sandboxed_as_a_do
     other = files.get("i1", page)
 
     assert "content-disposition" not in image.headers and "content-security-policy" not in image.headers
-    assert other.headers["content-disposition"] == "attachment" and other.headers["content-security-policy"] == "sandbox"
+    assert other.headers["content-disposition"] == "attachment"
+    assert other.headers["content-security-policy"] == "sandbox"
