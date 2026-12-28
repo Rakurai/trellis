@@ -14,8 +14,8 @@
   <p class="project">Project roadmap</p>
   <h1>Trellis Studio</h1>
   <dl>
-    <div><dt>Reconciled</dt><dd><time datetime="2026-12-28">28 Dec 2026</time> against <a href="../docs/PRD.md">the PRD</a> at <a href="https://github.com/Rakurai/trellis/pull/399">PR 399</a>, Optimus's caller contract with its types, and Optimus's roadmap of the same day (<a href="https://github.com/Rakurai/optimus/pull/353">PR 353</a>), and <a href="https://github.com/Rakurai/trellis/pull/398">PR 398</a></dd></div>
-    <div><dt>State</dt><dd>Trellis on main shows cards from Optimus's earlier records, edits and approves a change draft, and has its workspace polish. All of it reads the earlier Optimus interface: a validate-only call, an evidence call, a progress file, and Git for projects, branches, history and runs, with conversations kept under <code>.git</code>. The PRD now has Trellis ask Optimus for all project state and keep only its own data in <code>.trellis/</code>, so each item below replaces its part of that code in place. Optimus has published the contract as documents and types, and its code on main still implements the earlier single-conversation tool. comfy-opt's agent-driven redesign is planned and not built. Trellis has run against fixtures and a fake <code>clo</code>, and never against a real redesigned Optimus. The items below are proposed and none is authorized.</dd></div>
+    <div><dt>Reconciled</dt><dd><time datetime="2026-12-28">28 Dec 2026</time> against <a href="../docs/PRD.md">the PRD</a> at <a href="https://github.com/Rakurai/trellis/pull/399">PR 399</a>, Optimus's caller contract with its types, and Optimus's roadmap of the same day (<a href="https://github.com/Rakurai/optimus/pull/353">PR 353</a>), , <a href="https://github.com/Rakurai/trellis/pull/398">PR 398</a> and <a href="https://github.com/Rakurai/trellis/pull/410">PR 410</a></dd></div>
+    <div><dt>State</dt><dd>Trellis on main shows one card for each iteration, read from the Iteration and Exploration documents Optimus publishes through <code>history</code> and <code>show</code>, edits and approves a change draft, and has its workspace polish. The rest still reads the earlier Optimus interface: a validate-only call, a progress file, and Git for projects, branches, run tracking and conversations kept under <code>.git</code>. Until the project and branching items land, nothing in the interface creates a branch or an integration branch, though Approve and the integration bar work on branches that exist. The PRD now has Trellis ask Optimus for all project state and keep only its own data in <code>.trellis/</code>, so each item below replaces its part of that code in place. Optimus has published the contract as documents and types, and its code on main still implements the earlier single-conversation tool. comfy-opt's agent-driven redesign is planned and not built. Trellis has run against fixtures and a fake <code>clo</code>, and never against a real redesigned Optimus. The items below are proposed and none is authorized.</dd></div>
   </dl>
 </header>
 
@@ -34,27 +34,18 @@
 <section class="route" id="route">
   <h2>Route toward the outcome</h2>
   <ol>
-    <li class="slice" id="s-card" data-state="proposed" data-next>
-      <h3>One card for each iteration</h3>
-      <p>An iteration is one card from acceptance to its end. It shows its phase, request and any proposal reason as they become known, then the edit, Check objections and repairs, outputs, answers and lesson as they arrive. A failure keeps its phase and actual cause. Requested samples, realized samples and file count are shown apart, with partial results, failed samples and a missing file leaving the rest visible. A false answer differs from an unavailable one. Images and the editable workflow come from the absolute paths Optimus supplies, with no evidence call. Each additional run shows separately with Optimus's combined summaries by default. This replaces the delivered reader's shapes. PRD K1, K2, K6, K7, T13, T15.</p>
-      <p class="why">It needs nothing built by the siblings, the worked example covers it, and the card is what every later item shows. The reader is also what the new contract changed most.</p>
-    </li>
-
     <li class="parallel">
-      <p>Both build on the card, and neither depends on the other.</p>
+      <p>Both need only the delivered card, and neither depends on the other.</p>
       <ol>
         <li class="slice" id="s-download" data-state="proposed">
           <h3>Download an iteration's workflow</h3>
           <p>A card with an editable workflow offers a control labelled as a download, because that is what it does. The operator opens the file in ComfyUI or drops it onto the page, where it opens in a new tab and leaves their current workflow alone. Trellis only reads the file Optimus names, writes nothing and needs no ComfyUI address. Opening the graph does not reproduce a run's execution settings, such as seeds and realized sample settings, or resolve every external dependency, such as missing node packs or models. Acceptance includes a real browser check with a representative workflow, and no render. Writing a copy into ComfyUI's own library also works, as the <a href="../spike-results/open-workflow-in-comfyui/findings.md">spike</a> showed, and is left out: no ComfyUI address, library writes or copy management. PRD K6, T19.</p>
-          <aside>
-            <p class="requires"><a href="#s-card">One card for each iteration</a></p>
-          </aside>
         </li>
-        <li class="slice" id="s-project" data-state="proposed">
+        <li class="slice" id="s-project" data-state="proposed" data-next>
           <h3>Project creation, inspection and history</h3>
-          <p>Trellis asks Optimus whether a folder is a project, creates one with a plugin from Optimus's list, and shows the branch tree, origins, default branch, current workflows and history. It reads state when a project opens and after its own operations. It lists the operations Optimus offers for each branch, card and exploration, so Main shows what Optimus says it accepts and nothing else. Conversations, drafts and attachments live in <code>.trellis/</code>, one conversation for each branch with its own identifier, and it reads nothing else. Files left by the earlier Trellis are not touched. Git discovery, the lock file, run tracking and commit counts go. PRD P1, B1, B2, K1, R1, T18.</p>
+          <p>Trellis asks Optimus whether a folder is a project, creates one with a plugin from Optimus's list, and shows the branch tree, origins, default branch, current workflows and history. It reads state when a project opens and after its own operations. It lists the operations Optimus offers for each branch, card and exploration, so Main shows what Optimus says it accepts and nothing else. Conversations, drafts and attachments live in <code>.trellis/</code>, one conversation for each branch with its own identifier, and it reads nothing else. Files left by the earlier Trellis are not touched. Git discovery, the lock file, run tracking and commit counts go. The card list also gains what the first card left: history paging, pinning the list to the newest card, and an answer for an unknown branch, which the history route now sends as 422 and this item settles as 404 or not. PRD P1, B1, B2, K1, R1, T18.</p>
+          <p class="why">Every later item requires it, and the card left the interface unable to create a branch until it lands. The download is small, needs only the card and can run beside it.</p>
           <aside>
-            <p class="requires"><a href="#s-card">One card for each iteration</a></p>
             <p class="awaits"><a href="#l-opt-change">Optimus project state and history</a></p>
           </aside>
         </li>
@@ -75,7 +66,7 @@
       <ol>
         <li class="slice" id="s-branch" data-state="proposed">
           <h3>Branching and discard</h3>
-          <p>On a card the operator proposes an editable name and Optimus branches from that iteration. Trellis selects the new branch and opens its conversation, which shares the parent's entries through the chosen card, ending just before the first message sent after that iteration's <code>ended_at</code>, and then shows its own. A branch name reused while Trellis was closed is not noticed. Discard shows the remaining tree and history from Optimus, inherited cards stay readable on descendants, and the discarded branch's conversation goes unless a child still reads it. Branching starts no agent, iteration or run. PRD B3, B5, T14.</p>
+          <p>On a card the operator proposes an editable name and Optimus branches from that iteration. Trellis selects the new branch and opens its conversation, which shares the parent's entries through the chosen card, ending just before the first message sent after that iteration's <code>ended_at</code>, and then shows its own. A branch name reused while Trellis was closed is not noticed. Discard shows the remaining tree and history from Optimus, inherited cards stay readable on descendants, and the discarded branch's conversation goes unless a child still reads it. Branching starts no agent, iteration or run. It also returns the card menu's Branch from here and Integrate this card, removed by the first card, drawn from the operations Optimus lists on each card. PRD B3, B5, T14.</p>
           <aside>
             <p class="requires"><a href="#s-change">Change from Optimus's form, live refresh and Stop</a></p>
             <p class="awaits"><a href="#l-opt-run">Optimus branching and additional runs</a></p>
@@ -102,7 +93,7 @@
 
     <li class="slice" id="s-explore" data-state="proposed">
       <h3>Explorations and adoption</h3>
-      <p>Where Optimus lists Explore for a branch, the operator drafts an exploration with a goal, scope and try budget, and optionally the rubric, samples per execution, controls, inputs, context, reference, a first idea, one objective and target conditions. Questions, summaries and conditions stay separate, and the operator chooses each, so no question becomes a condition on its own. Trellis has no rule about Main. Tries arrive as cards in order, with failed and stopped tries kept, each showing why it was tried, what changed, what was observed and what was learned. The group shows Optimus's assessment of each condition with its reason, the target status and why work stopped. Stop, then Apply or Discard follow Optimus's listed choices with none preselected. Apply sends the exploration and the chosen iteration, and the next form keeps the exploration's latest questions. Discard asks for confirmation and releases the target. An interrupted exploration offers its choices and Branch from here, because Optimus has no continue. An applied exploration collapses to its goal and chosen result on every branch. PRD D4, K3 to K5, S1 to S4, B4, T4, T6, T8, T11, T15.</p>
+      <p>Where Optimus lists Explore for a branch, the operator drafts an exploration with a goal, scope and try budget, and optionally the rubric, samples per execution, controls, inputs, context, reference, a first idea, one objective and target conditions. Questions, summaries and conditions stay separate, and the operator chooses each, so no question becomes a condition on its own. Trellis has no rule about Main. Tries arrive as cards in order, with failed and stopped tries kept, each showing why it was tried, what changed, what was observed and what was learned. The group shows Optimus's assessment of each condition with its reason, the target status and why work stopped. Stop, then Apply or Discard follow Optimus's listed choices with none preselected. Apply sends the exploration and the chosen iteration, and the next form keeps the exploration's latest questions. Discard asks for confirmation and releases the target. An interrupted exploration offers its choices and Branch from here, because Optimus has no continue. An applied exploration collapses to its goal and chosen result on every branch. The group also draws the Exploration fields the first card left out, <code>source</code>, <code>objective</code>, <code>first_idea</code>, <code>reference</code>, <code>started_at</code> and <code>baseline</code>, and its conditions as the earlier group showed them, and Explore from here returns as an action Optimus lists. PRD D4, K3 to K5, S1 to S4, B4, T4, T6, T8, T11, T15.</p>
       <aside>
         <p class="requires"><a href="#s-branch">Branching and discard</a>, and <a href="#s-agent">Studio agent</a> to draft a goal</p>
         <p class="awaits"><a href="#l-opt-optimize">Optimus exploration and adoption</a></p>
@@ -120,6 +111,10 @@
   </ol>
 
   <details class="landed"><summary>Completed work</summary><ol>
+    <li class="slice" id="s-card" data-state="delivered">
+      <h3>One card for each iteration</h3>
+      <p>An iteration is one card, read from the Iteration and Exploration documents Optimus publishes, showing its state at the time it is read: the whole request, basis, context, inputs, controls, rubric, each run's own state, phase, samples, files and answers, the edit, repairs and lesson. An answer that has not arrived shows pending, an absent one on a finished run reads "No answer recorded", and no card claims a question was never asked. An applied exploration keeps its record when expanded. Images and the workflow path come from the document, the loopback server serves only a run's output directory and the iteration's artifact, and a missing file differs from one that cannot be read. Delivered in <a href="https://github.com/Rakurai/trellis/pull/410">PR 410</a> (<a href="../docs/stories/iteration-card/story.md">story</a>, <a href="../docs/stories/iteration-card/notes.md">notes</a>), tested against a fake <code>clo</code> and one worked example, never a real Optimus. Live arrival waits for <a href="#s-change">the change item</a>, and the menu actions, paging and the exploration fields wait for the items that name them. Its notes also record where the contract and the PRD differ: Optimus has no separate Check objections, no marker for a question never asked, and names files by sample, so the card shows what the contract supplies. PRD K1, K2, K6, K7, T13, T15.</p>
+    </li>
     <li class="slice" id="s-open" data-state="delivered" data-kind="spike">
       <h3>Open an iteration's workflow in ComfyUI</h3>
       <p>Methods exist, so PRD K6 and T19 stand as written. The first feature offers the editable workflow as a download that the operator opens or drops into ComfyUI. A server-side copy into ComfyUI's library also works and is not planned. No URL or push route exists, and a browser page cannot write to ComfyUI across origins. <a href="../spike-results/open-workflow-in-comfyui/findings.md">Findings</a>, with what was observed and what is inference. The route continues in <a href="#s-download">Download an iteration's workflow</a>.</p>
@@ -134,7 +129,7 @@
     </li>
     <li class="slice" id="s-records" data-state="delivered">
       <h3>Cards from Optimus's records</h3>
-      <p>Cards, card detail, explorations and images come only from <code>clo history</code>, <code>clo show</code> and <code>clo evidence</code>, and the Git trailer reader is gone. Delivered in <a href="https://github.com/Rakurai/trellis/pull/367">PR 367</a> (<a href="../docs/stories/records-reader/story.md">story</a>). <a href="#s-card">One card for each iteration</a> replaces its document shapes and its evidence call.</p>
+      <p>Cards, card detail, explorations and images come only from <code>clo history</code>, <code>clo show</code> and <code>clo evidence</code>, and the Git trailer reader is gone. Delivered in <a href="https://github.com/Rakurai/trellis/pull/367">PR 367</a> (<a href="../docs/stories/records-reader/story.md">story</a>). <a href="#s-card">One card for each iteration</a> replaced its document shapes and its evidence call.</p>
     </li>
     <li class="slice" id="s-earlier" data-state="delivered">
       <h3>Trellis over the earlier Optimus</h3>
