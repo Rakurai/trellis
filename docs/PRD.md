@@ -57,7 +57,7 @@ The first release supports ComfyUI image workflows through the Optimus plugin. V
 
 **K2 · Contract · Iteration detail.** Show the request, actual basis, context, inputs, controls, change summary and diff, applicable rubric, runs, lesson and diagnostics as available. Show each run's requested and realized samples separately from its file count, with sample settings, failures and limitations. Associate answers with their run, sample or file. Show summaries with coverage. Show the recorded reason for missing scores on the card itself. An empty rubric leaves outputs and any lesson visible without a score, rank or verdict.
 
-**K3 · Contract · Exploration group.** Show the goal, scope, budget, start, source when integrating, any objective, conditions and reference run. Show Optimus's assessments and reasons, target status when present and why work stopped. Expand running explorations. On the default branch collapse an applied exploration to its goal and chosen result by default. The operator can expand it to inspect every try.
+**K3 · Contract · Exploration group.** Show the goal, scope, budget, start, source when integrating, any objective, conditions and reference run. Show Optimus's assessments and reasons, target status when present and why work stopped. Expand running explorations. On every branch collapse an applied exploration to its goal and chosen result by default. The operator can expand it to inspect every try.
 
 **K4 · Essential · Readable experiments.** Keep every try in order, including failed and stopped tries and those after an earlier selection. Show what Optimus chose to try, why it expected that to help, what actually changed, what was observed and what it learned. Keep each try's own questions and answers.
 
@@ -156,8 +156,3 @@ Scripted agent replies and fake Optimus processes can establish the exchange and
 | T17 · Panel polish | Collapse and expand each panel, then start a reply and later a stoppable run | Each chevron is in its title bar. The same Send control becomes Stop during each activity. |
 | T18 · Available operations | View Main when Optimus offers integration but omits exploration, then branch to a line that offers exploration | Main shows Integrate without Explore. The new branch shows Explore. Branching itself created no iteration. |
 | T19 · Reopen a workflow | Open an earlier iteration's editable workflow in ComfyUI while a different workflow is current | The earlier workflow opens. Editing it leaves recorded work and the current workflow unchanged. |
-
-## Open questions
-
-- **U6** Should applied explorations also collapse by default on other branches? The proposed default is to collapse them everywhere.
-- **U11** How can the operator open an iteration's editable workflow in ComfyUI from Trellis? A small investigation should establish how to open the supplied file.
