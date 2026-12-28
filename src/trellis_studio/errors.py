@@ -42,12 +42,16 @@ class ErrorKind(StrEnum):
 
 class OptimusFailure(BaseModel):
     """What Optimus's own error document said besides its message, which stays the error's message. The vocabularies
-    are open strings: Optimus may add to them."""
+    are open strings: Optimus may add to them. The caller contract's Error has a code and the item and run it names, and
+    no category, stage or guidance: those stay empty."""
 
     code: str
-    category: str
-    stage: str
-    guidance: str
+    category: str = ""
+    stage: str = ""
+    guidance: str = ""
+    iteration: str | None = None
+    exploration: str | None = None
+    run: str | None = None
 
 
 class ErrorBody(BaseModel):

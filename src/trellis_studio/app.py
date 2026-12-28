@@ -23,6 +23,8 @@ from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments, AttachmentView
 from trellis_studio.branches import Branches, BranchView, RunningView, Threads
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
+from trellis_studio.iteration_documents import Exploration, HistoryPage, Iteration, Unreadable
+from trellis_studio.iterations import Iterations
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.lifecycle import Lifecycle
 from trellis_studio.loopback import LoopbackOnlyMiddleware
@@ -151,6 +153,7 @@ class _Project:
     branches: Branches
     git: ProjectGit
     records: Records
+    iterations: Iterations
     lifecycle: Lifecycle
     attachments: Attachments
     open_cards: OpenCards
@@ -183,6 +186,7 @@ def create_app(
         branches = Branches(path, state / "threads")
         git = ProjectGit(path)
         records = Records(optimus, path)
+        iterations = Iterations(optimus, path)
         attachments = Attachments(state / "attachments", optimus)
         open_cards = OpenCards(path, branches, git, attachments, optimus, lambda: events.publish("branches", {}))
         open_cards.adopt()
@@ -204,7 +208,7 @@ def create_app(
         open_cards.watch_replies(threads.replying)
         lifecycle = Lifecycle(path, branches, git, records, open_cards, optimus)
         return _Project(
-            held, events, branches, git, records, lifecycle, attachments, open_cards, threads, observe
+            held, events, branches, git, records, iterations, lifecycle, attachments, open_cards, threads, observe
         )
 
     @asynccontextmanager
@@ -279,7 +283,10 @@ def create_app(
         if error.optimus is None:
             status = _STATUS[error.kind]
         else:
-            status = _OPTIMUS_STATUS.get(error.optimus.category, _OTHER_OPTIMUS_STATUS)
+            # An error document without a category is the caller contract's: its code says what went wrong, and
+            # every one of them refuses the request.
+            fallback = _OTHER_OPTIMUS_STATUS if error.optimus.category else 422
+            status = _OPTIMUS_STATUS.get(error.optimus.category, fallback)
         return JSONResponse(body.model_dump(mode="json", exclude_none=True), status_code=status)
 
     @app.get("/api/studio")
@@ -432,6 +439,24 @@ def create_app(
     async def validate_card(branch: str) -> Verdict:
         """Optimus's verdict on the stored change draft, built as the request Approve & Go will send."""
         return await asyncio.to_thread(known(branch).open_cards.validate, branch)
+
+    @app.get(
+        "/api/project/branches/{branch:path}/history",
+        response_model_exclude_unset=True,
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
+    )
+    async def branch_history(branch: str, page: Annotated[int, Query(ge=1)] = 1) -> HistoryPage:
+        """One page of the branch's Iterations and Explorations, newest first as Optimus orders them."""
+        return await asyncio.to_thread(open_project_parts().iterations.page, branch, page)
+
+    @app.get(
+        "/api/project/items/{identifier}",
+        response_model_exclude_unset=True,
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
+    )
+    async def item(identifier: str) -> Iteration | Exploration | Unreadable:
+        """One Iteration or Exploration, or an Exploration's try by its own id."""
+        return await asyncio.to_thread(open_project_parts().iterations.item, identifier)
 
     @app.get(
         "/api/project/branches/{branch:path}/records",

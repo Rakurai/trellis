@@ -169,6 +169,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/branches/{branch}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Branch History
+         * @description One page of the branch's Iterations and Explorations, newest first as Optimus orders them.
+         */
+        get: operations["branch_history_api_project_branches__branch__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/items/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Item
+         * @description One Iteration or Exploration, or an Exploration's try by its own id.
+         */
+        get: operations["item_api_project_items__identifier__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/branches/{branch}/records": {
         parameters: {
             query?: never;
@@ -463,10 +503,39 @@ export interface components {
             state: components["schemas"]["ReplyState"];
             failure: components["schemas"]["Failure"] | null;
         };
+        /** Answer */
+        Answer: {
+            /** Question */
+            question: string;
+            /** File */
+            file?: string | null;
+            /** Sample */
+            sample?: number | null;
+            /** Note */
+            note?: string | null;
+            /** Value */
+            value: boolean | number | string;
+        } & {
+            [key: string]: unknown;
+        };
         /** Approved */
         Approved: {
             /** Commit */
             commit: string;
+        };
+        /** Assessment */
+        Assessment: {
+            /** Condition */
+            condition: components["schemas"]["Mechanical"] | components["schemas"]["Interpretive"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "met" | "unmet" | "inconclusive";
+            /** Reason */
+            reason: string;
+        } & {
+            [key: string]: unknown;
         };
         /** AttachmentView */
         AttachmentView: {
@@ -504,6 +573,15 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** Bounds */
+        Bounds: {
+            /** Min */
+            min?: number | null;
+            /** Max */
+            max?: number | null;
+        } & {
+            [key: string]: unknown;
         };
         /** BranchList */
         BranchList: {
@@ -572,6 +650,15 @@ export interface components {
             /** Rows */
             rows: components["schemas"]["RowEdit"][];
         };
+        /** Edit */
+        Edit: {
+            /** Summary */
+            summary: string;
+            /** Diff */
+            diff: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** Element */
         Element: {
             /**
@@ -600,6 +687,92 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
+        };
+        /** Exploration */
+        Exploration: {
+            /** Branch */
+            branch: string;
+            /**
+             * Context
+             * @default
+             */
+            context: string;
+            /** Questions */
+            questions: components["schemas"]["trellis_studio__iteration_documents__Question"][];
+            /** Summaries */
+            summaries?: components["schemas"]["trellis_studio__iteration_documents__Summary"][];
+            /** Sample Count */
+            sample_count: number;
+            /** Inputs */
+            inputs?: {
+                [key: string]: string;
+            };
+            /** Controls */
+            controls?: {
+                [key: string]: unknown;
+            };
+            /** Reference */
+            reference?: string | null;
+            /** Goal */
+            goal: string;
+            /** Scope */
+            scope: string;
+            /** Max Tries */
+            max_tries: number;
+            /** First Idea */
+            first_idea?: string | null;
+            objective?: components["schemas"]["Objective"] | null;
+            /** Conditions */
+            conditions?: (components["schemas"]["Mechanical"] | components["schemas"]["Interpretive"])[];
+            /** Source */
+            source?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "exploration";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "finished" | "failed" | "stopped";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "proposing" | "building" | "checking" | "executing" | "scoring" | "recording";
+            /** Assessments */
+            assessments: components["schemas"]["Assessment"][];
+            /** Target */
+            target: ("met" | "unmet" | "inconclusive") | null;
+            /** Stop Reason */
+            stop_reason: string | null;
+            /** Start */
+            start: string | null;
+            baseline?: components["schemas"]["Run"] | null;
+            /** Tries */
+            tries: components["schemas"]["Iteration"][];
+            /** Choices */
+            choices: string[];
+            /** Selected */
+            selected: string | null;
+            /** Usage */
+            usage: components["schemas"]["RoleUsage"][];
+            /** Error */
+            error: string | null;
+            /** Actions */
+            actions: string[];
+        } & {
+            [key: string]: unknown;
         };
         /**
          * ExplorationDetail
@@ -718,6 +891,26 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HistoryPage */
+        HistoryPage: {
+            /** Branch */
+            branch: string;
+            /** Page */
+            page: number;
+            /** Next Page */
+            next_page: number | null;
+            /** Items */
+            items: (components["schemas"]["Iteration"] | components["schemas"]["Exploration"] | components["schemas"]["Unreadable"])[];
+        };
+        /** Identity */
+        Identity: {
+            /** Plugin */
+            plugin: string;
+            /** Revision */
+            revision: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** ImageAvailable */
         ImageAvailable: {
             /**
@@ -768,12 +961,131 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** Interpretive */
+        Interpretive: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "interpretive";
+            /** Text */
+            text: string;
+            /** Reference */
+            reference?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** Iteration */
+        Iteration: {
+            /** Branch */
+            branch: string;
+            /**
+             * Context
+             * @default
+             */
+            context: string;
+            /** Questions */
+            questions: components["schemas"]["trellis_studio__iteration_documents__Question"][];
+            /** Summaries */
+            summaries?: components["schemas"]["trellis_studio__iteration_documents__Summary"][];
+            /** Sample Count */
+            sample_count: number;
+            /** Inputs */
+            inputs?: {
+                [key: string]: string;
+            };
+            /** Controls */
+            controls?: {
+                [key: string]: unknown;
+            };
+            /** Reference */
+            reference?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "iteration";
+            /** Previous */
+            previous: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "finished" | "failed" | "stopped";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "proposing" | "building" | "checking" | "executing" | "scoring" | "recording";
+            /** Request */
+            request: string | null;
+            /** Reason */
+            reason?: string | null;
+            change: components["schemas"]["Edit"] | null;
+            /** Repairs */
+            repairs: string[];
+            /** Artifact */
+            artifact?: string | null;
+            plugin: components["schemas"]["Identity"];
+            /** Runs */
+            runs: components["schemas"]["Run"][];
+            /** Combined */
+            combined?: components["schemas"]["Reduction"][];
+            /** Assessments */
+            assessments?: components["schemas"]["Assessment"][];
+            /** Usage */
+            usage: components["schemas"]["RoleUsage"][];
+            /** Lesson */
+            lesson: string | null;
+            /** Error */
+            error: string | null;
+            /** Actions */
+            actions: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** Mechanical */
+        Mechanical: {
+            /** Comparator */
+            comparator: string;
+            /** Threshold */
+            threshold: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "mechanical";
+            /** Summary Id */
+            summary_id: string;
+            /** Relative */
+            relative?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** MessageAccepted */
         MessageAccepted: {
             /** Message Id */
             message_id: string;
             /** Reply Id */
             reply_id: string;
+        };
+        /** Objective */
+        Objective: {
+            /** Summary Id */
+            summary_id: string;
+            /** Sense */
+            sense: string;
+        } & {
+            [key: string]: unknown;
         };
         /** Observation */
         Observation: {
@@ -857,17 +1169,33 @@ export interface components {
         /**
          * OptimusFailure
          * @description What Optimus's own error document said besides its message, which stays the error's message. The vocabularies
-         *     are open strings: Optimus may add to them.
+         *     are open strings: Optimus may add to them. The caller contract's Error has a code and the item and run it names, and
+         *     no category, stage or guidance: those stay empty.
          */
         OptimusFailure: {
             /** Code */
             code: string;
-            /** Category */
+            /**
+             * Category
+             * @default
+             */
             category: string;
-            /** Stage */
+            /**
+             * Stage
+             * @default
+             */
             stage: string;
-            /** Guidance */
+            /**
+             * Guidance
+             * @default
+             */
             guidance: string;
+            /** Iteration */
+            iteration?: string | null;
+            /** Exploration */
+            exploration?: string | null;
+            /** Run */
+            run?: string | null;
         };
         /** Output */
         Output: {
@@ -879,6 +1207,15 @@ export interface components {
             media_type?: string | null;
             /** Image */
             image: components["schemas"]["ImageAvailable"] | components["schemas"]["ImageUnavailable"] | components["schemas"]["ImageUnresolved"];
+        };
+        /** Predicate */
+        Predicate: {
+            /** Comparator */
+            comparator: string;
+            /** Threshold */
+            threshold: boolean | number | string;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * Problem
@@ -904,15 +1241,6 @@ export interface components {
             name: string;
             /** Path */
             path: string;
-        };
-        /** Question */
-        Question: {
-            /** Question Id */
-            question_id: string;
-            /** Text */
-            text?: string | null;
-            /** Answer Type */
-            answer_type?: string | null;
         };
         /**
          * RecordCard
@@ -965,7 +1293,7 @@ export interface components {
                 [key: string]: number;
             } | null;
             /** Summaries */
-            summaries?: components["schemas"]["Summary"][] | null;
+            summaries?: components["schemas"]["trellis_studio__records__Summary"][] | null;
             /** Measurement Status */
             measurement_status?: string | null;
         };
@@ -1000,7 +1328,7 @@ export interface components {
              * Summaries
              * @default []
              */
-            summaries: components["schemas"]["Summary"][];
+            summaries: components["schemas"]["trellis_studio__records__Summary"][];
             /** Measurement Status */
             measurement_status?: string | null;
             /** Lesson */
@@ -1028,6 +1356,21 @@ export interface components {
             instruction?: string | null;
             /** Context */
             context?: string | null;
+        };
+        /** Reduction */
+        Reduction: {
+            /** Summary Id */
+            summary_id: string;
+            /** Value */
+            value: number | null;
+            /** Total */
+            total: number;
+            /** Available */
+            available: number;
+            /** Missing */
+            missing: number;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * Refusal
@@ -1072,6 +1415,23 @@ export interface components {
          * @enum {string}
          */
         ReplyState: "streaming" | "stopping" | "completed" | "stopped" | "partial" | "failed";
+        /** RoleUsage */
+        RoleUsage: {
+            /** Role */
+            role: string;
+            /** Model */
+            model: string | null;
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /** Input Tokens */
+            input_tokens?: number | null;
+            /** Output Tokens */
+            output_tokens?: number | null;
+            /** Cost */
+            cost?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * Row
          * @description One question of a change draft: a question of the branch's rubric that has a row kind. The kind's labels,
@@ -1117,7 +1477,7 @@ export interface components {
              * Questions
              * @default []
              */
-            questions: components["schemas"]["Question"][];
+            questions: components["schemas"]["trellis_studio__records__Question"][];
             /**
              * Summaries
              * @default []
@@ -1125,6 +1485,43 @@ export interface components {
             summaries: {
                 [key: string]: unknown;
             }[];
+        };
+        /** Run */
+        Run: {
+            /** Id */
+            id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "finished" | "failed" | "stopped";
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "proposing" | "building" | "checking" | "executing" | "scoring" | "recording";
+            /** Output Dir */
+            output_dir: string;
+            /** Requested */
+            requested: number;
+            /** Realized */
+            realized: number;
+            /** File Count */
+            file_count: number;
+            /** Samples */
+            samples: components["schemas"]["Sample"][];
+            /** Answers */
+            answers: (components["schemas"]["Answer"] | components["schemas"]["UnavailableAnswer"])[];
+            /** Summaries */
+            summaries: components["schemas"]["Reduction"][];
+            /** Usage */
+            usage: components["schemas"]["RoleUsage"][];
+            /** Error */
+            error: string | null;
+            /** Limitation */
+            limitation?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * RunError
@@ -1155,6 +1552,21 @@ export interface components {
              * Format: date-time
              */
             started_at: string;
+        };
+        /** Sample */
+        Sample: {
+            /** Number */
+            number: number;
+            /** Files */
+            files: string[];
+            /** Settings */
+            settings?: {
+                [key: string]: unknown;
+            };
+            /** Error */
+            error?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /** Selection */
         Selection: {
@@ -1192,19 +1604,6 @@ export interface components {
             suggested_directory: string;
             /** Missing Settings */
             missing_settings: string[];
-        };
-        /** Summary */
-        Summary: {
-            /** Summary Id */
-            summary_id: string;
-            /** Value */
-            value?: unknown;
-            /** Total */
-            total?: number | null;
-            /** Available */
-            available?: number | null;
-            /** Missing */
-            missing?: number | null;
         };
         /** ThreadView */
         ThreadView: {
@@ -1253,6 +1652,36 @@ export interface components {
                 [key: string]: number;
             } | null;
         };
+        /** UnavailableAnswer */
+        UnavailableAnswer: {
+            /** Question */
+            question: string;
+            /** File */
+            file?: string | null;
+            /** Sample */
+            sample?: number | null;
+            /** Note */
+            note?: string | null;
+            /** Unavailable */
+            unavailable: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Unreadable
+         * @description A document Trellis cannot read, standing in its place so the others still show.
+         */
+        Unreadable: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "unreadable";
+            /** Id */
+            id: string | null;
+            /** Message */
+            message: string;
+        };
         /**
          * UnreadableRecord
          * @description A history entry that failed validation, with the reason.
@@ -1297,6 +1726,64 @@ export interface components {
             removed: components["schemas"]["RemovedRow"][];
             /** Every Image Removed */
             every_image_removed: components["schemas"]["RemovedRow"][];
+        };
+        /** Question */
+        trellis_studio__iteration_documents__Question: {
+            /** Question Id */
+            question_id: string;
+            /** Text */
+            text: string;
+            /** Answer Type */
+            answer_type: string;
+            /** Source */
+            source: string;
+            /** Subject Scope */
+            subject_scope: string;
+            /** Measurement */
+            measurement?: string | null;
+            /** Units */
+            units?: string | null;
+            bounds?: components["schemas"]["Bounds"] | null;
+            /** Allowed Values */
+            allowed_values?: (boolean | number | string)[] | null;
+            /** Kind Id */
+            kind_id?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** Summary */
+        trellis_studio__iteration_documents__Summary: {
+            /** Summary Id */
+            summary_id: string;
+            /** Question Id */
+            question_id: string;
+            /** Operation */
+            operation: string;
+            predicate?: components["schemas"]["Predicate"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** Question */
+        trellis_studio__records__Question: {
+            /** Question Id */
+            question_id: string;
+            /** Text */
+            text?: string | null;
+            /** Answer Type */
+            answer_type?: string | null;
+        };
+        /** Summary */
+        trellis_studio__records__Summary: {
+            /** Summary Id */
+            summary_id: string;
+            /** Value */
+            value?: unknown;
+            /** Total */
+            total?: number | null;
+            /** Available */
+            available?: number | null;
+            /** Missing */
+            missing?: number | null;
         };
     };
     responses: never;
@@ -1922,6 +2409,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    branch_history_api_project_branches__branch__history_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryPage"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    item_api_project_items__identifier__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Iteration"] | components["schemas"]["Exploration"] | components["schemas"]["Unreadable"];
                 };
             };
             /** @description Conflict */
