@@ -5,7 +5,7 @@ import { FailureAlert } from "./FailureBlock";
 import { ExplorationCard } from "./Exploration";
 import { OpenCardView } from "./OpenCard";
 import { Details } from "./RecordDetails";
-import { type RecordCard, type UnreadableRecord, short, useBranches, useOpenCard, useRecords } from "./queries";
+import { type RecordCard, type UnreadableRecord, short, useBranches, useOpenCard, useRecordDetail, useRecords } from "./queries";
 import { mono, panel } from "./theme";
 import { usePinnedBottom } from "./usePinnedBottom";
 
@@ -92,13 +92,21 @@ export function CommitCard({ card, branch, newest }: { card: RecordCard; branch:
   );
 }
 
+/** "Not scored", with the reason Optimus recorded when the record gives one; nothing is invented. */
+function UnscoredNote({ commit }: { commit: string }) {
+  const detail = useRecordDetail(commit);
+  const reason = detail.data?.lesson_absent_reason;
+  const text = detail.isError ? "Not scored. The reason could not be read." : reason ? `Not scored: ${reason}` : "Not scored.";
+  return <Typography sx={{ fontSize: 13.5 }}>{text}</Typography>;
+}
+
 /** The recorded measurement status and counts, as written: no verdict is derived from them. */
 function Outcome({ card }: { card: RecordCard }) {
   const counts = Object.entries(card.counts ?? {}).filter(([name]) => name === "completed" || name === "abandoned");
   return (
     <>
       {card.measurement_status === "unscored" ? (
-        <Typography sx={{ fontSize: 13.5 }}>Not scored.</Typography>
+        <UnscoredNote commit={card.commit} />
       ) : (
         card.measurement_status && <Typography sx={{ fontSize: 13.5 }}>{`Measurement: ${card.measurement_status}`}</Typography>
       )}
