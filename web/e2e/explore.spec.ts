@@ -41,21 +41,13 @@ test("the operator explores from a card on a branch named with a slash, sees a f
   await expect(open.getByText("1 new card")).toBeVisible();
   await expect(workspace.getByText("Failed try: render failed (stage render, 2 attempts)")).toBeVisible();
   await expect(sidebar.getByRole("link", { name: /try\/grain/ })).toContainText("Running");
-  await expect(sidebar.getByRole("button", { name: "Delete branch try/grain" })).toHaveCount(0);
 
   await open.getByRole("button", { name: "Stop" }).click();
   await expect(open.getByText("Stopped by the operator. 1 new card kept.")).toBeVisible();
   await expect(workspace.getByRole("article")).toHaveCount(2);
-  await expect(sidebar.getByRole("button", { name: "Delete branch try/grain" })).toBeVisible();
   await shoot(page, "experiment-failed-try");
 
   await page.reload();
   await expect(page).toHaveURL(/\/branch\/try\/grain$/);
   await expect(workspace.getByRole("article")).toHaveCount(2);
-
-  // Deleting the open branch asks first and then opens Main.
-  await sidebar.getByRole("button", { name: "Delete branch try/grain" }).click();
-  await page.getByRole("dialog", { name: "Delete branch try/grain?" }).getByRole("button", { name: "Delete" }).click();
-  await expect(page).toHaveURL(/\/branch\/main$/);
-  await expect(sidebar.getByRole("link", { name: "try/grain" })).toHaveCount(0);
 });

@@ -6,7 +6,7 @@ import { ApiContext } from "./api/ApiContext";
 import type { ApiClient } from "./api/client";
 import { EventsContext, type OpenEventStream } from "./api/events";
 import { Chooser } from "./Chooser";
-import { MAIN, useStudio } from "./queries";
+import { useBranches, useStudio } from "./queries";
 import { theme, viewportHeight } from "./theme";
 import { createUnsentStore, UnsentContext } from "./unsent";
 import { Workspace } from "./Workspace";
@@ -27,9 +27,17 @@ function Gate() {
   return (
     <Routes>
       <Route path="/branch/*" element={<Workspace project={project} missingSettings={missing_settings} />} />
-      <Route path="*" element={<Navigate to={`/branch/${MAIN}`} replace />} />
+      <Route path="*" element={<OpenDefault />} />
     </Routes>
   );
+}
+
+/** Opens the default branch Optimus names, once the list is read. */
+function OpenDefault() {
+  const branches = useBranches();
+  if (branches.isError) return <Alert severity="error">{branches.error.message}</Alert>;
+  if (!branches.data) return <CircularProgress aria-label="Loading branches" sx={{ m: 2 }} />;
+  return <Navigate to={`/branch/${branches.data.default_branch}`} replace />;
 }
 
 /** `events` opens the project event stream; left out, the page shows what it read and does not follow changes. */

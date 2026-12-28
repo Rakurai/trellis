@@ -6,7 +6,7 @@ import { useApi } from "./api/ApiContext";
 import { failureKind, failureMessage } from "./api/failureMessage";
 import { useBranching } from "./branching";
 import { FailureBlock } from "./FailureBlock";
-import { branchesKey, type Integrates, MAIN, short } from "./queries";
+import { branchesKey, type BranchList, type Integrates, short } from "./queries";
 import { quiet } from "./theme";
 
 type ApproveFailure = components["schemas"]["ErrorBody"];
@@ -28,7 +28,8 @@ export function IntegrationBar({ branch, source, approvable, approveFailure }: {
     onSuccess: async (refusal) => {
       if (refusal) return;
       await Promise.all([queries.invalidateQueries({ queryKey: branchesKey }), queries.invalidateQueries({ queryKey: ["cards"] })]);
-      navigate(`/branch/${MAIN}`);
+      const listed = queries.getQueryData<BranchList>(branchesKey);
+      navigate(listed ? `/branch/${listed.default_branch}` : "/");
     },
   });
   const again = useMutation({ mutationFn: () => branching.integrate(branch, source.sha, true), onSuccess: approve.reset });

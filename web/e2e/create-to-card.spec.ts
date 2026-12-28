@@ -25,7 +25,7 @@ test("the operator creates a project, describes a picture, submits the card and 
   const sidebar = page.getByRole("navigation", { name: "Project sidebar" });
   const workspace = page.getByRole("main");
   const conversation = page.getByRole("complementary", { name: "Conversation" });
-  await expect(sidebar.getByRole("link", { name: "Main" })).toHaveAttribute("aria-current", "page");
+  await expect(sidebar.getByRole("link", { name: /^main/ })).toHaveAttribute("aria-current", "page");
   await expect(sidebar.getByText("Missing settings: ANTHROPIC_API_KEY")).toBeVisible();
   await expect(workspace.getByText("What should this workflow do?")).toBeVisible();
 
