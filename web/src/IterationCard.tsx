@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Disclosure } from "./Disclosure";
 import { failureKind, failureMessage } from "./api/failureMessage";
 import { fileOutcome, type ExplorationDocument, type HistoryItem, type IterationDocument } from "./queries";
+import { RunningBar } from "./RunningBar";
 import { mono, panel } from "./theme";
 
 type Run = IterationDocument["runs"][number];
@@ -94,6 +95,7 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
         </Typography>
         <Typography sx={{ ...mono, color: "text.secondary" }}>{iteration.id}</Typography>
       </Box>
+      {iteration.state === "running" && <RunningBar branch={iteration.branch} startedAt={iteration.started_at} canStop={iteration.actions.includes("stop")} />}
       <Box sx={stack}>
         <Typography sx={line}>{`State: ${iteration.state}`}</Typography>
         <Typography sx={line}>{`Phase: ${iteration.phase}`}</Typography>

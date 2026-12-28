@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, Fragment, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { AttachmentThumb } from "./Attachment";
-import { type AttachmentView, branchesKey, cardsKey, ensureOk, threadKey, unwrap, useBranches, useThread } from "./queries";
+import { type AttachmentView, branchesKey, cardsKey, ensureOk, threadKey, unwrap, useAttach, useBranches, useThread } from "./queries";
 import { quiet } from "./theme";
 import { useUnsent } from "./unsent";
 import { usePinnedBottom } from "./usePinnedBottom";
@@ -51,23 +51,7 @@ export function Conversation({ branch }: { branch: string }) {
     mutationFn: async () => ensureOk(await api.POST("/api/project/branches/{branch}/card/stop", { params: { path: { branch } } }), "The studio did not stop the run."),
     onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: cardsKey(branch) }), queries.invalidateQueries({ queryKey: branchesKey })]),
   });
-  const attach = useMutation({
-    mutationFn: async (file: File) =>
-      unwrap(
-        await api.POST("/api/project/branches/{branch}/attachments", {
-          params: { path: { branch } },
-          // The generated body types the file as a string; the form carries the real Blob.
-          body: { file: file as unknown as string },
-          bodySerializer: () => {
-            const form = new FormData();
-            form.append("file", file);
-            return form;
-          },
-        }),
-        `The studio did not accept ${file.name}.`,
-      ),
-    onSuccess: (uploaded) => setStaged((files) => [...files, uploaded]),
-  });
+  const attach = useAttach(branch, (uploaded) => setStaged((files) => [...files, uploaded]));
 
   const branches = useBranches();
   const operating = branches.data?.run?.branch === branch;

@@ -4,7 +4,6 @@ import { Navigate, useParams } from "react-router-dom";
 import { Branches } from "./Branches";
 import { Cards } from "./Cards";
 import { Conversation } from "./Conversation";
-import { IntegrationBar } from "./IntegrationBar";
 import { useProjectEvents } from "./projectEvents";
 import { type StudioView, useBranches } from "./queries";
 import { viewportHeight } from "./theme";
@@ -54,7 +53,6 @@ export function Workspace({ project, missingSettings }: { project: Project; miss
           </Typography>
           <Chip label={branch} size="small" sx={{ height: 22, fontSize: 11.5, bgcolor: "rgba(107,214,168,.14)", color: "success.main", border: "1px solid rgba(107,214,168,.35)" }} />
         </Box>
-        {view?.integrates && <IntegrationBar key={branch} branch={branch} source={view.integrates} approvable={view.approvable} approveFailure={view.approve_failure ?? null} />}
         <Cards key={branch} branch={branch} />
       </Box>
       <Side

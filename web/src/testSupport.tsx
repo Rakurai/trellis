@@ -68,10 +68,13 @@ export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   change: "Add film grain",
   files: [],
   context: "",
-  sample_count: null,
-  rows: [],
+  sample_count: 1,
+  questions: [],
+  summaries: [],
+  controls: {},
+  reference: null,
+  inputs: {},
   replying: false,
-  integrates: null,
   state: "draft",
   started_at: null,
   refusal: null,
@@ -81,6 +84,21 @@ export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
 /** What `GET /api/project/branches/{branch}/card` returns: the branch's open card. */
 export const openCardView = (overrides: { open?: OpenCard | null } = {}) => ({
   open: null,
+  ...overrides,
+});
+
+/** Optimus's Form for a change, as `GET /api/project/branches/{branch}/form` passes it on: one declared file input and the defaults a first change starts from. */
+export const changeForm = (overrides: Record<string, unknown> = {}) => ({
+  action: "change",
+  fields: {},
+  defaults: { context: "", sample_count: 2, questions: [{ question_id: "width", text: "How wide is the image?" }], summaries: [], controls: {}, reference: null, inputs: { style: "/refs/style.png" } },
+  limits: {},
+  inputs: [
+    { name: "reference_image", kind: "file", media_types: ["image/png"], required: false },
+    { name: "poses", kind: "file", media_types: ["image/png"], multiple: true, required: false },
+    { name: "layout", kind: "directory", required: false },
+  ],
+  row_kinds: [],
   ...overrides,
 });
 
@@ -213,6 +231,7 @@ export const workspaceRoutes = (overrides: Record<string, Handler> = {}): Record
   "GET /api/studio": () => studioView(),
   "GET /api/project/branches": () => branchList(),
   "GET /api/project/branches/main/card": () => openCardView(),
+  "GET /api/project/branches/main/form": () => changeForm(),
   "GET /api/project/branches/main/history": () => historyPage(),
   "GET /api/project/branches/main/thread": () => ({ id: "t1", branch: "main", parent: null, shared: 0, revision: 0, entries: [] }),
   ...overrides,
