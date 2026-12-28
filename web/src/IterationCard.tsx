@@ -152,11 +152,13 @@ function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; quest
   const files = run.samples.flatMap((sample) => sample.files);
   const text = new Map(questions.map((question) => [question.question_id, question]));
   const answered = new Set(run.answers.filter((answer) => answer.file).map((answer) => `${answer.question}\n${answer.file}`));
-  const unasked = questions
+  const awaited = questions
     .filter((question) => question.subject_scope === "output")
     .flatMap((question) => files.filter((file) => !answered.has(`${question.question_id}\n${file}`)).map((file) => ({ question, file })));
   return (
     <Box component="section" aria-label={`Run ${run.id}`} sx={{ mt: 1.5, pl: 1.5, borderLeft: "2px solid #2A2E35", ...stack }}>
+      <Typography sx={line}>{`Run state: ${run.state}`}</Typography>
+      <Typography sx={line}>{`Run phase: ${run.phase}`}</Typography>
       <Typography sx={line}>{`Requested ${run.requested} · Realized ${run.realized} · Files ${run.file_count}`}</Typography>
       {run.samples.map((sample) => (
         <Typography key={sample.number} sx={line}>
@@ -181,9 +183,10 @@ function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; quest
           </Typography>
         );
       })}
-      {unasked.map(({ question, file }) => (
-        <Typography key={`${question.question_id}\n${file}`} sx={line}>{`${file} · ${question.text}: Not asked`}</Typography>
-      ))}
+      {run.state === "running" &&
+        awaited.map(({ question, file }) => (
+          <Typography key={`${question.question_id}\n${file}`} sx={line}>{`${file} · ${question.text}: Pending`}</Typography>
+        ))}
       {run.summaries.map((summary) => (
         <Typography key={summary.summary_id} sx={line}>{summaryLine(summary)}</Typography>
       ))}
