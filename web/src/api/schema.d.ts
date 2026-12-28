@@ -505,6 +505,7 @@ export interface components {
             running: boolean;
             /** Approvable */
             approvable: boolean;
+            approve_failure?: components["schemas"]["ErrorBody"] | null;
         };
         /** CreateBranchRequest */
         CreateBranchRequest: {

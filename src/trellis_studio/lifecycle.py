@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from trellis_studio.branches import MAIN, Branches, BranchView, RunningView
-from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.errors import ErrorBody, ErrorKind, StudioError
 from trellis_studio.git_support import run_git
 from trellis_studio.iteration_documents import Exploration, Iteration, Run
 from trellis_studio.iterations import Iterations
@@ -53,6 +53,12 @@ class Lifecycle:
         views = []
         for name in sorted(tips, key=lambda name: (name != MAIN, name)):
             integrates = self._branches.integrates(name)
+            has_images, failure = False, None
+            if integrates is not None and running is None:
+                try:
+                    has_images = self._has_images(name)
+                except StudioError as error:
+                    failure = ErrorBody(kind=error.kind, message=error.message, optimus=error.optimus)
             views.append(
                 BranchView(
                     name=name,
@@ -60,30 +66,25 @@ class Lifecycle:
                     main=name == MAIN,
                     integrates=integrates,
                     running=running is not None and running.branch == name,
-                    approvable=integrates is not None and running is None and self._has_images(name),
+                    approvable=has_images,
+                    approve_failure=failure,
                 )
             )
         return views
 
     def _has_images(self, branch: str) -> bool:
         """Whether the branch's history, every page of it, has an iteration (or a try of an exploration) with a sample
-        file that exists inside its run's `output_dir`. A history Optimus refuses leaves the branch not approvable."""
+        file that exists inside its run's `output_dir`. A history that cannot be read raises its `StudioError`."""
         number: int | None = 1
-        try:
-            while number is not None:
-                page = self._iterations.page(branch, number)
-                for item in page.items:
-                    if item.branch != branch:
-                        continue
-                    if isinstance(item, Iteration):
-                        tries = [item]
-                    else:
-                        tries = item.tries if isinstance(item, Exploration) else []
-                    if any(_has_file(run) for found in tries for run in found.runs):
-                        return True
-                number = page.next_page
-        except StudioError:
-            return False
+        while number is not None:
+            page = self._iterations.page(branch, number)
+            for item in page.items:
+                if item.branch != branch:
+                    continue
+                tries = [item] if isinstance(item, Iteration) else item.tries if isinstance(item, Exploration) else []
+                if any(_has_file(run) for found in tries for run in found.runs):
+                    return True
+            number = page.next_page
         return False
 
     def create(self, name: str, source: str, integrates: str | None, parent: str | None) -> BranchView:
@@ -151,7 +152,11 @@ class Lifecycle:
         """Squash an integration branch into Main with `clo integrate` and return Main's new commit. The branch is
         gone afterwards; the caller closes its thread and then discards it."""
         self._branches.require(branch)
-        if not any(view.name == branch and view.approvable for view in self.views(self._open_cards.running())):
+        view = next(view for view in self.views(self._open_cards.running()) if view.name == branch)
+        if view.approve_failure is not None:
+            failure = view.approve_failure
+            raise StudioError(failure.kind, failure.message, failure.optimus)
+        if not view.approvable:
             raise StudioError(ErrorKind.NOT_APPROVABLE, NOT_APPROVABLE)
         source = self._branches.integrates(branch)
         assert source is not None
