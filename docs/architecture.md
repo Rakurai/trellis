@@ -19,8 +19,8 @@ Optimus owns the project's history and branches; Trellis reads them through `clo
 
 Everything Trellis keeps is under `<project>/.trellis/`. The older `<project>/.git/trellis-studio/` is neither read nor written, and nothing migrates it.
 
-- `threads/<thread id>/`: `thread.json` (the branch, the agent session, and the links to a parent conversation and an integrated card), `turns.jsonl` (the append-only conversation), `card.json` (the open card: a change draft's `change`, `context`, `sample_count`, `files` and `rows`, with `submitted_at` and the child's pid once submitted), and the files of the last Approve & Go (`change.request.json`, `change.out`, `change.err`).
-- `attachments/<id>/<name>`: uploaded files. A ComfyUI UI export is converted with `comfy-opt import` at upload and stored converted.
+- `threads/<thread id>/`: `thread.json` (the branch, the agent session, and the links to a parent conversation and an integrated card), `turns.jsonl` (the append-only conversation), `card.json` (the open card: a change draft's `change`, `context`, `sample_count`, `files` and `rows`, with `submitted_at` and the child's pid once submitted), and the files of the last Approve & Go (`change.request.json`, `change.out`, `change.err`). `change.out` and `change.err` are Optimus's raw output, which can carry paths from its documents; Trellis takes only the commit and the error document's own fields from them, never a file path. No other stored document holds a path an Optimus response supplied.
+- `attachments/<id>/<name>`: uploaded files. A ComfyUI UI export is converted with `comfy-opt import` at upload and stored converted. The studio never deletes or moves one: a card Optimus retains names its path in `inputs`, so it stays where it was stored whatever becomes of the conversation or card that used it.
 - `agent/`: the Studio Agent's session and working directory.
 - `studio.lock`: an operating-system file lock held while a studio has the project open. The system releases it when the studio exits, however it exits; the file holds no process id. A second studio is refused with `project_open_elsewhere`.
 
