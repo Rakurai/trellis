@@ -1,4 +1,4 @@
-# PoC workflow local files
+# Local worktrees and scratch files
 /.workflow/
 /.scratch/
 /.claude/worktrees/
