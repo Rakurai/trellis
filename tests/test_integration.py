@@ -102,7 +102,7 @@ def test_a_failed_history_read_makes_one_branchs_approve_unavailable_and_never_f
     assert listed.status_code == 200
     names = {branch["name"]: branch for branch in listed.json()["branches"]}
     assert names[BRANCH]["approvable"] is False and "main" in names and "red" in names
-    assert fake_clo.calls("clo", "evidence") == []
+    assert fake_clo.commands_besides("start", "history", "show", "optimize", "integrate") == []
 
 
 def test_a_main_that_moved_and_optimuss_other_refusals_reach_the_client_in_its_words(

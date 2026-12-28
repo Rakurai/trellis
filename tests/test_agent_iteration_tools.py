@@ -105,7 +105,7 @@ def test_a_file_that_leads_out_of_the_output_dir_is_refused_to_the_agent_as_to_t
     assert mask.image is not None and mask.image.data == PNG
 
 
-def test_reading_items_never_asks_clo_for_evidence_or_the_old_record_views(
+def test_reading_items_asks_clo_only_for_history_and_show_by_request(
     start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
 ) -> None:
     reply, _ = replying(start_server, tmp_path, fake_clo)

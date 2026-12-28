@@ -200,15 +200,8 @@ class Optimus:
         except ValueError as error:
             raise StudioError(ErrorKind.RECORD_REFUSED, f"{command[1]} printed no JSON document.") from error
 
-    def history(self, project: Path, branch: str, limit: int, before: str | None) -> Any:
-        """`clo history`: the branch's cards as Optimus returned them."""
-        command = [self._settings.clo, "history", branch, "--limit", str(limit)]
-        if before is not None:
-            command += ["--before", before]
-        return self._document(command, project)
-
     def show(self, project: Path, ref: str, view: str) -> Any:
-        """`clo show`: one view of a record as Optimus returned it."""
+        """`clo show <ref> --view <view>`: one view as Optimus returned it. Only the rubric view is read this way."""
         return self._document([self._settings.clo, "show", ref, "--view", view], project)
 
     def read_history(self, project: Path, branch: str, page: int) -> Any:
@@ -250,11 +243,6 @@ class Optimus:
         except ValidationError as error:
             message = "clo validate printed a verdict Trellis cannot read."
             raise StudioError(ErrorKind.RECORD_REFUSED, message) from error
-
-    def evidence(self, project: Path, references: list[Any]) -> Any:
-        """`clo evidence`: where each referenced output's image lies and whether Optimus vouches for it."""
-        command = [self._settings.clo, "evidence", "--request", "-"]
-        return self._document(command, project, json.dumps({"references": references}))
 
     def convert(self, source: Path, output: Path) -> None:
         """A ComfyUI UI export as an API workflow at `output`."""

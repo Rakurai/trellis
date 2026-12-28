@@ -987,335 +987,6 @@
         }
       }
     },
-    "/api/project/branches/{branch}/records": {
-      "get": {
-        "summary": "Branch Records",
-        "operationId": "branch_records_api_project_branches__branch__records_get",
-        "parameters": [
-          {
-            "name": "branch",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Branch"
-            }
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Before"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 20,
-              "title": "Limit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecordPage"
-                }
-              }
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/project/records/{commit}": {
-      "get": {
-        "summary": "Record",
-        "operationId": "record_api_project_records__commit__get",
-        "parameters": [
-          {
-            "name": "commit",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Commit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecordDetail"
-                }
-              }
-            }
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/project/records/{commit}/outputs/{output_id}/image": {
-      "get": {
-        "summary": "Record Image",
-        "operationId": "record_image_api_project_records__commit__outputs__output_id__image_get",
-        "parameters": [
-          {
-            "name": "commit",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Commit"
-            }
-          },
-          {
-            "name": "output_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Output Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "image/*": {}
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/project/explorations/{optimization_id}": {
-      "get": {
-        "summary": "Exploration",
-        "operationId": "exploration_api_project_explorations__optimization_id__get",
-        "parameters": [
-          {
-            "name": "optimization_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Optimization Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExplorationDetail"
-                }
-              }
-            }
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
     "/api/project/branches/{branch}/card/submit": {
       "post": {
         "summary": "Submit",
@@ -1909,161 +1580,6 @@
   },
   "components": {
     "schemas": {
-      "AbandonedMember": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "abandoned",
-            "title": "Status",
-            "default": "abandoned"
-          },
-          "commit": {
-            "type": "string",
-            "title": "Commit"
-          },
-          "time": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Time"
-          },
-          "try_id": {
-            "type": "string",
-            "title": "Try Id"
-          },
-          "ordinal": {
-            "type": "integer",
-            "title": "Ordinal"
-          },
-          "request": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RecordRequest"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "hypothesis": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hypothesis"
-          },
-          "failed_stage": {
-            "type": "string",
-            "title": "Failed Stage"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          },
-          "diagnostic": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Diagnostic"
-          },
-          "lesson": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lesson"
-          },
-          "counts": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "integer"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Counts"
-          }
-        },
-        "type": "object",
-        "required": [
-          "commit",
-          "time",
-          "try_id",
-          "ordinal",
-          "failed_stage"
-        ],
-        "title": "AbandonedMember",
-        "description": "A try Optimus gave up on, with why."
-      },
-      "Adoption": {
-        "properties": {
-          "commit": {
-            "type": "string",
-            "title": "Commit"
-          },
-          "target": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target"
-          },
-          "selected_commit": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Selected Commit"
-          },
-          "end_commit": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "End Commit"
-          }
-        },
-        "type": "object",
-        "required": [
-          "commit"
-        ],
-        "title": "Adoption"
-      },
       "AgentEntry": {
         "properties": {
           "kind": {
@@ -2447,36 +1963,6 @@
         ],
         "title": "CreateBranchRequest"
       },
-      "Diff": {
-        "properties": {
-          "against": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Against"
-          },
-          "paths": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Paths",
-            "default": []
-          },
-          "patch": {
-            "type": "string",
-            "title": "Patch",
-            "default": ""
-          }
-        },
-        "type": "object",
-        "title": "Diff"
-      },
       "DirectoryRequest": {
         "properties": {
           "directory": {
@@ -2674,14 +2160,14 @@
           },
           "questions": {
             "items": {
-              "$ref": "#/components/schemas/trellis_studio__iteration_documents__Question"
+              "$ref": "#/components/schemas/Question"
             },
             "type": "array",
             "title": "Questions"
           },
           "summaries": {
             "items": {
-              "$ref": "#/components/schemas/trellis_studio__iteration_documents__Summary"
+              "$ref": "#/components/schemas/Summary"
             },
             "type": "array",
             "title": "Summaries"
@@ -2960,222 +2446,6 @@
         ],
         "title": "Exploration"
       },
-      "ExplorationDetail": {
-        "properties": {
-          "optimization_id": {
-            "type": "string",
-            "title": "Optimization Id"
-          },
-          "state": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "State"
-          },
-          "found_via": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Found Via"
-          },
-          "target": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target"
-          },
-          "reserves_target": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reserves Target"
-          },
-          "goal": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Goal"
-          },
-          "target_conditions": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target Conditions"
-          },
-          "budget": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Budget"
-          },
-          "controls": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Controls"
-          },
-          "members": {
-            "items": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/TryMember"
-                },
-                {
-                  "$ref": "#/components/schemas/AbandonedMember"
-                },
-                {
-                  "$ref": "#/components/schemas/UnreadableRecord"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Members"
-          },
-          "end": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExplorationEnd"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "selection": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Selection"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "adoption": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Adoption"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "optimization_id",
-          "members"
-        ],
-        "title": "ExplorationDetail",
-        "description": "One exploration as Optimus recorded it; members keep the document's order."
-      },
-      "ExplorationEnd": {
-        "properties": {
-          "commit": {
-            "type": "string",
-            "title": "Commit"
-          },
-          "time": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Time"
-          },
-          "stop_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stop Reason"
-          },
-          "target_status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target Status"
-          },
-          "counts": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "integer"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Counts"
-          }
-        },
-        "type": "object",
-        "required": [
-          "commit"
-        ],
-        "title": "ExplorationEnd"
-      },
       "Failure": {
         "properties": {
           "kind": {
@@ -3407,90 +2677,6 @@
         ],
         "title": "Identity"
       },
-      "ImageAvailable": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "available",
-            "title": "Status",
-            "default": "available"
-          },
-          "url": {
-            "type": "string",
-            "title": "Url"
-          },
-          "media_type": {
-            "type": "string",
-            "title": "Media Type"
-          }
-        },
-        "type": "object",
-        "required": [
-          "url",
-          "media_type"
-        ],
-        "title": "ImageAvailable"
-      },
-      "ImageUnavailable": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "unavailable",
-            "title": "Status",
-            "default": "unavailable"
-          },
-          "outcome": {
-            "type": "string",
-            "title": "Outcome"
-          },
-          "media_type": {
-            "type": "string",
-            "title": "Media Type"
-          },
-          "digest": {
-            "type": "string",
-            "title": "Digest"
-          }
-        },
-        "type": "object",
-        "required": [
-          "outcome",
-          "media_type",
-          "digest"
-        ],
-        "title": "ImageUnavailable",
-        "description": "Optimus does not vouch for the image; `outcome` is its word, as written."
-      },
-      "ImageUnresolved": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "unresolved",
-            "title": "Status",
-            "default": "unresolved"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "optimus": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OptimusFailure"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "message"
-        ],
-        "title": "ImageUnresolved",
-        "description": "The image could not be asked about: the evidence call was refused or its answer was unusable."
-      },
       "Integrates": {
         "properties": {
           "sha": {
@@ -3553,14 +2739,14 @@
           },
           "questions": {
             "items": {
-              "$ref": "#/components/schemas/trellis_studio__iteration_documents__Question"
+              "$ref": "#/components/schemas/Question"
             },
             "type": "array",
             "title": "Questions"
           },
           "summaries": {
             "items": {
-              "$ref": "#/components/schemas/trellis_studio__iteration_documents__Summary"
+              "$ref": "#/components/schemas/Summary"
             },
             "type": "array",
             "title": "Summaries"
@@ -3872,55 +3058,6 @@
         ],
         "title": "Objective"
       },
-      "Observation": {
-        "properties": {
-          "subject": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Subject",
-            "default": {}
-          },
-          "question_id": {
-            "type": "string",
-            "title": "Question Id"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source"
-          },
-          "availability": {
-            "type": "string",
-            "title": "Availability"
-          },
-          "value": {
-            "title": "Value"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          }
-        },
-        "type": "object",
-        "required": [
-          "question_id",
-          "availability"
-        ],
-        "title": "Observation"
-      },
       "OpenCard": {
         "properties": {
           "kind": {
@@ -4190,64 +3327,6 @@
         "title": "OptimusFailure",
         "description": "What Optimus's own error document said besides its message, which stays the error's message. The vocabularies\nare open strings: Optimus may add to them. The caller contract's Error has a code and the item and run it names, and\nno category, stage or guidance: those stay empty."
       },
-      "Output": {
-        "properties": {
-          "output_id": {
-            "type": "string",
-            "title": "Output Id"
-          },
-          "sample_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sample Id"
-          },
-          "media_type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Media Type"
-          },
-          "image": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ImageAvailable"
-              },
-              {
-                "$ref": "#/components/schemas/ImageUnavailable"
-              },
-              {
-                "$ref": "#/components/schemas/ImageUnresolved"
-              }
-            ],
-            "title": "Image",
-            "discriminator": {
-              "propertyName": "status",
-              "mapping": {
-                "available": "#/components/schemas/ImageAvailable",
-                "unavailable": "#/components/schemas/ImageUnavailable",
-                "unresolved": "#/components/schemas/ImageUnresolved"
-              }
-            }
-          }
-        },
-        "type": "object",
-        "required": [
-          "output_id",
-          "image"
-        ],
-        "title": "Output"
-      },
       "Predicate": {
         "properties": {
           "comparator": {
@@ -4364,32 +3443,29 @@
         ],
         "title": "ProjectView"
       },
-      "RecordCard": {
+      "Question": {
         "properties": {
-          "status": {
+          "question_id": {
             "type": "string",
-            "const": "card",
-            "title": "Status",
-            "default": "card"
+            "title": "Question Id"
           },
-          "kind": {
+          "text": {
             "type": "string",
-            "title": "Kind"
+            "title": "Text"
           },
-          "commit": {
+          "answer_type": {
             "type": "string",
-            "title": "Commit"
+            "title": "Answer Type"
           },
-          "time": {
+          "source": {
             "type": "string",
-            "format": "date-time",
-            "title": "Time"
+            "title": "Source"
           },
-          "branch": {
+          "subject_scope": {
             "type": "string",
-            "title": "Branch"
+            "title": "Subject Scope"
           },
-          "project_name": {
+          "measurement": {
             "anyOf": [
               {
                 "type": "string"
@@ -4398,9 +3474,9 @@
                 "type": "null"
               }
             ],
-            "title": "Project Name"
+            "title": "Measurement"
           },
-          "platform": {
+          "units": {
             "anyOf": [
               {
                 "type": "string"
@@ -4409,137 +3485,36 @@
                 "type": "null"
               }
             ],
-            "title": "Platform"
+            "title": "Units"
           },
-          "try_id": {
+          "bounds": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/Bounds"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Try Id"
+            ]
           },
-          "request": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Request"
-          },
-          "optimization_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Optimization Id"
-          },
-          "state": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "State"
-          },
-          "goal": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Goal"
-          },
-          "target": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target"
-          },
-          "reserves_target": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reserves Target"
-          },
-          "stop_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stop Reason"
-          },
-          "target_status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target Status"
-          },
-          "selected_commit": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Selected Commit"
-          },
-          "counts": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "integer"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Counts"
-          },
-          "summaries": {
+          "allowed_values": {
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/trellis_studio__records__Summary"
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
                 },
                 "type": "array"
               },
@@ -4547,9 +3522,9 @@
                 "type": "null"
               }
             ],
-            "title": "Summaries"
+            "title": "Allowed Values"
           },
-          "measurement_status": {
+          "kind_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -4558,240 +3533,19 @@
                 "type": "null"
               }
             ],
-            "title": "Measurement Status"
+            "title": "Kind Id"
           }
         },
+        "additionalProperties": true,
         "type": "object",
         "required": [
-          "kind",
-          "commit",
-          "time",
-          "branch"
+          "question_id",
+          "text",
+          "answer_type",
+          "source",
+          "subject_scope"
         ],
-        "title": "RecordCard",
-        "description": "One card in a branch's history. Vocabularies stay the plain strings Optimus wrote."
-      },
-      "RecordDetail": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "title": "Kind"
-          },
-          "commit": {
-            "type": "string",
-            "title": "Commit"
-          },
-          "time": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Time"
-          },
-          "branch": {
-            "type": "string",
-            "title": "Branch"
-          },
-          "try_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Try Id"
-          },
-          "execution_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Execution Id"
-          },
-          "request": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RecordRequest"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "hypothesis": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hypothesis"
-          },
-          "intervention": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Intervention"
-          },
-          "observations": {
-            "items": {
-              "$ref": "#/components/schemas/Observation"
-            },
-            "type": "array",
-            "title": "Observations",
-            "default": []
-          },
-          "summaries": {
-            "items": {
-              "$ref": "#/components/schemas/trellis_studio__records__Summary"
-            },
-            "type": "array",
-            "title": "Summaries",
-            "default": []
-          },
-          "measurement_status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Measurement Status"
-          },
-          "lesson": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lesson"
-          },
-          "lesson_absent_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lesson Absent Reason"
-          },
-          "diff": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Diff"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "rubric": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Rubric"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "outputs": {
-            "items": {
-              "$ref": "#/components/schemas/Output"
-            },
-            "type": "array",
-            "title": "Outputs",
-            "default": []
-          }
-        },
-        "type": "object",
-        "required": [
-          "kind",
-          "commit",
-          "time",
-          "branch"
-        ],
-        "title": "RecordDetail"
-      },
-      "RecordPage": {
-        "properties": {
-          "cards": {
-            "items": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/RecordCard"
-                },
-                {
-                  "$ref": "#/components/schemas/UnreadableRecord"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Cards"
-          },
-          "next_before": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Before"
-          }
-        },
-        "type": "object",
-        "required": [
-          "cards"
-        ],
-        "title": "RecordPage"
-      },
-      "RecordRequest": {
-        "properties": {
-          "instruction": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Instruction"
-          },
-          "context": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Context"
-          }
-        },
-        "type": "object",
-        "title": "RecordRequest"
+        "title": "Question"
       },
       "Reduction": {
         "properties": {
@@ -5133,29 +3887,6 @@
         "title": "RowEdit",
         "description": "A row as the agent or the operator's form states it. A row added in the form has no question id yet."
       },
-      "Rubric": {
-        "properties": {
-          "questions": {
-            "items": {
-              "$ref": "#/components/schemas/trellis_studio__records__Question"
-            },
-            "type": "array",
-            "title": "Questions",
-            "default": []
-          },
-          "summaries": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "type": "array",
-            "title": "Summaries",
-            "default": []
-          }
-        },
-        "type": "object",
-        "title": "Rubric"
-      },
       "Run": {
         "properties": {
           "id": {
@@ -5381,30 +4112,6 @@
         ],
         "title": "Sample"
       },
-      "Selection": {
-        "properties": {
-          "commit": {
-            "type": "string",
-            "title": "Commit"
-          },
-          "selected_commit": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Selected Commit"
-          }
-        },
-        "type": "object",
-        "required": [
-          "commit"
-        ],
-        "title": "Selection"
-      },
       "SendRequest": {
         "properties": {
           "text": {
@@ -5488,6 +4195,40 @@
         ],
         "title": "StudioView"
       },
+      "Summary": {
+        "properties": {
+          "summary_id": {
+            "type": "string",
+            "title": "Summary Id"
+          },
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation"
+          },
+          "predicate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Predicate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "summary_id",
+          "question_id",
+          "operation"
+        ],
+        "title": "Summary"
+      },
       "ThreadView": {
         "properties": {
           "id": {
@@ -5549,88 +4290,6 @@
           "entries"
         ],
         "title": "ThreadView"
-      },
-      "TryMember": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "try",
-            "title": "Status",
-            "default": "try"
-          },
-          "commit": {
-            "type": "string",
-            "title": "Commit"
-          },
-          "time": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Time"
-          },
-          "try_id": {
-            "type": "string",
-            "title": "Try Id"
-          },
-          "ordinal": {
-            "type": "integer",
-            "title": "Ordinal"
-          },
-          "request": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RecordRequest"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "hypothesis": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hypothesis"
-          },
-          "measurement_status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Measurement Status"
-          },
-          "counts": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "integer"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Counts"
-          }
-        },
-        "type": "object",
-        "required": [
-          "commit",
-          "time",
-          "try_id",
-          "ordinal"
-        ],
-        "title": "TryMember",
-        "description": "A completed try of an exploration."
       },
       "UnavailableAnswer": {
         "properties": {
@@ -5716,37 +4375,6 @@
         "title": "Unreadable",
         "description": "A document Trellis cannot read, standing in its place so the others still show."
       },
-      "UnreadableRecord": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "unreadable",
-            "title": "Status",
-            "default": "unreadable"
-          },
-          "commit": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Commit"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          }
-        },
-        "type": "object",
-        "required": [
-          "message"
-        ],
-        "title": "UnreadableRecord",
-        "description": "A history entry that failed validation, with the reason."
-      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -5829,228 +4457,6 @@
         ],
         "title": "Verdict",
         "description": "Optimus's verdict on the stored change draft as the request it would take."
-      },
-      "trellis_studio__iteration_documents__Question": {
-        "properties": {
-          "question_id": {
-            "type": "string",
-            "title": "Question Id"
-          },
-          "text": {
-            "type": "string",
-            "title": "Text"
-          },
-          "answer_type": {
-            "type": "string",
-            "title": "Answer Type"
-          },
-          "source": {
-            "type": "string",
-            "title": "Source"
-          },
-          "subject_scope": {
-            "type": "string",
-            "title": "Subject Scope"
-          },
-          "measurement": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Measurement"
-          },
-          "units": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Units"
-          },
-          "bounds": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Bounds"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "allowed_values": {
-            "anyOf": [
-              {
-                "items": {
-                  "anyOf": [
-                    {
-                      "type": "boolean"
-                    },
-                    {
-                      "type": "integer"
-                    },
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "string"
-                    }
-                  ]
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Allowed Values"
-          },
-          "kind_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kind Id"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "question_id",
-          "text",
-          "answer_type",
-          "source",
-          "subject_scope"
-        ],
-        "title": "Question"
-      },
-      "trellis_studio__iteration_documents__Summary": {
-        "properties": {
-          "summary_id": {
-            "type": "string",
-            "title": "Summary Id"
-          },
-          "question_id": {
-            "type": "string",
-            "title": "Question Id"
-          },
-          "operation": {
-            "type": "string",
-            "title": "Operation"
-          },
-          "predicate": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Predicate"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "summary_id",
-          "question_id",
-          "operation"
-        ],
-        "title": "Summary"
-      },
-      "trellis_studio__records__Question": {
-        "properties": {
-          "question_id": {
-            "type": "string",
-            "title": "Question Id"
-          },
-          "text": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Text"
-          },
-          "answer_type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Answer Type"
-          }
-        },
-        "type": "object",
-        "required": [
-          "question_id"
-        ],
-        "title": "Question"
-      },
-      "trellis_studio__records__Summary": {
-        "properties": {
-          "summary_id": {
-            "type": "string",
-            "title": "Summary Id"
-          },
-          "value": {
-            "title": "Value"
-          },
-          "total": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total"
-          },
-          "available": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Available"
-          },
-          "missing": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Missing"
-          }
-        },
-        "type": "object",
-        "required": [
-          "summary_id"
-        ],
-        "title": "Summary"
       }
     }
   }

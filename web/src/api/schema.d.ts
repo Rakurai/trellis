@@ -229,74 +229,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/project/branches/{branch}/records": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Branch Records */
-        get: operations["branch_records_api_project_branches__branch__records_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/records/{commit}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Record */
-        get: operations["record_api_project_records__commit__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/records/{commit}/outputs/{output_id}/image": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Record Image */
-        get: operations["record_image_api_project_records__commit__outputs__output_id__image_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/project/explorations/{optimization_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Exploration */
-        get: operations["exploration_api_project_explorations__optimization_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/project/branches/{branch}/card/submit": {
         parameters: {
             query?: never;
@@ -458,55 +390,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * AbandonedMember
-         * @description A try Optimus gave up on, with why.
-         */
-        AbandonedMember: {
-            /**
-             * Status
-             * @default abandoned
-             * @constant
-             */
-            status: "abandoned";
-            /** Commit */
-            commit: string;
-            /**
-             * Time
-             * Format: date-time
-             */
-            time: string;
-            /** Try Id */
-            try_id: string;
-            /** Ordinal */
-            ordinal: number;
-            request?: components["schemas"]["RecordRequest"] | null;
-            /** Hypothesis */
-            hypothesis?: string | null;
-            /** Failed Stage */
-            failed_stage: string;
-            /** Reason */
-            reason?: string | null;
-            /** Diagnostic */
-            diagnostic?: string | null;
-            /** Lesson */
-            lesson?: string | null;
-            /** Counts */
-            counts?: {
-                [key: string]: number;
-            } | null;
-        };
-        /** Adoption */
-        Adoption: {
-            /** Commit */
-            commit: string;
-            /** Target */
-            target?: string | null;
-            /** Selected Commit */
-            selected_commit?: string | null;
-            /** End Commit */
-            end_commit?: string | null;
-        };
         /** AgentEntry */
         AgentEntry: {
             /**
@@ -634,21 +517,6 @@ export interface components {
             /** Parent */
             parent?: string | null;
         };
-        /** Diff */
-        Diff: {
-            /** Against */
-            against?: string | null;
-            /**
-             * Paths
-             * @default []
-             */
-            paths: string[];
-            /**
-             * Patch
-             * @default
-             */
-            patch: string;
-        };
         /** DirectoryRequest */
         DirectoryRequest: {
             /** Directory */
@@ -718,9 +586,9 @@ export interface components {
              */
             context: string;
             /** Questions */
-            questions: components["schemas"]["trellis_studio__iteration_documents__Question"][];
+            questions: components["schemas"]["Question"][];
             /** Summaries */
-            summaries?: components["schemas"]["trellis_studio__iteration_documents__Summary"][];
+            summaries?: components["schemas"]["Summary"][];
             /** Sample Count */
             sample_count: number;
             /** Inputs */
@@ -793,54 +661,6 @@ export interface components {
             actions: string[];
         } & {
             [key: string]: unknown;
-        };
-        /**
-         * ExplorationDetail
-         * @description One exploration as Optimus recorded it; members keep the document's order.
-         */
-        ExplorationDetail: {
-            /** Optimization Id */
-            optimization_id: string;
-            /** State */
-            state?: string | null;
-            /** Found Via */
-            found_via?: string | null;
-            /** Target */
-            target?: string | null;
-            /** Reserves Target */
-            reserves_target?: boolean | null;
-            /** Goal */
-            goal?: string | null;
-            /** Target Conditions */
-            target_conditions?: {
-                [key: string]: unknown;
-            }[] | null;
-            /** Budget */
-            budget?: number | null;
-            /** Controls */
-            controls?: {
-                [key: string]: unknown;
-            } | null;
-            /** Members */
-            members: (components["schemas"]["TryMember"] | components["schemas"]["AbandonedMember"] | components["schemas"]["UnreadableRecord"])[];
-            end?: components["schemas"]["ExplorationEnd"] | null;
-            selection?: components["schemas"]["Selection"] | null;
-            adoption?: components["schemas"]["Adoption"] | null;
-        };
-        /** ExplorationEnd */
-        ExplorationEnd: {
-            /** Commit */
-            commit: string;
-            /** Time */
-            time?: string | null;
-            /** Stop Reason */
-            stop_reason?: string | null;
-            /** Target Status */
-            target_status?: string | null;
-            /** Counts */
-            counts?: {
-                [key: string]: number;
-            } | null;
         };
         /** Failure */
         Failure: {
@@ -931,49 +751,6 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** ImageAvailable */
-        ImageAvailable: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "available";
-            /** Url */
-            url: string;
-            /** Media Type */
-            media_type: string;
-        };
-        /**
-         * ImageUnavailable
-         * @description Optimus does not vouch for the image; `outcome` is its word, as written.
-         */
-        ImageUnavailable: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "unavailable";
-            /** Outcome */
-            outcome: string;
-            /** Media Type */
-            media_type: string;
-            /** Digest */
-            digest: string;
-        };
-        /**
-         * ImageUnresolved
-         * @description The image could not be asked about: the evidence call was refused or its answer was unusable.
-         */
-        ImageUnresolved: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            status: "unresolved";
-            /** Message */
-            message: string;
-            optimus?: components["schemas"]["OptimusFailure"] | null;
-        };
         /** Integrates */
         Integrates: {
             /** Sha */
@@ -1005,9 +782,9 @@ export interface components {
              */
             context: string;
             /** Questions */
-            questions: components["schemas"]["trellis_studio__iteration_documents__Question"][];
+            questions: components["schemas"]["Question"][];
             /** Summaries */
-            summaries?: components["schemas"]["trellis_studio__iteration_documents__Summary"][];
+            summaries?: components["schemas"]["Summary"][];
             /** Sample Count */
             sample_count: number;
             /** Inputs */
@@ -1107,26 +884,6 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** Observation */
-        Observation: {
-            /**
-             * Subject
-             * @default {}
-             */
-            subject: {
-                [key: string]: unknown;
-            };
-            /** Question Id */
-            question_id: string;
-            /** Source */
-            source?: string | null;
-            /** Availability */
-            availability: string;
-            /** Value */
-            value?: unknown;
-            /** Reason */
-            reason?: string | null;
-        };
         /** OpenCard */
         OpenCard: {
             /**
@@ -1217,17 +974,6 @@ export interface components {
             /** Run */
             run?: string | null;
         };
-        /** Output */
-        Output: {
-            /** Output Id */
-            output_id: string;
-            /** Sample Id */
-            sample_id?: string | null;
-            /** Media Type */
-            media_type?: string | null;
-            /** Image */
-            image: components["schemas"]["ImageAvailable"] | components["schemas"]["ImageUnavailable"] | components["schemas"]["ImageUnresolved"];
-        };
         /** Predicate */
         Predicate: {
             /** Comparator */
@@ -1262,120 +1008,29 @@ export interface components {
             /** Path */
             path: string;
         };
-        /**
-         * RecordCard
-         * @description One card in a branch's history. Vocabularies stay the plain strings Optimus wrote.
-         */
-        RecordCard: {
-            /**
-             * Status
-             * @default card
-             * @constant
-             */
-            status: "card";
-            /** Kind */
-            kind: string;
-            /** Commit */
-            commit: string;
-            /**
-             * Time
-             * Format: date-time
-             */
-            time: string;
-            /** Branch */
-            branch: string;
-            /** Project Name */
-            project_name?: string | null;
-            /** Platform */
-            platform?: string | null;
-            /** Try Id */
-            try_id?: string | null;
-            /** Request */
-            request?: string | null;
-            /** Optimization Id */
-            optimization_id?: string | null;
-            /** State */
-            state?: string | null;
-            /** Goal */
-            goal?: string | null;
-            /** Target */
-            target?: string | null;
-            /** Reserves Target */
-            reserves_target?: boolean | null;
-            /** Stop Reason */
-            stop_reason?: string | null;
-            /** Target Status */
-            target_status?: string | null;
-            /** Selected Commit */
-            selected_commit?: string | null;
-            /** Counts */
-            counts?: {
-                [key: string]: number;
-            } | null;
-            /** Summaries */
-            summaries?: components["schemas"]["trellis_studio__records__Summary"][] | null;
-            /** Measurement Status */
-            measurement_status?: string | null;
-        };
-        /** RecordDetail */
-        RecordDetail: {
-            /** Kind */
-            kind: string;
-            /** Commit */
-            commit: string;
-            /**
-             * Time
-             * Format: date-time
-             */
-            time: string;
-            /** Branch */
-            branch: string;
-            /** Try Id */
-            try_id?: string | null;
-            /** Execution Id */
-            execution_id?: string | null;
-            request?: components["schemas"]["RecordRequest"] | null;
-            /** Hypothesis */
-            hypothesis?: string | null;
-            /** Intervention */
-            intervention?: string | null;
-            /**
-             * Observations
-             * @default []
-             */
-            observations: components["schemas"]["Observation"][];
-            /**
-             * Summaries
-             * @default []
-             */
-            summaries: components["schemas"]["trellis_studio__records__Summary"][];
-            /** Measurement Status */
-            measurement_status?: string | null;
-            /** Lesson */
-            lesson?: string | null;
-            /** Lesson Absent Reason */
-            lesson_absent_reason?: string | null;
-            diff?: components["schemas"]["Diff"] | null;
-            rubric?: components["schemas"]["Rubric"] | null;
-            /**
-             * Outputs
-             * @default []
-             */
-            outputs: components["schemas"]["Output"][];
-        };
-        /** RecordPage */
-        RecordPage: {
-            /** Cards */
-            cards: (components["schemas"]["RecordCard"] | components["schemas"]["UnreadableRecord"])[];
-            /** Next Before */
-            next_before?: string | null;
-        };
-        /** RecordRequest */
-        RecordRequest: {
-            /** Instruction */
-            instruction?: string | null;
-            /** Context */
-            context?: string | null;
+        /** Question */
+        Question: {
+            /** Question Id */
+            question_id: string;
+            /** Text */
+            text: string;
+            /** Answer Type */
+            answer_type: string;
+            /** Source */
+            source: string;
+            /** Subject Scope */
+            subject_scope: string;
+            /** Measurement */
+            measurement?: string | null;
+            /** Units */
+            units?: string | null;
+            bounds?: components["schemas"]["Bounds"] | null;
+            /** Allowed Values */
+            allowed_values?: (boolean | number | string)[] | null;
+            /** Kind Id */
+            kind_id?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /** Reduction */
         Reduction: {
@@ -1491,21 +1146,6 @@ export interface components {
              */
             every_image: boolean;
         };
-        /** Rubric */
-        Rubric: {
-            /**
-             * Questions
-             * @default []
-             */
-            questions: components["schemas"]["trellis_studio__records__Question"][];
-            /**
-             * Summaries
-             * @default []
-             */
-            summaries: {
-                [key: string]: unknown;
-            }[];
-        };
         /** Run */
         Run: {
             /** Id */
@@ -1588,13 +1228,6 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** Selection */
-        Selection: {
-            /** Commit */
-            commit: string;
-            /** Selected Commit */
-            selected_commit?: string | null;
-        };
         /** SendRequest */
         SendRequest: {
             /** Text */
@@ -1625,6 +1258,18 @@ export interface components {
             /** Missing Settings */
             missing_settings: string[];
         };
+        /** Summary */
+        Summary: {
+            /** Summary Id */
+            summary_id: string;
+            /** Question Id */
+            question_id: string;
+            /** Operation */
+            operation: string;
+            predicate?: components["schemas"]["Predicate"] | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** ThreadView */
         ThreadView: {
             /** Id */
@@ -1639,38 +1284,6 @@ export interface components {
             revision: number;
             /** Entries */
             entries: (components["schemas"]["OperatorEntry"] | components["schemas"]["AgentEntry"])[];
-        };
-        /**
-         * TryMember
-         * @description A completed try of an exploration.
-         */
-        TryMember: {
-            /**
-             * Status
-             * @default try
-             * @constant
-             */
-            status: "try";
-            /** Commit */
-            commit: string;
-            /**
-             * Time
-             * Format: date-time
-             */
-            time: string;
-            /** Try Id */
-            try_id: string;
-            /** Ordinal */
-            ordinal: number;
-            request?: components["schemas"]["RecordRequest"] | null;
-            /** Hypothesis */
-            hypothesis?: string | null;
-            /** Measurement Status */
-            measurement_status?: string | null;
-            /** Counts */
-            counts?: {
-                [key: string]: number;
-            } | null;
         };
         /** UnavailableAnswer */
         UnavailableAnswer: {
@@ -1702,22 +1315,6 @@ export interface components {
             /** Message */
             message: string;
         };
-        /**
-         * UnreadableRecord
-         * @description A history entry that failed validation, with the reason.
-         */
-        UnreadableRecord: {
-            /**
-             * Status
-             * @default unreadable
-             * @constant
-             */
-            status: "unreadable";
-            /** Commit */
-            commit?: string | null;
-            /** Message */
-            message: string;
-        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1746,64 +1343,6 @@ export interface components {
             removed: components["schemas"]["RemovedRow"][];
             /** Every Image Removed */
             every_image_removed: components["schemas"]["RemovedRow"][];
-        };
-        /** Question */
-        trellis_studio__iteration_documents__Question: {
-            /** Question Id */
-            question_id: string;
-            /** Text */
-            text: string;
-            /** Answer Type */
-            answer_type: string;
-            /** Source */
-            source: string;
-            /** Subject Scope */
-            subject_scope: string;
-            /** Measurement */
-            measurement?: string | null;
-            /** Units */
-            units?: string | null;
-            bounds?: components["schemas"]["Bounds"] | null;
-            /** Allowed Values */
-            allowed_values?: (boolean | number | string)[] | null;
-            /** Kind Id */
-            kind_id?: string | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /** Summary */
-        trellis_studio__iteration_documents__Summary: {
-            /** Summary Id */
-            summary_id: string;
-            /** Question Id */
-            question_id: string;
-            /** Operation */
-            operation: string;
-            predicate?: components["schemas"]["Predicate"] | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /** Question */
-        trellis_studio__records__Question: {
-            /** Question Id */
-            question_id: string;
-            /** Text */
-            text?: string | null;
-            /** Answer Type */
-            answer_type?: string | null;
-        };
-        /** Summary */
-        trellis_studio__records__Summary: {
-            /** Summary Id */
-            summary_id: string;
-            /** Value */
-            value?: unknown;
-            /** Total */
-            total?: number | null;
-            /** Available */
-            available?: number | null;
-            /** Missing */
-            missing?: number | null;
         };
     };
     responses: never;
@@ -2616,260 +2155,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    branch_records_api_project_branches__branch__records_get: {
-        parameters: {
-            query?: {
-                before?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                branch: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecordPage"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    record_api_project_records__commit__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                commit: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecordDetail"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    record_image_api_project_records__commit__outputs__output_id__image_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                commit: string;
-                output_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/*": unknown;
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    exploration_api_project_explorations__optimization_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                optimization_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExplorationDetail"];
                 };
             };
             /** @description Conflict */

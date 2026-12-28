@@ -39,7 +39,7 @@ def test_a_branch_and_an_integration_start_from_a_commit_and_take_its_title_from
     assert branch.status_code == 201 and git(project, "rev-parse", "red") == sha
     assert integration.status_code == 201
     assert integration.json()["integrates"] == {"sha": sha, "title": title}
-    assert fake_clo.calls("clo", "show") == [] and fake_clo.calls("clo", "evidence") == []
+    assert fake_clo.commands_besides("start", "history") == []
 
 
 @pytest.mark.parametrize("source", ["--output=/tmp/x", "main", "5c7e9a1"])

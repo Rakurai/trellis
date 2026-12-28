@@ -1,6 +1,6 @@
 """Iterations and Explorations as Optimus's `clo history` and `clo show` return them: read, never derived or ranked.
 
-No card field comes from a commit trailer, the file layout or `clo evidence`; the documents say all of it.
+No card field comes from a commit trailer, or the file layout; the documents say all of it.
 """
 
 from pathlib import Path

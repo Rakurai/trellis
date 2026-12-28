@@ -17,7 +17,7 @@ COMPLETED = '{{"kind":"reply_completed","reply_id":"r{id}"}}\n'
 
 def card_with_workflow(project: Path, branch: str, text: str, instruction: str = "") -> str:
     """One card on `branch` whose tree holds `workflow.json` with `text`, and its sha. Without an instruction the
-    record has none, and the card's title is the fallback from its commit."""
+    commit has none, and the card's title is the fallback from its commit."""
     file = project.parent / "workflow-input.json"
     file.write_text(text)
     given = ["--instruction", instruction] if instruction else []

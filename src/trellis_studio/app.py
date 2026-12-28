@@ -32,7 +32,6 @@ from trellis_studio.open_card import DraftEdit, OpenCard, OpenCards, Verdict
 from trellis_studio.optimus import Optimus, RunResult
 from trellis_studio.project_git import ProjectGit
 from trellis_studio.project_store import HeldProject, ProjectView, create_project, open_project, state_directory
-from trellis_studio.records import ExplorationDetail, RecordDetail, RecordPage, Records
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.thread import MessageAccepted, StopAccepted, ThreadView
 from trellis_studio.watcher import Events, stream, watch
@@ -152,7 +151,6 @@ class _Project:
     events: Events
     branches: Branches
     git: ProjectGit
-    records: Records
     iterations: Iterations
     lifecycle: Lifecycle
     attachments: Attachments
@@ -185,7 +183,6 @@ def create_app(
         events = Events()
         branches = Branches(path, state / "threads")
         git = ProjectGit(path)
-        records = Records(optimus, path)
         iterations = Iterations(optimus, path)
         attachments = Attachments(state / "attachments", optimus)
         open_cards = OpenCards(path, branches, git, attachments, optimus, lambda: events.publish("branches", {}))
@@ -208,7 +205,7 @@ def create_app(
         open_cards.watch_replies(threads.replying)
         lifecycle = Lifecycle(path, branches, git, iterations, open_cards, optimus)
         return _Project(
-            held, events, branches, git, records, iterations, lifecycle, attachments, open_cards, threads, observe
+            held, events, branches, git, iterations, lifecycle, attachments, open_cards, threads, observe
         )
 
     @asynccontextmanager
@@ -472,46 +469,6 @@ def create_app(
         """A file inside one of the item's runs' output directories, or its artifact; anything else is refused."""
         content, media_type = await asyncio.to_thread(open_project_parts().iterations.file, identifier, path)
         return Response(content, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})
-
-    @app.get(
-        "/api/project/branches/{branch:path}/records",
-        responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True
-        ),
-    )
-    async def branch_records(
-        branch: str, before: str | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 20
-    ) -> RecordPage:
-        found = known(branch)
-        return await asyncio.to_thread(found.records.page, branch, before, limit)
-
-    @app.get(
-        "/api/project/records/{commit}",
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
-    )
-    async def record(commit: str) -> RecordDetail:
-        return await asyncio.to_thread(open_project_parts().records.detail, commit)
-
-    @app.get(
-        "/api/project/records/{commit}/outputs/{output_id}/image",
-        response_class=Response,
-        responses={
-            200: {"content": {"image/*": {}}},
-            **_declared_failures(
-                ErrorKind.NO_PROJECT_OPEN, ErrorKind.OUTPUT_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True
-            ),
-        },
-    )
-    async def record_image(commit: str, output_id: str) -> Response:
-        content, media_type = await asyncio.to_thread(open_project_parts().records.image, commit, output_id)
-        return Response(content, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})
-
-    @app.get(
-        "/api/project/explorations/{optimization_id}",
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
-    )
-    async def exploration(optimization_id: str) -> ExplorationDetail:
-        return await asyncio.to_thread(open_project_parts().records.exploration, optimization_id)
 
     @app.post(
         "/api/project/branches/{branch:path}/card/submit",
