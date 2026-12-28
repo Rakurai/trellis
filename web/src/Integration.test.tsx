@@ -10,32 +10,22 @@ const branchRoutes = (approvable: boolean) => ({
   "GET /api/project/branches/integrate-3333333/thread": () => ({ id: "t2", branch: "integrate-3333333", parent: "main", shared: 0, revision: 0, entries: [] }),
 });
 
-test("when Main moved, the studio's message comes with Start again, which deletes the branch and integrates the same card again", async () => {
+test("when Main moved, the studio's message is shown and nothing offers to delete the branch and make it again", async () => {
   const calls: unknown[] = [];
-  let restarted = false;
   renderStudio(
     workspaceRoutes({
       ...branchRoutes(true),
       "POST /api/project/branches/integrate-3333333/approve": () => refusal(409, "target_moved", "Main moved since this branch was made."),
       "DELETE /api/project/branches/integrate-3333333": () => (calls.push("delete"), new Response(null, { status: 204 })),
-      "POST /api/project/branches": async (request) => (calls.push(await request.json()), (restarted = true), integration(false)),
-      "POST /api/project/branches/integrate-3333333/thread/messages": async (request) => (calls.push(await request.json()), { message_id: "m1", reply_id: "r1" }),
+      "POST /api/project/branches": async (request) => (calls.push(await request.json()), integration(false)),
     }),
     { path: "/branch/integrate-3333333" },
   );
   await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
   expect(await screen.findByText("Main moved since this branch was made.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-
-  await userEvent.click(screen.getByRole("button", { name: "Start again" }));
-  await screen.findByText(/brings card 3333333/);
-  expect(restarted).toBe(true);
-  expect(calls).toEqual([
-    "delete",
-    { name: "integrate-3333333", from: source.sha, integrates: source.sha },
-    { text: "Integrate card 3333333 into Main", attachments: [] },
-  ]);
-  expect(screen.queryByText("Main moved since this branch was made.")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
+  expect(calls).toEqual([]);
 });
 
 test("when Optimus could not give the branch's history, the bar shows its cause, offers no Approve and never behaves as though history were empty", async () => {

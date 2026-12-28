@@ -20,7 +20,7 @@ test("each panel's collapse control sits in its title bar, before its content", 
   expect(within(sidebarBar).queryAllByRole("link")).toEqual([]);
 
   const conversationToggle = within(conversation).getByRole("button", { name: "Hide conversation" });
-  const conversationBar = titleBar(within(conversation).getByRole("heading", { name: "Main" }), conversationToggle);
+  const conversationBar = titleBar(within(conversation).getByRole("heading", { name: "main" }), conversationToggle);
   expect(conversationBar).not.toBe(conversation);
   expect(within(conversationBar).queryByRole("textbox", { name: "Message" })).toBeNull();
   expect(conversationToggle.compareDocumentPosition(within(conversation).getByRole("textbox", { name: "Message" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

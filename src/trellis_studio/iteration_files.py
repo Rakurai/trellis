@@ -46,11 +46,17 @@ def read_item_file(item: Iteration | Exploration, path: str) -> tuple[bytes, str
     directories, artifacts = _locations(item)
     if resolved not in artifacts and not any(resolved.is_relative_to(directory) for directory in directories):
         raise refused
+    return read_artifact(resolved)
+
+
+def read_artifact(resolved: Path) -> tuple[bytes, str]:
+    """Read an absolute file already authorized by an Optimus document."""
+    refused = StudioError(ErrorKind.OUTPUT_NOT_FOUND, "The workflow or output file was not found.")
     try:
-        if not resolved.is_file():
+        if not resolved.is_absolute() or not resolved.is_file():
             raise refused
         content = resolved.read_bytes()
-    except (FileNotFoundError, NotADirectoryError, IsADirectoryError) as error:
+    except (FileNotFoundError, NotADirectoryError, IsADirectoryError, ValueError) as error:
         raise refused from error
     except OSError as error:
         reason = error.strerror or type(error).__name__

@@ -114,7 +114,7 @@ def test_reading_items_asks_clo_only_for_history_and_show_by_request(
     reply.call("read_card", {"id": "i2"})
     reply.call("read_image", {"id": "i2", "n": 0})
 
-    reads = [call for call in fake_clo.calls("clo") if call["argv"][0] != "start"]  # type: ignore[index]
+    reads = [call for call in fake_clo.calls("clo") if call["argv"][0] not in {"start", "status"}]  # type: ignore[index]
     assert {str(call["argv"][0]) for call in reads} == {"history", "show"}  # type: ignore[index]
     assert all("--request" in call["argv"] for call in reads)  # type: ignore[operator]
 

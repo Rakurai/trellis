@@ -30,6 +30,7 @@ export async function projectWithOneCard(page: Page, studio: Studio, request: st
   const { workspace, conversation } = regions(page);
   await page.goto(studio.url);
   await page.getByRole("textbox", { name: "Project directory" }).fill(join(studio.scratch, "lighthouse"));
+  await expect(page.getByRole("combobox", { name: "Plugin" })).toHaveValue("example-image");
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(workspace.getByText("What should this workflow do?")).toBeVisible();
   await say(conversation, request);

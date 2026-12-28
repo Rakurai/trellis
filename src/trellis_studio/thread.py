@@ -222,7 +222,7 @@ def _unreadable(branch: str, thread_id: str, what: str) -> StudioError:
     return StudioError(
         ErrorKind.THREAD_UNREADABLE,
         f"The conversation on {branch} cannot be read because {what}. Its files in the project's "
-        f".git/trellis-studio/threads/{thread_id} directory need to be restored or removed.",
+        f".trellis/threads/{thread_id} directory need to be restored or removed.",
     )
 
 
