@@ -2,8 +2,8 @@ import { Alert, Box, Button, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
-import { ChangeDraft, useVerdict, type Settle } from "./ChangeDraft";
-import { branchesKey, cardsKey, ensureOk, short, type OpenCard, type Refusal } from "./queries";
+import { ChangeDraft, type Settle } from "./ChangeDraft";
+import { branchesKey, cardsKey, ensureOk, type OpenCard, type Refusal } from "./queries";
 import { panel, quiet, sectionLabel } from "./theme";
 
 /** "2 min 14 s", counted in the browser from the time the studio recorded; the studio holds no elapsed time. */
@@ -19,7 +19,7 @@ export function useElapsed(startedAt: string | null): string {
 }
 
 /**
- * The change draft the agent is preparing on a branch, with the call it starts: Approve & Go and Cancel while it is a
+ * The change draft on a branch, with the call it starts: Run and Discard while it is a
  * draft, Stop while it runs, and Optimus's answer when it came back without a commit. What may be done comes from the
  * studio's state; the only thing known here is whether another branch holds the run.
  */
@@ -37,8 +37,8 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
   const settleRef = useRef<Settle | null>(null);
   const register = useCallback((settle: Settle | null) => void (settleRef.current = settle), []);
   const [settling, setSettling] = useState(false);
-  /** Approve & Go sends what the form shows: it settles the form first and submits only a valid draft with every file placed. */
-  const approve = async () => {
+  /** Run sends what the form shows: it settles the form first and submits only a draft with an instruction, a count and every file placed. Optimus judges the rest. */
+  const run = async () => {
     setSettling(true);
     try {
       if (await (settleRef.current?.() ?? true)) submit.mutate();
@@ -47,14 +47,12 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
     }
   };
   const elapsed = useElapsed(card.started_at);
-  const verdict = useVerdict(branch, true);
-  const unassigned = card.files.some((file) => !file.input);
   const failure = [submit, stop, cancel].find((mutation) => mutation.isError)?.error;
-  const blocked = runningElsewhere !== null || submit.isPending || settling || card.replying || verdict.data?.valid !== true || unassigned;
+  const blocked = runningElsewhere !== null || submit.isPending || settling || card.replying;
 
   return (
     <Box component="section" aria-label="Open card" sx={{ ...panel, borderLeft: "3px solid #7AA7FF", display: "flex", flexDirection: "column", gap: 1.5 }}>
-      <Typography component="h2" sx={sectionLabel}>Next change</Typography>
+      <Typography component="h2" sx={sectionLabel}>New change</Typography>
       <ChangeDraft branch={branch} card={card} locked={card.state !== "draft"} register={register} />
       {card.refusal && <OptimusAnswer refusal={card.refusal} />}
       {card.state === "running" && (
@@ -69,15 +67,15 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
       {card.state !== "running" && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
           {canChange && (
-            <Button variant="contained" disabled={blocked} onClick={() => void approve()}>
-              Approve & Go
+            <Button variant="contained" disabled={blocked} onClick={() => void run()}>
+              Run change
             </Button>
           )}
           <Button variant="outlined" color="inherit" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
-            Cancel
+            Discard draft
           </Button>
-          {canChange === false && <Typography sx={quiet}>Optimus does not list a change for this branch, so Approve & Go is not offered.</Typography>}
-          {canChange && runningElsewhere !== null && <Typography sx={quiet}>{`Another branch is running (${runningElsewhere}). Approve & Go when it finishes.`}</Typography>}
+          {canChange === false && <Typography sx={quiet}>Optimus does not list a change for this branch, so it cannot be run.</Typography>}
+          {canChange && runningElsewhere !== null && <Typography sx={quiet}>{`Another branch is running (${runningElsewhere}). Run when it finishes.`}</Typography>}
         </Box>
       )}
     </Box>
@@ -90,11 +88,8 @@ function OptimusAnswer({ refusal }: { refusal: Refusal }) {
     <Alert severity="error" role="alert" aria-label="Optimus's answer">
       <Typography variant="body2" sx={{ fontWeight: 600 }}>{refusal.code}</Typography>
       <Typography variant="body2">{refusal.message}</Typography>
-      {refusal.guidance && <Typography variant="body2">{refusal.guidance}</Typography>}
-      {refusal.lesson && <Typography variant="body2">{`Lesson: ${refusal.lesson}`}</Typography>}
-      {refusal.last_durable && <Typography variant="body2">{`Last commit kept: ${short(refusal.last_durable)}`}</Typography>}
-      {refusal.errors.map((each, at) => (
-        <Typography key={at} variant="body2">{`${each.path} (${each.code}): ${each.correction}`}</Typography>
+      {(refusal.fields ?? []).map((each, at) => (
+        <Typography key={at} variant="body2">{`${each.field}: ${each.message}`}</Typography>
       ))}
     </Alert>
   );

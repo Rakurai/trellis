@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { failureKind, failureMessage, failureOptimus, type OptimusFailure } from "./api/failureMessage";
@@ -11,9 +11,10 @@ export type HistoryItem = Schemas["HistoryPage"]["items"][number];
 export type IterationDocument = Schemas["Iteration"];
 export type ExplorationDocument = Schemas["Exploration"];
 export type OpenCard = Schemas["OpenCard"];
-export type Verdict = Schemas["Verdict"];
-export type Refusal = Schemas["Refusal"];
-export type FileRef = Schemas["FileRef"];
+/** The whole change draft as a save replaces it (assumed schema name `DraftEdit`). */
+export type DraftEdit = Schemas["DraftEdit"];
+/** What Optimus answered to a change it did not accept: its code and message, and the request fields it names. */
+export type Refusal = NonNullable<OpenCard["refusal"]>;
 export type ThreadView = Schemas["ThreadView"];
 export type AttachmentView = Schemas["AttachmentView"];
 
@@ -134,9 +135,61 @@ export function ensureOk(result: { error?: unknown }, fallback: string): void {
 
 export type BranchView = BranchList["branches"][number];
 
+/** An input the plugin declares for the action (Optimus `InputDeclaration`); the form offers these names and no others. */
+export type DeclaredInput = { name: string; kind: string; media_types?: string[]; multiple?: boolean; required?: boolean; description?: string | null };
+
+/** Optimus's Form for a change on a branch, as `GET /api/project/branches/{branch}/form` passes it on. */
+export type ChangeForm = {
+  action: string;
+  fields: Record<string, unknown>;
+  defaults: Record<string, unknown>;
+  limits: Record<string, unknown>;
+  inputs: DeclaredInput[];
+  row_kinds: unknown[];
+};
+
+export const formKey = (branch: string) => [...cardsKey(branch), "form"] as const;
+
+const readForm = async (api: ReturnType<typeof useApi>, branch: string): Promise<ChangeForm> =>
+  unwrap(await api.GET("/api/project/branches/{branch}/form", { params: { path: { branch } } }), "The studio did not read the change form.") as unknown as ChangeForm;
+
+/** The change form of a branch: its defaults, limits and declared inputs. */
+export function useChangeForm(branch: string, enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: formKey(branch), enabled, queryFn: () => readForm(api, branch) });
+}
+
+/** Reads the form afresh, for the moment a new change starts from the defaults as Optimus gives them now. */
+export function useReadChangeForm(branch: string) {
+  const api = useApi();
+  const queries = useQueryClient();
+  return () => queries.fetchQuery({ queryKey: formKey(branch), queryFn: () => readForm(api, branch), staleTime: 0 });
+}
+
+/** Uploads a file to the branch's attachments; `onUploaded` gets what the studio stored. */
+export function useAttach(branch: string, onUploaded: (uploaded: AttachmentView) => void) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: async (file: File) =>
+      unwrap(
+        await api.POST("/api/project/branches/{branch}/attachments", {
+          params: { path: { branch } },
+          // The generated body types the file as a string; the form carries the real Blob.
+          body: { file: file as unknown as string },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+        `The studio did not accept ${file.name}.`,
+      ),
+    onSuccess: onUploaded,
+  });
+}
+
 /** The short form of a card's commit, as the cards show it. */
 export const short = (sha: string) => sha.slice(0, 7);
-export type Integrates = Schemas["Integrates"];
 
 /** What the file route says about a file whose image failed to load: `missing` when the studio names the failure `output_not_found`, `failed` for any other answer or no answer. */
 export async function fileOutcome(url: string): Promise<"missing" | "failed"> {

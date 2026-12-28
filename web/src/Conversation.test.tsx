@@ -93,7 +93,7 @@ test("a branch's conversation shows where the shared entries end", async () => {
 
 const running = (branch: string) => ({ branch, started_at: new Date().toISOString() });
 const noReply = (name: string) => ({ [`GET /api/project/branches/${name}/thread`]: () => ({ ...thread([]), branch: name }) });
-const quiet = { "GET /api/project/row-kinds": () => ({ row_kinds: [] }), "GET /api/project/plugin-inputs": () => ({ inputs: [] }) };
+const quiet = {};
 
 // Deferred: Stop is to follow the running operation's can_stop, which the studio does not send yet; this reads the open card's state.
 test("while a change runs on the branch the send area has one control, Stop, and it stops the operation", async () => {

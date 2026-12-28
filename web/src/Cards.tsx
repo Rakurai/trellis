@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { FailureAlert } from "./FailureBlock";
 import { HistoryCard } from "./IterationCard";
+import { NewChange } from "./NewChange";
 import { OpenCardView } from "./OpenCard";
 import { useBranches, useHistory, useOpenCard } from "./queries";
 
@@ -49,6 +50,7 @@ export function Cards({ branch }: { branch: string }) {
       <Box ref={stack} sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2.5, maxWidth: 900 }}>
         {history.isPending && <CircularProgress aria-label="Loading cards" sx={{ m: "auto" }} />}
         {history.isError && <FailureAlert error={history.error} />}
+        {!open && listed?.actions.includes("change") && <NewChange branch={branch} busy={running?.branch ?? null} />}
         {open && <OpenCardView branch={branch} card={open} runningElsewhere={running && running.branch !== branch ? running.branch : null} canChange={branches?.activity ? undefined : listed?.actions.includes("change")} />}
         {history.items.map((item) => (
           <HistoryCard key={item.id} item={item} />
@@ -60,7 +62,7 @@ export function Cards({ branch }: { branch: string }) {
         )}
         {history.data && history.items.length === 0 && !open && (
           <Typography sx={{ fontSize: 15, color: "text.secondary" }}>
-            {listed?.default && !listed.has_initial_artifact ? "What should this workflow do? Tell the agent in the conversation." : "This branch has no cards yet."}
+            {listed?.default && !listed.has_initial_artifact ? "What should this workflow do? Start a new change to say." : "This branch has no cards yet."}
           </Typography>
         )}
       </Box>
