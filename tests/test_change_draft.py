@@ -60,7 +60,9 @@ def test_a_change_draft_that_names_a_goal_is_refused_in_words(start_server: Star
     send(studio.http, "Please prepare this")
     reply = agent.reply()
 
-    written = reply.call("write_card", card_arguments(kind="change"))
+    named = {"axes": [{"name": "red", "description": "The image looks red", "weight": 1}]}
+
+    written = reply.call("write_card", card_arguments(goal=named))
 
     assert written.refused and "goal" in str(written.content["message"])
     assert open_card(studio.http) is None

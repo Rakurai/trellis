@@ -12,8 +12,8 @@ from trellis_studio.agent.arguments import (
     ListCardsArguments,
     ReadAttachmentArguments,
     ReadCardArguments,
-    ReadFileArguments,
     ReadImageArguments,
+    ReadWorkflowArguments,
     WriteCardArguments,
 )
 from trellis_studio.agent.operations import (
@@ -21,8 +21,8 @@ from trellis_studio.agent.operations import (
     OPERATION_NAMES,
     READ_ATTACHMENT,
     READ_CARD,
-    READ_FILE,
     READ_IMAGE,
+    READ_WORKFLOW,
     WRITE_CARD,
     AgentOperations,
     OperationResult,
@@ -43,17 +43,16 @@ _READ_DESCRIPTION = (
     "iteration or exploration document as Optimus gave it (state, phase, request, change, runs with samples, answers "
     "and summaries, assessments, error, and for an exploration its tries)}. Everything is as Optimus recorded it; "
     "Trellis judges nothing. An id Optimus refuses is refused in its words. The open card returns {kind: "
-    "'open_card', card: {kind ('change' or 'experiment'), change, context, sample_count (or null), goal "
-    "(experiment only), files, rows: [{question_id, kind_id, text, every_image}] (a change's questions, which the "
-    "operator may edit; a row has no value), "
-    "replying, integrates ({sha, title} of the card this branch brings into Main, or null), state ('draft', "
-    "'running' or 'failed'), error}} or {kind: 'none'} "
-    "with integrates when this is an integration branch."
+    "'open_card', card: {kind ('change'), change, context, sample_count (or null), files, rows: "
+    "[{question_id, kind_id, text, every_image}] (the change's questions, which the operator may edit; a row has "
+    "no value), replying, integrates ({sha, title} of the card this branch brings into Main, or null), state "
+    "('draft' or 'running'), refusal}} or {kind: 'none'} with integrates when this is an integration branch."
 )
-_FILE_DESCRIPTION = (
-    "Read workflow.json, goal.yaml or clo/policy.yaml as stored at a branch or card. Returns {kind: 'file', rev, "
-    "path, text, offset, next_offset, total_characters}. When next_offset is not null the text goes on: call again "
-    "with offset set to next_offset until it is null."
+_WORKFLOW_DESCRIPTION = (
+    "Read a card's workflow as Optimus recorded it, by the card's id, or this branch's current workflow when id is "
+    "null. Returns {kind: 'workflow', id, text, offset, next_offset, total_characters}. When next_offset is not null "
+    "the text goes on: call again with offset set to next_offset until it is null. A card or branch with no "
+    "workflow yet is refused in words."
 )
 _IMAGE_DESCRIPTION = (
     "Look at one file of an iteration, exactly as stored, counting from 0 across its runs and their samples in "
@@ -61,16 +60,15 @@ _IMAGE_DESCRIPTION = (
 )
 _ATTACHMENT_DESCRIPTION = (
     "Read an uploaded file by id. An image returns {kind: 'image', ...} beside the picture. Text returns {kind: "
-    "'text', name, text, offset, next_offset, total_characters}, paged like read_file."
+    "'text', name, text, offset, next_offset, total_characters}, paged like read_workflow."
 )
 _WRITE_DESCRIPTION = (
     "Write this branch's open card: the one thing the operator will review and approve. A write replaces the whole "
     "card, so state everything it should hold, and read the card first so the operator's edits of the context, "
-    "sample count and rows are kept. A change takes change, context, sample_count, files and rows, and no goal: "
-    "rows null seeds the questions of the branch's rubric the first time and keeps the draft's own afterwards. A "
-    "change's rows have no value: a row with a value is refused. An "
-    "experiment takes the goal. Returns {kind: 'written', card} or a refusal that says what to change. Nothing is "
-    "submitted: only the operator's action does."
+    "sample count and rows are kept. The card takes change, context, sample_count, files and rows: rows null "
+    "seeds the questions of the branch's rubric the first time and keeps the draft's own afterwards. A row has no "
+    "value: a row with a value is refused. Returns {kind: 'written', card} or a refusal that says what to change. "
+    "Nothing is submitted: only the operator's action does."
 )
 
 
@@ -111,7 +109,9 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
     tools: list[SdkMcpTool[Any]] = [
         tool(LIST_CARDS, _LIST_DESCRIPTION, _schema(ListCardsArguments))(_handler(operations.list_cards)),
         tool(READ_CARD, _READ_DESCRIPTION, _schema(ReadCardArguments))(_handler(operations.read_card)),
-        tool(READ_FILE, _FILE_DESCRIPTION, _schema(ReadFileArguments))(_handler(operations.read_file)),
+        tool(READ_WORKFLOW, _WORKFLOW_DESCRIPTION, _schema(ReadWorkflowArguments))(
+            _handler(operations.read_workflow)
+        ),
         tool(READ_IMAGE, _IMAGE_DESCRIPTION, _schema(ReadImageArguments))(_handler(operations.read_image)),
         tool(READ_ATTACHMENT, _ATTACHMENT_DESCRIPTION, _schema(ReadAttachmentArguments))(
             _handler(operations.read_attachment)

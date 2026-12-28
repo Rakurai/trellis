@@ -453,24 +453,6 @@ export interface components {
             /** Size */
             size: number;
         };
-        /** Axis */
-        Axis: {
-            /**
-             * Name
-             * @description The score's name, as a short identifier.
-             */
-            name: string;
-            /**
-             * Description
-             * @description What a high score means, in words a judge can apply to one image.
-             */
-            description: string;
-            /**
-             * Weight
-             * @description This axis's share of the blend; above 0.
-             */
-            weight: number;
-        };
         /** Body_attach_api_project_branches__branch__attachments_post */
         Body_attach_api_project_branches__branch__attachments_post: {
             /**
@@ -555,19 +537,6 @@ export interface components {
             diff: string;
         } & {
             [key: string]: unknown;
-        };
-        /** Element */
-        Element: {
-            /**
-             * Name
-             * @description Something that should or should not appear in the image.
-             */
-            name: string;
-            /**
-             * Description
-             * @description More detail, or null.
-             */
-            description?: string | null;
         };
         /** ErrorBody */
         ErrorBody: {
@@ -687,14 +656,11 @@ export interface components {
         FailureKind: "runtime_unavailable" | "reply_failed";
         /**
          * FileRef
-         * @description A file the card supplies. A change's file goes to a declared input (`input`, null until assigned) and has no
-         *     `dest`; an experiment's file goes to `dest` and has no `input`.
+         * @description A file the card supplies. It goes to a declared input (`input`, null until assigned).
          */
         FileRef: {
             /** Attachment */
             attachment: string;
-            /** Dest */
-            dest?: string | null;
             /** Input */
             input?: string | null;
         };
@@ -705,35 +671,10 @@ export interface components {
         FileView: {
             /** Attachment */
             attachment: string;
-            /** Dest */
-            dest?: string | null;
             /** Input */
             input?: string | null;
             /** Name */
             name: string;
-        };
-        /** Goal */
-        Goal: {
-            /**
-             * Axes
-             * @description At least one scored axis.
-             */
-            axes: components["schemas"]["Axis"][];
-            /**
-             * Required Elements
-             * @description Must appear in every image.
-             */
-            required_elements?: components["schemas"]["Element"][];
-            /**
-             * Optional Elements
-             * @description Preferred, not required.
-             */
-            optional_elements?: components["schemas"]["Element"][];
-            /**
-             * Forbidden Elements
-             * @description Must not appear.
-             */
-            forbidden_elements?: components["schemas"]["Element"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -897,14 +838,11 @@ export interface components {
         OpenCard: {
             /**
              * Kind
-             * @enum {string}
+             * @constant
              */
-            kind: "change" | "experiment";
+            kind: "change";
             /** Change */
             change: string;
-            goal: components["schemas"]["Goal"] | null;
-            /** Goal Words */
-            goal_words: string[];
             /** Files */
             files: components["schemas"]["FileView"][];
             /** Context */
@@ -920,18 +858,14 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "draft" | "running" | "failed";
+            state: "draft" | "running";
             /** Started At */
             started_at: string | null;
-            /** New Cards */
-            new_cards: number;
-            error: components["schemas"]["RunError"] | null;
             refusal?: components["schemas"]["Refusal"] | null;
         };
         /** OpenCardView */
         OpenCardView: {
             open: components["schemas"]["OpenCard"] | null;
-            last_run: components["schemas"]["RunResult"] | null;
         };
         /** OperatorEntry */
         OperatorEntry: {
@@ -1205,26 +1139,6 @@ export interface components {
             limitation?: string | null;
         } & {
             [key: string]: unknown;
-        };
-        /**
-         * RunError
-         * @description Optimus's own `CLIError`, one line of a run's standard error among the render server's log lines.
-         */
-        RunError: {
-            /** Code */
-            code: string;
-            /** Message */
-            message: string;
-        };
-        /**
-         * RunResult
-         * @description What the run printed on standard output, as recorded: its own stop reason and any scoring error.
-         */
-        RunResult: {
-            /** Stop Reason */
-            stop_reason?: string | null;
-            /** Scoring Error */
-            scoring_error?: string | null;
         };
         /** RunningView */
         RunningView: {

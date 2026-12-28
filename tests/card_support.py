@@ -12,19 +12,15 @@ from studio_server import Studio
 from thread_support import attach, branch_path, entries, send
 from trellis_studio.agent.operations import OperationResult
 
-GOAL = {
-    "axes": [{"name": "red", "description": "The image looks red", "weight": 1}],
-    "required_elements": [{"name": "a lighthouse"}],
-}
-
 
 def card_arguments(**fields: object) -> dict[str, object]:
+    """`write_card` arguments for a change draft. `rows` null seeds the rubric rows from the branch tip, or keeps the
+    rows the draft already has."""
     return {
         "kind": "change",
         "change": "Make it red",
         "context": "",
         "sample_count": None,
-        "goal": GOAL,
         "files": [],
         "rows": None,
         **fields,
@@ -45,7 +41,7 @@ def agent_writes(
 
 
 def card_view(http: httpx.Client, branch: str = "main") -> dict[str, Any]:
-    """The branch's open card and what its last run said: `GET /api/project/branches/{branch}/card`."""
+    """The branch's open card: `GET /api/project/branches/{branch}/card`."""
     response = http.get(f"{branch_path(branch)}/card")
     response.raise_for_status()
     body: dict[str, Any] = response.json()
@@ -78,18 +74,8 @@ def wait_for_state(http: httpx.Client, state: str | None, branch: str = "main") 
 
 
 def draft_arguments(**fields: object) -> dict[str, object]:
-    """`write_card` arguments for a change draft. `rows` null seeds the rubric rows from the branch tip, or keeps the
-    rows the draft already has."""
-    return {
-        "kind": "change",
-        "change": "Make it red",
-        "context": "",
-        "sample_count": None,
-        "goal": None,
-        "files": [],
-        "rows": None,
-        **fields,
-    }
+    """`write_card` arguments for a change draft; the same as `card_arguments`."""
+    return card_arguments(**fields)
 
 
 def edit_draft(http: httpx.Client, body: dict[str, object], branch: str = "main") -> httpx.Response:

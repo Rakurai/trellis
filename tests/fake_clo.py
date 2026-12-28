@@ -4,7 +4,6 @@ The shims on the search path run `python fake_clo.py <program> <arguments>`. It 
 commits look (trailers, a `clo-metrics` block, `clo/output/<run>/<exp>/<attempt>/` outside Git, a flock on
 `.clo-worktrees/run.lock`) and nothing else. It answers:
 
-    clo start --platform comfy-opt --project NAME                the earlier transport, kept until its callers go
     clo start --request FILE|- --output json                      the contract's StartRequest, answered with a Project
     clo status [--project DIR] --output json                      the contract's Project, or NOT_A_PROJECT
     clo schema --request FILE|- --output json                     the contract's Form for `{"action": "start"}` only
@@ -49,8 +48,10 @@ fake made on it (null when none), and `actions` `change`, `integrate` on the def
 `PLUGINS`) as an enum in the `plugin` field and no defaults; `schema` `start-form` replaces the whole Form or is
 `{"fail": ...}`. `start --request` refuses a plugin not on the list with `INVALID_REQUEST` and its `fields`, makes the
 folder a project holding `clo/manifest.json`, copies any `initial_artifact` into `clo/initial-artifact/` and answers
-with the Project. Both forms of `start` ignore `.trellis/` in the project's `.gitignore`: the contract does not say how
+with the Project. `start` ignores `.trellis/` in the project's `.gitignore`: the contract does not say how
 Optimus treats Trellis's untracked folder, so the fake assumes it tolerates it. Each call logs its request.
+
+`optimize` is the fake's own tool: no module of Trellis calls it. The tests use it to make cards on a branch.
 
 Everything else exits 64. `$FAKE_CLO_DIR` holds `script.json`, which says what each command does, and receives
 `calls.jsonl`, one line per call. The `optimize` script is a list of steps run in order:
@@ -342,6 +343,7 @@ def hold() -> bool:
 
 
 def optimize(arguments: list[str]) -> int:
+    """The fake's own tool, which the tests use to make cards on a branch. No module of Trellis runs `clo optimize`."""
     values, files, experiment = options(arguments)
     log_call("clo", arguments, files)
     if take_lock() is None:
@@ -535,18 +537,10 @@ def start_form() -> int:
 
 def start(arguments: list[str]) -> int:
     values, _, _ = options(arguments)
-    if "request" in values:
-        return start_request(arguments, values)
-    log_call("clo", arguments, {})
-    if (refusal := failure(script().get("start"))) is not None:
-        return refusal
-    git("init", "-b", "main")
-    Path("clo").mkdir()
-    Path("clo/manifest.json").write_text(json.dumps({"project": values["project"], "platform": values["platform"]}))
-    Path(".gitignore").write_text("clo/output/\n.clo-worktrees/\n.trellis/\n")
-    git("add", "-A")
-    git("commit", "-m", "clo: start")
-    return 0
+    if "request" not in values:
+        sys.stderr.write(f"unsupported command: {arguments}\n")
+        return USAGE
+    return start_request(arguments, values)
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "caller"

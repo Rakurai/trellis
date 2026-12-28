@@ -63,7 +63,7 @@ test("the same applied exploration is collapsed on another branch that inherited
         ],
         run: null,
       }),
-      "GET /api/project/branches/sunrise/card": () => ({ open: null, last_run: null }),
+      "GET /api/project/branches/sunrise/card": () => ({ open: null }),
       "GET /api/project/branches/sunrise/history": () => historyPage([applied], null, "sunrise"),
       "GET /api/project/branches/sunrise/thread": () => ({ id: "t9", branch: "sunrise", parent: null, shared: 0, revision: 0, entries: [] }),
     }),

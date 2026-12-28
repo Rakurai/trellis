@@ -60,7 +60,7 @@ export function useBranches() {
   return useQuery({ queryKey: branchesKey, queryFn: async () => unwrap(await api.GET("/api/project/branches"), "The studio did not list the branches.") });
 }
 
-/** The open card and the last run of a branch. */
+/** The open card of a branch. */
 export function useOpenCard(branch: string) {
   const api = useApi();
   const view = useQuery({
@@ -68,7 +68,7 @@ export function useOpenCard(branch: string) {
     queryFn: async () =>
       unwrap(await api.GET("/api/project/branches/{branch}/card", { params: { path: { branch } } }), "The studio did not read the open card."),
   });
-  return { ...view, open: view.data?.open ?? null, lastRun: view.data?.last_run ?? null };
+  return { ...view, open: view.data?.open ?? null };
 }
 
 /** A branch's history, page by page from the newest; each page lists its items newest first and an item is kept once. */

@@ -43,8 +43,6 @@ test("the operator creates a project, describes a picture, submits the card and 
 
   const open = workspace.getByRole("region", { name: "Open card" });
   await expect(open.getByText("Draw a lighthouse at dusk, like the attached picture")).toBeVisible();
-  await expect(open.getByText("A lighthouse stands out clearly")).toBeVisible();
-  await expect(open.getByText("input/pose-1.png")).toBeVisible();
   await expect(conversation.getByText("I wrote the card for you to submit.")).toBeVisible();
   await shoot(page, "draft-card");
 

@@ -120,11 +120,10 @@ test("a reply that is stopping shows Stop disabled, not Send", async () => {
 
 test.each([
   ["change", "main", openCard({ kind: "change", state: "running", started_at: new Date().toISOString() }), null],
-  ["explore", "main", openCard({ kind: "experiment", state: "running", started_at: new Date().toISOString() }), null],
   [
     "integrate",
     "fold",
-    openCard({ kind: "experiment", state: "running", started_at: new Date().toISOString(), integrates: { sha: "c".repeat(40), title: "Add film grain" } }),
+    openCard({ kind: "change", state: "running", started_at: new Date().toISOString(), integrates: { sha: "c".repeat(40), title: "Add film grain" } }),
     { sha: "c".repeat(40), title: "Add film grain" },
   ],
 ])("while an operation of kind %s runs on the branch the send area has one control, Stop, and it stops the operation", async (_kind, name, card, integrates) => {

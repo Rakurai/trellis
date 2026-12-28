@@ -78,8 +78,6 @@ export const branchList = (overrides: Partial<BranchList> = {}): BranchList => (
 export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   kind: "change",
   change: "Add film grain",
-  goal: null,
-  goal_words: [],
   files: [],
   context: "",
   sample_count: null,
@@ -88,16 +86,13 @@ export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   integrates: null,
   state: "draft",
   started_at: null,
-  new_cards: 0,
-  error: null,
   refusal: null,
   ...overrides,
 });
 
-/** What `GET /api/project/branches/{branch}/card` returns: the branch's open card and what its last run said. */
-export const openCardView = (overrides: { open?: OpenCard | null; last_run?: { stop_reason?: string | null; scoring_error?: string | null } | null } = {}) => ({
+/** What `GET /api/project/branches/{branch}/card` returns: the branch's open card. */
+export const openCardView = (overrides: { open?: OpenCard | null } = {}) => ({
   open: null,
-  last_run: null,
   ...overrides,
 });
 

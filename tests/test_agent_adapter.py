@@ -65,7 +65,7 @@ def test_the_agent_has_no_built_in_tools_settings_or_skills_and_runs_unprompted_
     assert options.allowed_tools == [
         "mcp__trellis__list_cards",
         "mcp__trellis__read_card",
-        "mcp__trellis__read_file",
+        "mcp__trellis__read_workflow",
         "mcp__trellis__read_image",
         "mcp__trellis__read_attachment",
         "mcp__trellis__write_card",

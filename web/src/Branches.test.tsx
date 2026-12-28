@@ -14,7 +14,7 @@ const tree = () =>
 const routes = () =>
   workspaceRoutes({
     "GET /api/project/branches": tree,
-    "GET /api/project/branches/trunk/card": () => ({ open: null, last_run: null }),
+    "GET /api/project/branches/trunk/card": () => ({ open: null }),
     "GET /api/project/branches/trunk/history": () => ({ branch: "trunk", page: 1, next_page: null, items: [] }),
     "GET /api/project/branches/trunk/thread": () => ({ id: "t1", branch: "trunk", parent: null, shared: 0, revision: 0, entries: [] }),
   });

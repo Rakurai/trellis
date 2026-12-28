@@ -29,8 +29,7 @@ from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.lifecycle import Lifecycle
 from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.open_card import DraftEdit, OpenCard, OpenCards, Verdict
-from trellis_studio.optimus import Optimus, RunResult
-from trellis_studio.project_git import ProjectGit
+from trellis_studio.optimus import Optimus
 from trellis_studio.project_store import (
     CreateRequest,
     HeldProject,
@@ -139,8 +138,6 @@ def _declared_failures(*kinds: ErrorKind, optimus: bool = False) -> dict[int | s
 
 class OpenCardView(BaseModel):
     open: OpenCard | None
-    last_run: RunResult | None
-    """What the branch's last run said when it ended, in Optimus's own words."""
 
 
 @dataclass
@@ -150,7 +147,6 @@ class _Project:
     held: HeldProject
     events: Events
     branches: Branches
-    git: ProjectGit
     iterations: Iterations
     lifecycle: Lifecycle
     attachments: Attachments
@@ -182,14 +178,13 @@ def create_app(
         state = state_directory(path)
         events = Events()
         branches = Branches(state / "threads", held.project, lambda: optimus.status(path))
-        git = ProjectGit(path)
         iterations = Iterations(optimus, path)
         attachments = Attachments(state / "attachments", optimus)
-        open_cards = OpenCards(path, branches, git, attachments, optimus, lambda: events.publish("branches", {}))
+        open_cards = OpenCards(path, branches, attachments, optimus, lambda: events.publish("branches", {}))
         open_cards.adopt()
 
         def operations(branch: str) -> Callable[[], StudioOperations]:
-            return lambda: StudioOperations(branch, branches, git, iterations, open_cards, attachments)
+            return lambda: StudioOperations(branch, branches, iterations, open_cards, attachments)
 
         def thread_changed(branch: str, revision: int) -> None:
             events.publish("thread", ThreadChangedEvent(branch=branch, revision=revision).model_dump())
@@ -204,7 +199,7 @@ def create_app(
         open_cards.watch_replies(threads.replying)
         lifecycle = Lifecycle(path, branches, iterations, open_cards, optimus)
         return _Project(
-            held, events, branches, git, iterations, lifecycle, attachments, open_cards, threads, observe
+            held, events, branches, iterations, lifecycle, attachments, open_cards, threads, observe
         )
 
     @asynccontextmanager
@@ -395,8 +390,7 @@ def create_app(
     async def branch_card(branch: str) -> OpenCardView:
         found = known(branch)
         open_card = await asyncio.to_thread(found.open_cards.view, branch)
-        last_run = await asyncio.to_thread(found.open_cards.last_run, branch)
-        return OpenCardView(open=open_card, last_run=last_run)
+        return OpenCardView(open=open_card)
 
     @app.put(
         "/api/project/branches/{branch:path}/card",

@@ -37,7 +37,7 @@ def test_creating_a_project_sends_optimus_the_start_request_and_opens_what_it_ma
     assert request.get("initial_artifact") is None
     assert client.get("/api/studio").json()["project"]["path"] == str(target.resolve())
     assert [branch["name"] for branch in client.get("/api/project/branches").json()["branches"]] == ["main"]
-    assert client.get("/api/project/branches/main/card").json() == {"open": None, "last_run": None}
+    assert client.get("/api/project/branches/main/card").json() == {"open": None}
 
 
 def test_a_starting_artifact_is_passed_to_optimus_as_the_path_the_operator_gave(
