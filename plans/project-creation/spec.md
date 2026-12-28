@@ -52,3 +52,15 @@ To confirm in slice design: whether anything else in `agent/` or the frontend re
 2. `history` for an unknown branch is `NOT_FOUND` in the contract and `BRANCH_NOT_FOUND` on Optimus main today. Trellis maps both.
 3. Optimus's `status` and its new transport are documented and not built.
 4. Contract `actions` on branches come from `status`, and on iterations and explorations from the history items.
+
+## Audit findings from slice 2 design (2026-12-28)
+
+The designer of slice 2 (issue #433) checked the table against the code. Each applies the lead's test (Optimus-supplied inputs and its earlier transport stay, Git readers go). They extend the table and are recorded here for the lead to confirm or reverse.
+
+1. **Experiment draft goes with experiment launch.** `write_card kind=experiment`, `goal.py`, `policy.default.yaml`, `start_draft`, the agent prompt text and the card UI's experiment variant can never be submitted once launch goes, and `s-explore` builds a different draft. Task #439 removes them.
+2. **A Git-free completion loop replaces the watcher for Approve & Go.** The watcher goes, but a change's completion needs a signal. Task #436 keeps a loop on Trellis's own state (the held process and open cards) that re-reads `status` and publishes `branches` when the run ends. It reads nothing from Git, and does not watch work started elsewhere (that is `s-change`).
+3. **The integration bar's "Start again" and `branching.ts` go.** Both call branch create and delete. Task #438 removes them.
+4. **The agent's `read_file` stops reading Git.** It ran `git show` on `workflow.json`, `goal.yaml` and `clo/policy.yaml`. Only the workflow has an Optimus equivalent, a card's `artifact`. Task #439 replaces it with `read_workflow` and drops the goal and policy reads.
+5. **`default_branch` replaces the assumed `main`.** `MAIN`, the label "Main" and the redirect give way to `status`'s `default_branch`. A branch is labelled by its own name with a "Default" mark.
+6. **Criterion 12 lands in slice 3.** In this slice Approve & Go and Approve work on any branch `status` lists. Showing them only where Optimus's `actions` list them is slice 3.
+7. **Contract gaps for the project planner.** The fake writes `.trellis/` into the project's `.gitignore` on start, and the contract does not say Optimus tolerates an untracked `.trellis/`. `status` carries no project name, so the view uses the folder name. Approve calls `clo integrate`, and the change draft calls `clo validate` and `clo schema row-kinds|plugin`. None of these is in the caller contract's command table.
