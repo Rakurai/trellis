@@ -40,3 +40,11 @@ document when the contract ships one.
 `clo schema row-kinds`: the plugin's `row_kinds` and `measurements`. `fake_clo.py` answers `clo schema row-kinds` with it.
 
 `tests/fixtures/plugin/description.json` is not an Optimus file. It is the `schema` of `clo schema plugin` as Trellis reads it for the declared inputs: `inputs` holds each input's `name`, `kind` (`file` or `directory`), `destination`, `media_types` and `required`, the members the plugin contract lists under "Domain description". The contract spells no keys for them and no fixture shows the schema answer (an open question the editable-draft notes record), so the keys follow Optimus's typed plugin model (`src/clo/models/plugin.py`) and `reference_image` is the input `request-change.json` names. `fake_clo.py` answers `clo schema plugin` with it. Replace it with Optimus's own document when the contract ships one.
+
+## Iteration fixture
+
+`iteration-more.json` is copied unchanged from `docs/fixtures/caller/` in `github.com/Rakurai/optimus` (main at
+`c0a6aad8fee1712be03a9662efe516b693887344`, 2026-12-28): Optimus's worked two-run Iteration for the caller contract in
+`docs/caller-contract.md`. `tests/contract_documents.py` builds the other Iteration, Exploration and History documents
+from the contract's types (`src/clo/models/caller.py`) and the fake `clo` serves them through its `documents` script.
+The earlier fixtures above are the shapes the features not yet moved still read.

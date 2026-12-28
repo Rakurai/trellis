@@ -9,16 +9,12 @@ from card_support import GOAL, card_arguments, open_card, submit, wait_for_state
 from clo_support import FakeClo, optimize, wait_until
 from conftest import git, make_project
 from fake_agent import FakeAgent, FakeReply
-from fake_clo import PNG
 from studio_server import Studio
 from thread_support import PNG as UPLOADED
 from thread_support import attach, send
 
 StartServer = Callable[..., Studio]
 
-SETUP = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
-CHANGE = "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d"
-ADOPTION = "2b4d6f8a0c2e4a6c8e0b1d3f5a7c9e1b3d5f7a9c"
 TITLE = "Render the workflow unchanged."  # the instruction the card is recorded with; its title is the first line
 
 
@@ -40,42 +36,17 @@ def experiment(**fields: object) -> dict[str, object]:
     return card_arguments(kind="experiment", **fields)
 
 
-def test_the_agent_lists_and_reads_cards_files_and_images_as_optimus_recorded_them(
-    start_server: StartServer, tmp_path: Path
-) -> None:
+def test_the_agent_reads_a_file_at_a_revision_as_git_holds_it(start_server: StartServer, tmp_path: Path) -> None:
     project = make_project(tmp_path / "project")
     goal = tmp_path / "goal.yaml"
     goal.write_text("axes: []\n")
     optimize(project, "main", "--instruction", "Make it red", "--file", f"goal.yaml={goal}")
     _, reply = replying(start_server, project)
-    sha = git(project, "rev-parse", "HEAD")
 
-    listed = reply.call("list_cards", {"branch": None}).content
-    card = reply.call("read_card", {"sha": sha}).content
     file = reply.call("read_file", {"rev": "main", "path": "goal.yaml", "offset": None}).content
-    image = reply.call("read_image", {"sha": sha, "n": 0})
-    none = reply.call("read_card", {"sha": None}).content
 
-    # `clo history` is the fake's fixture list, newest first; the commit `optimize` made is not in it.
-    assert [(c["sha"], c["kind"]) for c in listed["cards"]] == [  # type: ignore[attr-defined]
-        (ADOPTION, "adoption"),
-        (CHANGE, "change"),
-        (SETUP, "project_setup"),
-    ]
-    assert listed["has_older"] is False
-    assert card["card"]["request"]["instruction"] == "Make it red"  # type: ignore[index]
-    assert card["goal_yaml"] == "axes: []\n"
     assert (file["text"], file["next_offset"]) == ("axes: []\n", None)
-    assert image.image is not None and image.image.data == PNG and image.content["media_type"] == "image/png"
-    assert none == {"kind": "none"}
-
-
-def test_the_agent_is_told_in_optimuss_words_when_clo_refuses_a_card(start_server: StartServer, tmp_path: Path) -> None:
-    _, reply = replying(start_server, make_project(tmp_path / "project"))
-
-    refused = reply.call("read_card", {"sha": "a" * 40})
-
-    assert refused.refused and refused.content["message"] == f"{'a' * 40} is not a commit Optimus wrote."
+    assert reply.call("read_card", {"id": None}).content == {"kind": "none"}
 
 
 def test_a_long_file_is_read_in_pages_the_agent_can_continue(start_server: StartServer, tmp_path: Path) -> None:
@@ -96,7 +67,6 @@ def test_a_read_of_something_that_is_not_there_is_refused_in_words(start_server:
     _, reply = replying(start_server, make_project(tmp_path / "project"))
 
     refusals = [
-        reply.call("read_card", {"sha": "a" * 40}),
         reply.call("read_file", {"rev": "main", "path": "goal.yaml", "offset": None}),
         reply.call("read_file", {"rev": "nope", "path": "goal.yaml", "offset": None}),
         reply.call("read_attachment", {"id": "f" * 32, "offset": None}),
@@ -232,9 +202,9 @@ def test_the_open_card_and_an_empty_branch_both_tell_the_agent_which_card_is_bei
     send(studio.http, "Integrate it", "integrate-red")
     reply = agent.reply()
 
-    drafted = reply.call("read_card", {"sha": None}).content
+    drafted = reply.call("read_card", {"id": None}).content
     studio.http.delete("/api/project/branches/integrate-red/card").raise_for_status()
-    emptied = reply.call("read_card", {"sha": None}).content
+    emptied = reply.call("read_card", {"id": None}).content
 
     source = {"sha": sha, "title": TITLE}
     assert drafted["card"]["integrates"] == source and drafted["card"]["kind"] == "experiment"  # type: ignore[index]

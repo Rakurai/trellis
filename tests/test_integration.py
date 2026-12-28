@@ -50,7 +50,7 @@ def test_an_integration_starts_at_mains_tip_and_submit_adds_the_whole_branchs_wo
     argv = call["argv"]
     assert isinstance(argv, list) and "--experiment" in argv and argv[argv.index("--branch") + 1] == BRANCH
     instruction = str(argv[argv.index("--instruction") + 1])
-    assert instruction.startswith("Keep both") and f"Card {source[:7]}" in instruction
+    assert instruction.startswith("Keep both") and "Render the workflow unchanged." in instruction
     assert "+first" in instruction and "+second" in instruction and "-" + "base" not in instruction
 
 
@@ -85,7 +85,7 @@ def test_approve_is_offered_only_with_a_card_with_images_and_no_run_and_it_squas
     assert argv[argv.index("--message") + 1] == title
 
 
-def test_an_evidence_failure_makes_one_branchs_image_unavailable_and_never_fails_the_branch_list(
+def test_a_failed_history_read_makes_one_branchs_approve_unavailable_and_never_fails_the_branch_list(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     studio, agent, _, source = started(start_server, tmp_path)
@@ -95,13 +95,14 @@ def test_an_evidence_failure_makes_one_branchs_image_unavailable_and_never_fails
     wait_for_state(studio.http, None, BRANCH)
     offered = branch_named(studio.http, BRANCH)["approvable"]
 
-    fake_clo.script(evidence={"fail": {"code": "REVISION_NOT_FOUND", "message": "No such record."}})
+    fake_clo.script(documents={"errors": {BRANCH: {"code": "NOT_FOUND", "message": "No such branch."}}})
     listed = studio.http.get("/api/project/branches")
 
     assert offered is True
     assert listed.status_code == 200
     names = {branch["name"]: branch for branch in listed.json()["branches"]}
     assert names[BRANCH]["approvable"] is False and "main" in names and "red" in names
+    assert fake_clo.calls("clo", "evidence") == []
 
 
 def test_a_main_that_moved_and_optimuss_other_refusals_reach_the_client_in_its_words(

@@ -70,7 +70,7 @@ def test_a_branch_cannot_be_deleted_while_it_runs_or_when_it_is_main_and_then_it
 
     assert [(r.status_code, r.json()["error"]["kind"]) for r in (main, running)] == [(409, "branch_protected")] * 2
     assert removed.status_code == 204 and git(project, "branch", "--list", "red") == ""
-    assert thread_directories(project) == [] and studio.http.get("/api/project/branches/red/records").status_code == 404
+    assert thread_directories(project) == [] and studio.http.get("/api/project/branches/red/history").status_code == 404
 
 
 def test_a_new_branch_reads_its_parents_conversation_up_to_the_cards_time_and_nothing_is_copied(

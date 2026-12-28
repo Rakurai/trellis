@@ -100,107 +100,136 @@ export const openCardView = (overrides: { open?: OpenCard | null; last_run?: { s
   ...overrides,
 });
 
-/** A card of `clo history`; `status: "card"` marks one Trellis could read. */
-export const recordCard = (overrides: Record<string, unknown> = {}) => ({
-  status: "card",
-  kind: "change",
-  commit: "1".repeat(40),
-  time: "2026-12-21T09:14:40Z",
-  branch: "main",
-  try_id: "try-3",
-  request: "Add film grain",
-  counts: { samples_requested: 1, samples_actual: 1, attempts: 1, completed: 1, abandoned: 0 },
-  summaries: [{ summary_id: "s-grain", value: 0.5, total: 1, available: 1, missing: 0 }],
-  measurement_status: "measured",
-  ...overrides,
-});
+const WORKFLOW = "/projects/portrait/artifacts";
+const OUTPUTS = "/projects/portrait/outputs";
 
-/** What `GET /api/project/branches/{branch}/records` returns: the page's cards oldest first, and where older ones start. */
-export const recordsPage = (cards: Record<string, unknown>[] = [], next_before: string | null = null) => ({ cards, next_before });
-
-/** What `GET /api/project/records/{commit}` returns for a change card. */
-export const recordDetail = (overrides: Record<string, unknown> = {}) => ({
-  kind: "change",
-  commit: "1".repeat(40),
-  time: "2026-12-21T09:14:40Z",
+/** An Iteration document as the caller contract spells it: finished, one run of one sample and one file `<id>.png`. */
+export const iteration = (id: string, overrides: Record<string, unknown> = {}) => ({
   branch: "main",
-  try_id: "try-3",
-  request: { instruction: "Add film grain", context: null },
-  hypothesis: null,
-  intervention: "Add a grain node after the decoder.",
-  outputs: [],
-  observations: [],
+  context: "",
+  questions: [{ question_id: "width", text: "How wide is the image?", kind_id: "width", answer_type: "integer", source: "run", subject_scope: "output", measurement: "width", units: "pixels", bounds: { min: 0 } }],
   summaries: [],
-  measurement_status: "measured",
-  lesson: "Grain reads as photographic.",
-  lesson_absent_reason: null,
-  diff: { against: "0".repeat(40), paths: ["workflow.json"], patch: "-seed 1\n+seed 2\n" },
-  rubric: { questions: [], summaries: [] },
+  sample_count: 1,
+  inputs: {},
+  controls: {},
+  id,
+  kind: "iteration",
+  previous: null,
+  state: "finished",
+  started_at: "2026-12-28T14:01:00Z",
+  ended_at: "2026-12-28T14:01:24Z",
+  phase: "recording",
+  request: `Change ${id}`,
+  reason: null,
+  change: { summary: `Edit ${id}`, diff: "- cool\n+ warm" },
+  repairs: [],
+  artifact: `${WORKFLOW}/${id}/workflow.json`,
+  plugin: { plugin: "example-image", revision: "3f9a1c2" },
+  runs: [run("r1", id, [{ number: 1, files: [`${id}.png`], settings: { seed: 1 } }], { answers: [{ question: "width", file: `${id}.png`, value: 640 }] })],
+  combined: [],
+  assessments: [],
+  usage: [],
+  lesson: `Lesson of ${id}`,
+  error: null,
+  actions: ["branch", "integrate", "run"],
   ...overrides,
 });
 
-/** A try of an exploration as `GET /api/project/explorations/{id}` lists it: a completed member. */
-export const tryMember = (overrides: Record<string, unknown> = {}) => ({
-  status: "try",
-  commit: "5".repeat(40),
-  time: "2026-12-21T11:20:00Z",
-  try_id: "try-5",
-  ordinal: 1,
-  request: { instruction: "Shrink the first-stage latent.", context: null },
-  hypothesis: "A smaller first-stage latent shortens the run.",
-  measurement_status: "measured",
-  counts: { samples_requested: 2, samples_actual: 2, attempts: 2, completed: 1, abandoned: 0 },
+/** A run of an iteration; its samples decide the counts unless `overrides` say otherwise. */
+export const run = (runId: string, itemId: string, samples: Record<string, unknown>[], overrides: Record<string, unknown> = {}) => ({
+  id: runId,
+  state: "finished",
+  phase: "recording",
+  output_dir: `${OUTPUTS}/${itemId}/${runId}`,
+  requested: samples.length,
+  realized: samples.filter((sample) => (sample.files as string[]).length > 0).length,
+  file_count: samples.reduce((count, sample) => count + (sample.files as string[]).length, 0),
+  samples,
+  answers: [],
+  summaries: [],
+  usage: [],
+  error: null,
   ...overrides,
 });
 
-/** An abandoned member of an exploration, with the stage and reason Optimus recorded. */
-export const abandonedMember = (overrides: Record<string, unknown> = {}) => ({
-  status: "abandoned",
-  commit: "6".repeat(40),
-  time: "2026-12-21T11:41:00Z",
-  try_id: "try-6",
-  ordinal: 2,
-  request: { instruction: "Drop the second stage and upscale the first-stage image.", context: null },
-  hypothesis: "Skipping the second stage removes most of the run time.",
-  failed_stage: "execution",
-  reason: "No attempt produced a runnable candidate within the repair allowance.",
-  diagnostic: "Node 14 expected a 1024x1024 latent and received 512x512.",
-  lesson: "A first-stage image cannot feed a node that expects the second-stage latent.",
-  counts: { samples_requested: 2, samples_actual: 0, attempts: 3, completed: 0, abandoned: 1 },
+/** Two requested samples: one made an image and a mask, one failed. The observer said no about the image and could not judge the mask. */
+export const partialIteration = (id: string, overrides: Record<string, unknown> = {}) =>
+  iteration(id, {
+    questions: [
+      { question_id: "width", text: "How wide is the image?", kind_id: "width", answer_type: "integer", source: "run", subject_scope: "output", units: "pixels" },
+      { question_id: "light", text: "Is the lighthouse visible?", kind_id: "visible", answer_type: "boolean", source: "vlm", subject_scope: "output" },
+      { question_id: "caption", text: "What does it show?", kind_id: "caption", answer_type: "text", source: "vlm", subject_scope: "output" },
+    ],
+    sample_count: 2,
+    runs: [
+      run(
+        "r1",
+        id,
+        [
+          { number: 1, files: ["image.png", "mask.png"], settings: { seed: 811 } },
+          { number: 2, files: [], settings: { seed: 812 }, error: "Node 7 ran out of memory" },
+        ],
+        {
+          answers: [
+            { question: "width", file: "image.png", value: 1024 },
+            { question: "width", file: "mask.png", value: 0 },
+            { question: "light", file: "image.png", value: false },
+            { question: "light", file: "mask.png", unavailable: "Mask" },
+            { question: "caption", file: "image.png", value: "" },
+          ],
+          summaries: [{ summary_id: "median", value: 512, total: 2, available: 2, missing: 0 }],
+          limitation: "Only one of two samples finished.",
+        },
+      ),
+    ],
+    ...overrides,
+  });
+
+/** An exploration whose tries are Iteration documents, in the order Optimus recorded them. */
+export const exploration = (id: string, tries: Record<string, unknown>[], overrides: Record<string, unknown> = {}) => ({
+  branch: "main",
+  context: "",
+  questions: [],
+  summaries: [],
+  sample_count: 1,
+  inputs: {},
+  controls: {},
+  goal: "Widen the image without losing the lighthouse",
+  scope: "The upscale stage",
+  max_tries: 4,
+  conditions: [],
+  id,
+  kind: "exploration",
+  state: "finished",
+  started_at: "2026-12-28T14:00:00Z",
+  ended_at: "2026-12-28T14:09:00Z",
+  phase: "recording",
+  assessments: [],
+  target: null,
+  stop_reason: "The budget was spent",
+  start: null,
+  baseline: null,
+  tries,
+  choices: tries.map((member) => member.id),
+  selected: null,
+  usage: [],
+  error: null,
+  actions: ["apply", "discard"],
   ...overrides,
 });
 
-/** What `GET /api/project/explorations/{id}` returns: an exploration finished and not yet applied, with three members. */
-export const explorationDetail = (overrides: Record<string, unknown> = {}) => ({
-  optimization_id: "opt-4",
-  state: "finished_unapplied",
-  found_via: "branch",
-  target: "main",
-  reserves_target: true,
-  goal: "Cut the execution time and keep a lighthouse visible in every image.",
-  target_conditions: [
-    { condition_id: "c-duration", type: "mechanical", summary_id: "s-duration-median", comparator: "ge", threshold: 0.25 },
-    { condition_id: "c-lighthouse", type: "interpretive", text: "A lighthouse is clearly visible in every image" },
-  ],
-  budget: 6,
-  controls: { sample_count: 2, check_retries: 2, repairs: 2, model_turns: 40 },
-  members: [
-    tryMember(),
-    abandonedMember(),
-    tryMember({ commit: "7".repeat(40), try_id: "try-7", ordinal: 3, request: { instruction: "Lower the second-stage step count.", context: null }, hypothesis: null }),
-  ],
-  end: { commit: "8".repeat(40), time: "2026-12-21T12:05:30Z", stop_reason: "target_met", target_status: "met", counts: { completed: 2, abandoned: 1, budget: 6 } },
-  selection: null,
-  adoption: null,
-  ...overrides,
-});
+/** What `GET /api/project/branches/{branch}/history` returns: the page's items newest first. */
+export const historyPage = (items: Record<string, unknown>[] = [], next_page: number | null = null, branch = "main") => ({ branch, page: 1, next_page, items });
+
+/** The URL a card names a file by: the studio's file route, with the absolute path Optimus gave. */
+export const fileUrl = (item: string, path: string) => `/api/project/items/${item}/file?${new URLSearchParams({ path })}`;
 
 /** The routes every workspace test needs; a test overrides what it is about. */
 export const workspaceRoutes = (overrides: Record<string, Handler> = {}): Record<string, Handler> => ({
   "GET /api/studio": () => studioView(),
   "GET /api/project/branches": () => branchList(),
   "GET /api/project/branches/main/card": () => openCardView(),
-  "GET /api/project/branches/main/records": () => recordsPage(),
+  "GET /api/project/branches/main/history": () => historyPage(),
   "GET /api/project/branches/main/thread": () => ({ id: "t1", branch: "main", parent: null, shared: 0, revision: 0, entries: [] }),
   ...overrides,
 });

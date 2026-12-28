@@ -9,6 +9,8 @@ commits look (trailers, a `clo-metrics` block, `clo/output/<run>/<exp>/<attempt>
     clo integrate --branch B --into main --message TEXT -o json
     clo history [BRANCH] [--limit N] [--before COMMIT] -o json
     clo show REF [--view record|diff|rubric] -o json
+    clo history --project DIR --request FILE|- --output json     the contract's History (see "Documents")
+    clo show --project DIR --request FILE|- --output json        the contract's Iteration or Exploration
     clo schema row-kinds|plugin -o json
     clo validate OPERATION --request FILE|- -o json
     clo change --request FILE|- -o json
@@ -27,6 +29,15 @@ default) makes one change commit on the request's branch and prints the contract
 `{"do": "fail", "code": ..., "message": ...}` prints the error document with whatever else the step names (`category`,
 `stage`, `guidance`, `lesson`, `details`, `last_durable`) and exits as its category says. `schema plugin` answers
 `tests/fixtures/plugin/description.json`.
+
+Documents. A call that names `--request` is the caller contract's transport. `history` takes `{"branch", "page"}` and
+`show` takes `{"id"}`; the fake answers them from the `documents` script, which holds `branches` (a branch to its items,
+newest first, each an Iteration or an Exploration as the contract spells them), an optional `page_size` (default 20) and
+an optional `errors` (a branch name or an item id to the Error document that call prints on stderr, exit 1). `show`
+finds an item by its id among the items, the tries of each exploration and the exploration's baseline owner. With no
+`documents` script, or for a branch the script does not name, the items are the iterations `optimize` and `change`
+made on it (see `iteration_document`), newest first; a branch Git does not know is refused with `NOT_FOUND`. The old
+record views and `evidence` stay for the features that still read them.
 
 Everything else exits 64. `$FAKE_CLO_DIR` holds `script.json`, which says what each command does, and receives
 `calls.jsonl`, one line per call. The `optimize` script is a list of steps run in order:
@@ -271,7 +282,57 @@ def register(sha: str, branch: str, instruction: str, step: dict[str, Any], outp
     }
     if output_dir is not None:
         made["evidence"][sha] = f"clo/output/{output_dir}"
+        document = iteration_document(sha, branch, instruction, output_dir)
+        made.setdefault("iterations", {}).setdefault(branch, []).append(document)
     (control() / "made.json").write_text(json.dumps(made))
+
+
+
+def iteration_document(sha: str, branch: str, instruction: str, output_dir: str) -> dict[str, Any]:
+    """The caller contract's finished Iteration for one commit this fake made: one run, one sample, the one image
+    `optimize` wrote under `clo/output/<output_dir>`."""
+    directory = Path.cwd() / "clo/output" / output_dir
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    run = {
+        "id": "r1",
+        "state": "finished",
+        "phase": "recording",
+        "output_dir": str(directory),
+        "requested": 1,
+        "realized": 1,
+        "file_count": 1,
+        "samples": [{"number": 1, "files": [IMAGE], "settings": {}}],
+        "answers": [],
+        "summaries": [],
+        "usage": [],
+        "error": None,
+    }
+    return {
+        "branch": branch,
+        "context": "",
+        "questions": [],
+        "summaries": [],
+        "sample_count": 1,
+        "inputs": {},
+        "controls": {},
+        "id": f"made-{sha[:7]}",
+        "kind": "iteration",
+        "previous": None,
+        "state": "finished",
+        "started_at": now,
+        "ended_at": now,
+        "phase": "recording",
+        "request": instruction or None,
+        "change": None,
+        "repairs": [],
+        "artifact": None,
+        "plugin": {"plugin": "fake", "revision": "0"},
+        "runs": [run],
+        "usage": [],
+        "lesson": None,
+        "error": None,
+        "actions": ["branch", "integrate", "run"],
+    }
 
 
 def take_lock() -> int | None:
@@ -428,11 +489,80 @@ def positional(arguments: list[str]) -> str | None:
     return None
 
 
+
+def read_request(values: dict[str, str]) -> Any:
+    source = values["request"]
+    return json.loads(sys.stdin.read() if source == "-" else Path(source).read_text())
+
+
+def documents() -> dict[str, Any]:
+    found: dict[str, Any] = script().get("documents", {})
+    return found
+
+
+def contract_error(code: str, **document: Any) -> int:
+    """The contract's Error document on stderr: `code`, `message` and the item it names, with exit 1."""
+    sys.stderr.write(json.dumps({"fields": [], **{"code": code, **document}}) + "\n")
+    return 1
+
+
+def scripted_error(key: str) -> int | None:
+    found = documents().get("errors", {}).get(key)
+    return None if found is None else contract_error(**found)
+
+
+def contract_history(arguments: list[str], values: dict[str, str]) -> int:
+    request = read_request(values)
+    log_call("clo", arguments, {}, request)
+    if (refusal := scripted_error(request["branch"])) is not None:
+        return refusal
+    branches = documents().get("branches", {})
+    if request["branch"] in branches:
+        items = branches[request["branch"]]
+    elif branch_exists(request["branch"]):
+        items = list(reversed(made_records().get("iterations", {}).get(request["branch"], [])))
+    else:
+        return contract_error("NOT_FOUND", message=f"No branch {request['branch']}.")
+    size = int(documents().get("page_size", 20))
+    page = int(request.get("page", 1))
+    shown = items[(page - 1) * size : page * size]
+    more = len(items) > page * size
+    result = {"branch": request["branch"], "page": page, "next_page": page + 1 if more else None, "items": shown}
+    sys.stdout.write(json.dumps(result, indent=2) + "\n")
+    return 0
+
+
+def find_item(identifier: str) -> Any:
+    made = list(made_records().get("iterations", {}).values())
+    for items in [*documents().get("branches", {}).values(), *made]:
+        for item in items:
+            if item["id"] == identifier:
+                return item
+            for member in item.get("tries", []):
+                if member["id"] == identifier:
+                    return member
+    return None
+
+
+def contract_show(arguments: list[str], values: dict[str, str]) -> int:
+    request = read_request(values)
+    log_call("clo", arguments, {}, request)
+    if (refusal := scripted_error(request["id"])) is not None:
+        return refusal
+    item = find_item(request["id"])
+    if item is None:
+        return contract_error("NOT_FOUND", message=f"No item {request['id']}.")
+    sys.stdout.write(json.dumps(item, indent=2) + "\n")
+    return 0
+
+
 def history(arguments: list[str]) -> int:
     """`clo history [BRANCH] [--limit N] [--before COMMIT] -o json`, paged as the contract spells: a page is oldest
     first, `next_before` names its oldest card and is present only when older cards remain. `script.json` `history`
     replaces the list (a document, or `{"fail": ...}`)."""
     values, _, _ = options(arguments)
+    if "request" in values:
+        return contract_history(arguments, values)
     log_call("clo", arguments, {})
     scripted = script().get("history")
     if (refusal := failure(scripted)) is not None:
@@ -461,6 +591,8 @@ def show(arguments: list[str]) -> int:
     value or `{"fail": ...}`; the fixtures answer the commits and optimization `opt-4` they hold and Optimus refuses any
     other. The `optimization-record.json` fixture is hand-assembled, as `tests/fixtures/caller/README.md` records."""
     values, _, _ = options(arguments)
+    if "request" in values:
+        return contract_show(arguments, values)
     ref, view = positional(arguments[1:]), values.get("view", "record")
     log_call("clo", arguments, {})
     scripted = script().get("show", {}).get(ref, {}).get(view)
