@@ -148,22 +148,28 @@ export type ChangeForm = {
   row_kinds: unknown[];
 };
 
-export const formKey = (branch: string) => [...cardsKey(branch), "form"] as const;
+/** The kinds of draft the form is read for: a directed change or an exploration (submitted to Optimus as optimize). */
+export type FormAction = "change" | "explore";
 
-const readForm = async (api: ReturnType<typeof useApi>, branch: string): Promise<ChangeForm> =>
-  unwrap(await api.GET("/api/project/branches/{branch}/form", { params: { path: { branch } } }), "The studio did not read the change form.") as unknown as ChangeForm;
+export const formKey = (branch: string, action: FormAction = "change") => [...cardsKey(branch), "form", action] as const;
 
-/** The change form of a branch: its defaults, limits and declared inputs. */
-export function useChangeForm(branch: string, enabled = true) {
+const readForm = async (api: ReturnType<typeof useApi>, branch: string, action: FormAction): Promise<ChangeForm> =>
+  unwrap(
+    await api.GET("/api/project/branches/{branch}/form", { params: { path: { branch }, query: { action } } }),
+    "The studio did not read the form.",
+  ) as unknown as ChangeForm;
+
+/** The form of a branch for the action: its defaults, limits, row kinds and declared inputs. */
+export function useChangeForm(branch: string, action: FormAction = "change", enabled = true) {
   const api = useApi();
-  return useQuery({ queryKey: formKey(branch), enabled, queryFn: () => readForm(api, branch) });
+  return useQuery({ queryKey: formKey(branch, action), enabled, queryFn: () => readForm(api, branch, action) });
 }
 
-/** Reads the form afresh, for the moment a new change starts from the defaults as Optimus gives them now. */
+/** Reads the form afresh, for the moment a new draft starts from the defaults as Optimus gives them now. */
 export function useReadChangeForm(branch: string) {
   const api = useApi();
   const queries = useQueryClient();
-  return () => queries.fetchQuery({ queryKey: formKey(branch), queryFn: () => readForm(api, branch), staleTime: 0 });
+  return (action: FormAction = "change") => queries.fetchQuery({ queryKey: formKey(branch, action), queryFn: () => readForm(api, branch, action), staleTime: 0 });
 }
 
 /** Uploads a file to the branch's attachments; `onUploaded` gets what the studio stored. */

@@ -47,11 +47,12 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
   };
   const elapsed = useElapsed(card.started_at);
   const failure = [submit, cancel].find((mutation) => mutation.isError)?.error;
+  const exploring = card.kind === "explore";
   const blocked = runningElsewhere !== null || submit.isPending || settling || card.replying;
 
   return (
     <Box component="section" aria-label="Open card" sx={{ ...panel, borderLeft: "3px solid #7AA7FF", display: "flex", flexDirection: "column", gap: 1.5 }}>
-      <Typography component="h2" sx={sectionLabel}>New change</Typography>
+      <Typography component="h2" sx={sectionLabel}>{exploring ? "New exploration" : "New change"}</Typography>
       <ChangeDraft branch={branch} card={card} locked={card.state !== "draft"} register={register} />
       {card.refusal && <OptimusAnswer refusal={card.refusal} />}
       {card.state === "running" && (
@@ -64,13 +65,13 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
           {canChange && (
             <Button variant="contained" disabled={blocked} onClick={() => void run()}>
-              Approve & Go
+              {exploring ? "Submit exploration" : "Approve & Go"}
             </Button>
           )}
           <Button variant="outlined" color="inherit" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
             Discard draft
           </Button>
-          {canChange === false && <Typography sx={quiet}>Optimus does not list a change for this branch, so it cannot be run.</Typography>}
+          {canChange === false && <Typography sx={quiet}>{`Optimus does not list ${exploring ? "an exploration" : "a change"} for this branch, so it cannot be run.`}</Typography>}
           {canChange && runningElsewhere !== null && <Typography sx={quiet}>{`Another branch is running (${runningElsewhere}). Run when it finishes.`}</Typography>}
         </Box>
       )}

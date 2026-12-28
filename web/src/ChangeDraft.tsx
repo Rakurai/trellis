@@ -1,61 +1,34 @@
-import { Alert, Box, Button, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Checkbox, FormControlLabel, TextField, Typography } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { AttachmentThumb } from "./Attachment";
+import { type ControlField, complete, controlFields, EDITABLE, edited, type Form, formOf } from "./draftForm";
 import { Part } from "./Part";
-import { branchesKey, cardsKey, type ChangeForm, type DraftEdit, ensureOk, type OpenCard, useAttach, useChangeForm } from "./queries";
+import { branchesKey, cardsKey, ensureOk, type OpenCard, useAttach, useChangeForm } from "./queries";
+import { RubricEditor } from "./RubricEditor";
 import { quiet } from "./theme";
-
-/** The draft as the browser edits it: the image count may be blank while the operator types. */
-type Form = Omit<DraftEdit, "sample_count"> & { sample_count: number | null };
-
-/** The fields the operator edits here; the rest of the draft (questions, summaries, controls, reference, inputs) is kept as the studio holds it. */
-const EDITABLE = ["change", "context", "sample_count", "files"] as const;
-
-/** What the first save of a new change holds: the form's defaults as Optimus gave them, with no instruction yet. */
-export function draftFromForm(form: ChangeForm): DraftEdit {
-  const { defaults } = form;
-  const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? (value as Record<string, unknown>[]) : []);
-  const record = (value: unknown): Record<string, unknown> => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
-  return {
-    change: typeof defaults.instruction === "string" ? defaults.instruction : "",
-    context: typeof defaults.context === "string" ? defaults.context : "",
-    sample_count: typeof defaults.sample_count === "number" ? defaults.sample_count : 1,
-    files: [],
-    questions: list(defaults.questions),
-    summaries: list(defaults.summaries),
-    controls: record(defaults.controls),
-    reference: typeof defaults.reference === "string" ? defaults.reference : null,
-    inputs: record(defaults.inputs),
-  } as DraftEdit;
-}
-
-const formOf = (card: OpenCard): Form => ({
-  change: card.change,
-  context: card.context,
-  sample_count: card.sample_count,
-  files: card.files.map(({ attachment, input }) => ({ attachment, input: input ?? null })),
-  questions: card.questions,
-  summaries: card.summaries,
-  controls: card.controls,
-  reference: card.reference ?? null,
-  inputs: card.inputs,
-});
-
-/** What a save sends, or null while the image count is blank. */
-const edited = (form: Form): DraftEdit | null => (form.sample_count === null ? null : ({ ...form, sample_count: form.sample_count } as DraftEdit));
 
 /** What Run calls before it submits: settles the form and answers whether the stored draft is complete and ready to send. */
 export type Settle = () => Promise<boolean>;
 
 const pathOf = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
+/** The controls with one typed value set; a blank removes it and a number that does not parse is kept as typed text for Optimus to refuse. */
+function nextControls(controls: Form["controls"], name: string, typed: string, numeric: boolean): Form["controls"] {
+  const next = { ...controls };
+  if (typed === "") delete next[name];
+  else next[name] = numeric && !Number.isNaN(Number(typed)) ? Number(typed) : typed;
+  return next;
+}
+
 /** The change card as a form the operator edits; each save sends the whole draft, and while a reply runs nothing can be edited. */
 export function ChangeDraft({ branch, card, locked, register }: { branch: string; card: OpenCard; locked: boolean; register?: (settle: Settle | null) => void }) {
   const api = useApi();
   const queries = useQueryClient();
-  const declared = useChangeForm(branch);
+  const exploring = card.kind === "explore";
+  const declared = useChangeForm(branch, exploring ? "explore" : "change");
+  const controls = controlFields(declared.data);
   const fileInputs = (declared.data?.inputs ?? []).filter((each) => each.kind === "file");
   const [form, setForm] = useState<Form>(() => formOf(card));
   const stored = JSON.stringify(formOf(card));
@@ -121,7 +94,7 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
       await queue.current.catch(() => undefined);
       const current = latest.current.form;
       setAttempted(true);
-      if (current.change.trim() === "" || current.sample_count === null || current.files.some((file) => file.input === null)) return false;
+      if (!complete(current)) return false;
       try {
         if (JSON.stringify(current) !== sentNow.current) await save.mutateAsync(current);
         return true;
@@ -144,7 +117,7 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
   };
   /** A field saves when it loses focus, but only if the form differs from the one last sent or read. */
   const saveForm = () => {
-    if (!disabled && form.sample_count !== null && JSON.stringify(form) !== sent) save.mutate(form);
+    if (!disabled && edited(form) !== null && JSON.stringify(form) !== sent) save.mutate(form);
   };
 
   const attach = useAttach(branch, (file) => {
@@ -170,24 +143,82 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
     const lines = [...corrections, ...(helper ? [helper] : [])];
     return { error: corrections.length > 0, helperText: lines.length > 0 ? lines.join(" ") : undefined };
   };
-  const missingChange = attempted && form.change.trim() === "" ? ["Say what to change."] : [];
+  const missing = (value: string, message: string) => (attempted && value.trim() === "" ? [message] : []);
   const missingCount = form.sample_count === null ? ["Enter a whole number of images, at least 1."] : [];
-  const replaced = Object.keys(card.inputs).filter((name) => form.files.some((file) => file.input === name));
-  const defaulted = Object.entries(card.inputs);
+  const missingTries = form.max_tries === null || form.max_tries < 1 ? ["Enter a whole number of tries, at least 1."] : [];
+  const replaced = Object.keys(form.inputs).filter((name) => form.files.some((file) => file.input === name));
+  const defaulted = Object.entries(form.inputs);
+  const summaryIds = form.summaries.map((each) => String(each.summary_id ?? ""));
+  const refusals = card.refusal?.fields ?? [];
+  const objective = form.objective;
+  const setControl = (control: ControlField, value: unknown) => {
+    const next = { ...form.controls };
+    if (value === undefined || value === "") delete next[control.name];
+    else next[control.name] = value;
+    edit({ ...form, controls: next }, true);
+  };
 
   return (
     <Box onDragOver={(event) => event.preventDefault()} onDrop={drop} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-      <TextField
-        label="What to change"
-        multiline
-        minRows={2}
-        size="small"
-        value={form.change}
-        disabled={disabled}
-        {...problem([...named("change", "instruction"), ...missingChange])}
-        onChange={(event) => edit({ ...form, change: event.target.value })}
-        onBlur={saveForm}
-      />
+      {exploring ? (
+        <>
+          <TextField
+            label="Goal"
+            multiline
+            minRows={2}
+            size="small"
+            value={form.goal}
+            disabled={disabled}
+            {...problem([...named("goal"), ...missing(form.goal, "Say what the exploration is after.")])}
+            onChange={(event) => edit({ ...form, goal: event.target.value })}
+            onBlur={saveForm}
+          />
+          <TextField
+            label="Scope"
+            multiline
+            size="small"
+            value={form.scope}
+            disabled={disabled}
+            {...problem([...named("scope"), ...missing(form.scope, "Say what the exploration may touch.")])}
+            onChange={(event) => edit({ ...form, scope: event.target.value })}
+            onBlur={saveForm}
+          />
+          <TextField
+            label="Tries"
+            type="number"
+            size="small"
+            value={form.max_tries ?? ""}
+            disabled={disabled}
+            {...problem([...named("max_tries"), ...missingTries])}
+            slotProps={{ htmlInput: { min: 1 } }}
+            onChange={(event) => edit({ ...form, max_tries: event.target.value === "" ? null : Number(event.target.value) })}
+            onBlur={saveForm}
+            sx={{ maxWidth: 240 }}
+          />
+          <TextField
+            label="First idea"
+            multiline
+            size="small"
+            value={form.first_idea ?? ""}
+            disabled={disabled}
+            {...problem(named("first_idea"), "Optional. A search can start without one.")}
+            onChange={(event) => edit({ ...form, first_idea: event.target.value === "" ? null : event.target.value })}
+            onBlur={saveForm}
+          />
+        </>
+      ) : (
+        <TextField
+          label="What to change"
+          multiline
+          minRows={2}
+          size="small"
+          value={form.change}
+          disabled={disabled}
+          {...problem([...named("change", "instruction"), ...missing(form.change, "Say what to change.")])}
+          onChange={(event) => edit({ ...form, change: event.target.value })}
+          onBlur={saveForm}
+        />
+      )}
       <TextField
         label="Context"
         multiline
@@ -244,11 +275,22 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
             </Box>
           )}
           {defaulted.length > 0 && (
-            <Box component="ul" aria-label="Inputs from defaults" sx={{ m: 0, p: 0, listStyle: "none" }}>
+            <Box component="ul" aria-label="Inputs from defaults" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 0.5 }}>
               {defaulted.map(([name, value]) => (
-                <Typography component="li" key={name} sx={quiet}>
-                  {`${name}: ${(Array.isArray(value) ? value : [value]).map(pathOf).join(", ")}${replaced.includes(name) ? " (replaced by an uploaded file)" : ""}`}
-                </Typography>
+                <Box component="li" key={name} sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+                  <Typography sx={quiet}>
+                    {`${name}: ${(Array.isArray(value) ? value : [value]).map(pathOf).join(", ")}${replaced.includes(name) ? " (replaced by an uploaded file)" : ""}`}
+                  </Typography>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="inherit"
+                    disabled={disabled}
+                    onClick={() => edit({ ...form, inputs: Object.fromEntries(defaulted.filter(([each]) => each !== name)) as Form["inputs"] }, true)}
+                  >
+                    {`Remove ${name}`}
+                  </Button>
+                </Box>
               ))}
             </Box>
           )}
@@ -262,7 +304,117 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
           {attach.isError && <Alert severity="error">{attach.error.message}</Alert>}
         </Box>
       </Part>
-      <Typography sx={quiet}>{`${form.questions.length} questions and ${form.summaries.length} summaries come from the defaults.`}</Typography>
+      {controls.length > 0 && (
+        <Part name="Controls">
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+            {controls.map((control) => {
+              const value = form.controls[control.name];
+              const errors = problem(named(`controls.${control.name}`), control.description);
+              if (control.type === "boolean")
+                return (
+                  <FormControlLabel
+                    key={control.name}
+                    label={control.label}
+                    control={<Checkbox checked={value === true} disabled={disabled} onChange={(event) => setControl(control, event.target.checked)} />}
+                  />
+                );
+              if (control.choices)
+                return (
+                  <TextField
+                    key={control.name}
+                    select
+                    size="small"
+                    label={control.label}
+                    value={value === undefined ? "" : String(value)}
+                    disabled={disabled}
+                    {...errors}
+                    slotProps={{ select: { native: true } }}
+                    onChange={(event) => setControl(control, control.choices?.find((each) => String(each) === event.target.value))}
+                    sx={{ maxWidth: 320 }}
+                  >
+                    <option value="" />
+                    {control.choices.map((each) => (
+                      <option key={String(each)} value={String(each)}>{String(each)}</option>
+                    ))}
+                  </TextField>
+                );
+              const numeric = control.type === "number" || control.type === "integer";
+              return (
+                <TextField
+                  key={control.name}
+                  size="small"
+                  type={numeric ? "number" : "text"}
+                  label={control.label}
+                  value={value === undefined || value === null ? "" : String(value)}
+                  disabled={disabled}
+                  {...errors}
+                  slotProps={{ htmlInput: numeric ? { min: control.min, max: control.max, step: control.type === "integer" ? 1 : "any" } : {} }}
+                  onChange={(event) => edit({ ...form, controls: nextControls(form.controls, control.name, event.target.value, numeric) })}
+                  onBlur={saveForm}
+                  sx={{ maxWidth: 320 }}
+                />
+              );
+            })}
+          </Box>
+        </Part>
+      )}
+      <TextField
+        label="Reference iteration"
+        size="small"
+        value={form.reference ?? ""}
+        disabled={disabled}
+        {...problem(named("reference"), "Optional. An earlier iteration that illustrates the intended effect.")}
+        onChange={(event) => edit({ ...form, reference: event.target.value === "" ? null : event.target.value })}
+        onBlur={saveForm}
+        sx={{ maxWidth: 360 }}
+      />
+      {exploring && (
+        <Part name="Objective">
+          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1.5, flexWrap: "wrap" }}>
+            <TextField
+              select
+              size="small"
+              label="Summary"
+              value={String(objective?.summary_id ?? "")}
+              disabled={disabled}
+              {...problem(named("objective", "objective.summary_id"), summaryIds.length === 0 ? "Add a summary to name an objective." : "Optional.")}
+              slotProps={{ select: { native: true } }}
+              onChange={(event) =>
+                edit({ ...form, objective: event.target.value === "" ? null : { summary_id: event.target.value, sense: objective?.sense ?? "maximize" } }, true)
+              }
+              sx={{ minWidth: 240 }}
+            >
+              <option value="" />
+              {summaryIds.map((id) => (
+                <option key={id} value={id}>{id}</option>
+              ))}
+            </TextField>
+            <TextField
+              select
+              size="small"
+              label="Direction"
+              value={String(objective?.sense ?? "maximize")}
+              disabled={disabled || objective === null}
+              {...problem(named("objective.sense"))}
+              slotProps={{ select: { native: true } }}
+              onChange={(event) => edit({ ...form, objective: { ...objective, sense: event.target.value } }, true)}
+            >
+              <option value="maximize">maximize</option>
+              <option value="minimize">minimize</option>
+            </TextField>
+          </Box>
+        </Part>
+      )}
+      <Part name="Questions">
+        <RubricEditor
+          rowKinds={declared.data?.row_kinds ?? []}
+          questions={form.questions}
+          summaries={form.summaries}
+          disabled={disabled}
+          errors={refusals}
+          onChange={(questions, summaries) => edit({ ...form, questions, summaries }, true)}
+        />
+      </Part>
       {declared.isError && <Alert severity="error">{declared.error.message}</Alert>}
       {save.isError && <Alert severity="error">{save.error.message}</Alert>}
     </Box>
