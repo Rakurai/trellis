@@ -233,12 +233,10 @@ def test_optimus_refusals_reach_the_operator_in_its_own_words_with_the_item_and_
 
     unknown = studio.http.get("/api/project/items/i9")
     failed = studio.http.get("/api/project/items/i1")
-    nobody = studio.http.get("/api/project/branches/nowhere/history")
 
     for response, code, message in (
         (unknown, "NOT_FOUND", "No item i9."),
         (failed, "FAILED", "Node 7 ran out of memory"),
-        (nobody, "NOT_FOUND", "No branch nowhere."),
     ):
         error = response.json()["error"]
         assert (response.status_code, error["kind"], error["message"], error["optimus"]["code"]) == (
@@ -248,6 +246,12 @@ def test_optimus_refusals_reach_the_operator_in_its_own_words_with_the_item_and_
             code,
         )
     assert (failed.json()["error"]["optimus"]["iteration"], failed.json()["error"]["optimus"]["run"]) == ("i1", "r1")
+    nobody = studio.http.get("/api/project/branches/nowhere/history")
+    assert (nobody.status_code, nobody.json()["error"]["kind"], nobody.json()["error"]["message"]) == (
+        404,
+        "branch_not_found",
+        "No branch nowhere.",
+    )
 
 
 def test_no_card_field_comes_from_the_evidence_call_a_commit_trailer_or_the_file_layout(
@@ -272,7 +276,7 @@ def test_no_card_field_comes_from_the_evidence_call_a_commit_trailer_or_the_file
     assert [name for sample in item["runs"][0]["samples"] for name in sample["files"]] == ["image.png", "mask.png"]
     assert item["state"] == "finished" and item["error"] is None
     argvs = [[str(argument) for argument in call["argv"]] for call in fake_clo.calls("clo")]  # type: ignore[attr-defined]
-    reads = [argv for argv in argvs if argv[0] != "start"]  # opening the project runs `clo start`, which reads no card
+    reads = [argv for argv in argvs if argv[0] not in ("start", "status")]  # opening a project asks `status`, no card
     assert reads
     assert all(argv[0] in ("history", "show") and "--request" in argv and "--view" not in argv for argv in reads)
 
