@@ -170,3 +170,20 @@ def test_only_an_image_is_shown_in_place_and_any_other_file_is_sandboxed_as_a_do
     assert "content-disposition" not in image.headers and "content-security-policy" not in image.headers
     assert other.headers["content-disposition"] == "attachment"
     assert other.headers["content-security-policy"] == "sandbox"
+
+
+def test_an_svg_is_sandboxed_like_any_file_that_is_not_a_raster_image(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    files = Files(start_server, tmp_path, fake_clo)
+    drawing = files.output_dir / "drawing.svg"
+    drawing.write_text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
+
+    svg = files.get("i1", drawing)
+    image = files.get("i1", files.output_dir / "image.png")
+
+    assert svg.status_code == 200 and svg.content == drawing.read_bytes()
+    assert svg.headers["content-security-policy"] == "sandbox"
+    assert svg.headers["content-disposition"] == "attachment"
+    assert svg.headers["x-content-type-options"] == "nosniff"
+    assert "content-security-policy" not in image.headers and "content-disposition" not in image.headers

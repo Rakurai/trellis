@@ -86,7 +86,7 @@ def test_approve_is_offered_only_with_a_card_with_images_and_no_run_and_it_squas
     assert argv[argv.index("--message") + 1] == title
 
 
-def test_a_failed_history_read_makes_one_branchs_approve_unavailable_and_never_fails_the_branch_list(
+def test_a_failed_history_read_names_its_cause_for_that_branch_and_for_approve_and_never_fails_the_branch_list(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     studio, agent, _, source = started(start_server, tmp_path)
@@ -94,16 +94,25 @@ def test_a_failed_history_read_makes_one_branchs_approve_unavailable_and_never_f
     fake_clo.script(optimize=[{"do": "commit"}])
     submit(studio.http, BRANCH).raise_for_status()
     wait_for_state(studio.http, None, BRANCH)
-    offered = branch_named(studio.http, BRANCH)["approvable"]
+    offered = branch_named(studio.http, BRANCH)
 
     fake_clo.script(documents={"errors": {BRANCH: {"code": "NOT_FOUND", "message": "No such branch."}}})
     listed = studio.http.get("/api/project/branches")
+    approved = studio.http.post(f"/api/project/branches/{BRANCH}/approve")
 
-    assert offered is True
+    assert offered["approvable"] is True and offered["approve_failure"] is None
     assert listed.status_code == 200
     names = {branch["name"]: branch for branch in listed.json()["branches"]}
-    assert names[BRANCH]["approvable"] is False and "main" in names and "red" in names
-    assert fake_clo.commands_besides("start", "history", "show", "optimize", "integrate") == []
+    failure = names[BRANCH]["approve_failure"]
+    assert (failure["kind"], failure["message"], failure["optimus"]["code"]) == (
+        "record_refused",
+        "No such branch.",
+        "NOT_FOUND",
+    )
+    assert names[BRANCH]["approvable"] is False
+    assert names["main"]["approve_failure"] is None and names["red"]["approve_failure"] is None
+    error = approved.json()["error"]
+    assert (approved.status_code, error["kind"], error["message"]) == (422, "record_refused", "No such branch.")
 
 
 def test_a_main_that_moved_and_optimuss_other_refusals_reach_the_client_in_its_words(

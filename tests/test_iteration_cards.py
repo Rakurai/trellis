@@ -1,8 +1,8 @@
 """Iterations and explorations read from the caller contract's documents, served by the fake `clo` (AC1, AC2, AC8).
 
 `GET /api/project/branches/{branch}/history?page=N` returns `{branch, page, next_page, items}`: each item is the
-Iteration or Exploration document Optimus supplied, in its order. A document Trellis cannot read stands in its place as
-`{"kind": "unreadable", "id": <id or null>, "message": <why>}`. `GET /api/project/items/{id}` returns one document.
+Iteration or Exploration document Optimus supplied, in its order. A document that breaks the contract fails the read
+with its cause (AC17). `GET /api/project/items/{id}` returns one document.
 """
 
 import json
@@ -150,7 +150,7 @@ def test_an_exploration_is_one_item_with_its_tries_nested_in_order_and_none_list
     assert items[0]["selected"] == "t3"
 
 
-def test_a_document_trellis_cannot_read_is_named_and_the_others_still_show(
+def test_a_document_that_breaks_the_contract_fails_the_read_with_its_actual_cause_like_any_other_optimus_failure(
     start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
 ) -> None:
     world = World(tmp_path / "work")
@@ -158,14 +158,14 @@ def test_a_document_trellis_cannot_read_is_named_and_the_others_still_show(
     del broken["started_at"]
     studio, _ = serving(start_server, tmp_path, fake_clo, [world.iteration("i3"), broken, world.iteration("i1")])
 
-    items = studio.http.get(MAIN).json()["items"]
+    history = studio.http.get(MAIN)
+    shown = studio.http.get("/api/project/items/i2")
 
-    assert [(item.get("id"), item["kind"]) for item in items] == [
-        ("i3", "iteration"),
-        ("i2", "unreadable"),
-        ("i1", "iteration"),
-    ]
-    assert "started_at" in items[1]["message"]
+    for response in (history, shown):
+        error = response.json()["error"]
+        assert (response.status_code, error["kind"]) == (422, "record_refused")
+        assert "started_at" in error["message"]
+    assert studio.http.get("/api/project/items/i3").json()["id"] == "i3"
 
 
 def test_optimus_refusals_reach_the_operator_in_its_own_words_with_the_item_and_run_it_names(
