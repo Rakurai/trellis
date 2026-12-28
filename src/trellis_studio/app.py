@@ -76,6 +76,7 @@ _STATUS = {
     ErrorKind.INTEGRATE_REFUSED: 422,
     ErrorKind.REPLY_RUNNING: 409,
     ErrorKind.DRAFT_INVALID: 422,
+    ErrorKind.OPERATION_NOT_OFFERED: 409,
 }
 
 _OPTIMUS_STATUS = {"refusal": 422, "abandonment": 422, "halt": 502, "interruption": 503}
@@ -367,6 +368,7 @@ def create_app(
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.BRANCH_NOT_FOUND,
+            ErrorKind.OPERATION_NOT_OFFERED,
             ErrorKind.NOT_APPROVABLE,
             ErrorKind.TARGET_MOVED,
             ErrorKind.RUN_ACTIVE,
@@ -472,6 +474,7 @@ def create_app(
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
             ErrorKind.BRANCH_NOT_FOUND,
+            ErrorKind.OPERATION_NOT_OFFERED,
             ErrorKind.NO_OPEN_CARD,
             ErrorKind.RUN_ACTIVE,
             ErrorKind.OPTIMUS_UNAVAILABLE,

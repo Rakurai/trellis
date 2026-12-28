@@ -490,6 +490,8 @@ export interface components {
             integrates: components["schemas"]["Integrates"] | null;
             /** Running */
             running: boolean;
+            /** Actions */
+            actions: string[];
             /** Approvable */
             approvable: boolean;
             approve_failure?: components["schemas"]["ErrorBody"] | null;
@@ -549,7 +551,7 @@ export interface components {
          * ErrorKind
          * @enum {string}
          */
-        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "output_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "draft_invalid";
+        ErrorKind: "directory_not_empty" | "invalid_directory" | "project_already_open" | "no_project_open" | "directory_missing" | "directory_unreadable" | "not_a_project" | "project_open_elsewhere" | "start_refused" | "optimus_unavailable" | "output_not_found" | "output_unreadable" | "reply_in_progress" | "reply_not_found" | "reply_not_active" | "thread_unreadable" | "branch_not_found" | "no_open_card" | "run_active" | "card_running" | "not_running" | "attachment_invalid" | "attachment_not_found" | "not_approvable" | "target_moved" | "integrate_refused" | "record_refused" | "reply_running" | "draft_invalid" | "operation_not_offered";
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];

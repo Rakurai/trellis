@@ -45,11 +45,12 @@ class Lifecycle:
         """The branches, each with whether Approve is offered on it."""
         answer = self._branches.answer
         views = []
+        integrable = "integrate" in self._branches.actions(answer.default_branch)
         for listed in answer.branches:
             name = listed.name
             integrates = self._branches.integrates(name)
             has_images, failure = False, None
-            if integrates is not None and running is None:
+            if integrates is not None and running is None and integrable:
                 try:
                     has_images = self._has_images(name)
                 except StudioError as error:
@@ -61,6 +62,7 @@ class Lifecycle:
                     current=listed.current or None,
                     default=name == answer.default_branch,
                     integrates=integrates,
+                    actions=listed.actions,
                     running=running is not None and running.branch == name,
                     approvable=has_images,
                     approve_failure=failure,
@@ -87,6 +89,13 @@ class Lifecycle:
         """Squash an integration branch into the default branch with `clo integrate` and return its new commit. The
         branch is gone afterwards; the caller closes its thread and then discards it."""
         self._branches.require(branch)
+        target = self._branches.default
+        if "integrate" not in self._branches.actions(target):
+            raise StudioError(
+                ErrorKind.OPERATION_NOT_OFFERED,
+                f"Optimus does not list the operation integrate on {target}, the branch {branch} integrates into, "
+                "so Approve is not offered.",
+            )
         view = next(view for view in self.views(self._open_cards.running()) if view.name == branch)
         if view.approve_failure is not None:
             failure = view.approve_failure
@@ -95,7 +104,6 @@ class Lifecycle:
             raise StudioError(ErrorKind.NOT_APPROVABLE, NOT_APPROVABLE)
         source = self._branches.integrates(branch)
         assert source is not None
-        target = self._branches.default
         commit = self._optimus.integrate(self._project, branch, target, f"Integrate: {source.title}").commit_sha
         self._branches.refresh()
         return commit

@@ -35,6 +35,7 @@ class ErrorKind(StrEnum):
     RECORD_REFUSED = "record_refused"
     REPLY_RUNNING = "reply_running"
     DRAFT_INVALID = "draft_invalid"
+    OPERATION_NOT_OFFERED = "operation_not_offered"
 
 
 class OptimusFailure(BaseModel):

@@ -499,6 +499,11 @@ class OpenCards:
         refused naming the branch."""
         with self._changing:
             self._branches.require(branch)
+            if "change" not in self._branches.actions(branch):
+                raise StudioError(
+                    ErrorKind.OPERATION_NOT_OFFERED,
+                    f"Optimus does not list the operation change on {branch}, so Approve & Go is not offered there.",
+                )
             card = self._stored(branch)
             if card is None:
                 raise StudioError(ErrorKind.NO_OPEN_CARD, "This branch has no open card to submit.")
