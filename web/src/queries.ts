@@ -1,5 +1,5 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { failureKind, failureMessage, failureOptimus, type OptimusFailure } from "./api/failureMessage";
 import type { components } from "./api/schema";
@@ -26,13 +26,16 @@ export const threadKey = (branch: string) => ["thread", branch] as const;
 /** A failure in the studio's words; `optimus` is what Optimus's own error document said, when the body had it. */
 export class StudioError extends Error {
   readonly optimus: OptimusFailure | null;
-  constructor(message: string, optimus: OptimusFailure | null = null) {
+  /** The studio's name for the failure (`branch_not_found`), or null when the body had none. */
+  readonly kind: string | null;
+  constructor(message: string, optimus: OptimusFailure | null = null, kind: string | null = null) {
     super(message);
     this.optimus = optimus;
+    this.kind = kind;
   }
 }
 
-const failure = (error: unknown, fallback: string) => new StudioError(failureMessage(error, fallback), failureOptimus(error));
+const failure = (error: unknown, fallback: string) => new StudioError(failureMessage(error, fallback), failureOptimus(error), failureKind(error));
 
 /** The body of a result, or an error carrying the studio's own words for the failure. */
 export function unwrap<T>(result: { data?: T; error?: unknown }, fallback: string): T {
@@ -74,6 +77,7 @@ export function useOpenCard(branch: string) {
 /** A branch's history, page by page from the newest; each page lists its items newest first and an item is kept once. */
 export function useHistory(branch: string) {
   const api = useApi();
+  const queries = useQueryClient();
   const pages = useInfiniteQuery({
     queryKey: [...cardsKey(branch), "history"] as const,
     initialPageParam: 1,
@@ -84,6 +88,11 @@ export function useHistory(branch: string) {
       ),
     getNextPageParam: (page) => page.next_page ?? undefined,
   });
+  // A branch Optimus no longer knows may be gone from the list: read the list again once, and the page follows it.
+  const unknown = pages.error instanceof StudioError && pages.error.kind === "branch_not_found";
+  useEffect(() => {
+    if (unknown) void queries.invalidateQueries({ queryKey: branchesKey });
+  }, [unknown, queries]);
   const fresh = dedupe(pages.data?.pages.flatMap((page) => page.items) ?? []);
   // New activity reloads the loaded pages by number, and the new items push the oldest ones past the last page reloaded.
   // What the reader had loaded below the reloaded items stays, in order, until the pages reach it again.
