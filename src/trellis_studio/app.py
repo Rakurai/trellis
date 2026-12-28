@@ -192,7 +192,7 @@ def create_app(
         open_cards.adopt()
 
         def operations(branch: str) -> Callable[[], StudioOperations]:
-            return lambda: StudioOperations(branch, branches, git, records, open_cards, attachments)
+            return lambda: StudioOperations(branch, branches, git, iterations, open_cards, attachments)
 
         def thread_changed(branch: str, revision: int) -> None:
             events.publish("thread", ThreadChangedEvent(branch=branch, revision=revision).model_dump())
