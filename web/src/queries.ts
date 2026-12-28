@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useApi } from "./api/ApiContext";
 import { failureKind, failureMessage, failureOptimus, type OptimusFailure } from "./api/failureMessage";
 import type { components } from "./api/schema";
@@ -75,13 +76,30 @@ export function useHistory(branch: string) {
       ),
     getNextPageParam: (page) => page.next_page ?? undefined,
   });
+  const fresh = dedupe(pages.data?.pages.flatMap((page) => page.items) ?? []);
+  // New activity reloads the loaded pages by number, and the new items push the oldest ones past the last page reloaded.
+  // What the reader had loaded below the reloaded items stays, in order, until the pages reach it again.
+  const [shown, setShown] = useState<{ branch: string; items: HistoryItem[] }>({ branch, items: [] });
+  const before = shown.branch === branch ? shown.items : [];
+  const last = fresh.at(-1);
+  const items = last === undefined || before.length === 0 ? fresh : dedupe([...fresh, ...olderThan(last, before)]);
+  if (shown.branch !== branch || items.length !== before.length || items.some((item, at) => item.id !== before[at]?.id)) setShown({ branch, items });
+  return { ...pages, items };
+}
+
+function dedupe(items: HistoryItem[]): HistoryItem[] {
   const seen = new Set<string>();
-  const items = (pages.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => {
+  return items.filter((item) => {
     if (seen.has(item.id)) return false;
     seen.add(item.id);
     return true;
   });
-  return { ...pages, items };
+}
+
+/** The items of `before` below `last` when it is among them, otherwise all of them. */
+function olderThan(last: HistoryItem, before: HistoryItem[]): HistoryItem[] {
+  const at = before.findIndex((item) => item.id === last.id);
+  return at < 0 ? before : before.slice(at + 1);
 }
 
 export function useThread(branch: string) {

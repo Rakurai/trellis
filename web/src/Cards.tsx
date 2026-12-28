@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import { FailureAlert } from "./FailureBlock";
 import { HistoryCard } from "./IterationCard";
@@ -14,8 +15,30 @@ export function Cards({ branch }: { branch: string }) {
   const shownReason =
     open?.state === "running" || !stopReason || /^change committed\.?$/i.test(stopReason) || stopReason === open?.error?.message ? null : stopReason;
   const scoringError = open?.state === "running" ? null : lastRun?.scoring_error;
+  const scroller = useRef<HTMLDivElement>(null);
+  const anchor = useRef<{ card: Element; top: number } | null>(null);
+  // The reader's place is the card at the top of the view. Native scroll anchoring is off (below) so only this adjusts.
+  const remember = () => {
+    const view = scroller.current;
+    if (!view) return;
+    const edge = view.getBoundingClientRect().top;
+    const card = [...view.querySelectorAll("article")].find((candidate) => candidate.getBoundingClientRect().bottom > edge);
+    anchor.current = card ? { card, top: card.getBoundingClientRect().top } : null;
+  };
+  const count = history.items.length;
+  const newest = history.items[0]?.id;
+  const hasOpen = open !== null;
+  useLayoutEffect(() => {
+    const view = scroller.current;
+    const place = anchor.current;
+    if (view && place && view.scrollTop > 0 && place.card.isConnected) {
+      const moved = place.card.getBoundingClientRect().top - place.top;
+      if (moved !== 0) view.scrollTop += moved;
+    }
+    remember();
+  }, [count, newest, hasOpen]);
   return (
-    <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+    <Box ref={scroller} onScroll={remember} sx={{ flex: 1, minHeight: 0, overflow: "auto", overflowAnchor: "none" }}>
       <Box sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2.5, maxWidth: 900 }}>
         {history.isPending && <CircularProgress aria-label="Loading cards" sx={{ m: "auto" }} />}
         {history.isError && <FailureAlert error={history.error} />}
