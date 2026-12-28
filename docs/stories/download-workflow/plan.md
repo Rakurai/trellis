@@ -8,4 +8,4 @@ Branch `feature/download-workflow/main`. Source `docs/stories/download-workflow/
 
 One slice carries the whole feature. Writing into ComfyUI's library stays out.
 
-The real-browser check against ComfyUI (story criterion 6) was not run: no throwaway ComfyUI and no authorization for the live one.
+The real-browser check (story criterion 6) passed after the feature PR opened: Chromium against an isolated ComfyUI 0.47.0 with frontend 1.61.13 saved a representative 47-node workflow byte for byte under the expected name, and dropping it opened a new tab that left the previous workflow and the original artifact unchanged. No render and no live ComfyUI. Evidence is on [PR 426](https://github.com/Rakurai/trellis/pull/426#issuecomment-8163308351).
