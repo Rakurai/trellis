@@ -30,7 +30,7 @@ function ExplorationCard({ exploration }: { exploration: ExplorationDocument }) 
         {name}
       </Typography>
       <Box sx={stack}>
-        <Typography sx={line}>{`Goal: ${exploration.goal}`}</Typography>
+        <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Goal: ${exploration.goal}`}</Typography>
         {applied ? <Typography sx={line}>{`Chosen: ${exploration.selected}`}</Typography> : details}
       </Box>
       <Disclosure label={`Tries (${exploration.tries.length})`} defaultOpen={!applied}>
@@ -49,7 +49,7 @@ function ExplorationCard({ exploration }: { exploration: ExplorationDocument }) 
 function ExplorationDetails({ exploration }: { exploration: ExplorationDocument }) {
   return (
     <>
-      <Typography sx={line}>{`Scope: ${exploration.scope}`}</Typography>
+      <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Scope: ${exploration.scope}`}</Typography>
       <Typography sx={line}>{`Budget: ${exploration.max_tries} tries`}</Typography>
       <Typography sx={line}>{`State: ${exploration.state}`}</Typography>
       <Typography sx={line}>{`Phase: ${exploration.phase}`}</Typography>
