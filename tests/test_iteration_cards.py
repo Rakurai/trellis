@@ -54,6 +54,54 @@ def test_history_serves_each_document_as_optimus_supplied_it_in_its_order(
     assert requests(fake_clo, "history") == [{"branch": "main", "page": 1}]
 
 
+def test_optimus_worked_iteration_reads_with_its_ordered_list_of_input_paths_and_its_artifact_path(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    studio, _ = serving(start_server, tmp_path, fake_clo, [worked_iteration()])
+
+    document = studio.http.get("/api/project/items/i2").json()
+
+    assert document["inputs"] == {
+        "images": ["/projects/portrait/attachments/portrait.png", "/projects/portrait/attachments/lighthouse.png"]
+    }
+    assert document["artifact"] == "/projects/portrait/exports/i2/workflow.json"
+    assert studio.http.get(MAIN).json()["items"][0]["inputs"] == document["inputs"]
+
+
+def test_a_supplied_input_is_a_path_or_a_list_of_paths_and_a_list_keeps_the_order_it_was_given(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    world = World(tmp_path / "work")
+    inputs = {"reference": "/projects/portrait/attachments/ref.png", "images": ["/p/b.png", "/p/a.png", "/p/c.png"]}
+    studio, _ = serving(start_server, tmp_path, fake_clo, [world.iteration("i1", inputs=inputs)])
+
+    shown = studio.http.get("/api/project/items/i1").json()
+    listed = studio.http.get(MAIN).json()["items"][0]
+
+    assert shown["inputs"] == inputs
+    assert listed["inputs"] == inputs
+
+
+@pytest.mark.parametrize(
+    "change", [{"diff": "- a\n+ b"}, {"summary": None, "diff": "- a\n+ b"}], ids=["absent", "null"]
+)
+def test_an_edit_with_no_summary_and_a_diff_reads_and_keeps_its_diff(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo, change: dict[str, Any]
+) -> None:
+    world = World(tmp_path / "work")
+    studio, _ = serving(start_server, tmp_path, fake_clo, [world.iteration("i2", change=change), world.iteration("i1")])
+
+    listed = studio.http.get(MAIN)
+    shown = studio.http.get("/api/project/items/i2")
+
+    for response in (listed, shown):
+        assert response.status_code == 200
+    assert listed.json()["items"][0]["change"]["diff"] == "- a\n+ b"
+    assert shown.json()["change"]["diff"] == "- a\n+ b"
+    assert not shown.json()["change"].get("summary")
+    assert listed.json()["items"][1]["change"]["summary"] == "Edit i1"
+
+
 def test_the_two_run_iteration_keeps_each_run_apart_with_its_files_answers_and_summaries(
     start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
 ) -> None:
