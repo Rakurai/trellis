@@ -15,7 +15,7 @@ from trellis_studio.git_support import git_command, git_environment
 
 logger = logging.getLogger("trellis_studio")
 
-LOCK_FILE = "trellis-studio.lock"
+LOCK_FILE = "studio.lock"
 MANIFEST = "clo/manifest.json"
 
 
@@ -36,8 +36,8 @@ class HeldProject:
 
 
 def state_directory(project: Path) -> Path:
-    """Where Trellis keeps its state: inside the Git directory, so it can never dirty the work tree."""
-    return project / ".git" / "trellis-studio"
+    """Where Trellis keeps its state: `.trellis/` in the project folder."""
+    return project / ".trellis"
 
 
 def _invalid(directory: str, reason: str) -> StudioError:
@@ -58,8 +58,9 @@ def _unreadable(directory: str) -> StudioError:
 
 
 def _hold(directory: str, path: Path) -> HeldProject:
-    lock = FileLock(path / ".git" / LOCK_FILE, timeout=0, thread_local=False)
+    lock = FileLock(state_directory(path) / LOCK_FILE, timeout=0, thread_local=False)
     try:
+        state_directory(path).mkdir(exist_ok=True)
         lock.acquire()
     except Timeout as error:
         raise StudioError(
