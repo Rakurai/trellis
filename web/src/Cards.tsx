@@ -50,8 +50,8 @@ export function Cards({ branch }: { branch: string }) {
       <Box ref={stack} sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2.5, maxWidth: 900 }}>
         {history.isPending && <CircularProgress aria-label="Loading cards" sx={{ m: "auto" }} />}
         {history.isError && <FailureAlert error={history.error} />}
-        {!open && listed?.actions.includes("change") && <NewChange branch={branch} busy={running?.branch ?? null} />}
-        {open && !(open.state === "running" && branches?.activity?.branch === branch) && <OpenCardView branch={branch} card={open} runningElsewhere={running && running.branch !== branch ? running.branch : null} canChange={branches?.activity ? undefined : listed?.actions.includes("change")} />}
+        {!open && listed && (listed.actions.includes("change") || listed.actions.includes("explore")) && <NewChange branch={branch} busy={running?.branch ?? null} actions={listed.actions} />}
+        {open && !(open.state === "running" && branches?.activity?.branch === branch) && <OpenCardView branch={branch} card={open} runningElsewhere={running && running.branch !== branch ? running.branch : null} canChange={branches?.activity ? undefined : listed?.actions.includes(open.kind === "explore" ? "explore" : "change")} />}
         {history.items.map((item) => (
           <HistoryCard key={item.id} item={item} />
         ))}
