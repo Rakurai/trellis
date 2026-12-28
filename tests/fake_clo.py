@@ -44,7 +44,9 @@ not): the branches of the repository `start` made, each with `from` null, `curre
 fake made on it (null when none), and `actions` `change`, `integrate` on the default branch `main` and `change`,
 `explore`, `discard` on any other. A folder with no `clo/manifest.json` is refused with `NOT_A_PROJECT`. `script.json`
 `status` replaces the answer with a Project document (for any folder, Git or not) or `{"fail": {"code": ...,
-"message": ...}}`, the contract's Error. `schema` for the start action lists `script.json` `plugins` (default
+"message": ...}}`, the contract's Error. `status_hold` true makes each `status` call write `status-holding` and wait
+for a `status-release` file before it answers, so a test can see the studio while a read is in flight.
+`schema` for the start action lists `script.json` `plugins` (default
 `PLUGINS`) as an enum in the `plugin` field and no defaults; `schema` `start-form` replaces the whole Form or is
 `{"fail": ...}`. `start --request` refuses a plugin not on the list with `INVALID_REQUEST` and its `fields`, makes the
 folder a project holding `clo/manifest.json`, copies any `initial_artifact` into `clo/initial-artifact/` and answers
@@ -464,6 +466,10 @@ def status(arguments: list[str]) -> int:
     """`clo status [--project DIR] --output json`: the contract's Project."""
     values, _, _ = options(arguments)
     log_call("clo", arguments, {})
+    if script().get("status_hold"):
+        (control() / "status-holding").write_text("")
+        while not (control() / "status-release").exists():
+            time.sleep(0.02)
     scripted = script().get("status")
     if isinstance(scripted, dict) and "fail" in scripted:
         return contract_error(**scripted["fail"])

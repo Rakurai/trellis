@@ -23,7 +23,7 @@ export function useElapsed(startedAt: string | null): string {
  * draft, Stop while it runs, and Optimus's answer when it came back without a commit. What may be done comes from the
  * studio's state; the only thing known here is whether another branch holds the run.
  */
-export function OpenCardView({ branch, card, runningElsewhere }: { branch: string; card: OpenCard; runningElsewhere: string | null }) {
+export function OpenCardView({ branch, card, runningElsewhere, canChange }: { branch: string; card: OpenCard; runningElsewhere: string | null; canChange: boolean }) {
   const api = useApi();
   const queries = useQueryClient();
   const path = { params: { path: { branch } } };
@@ -68,13 +68,16 @@ export function OpenCardView({ branch, card, runningElsewhere }: { branch: strin
       {failure && <Alert severity="error">{failure.message}</Alert>}
       {card.state !== "running" && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-          <Button variant="contained" disabled={blocked} onClick={() => void approve()}>
-            Approve & Go
-          </Button>
+          {canChange && (
+            <Button variant="contained" disabled={blocked} onClick={() => void approve()}>
+              Approve & Go
+            </Button>
+          )}
           <Button variant="outlined" color="inherit" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
             Cancel
           </Button>
-          {runningElsewhere !== null && <Typography sx={quiet}>{`Another branch is running (${runningElsewhere}). Approve & Go when it finishes.`}</Typography>}
+          {!canChange && <Typography sx={quiet}>Optimus does not list a change for this branch, so Approve & Go is not offered.</Typography>}
+          {canChange && runningElsewhere !== null && <Typography sx={quiet}>{`Another branch is running (${runningElsewhere}). Approve & Go when it finishes.`}</Typography>}
         </Box>
       )}
     </Box>

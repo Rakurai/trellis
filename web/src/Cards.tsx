@@ -9,7 +9,9 @@ import { useBranches, useHistory, useOpenCard } from "./queries";
 export function Cards({ branch }: { branch: string }) {
   const history = useHistory(branch);
   const { open } = useOpenCard(branch);
-  const running = useBranches().data?.run ?? null;
+  const branches = useBranches().data;
+  const running = branches?.run ?? null;
+  const listed = branches?.branches.find((each) => each.name === branch);
   const scroller = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ card: Element; top: number } | null>(null);
   // The reader's place is the card at the top of the view. Native scroll anchoring is off (below) so only this adjusts.
@@ -37,7 +39,7 @@ export function Cards({ branch }: { branch: string }) {
       <Box sx={{ p: 3, display: "flex", flexDirection: "column", gap: 2.5, maxWidth: 900 }}>
         {history.isPending && <CircularProgress aria-label="Loading cards" sx={{ m: "auto" }} />}
         {history.isError && <FailureAlert error={history.error} />}
-        {open && <OpenCardView branch={branch} card={open} runningElsewhere={running && running.branch !== branch ? running.branch : null} />}
+        {open && <OpenCardView branch={branch} card={open} runningElsewhere={running && running.branch !== branch ? running.branch : null} canChange={listed?.actions.includes("change") ?? true} />}
         {history.items.map((item) => (
           <HistoryCard key={item.id} item={item} />
         ))}

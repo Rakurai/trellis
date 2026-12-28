@@ -39,8 +39,11 @@ class BranchView(BaseModel):
     default: bool
     integrates: Integrates | None
     running: bool
+    actions: list[str]
+    """The operations Optimus's latest `status` lists for this branch, in its words."""
     approvable: bool
-    """Approve is offered: an integration branch with a card that has images, and no run active."""
+    """Approve is offered: an integration branch with a card that has images, no run active, and the default branch
+    listing `integrate`."""
     approve_failure: ErrorBody | None = None
     """Why the branch's history could not be read, as the studio reports a failure; null otherwise."""
 
@@ -66,6 +69,10 @@ class Branches:
     def names(self) -> list[str]:
         """The branches in Optimus's order."""
         return [branch.name for branch in self._answer.branches]
+
+    def actions(self, branch: str) -> list[str]:
+        """The operations the latest answer lists for `branch`, in Optimus's words; empty for an unlisted branch."""
+        return next((listed.actions for listed in self._answer.branches if listed.name == branch), [])
 
     def refresh(self) -> None:
         """Read `status` again. When Optimus cannot answer, the last answer stays and the failure is logged."""

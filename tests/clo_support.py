@@ -44,6 +44,13 @@ class FakeClo:
     def release(self) -> None:
         (self.directory / "release").write_text("")
 
+    def wait_until_status_holding(self) -> None:
+        """Wait until a `status` call is in flight under the script's `status_hold`."""
+        wait_until((self.directory / "status-holding").exists, "a status read to be in flight")
+
+    def release_status(self) -> None:
+        (self.directory / "status-release").write_text("")
+
 
 def start_project(directory: Path, plugin: str = "example-image") -> Path:
     """A project as `clo start` makes it from the contract's StartRequest: the fake's own repository holds the manifest
