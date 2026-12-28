@@ -14,13 +14,13 @@ Specify expected results independently of the implementation. A round trip can h
 
 Apply the following guidance when a feature introduces or changes the behavior in question.
 
-- Exercise real application routes and real Git behavior in routine tests. Substitute only at the boundaries to Optimus and comfy-opt, through the commands the settings name, and to the agent runtime. Do not stub the project store or the event stream, because most of the product's risk sits in how they assemble.
-- Simulated generation belongs in tests. Give a fake only the behavior needed to expose the in-scope failure. For example, exercising an unavailable image needs one output whose file is intact and one whose file is missing or altered. Creating and reopening an empty project needs no simulated renderer.
-- Test pure parsing and validation, such as validating a goal file or decoding a record document, through the cheapest interface that establishes the claim.
-- Drive time, process liveness and event ordering with controllable fakes. Do not use sleeps to order concurrent work. Concurrency claims, such as one active run per project and a second Submit while a run is active, need a test that interleaves the competing operations.
-- Test recovery from real interruption states: a run that outlived its studio, a run whose studio crashed, a missing image, and a client reconnecting between snapshot and stream. Assert that user changes survive and that no unrelated process is touched.
+- Exercise real application routes in routine tests. Substitute only at the configured Optimus command and the agent runtime. Do not stub the project store or the event stream.
+- Simulated generation belongs in tests. Give a fake only the behavior needed to expose the in-scope failure. For example, exercising a missing image needs one available image and one missing file. Creating and reopening an empty project needs no simulated renderer.
+- Test pure parsing and validation, such as decoding a conversation entry, through the cheapest interface that establishes the claim.
+- Drive time, process liveness and event ordering with controllable fakes. Do not use sleeps to order concurrent work. Test competing operations by interleaving them, for example when Optimus becomes busy during submission.
+- Test recovery from real interruption states, including reopening during active work, Optimus reporting stopped work, a missing image and a client reconnecting between snapshot and stream. Assert that user changes survive and that no unrelated process is touched.
 - Authority is a tested property. Show that drafting, viewing, branching and agent messages do not start a run, and that the agent has no tool that submits.
-- Exercise project reads with distinctive synthetic text and media. Compare the requested data with the original input and verify the selected project and revision. Check that operational logs omit payloads and that service credentials stay out of diagnostics.
+- Exercise project reads with distinctive synthetic text and media. Compare the requested data with the original input and verify the selected project and iteration. Check that the useful error text reaches logs and the operator and that credentials stay out of both. Keep unrelated project payloads out of operational logs.
 
 ## Frontend evidence
 
