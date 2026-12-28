@@ -39,14 +39,11 @@ class ErrorKind(StrEnum):
 
 
 class OptimusFailure(BaseModel):
-    """What Optimus's own error document said besides its message, which stays the error's message. The vocabularies
-    are open strings: Optimus may add to them. The caller contract's Error has a code and the item and run it names, and
-    no category, stage or guidance: those stay empty."""
+    """What Optimus's own error said besides its message, which stays the error's message: the caller contract's Error
+    code, the corrections it lists for an invalid request and the item and run it names."""
 
     code: str
-    category: str = ""
-    stage: str = ""
-    guidance: str = ""
+    fields: list[dict[str, str]] = []
     iteration: str | None = None
     exploration: str | None = None
     run: str | None = None

@@ -1,6 +1,6 @@
-"""The adapter to Optimus (`clo`) and comfy-opt: the one place that builds their command lines and reads their output.
+"""The adapter to Optimus (`clo`): the one place that builds its command lines and reads its output.
 
-A sibling's own words stay visible: a refusal carries the `CLIError` message Optimus printed, never a paraphrase.
+Optimus's own words stay visible: a refusal carries the message of the error Optimus printed, never a paraphrase.
 """
 
 import json
@@ -17,24 +17,10 @@ from trellis_studio.project_documents import Project, read_plugins, read_project
 from trellis_studio.settings import Settings
 
 
-class CliError(BaseModel):
-    """Optimus's own `CLIError`, one line of a failed call's standard error."""
-
-    code: str
-    message: str
-
-
-class Durable(BaseModel):
-    commit: str
-
-
 class ErrorDocument(OptimusFailure):
-    """Optimus's error document as the caller contract spells it; keys beyond these are ignored."""
+    """The caller contract's Error; keys beyond these are ignored."""
 
     message: str
-    lesson: str | None = None
-    last_durable: Durable | None = None
-    details: dict[str, Any] | None = None
 
 
 class StartRequest(BaseModel):
@@ -46,69 +32,22 @@ class StartRequest(BaseModel):
     initial_artifact: str | None = None
 
 
-class IntegrateResult(BaseModel):
-    """The part of what `clo integrate` printed that Trellis uses: the squash commit on the target."""
-
-    commit_sha: str
-
-
-_INTEGRATE_REFUSALS = {"TARGET_MOVED": ErrorKind.TARGET_MOVED, "RUN_IN_PROGRESS": ErrorKind.RUN_ACTIVE}
-
-
-class ValidationProblem(BaseModel):
-    """One error of Optimus's verdict: where in the request, which rule and what to do."""
-
-    path: str
-    code: str
-    correction: str
-
-
-class Effective(BaseModel):
-    sample_count: int
-
-
-class ValidateResult(BaseModel):
-    """The part of `clo validate` Trellis uses: whether the request holds, its errors and the sample count Optimus
-    would apply."""
-
-    valid: bool
-    errors: list[ValidationProblem]
-    effective: Effective
-
-
-def error_in(text: str) -> CliError | None:
-    """The last line of `text` that is a `CLIError`, or None when no line is one."""
-    for line in reversed(text.splitlines()):
-        try:
-            return CliError.model_validate_json(line)
-        except ValidationError:
-            continue
-    return None
+_CALL_KINDS = {
+    "INVALID_REQUEST": ErrorKind.DRAFT_INVALID,
+    "BUSY": ErrorKind.RUN_ACTIVE,
+    "NOT_A_PROJECT": ErrorKind.NOT_A_PROJECT,
+}
 
 
 def document_in(text: str) -> ErrorDocument | None:
-    """The last line of `text` that is an error document, or None when no line is one."""
-    for line in reversed(text.splitlines()):
+    """The error `text` holds: the whole text as one JSON object, else its last line that is one; None when none is."""
+    candidates = [text.strip(), *reversed(text.splitlines())]
+    for candidate in candidates:
         try:
-            return ErrorDocument.model_validate_json(line)
+            return ErrorDocument.model_validate_json(candidate)
         except ValidationError:
             continue
     return None
-
-
-def read_document(file: Path) -> ErrorDocument | None:
-    """The error document a finished call printed to `file`, or None when it printed none."""
-    return document_in(file.read_text(errors="replace")) if file.is_file() else None
-
-
-def read_success(file: Path, operation: str) -> dict[str, Any] | None:
-    """The success document of `operation` a finished call printed to `file`, or None when it printed none."""
-    try:
-        document = json.loads(file.read_text(errors="replace"))
-    except (FileNotFoundError, ValueError):
-        return None
-    ok = isinstance(document, dict) and document.get("operation") == operation and "commit" in document
-    return document if ok else None
 
 
 class Optimus:
@@ -127,27 +66,36 @@ class Optimus:
         kinds: Mapping[str, ErrorKind] | None = None,
         *,
         stdin: str | None = None,
-        documented: bool = False,
     ) -> str:
-        """Run a command to completion and return its standard output. A failure carries Optimus's own message and,
-        for a code in `kinds`, the kind that code stands for. With `documented`, a failure that printed an error
-        document carries all of it."""
+        """Run a command to completion in its own session and return its standard output. A failure carries Optimus's
+        own message and error, and for a code in `kinds`, the kind that code stands for."""
         try:
             done = subprocess.run(
-                command, cwd=cwd, env=self._environment(), capture_output=True, text=True, input=stdin
+                command,
+                cwd=cwd,
+                env=self._environment(),
+                capture_output=True,
+                text=True,
+                input=stdin,
+                start_new_session=True,
             )
         except OSError as error:
             raise StudioError(
                 ErrorKind.OPTIMUS_UNAVAILABLE, f"{command[0]} could not be started. Check TRELLIS_CLO and PATH."
             ) from error
         if done.returncode != 0:
-            if documented and (document := document_in(done.stderr)) is not None:
-                failure = OptimusFailure.model_validate(document.model_dump(include=set(OptimusFailure.model_fields)))
-                raise StudioError(refusal, document.message, failure)
-            reported = error_in(done.stderr)
-            kind = (kinds or {}).get(reported.code, refusal) if reported else refusal
-            raise StudioError(kind, reported.message if reported else f"{command[0]} exited {done.returncode}.")
+            document = document_in(done.stderr)
+            if document is None:
+                raise StudioError(refusal, f"{command[0]} exited {done.returncode}.")
+            failure = OptimusFailure.model_validate(document.model_dump(include=set(OptimusFailure.model_fields)))
+            raise StudioError((kinds or {}).get(failure.code, refusal), document.message, failure)
         return done.stdout
+
+    def _json(self, command: str, out: str) -> Any:
+        try:
+            return json.loads(out)
+        except ValueError as error:
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"clo {command} printed no JSON document.") from error
 
     def _project(self, document: str, command: str) -> Project:
         try:
@@ -156,118 +104,46 @@ class Optimus:
             message = f"clo {command} printed a Project Trellis cannot read: {error}"
             raise StudioError(ErrorKind.RECORD_REFUSED, message) from error
 
+    def call(self, command: str, project: Path, request: dict[str, Any] | None = None) -> dict[str, Any]:
+        """`clo <command> --project <project> --output json`, with `--request -` and the request on standard input when
+        one is supplied. Blocking. The result is the JSON object Optimus printed."""
+        arguments = [self._settings.clo, command, "--project", str(project), "--output", "json"]
+        if request is not None:
+            arguments += ["--request", "-"]
+        stdin = None if request is None else json.dumps(request)
+        out = self._run(arguments, project, ErrorKind.RECORD_REFUSED, _CALL_KINDS, stdin=stdin)
+        document = self._json(command, out)
+        if not isinstance(document, dict):
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"clo {command} printed no JSON object.")
+        return document
+
     def status(self, directory: Path) -> Project:
         """`clo status --project <directory>`: the Project Optimus finds there. A folder that is no project is
         `NOT_A_PROJECT`; any other refusal keeps Optimus's code and message."""
         command = [self._settings.clo, "status", "--project", str(directory), "--output", "json"]
-        try:
-            out = self._run(command, directory, ErrorKind.RECORD_REFUSED, documented=True)
-        except StudioError as error:
-            if error.optimus is not None and error.optimus.code == "NOT_A_PROJECT":
-                raise StudioError(ErrorKind.NOT_A_PROJECT, error.message, error.optimus) from error
-            raise
+        out = self._run(command, directory, ErrorKind.RECORD_REFUSED, _CALL_KINDS)
         return self._project(out, "status")
 
     def start(self, request: StartRequest) -> Project:
-        """`clo start --request -`: make the folder a project and answer with its Project."""
+        """`clo start --request -`, outside any project: make the folder a project and answer with its Project."""
         command = [self._settings.clo, "start", "--request", "-", "--output", "json"]
-        out = self._run(
-            command, Path(request.folder), ErrorKind.START_REFUSED, stdin=request.model_dump_json(), documented=True
-        )
+        out = self._run(command, Path.home(), ErrorKind.START_REFUSED, stdin=request.model_dump_json())
         return self._project(out, "start")
 
     def plugins(self) -> list[str]:
         """The plugins `clo schema` offers for `start`, in Optimus's order, read outside any project."""
         command = [self._settings.clo, "schema", "--request", "-", "--output", "json"]
-        out = self._run(
-            command, Path.home(), ErrorKind.RECORD_REFUSED, stdin=json.dumps({"action": "start"}), documented=True
-        )
+        out = self._run(command, Path.home(), ErrorKind.RECORD_REFUSED, stdin=json.dumps({"action": "start"}))
         try:
-            return read_plugins(json.loads(out))
+            return read_plugins(self._json("schema", out))
         except ValueError as error:
             message = f"clo schema printed a start form Trellis cannot read: {error}"
             raise StudioError(ErrorKind.RECORD_REFUSED, message) from error
 
-    def integrate(self, project: Path, branch: str, into: str, message: str) -> IntegrateResult:
-        """Squash `branch` into `into` and delete it. Optimus's refusals reach the caller in its own words."""
-        command = [self._settings.clo, "integrate", "--branch", branch, "--into", into, "--message", message]
-        out = self._run([*command, "-o", "json"], project, ErrorKind.INTEGRATE_REFUSED, _INTEGRATE_REFUSALS)
-        try:
-            return IntegrateResult.model_validate_json(out)
-        except ValidationError as error:
-            raise StudioError(ErrorKind.INTEGRATE_REFUSED, "clo integrate printed no commit.") from error
-
-    def _document(self, command: list[str], project: Path, stdin: str | None = None) -> Any:
-        """The JSON document a read command printed; a refusal is Optimus's own message and error document."""
-        out = self._run([*command, "-o", "json"], project, ErrorKind.RECORD_REFUSED, stdin=stdin, documented=True)
-        try:
-            return json.loads(out)
-        except ValueError as error:
-            raise StudioError(ErrorKind.RECORD_REFUSED, f"{command[1]} printed no JSON document.") from error
-
-    def show(self, project: Path, ref: str, view: str) -> Any:
-        """`clo show <ref> --view <view>`: one view as Optimus returned it. Only the rubric view is read this way."""
-        return self._document([self._settings.clo, "show", ref, "--view", view], project)
-
     def read_history(self, project: Path, branch: str, page: int) -> Any:
-        """`clo history --request -`: one page of the branch's Iterations and Explorations as Optimus printed it."""
-        return self._contract("history", project, {"branch": branch, "page": page})
+        """`clo history`: one page of the branch's Iterations and Explorations as Optimus printed it."""
+        return self.call("history", project, {"branch": branch, "page": page})
 
     def read_item(self, project: Path, identifier: str) -> Any:
-        """`clo show --request -`: one Iteration or Exploration (or a try, by its own id) as Optimus printed it."""
-        return self._contract("show", project, {"id": identifier})
-
-    def _contract(self, command: str, project: Path, request: Mapping[str, Any]) -> Any:
-        """A read on the caller contract's transport: the request's JSON on standard input, the document on output."""
-        arguments = [self._settings.clo, command, "--request", "-", "--output", "json"]
-        out = self._run(arguments, project, ErrorKind.RECORD_REFUSED, stdin=json.dumps(request), documented=True)
-        try:
-            return json.loads(out)
-        except ValueError as error:
-            raise StudioError(ErrorKind.RECORD_REFUSED, f"{command} printed no JSON document.") from error
-
-    def row_kinds(self, project: Path) -> Any:
-        """`clo schema row-kinds`: the plugin's row kinds and measurements, exactly as Optimus printed them."""
-        return self._document([self._settings.clo, "schema", "row-kinds"], project)["schema"]
-
-    def plugin_inputs(self, project: Path) -> Any:
-        """`clo schema plugin`: the inputs the active plugin declares, exactly as Optimus printed them."""
-        return self._document([self._settings.clo, "schema", "plugin"], project)["schema"]["inputs"]
-
-    def rubric(self, project: Path, branch: str) -> Any:
-        """`clo show <branch> --view rubric`: the rubric at the branch tip, as Optimus returned it."""
-        return self.show(project, branch, "rubric")["rubric"]
-
-    def validate(self, project: Path, operation: str, request: Mapping[str, Any]) -> ValidateResult:
-        """`clo validate <operation> --request -`: Optimus's verdict on a request. A refusal keeps Optimus's words; a
-        verdict that cannot be read is a failure, never a pass."""
-        command = [self._settings.clo, "validate", operation, "--request", "-"]
-        document = self._document(command, project, json.dumps(request))
-        try:
-            return ValidateResult.model_validate(document)
-        except ValidationError as error:
-            message = "clo validate printed a verdict Trellis cannot read."
-            raise StudioError(ErrorKind.RECORD_REFUSED, message) from error
-
-    def convert(self, source: Path, output: Path) -> None:
-        """A ComfyUI UI export as an API workflow at `output`."""
-        command = [self._settings.comfy_opt, "import", str(source), "--output", str(output)]
-        self._run(command, output.parent, ErrorKind.ATTACHMENT_INVALID)
-
-    def change(self, project: Path, request: Path, out: Path, err: Path) -> subprocess.Popen[bytes]:
-        """Start one detached `clo change` on the request document in `request`; its two documents go to `out` and
-        `err`."""
-        command = [self._settings.clo, "change", "--request", str(request), "-o", "json"]
-        return self._detach(command, project, out, err)
-
-    def _detach(self, command: list[str], project: Path, out: Path, err: Path) -> subprocess.Popen[bytes]:
-        """Start `command` in its own session, so a SIGINT to its process group reaches it and its children."""
-        with out.open("wb") as stdout, err.open("wb") as stderr:
-            try:
-                return subprocess.Popen(
-                    command, cwd=project, env=self._environment(), stdout=stdout, stderr=stderr, start_new_session=True
-                )
-            except OSError as error:
-                raise StudioError(
-                    ErrorKind.OPTIMUS_UNAVAILABLE, f"{command[0]} could not be started. Check TRELLIS_CLO and PATH."
-                ) from error
+        """`clo show`: one Iteration or Exploration (or a try, by its own id) as Optimus printed it."""
+        return self.call("show", project, {"id": identifier})
