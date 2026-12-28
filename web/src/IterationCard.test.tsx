@@ -283,3 +283,29 @@ test("a history Optimus refuses shows its message, code and the item and run it 
   expect(alert).toHaveTextContent("i1");
   expect(alert).toHaveTextContent("r1");
 });
+
+test("a supplied input that is a list of paths shows each path on a line of its own in the order given, and a single path shows as before", async () => {
+  showing(iteration("i2", { inputs: { reference: "/projects/portrait/attachments/ref.png", images: ["/p/second.png", "/p/first.png", "/p/third.png"] } }));
+
+  const article = await card("Change i2");
+
+  expect(article.getByText("Input reference: /projects/portrait/attachments/ref.png")).toBeVisible();
+  expect(article.getAllByText(/^Input images:/).map((line) => line.textContent)).toEqual([
+    "Input images: /p/second.png",
+    "Input images: /p/first.png",
+    "Input images: /p/third.png",
+  ]);
+  expect(article.queryByText(/\[/)).toBeNull();
+});
+
+test.each([
+  ["absent", { diff: "- cool\n+ warm" }],
+  ["null", { summary: null, diff: "- cool\n+ warm" }],
+])("an edit whose summary is %s shows its diff and no summary line", async (_, change) => {
+  showing(iteration("i2", { change }));
+
+  const article = await card("Change i2");
+
+  expect(article.getByText(/\+ warm/)).toBeVisible();
+  expect(article.queryByText(/^Edit:/)).toBeNull();
+});

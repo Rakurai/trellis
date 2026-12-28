@@ -542,7 +542,7 @@ export interface components {
         /** Edit */
         Edit: {
             /** Summary */
-            summary: string;
+            summary?: string | null;
             /** Diff */
             diff: string;
         } & {
@@ -594,7 +594,7 @@ export interface components {
             sample_count: number;
             /** Inputs */
             inputs?: {
-                [key: string]: string;
+                [key: string]: string | string[];
             };
             /** Controls */
             controls?: {
@@ -790,7 +790,7 @@ export interface components {
             sample_count: number;
             /** Inputs */
             inputs?: {
-                [key: string]: string;
+                [key: string]: string | string[];
             };
             /** Controls */
             controls?: {

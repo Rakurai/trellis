@@ -99,13 +99,13 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
         {iteration.request && <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Request: ${iteration.request}`}</Typography>}
         {iteration.previous && <Typography sx={line}>{`Basis: ${iteration.previous}`}</Typography>}
         {iteration.context && <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Context: ${iteration.context}`}</Typography>}
-        <Entries label="Input" entries={iteration.inputs} />
+        <Inputs inputs={iteration.inputs} />
         <Entries label="Control" entries={iteration.controls} />
         {iteration.reason && <Typography sx={line}>{`Reason: ${iteration.reason}`}</Typography>}
         {iteration.error && <Typography sx={line}>{`Cause: ${iteration.error}`}</Typography>}
         {iteration.change && (
           <>
-            <Typography sx={line}>{`Edit: ${iteration.change.summary}`}</Typography>
+            {iteration.change.summary && <Typography sx={line}>{`Edit: ${iteration.change.summary}`}</Typography>}
             {iteration.change.diff && (
               <Box component="pre" sx={{ ...mono, m: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "text.secondary", maxHeight: 360, overflow: "auto" }}>
                 {iteration.change.diff}
@@ -141,6 +141,19 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
 }
 
 const recorded = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
+
+/** An iteration's inputs: a path on one line, an ordered list of paths one line each in the order given. */
+function Inputs({ inputs }: { inputs: Record<string, unknown> | undefined }) {
+  return (
+    <>
+      {Object.entries(inputs ?? {}).flatMap(([key, value]) =>
+        (Array.isArray(value) ? value : [value]).map((path, position) => (
+          <Typography key={`${key}\n${position}`} sx={line}>{`Input ${key}: ${recorded(path)}`}</Typography>
+        )),
+      )}
+    </>
+  );
+}
 
 /** A mapping the document carries, each entry as supplied. */
 function Entries({ label, entries }: { label: string; entries: Record<string, unknown> | undefined }) {

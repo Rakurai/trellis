@@ -26,6 +26,6 @@ Iterations, not Optimus files.
 ## Iteration fixture
 
 `iteration-more.json` is copied unchanged from `docs/fixtures/caller/` in `github.com/Rakurai/optimus` (main at
-`c0a6aad8fee1712be03a9662efe516b693887344`, 2026-12-28): Optimus's worked two-run Iteration for the caller contract in
+`fdd970f5dd7447d37b8b0b7c393764c4a3045d93`, 2026-12-28): Optimus's worked two-run Iteration for the caller contract in
 `docs/caller-contract.md`. `tests/contract_documents.py` builds the other Iteration, Exploration and History documents
 from the contract's types (`src/clo/models/caller.py`) and the fake `clo` serves them through its `documents` script.
