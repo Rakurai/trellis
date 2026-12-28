@@ -7,8 +7,8 @@ from pathlib import Path
 from branch_support import branch_named, card_with_workflow, create_branch, thread_directories
 from card_support import GOAL, agent_writes, card_arguments, open_card, submit, wait_for_state
 from clo_support import FakeClo, optimize
-from contract_documents import World, script
 from conftest import git, make_project
+from contract_documents import World, script
 from fake_agent import FakeAgent
 from studio_server import Studio
 
