@@ -183,10 +183,9 @@ function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; quest
           </Typography>
         );
       })}
-      {run.state === "running" &&
-        awaited.map(({ question, file }) => (
-          <Typography key={`${question.question_id}\n${file}`} sx={line}>{`${file} · ${question.text}: Pending`}</Typography>
-        ))}
+      {awaited.map(({ question, file }) => (
+        <Typography key={`${question.question_id}\n${file}`} sx={line}>{`${file} · ${question.text}: ${run.state === "running" ? "Pending" : "No answer recorded"}`}</Typography>
+      ))}
       {run.summaries.map((summary) => (
         <Typography key={summary.summary_id} sx={line}>{summaryLine(summary)}</Typography>
       ))}
