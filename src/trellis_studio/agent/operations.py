@@ -55,7 +55,7 @@ class AgentOperations(Protocol):
         """The latest 20 cards of a branch, newest first."""
 
     async def read_card(self, arguments: object) -> OperationResult:
-        """One card by sha, or this branch's open card."""
+        """One card by id, or this branch's open card."""
 
     async def read_file(self, arguments: object) -> OperationResult:
         """One of the three project files at a branch or commit, one page from the offset given."""

@@ -34,6 +34,10 @@ class FakeClo:
             if (program is None or call["program"] == program) and (command is None or call["argv"][:1] == [command])
         ]
 
+    def commands_besides(self, *allowed: str) -> list[str]:
+        """The `clo` commands called that are not among `allowed`, so a test can say which calls are the only ones."""
+        return [str(call["argv"][0]) for call in self.calls("clo") if call["argv"][0] not in allowed]  # type: ignore[index]
+
     def wait_until_holding(self) -> None:
         wait_until((self.directory / "holding").exists, "the fake run to hold")
 

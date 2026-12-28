@@ -172,7 +172,7 @@ def test_the_agent_reads_the_context_the_operator_added(start_server: StartServe
     send(studio.http, "What context is there?")
     reply = agent.reply(2)
 
-    read = reply.call("read_card", {"sha": None})
+    read = reply.call("read_card", {"id": None})
 
     card = read.content["card"]
     assert isinstance(card, dict) and card["context"] == "From the operator"
@@ -236,7 +236,7 @@ def test_the_rows_the_agent_reads_carry_no_value_so_they_can_be_written_back_as_
     reply = agent.reply()
     reply.call("write_card", draft_arguments(rows=None))
 
-    read = reply.call("read_card", {"sha": None})
+    read = reply.call("read_card", {"id": None})
     rows = read.content["card"]["rows"]  # type: ignore[index]
     written_back = reply.call("write_card", draft_arguments(rows=rows))
 

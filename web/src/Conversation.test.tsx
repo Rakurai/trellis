@@ -138,7 +138,7 @@ test.each([
       ...noReply(name),
       "GET /api/project/branches": () => branches,
       [`GET /api/project/branches/${name}/card`]: () => openCardView({ open: card }),
-      [`GET /api/project/branches/${name}/records`]: () => ({ cards: [], next_before: null }),
+      [`GET /api/project/branches/${name}/history`]: () => ({ branch: name, page: 1, next_page: null, items: [] }),
       [`POST /api/project/branches/${name}/card/stop`]: () => null,
     }),
     { path: `/branch/${name}` },

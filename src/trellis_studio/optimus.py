@@ -172,9 +172,7 @@ class Optimus:
             ) from error
         if done.returncode != 0:
             if documented and (document := document_in(done.stderr)) is not None:
-                failure = OptimusFailure(
-                    code=document.code, category=document.category, stage=document.stage, guidance=document.guidance
-                )
+                failure = OptimusFailure.model_validate(document.model_dump(include=set(OptimusFailure.model_fields)))
                 raise StudioError(refusal, document.message, failure)
             reported = error_in(done.stderr)
             kind = (kinds or {}).get(reported.code, refusal) if reported else refusal
@@ -202,16 +200,26 @@ class Optimus:
         except ValueError as error:
             raise StudioError(ErrorKind.RECORD_REFUSED, f"{command[1]} printed no JSON document.") from error
 
-    def history(self, project: Path, branch: str, limit: int, before: str | None) -> Any:
-        """`clo history`: the branch's cards as Optimus returned them."""
-        command = [self._settings.clo, "history", branch, "--limit", str(limit)]
-        if before is not None:
-            command += ["--before", before]
-        return self._document(command, project)
-
     def show(self, project: Path, ref: str, view: str) -> Any:
-        """`clo show`: one view of a record as Optimus returned it."""
+        """`clo show <ref> --view <view>`: one view as Optimus returned it. Only the rubric view is read this way."""
         return self._document([self._settings.clo, "show", ref, "--view", view], project)
+
+    def read_history(self, project: Path, branch: str, page: int) -> Any:
+        """`clo history --request -`: one page of the branch's Iterations and Explorations as Optimus printed it."""
+        return self._contract("history", project, {"branch": branch, "page": page})
+
+    def read_item(self, project: Path, identifier: str) -> Any:
+        """`clo show --request -`: one Iteration or Exploration (or a try, by its own id) as Optimus printed it."""
+        return self._contract("show", project, {"id": identifier})
+
+    def _contract(self, command: str, project: Path, request: Mapping[str, Any]) -> Any:
+        """A read on the caller contract's transport: the request's JSON on standard input, the document on output."""
+        arguments = [self._settings.clo, command, "--request", "-", "--output", "json"]
+        out = self._run(arguments, project, ErrorKind.RECORD_REFUSED, stdin=json.dumps(request), documented=True)
+        try:
+            return json.loads(out)
+        except ValueError as error:
+            raise StudioError(ErrorKind.RECORD_REFUSED, f"{command} printed no JSON document.") from error
 
     def row_kinds(self, project: Path) -> Any:
         """`clo schema row-kinds`: the plugin's row kinds and measurements, exactly as Optimus printed them."""
@@ -235,11 +243,6 @@ class Optimus:
         except ValidationError as error:
             message = "clo validate printed a verdict Trellis cannot read."
             raise StudioError(ErrorKind.RECORD_REFUSED, message) from error
-
-    def evidence(self, project: Path, references: list[Any]) -> Any:
-        """`clo evidence`: where each referenced output's image lies and whether Optimus vouches for it."""
-        command = [self._settings.clo, "evidence", "--request", "-"]
-        return self._document(command, project, json.dumps({"references": references}))
 
     def convert(self, source: Path, output: Path) -> None:
         """A ComfyUI UI export as an API workflow at `output`."""

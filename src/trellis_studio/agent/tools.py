@@ -34,17 +34,15 @@ SERVER = "trellis"
 ALLOWED_TOOLS = [f"mcp__{SERVER}__{name}" for name in OPERATION_NAMES]
 
 _LIST_DESCRIPTION = (
-    "List the latest 20 cards of a branch, newest first, as Optimus's history returns them. Returns {cards: [{sha, "
-    "title, kind, time, measurement_status}], has_older}. A card the history cannot read is listed with its sha and "
-    "a message. A card is one commit Optimus wrote: a change, a project setup or an exploration's start, end or "
-    "adoption."
+    "List the latest cards of a branch, newest first, as Optimus's history returns them. Returns {cards: [{id, kind, "
+    "state, title}], has_older}. A card is an iteration or an exploration. A card the history cannot read is listed "
+    "with its id and a message."
 )
 _READ_DESCRIPTION = (
-    "Read one card by sha, or this branch's open card when sha is null. A card returns {kind: 'card', card: the "
-    "record as Optimus gave it (kind, time, request, hypothesis, intervention, observations, summaries, "
-    "measurement_status, lesson, diff, rubric, outputs: [{output_id, sample_id, media_type, image: {status: "
-    "'available', 'unavailable' or 'unresolved', ...}}]), goal_yaml}. Everything is as Optimus recorded it; Trellis "
-    "judges nothing. A card Optimus refuses is refused in its words. The open card returns {kind: "
+    "Read one card by id, or this branch's open card when id is null. A card returns {kind: 'card', card: the "
+    "iteration or exploration document as Optimus gave it (state, phase, request, change, runs with samples, answers "
+    "and summaries, assessments, error, and for an exploration its tries)}. Everything is as Optimus recorded it; "
+    "Trellis judges nothing. An id Optimus refuses is refused in its words. The open card returns {kind: "
     "'open_card', card: {kind ('change' or 'experiment'), change, context, sample_count (or null), goal "
     "(experiment only), files, rows: [{question_id, kind_id, text, every_image}] (a change's questions, which the "
     "operator may edit; a row has no value), "
@@ -58,8 +56,8 @@ _FILE_DESCRIPTION = (
     "with offset set to next_offset until it is null."
 )
 _IMAGE_DESCRIPTION = (
-    "Look at one output image of a card, exactly as stored. Returns {kind: 'image', sha, n, media_type, size_bytes} "
-    "beside the image."
+    "Look at one file of an iteration, exactly as stored, counting from 0 across its runs and their samples in "
+    "document order. Returns {kind: 'image', id, n, path, media_type, size_bytes} beside the image."
 )
 _ATTACHMENT_DESCRIPTION = (
     "Read an uploaded file by id. An image returns {kind: 'image', ...} beside the picture. Text returns {kind: "

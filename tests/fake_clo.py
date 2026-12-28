@@ -7,19 +7,18 @@ commits look (trailers, a `clo-metrics` block, `clo/output/<run>/<exp>/<attempt>
     clo start --platform comfy-opt --project NAME
     clo optimize --branch B [--experiment] [--instruction TEXT] [--file DEST=SOURCE]... -o json
     clo integrate --branch B --into main --message TEXT -o json
-    clo history [BRANCH] [--limit N] [--before COMMIT] -o json
-    clo show REF [--view record|diff|rubric] -o json
+    clo show REF --view rubric -o json
+    clo history --project DIR --request FILE|- --output json     the contract's History (see "Documents")
+    clo show --project DIR --request FILE|- --output json        the contract's Iteration or Exploration
     clo schema row-kinds|plugin -o json
     clo validate OPERATION --request FILE|- -o json
     clo change --request FILE|- -o json
-    clo evidence --request FILE|- -o json
     comfy-opt import UI.json --output FILE
 
-`history` and `show` replay `tests/fixtures/caller` and do no Git work; `script.json` can replace what they return.
-Each commit `optimize` makes also leaves a change record in `$FAKE_CLO_DIR/made.json`, which `show` answers and
-`evidence` resolves against the image `optimize` wrote, the way Optimus does with its own layout. `history` does not
-list those commits. A refusal is the contract's error document, so a step's `fail` may name `category`, `stage`,
-`guidance`, `details` and `last_durable` as well as `code` and `message`.
+`history` and `show` do no Git work. Each commit `optimize` makes also leaves its Iteration document in
+`$FAKE_CLO_DIR/made.json`, which the contract's `history` and `show` answer.
+A refusal is the contract's error document, so a step's `fail` may name `category`, `stage`, `guidance`,
+`details` and `last_durable` as well as `code` and `message`.
 
 `change` logs its request, then follows the `change` script, a list of steps run in order: `{"do": "commit"}` (the
 default) makes one change commit on the request's branch and prints the contract's `result-change.json` for it,
@@ -27,6 +26,16 @@ default) makes one change commit on the request's branch and prints the contract
 `{"do": "fail", "code": ..., "message": ...}` prints the error document with whatever else the step names (`category`,
 `stage`, `guidance`, `lesson`, `details`, `last_durable`) and exits as its category says. `schema plugin` answers
 `tests/fixtures/plugin/description.json`.
+
+Documents. A call that names `--request` is the caller contract's transport. `history` takes `{"branch", "page"}` and
+`show` takes `{"id"}`; the fake answers them from the `documents` script, which holds `branches` (a branch to its items,
+newest first, each an Iteration or an Exploration as the contract spells them), an optional `page_size` (default 20) and
+an optional `errors` (a branch name or an item id to the Error document that call prints on stderr, exit 1). `show`
+finds an item by its id among the items, the tries of each exploration and the exploration's baseline owner. With no
+`documents` script, or for a branch the script does not name, the items are the iterations `optimize` and `change`
+made on it (see `iteration_document`), newest first; a branch Git does not know is refused with `NOT_FOUND`.
+`show REF --view rubric` (the change draft's read) answers the rubric fixture for a
+branch, or what `script.json` `show` maps to it.
 
 Everything else exits 64. `$FAKE_CLO_DIR` holds `script.json`, which says what each command does, and receives
 `calls.jsonl`, one line per call. The `optimize` script is a list of steps run in order:
@@ -37,11 +46,7 @@ Everything else exits 64. `$FAKE_CLO_DIR` holds `script.json`, which says what e
     {"do": "hold"}                                  write `holding`, wait for SIGINT (exit 130) or a `release` file
 
 With no script, `optimize` makes one commit. Other keys: `stdout` (printed after the steps), `start`, `import` and
-`integrate`, each `{"fail": {"code": ..., "message": ...}}` to refuse. `evidence` answers a record's outputs:
-`{"fail": ...}` refuses the request, `{"results": [...]}` replaces the results, and
-`{"<output_id>": {"outcome": ..., "path": ...}}` settles one output. With no script, a commit this fake made is
-checked against its image on disk (`ok`, `missing` or `mismatched`) and any other commit reports `missing`, as a clone
-with no local outputs does.
+`integrate`, each `{"fail": {"code": ..., "message": ...}}` to refuse.
 """
 
 import fcntl
@@ -239,39 +244,64 @@ IMAGE = "outputs/replica-0/9-0/image.png"
 
 def made_records() -> dict[str, Any]:
     file = control() / "made.json"
-    return json.loads(file.read_text()) if file.is_file() else {"records": {}, "evidence": {}}
+    return json.loads(file.read_text()) if file.is_file() else {}
 
 
-def register(sha: str, branch: str, instruction: str, step: dict[str, Any], output_dir: str | None) -> None:
-    """The change record `show` returns for a commit this fake made, and where its image is, for `evidence`."""
+def register(sha: str, branch: str, instruction: str, output_dir: str | None) -> None:
+    """The Iteration document the contract's `history` and `show` return for a commit this fake made."""
+    if output_dir is None:
+        return
     made = made_records()
-    digest = "sha256:" + hashlib.sha256(PNG).hexdigest()
-    outputs = [] if output_dir is None else [
-        {
-            "output_id": "output-1",
-            "sample_id": "sample-1",
-            "media_type": "image/png",
-            "evidence": {"path": IMAGE, "media_type": "image/png", "digest": digest},
-        }
-    ]
-    made["records"][sha] = {
-        "kind": "change",
-        "commit": sha,
-        "parents": [git("rev-parse", f"{sha}^")],
-        "time": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "branch": branch,
-        "try_id": f"try-{len(made['records']) + 1}",
-        "request": {"instruction": instruction},
-        "execution_id": f"exec-{len(made['records']) + 1}",
-        "outputs": outputs,
-        "observations": [],
-        "summaries": [],
-        "measurement_status": "unscored" if step.get("outcome") == "unscored" else "measured",
-        "lesson": "fake lesson",
-    }
-    if output_dir is not None:
-        made["evidence"][sha] = f"clo/output/{output_dir}"
+    document = iteration_document(sha, branch, instruction, output_dir)
+    made.setdefault("iterations", {}).setdefault(branch, []).append(document)
     (control() / "made.json").write_text(json.dumps(made))
+
+
+def iteration_document(sha: str, branch: str, instruction: str, output_dir: str) -> dict[str, Any]:
+    """The caller contract's finished Iteration for one commit this fake made: one run, one sample, the one image
+    `optimize` wrote under `clo/output/<output_dir>`."""
+    directory = Path.cwd() / "clo/output" / output_dir
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    run = {
+        "id": "r1",
+        "state": "finished",
+        "phase": "recording",
+        "output_dir": str(directory),
+        "requested": 1,
+        "realized": 1,
+        "file_count": 1,
+        "samples": [{"number": 1, "files": [IMAGE], "settings": {}}],
+        "answers": [],
+        "summaries": [],
+        "usage": [],
+        "error": None,
+    }
+    return {
+        "branch": branch,
+        "context": "",
+        "questions": [],
+        "summaries": [],
+        "sample_count": 1,
+        "inputs": {},
+        "controls": {},
+        "id": f"made-{sha[:7]}",
+        "kind": "iteration",
+        "previous": None,
+        "state": "finished",
+        "started_at": now,
+        "ended_at": now,
+        "phase": "recording",
+        "request": instruction or None,
+        "change": None,
+        "repairs": [],
+        "artifact": None,
+        "plugin": {"plugin": "fake", "revision": "0"},
+        "runs": [run],
+        "usage": [],
+        "lesson": None,
+        "error": None,
+        "actions": ["branch", "integrate", "run"],
+    }
 
 
 def take_lock() -> int | None:
@@ -316,7 +346,7 @@ def optimize(arguments: list[str]) -> int:
                 message, output_dir = card_message(branch, step, instruction)
                 sha = commit(branch, message, contents)
                 if step["do"] != "abandon":
-                    register(sha, branch, instruction, step, output_dir)
+                    register(sha, branch, instruction, output_dir)
                 contents = {}
                 if step["do"] == "commit":
                     instruction = ""
@@ -355,7 +385,7 @@ def change(arguments: list[str]) -> int:
             case _:
                 message, output_dir = card_message(branch, step, instruction)
                 made = commit(branch, message, {})
-                register(made, branch, instruction, step, output_dir)
+                register(made, branch, instruction, output_dir)
     document = {**fixture("result-change.json"), "branch": branch, "pinned_revision": pinned, "commit": made}
     sys.stdout.write(json.dumps(document, indent=2) + "\n")
     return 0
@@ -404,15 +434,6 @@ def start(arguments: list[str]) -> int:
 FIXTURES = Path(__file__).parent / "fixtures" / "caller"
 PLUGIN_FIXTURES = Path(__file__).parent / "fixtures" / "plugin"
 SETUP_COMMIT = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
-RECORDS = {
-    SETUP_COMMIT: "record-project-setup.json",
-    "5c7e9a1b3d5f70829a4c6e8f0b2d4f6a8c0e1b3d": "record-change.json",
-    "d3f5a7c9e1b3455d7f9b1d3f5a7c9e1b3c4e6a8c": "record-optimization-try.json",
-    "opt-4": "optimization-record.json",
-    "optimize/opt-4": "optimization-record.json",
-}
-
-
 def fixture(name: str) -> Any:
     return json.loads((FIXTURES / name).read_text())
 
@@ -428,62 +449,96 @@ def positional(arguments: list[str]) -> str | None:
     return None
 
 
-def history(arguments: list[str]) -> int:
-    """`clo history [BRANCH] [--limit N] [--before COMMIT] -o json`, paged as the contract spells: a page is oldest
-    first, `next_before` names its oldest card and is present only when older cards remain. `script.json` `history`
-    replaces the list (a document, or `{"fail": ...}`)."""
-    values, _, _ = options(arguments)
-    log_call("clo", arguments, {})
-    scripted = script().get("history")
-    if (refusal := failure(scripted)) is not None:
+
+def read_request(values: dict[str, str]) -> Any:
+    source = values["request"]
+    return json.loads(sys.stdin.read() if source == "-" else Path(source).read_text())
+
+
+def documents() -> dict[str, Any]:
+    found: dict[str, Any] = script().get("documents", {})
+    return found
+
+
+def contract_error(code: str, **document: Any) -> int:
+    """The contract's Error document on stderr: `code`, `message` and the item it names, with exit 1."""
+    sys.stderr.write(json.dumps({"fields": [], **{"code": code, **document}}) + "\n")
+    return 1
+
+
+def scripted_error(key: str) -> int | None:
+    found = documents().get("errors", {}).get(key)
+    return None if found is None else contract_error(**found)
+
+
+def contract_history(arguments: list[str], values: dict[str, str]) -> int:
+    request = read_request(values)
+    log_call("clo", arguments, {}, request)
+    if (refusal := scripted_error(request["branch"])) is not None:
         return refusal
-    result = dict(scripted) if scripted else fixture("history-cards.json")
-    cards = list(result["cards"])
-    if "before" in values:
-        commits = [card.get("commit") for card in cards]
-        if values["before"] not in commits:
-            return refuse("REVISION_NOT_FOUND", f"No commit {values['before']} on the branch.")
-        cards = cards[: commits.index(values["before"])]
-    older = False
-    if "limit" in values and len(cards) > int(values["limit"]):
-        older = True
-        cards = cards[len(cards) - int(values["limit"]) :]
-    result = {key: value for key, value in result.items() if key != "next_before"}
-    result["cards"] = cards
-    if older:
-        result["next_before"] = cards[0]["commit"]
+    branches = documents().get("branches", {})
+    if request["branch"] in branches:
+        items = branches[request["branch"]]
+    elif branch_exists(request["branch"]):
+        items = list(reversed(made_records().get("iterations", {}).get(request["branch"], [])))
+    else:
+        return contract_error("NOT_FOUND", message=f"No branch {request['branch']}.")
+    size = int(documents().get("page_size", 20))
+    page = int(request.get("page", 1))
+    shown = items[(page - 1) * size : page * size]
+    more = len(items) > page * size
+    result = {"branch": request["branch"], "page": page, "next_page": page + 1 if more else None, "items": shown}
     sys.stdout.write(json.dumps(result, indent=2) + "\n")
     return 0
 
 
-def show(arguments: list[str]) -> int:
-    """`clo show REF [--view record|diff|rubric] -o json`. `script.json` `show` maps a ref to a view to the view's
-    value or `{"fail": ...}`; the fixtures answer the commits and optimization `opt-4` they hold and Optimus refuses any
-    other. The `optimization-record.json` fixture is hand-assembled, as `tests/fixtures/caller/README.md` records."""
+def find_item(identifier: str) -> Any:
+    made = list(made_records().get("iterations", {}).values())
+    for items in [*documents().get("branches", {}).values(), *made]:
+        for item in items:
+            if item["id"] == identifier:
+                return item
+            for member in item.get("tries", []):
+                if member["id"] == identifier:
+                    return member
+    return None
+
+
+def contract_show(arguments: list[str], values: dict[str, str]) -> int:
+    request = read_request(values)
+    log_call("clo", arguments, {}, request)
+    if (refusal := scripted_error(request["id"])) is not None:
+        return refusal
+    item = find_item(request["id"])
+    if item is None:
+        return contract_error("NOT_FOUND", message=f"No item {request['id']}.")
+    sys.stdout.write(json.dumps(item, indent=2) + "\n")
+    return 0
+
+
+def history(arguments: list[str]) -> int:
+    """`clo history --request FILE|- --output json`, the contract's History."""
     values, _, _ = options(arguments)
-    ref, view = positional(arguments[1:]), values.get("view", "record")
+    return contract_history(arguments, values)
+
+
+def show(arguments: list[str]) -> int:
+    """`clo show --request FILE|-` is the contract's `show`. `clo show BRANCH --view rubric -o json` answers the rubric:
+    `script.json` `show` maps a ref to a view to the view's value or `{"fail": ...}`, and a branch gets the fixture."""
+    values, _, _ = options(arguments)
+    if "request" in values:
+        return contract_show(arguments, values)
+    ref, view = positional(arguments[1:]), values.get("view", "rubric")
     log_call("clo", arguments, {})
     scripted = script().get("show", {}).get(ref, {}).get(view)
     if (refusal := failure(scripted)) is not None:
         return refusal
-    made = made_records()["records"].get(ref)
     if scripted is not None:
         body = scripted
-    elif made is not None:
-        diff = {"against": made["parents"][0], "paths": [], "patch": ""}
-        body = {"record": made, "rubric": fixture("rubric.json"), "diff": diff}[view]
     elif view == "rubric" and branch_exists(ref):
         body = fixture("rubric.json")
-    elif ref not in RECORDS:
-        return refuse("NOT_A_RECORD", f"{ref} is not a commit Optimus wrote.")
-    elif view == "record":
-        body = fixture(RECORDS[ref])
-    elif view == "rubric":
-        body = fixture("rubric.json")
-    elif view == "diff":
-        body = {"against": SETUP_COMMIT, "paths": ["workflow.json"], "patch": "-seed 1\n+seed 2\n"}
     else:
-        return refuse("FIELD_VALUE", f"Unsupported view {view}.")
+        return refuse("NOT_A_RECORD", f"{ref} is not a branch Optimus knows.")
     sys.stdout.write(json.dumps({"operation": "show", "disposition": "succeeded", view: body}, indent=2) + "\n")
     return 0
 
@@ -540,45 +595,6 @@ def validate(arguments: list[str]) -> int:
     return 0
 
 
-def evidence_result(reference: dict[str, Any], root: str | None) -> dict[str, Any]:
-    """What Optimus reports for one reference of a commit this fake made: its image is `ok` where it lies, `missing`
-    when it is gone and `mismatched` when its bytes are no longer the recorded digest."""
-    named = reference["evidence"]
-    result: dict[str, Any] = {"media_type": named["media_type"], "digest": named["digest"]}
-    path = None if root is None else Path(root) / named["path"]
-    if path is None or not path.is_file():
-        return {"outcome": "missing", **result}
-    matches = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest() == named["digest"]
-    return {"outcome": "ok" if matches else "mismatched", "path": str(path), **result}
-
-
-def evidence(arguments: list[str]) -> int:
-    """`clo evidence --request FILE|- -o json`: one result per reference, in request order."""
-    values, _, _ = options(arguments)
-    source = values["request"]
-    request = json.loads(sys.stdin.read() if source == "-" else Path(source).read_text())
-    log_call("clo", arguments, {}, request)
-    scripted = script().get("evidence", {})
-    if (refusal := failure(scripted)) is not None:
-        return refusal
-    references = request["references"]
-    for index, reference in enumerate(references):
-        named = reference["evidence"]["path"]
-        if named.startswith("/") or ".." in Path(named).parts:
-            return refuse("FIELD_VALUE", f"references[{index}].evidence.path leaves the evidence location.")
-    if "results" in scripted:
-        results = scripted["results"]
-    else:
-        made = made_records()["evidence"]
-        results = []
-        for reference in references:
-            computed = evidence_result(reference, made.get(reference["identity"].get("commit")))
-            results.append({**computed, **scripted.get(reference["identity"].get("output_id"), {})})
-    document = {"operation": "evidence", "disposition": "succeeded", "results": results}
-    sys.stdout.write(json.dumps(document, indent=2) + "\n")
-    return 0
-
-
 def import_workflow(arguments: list[str]) -> int:
     values, _, _ = options(arguments)
     log_call("comfy-opt", arguments, {})
@@ -597,7 +613,6 @@ COMMANDS = {
     ("clo", "show"): show,
     ("clo", "schema"): schema,
     ("clo", "validate"): validate,
-    ("clo", "evidence"): evidence,
     ("comfy-opt", "import"): import_workflow,
 }
 

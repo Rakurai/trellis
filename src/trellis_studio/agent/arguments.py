@@ -24,11 +24,11 @@ class ListCardsArguments(_Arguments):
 
 
 class ReadCardArguments(_Arguments):
-    sha: str | None = Field(description="The card's sha, as list_cards gives it. Null reads this branch's open card.")
+    id: str | None = Field(description="The card's id, as list_cards gives it. Null reads this branch's open card.")
 
 
 class ReadFileArguments(_Arguments):
-    rev: str = Field(description="A branch name or a card's sha.")
+    rev: str = Field(description="A branch name or a Git commit.")
     path: Literal["workflow.json", "goal.yaml", "clo/policy.yaml"] = Field(description="The file to read.")
     offset: int | None = Field(
         ge=0, description="The character to start from: null for the start, else the next_offset an earlier page gave."
@@ -36,8 +36,10 @@ class ReadFileArguments(_Arguments):
 
 
 class ReadImageArguments(_Arguments):
-    sha: str = Field(description="The card's sha.")
-    n: int = Field(ge=0, description="Which output's image, counting from 0 in the order read_card lists the outputs.")
+    id: str = Field(description="The iteration's id.")
+    n: int = Field(
+        ge=0, description="Which file, counting from 0 across the iteration's runs and their samples in document order."
+    )
 
 
 class ReadAttachmentArguments(_Arguments):

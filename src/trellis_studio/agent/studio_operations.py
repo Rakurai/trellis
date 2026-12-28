@@ -9,6 +9,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -37,9 +38,10 @@ from trellis_studio.agent.operations import (
 from trellis_studio.attachments import Attachments
 from trellis_studio.branches import Branches
 from trellis_studio.errors import StudioError
+from trellis_studio.iteration_documents import Exploration, Iteration, Unreadable
+from trellis_studio.iterations import Iterations
 from trellis_studio.open_card import CardRefused, FileRef, OpenCard, OpenCards, RowEdit
 from trellis_studio.project_git import ProjectGit
-from trellis_studio.records import Records, UnreadableRecord, card_title
 
 logger = logging.getLogger("trellis_studio")
 
@@ -59,6 +61,17 @@ def _agent_view(card: OpenCard) -> dict[str, object]:
     if view.get("rows") is not None:
         view["rows"] = [{k: v for k, v in row.items() if k != "value"} for row in view["rows"]]
     return view
+
+
+def _listed(item: Iteration | Exploration | Unreadable) -> dict[str, object]:
+    if isinstance(item, Unreadable):
+        return {"id": item.id, "message": item.message}
+    if isinstance(item, Exploration):
+        title = f"Exploration {item.id}"
+    else:
+        first = (item.request or "").strip().splitlines()
+        title = first[0] if first else f"Iteration {item.id}"
+    return {"id": item.id, "kind": item.kind, "state": item.state, "title": title}
 
 
 def _page(name: str, text: str, offset: int | None) -> OperationResult:
@@ -83,14 +96,14 @@ class StudioOperations:
         branch: str,
         branches: Branches,
         git: ProjectGit,
-        records: Records,
+        iterations: Iterations,
         open_cards: OpenCards,
         attachments: Attachments,
     ) -> None:
         self._branch = branch
         self._branches = branches
         self._git = git
-        self._records = records
+        self._iterations = iterations
         self._open_cards = open_cards
         self._attachments = attachments
         self._ended = False
@@ -156,33 +169,21 @@ class StudioOperations:
     async def _list(self, wanted: ListCardsArguments) -> OperationResult:
         branch = wanted.branch or self._branch
         self._branches.require(branch)
-        page = await asyncio.to_thread(self._records.page, branch, None, 20)
-        listing = [
-            {"sha": c.commit, "message": c.message}
-            if isinstance(c, UnreadableRecord)
-            else {
-                "sha": c.commit,
-                "title": card_title(c.commit, c.kind, c.request, c.optimization_id, c.project_name),
-                "kind": c.kind,
-                "time": c.time.isoformat(),
-                "measurement_status": c.measurement_status,
-            }
-            for c in reversed(page.cards)
-        ]
-        return _done(
-            {"kind": "cards", "branch": branch, "cards": listing, "has_older": page.next_before is not None}
-        )
+        page = await asyncio.to_thread(self._iterations.page, branch, 1)
+        listing = [_listed(item) for item in page.items]
+        return _done({"kind": "cards", "branch": branch, "cards": listing, "has_older": page.next_page is not None})
 
     async def _read_card(self, wanted: ReadCardArguments) -> OperationResult:
-        if wanted.sha is None:
+        if wanted.id is None:
             card = await asyncio.to_thread(self._open_cards.view, self._branch)
             if card is None:
                 source = self._branches.integrates(self._branch)
                 return _done({"kind": "none", **({} if source is None else {"integrates": source.model_dump()})})
             return _done({"kind": "open_card", "card": _agent_view(card)})
-        detail = await asyncio.to_thread(self._records.detail, wanted.sha)
-        goal = await asyncio.to_thread(self._git.file, wanted.sha, "goal.yaml")
-        return _done({"kind": "card", "card": detail.model_dump(mode="json"), "goal_yaml": goal})
+        item = await asyncio.to_thread(self._iterations.item, wanted.id)
+        if isinstance(item, Unreadable):
+            return refused(Refusal.REFUSED, f"{wanted.id} cannot be read: {item.message}")
+        return _done({"kind": "card", "card": item.model_dump(mode="json")})
 
     async def _read_file(self, wanted: ReadFileArguments) -> OperationResult:
         rev = wanted.rev if _SHA.fullmatch(wanted.rev) else f"refs/heads/{wanted.rev}"
@@ -197,15 +198,23 @@ class StudioOperations:
         return _done({"kind": "file", "rev": wanted.rev, "path": wanted.path, **page.content})
 
     async def _read_image(self, wanted: ReadImageArguments) -> OperationResult:
-        detail = await asyncio.to_thread(self._records.detail, wanted.sha)
-        if not 0 <= wanted.n < len(detail.outputs):
-            return refused(Refusal.NOT_FOUND, f"{wanted.sha} has no output number {wanted.n}.")
-        output_id = detail.outputs[wanted.n].output_id
-        content, media_type = await asyncio.to_thread(self._records.image, wanted.sha, output_id)
+        item = await asyncio.to_thread(self._iterations.item, wanted.id)
+        if isinstance(item, Unreadable):
+            return refused(Refusal.REFUSED, f"{wanted.id} cannot be read: {item.message}")
+        if isinstance(item, Exploration):
+            return refused(Refusal.INVALID_INPUT, f"{wanted.id} is an exploration. Ask for one of its tries by id.")
+        files = [
+            str(Path(run.output_dir) / name) for run in item.runs for sample in run.samples for name in sample.files
+        ]
+        if not 0 <= wanted.n < len(files):
+            return refused(Refusal.NOT_FOUND, f"{wanted.id} has no file number {wanted.n}.")
+        path = files[wanted.n]
+        content, media_type = await asyncio.to_thread(self._iterations.file, wanted.id, path)
         description: dict[str, object] = {
             "kind": "image",
-            "sha": wanted.sha,
+            "id": wanted.id,
             "n": wanted.n,
+            "path": path,
             "media_type": media_type,
             "size_bytes": len(content),
         }

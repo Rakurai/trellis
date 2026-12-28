@@ -23,6 +23,8 @@ from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments, AttachmentView
 from trellis_studio.branches import Branches, BranchView, RunningView, Threads
 from trellis_studio.errors import ErrorBody, ErrorKind, ErrorResponse, StudioError
+from trellis_studio.iteration_documents import Exploration, HistoryPage, Iteration, Unreadable
+from trellis_studio.iterations import Iterations
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.lifecycle import Lifecycle
 from trellis_studio.loopback import LoopbackOnlyMiddleware
@@ -30,7 +32,6 @@ from trellis_studio.open_card import DraftEdit, OpenCard, OpenCards, Verdict
 from trellis_studio.optimus import Optimus, RunResult
 from trellis_studio.project_git import ProjectGit
 from trellis_studio.project_store import HeldProject, ProjectView, create_project, open_project, state_directory
-from trellis_studio.records import ExplorationDetail, RecordDetail, RecordPage, Records
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.thread import MessageAccepted, StopAccepted, ThreadView
 from trellis_studio.watcher import Events, stream, watch
@@ -150,7 +151,7 @@ class _Project:
     events: Events
     branches: Branches
     git: ProjectGit
-    records: Records
+    iterations: Iterations
     lifecycle: Lifecycle
     attachments: Attachments
     open_cards: OpenCards
@@ -182,13 +183,13 @@ def create_app(
         events = Events()
         branches = Branches(path, state / "threads")
         git = ProjectGit(path)
-        records = Records(optimus, path)
+        iterations = Iterations(optimus, path)
         attachments = Attachments(state / "attachments", optimus)
         open_cards = OpenCards(path, branches, git, attachments, optimus, lambda: events.publish("branches", {}))
         open_cards.adopt()
 
         def operations(branch: str) -> Callable[[], StudioOperations]:
-            return lambda: StudioOperations(branch, branches, git, records, open_cards, attachments)
+            return lambda: StudioOperations(branch, branches, git, iterations, open_cards, attachments)
 
         def thread_changed(branch: str, revision: int) -> None:
             events.publish("thread", ThreadChangedEvent(branch=branch, revision=revision).model_dump())
@@ -202,9 +203,9 @@ def create_app(
 
         threads = Threads(branches, state / "agent", agent, operations, thread_changed)
         open_cards.watch_replies(threads.replying)
-        lifecycle = Lifecycle(path, branches, git, records, open_cards, optimus)
+        lifecycle = Lifecycle(path, branches, git, iterations, open_cards, optimus)
         return _Project(
-            held, events, branches, git, records, lifecycle, attachments, open_cards, threads, observe
+            held, events, branches, git, iterations, lifecycle, attachments, open_cards, threads, observe
         )
 
     @asynccontextmanager
@@ -279,7 +280,10 @@ def create_app(
         if error.optimus is None:
             status = _STATUS[error.kind]
         else:
-            status = _OPTIMUS_STATUS.get(error.optimus.category, _OTHER_OPTIMUS_STATUS)
+            # An error document without a category is the caller contract's: its code says what went wrong, and
+            # every one of them refuses the request.
+            fallback = _OTHER_OPTIMUS_STATUS if error.optimus.category else 422
+            status = _OPTIMUS_STATUS.get(error.optimus.category, fallback)
         return JSONResponse(body.model_dump(mode="json", exclude_none=True), status_code=status)
 
     @app.get("/api/studio")
@@ -434,44 +438,37 @@ def create_app(
         return await asyncio.to_thread(known(branch).open_cards.validate, branch)
 
     @app.get(
-        "/api/project/branches/{branch:path}/records",
-        responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True
-        ),
-    )
-    async def branch_records(
-        branch: str, before: str | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 20
-    ) -> RecordPage:
-        found = known(branch)
-        return await asyncio.to_thread(found.records.page, branch, before, limit)
-
-    @app.get(
-        "/api/project/records/{commit}",
+        "/api/project/branches/{branch:path}/history",
+        response_model_exclude_unset=True,
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
     )
-    async def record(commit: str) -> RecordDetail:
-        return await asyncio.to_thread(open_project_parts().records.detail, commit)
+    async def branch_history(branch: str, page: Annotated[int, Query(ge=1)] = 1) -> HistoryPage:
+        """One page of the branch's Iterations and Explorations, newest first as Optimus orders them."""
+        return await asyncio.to_thread(open_project_parts().iterations.page, branch, page)
 
     @app.get(
-        "/api/project/records/{commit}/outputs/{output_id}/image",
+        "/api/project/items/{identifier}",
+        response_model_exclude_unset=True,
+        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
+    )
+    async def item(identifier: str) -> Iteration | Exploration | Unreadable:
+        """One Iteration or Exploration, or an Exploration's try by its own id."""
+        return await asyncio.to_thread(open_project_parts().iterations.item, identifier)
+
+    @app.get(
+        "/api/project/items/{identifier}/file",
         response_class=Response,
         responses={
-            200: {"content": {"image/*": {}}},
+            200: {"content": {"*/*": {}}},
             **_declared_failures(
                 ErrorKind.NO_PROJECT_OPEN, ErrorKind.OUTPUT_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True
             ),
         },
     )
-    async def record_image(commit: str, output_id: str) -> Response:
-        content, media_type = await asyncio.to_thread(open_project_parts().records.image, commit, output_id)
+    async def item_file(identifier: str, path: str) -> Response:
+        """A file inside one of the item's runs' output directories, or its artifact; anything else is refused."""
+        content, media_type = await asyncio.to_thread(open_project_parts().iterations.file, identifier, path)
         return Response(content, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})
-
-    @app.get(
-        "/api/project/explorations/{optimization_id}",
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
-    )
-    async def exploration(optimization_id: str) -> ExplorationDetail:
-        return await asyncio.to_thread(open_project_parts().records.exploration, optimization_id)
 
     @app.post(
         "/api/project/branches/{branch:path}/card/submit",

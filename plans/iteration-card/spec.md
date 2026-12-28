@@ -15,6 +15,7 @@
 - The loopback file route serves only paths inside a run's `output_dir` or the iteration's `artifact`, resolved so `..` and symlinks cannot leave them (PRD P4).
 - The agent's read tools in `src/trellis_studio/agent` move to the same reader.
 - Delete the earlier shapes and the evidence path once nothing reads them.
+- A card carries no commit, so the card menu's branch and integrate actions leave it. Creating a branch from a commit and Approve keep working without the earlier shapes; `plans/iteration-card/notes.md` records how, and `s-project` rebuilds them on Optimus's own branch actions.
 
 ## Constraints
 
@@ -23,4 +24,4 @@
 
 ## Unresolved
 
-None blocks the slice. Open to slice design: whether the single slice is too large and splits into a card with its phases and failure, then samples, files, answers and extra runs.
+None blocks the slice. Slice design kept the slice whole: the card, the file route and the agent tools share one reader and one file guard.
