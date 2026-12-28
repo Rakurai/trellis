@@ -20,6 +20,7 @@ from trellis_studio.agent.operations import (
     LIST_CARDS,
     READ_ATTACHMENT,
     READ_CARD,
+    READ_FORM,
     READ_IMAGE,
     READ_WORKFLOW,
     WRITE_CARD,
@@ -46,6 +47,9 @@ class RecordingOperations:
 
     async def list_cards(self, arguments: object) -> OperationResult:
         return await self._answer(LIST_CARDS, arguments, {"cards": []})
+
+    async def read_form(self, arguments: object) -> OperationResult:
+        return await self._answer(READ_FORM, arguments, {"action": "explore"})
 
     async def read_card(self, arguments: object) -> OperationResult:
         return await self._answer(READ_CARD, arguments, {"kind": "none"})
@@ -112,20 +116,23 @@ def test_a_tool_call_runs_the_operation_with_the_agents_arguments_and_returns_it
         "files": [{"attachment_id": "a" * 32, "input": "reference_image"}],
     }
 
-    written, listed, read = calls(
+    written, listed, form, read = calls(
         operations,
         (WRITE_CARD, arguments),
         (LIST_CARDS, {"branch": None}),
+        (READ_FORM, {"action": "explore"}),
         (READ_ATTACHMENT, {"id": "b" * 32, "offset": None}),
     )
 
     assert operations.calls == [
         (WRITE_CARD, arguments),
         (LIST_CARDS, {"branch": None}),
+        (READ_FORM, {"action": "explore"}),
         (READ_ATTACHMENT, {"id": "b" * 32, "offset": None}),
     ]
     assert written.is_error is False and json.loads(text_of(written)) == {"kind": "written", "state": "draft"}
     assert json.loads(text_of(listed)) == {"cards": []}
+    assert json.loads(text_of(form)) == {"action": "explore"}
     assert read.is_error is True
     assert json.loads(text_of(read)) == {"kind": "refused", "reason": "not_found", "message": "No such attachment."}
 

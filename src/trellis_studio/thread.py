@@ -119,21 +119,14 @@ class ParentLink(BaseModel):
     count: int
 
 
-class Integrates(BaseModel):
-    sha: str
-    title: str
-
-
 class ThreadRecord(BaseModel):
     """The stored identity of a branch's thread and of its agent session."""
 
-    format: Literal[1]
     thread_id: str
     branch: str
     session_id: str
     session_established: bool
     parent: ParentLink | None = None
-    integrates: Integrates | None = None
     deleted: bool = False
     """The branch is gone, but a child still reads this conversation, so its files stay until the last child goes."""
 
@@ -329,16 +322,14 @@ def read_prefix(directory: Path, count: int) -> PrefixHeld:
 
 
 def new_record(
-    thread_id: str, branch: str, parent: ParentLink | None = None, integrates: Integrates | None = None
+    thread_id: str, branch: str, parent: ParentLink | None = None
 ) -> ThreadRecord:
     return ThreadRecord(
-        format=1,
         thread_id=thread_id,
         branch=branch,
         session_id=str(uuid.uuid4()),
         session_established=False,
         parent=parent,
-        integrates=integrates,
     )
 
 

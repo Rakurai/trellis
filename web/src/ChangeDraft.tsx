@@ -160,6 +160,9 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
 
   return (
     <Box onDragOver={(event) => event.preventDefault()} onDrop={drop} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+      {declared.data && Object.keys(declared.data.limits).length > 0 && (
+        <Typography sx={quiet}>Limits · {Object.entries(declared.data.limits).map(([key, value]) => `${key.replaceAll("_", " ")} ${String(value)}`).join(" · ")}</Typography>
+      )}
       {exploring ? (
         <>
           <TextField

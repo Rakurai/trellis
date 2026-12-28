@@ -183,7 +183,7 @@ class OpenCards:
         self,
         branch: str,
         change: str,
-        files: list[FileRef],
+        files: list[FileRef] | None,
         context: str = "",
         sample_count: int | None = None,
         questions: list[dict[str, Any]] | None = None,
@@ -203,7 +203,7 @@ class OpenCards:
         Refusals say what to change."""
         self._branches.require(branch)
         try:
-            self._check_files(files)
+            self._check_files(files or [])
         except StudioError:
             raise CardRefused("An attachment named in files does not exist. Use an id from the message.") from None
         with self._changing:
@@ -227,7 +227,7 @@ class OpenCards:
                 objective=base.objective if objective is None else objective,
                 context=context or base.context,
                 sample_count=sample_count if sample_count is not None else base.sample_count,
-                files=files,
+                files=base.files if files is None else files,
                 questions=base.questions if questions is None else questions,
                 summaries=base.summaries if summaries is None else summaries,
                 controls=base.controls if controls is None else controls,
@@ -349,7 +349,7 @@ class OpenCards:
         """Status reports a change or optimize running on `branch`: clear the draft this process sent, so a restart
         cannot send it twice. A run started elsewhere has no local send and leaves the draft alone."""
         with self._changing:
-            if branch not in self._sending:
+            if branch not in self._sending or not self._file(branch).exists():
                 return
             self._file(branch).unlink(missing_ok=True)
         self._publish()

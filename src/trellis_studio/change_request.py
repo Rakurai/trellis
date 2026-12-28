@@ -5,7 +5,7 @@ The form's `inputs` say which file inputs take several paths. Nothing here runs 
 
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 
 class DraftFile(Protocol):
@@ -22,7 +22,7 @@ class Draft(Protocol):
     controls: dict[str, Any]
     reference: str | None
     inputs: dict[str, Any]
-    kind: str
+    kind: Literal["change", "explore"]
     goal: str
     scope: str
     max_tries: int
@@ -42,8 +42,8 @@ class DraftProblems(Exception):
 
 
 def build_request(branch: str, draft: Draft, form: Mapping[str, Any], path_of: Callable[[str], Path]) -> dict[str, Any]:
-    """The ChangeRequest (or, for an explore draft, the OptimizeRequest) of `draft`. Files replace the same-named path defaults in `draft.inputs`; a declaration with
-    `multiple` takes a list, any other a single path."""
+    """Build a change or exploration request. Files replace path defaults with the same name.
+    A declaration with `multiple` takes a list, any other a single path."""
     declared = {item["name"]: bool(item.get("multiple")) for item in form.get("inputs", [])}
     assigned: dict[str, list[str]] = {}
     problems: list[tuple[str, str]] = []

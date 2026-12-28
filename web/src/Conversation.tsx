@@ -175,6 +175,7 @@ function AgentTurn({ entry }: { entry: AgentEntry }) {
       {entry.failure && (
         <Alert severity="warning" sx={{ fontSize: 12.5 }}>
           <Typography sx={{ fontSize: 12.5 }}>{entry.failure.what_failed}</Typography>
+          {entry.failure.detail && <Typography sx={{ fontSize: 12.5, whiteSpace: "pre-wrap" }}>{entry.failure.detail}</Typography>}
           <Typography sx={{ fontSize: 12.5 }}>{entry.failure.what_still_works}</Typography>
         </Alert>
       )}

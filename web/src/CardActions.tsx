@@ -1,19 +1,19 @@
 import { Alert, Box, Button, MenuItem, TextField, Typography } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { branchesKey, cardsKey, ensureOk, unwrap, type ExplorationDocument, type IterationDocument } from "./queries";
 
 type Action = "branch" | "run" | "apply";
-type Defaults = Record<string, unknown>;
+
 
 const labels: Record<Action, string> = { branch: "Branch from here", run: "Generate more", apply: "Apply" };
 
 /** The operations Optimus offers on one card, exactly as offered; each opens Optimus's own defaults before anything is sent. */
 export function CardActions({ item }: { item: IterationDocument | ExplorationDocument }) {
   const [open, setOpen] = useState<Action | null>(null);
-  const offered = (item.actions as string[]).filter((action): action is Action => action === "branch" || action === "run" || action === "apply");
+  const offered = item.actions.filter((action): action is Action => action === "branch" || action === "run" || action === "apply");
   if (offered.length === 0) return null;
   return (
     <Box sx={{ mt: 1.5, display: "flex", flexDirection: "column", gap: 1 }}>
@@ -24,7 +24,7 @@ export function CardActions({ item }: { item: IterationDocument | ExplorationDoc
           </Button>
         ))}
       </Box>
-      {open && <ActionForm key={open} action={open} item={item} onClose={() => setOpen(null)} />}
+      {open && offered.includes(open) && <ActionForm key={open} action={open} item={item} onClose={() => setOpen(null)} />}
     </Box>
   );
 }
@@ -32,78 +32,61 @@ export function CardActions({ item }: { item: IterationDocument | ExplorationDoc
 function ActionForm({ action, item, onClose }: { action: Action; item: IterationDocument | ExplorationDocument; onClose: () => void }) {
   const api = useApi();
   const branch = useParams()["*"] ?? "";
-  const iterationId = "tries" in item ? undefined : item.id;
-  const explorationId = "tries" in item ? item.id : undefined;
-  const [defaults, setDefaults] = useState<Defaults | null | undefined>(undefined);
-  const [loadFailure, setLoadFailure] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [name, setName] = useState("");
-  const [count, setCount] = useState("1");
+  const context = item.kind === "exploration" ? { exploration: item.id } : { iteration: item.id };
+  const form = useQuery({
+    queryKey: ["action", action, item.id],
+    queryFn: async () => unwrap(await api.GET("/api/project/form", { params: { query: { action, ...context } } }), "Could not read form defaults."),
+  });
+  const defaults = form.data?.defaults as Record<string, unknown> | undefined;
+  const [enteredName, setName] = useState<string>();
+  const [enteredCount, setCount] = useState<string>();
+  const name = enteredName ?? String(defaults?.name || `branch-${item.id}`);
+  const count = enteredCount ?? String(defaults?.count ?? 1);
   const [chosen, setChosen] = useState("");
-
-  const load = async () => {
-    setLoading(true);
-    setLoadFailure(null);
-    try {
-      const query = { action, ...(iterationId ? { iteration: iterationId } : {}), ...(explorationId ? { exploration: explorationId } : {}) };
-      const result = await api.GET("/api/project/form" as never, { params: { query } } as never);
-      const form = unwrap(result as { data?: Defaults; error?: unknown }, "The studio did not give the defaults for this action.");
-      setDefaults(form);
-      if (typeof form.name === "string") setName(form.name);
-      if (typeof form.count === "number") setCount(String(form.count));
-    } catch (error) {
-      setLoadFailure(error instanceof Error ? error.message : "The studio did not give the defaults for this action.");
-    } finally {
-      setLoading(false);
-    }
-  };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => void load(), [loadFailure === null]);
 
   const queries = useQueryClient();
   const navigate = useNavigate();
-  const choices = "choices" in item ? item.choices : [];
+  const choices = item.kind === "exploration" ? item.choices : [];
   const amount = Number(count);
   const valid = action === "branch" ? name.trim() !== "" : action === "run" ? Number.isInteger(amount) && amount >= 1 : chosen !== "";
   const send = useMutation({
     mutationFn: async () => {
       const path = { path: { branch } };
-      const post = api.POST as unknown as (url: string, init: unknown) => Promise<{ error?: unknown }>;
-      if (action === "branch") ensureOk(await post("/api/project/branches/{branch}/branch", { params: path, body: { iteration: iterationId, name: name.trim() } }), "The studio did not make the branch.");
-      if (action === "run") ensureOk(await post("/api/project/branches/{branch}/run", { params: path, body: { iteration: iterationId, count: amount } }), "The studio did not start more runs.");
-      if (action === "apply") ensureOk(await post("/api/project/branches/{branch}/apply", { params: path, body: { exploration: explorationId, iteration: chosen } }), "The studio did not apply the choice.");
+      if (action === "branch") ensureOk(await api.POST("/api/project/branches/{branch}/branch", { params: path, body: { iteration: item.id, name: name.trim() } }), "The studio did not make the branch.");
+      if (action === "run") ensureOk(await api.POST("/api/project/branches/{branch}/run", { params: path, body: { iteration: item.id, count: amount } }), "The studio did not start more runs.");
+      if (action === "apply") ensureOk(await api.POST("/api/project/branches/{branch}/apply", { params: path, body: { exploration: item.id, iteration: chosen } }), "The studio did not apply the choice.");
     },
     onSuccess: async () => {
       await Promise.all([queries.invalidateQueries({ queryKey: cardsKey(branch) }), queries.invalidateQueries({ queryKey: branchesKey })]);
       onClose();
-      if (action === "branch") void navigate(`/branch/${name.trim()}`);
+      if (action === "branch") void navigate(`/branch/${encodeURIComponent(name.trim())}`);
     },
   });
 
-  if (loadFailure) {
+  if (form.isError) {
     return (
-      <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setLoadFailure(null)}>Retry</Button>}>
-        {loadFailure}
+      <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => void form.refetch()}>Retry</Button>}>
+        {form.error.message}
       </Alert>
     );
   }
-  if (defaults === undefined) return <Typography sx={{ fontSize: 13, color: "text.secondary" }}>Loading…</Typography>;
+  if (form.isPending) return <Typography sx={{ fontSize: 13, color: "text.secondary" }}>Loading…</Typography>;
 
   return (
-    <Box component="form" aria-label={labels[action]} onSubmit={(event) => { event.preventDefault(); if (valid) send.mutate(); }} sx={{ display: "flex", flexDirection: "column", gap: 1.5, maxWidth: 420 }}>
+    <Box component="form" aria-label={labels[action]} onSubmit={(event) => { event.preventDefault(); if (valid && !send.isPending) send.mutate(); }} sx={{ display: "flex", flexDirection: "column", gap: 1.5, maxWidth: 420 }}>
       {action === "branch" && <TextField size="small" label="New branch name" value={name} onChange={(event) => setName(event.target.value)} />}
       {action === "run" && <TextField size="small" type="number" label="How many more samples" value={count} onChange={(event) => setCount(event.target.value)} slotProps={{ htmlInput: { min: 1, step: 1 } }} />}
       {action === "apply" && (
         <TextField select size="small" label="Result to keep" value={chosen} onChange={(event) => setChosen(event.target.value)}>
           {choices.map((choice) => (
-            <MenuItem key={choice} value={choice}>{choice}</MenuItem>
+            <MenuItem key={choice} value={choice}>{choice}{item.kind === "exploration" && (choice === item.start ? " · Starting workflow" : " · " + (item.tries.find((trial) => trial.id === choice)?.request ?? "Try"))}</MenuItem>
           ))}
         </TextField>
       )}
       {send.isError && <Alert severity="error">{send.error.message}</Alert>}
       <Box sx={{ display: "flex", gap: 1 }}>
         <Button type="submit" size="small" variant="contained" disabled={!valid || send.isPending}>
-          {labels[action]}
+          {action === "branch" ? "Create branch" : action === "run" ? "Generate" : "Apply choice"}
         </Button>
         <Button size="small" color="inherit" onClick={onClose}>Cancel</Button>
       </Box>

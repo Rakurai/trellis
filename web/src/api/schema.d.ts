@@ -99,10 +99,78 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Change Form */
-        get: operations["change_form_api_project_branches__branch__form_get"];
+        /** Draft Form */
+        get: operations["draft_form_api_project_branches__branch__form_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Action Form */
+        get: operations["action_form_api_project_form_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/branches/{branch}/branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** New Branch */
+        post: operations["new_branch_api_project_branches__branch__branch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/branches/{branch}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** More Samples */
+        post: operations["more_samples_api_project_branches__branch__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/branches/{branch}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Choice */
+        post: operations["apply_choice_api_project_branches__branch__apply_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -363,6 +431,13 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ApplyRequest */
+        ApplyRequest: {
+            /** Exploration */
+            exploration: string;
+            /** Iteration */
+            iteration: string;
+        };
         /** Assessment */
         Assessment: {
             /** Condition */
@@ -414,6 +489,13 @@ export interface components {
             branches: components["schemas"]["BranchView"][];
             run: components["schemas"]["RunningView"] | null;
         };
+        /** BranchRequest */
+        BranchRequest: {
+            /** Iteration */
+            iteration: string;
+            /** Name */
+            name: string;
+        };
         /** BranchView */
         BranchView: {
             /** Name */
@@ -428,14 +510,10 @@ export interface components {
             has_initial_artifact: boolean;
             /** Default */
             default: boolean;
-            integrates: components["schemas"]["Integrates"] | null;
             /** Running */
             running: boolean;
             /** Actions */
             actions: string[];
-            /** Approvable */
-            approvable: boolean;
-            approve_failure?: components["schemas"]["ErrorBody"] | null;
         };
         /**
          * CreateRequest
@@ -487,6 +565,33 @@ export interface components {
             inputs: {
                 [key: string]: unknown;
             };
+            /**
+             * Kind
+             * @default change
+             * @enum {string}
+             */
+            kind: "change" | "explore";
+            /**
+             * Goal
+             * @default
+             */
+            goal: string;
+            /**
+             * Scope
+             * @default
+             */
+            scope: string;
+            /**
+             * Max Tries
+             * @default 1
+             */
+            max_tries: number;
+            /** First Idea */
+            first_idea?: string | null;
+            /** Objective */
+            objective?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** Edit */
         Edit: {
@@ -606,10 +711,12 @@ export interface components {
             what_failed: string;
             /** What Still Works */
             what_still_works: string;
+            /** Detail */
+            detail?: string | null;
         };
         /**
          * FailureKind
-         * @description Why a reply failed, classified at the adapter so no provider or runner text crosses this boundary.
+         * @description Why a reply failed. Redacted runtime details travel with the failure.
          * @enum {string}
          */
         FailureKind: "runtime_unavailable" | "reply_failed";
@@ -666,13 +773,6 @@ export interface components {
             revision: string;
         } & {
             [key: string]: unknown;
-        };
-        /** Integrates */
-        Integrates: {
-            /** Sha */
-            sha: string;
-            /** Title */
-            title: string;
         };
         /** Interpretive */
         Interpretive: {
@@ -804,9 +904,21 @@ export interface components {
         OpenCard: {
             /**
              * Kind
-             * @constant
+             * @enum {string}
              */
-            kind: "change";
+            kind: "change" | "explore";
+            /** Goal */
+            goal: string;
+            /** Scope */
+            scope: string;
+            /** Max Tries */
+            max_tries: number;
+            /** First Idea */
+            first_idea: string | null;
+            /** Objective */
+            objective: {
+                [key: string]: unknown;
+            } | null;
             /** Change */
             change: string;
             /** Context */
@@ -1042,6 +1154,13 @@ export interface components {
             limitation?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /** RunRequest */
+        RunRequest: {
+            /** Iteration */
+            iteration: string;
+            /** Count */
+            count: number;
         };
         /** RunningView */
         RunningView: {
@@ -1369,9 +1488,11 @@ export interface operations {
             };
         };
     };
-    change_form_api_project_branches__branch__form_get: {
+    draft_form_api_project_branches__branch__form_get: {
         parameters: {
-            query?: never;
+            query?: {
+                action?: "change" | "explore";
+            };
             header?: never;
             path: {
                 branch: string;
@@ -1389,6 +1510,245 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    action_form_api_project_form_get: {
+        parameters: {
+            query: {
+                action: "branch" | "run" | "apply";
+                iteration?: string | null;
+                exploration?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    new_branch_api_project_branches__branch__branch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    more_samples_api_project_branches__branch__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    apply_choice_api_project_branches__branch__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Not Found */

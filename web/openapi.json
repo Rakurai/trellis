@@ -228,8 +228,8 @@
     },
     "/api/project/branches/{branch}/form": {
       "get": {
-        "summary": "Change Form",
-        "operationId": "change_form_api_project_branches__branch__form_get",
+        "summary": "Draft Form",
+        "operationId": "draft_form_api_project_branches__branch__form_get",
         "parameters": [
           {
             "name": "branch",
@@ -238,6 +238,20 @@
             "schema": {
               "type": "string",
               "title": "Branch"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "change",
+                "explore"
+              ],
+              "type": "string",
+              "default": "change",
+              "title": "Action"
             }
           }
         ],
@@ -249,8 +263,337 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Change Form Api Project Branches  Branch  Form Get"
+                  "title": "Response Draft Form Api Project Branches  Branch  Form Get"
                 }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/api/project/form": {
+      "get": {
+        "summary": "Action Form",
+        "operationId": "action_form_api_project_form_get",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "branch",
+                "run",
+                "apply"
+              ],
+              "type": "string",
+              "title": "Action"
+            }
+          },
+          {
+            "name": "iteration",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Iteration"
+            }
+          },
+          {
+            "name": "exploration",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exploration"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Action Form Api Project Form Get"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/api/project/branches/{branch}/branch": {
+      "post": {
+        "summary": "New Branch",
+        "operationId": "new_branch_api_project_branches__branch__branch_post",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/api/project/branches/{branch}/run": {
+      "post": {
+        "summary": "More Samples",
+        "operationId": "more_samples_api_project_branches__branch__run_post",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/api/project/branches/{branch}/apply": {
+      "post": {
+        "summary": "Apply Choice",
+        "operationId": "apply_choice_api_project_branches__branch__apply_post",
+        "parameters": [
+          {
+            "name": "branch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -1347,6 +1690,24 @@
         ],
         "title": "Answer"
       },
+      "ApplyRequest": {
+        "properties": {
+          "exploration": {
+            "type": "string",
+            "title": "Exploration"
+          },
+          "iteration": {
+            "type": "string",
+            "title": "Iteration"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exploration",
+          "iteration"
+        ],
+        "title": "ApplyRequest"
+      },
       "Assessment": {
         "properties": {
           "condition": {
@@ -1510,6 +1871,24 @@
         ],
         "title": "BranchList"
       },
+      "BranchRequest": {
+        "properties": {
+          "iteration": {
+            "type": "string",
+            "title": "Iteration"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "iteration",
+          "name"
+        ],
+        "title": "BranchRequest"
+      },
       "BranchView": {
         "properties": {
           "name": {
@@ -1546,16 +1925,6 @@
             "type": "boolean",
             "title": "Default"
           },
-          "integrates": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Integrates"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "running": {
             "type": "boolean",
             "title": "Running"
@@ -1566,20 +1935,6 @@
             },
             "type": "array",
             "title": "Actions"
-          },
-          "approvable": {
-            "type": "boolean",
-            "title": "Approvable"
-          },
-          "approve_failure": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ErrorBody"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "type": "object",
@@ -1588,10 +1943,8 @@
           "origin",
           "current",
           "default",
-          "integrates",
           "running",
-          "actions",
-          "approvable"
+          "actions"
         ],
         "title": "BranchView"
       },
@@ -1712,6 +2065,53 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Inputs"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "change",
+              "explore"
+            ],
+            "title": "Kind",
+            "default": "change"
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal",
+            "default": ""
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "default": ""
+          },
+          "max_tries": {
+            "type": "integer",
+            "title": "Max Tries",
+            "default": 1
+          },
+          "first_idea": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Idea"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objective"
           }
         },
         "type": "object",
@@ -2147,6 +2547,17 @@
           "what_still_works": {
             "type": "string",
             "title": "What Still Works"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
           }
         },
         "type": "object",
@@ -2164,7 +2575,7 @@
           "reply_failed"
         ],
         "title": "FailureKind",
-        "description": "Why a reply failed, classified at the adapter so no provider or runner text crosses this boundary."
+        "description": "Why a reply failed. Redacted runtime details travel with the failure."
       },
       "FieldProblem": {
         "properties": {
@@ -2315,24 +2726,6 @@
           "revision"
         ],
         "title": "Identity"
-      },
-      "Integrates": {
-        "properties": {
-          "sha": {
-            "type": "string",
-            "title": "Sha"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          }
-        },
-        "type": "object",
-        "required": [
-          "sha",
-          "title"
-        ],
-        "title": "Integrates"
       },
       "Interpretive": {
         "properties": {
@@ -2711,8 +3104,46 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "change",
+            "enum": [
+              "change",
+              "explore"
+            ],
             "title": "Kind"
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "max_tries": {
+            "type": "integer",
+            "title": "Max Tries"
+          },
+          "first_idea": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Idea"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objective"
           },
           "change": {
             "type": "string",
@@ -2808,6 +3239,11 @@
         "type": "object",
         "required": [
           "kind",
+          "goal",
+          "scope",
+          "max_tries",
+          "first_idea",
+          "objective",
           "change",
           "context",
           "sample_count",
@@ -3442,6 +3878,24 @@
           "error"
         ],
         "title": "Run"
+      },
+      "RunRequest": {
+        "properties": {
+          "iteration": {
+            "type": "string",
+            "title": "Iteration"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "iteration",
+          "count"
+        ],
+        "title": "RunRequest"
       },
       "RunningView": {
         "properties": {

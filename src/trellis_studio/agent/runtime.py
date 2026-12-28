@@ -10,7 +10,6 @@ from typing import Protocol
 
 from trellis_studio.agent.operations import AgentOperations
 
-
 _SECRET_VARIABLES = (
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
@@ -39,7 +38,7 @@ def safe_detail(text: str | None) -> str | None:
 
 
 class FailureKind(StrEnum):
-    """Why a reply failed, classified at the adapter. The runtime's error text travels beside it, credentials removed."""
+    """Why a reply failed. Redacted runtime details travel with the failure."""
 
     RUNTIME_UNAVAILABLE = "runtime_unavailable"
     REPLY_FAILED = "reply_failed"

@@ -104,7 +104,8 @@ export function RubricEditor({ rowKinds, questions, summaries, disabled, onChang
     const value = parse(text);
     if (value === null) delete bounds[side];
     else bounds[side] = value;
-    const { bounds: _old, ...rest } = questions[index] ?? {};
+    const rest = { ...questions[index] };
+    delete rest.bounds;
     const next: Row = Object.keys(bounds).length > 0 ? { ...rest, bounds } : rest;
     onChange(questions.map((q, at) => (at === index ? next : q)), summaries);
   };
@@ -116,7 +117,8 @@ export function RubricEditor({ rowKinds, questions, summaries, disabled, onChang
   };
   const setOperation = (index: number, operation: string) => {
     const current = summaries[index] ?? {};
-    const { predicate: _predicate, ...rest } = current;
+    const rest = { ...current };
+    delete rest.predicate;
     const type = questions.find((q) => q.question_id === current.question_id)?.answer_type;
     const predicate = operation === "fraction" ? { comparator: "ge", threshold: type === "boolean" ? true : isNumeric(type) ? 0 : "" } : undefined;
     onChange(questions, summaries.map((s, at) => (at === index ? { ...rest, operation, ...(predicate ? { predicate } : {}) } : s)));
@@ -126,7 +128,8 @@ export function RubricEditor({ rowKinds, questions, summaries, disabled, onChang
     const current = summaries[index] ?? {};
     const type = questions.find((q) => q.question_id === questionId)?.answer_type;
     const keep = operationsFor(type).includes(str(current.operation)) && current.operation !== "fraction";
-    const { predicate: _predicate, ...rest } = current;
+    const rest = { ...current };
+    delete rest.predicate;
     const next: Row = keep ? { ...current, question_id: questionId } : { ...rest, question_id: questionId, operation: "count" };
     onChange(questions, summaries.map((s, at) => (at === index ? next : s)));
   };

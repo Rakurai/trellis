@@ -163,7 +163,13 @@ class StudioOperations:
         await asyncio.to_thread(self._branches.require, branch)
         page = await asyncio.to_thread(self._iterations.page, branch, 1)
         listing = [_listed(item) for item in page.items]
-        return _done({"kind": "cards", "branch": branch, "cards": listing, "has_older": page.next_page is not None})
+        return _done({
+            "kind": "cards",
+            "branch": branch,
+            "cards": listing,
+            "has_older": page.next_page is not None,
+            "branches": [item.model_dump(by_alias=True) for item in self._branches.answer.branches],
+        })
 
     async def _read_card(self, wanted: ReadCardArguments) -> OperationResult:
         if wanted.id is None:
@@ -246,7 +252,7 @@ class StudioOperations:
             self._open_cards.write,
             self._branch,
             wanted.change,
-            files,
+            files if "files" in wanted.model_fields_set else None,
             wanted.context,
             wanted.sample_count,
             wanted.questions,
