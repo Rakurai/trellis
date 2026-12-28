@@ -20,6 +20,9 @@
 - `IterationCard.tsx` is shared with `s-project`'s reader fixes. Expect a small merge and tell that item's planner.
 - The browser check is reviewer-only and needs a throwaway ComfyUI, or the engineer's authorization for the live one.
 
-## Unresolved
+## Settled in slice design
 
-Whether a directory `artifact` already fails in the guarded read with a usable kind. Slice design settles it from the code.
+- **Directory artifact.** The guarded read already refuses a directory `artifact` with 404 `output_not_found`, and an unreadable one with 500 `output_unreadable` (`docs/architecture.md`). No new kind and no route change. The route already serves the artifact as `application/json` with `Content-Disposition: attachment`, bytes unchanged.
+- **Download mechanism.** The card's control fetches the file route, so a failure shows its reason beside the control instead of saving an error body as the workflow. On success it saves the response bytes as a file named by the pattern below.
+- **File name.** `<branch>-<iteration id>.json`, from the `branch` and `id` of the card's own document. Every character outside letters, digits, `.`, `_` and `-` is removed from each part, and leading dots are removed from the name. Example: branch `feature/lighthouse`, iteration `i2` gives `featurelighthouse-i2.json`. Two branches that differ only in removed characters can share a name; the name is a hint, not an identity.
+- **Reason wording.** `output_not_found` reads as the workflow file being missing or not a file; `output_unreadable` shows the route's message with the system's reason.
