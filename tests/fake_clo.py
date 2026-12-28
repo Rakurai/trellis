@@ -8,7 +8,6 @@ commits look (trailers, a `clo-metrics` block, `clo/output/<run>/<exp>/<attempt>
     clo status [--project DIR] --output json                      the contract's Project, or NOT_A_PROJECT
     clo schema --request FILE|- --output json                     the contract's Form for `{"action": "start"}` only
     clo optimize --branch B [--experiment] [--instruction TEXT] [--file DEST=SOURCE]... -o json
-    clo integrate --branch B --into main --message TEXT -o json
     clo show REF --view rubric -o json
     clo history --project DIR --request FILE|- --output json     the contract's History (see "Documents")
     clo show --project DIR --request FILE|- --output json        the contract's Iteration or Exploration
@@ -63,8 +62,8 @@ Everything else exits 64. `$FAKE_CLO_DIR` holds `script.json`, which says what e
     {"do": "fail", "code": ..., "message": ...}     one CLIError line on stderr, exit 1
     {"do": "hold"}                                  write `holding`, wait for SIGINT (exit 130) or a `release` file
 
-With no script, `optimize` makes one commit. Other keys: `stdout` (printed after the steps), `start`, `import` and
-`integrate`, each `{"fail": {"code": ..., "message": ...}}` to refuse.
+With no script, `optimize` makes one commit. Other keys: `stdout` (printed after the steps), `start` and `import`,
+each `{"fail": {"code": ..., "message": ...}}` to refuse.
 """
 
 import fcntl
@@ -411,32 +410,6 @@ def change(arguments: list[str]) -> int:
     return 0
 
 
-def integrate(arguments: list[str]) -> int:
-    values, _, _ = options(arguments)
-    log_call("clo", arguments, {})
-    if take_lock() is None:
-        return refuse("RUN_IN_PROGRESS", "Another run holds the project.")
-    if (refusal := failure(script().get("integrate"))) is not None:
-        return refusal
-    branch, target = values["branch"], values["into"]
-    base = git("merge-base", f"refs/heads/{branch}", f"refs/heads/{target}")
-    if base != git("rev-parse", f"refs/heads/{target}"):
-        return refuse("TARGET_MOVED", f"{target} moved since {branch} was made.")
-    tree = git("rev-parse", f"refs/heads/{branch}^{{tree}}")
-    recorded = git("log", "-1", "--format=%B", f"refs/heads/{branch}").partition("\n\nResult:\n")[2]
-    result, _, rest = recorded.partition("\n\nLesson:\n")
-    title = values["message"]
-    trailers = rest[rest.index("CLO-") :] if rest else ""
-    message = f"clo-integrate: {title}\n\nHypothesis:\n{title}\n\nResult:\n{result}\n\n{trailers}"
-    squashed = git("commit-tree", tree, "-p", base, input=message.encode())
-    git("update-ref", f"refs/heads/{target}", squashed, base)
-    git("update-ref", "-d", f"refs/heads/{branch}")
-    if git("symbolic-ref", "--short", "HEAD") == target:
-        git("reset", "--hard", "-q")
-    sys.stdout.write(json.dumps({"commit_sha": squashed, "into": target, "deleted_branch": branch}, indent=2) + "\n")
-    return 0
-
-
 PLUGINS = ["example-image", "sketch"]
 
 
@@ -734,7 +707,6 @@ COMMANDS = {
     ("clo", "status"): status,
     ("clo", "optimize"): optimize,
     ("clo", "change"): change,
-    ("clo", "integrate"): integrate,
     ("clo", "history"): history,
     ("clo", "show"): show,
     ("clo", "schema"): schema,

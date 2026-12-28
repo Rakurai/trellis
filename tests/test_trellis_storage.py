@@ -24,6 +24,7 @@ def test_reopening_without_trellis_leaves_every_card_and_result_unchanged(
     first = start_server(project, first_agent)
     agent_writes(first, first_agent, draft_arguments())
     cards = first.http.get("/api/project/branches/main/history").json()
+    assert cards["items"] and cards["items"][0]["runs"][0]["samples"][0]["files"]
     tree = [branch["name"] for branch in first.http.get("/api/project/branches").json()["branches"]]
     assert open_card(first.http) is not None and entries(first.http)
     first.stop()

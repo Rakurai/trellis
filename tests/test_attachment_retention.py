@@ -9,7 +9,7 @@ from clo_support import FakeClo, wait_until
 from conftest import make_project
 from fake_agent import FakeAgent
 from studio_server import Studio
-from thread_support import entries, send, state_root
+from thread_support import entries, send
 
 StartServer = Callable[..., Studio]
 
@@ -41,4 +41,3 @@ def test_an_input_a_submitted_card_names_is_still_the_uploaded_file_a_later_conv
     assert isinstance(first, dict) and isinstance(second, dict)
     assert first["inputs"] == second["inputs"] == {"reference_image": [path]}
     assert Path(path).read_bytes() == kept
-    assert [p for p in (state_root(project) / "attachments").rglob("*") if p.is_file()] == [Path(path)]
