@@ -225,7 +225,9 @@ def test_no_card_field_comes_from_the_evidence_call_a_commit_trailer_or_the_file
     assert item["state"] == "finished" and item["error"] is None
     assert fake_clo.calls("clo", "evidence") == []
     argvs = [[str(argument) for argument in call["argv"]] for call in fake_clo.calls("clo")]  # type: ignore[attr-defined]
-    assert all(argv[0] in ("history", "show") and "--request" in argv and "--view" not in argv for argv in argvs)
+    reads = [argv for argv in argvs if argv[0] != "start"]  # opening the project runs `clo start`, which reads no card
+    assert reads
+    assert all(argv[0] in ("history", "show") and "--request" in argv and "--view" not in argv for argv in reads)
 
 
 @pytest.mark.parametrize("command", ["history", "show"])
