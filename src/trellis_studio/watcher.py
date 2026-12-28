@@ -1,11 +1,9 @@
 """What changes without a request: a project's event hub and the poll that notices its run and cards moving."""
 
 import asyncio
-import logging
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import contextmanager
-
-logger = logging.getLogger("trellis_studio")
+from pathlib import Path
 
 
 class Events:
@@ -31,19 +29,25 @@ class Events:
             self._queues.pop(queue, None)
 
 
-async def watch(observe: Callable[[], object], changed: Callable[[], None], interval: float) -> None:
-    """Call `changed` whenever `observe()` returns something different from last time, until cancelled."""
-    seen = await asyncio.to_thread(observe)
+def _stamp(path: Path) -> int | None:
+    try:
+        return path.stat().st_mtime_ns
+    except FileNotFoundError:
+        return None
+
+
+async def watch(path: Path, refresh: Callable[[], None], events: Events, interval: float) -> None:
+    """Read the marker before each refresh so writes during a read trigger another pass."""
+    seen = await asyncio.to_thread(_stamp, path)
     while True:
-        await asyncio.sleep(interval)
-        try:
-            now = await asyncio.to_thread(observe)
-        except Exception:
-            logger.exception("The project watcher could not read the project")
-            continue
-        if now != seen:
-            seen = now
-            changed()
+        await asyncio.to_thread(refresh)
+        events.publish("branches", {})
+        while True:
+            await asyncio.sleep(interval)
+            stamp = await asyncio.to_thread(_stamp, path)
+            if stamp != seen:
+                seen = stamp
+                break
 
 
 async def stream(events: Events) -> AsyncIterator[tuple[str, dict[str, object]]]:

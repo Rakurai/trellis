@@ -148,13 +148,22 @@ class Branches:
             write_json_atomically(directory / "thread.json", new_record(directory.name, branch))
         return directory
 
-    def integrates(self, branch: str) -> Integrates | None:
-        directory = self.thread_directory(branch)
-        try:
-            record = record_in(directory)
-        except PrefixUnreadable:
-            return None
-        return None if record is None else record.integrates
+    def views(self, active_branch: str | None) -> list[BranchView]:
+        project = self.answer
+        return [
+            BranchView(
+                name=b.name,
+                origin=OriginView(**b.from_.model_dump()) if b.from_ else None,
+                current=b.current,
+                has_initial_artifact=project.initial_artifact is not None,
+                default=b.name == project.default_branch,
+                running=b.name == active_branch,
+                actions=b.actions,
+                integrates=None,
+                approvable=False,
+            )
+            for b in project.branches
+        ]
 
 
 class Threads:
