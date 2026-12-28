@@ -45,11 +45,18 @@ class FakeClo:
         (self.directory / "release").write_text("")
 
 
-def start_project(directory: Path) -> Path:
-    """A project as `clo start` makes it: a repository whose Main holds the manifest in a setup commit."""
+def start_project(directory: Path, plugin: str = "example-image") -> Path:
+    """A project as `clo start` makes it from the contract's StartRequest: the fake's own repository holds the manifest
+    in a setup commit. Nothing in the studio may read that repository."""
     directory.mkdir(parents=True)
+    request = {"folder": str(directory), "name": directory.name, "plugin": plugin}
     subprocess.run(
-        ["clo", "start", "--platform", "comfy-opt", "--project", directory.name], cwd=directory, check=True
+        ["clo", "start", "--request", "-", "--output", "json"],
+        cwd=directory,
+        input=json.dumps(request),
+        text=True,
+        capture_output=True,
+        check=True,
     )
     return directory
 

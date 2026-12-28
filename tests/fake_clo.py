@@ -4,7 +4,10 @@ The shims on the search path run `python fake_clo.py <program> <arguments>`. It 
 commits look (trailers, a `clo-metrics` block, `clo/output/<run>/<exp>/<attempt>/` outside Git, a flock on
 `.clo-worktrees/run.lock`) and nothing else. It answers:
 
-    clo start --platform comfy-opt --project NAME
+    clo start --platform comfy-opt --project NAME                the earlier transport, kept until its callers go
+    clo start --request FILE|- --output json                      the contract's StartRequest, answered with a Project
+    clo status [--project DIR] --output json                      the contract's Project, or NOT_A_PROJECT
+    clo schema --request FILE|- --output json                     the contract's Form for `{"action": "start"}` only
     clo optimize --branch B [--experiment] [--instruction TEXT] [--file DEST=SOURCE]... -o json
     clo integrate --branch B --into main --message TEXT -o json
     clo show REF --view rubric -o json
@@ -37,6 +40,18 @@ made on it (see `iteration_document`), newest first; a branch Git does not know 
 `show REF --view rubric` (the change draft's read) answers the rubric fixture for a
 branch, or what `script.json` `show` maps to it.
 
+Project and plugin list. `status` answers from what the fake itself holds (Optimus may use Git inside; Trellis may
+not): the branches of the repository `start` made, each with `from` null, `current` the id of the last Iteration the
+fake made on it (null when none), and `actions` `change`, `integrate` on the default branch `main` and `change`,
+`explore`, `discard` on any other. A folder with no `clo/manifest.json` is refused with `NOT_A_PROJECT`. `script.json`
+`status` replaces the answer with a Project document (for any folder, Git or not) or `{"fail": {"code": ...,
+"message": ...}}`, the contract's Error. `schema` for the start action lists `script.json` `plugins` (default
+`PLUGINS`) as an enum in the `plugin` field and no defaults; `schema` `start-form` replaces the whole Form or is
+`{"fail": ...}`. `start --request` refuses a plugin not on the list with `INVALID_REQUEST` and its `fields`, makes the
+folder a project holding `clo/manifest.json`, copies any `initial_artifact` into `clo/initial-artifact/` and answers
+with the Project. Both forms of `start` ignore `.trellis/` in the project's `.gitignore`: the contract does not say how
+Optimus treats Trellis's untracked folder, so the fake assumes it tolerates it. Each call logs its request.
+
 Everything else exits 64. `$FAKE_CLO_DIR` holds `script.json`, which says what each command does, and receives
 `calls.jsonl`, one line per call. The `optimize` script is a list of steps run in order:
 
@@ -53,6 +68,7 @@ import fcntl
 import hashlib
 import json
 import os
+import shutil
 import signal
 import struct
 import subprocess
@@ -417,15 +433,117 @@ def integrate(arguments: list[str]) -> int:
     return 0
 
 
+PLUGINS = ["example-image", "sketch"]
+
+
+def project_document(directory: Path) -> dict[str, Any]:
+    """The contract's Project for the repository in `directory`, as the fake knows it."""
+    manifest = json.loads((directory / "clo/manifest.json").read_text())
+    default = "main"
+    names = git("-C", str(directory), "for-each-ref", "--format=%(refname:short)", "refs/heads").split()
+    made = made_records().get("iterations", {})
+    branches = []
+    for name in sorted(names, key=lambda found: (found != default, found)):
+        items = made.get(name, [])
+        actions = ["change", "integrate"] if name == default else ["change", "explore", "discard"]
+        branches.append({"name": name, "from": None, "current": items[-1]["id"] if items else None, "actions": actions})
+    return {
+        "project": str(directory),
+        "plugin": manifest.get("plugin", manifest.get("platform", "unknown")),
+        "initial_artifact": manifest.get("initial_artifact"),
+        "watch": str(directory / ".clo-worktrees" / "watch"),
+        "default_branch": default,
+        "running": None,
+        "branches": branches,
+    }
+
+
+def status(arguments: list[str]) -> int:
+    """`clo status [--project DIR] --output json`: the contract's Project."""
+    values, _, _ = options(arguments)
+    log_call("clo", arguments, {})
+    scripted = script().get("status")
+    if isinstance(scripted, dict) and "fail" in scripted:
+        return contract_error(**scripted["fail"])
+    if scripted is not None:
+        sys.stdout.write(json.dumps(scripted, indent=2) + "\n")
+        return 0
+    directory = Path(values.get("project", os.getcwd())).resolve()
+    if not (directory / "clo/manifest.json").is_file():
+        return contract_error("NOT_A_PROJECT", message=f"No Optimus project at {directory}.")
+    sys.stdout.write(json.dumps(project_document(directory), indent=2) + "\n")
+    return 0
+
+
+def start_request(arguments: list[str], values: dict[str, str]) -> int:
+    """`clo start --request FILE|- --output json`: make the folder a project and answer with its Project."""
+    request = read_request(values)
+    log_call("clo", arguments, {}, request)
+    if (refusal := failure(script().get("start"))) is not None:
+        return refusal
+    plugins = script().get("plugins", PLUGINS)
+    if request["plugin"] not in plugins:
+        return contract_error(
+            "INVALID_REQUEST",
+            message="The plugin is not installed.",
+            fields=[{"field": "plugin", "message": f"Choose one of {', '.join(plugins)}."}],
+        )
+    folder = Path(request["folder"]).resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    os.chdir(folder)
+    manifest: dict[str, Any] = {"project": request["name"], "plugin": request["plugin"]}
+    if request.get("initial_artifact"):
+        source = Path(request["initial_artifact"])
+        copied = folder / "clo" / "initial-artifact" / source.name
+        copied.parent.mkdir(parents=True)
+        if source.is_dir():
+            shutil.copytree(source, copied)
+        else:
+            shutil.copy(source, copied)
+        manifest["initial_artifact"] = str(copied)
+    git("init", "-b", "main")
+    Path("clo").mkdir(exist_ok=True)
+    Path("clo/manifest.json").write_text(json.dumps(manifest))
+    Path(".gitignore").write_text("clo/output/\n.clo-worktrees/\n.trellis/\n")
+    git("add", "-A")
+    git("commit", "-m", "clo: start")
+    sys.stdout.write(json.dumps(project_document(folder), indent=2) + "\n")
+    return 0
+
+
+def start_form() -> int:
+    """The contract's Form for the start action: the plugin field is an enum of the installed plugins."""
+    scripted = script().get("schema", {}).get("start-form")
+    if isinstance(scripted, dict) and "fail" in scripted:
+        return contract_error(**scripted["fail"])
+    plugins = script().get("plugins", PLUGINS)
+    fields = {
+        "type": "object",
+        "properties": {
+            "folder": {"type": "string"},
+            "name": {"type": "string"},
+            "plugin": {"type": "string", "enum": plugins},
+            "initial_artifact": {"type": ["string", "null"]},
+        },
+        "required": ["folder", "name", "plugin"],
+    }
+    empty: dict[str, Any] = {"defaults": {}, "limits": {}, "inputs": [], "row_kinds": []}
+    form = scripted or {"action": "start", "fields": fields, **empty}
+    sys.stdout.write(json.dumps(form, indent=2) + "\n")
+    return 0
+
+
 def start(arguments: list[str]) -> int:
     values, _, _ = options(arguments)
+    if "request" in values:
+        return start_request(arguments, values)
     log_call("clo", arguments, {})
     if (refusal := failure(script().get("start"))) is not None:
         return refusal
     git("init", "-b", "main")
     Path("clo").mkdir()
     Path("clo/manifest.json").write_text(json.dumps({"project": values["project"], "platform": values["platform"]}))
-    Path(".gitignore").write_text("clo/output/\n.clo-worktrees/\n")
+    Path(".gitignore").write_text("clo/output/\n.clo-worktrees/\n.trellis/\n")
     git("add", "-A")
     git("commit", "-m", "clo: start")
     return 0
@@ -555,6 +673,13 @@ def schema(arguments: list[str]) -> int:
     """`clo schema row-kinds|plugin -o json`: the plugin's row kinds and measurements, or its declared inputs, from
     `tests/fixtures/plugin`.
     `script.json` `schema` maps a selector to its document or `{"fail": ...}`. Other selectors are refused."""
+    values, _, _ = options(arguments)
+    if "request" in values:
+        request = read_request(values)
+        log_call("clo", arguments, {}, request)
+        if request.get("action") != "start":
+            return contract_error("INVALID_REQUEST", message="This fake serves the start form only.")
+        return start_form()
     selector = positional(arguments[1:])
     log_call("clo", arguments, {})
     scripted = script().get("schema", {}).get(selector)
@@ -606,6 +731,7 @@ def import_workflow(arguments: list[str]) -> int:
 
 COMMANDS = {
     ("clo", "start"): start,
+    ("clo", "status"): status,
     ("clo", "optimize"): optimize,
     ("clo", "change"): change,
     ("clo", "integrate"): integrate,
