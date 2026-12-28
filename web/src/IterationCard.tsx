@@ -1,0 +1,193 @@
+import { Box, Typography } from "@mui/material";
+import { useState } from "react";
+import { Disclosure } from "./Disclosure";
+import type { ExplorationDocument, HistoryItem, IterationDocument, UnreadableItem } from "./queries";
+import { mono, panel } from "./theme";
+
+type Run = IterationDocument["runs"][number];
+type Reduction = NonNullable<IterationDocument["combined"]>[number];
+type Assessment = NonNullable<IterationDocument["assessments"]>[number];
+type Question = IterationDocument["questions"][number];
+
+const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
+const stack = { display: "flex", flexDirection: "column", gap: 0.5 } as const;
+const title = { flex: 1, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" } as const;
+
+/** One item of a branch's history as one card; what each says is what Optimus's document says, with nothing computed. */
+export function HistoryCard({ item }: { item: HistoryItem }) {
+  if (item.kind === "unreadable") return <UnreadableCard item={item} />;
+  if (item.kind === "exploration") return <ExplorationCard exploration={item} />;
+  return <IterationCard iteration={item} />;
+}
+
+function UnreadableCard({ item }: { item: UnreadableItem }) {
+  const name = item.id ? `Unreadable item ${item.id}` : "Unreadable item";
+  return (
+    <Box component="article" aria-label={name} sx={panel}>
+      <Typography component="h2" sx={{ ...title, mb: 1 }}>
+        {name}
+      </Typography>
+      <Typography sx={{ fontSize: 13.5, overflowWrap: "anywhere" }}>{item.message}</Typography>
+    </Box>
+  );
+}
+
+/** An exploration: its goal and how it stands, then its tries as cards. Once a result is chosen it shows only the goal and the choice. */
+function ExplorationCard({ exploration }: { exploration: ExplorationDocument }) {
+  const name = `Exploration ${exploration.id}`;
+  return (
+    <Box component="article" aria-label={name} sx={panel}>
+      <Typography component="h2" sx={{ ...title, mb: 1 }}>
+        {name}
+      </Typography>
+      <Box sx={stack}>
+        <Typography sx={line}>{`Goal: ${exploration.goal}`}</Typography>
+        {exploration.selected === null && (
+          <>
+            <Typography sx={line}>{`Scope: ${exploration.scope}`}</Typography>
+            <Typography sx={line}>{`Budget: ${exploration.max_tries} tries`}</Typography>
+            <Typography sx={line}>{`State: ${exploration.state}`}</Typography>
+            <Typography sx={line}>{`Phase: ${exploration.phase}`}</Typography>
+            {exploration.stop_reason && <Typography sx={line}>{`Stop reason: ${exploration.stop_reason}`}</Typography>}
+            {exploration.target && <Typography sx={line}>{`Target: ${exploration.target}`}</Typography>}
+            {exploration.error && <Typography sx={line}>{`Cause: ${exploration.error}`}</Typography>}
+            <Assessments assessments={exploration.assessments} />
+          </>
+        )}
+        {exploration.selected !== null && <Typography sx={line}>{`Chosen: ${exploration.selected}`}</Typography>}
+      </Box>
+      <Disclosure label={`Tries (${exploration.tries.length})`} defaultOpen={exploration.selected === null}>
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+          {exploration.tries.map((member) => (
+            <IterationCard key={member.id} iteration={member} />
+          ))}
+        </Box>
+      </Disclosure>
+    </Box>
+  );
+}
+
+const conditionText = (condition: Assessment["condition"]) =>
+  condition.type === "interpretive" ? condition.text : `${condition.summary_id} ${condition.comparator} ${condition.threshold}`;
+
+function Assessments({ assessments }: { assessments: Assessment[] | undefined }) {
+  if (!assessments || assessments.length === 0) return null;
+  return (
+    <>
+      {assessments.map((assessment, position) => (
+        <Typography key={position} sx={line}>{`${conditionText(assessment.condition)}: ${assessment.status} (${assessment.reason})`}</Typography>
+      ))}
+    </>
+  );
+}
+
+/** One iteration: named by its request, then its state, phase, edit, runs and lesson. */
+function IterationCard({ iteration }: { iteration: IterationDocument }) {
+  const name = iteration.request?.split("\n", 1)[0]?.trim() || `Iteration ${iteration.id}`;
+  return (
+    <Box component="article" aria-label={name} sx={panel}>
+      <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 1.5 }}>
+        <Typography component="h2" sx={title}>
+          {name}
+        </Typography>
+        <Typography sx={{ ...mono, color: "text.secondary" }}>{iteration.id}</Typography>
+      </Box>
+      <Box sx={stack}>
+        <Typography sx={line}>{`State: ${iteration.state}`}</Typography>
+        <Typography sx={line}>{`Phase: ${iteration.phase}`}</Typography>
+        {iteration.reason && <Typography sx={line}>{`Reason: ${iteration.reason}`}</Typography>}
+        {iteration.error && <Typography sx={line}>{`Cause: ${iteration.error}`}</Typography>}
+        {iteration.change && (
+          <>
+            <Typography sx={line}>{`Edit: ${iteration.change.summary}`}</Typography>
+            {iteration.change.diff && (
+              <Box component="pre" sx={{ ...mono, m: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "text.secondary", maxHeight: 360, overflow: "auto" }}>
+                {iteration.change.diff}
+              </Box>
+            )}
+          </>
+        )}
+        {iteration.repairs.map((repair, position) => (
+          <Typography key={position} sx={line}>{`Repair ${position + 1}: ${repair}`}</Typography>
+        ))}
+        {iteration.artifact && <Typography sx={line}>{`Workflow: ${iteration.artifact}`}</Typography>}
+        <Assessments assessments={iteration.assessments} />
+      </Box>
+      {iteration.runs.map((run) => (
+        <RunRegion key={run.id} run={run} itemId={iteration.id} questions={iteration.questions} />
+      ))}
+      {iteration.combined && iteration.combined.length > 0 && (
+        <Box component="section" aria-label="Combined" sx={{ mt: 1.5, ...stack }}>
+          {iteration.combined.map((summary) => (
+            <Typography key={summary.summary_id} sx={line}>{summaryLine(summary)}</Typography>
+          ))}
+        </Box>
+      )}
+      {iteration.lesson && <Typography sx={{ ...line, mt: 1.5 }}>{`Lesson: ${iteration.lesson}`}</Typography>}
+    </Box>
+  );
+}
+
+const summaryLine = (summary: Reduction) =>
+  `${summary.summary_id}: ${summary.value === null ? "no value" : summary.value} (${summary.available} of ${summary.total} available, ${summary.missing} missing)`;
+
+/** What the studio serves a file under: the item it belongs to and the absolute path Optimus named. */
+const fileUrl = (itemId: string, path: string) => `/api/project/items/${encodeURIComponent(itemId)}/file?${new URLSearchParams({ path })}`;
+
+const filePath = (run: Run, file: string) => (file.startsWith("/") ? file : `${run.output_dir.replace(/\/$/, "")}/${file}`);
+
+/** One run: what was asked and made, each sample, its files, every answer as recorded and the run's own summaries. */
+function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; questions: Question[] }) {
+  const files = run.samples.flatMap((sample) => sample.files);
+  const text = new Map(questions.map((question) => [question.question_id, question]));
+  const answered = new Set(run.answers.filter((answer) => answer.file).map((answer) => `${answer.question}\n${answer.file}`));
+  const unasked = questions
+    .filter((question) => question.subject_scope === "output")
+    .flatMap((question) => files.filter((file) => !answered.has(`${question.question_id}\n${file}`)).map((file) => ({ question, file })));
+  return (
+    <Box component="section" aria-label={`Run ${run.id}`} sx={{ mt: 1.5, pl: 1.5, borderLeft: "2px solid #2A2E35", ...stack }}>
+      <Typography sx={line}>{`Requested ${run.requested} · Realized ${run.realized} · Files ${run.file_count}`}</Typography>
+      {run.samples.map((sample) => (
+        <Typography key={sample.number} sx={line}>
+          {sample.error ? `Sample ${sample.number} failed: ${sample.error}` : `Sample ${sample.number}: ${sample.files.join(", ")}`}
+        </Typography>
+      ))}
+      {run.error && <Typography sx={line}>{`Run error: ${run.error}`}</Typography>}
+      {run.limitation && <Typography sx={line}>{`Limitation: ${run.limitation}`}</Typography>}
+      {files.map((file) => (
+        <OutputFile key={file} file={file} src={fileUrl(itemId, filePath(run, file))} />
+      ))}
+      {run.answers.map((answer, position) => {
+        const question = text.get(answer.question);
+        const subject = answer.file ?? (answer.sample ? `Sample ${answer.sample}` : null);
+        const value = "unavailable" in answer ? `Unavailable (${answer.unavailable})` : answerValue(answer.value, question?.units);
+        return (
+          <Typography key={position} sx={line}>
+            {`${subject ? `${subject} · ` : ""}${question?.text ?? answer.question}: ${value}${answer.note ? ` (${answer.note})` : ""}`}
+          </Typography>
+        );
+      })}
+      {unasked.map(({ question, file }) => (
+        <Typography key={`${question.question_id}\n${file}`} sx={line}>{`${file} · ${question.text}: Not asked`}</Typography>
+      ))}
+      {run.summaries.map((summary) => (
+        <Typography key={summary.summary_id} sx={line}>{summaryLine(summary)}</Typography>
+      ))}
+    </Box>
+  );
+}
+
+/** A value as recorded, so 0 stays 0; a number carries its question's units. */
+function answerValue(value: boolean | number | string, units: string | null | undefined): string {
+  if (value === true) return "Yes";
+  if (value === false) return "No";
+  if (value === "") return "Empty answer";
+  return typeof value === "number" && units ? `${value} ${units}` : String(value);
+}
+
+/** A file's image, or a note that it is missing once it fails to load; the other files stay. */
+function OutputFile({ file, src }: { file: string; src: string }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return <Typography sx={line}>{`${file} is missing`}</Typography>;
+  return <Box component="img" src={src} alt={file} onError={() => setMissing(true)} sx={{ maxWidth: "100%", maxHeight: 360, objectFit: "contain", alignSelf: "flex-start" }} />;
+}
