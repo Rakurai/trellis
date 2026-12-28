@@ -1,5 +1,6 @@
 import { Box, Button, Typography } from "@mui/material";
 import { useState } from "react";
+import { CardActions } from "./CardActions";
 import { Disclosure } from "./Disclosure";
 import { failureKind, failureMessage } from "./api/failureMessage";
 import { fileOutcome, type ExplorationDocument, type HistoryItem, type IterationDocument } from "./queries";
@@ -35,6 +36,7 @@ function ExplorationCard({ exploration }: { exploration: ExplorationDocument }) 
         <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Goal: ${exploration.goal}`}</Typography>
         {applied ? <Typography sx={line}>{`Chosen: ${exploration.selected}`}</Typography> : details}
       </Box>
+      <CardActions item={exploration} />
       <Disclosure label={`Tries (${exploration.tries.length})`} defaultOpen={!applied}>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
           {applied && <Box sx={stack}>{details}</Box>}
@@ -140,6 +142,7 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
         </Box>
       )}
       {iteration.lesson && <Typography sx={{ ...line, mt: 1.5 }}>{`Lesson: ${iteration.lesson}`}</Typography>}
+      <CardActions item={iteration} />
     </Box>
   );
 }
