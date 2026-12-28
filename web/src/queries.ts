@@ -17,9 +17,6 @@ export type FileRef = Schemas["FileRef"];
 export type ThreadView = Schemas["ThreadView"];
 export type AttachmentView = Schemas["AttachmentView"];
 
-/** The branch Main, whose name the server fixes. */
-export const MAIN = "main";
-
 export const studioKey = ["studio"] as const;
 export const pluginsKey = ["plugins"] as const;
 export const branchesKey = ["branches"] as const;
@@ -126,8 +123,6 @@ export function ensureOk(result: { error?: unknown }, fallback: string): void {
   if (result.error !== undefined) throw new Error(failureMessage(result.error, fallback));
 }
 
-/** What the operator sees for a branch: Main by its proper name, any other by its own. */
-export const branchLabel = (name: string) => (name === MAIN ? "Main" : name);
 export type BranchView = BranchList["branches"][number];
 
 /** The short form of a card's commit, as the cards show it. */
