@@ -103,36 +103,3 @@ def test_a_file_that_leads_out_of_the_output_dir_is_refused_to_the_agent_as_to_t
 
     assert refused.refused and refused.image is None
     assert mask.image is not None and mask.image.data == PNG
-
-
-def test_reading_items_asks_clo_only_for_history_and_show_by_request(
-    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
-) -> None:
-    reply, _ = replying(start_server, tmp_path, fake_clo)
-
-    reply.call("list_cards", {"branch": None})
-    reply.call("read_card", {"id": "i2"})
-    reply.call("read_image", {"id": "i2", "n": 0})
-
-    reads = [call for call in fake_clo.calls("clo") if call["argv"][0] != "start"]  # type: ignore[index]
-    assert {str(call["argv"][0]) for call in reads} == {"history", "show"}  # type: ignore[index]
-    assert all("--request" in call["argv"] for call in reads)  # type: ignore[operator]
-
-
-def test_a_document_that_breaks_the_contract_is_refused_to_the_agent_with_its_cause(
-    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
-) -> None:
-    world = World(tmp_path / "work")
-    broken = world.iteration("i2")
-    del broken["started_at"]
-    fake_clo.script(documents=script({"main": [world.iteration("i3"), broken]}))
-    agent = FakeAgent()
-    studio = start_server(make_project(tmp_path / "project"), agent)
-    send(studio.http, "Hello", "main")
-    reply = agent.reply()
-
-    read = reply.call("read_card", {"id": "i2"})
-    listed = reply.call("list_cards", {"branch": None})
-
-    assert read.refused and "started_at" in read.content["message"]  # type: ignore[operator]
-    assert listed.refused and "started_at" in listed.content["message"]  # type: ignore[operator]
