@@ -19,7 +19,7 @@
 
 ## Acceptance criteria
 
-1. Cards, card detail and exploration groups on screen equal what the test documents describe. The fake `clo` serves documents generated from the contract's types and the iteration fixture with two runs.
+1. Cards, card detail and exploration groups on screen equal what the test documents describe, and nothing the operator could reach on the card at `7ac811d` or that PRD K2, K3 and K4 require is lost, except what this story removes. The fake `clo` serves documents generated from the contract's types and the iteration fixture with two runs.
 2. No card field is read from the evidence call, a commit trailer or file layout, and the evidence call is no longer made.
 3. An iteration in each of running, failed, stopped and finished shows its phase, its request and, on failure, its cause.
 4. Requested samples, realized samples and file count appear apart. With two requested samples where one produced an image and a mask and the other failed, one realization, two files and the failure are visible, and a false answer differs from an unavailable one (PRD T13).
@@ -29,6 +29,19 @@
 8. An exploration shows as one card with its tries nested in order, each drawn by the card, and members are never counted twice.
 9. The agent's read tools return the new documents and have no path through the earlier shapes or the evidence call.
 
+### Corrective criteria
+
+Added on 2026-12-28 after the review of PR #410 found the first delivery lost detail the PRD requires. Each is judged against the PRD text, not against the earlier tests.
+
+10. **Complete iteration detail (K2).** The card gives the operator the whole request, including every line of a multiline request, and the actual basis, context, inputs, controls, change summary and diff, applicable rubric, and each run's sample settings, wherever the document carries them. Nothing is cut off without a way to read the rest.
+11. **Each run's own state (K2, S5).** Every run, the additional runs included, shows its own state and phase beside its outputs, answers and failures.
+12. **No invented "not asked".** A question shows as never asked only when the document says so. An answer that has not arrived is shown as pending, never as not asked (K6, T13).
+13. **An applied exploration keeps what it recorded (K3, K4).** Expanding an applied exploration shows its goal, scope, budget, conditions, stop reason and assessments with every try, nothing the group showed before it collapsed is gone, and conditions that are relative to a reference show as relative, as the contract carries them.
+14. **A file that fails to load is not a missing file (K6).** An image that cannot be loaded says that it could not be loaded and leaves the other results visible. Opening the card again after the output path changed tries the new path.
+15. **Approve names its cause.** When the branch's history cannot be read, Approve shows the actual cause Optimus or the server reported, and does not fall back to a disabled or enabled state as though history were empty.
+16. **SVG is sandboxed.** A file served from an output directory that is not a raster image, SVG included, gets the response headers that sandbox it.
+17. **Trust Optimus's contract (PRD, "Trellis is a view").** Machinery that exists to tolerate documents that break the contract stays only where this story or the PRD requires it. Otherwise a document that breaks the contract surfaces as a failure with its actual cause, as any other Optimus failure does.
+
 ## Out of scope
 
-Branch selection, the branch tree, history paging and the rest of the listing's wiring (`s-project`). Live refresh and the watch path (`s-change`). Requesting additional runs (`s-more`). Opening a workflow in ComfyUI (`s-open`). Exploration drafting, stop, apply and discard (`s-explore`). Any run against a real Optimus.
+Branch selection, the branch tree, history paging and the rest of the listing's wiring (`s-project`). Live refresh and the watch path (`s-change`). Requesting additional runs (`s-more`). Opening a workflow in ComfyUI (`s-open`). Exploration drafting, stop, apply and discard (`s-explore`). Any run against a real Optimus. Accepted deferrals: the card menu's branch, integrate and explore actions leave until `s-project`, and the new Exploration fields (`source`, `objective`, `first_idea`, `reference`, `started_at`, `baseline`) wait for `s-explore`.
