@@ -2,7 +2,6 @@
 
 import logging
 from pathlib import Path
-from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -12,7 +11,6 @@ logger = logging.getLogger("trellis_studio")
 
 
 class LastProject(BaseModel):
-    format: Literal[1]
     path: str
 
 
@@ -39,6 +37,6 @@ def read_last_project(home: Path) -> str | None:
 def write_last_project(home: Path, project: str) -> None:
     """Record the project; a failure is logged and never fails the open or create that called it."""
     try:
-        write_json_atomically(_record_file(home), LastProject(format=1, path=project))
+        write_json_atomically(_record_file(home), LastProject(path=project))
     except OSError:
         logger.exception("Could not record the last project in %s", _record_file(home))

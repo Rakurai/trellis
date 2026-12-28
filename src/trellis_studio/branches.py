@@ -6,6 +6,7 @@ import logging
 import shutil
 import uuid
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 from pydantic import AwareDatetime, BaseModel
@@ -13,9 +14,17 @@ from pydantic import AwareDatetime, BaseModel
 from trellis_studio.agent.operations import ReplyOperations
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.atomic_file import write_json_atomically
-from trellis_studio.errors import ErrorBody, ErrorKind, StudioError
+from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.project_documents import Project
-from trellis_studio.thread import Integrates, PrefixUnreadable, Thread, ThreadRecord, new_record, record_in
+from trellis_studio.thread import (
+    ParentLink,
+    PrefixUnreadable,
+    Thread,
+    ThreadRecord,
+    new_record,
+    record_in,
+    shared_count,
+)
 
 logger = logging.getLogger("trellis_studio")
 
@@ -38,15 +47,9 @@ class BranchView(BaseModel):
     """The branch's current Iteration, or null while it has none."""
     has_initial_artifact: bool = False
     default: bool
-    integrates: Integrates | None
     running: bool
     actions: list[str]
     """The operations Optimus's latest `status` lists for this branch, in its words."""
-    approvable: bool
-    """Approve is offered: an integration branch with a card that has images, no run active, and the default branch
-    listing `integrate`."""
-    approve_failure: ErrorBody | None = None
-    """Why the branch's history could not be read, as the studio reports a failure; null otherwise."""
 
 
 class Branches:
@@ -148,6 +151,14 @@ class Branches:
             write_json_atomically(directory / "thread.json", new_record(directory.name, branch))
         return directory
 
+    def inherit(self, child: str, parent: str, ended_at: datetime) -> None:
+        """Link the new conversation to the prefix through the chosen card."""
+        source = self.ensure_thread(parent)
+        link = ParentLink(thread_id=source.name, count=shared_count(self._threads, source.name, ended_at))
+        directory = self.thread_directory(child)
+        directory.mkdir(parents=True, exist_ok=True)
+        write_json_atomically(directory / "thread.json", new_record(directory.name, child, link))
+
     def views(self, active_branch: str | None) -> list[BranchView]:
         project = self.answer
         return [
@@ -159,8 +170,6 @@ class Branches:
                 default=b.name == project.default_branch,
                 running=b.name == active_branch,
                 actions=b.actions,
-                integrates=None,
-                approvable=False,
             )
             for b in project.branches
         ]

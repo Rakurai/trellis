@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
@@ -101,6 +101,21 @@ class ProjectActivity(BaseModel):
     can_stop: bool = False
 
 
+class BranchRequest(BaseModel):
+    iteration: str
+    name: str
+
+
+class RunRequest(BaseModel):
+    iteration: str
+    count: int
+
+
+class ApplyRequest(BaseModel):
+    exploration: str
+    iteration: str
+
+
 class BranchList(BaseModel):
     activity: ProjectActivity | None = None
     default_branch: str
@@ -157,7 +172,7 @@ def create_app(
     project_path: Path | None = None,
     agent: AgentRuntime | None = None,
     settings: Settings | None = None,
-    poll_seconds: float = 1.0,
+    poll_seconds: float = 0.35,
 ) -> FastAPI:
     """`agent` is the Studio Agent runtime wired by the caller; None means no runtime is available. `settings` come
     from the environment unless given. `poll_seconds` is how often the studio looks for changes it did not make."""
@@ -327,6 +342,8 @@ def create_app(
         run = None
         if reported:
             item = found.iterations.item(reported.on)
+            if reported.operation in ("change", "optimize"):
+                found.open_cards.accepted(item.branch)
             activity = ProjectActivity(
                 branch=item.branch, operation=reported.operation, on=reported.on, can_stop=reported.can_stop
             )
@@ -343,8 +360,48 @@ def create_app(
         "/api/project/branches/{branch:path}/form",
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, optimus=True),
     )
-    async def change_form(branch: str) -> dict[str, Any]:
-        return await asyncio.to_thread((await known(branch)).open_cards.form, branch)
+    async def draft_form(branch: str, action: Literal["change", "explore"] = "change") -> dict[str, Any]:
+        return await asyncio.to_thread((await known(branch)).open_cards.form, branch, action)
+
+    @app.get("/api/project/form", responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, optimus=True))
+    def action_form(
+        action: Literal["branch", "run", "apply"], iteration: str | None = None, exploration: str | None = None
+    ) -> dict[str, Any]:
+        context = {"action": action, "iteration": iteration, "exploration": exploration}
+        return optimus.call(
+            "schema", Path(open_project_parts().held.view.path), {k: v for k, v in context.items() if v is not None}
+        )
+
+    def operate(branch: str, command: str, request: BranchRequest | RunRequest | ApplyRequest) -> None:
+        found = open_project_parts()
+        found.branches.require(branch)
+        path = Path(found.held.view.path)
+        try:
+            if isinstance(request, BranchRequest):
+                origin = found.iterations.item(request.iteration)
+                optimus.call(command, path, request.model_dump())
+                found.branches.inherit(request.name, branch, origin.ended_at or origin.started_at)
+            else:
+                optimus.call(command, path, request.model_dump())
+        finally:
+            found.branches.refresh()
+            found.events.publish("branches", {})
+
+    action_errors = _declared_failures(
+        ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True
+    )
+
+    @app.post("/api/project/branches/{branch:path}/branch", responses=action_errors)
+    def new_branch(branch: str, request: BranchRequest) -> None:
+        operate(branch, "branch", request)
+
+    @app.post("/api/project/branches/{branch:path}/run", responses=action_errors)
+    def more_samples(branch: str, request: RunRequest) -> None:
+        operate(branch, "run", request)
+
+    @app.post("/api/project/branches/{branch:path}/apply", responses=action_errors)
+    def apply_choice(branch: str, request: ApplyRequest) -> None:
+        operate(branch, "apply", request)
 
     @app.get(
         "/api/project/branches/{branch:path}/card",

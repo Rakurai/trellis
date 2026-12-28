@@ -8,7 +8,7 @@ const listStyle = { m: 0, p: 0, listStyle: "none", display: "flex", flexDirectio
 /**
  * The branches as a tree by origin, in the order Optimus lists them: a branch sits under the branch it was made from,
  * or at the top when it has no origin or its origin branch is not listed. The default branch, each branch's current
- * workflow, integration branches and the one holding the run are marked in words.
+ * workflow and the one holding the run are marked in words.
  */
 export function Branches({ open }: { open: string }) {
   const branches = useBranches();
@@ -57,7 +57,6 @@ function Branch({ branch, open, childrenOf, depth }: { branch: BranchView; open:
         </Link>
         <Box sx={{ px: "10px", pb: "7px", display: "flex", flexDirection: "column" }}>
           {branch.default && <Typography component="span" sx={{ ...quiet, fontSize: 11.5 }}>Default</Typography>}
-          {branch.integrates && <Typography component="span" sx={{ ...quiet, fontSize: 11.5 }}>Integration</Typography>}
           {words.map((line) => line && <Typography key={line} component="span" sx={{ ...quiet, fontSize: 11.5 }}>{line}</Typography>)}
         </Box>
       </Box>

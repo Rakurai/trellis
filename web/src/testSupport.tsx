@@ -58,13 +58,18 @@ export const studioView = (overrides: Partial<StudioView> = {}): StudioView => (
 
 export const branchList = (overrides: Partial<BranchList> = {}): BranchList => ({
   default_branch: "main",
-  branches: [{ name: "main", origin: null, current: null, has_initial_artifact: false, default: true, integrates: null, actions: ["change", "integrate"], running: false, approvable: false }],
+  branches: [{ name: "main", origin: null, current: null, has_initial_artifact: false, default: true, actions: ["change", "integrate"], running: false }],
   run: null,
   ...overrides,
 });
 
 export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   kind: "change",
+  goal: "",
+  scope: "",
+  max_tries: 2,
+  first_idea: null,
+  objective: null,
   change: "Add film grain",
   files: [],
   context: "",
@@ -243,10 +248,8 @@ export const branchView = (name: string, overrides: Partial<BranchView> = {}): B
   current: null,
   has_initial_artifact: false,
   default: name === "main",
-  integrates: null,
   actions: ["change", "integrate"],
   running: false,
-  approvable: false,
   ...overrides,
 });
 
@@ -260,10 +263,7 @@ export const treeBranch = (name: string, overrides: Record<string, unknown> = {}
   current: null,
   has_initial_artifact: false,
   default: false,
-  integrates: null,
   running: false,
-  approvable: false,
-  approve_failure: null,
   ...overrides,
 });
 
