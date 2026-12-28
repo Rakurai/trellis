@@ -24,12 +24,12 @@ test.each(["locked", "main"])("the draft stays editable and running follows the 
   expect(change).toBeEnabled();
   expect(change).toHaveValue("Make the sky red");
   expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
-  const run = screen.queryByRole("button", { name: "Run change" });
+  const run = screen.queryByRole("button", { name: "Approve & Go" });
   if (branch === "locked") expect(run).toBeNull();
   else expect(run).toBeVisible();
 });
 
-test("a draft without a readable list of actions offers no Run change", async () => {
+test("a draft without a readable list of actions offers no Approve & Go", async () => {
   renderStudio(workspaceRoutes({
     "GET /api/project/branches": () => refusal(422, "record_refused", "Status unavailable"),
     ...withDraft("main"),
@@ -37,5 +37,5 @@ test("a draft without a readable list of actions offers no Run change", async ()
 
   expect(await within(await screen.findByRole("navigation", { name: "Project sidebar" })).findByText("Status unavailable")).toBeVisible();
   expect(await screen.findByRole("textbox", { name: "What to change" })).toBeEnabled();
-  expect(screen.queryByRole("button", { name: "Run change" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Approve & Go" })).toBeNull();
 });

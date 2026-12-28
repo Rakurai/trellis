@@ -95,7 +95,7 @@ function IterationCard({ iteration }: { iteration: IterationDocument }) {
         </Typography>
         <Typography sx={{ ...mono, color: "text.secondary" }}>{iteration.id}</Typography>
       </Box>
-      {iteration.state === "running" && <RunningBar branch={iteration.branch} startedAt={iteration.started_at} canStop={iteration.actions.includes("stop")} />}
+      {iteration.state === "running" && <RunningBar startedAt={iteration.started_at} />}
       <Box sx={stack}>
         <Typography sx={line}>{`State: ${iteration.state}`}</Typography>
         <Typography sx={line}>{`Phase: ${iteration.phase}`}</Typography>

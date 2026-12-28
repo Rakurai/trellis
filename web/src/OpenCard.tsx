@@ -20,7 +20,7 @@ export function useElapsed(startedAt: string | null): string {
 
 /**
  * The change draft on a branch, with the call it starts: Run and Discard while it is a
- * draft, Stop while it runs, and Optimus's answer when it came back without a commit. What may be done comes from the
+ * draft, progress while it runs, and Optimus's answer when it came back without a commit. What may be done comes from the
  * studio's state; the only thing known here is whether another branch holds the run.
  */
 export function OpenCardView({ branch, card, runningElsewhere, canChange }: { branch: string; card: OpenCard; runningElsewhere: string | null; canChange: boolean | undefined }) {
@@ -32,7 +32,6 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
     onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: cardsKey(branch) }), queries.invalidateQueries({ queryKey: branchesKey })]),
   });
   const submit = useMutation(act(() => api.POST("/api/project/branches/{branch}/card/submit", path), "The studio did not start the run."));
-  const stop = useMutation(act(() => api.POST("/api/project/branches/{branch}/card/stop", path), "The studio did not stop the run."));
   const cancel = useMutation(act(() => api.DELETE("/api/project/branches/{branch}/card", path), "The studio did not cancel the card."));
   const settleRef = useRef<Settle | null>(null);
   const register = useCallback((settle: Settle | null) => void (settleRef.current = settle), []);
@@ -47,7 +46,7 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
     }
   };
   const elapsed = useElapsed(card.started_at);
-  const failure = [submit, stop, cancel].find((mutation) => mutation.isError)?.error;
+  const failure = [submit, cancel].find((mutation) => mutation.isError)?.error;
   const blocked = runningElsewhere !== null || submit.isPending || settling || card.replying;
 
   return (
@@ -58,9 +57,6 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
       {card.state === "running" && (
         <Box role="status" sx={{ display: "flex", alignItems: "center", gap: 2 }}>
           <Typography sx={{ fontSize: 14, fontWeight: 600, color: "warning.main" }}>{`Working, ${elapsed}`}</Typography>
-          <Button variant="outlined" color="inherit" disabled={stop.isPending || stop.isSuccess} onClick={() => stop.mutate()} sx={{ ml: "auto" }}>
-            {stop.isSuccess ? "Stopping" : "Stop"}
-          </Button>
         </Box>
       )}
       {failure && <Alert severity="error">{failure.message}</Alert>}
@@ -68,7 +64,7 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
           {canChange && (
             <Button variant="contained" disabled={blocked} onClick={() => void run()}>
-              Run change
+              Approve & Go
             </Button>
           )}
           <Button variant="outlined" color="inherit" disabled={cancel.isPending} onClick={() => cancel.mutate()}>

@@ -282,21 +282,10 @@ test.each([
   expect(article.queryByText(/^Edit:/)).toBeNull();
 });
 
-test("a running iteration shows how long it has worked and, when Optimus lists stop, stops the run; a finished one shows neither", async () => {
-  const studio = renderStudio(
-    workspaceRoutes({
-      "GET /api/project/branches/main/history": () => historyPage([iteration("i2", { state: "running", ended_at: null, started_at: new Date().toISOString(), actions: ["stop"] }), iteration("i1")]),
-      "POST /api/project/branches/main/card/stop": () => null,
-    }),
-  );
-
+test("a running iteration shows elapsed time while the composer owns Stop", async () => {
+  showing(iteration("i2", { state: "running", ended_at: null, started_at: new Date().toISOString() }), iteration("i1"));
   const running = await card("Change i2");
   expect(running.getByRole("status")).toHaveTextContent(/^Working, \d+ s/);
-  fireEvent.click(running.getByRole("button", { name: "Stop" }));
-
-  expect(await running.findByRole("button", { name: "Stopping" })).toBeDisabled();
-  expect(studio.calls).toContain("POST /api/project/branches/main/card/stop");
-  const finished = await card("Change i1");
-  expect(finished.queryByRole("status")).toBeNull();
-  expect(finished.queryByRole("button", { name: "Stop" })).toBeNull();
+  expect(running.queryByRole("button", { name: "Stop" })).toBeNull();
+  expect((await card("Change i1")).queryByRole("status")).toBeNull();
 });

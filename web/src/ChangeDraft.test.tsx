@@ -74,7 +74,7 @@ test("while an agent reply runs every field and control of the draft, Run includ
   expect(screen.getByRole("textbox", { name: "Context" })).toBeDisabled();
   expect(screen.getByRole("spinbutton", { name: "Image count" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Add files" })).toBeDisabled();
-  const go = screen.getByRole("button", { name: "Run change" });
+  const go = screen.getByRole("button", { name: "Approve & Go" });
   expect(go).toBeDisabled();
 
   show(draft({ replying: false }));
@@ -109,7 +109,7 @@ test("a file with no input chosen is not sent, and says so", async () => {
   const files = [{ attachment: "a1", name: "pose.png", input: null }];
   const { studio } = open(draft({ files }), { routes: submitRoute });
 
-  await userEvent.click(await screen.findByRole("button", { name: "Run change" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Approve & Go" }));
 
   expect(await screen.findByRole("combobox", { name: "Input for pose.png" })).toHaveAccessibleDescription(/Choose an input/);
   expect(submitted(studio)).toHaveLength(0);
@@ -118,7 +118,7 @@ test("a file with no input chosen is not sent, and says so", async () => {
 test("an empty instruction is not sent", async () => {
   const { studio } = open(draft({ change: "" }), { routes: submitRoute });
 
-  await userEvent.click(await screen.findByRole("button", { name: "Run change" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Approve & Go" }));
 
   expect(await screen.findByText("Say what to change.")).toBeVisible();
   expect(submitted(studio)).toHaveLength(0);
@@ -179,7 +179,7 @@ test("Run clicked straight after typing sends the typed text, not the stored dra
     },
   });
   const instruction = await screen.findByRole("textbox", { name: "What to change" });
-  const go = await screen.findByRole("button", { name: "Run change" });
+  const go = await screen.findByRole("button", { name: "Approve & Go" });
   await waitFor(() => expect(go).toBeEnabled());
 
   await userEvent.clear(instruction);
@@ -209,7 +209,7 @@ test("a failed save of the typed text launches nothing, and running again sends 
     },
   });
   const instruction = await screen.findByRole("textbox", { name: "What to change" });
-  const go = await screen.findByRole("button", { name: "Run change" });
+  const go = await screen.findByRole("button", { name: "Approve & Go" });
   await waitFor(() => expect(go).toBeEnabled());
 
   await userEvent.clear(instruction);
