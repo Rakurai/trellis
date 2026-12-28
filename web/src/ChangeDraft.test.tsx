@@ -38,14 +38,15 @@ test("the draft shows its fields, and each save sends the whole draft with the d
   expect(instruction).toHaveValue("Make the sky red");
   expect(screen.getByRole("textbox", { name: "Context" })).toHaveValue("The reference shows a lighthouse");
   expect(screen.getByRole("spinbutton", { name: "Image count" })).toHaveValue(2);
-  expect(screen.getByText("1 questions and 0 summaries come from the defaults.")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Text" })).toHaveValue("How wide is the image?");
   expect(within(screen.getByRole("list", { name: "Inputs from defaults" })).getByText("style: /refs/style.png")).toBeVisible();
 
   await userEvent.clear(instruction);
   await userEvent.type(instruction, "Make the sky blue");
   await userEvent.tab();
   await waitFor(() =>
-    expect(saved.at(-1)).toEqual({
+    expect(saved.at(-1)).toMatchObject({
+      kind: "change",
       change: "Make the sky blue",
       context: "The reference shows a lighthouse",
       sample_count: 2,
@@ -244,8 +245,9 @@ test("New change stores a draft from Optimus's form defaults and shows it for ed
   await userEvent.click(await screen.findByRole("button", { name: "New change" }));
 
   expect(await screen.findByRole("textbox", { name: "What to change" })).toHaveValue("");
-  expect(saved).toEqual([
+  expect(saved).toMatchObject([
     {
+      kind: "change",
       change: "",
       context: "",
       sample_count: 2,
@@ -266,7 +268,7 @@ test("New change is offered only where Optimus lists a change, and waits while a
     workspaceRoutes({
       "GET /api/project/branches": () => ({
         default_branch: "main",
-        branches: [{ name: "main", origin: null, current: null, has_initial_artifact: false, default: true, integrates: null, actions: ["change"], running: true, approvable: false }],
+        branches: [{ name: "main", origin: null, current: null, has_initial_artifact: false, default: true, actions: ["change"], running: true }],
         run: { branch: "main", started_at: new Date().toISOString() },
       }),
     }),

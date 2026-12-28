@@ -37,7 +37,7 @@ function ExplorationCard({ exploration }: { exploration: ExplorationDocument }) 
         {applied ? <Typography sx={line}>{`Chosen: ${exploration.selected}`}</Typography> : details}
       </Box>
       <CardActions item={exploration} />
-      <Disclosure label={`Tries (${exploration.tries.length})`} defaultOpen={!applied}>
+      <Disclosure key={exploration.selected ?? "open"} label={`Tries (${exploration.tries.length})`} defaultOpen={!applied}>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
           {applied && <Box sx={stack}>{details}</Box>}
           {exploration.tries.map((member) => (

@@ -42,8 +42,8 @@ test("an applied exploration, inherited on another branch, is collapsed to its g
     workspaceRoutes({
       "GET /api/project/branches": () => ({
         branches: [
-          { name: "main", tip: "a".repeat(40), main: true, integrates: null, running: false, approvable: false },
-          { name: "sunrise", tip: "b".repeat(40), main: false, integrates: null, running: false, approvable: false },
+          { name: "main", current: "i1", default: true, origin: null, actions: [], running: false },
+          { name: "sunrise", current: "i2", default: false, origin: { branch: "main", iteration: "i1" }, actions: [], running: false },
         ],
         run: null,
       }),
