@@ -444,7 +444,7 @@ def create_app(
     )
     async def branch_history(branch: str, page: Annotated[int, Query(ge=1)] = 1) -> HistoryPage:
         """One page of the branch's Iterations and Explorations, newest first as Optimus orders them."""
-        return await asyncio.to_thread(known(branch).iterations.page, branch, page)
+        return await asyncio.to_thread(open_project_parts().iterations.page, branch, page)
 
     @app.get(
         "/api/project/items/{identifier}",
