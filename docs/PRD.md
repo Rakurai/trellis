@@ -1,185 +1,163 @@
 # Trellis product requirements
 
-**Approved by the owner on 2026-12-21 as the product direction; the open questions at the end stay open.** This document states the target state: the behavior Trellis is to have, not what the code does today. `docs/architecture.md` describes what is built, and where the two differ this document wins and the difference is a gap to close.
+**Essential · Trellis is a view.** Every requirement below follows this rule. Trellis asks Optimus for the project state it shows. Each branch, iteration, exploration and run on screen corresponds to one in Optimus. Trellis trusts those answers, knows nothing about their storage and reads workflows and images directly from the paths Optimus supplies. When that state changes, whoever changed it, Trellis shows the change. Each project action the operator takes becomes one Optimus operation. The Studio agent can inspect and discuss results and prepare requests. Only the operator starts an operation. Trellis owns presentation, conversations, unsent drafts and attachments.
 
-Trellis is a local GUI and helper over a Git repository that Optimus works on, in the way a Git client is a view over Git. Branches form a tree. Each branch, main included, is a conversation thread, and each commit Optimus records is a card showing the change and its outputs. A Studio agent translates the operator's requests into drafts of Optimus operations. The operator decides what to run, what to keep and what to discard.
+**Acceptance.** Start a change in a terminal while Trellis is open. The same card appears, fills in and completes as if the operator had started it in Trellis. Reopen the project without its `.trellis/` folder. Every card and result is unchanged.
 
-Trellis is the **caller** in Optimus's terms. It commissions changes, explorations and extra samples, and it adopts or discards what an exploration produced. It has no authority over results: results are information, and the operator, helped by the Studio agent, decides.
+Trellis is a local studio for ComfyUI workflows. The operator directs a change or delegates the choice of changes to Optimus in an exploration. Optimus coordinates the same build and run process for both and owns the search. Its plugin supplies domain knowledge, agent capabilities and measurements. The operator decides what to keep.
 
-This document is the authority for intended Trellis behavior, contracts and terminology. **Essential** requirements protect the product's purpose or the integrity of what it shows. A cleanup or simplification may not remove one. **Contract** identifies an interface another repository depends on, or an agreement an operator can rely on. A contract changes by explicit agreement with its consumer. Each requirement names its source: **Direction** (the owner's settled direction), **Optimus** (a requirement ID in the Optimus product requirements or plugin contract, to which Trellis's behavior must conform) or **Current** (behavior that exists and is still wanted). The tables under a requirement are part of its acceptance criteria. Where an open question qualifies a requirement, test the recommended behavior provisionally.
-
-Optimus and comfy-opt own their own behavior, vocabulary and record formats. This document says what Trellis must supply and what Trellis must be able to read, and it never asks either sibling to know about Trellis. The Optimus operation names used here (`clo change`, `clo optimize`, `clo run`, `clo apply`) and every request key, result key, error code and closed set are those of the Optimus product requirements and caller contract. Trellis follows them as published and carries no copy of them.
+This document describes intended behavior. Essential requirements protect the product's purpose. Contract requirements state agreements the operator or another component can rely on. In the Optimus repository, `docs/PRD.md` owns project behavior, `docs/caller-contract.md` owns the exchange with Trellis and `docs/plugin-contract.md` owns the plugin's role. The types referenced there define the exact shapes. The worked examples in `docs/fixtures/` illustrate the same run on both sides.
 
 ## Users and jobs
 
 | User | Job | Evidence of success |
 |---|---|---|
-| Operator | Describe a change, review what will be asked of Optimus, run it, read the outputs, branch to try something else, explore toward a goal, decide which result to keep | Can say, for each output on screen, which change and which request produced it, and can find every try, including failed ones |
-| Operator delegating a search | Set a goal and limits, watch tries arrive, stop safely, pick one try to adopt or discard the lot | Can see what was tried, why the search ended and whether the target was met, even when nothing was adopted |
-| Studio agent | Turn the operator's words into a draft the operator can edit, explain results when asked | Never starts, adopts, discards or ranks anything |
-| Reviewer | Establish what the operator saw and what was run | Can reconstruct both from Git and Optimus's records without Trellis's own state |
+| Operator | Describe a change, edit the request, run it and branch to try something else | Can trace each output to its run, change and request |
+| Operator delegating a search | Set a goal and limits, watch tries arrive, stop work and decide what to adopt | Can see what was tried, why the search ended and whether a target was met, even without adopting anything |
+| Studio agent | Translate the operator's words into a draft and explain results when asked | Can help without starting work, ranking results or choosing what to keep |
+| Reviewer | Inspect what ran and what it produced | Can recover the project history and results from Optimus alone |
 
-## Scope and non-goals
+## Scope
 
-Trellis runs on the operator's machine, opens one project at a time and has no accounts, sharing or hosting. It serves one operator on one machine and accepts only loopback requests. It works with the platform Optimus has a plugin for, which today is ComfyUI image workflows through comfy-opt.
+Trellis serves one operator on one machine, opens one project at a time and accepts only loopback requests. Configured models, plugins and clients are authorized for the project's content. Accounts, sharing, hosting and parallel search are outside scope.
 
-Out of scope:
-
-- Judging, scoring, ranking, qualifying, grading or recommending a result. Trellis shows what Optimus and the plugin recorded.
-- Editing an artifact's contents by hand, rendering, measuring or committing artifacts. Optimus makes every artifact commit.
-- A second history. Trellis keeps conversations, drafts and uploads under the Git directory and nothing in the work tree.
-- Remote Git, pull requests, sharing, multi-user use and hosted deployment.
-- Running more than one operation at a time in a project.
-- Video and non-ComfyUI platforms in the first release. The interface to Optimus must not assume images, so a second platform can be added without redesigning the card model (Optimus N4).
-- Parallel search, which Optimus does not offer.
-
-Trellis runs in one trust domain, as Optimus does. The operator's configured models, plugins and clients are all authorized for the project's content. The loopback restriction is not a trust boundary between components. It keeps a local server from being reached by other machines (Current).
+The first release supports ComfyUI image workflows through the Optimus plugin. Video and other platforms are outside that release. The card model accommodates other kinds of artifact and output. Manual workflow editing, rendering and measurement happen outside Trellis.
 
 ## Vocabulary
 
 | Term | Meaning |
 |---|---|
-| Project | A Git repository that Optimus created or can work on. Optimus decides: a directory with no manifest on any branch tip is refused as `NOT_A_PROJECT`, and Trellis names no branch to find one (P1). |
-| Branch and conversation | A branch is a named line of work and also a **conversation thread** with the Studio agent. The thread belongs to the branch, not its name. |
-| Card | A view of one recorded change, one exploration or one try within an exploration. Cards are read from Optimus's records. |
-| Change card | A card for one try directed by the operator (Optimus `clo change`). |
-| Exploration card | A group card for one `clo optimize` run: its start, its tries as nested cards, and its end. |
-| Try card | A change-shaped card nested in an exploration card: a completed, unscored or abandoned member. |
-| Draft | The editable card the Studio agent pre-fills and the operator edits before submission. A draft is Trellis state, outside Git. |
-| Submit | The operator's act of sending a draft to Optimus. After it the card is read-only. |
-| Rubric | Optimus's branch document of questions to ask about outputs and summaries to compute. Trellis renders and edits it through Optimus's schema. |
-| Live card | A card shown while its try is running, provisional until its commit lands. |
-| Selection | The try the operator picks from a finished exploration for adoption (Optimus S2). |
-| Apply and discard | Apply adopts a selection into the target branch (Optimus O9). Discard deletes an unmerged exploration (Optimus G3). |
-| Generate more | Render and observe more outputs from an existing commit with no new commit (Optimus O4, C4). |
-| Observation and availability | A typed answer, or the reason it is missing. Unavailable, false, empty and zero are four different things (Optimus M1). |
+| Project | A folder Optimus recognizes as a project. |
+| Branch | A named line of work. Its current workflow is the basis for the next change and can initially be absent. |
+| Conversation | A branch's thread with the Studio agent. |
+| Draft | An editable request before the operator submits it. |
+| Iteration and card | One attempted workflow change and its presentation from acceptance onward. A directed change and an exploration try each have one card. |
+| Exploration | A group of tries toward a goal, with their starting point, outcome and any selection. Integration is an exploration informed by a source iteration. |
+| Run | One execution of an iteration's workflow. Generate more adds a run to that card. |
+| Sample | A realization that can produce several files or none. |
+| Rubric | Questions about runs, samples or outputs and the summaries requested for their answers. |
+| Observation | A typed answer or the reason it is unavailable. |
+| Selection | The operator's choice of workflow to adopt from an ended exploration. |
 
-## The branch and card model
+## Branches and conversations
 
-**B1 · Essential · A branch is a conversation.** Source: Direction, Current. Each branch has its own thread with the Studio agent, keyed by an identifier Trellis makes and never by branch name, so recreating a name never reads an earlier thread. A branch made from a card shares its parent's thread up to that card: the child reads the parent's entries that precede the first message sent after the card's commit time, then its own. Nothing is copied. Deleting a branch removes its thread unless a child still reads it. Branches form a tree shown from Git ancestry.
+**B1 · Essential · A branch has its own conversation.** Trellis keeps conversations, unsent drafts and attachments in an untracked `.trellis/` folder in the project. Each conversation has its own Trellis identifier, branch name, parent conversation when present and split point. A child shares its parent's entries through the chosen card, ending just before the first message sent after that iteration ended, then shows its own entries. Reusing a branch name starts a fresh conversation.
 
-**B2 · Essential · No branch is special.** Source: Direction. Trellis contains no rule keyed on a branch's name. Any branch can take a change, an exploration, an integration and an apply. A project is recognized and opened without reference to a branch name, and a branch is deleted or renamed under the same rules whatever its name, except those Git itself imposes, such as refusing to delete a checked-out branch. The one Trellis rule that names a branch is **no exploration on Main**: Trellis refuses to draft an exploration whose target is the branch named `main`, and tells the operator to branch first. Optimus has no such rule and the operator's own `clo` use is unaffected, so the rule lives in Trellis only and in one place. It blocks a plain exploration draft only: an integration draft may target Main, because integration is how work lands there (D5). Apart from that rule, the only constraint on any branch is that one operation runs in the project at a time.
+**B2 · Essential · Available operations.** Show the branch tree, origins, default branch and current workflows Optimus reports. Offer exactly the project operations Optimus lists for each branch, iteration and exploration. The operator can select a branch, inspect work and edit drafts independently of which operations are available. The Studio agent can explain an absent action.
 
-**B3 · Contract · Branching only branches.** Source: Direction. **Branch from here** on a card creates a branch at that card's commit, with a proposed, editable name, selects it and starts its thread. It starts no operation. On any branch the next step is a change or an exploration, chosen by the operator.
+**B3 · Contract · Branch from here.** On a card, propose an editable name. On confirmation ask Optimus to branch from that iteration, select the new branch and open its conversation. It starts with the chosen workflow and inherits history through that card. Branching alone starts no agent, iteration or run.
 
-**B4 · Essential · Optimization branches are not conversations.** Source: Optimus G1, G3. Optimus keeps each exploration on its own `optimize/<id>` branch. Trellis shows that history as an exploration card on its target branch and never as a branch in the conversation tree. An unmerged exploration keeps its target reserved, and Trellis says so on the target.
+**B4 · Essential · Separate search.** An exploration appears as a group on its target branch. It has its own sequence of workflow changes. Show the reservation of its target until Apply or Discard. Even a successful try leaves the target's current workflow unchanged until Apply.
 
-**B5 · Contract · Branch operations.** Source: Current. The operator can create, select and delete branches. Deleting a branch that is running is refused. A deleted branch's cards disappear from the tree, and Trellis does not hide or delete history reachable from another branch.
+**B5 · Contract · Discard a branch.** Show the remaining tree and history from Optimus. Inherited cards, workflows and outputs remain readable on descendant branches. Remove the discarded branch's conversation unless a child still reads it.
 
 ## Cards
 
-**K1 · Essential · Cards come from Optimus's records.** Source: Optimus G1, O5. Trellis shows as cards what `clo history` returns for a branch and opens a card's detail with `clo show`. A commit Optimus did not write is not a card. Trellis reads every field it shows through those two calls and never from a Git trailer, a file layout or a private lock. It reads a long branch a page at a time, newest first, and pages back on demand. An optimization is one card, whatever its state, and its members are never counted twice. Where a record is unreadable, Trellis says so and shows the rest.
+**K1 · Essential · History.** Show each entry once in the order Optimus supplies, newest first, with older pages available on demand. Open an item for detail. Use its opaque identity throughout. The next change builds on the branch's current iteration, which can differ from its newest card.
 
-**K2 · Contract · The change card.** Source: Optimus O2, G1, M1. A change card shows the request, the hypothesis when one was supplied, the diff, the rubric that applied and each output with its observations, any summaries Optimus computed with their coverage, and the lesson or the reason there is none. It shows an outcome as recorded: completed, unscored (output exists, no requested measurement succeeded) or abandoned. An unscored card says so and shows the reason, never a zero. With an empty rubric the card shows the outputs and any lesson, and nothing resembling a score, rank or verdict.
+**K2 · Contract · Iteration detail.** Show the request, actual basis, context, inputs, controls, change summary and diff, applicable rubric, runs, lesson and diagnostics as available. Show each run's requested and realized samples separately from its file count, with sample settings, failures and limitations. Associate answers with their run, sample or file. Show summaries with coverage. Show the recorded reason for missing scores on the card itself. An empty rubric leaves outputs and any lesson visible without a score, rank or verdict.
 
-**K3 · Contract · The exploration card.** Source: Direction, Optimus G1, S1, S3. An exploration card groups the tries of one `clo optimize` run. It shows the goal, the target condition when there is one, the limits, each try as a nested try card in order, abandoned tries included with their stage and reason, and, once the search has ended, the stop reason and target status as Optimus recorded them. It shows no combined score and marks no try as best. While running it is expanded. Once applied, it is collapsed by default to the goal and the merged result and can be expanded to every try, including after the optimization branch is gone. On Main this collapse is the default view; whether other branches collapse the same way is open (U6).
+**K3 · Contract · Exploration group.** Show the goal, scope, budget, start, source when integrating, any objective, conditions and reference run. Show Optimus's assessments and reasons, target status when present and why work stopped. Expand running explorations. On the default branch collapse an applied exploration to its goal and chosen result by default. The operator can expand it to inspect every try.
 
-**K4 · Essential · Every try is kept and in order.** Source: Direction, Optimus G1. Each try is a commit, and Trellis lists every try of an exploration in the order Optimus recorded, whether or not it was selected. An exploration that applies an earlier try still shows the later ones.
+**K4 · Essential · Readable experiments.** Keep every try in order, including failed and stopped tries and those after an earlier selection. Show what Optimus chose to try, why it expected that to help, what actually changed, what was observed and what it learned. Keep each try's own questions and answers.
 
-**K5 · Essential · No authority over results.** Source: Direction. Trellis shows values and states exactly as recorded. It does not mark a try best or recommended, sort by a value, derive pass, fail, eligible or accepted, combine values across tries or batches itself (a combined view Optimus computes is shown as returned), or hide a try. A condition result is shown only as Optimus recorded it, with the evidence it cited. The Studio agent may describe results in conversation when asked. Its description is an opinion with no effect on any state.
+**K5 · Essential · No authority over results.** Trellis shows values, summaries and assessments as recorded. It never ranks, recommends, sorts by value, chooses a best try, hides a try or computes a verdict. The Studio agent's interpretation has no effect on project state.
 
-**K6 · Essential · Evidence honesty.** Source: Optimus M1, G2, Current. An output is shown from the evidence Optimus names, located through Optimus's evidence resolution and never through the plugin's file layout, and its integrity state is shown when it is missing, unreadable, unsupported or mismatched. A missing output leaves the card's other evidence in place with a reason. Unavailable, false, empty, zero and never-asked are shown as different things.
+**K6 · Essential · Files and answers.** Show every image in the run's output directory. If a file is missing, say so and leave the other results visible. Distinguish unavailable answers and their reasons from false, empty text, zero and questions never asked. For any iteration that produced a workflow, the operator can open its editable workflow in ComfyUI without changing recorded work or the project's current workflow.
 
-**K7 · Contract · Live card.** Source: Direction, Optimus C3. When a try starts, a card appears and fills in as events arrive. An exploration try shows the request and hypothesis its proposal returned. A change card starts from the instruction the operator submitted, because a change has no proposer. Both then show the candidate diff and any repairs or Check objections, the outputs as they appear, observations as they become available, and the lesson. The card is marked provisional until the try's commit lands, then becomes the committed card, matched to it by the identities the events carry. If the try ends without a commit, it is marked abandoned with the reason Optimus gave. After a restart or a missed event, Trellis rebuilds the card from Optimus's records and status without replaying events.
+**K7 · Contract · Progress and outcome.** An accepted iteration keeps one card while running and after it finishes, fails or stops. Show its phase, request and any proposal reason as they become known, then the edit, Check objections and repairs in order, outputs, observations and lesson as they arrive. Keep the phase and actual cause on failure.
 
-**Acceptance.** Mid-run, a card for the running try shows its request (and its hypothesis, for an exploration try) before any output exists. After the commit lands, the same card shows the committed content and no provisional marker. Closing Trellis during a run and reopening it shows the run and the cards so far. An abandoned try shows its stage and reason. No card, group or control shows a rank, a "best" mark or a Trellis-computed verdict.
+A directed change becomes current as soon as it produces any output, even before scoring. Poor results, missing answers, a failed lesson or some failed samples leave that outcome intact. With no output the branch keeps its previous workflow, if any, and the edit stays readable.
 
 ## Drafts
 
-**D1 · Essential · The editable change draft.** Source: Direction. The Studio agent pre-fills the draft of the open card on a branch from the conversation. The operator edits it directly. The draft has two separate parts: **what to change**, the instruction the builder receives and the change's only statement of intent, and **how to judge it**, the rubric rows. A change draft has no field called goal, and an exploration has a goal. It also has optional context for the builder, the image count, and the files supplied with the change. The submit control reads **Approve & Go**. It calls `clo change` with exactly what the operator sees. After it the card is read-only. The draft is saved outside Git and survives a restart. The Studio agent writes the draft only during its reply, and the form is read-only while a reply runs, which is the state in which Send reads Stop (W2). The operator's edits are therefore never overwritten, and the draft needs no revision number or per-field tracking.
+**D1 · Essential · Editable change.** The Studio agent can fill in the branch's draft from the conversation. The operator can edit the instruction, optional context, questions and summaries, sample count, controls, reference and supplied files. Questions are optional. Goals belong only to explorations. The draft survives a restart. Only during its reply may the agent write the draft. The form is read-only then and retains the operator's edits. **Approve & Go** sends exactly the visible request. Accepted work is read-only and unaffected by later draft edits.
 
-**D2 · Contract · Rows come from the schema.** Source: Direction, Optimus C1. Each rubric row is rendered from the schema Optimus publishes: a type chosen from a dropdown of the row kinds the plugin offers, a value control that fits the kind (a bounded number control, or a dropdown of the allowed values), a control to remove the row and a control to add one. Trellis holds no hand-maintained copy of any domain model. A request is validated by Optimus before submission, and each error is shown on its field, at the path Optimus names, with Optimus's correction. The draft starts from the branch's rubric at its tip. The operator's changes to the rows go to Optimus as the request's rubric edits, and the rubric remains Optimus's document in the branch. The next draft is seeded from the rubric as the last completed card left it (Optimus M1). Removing a row also removes the summaries that name it, and in an exploration draft the objective that names it, because a change has no objective. The draft says so before Submit. A rubric row is one question. A boolean row carries a flag, "must be true for every image", which adds a summary of that question and a mechanical condition on it, and these are what the stop control of D4 uses.
+**D2 · Contract · One question list.** Use the Optimus form for the action and its context. Start with the latest questions and summaries and the current workflow's inputs and controls. An accepted change supplies the next questions even if it produces no output. Let the operator add, edit and remove questions, choose among the supplied row kinds and enter their parameters with the declared bounds and choices. Show the resulting question text. Keep questions, requested summaries and exploration conditions distinct. Submit the complete edited list. Optimus checks the request on submission. Show each correction at the field it names and keep the rejected draft. Rejection creates no card.
 
-**D3 · Contract · Image count.** Source: Direction. Each draft has an image count. It defaults to the sample count Optimus reports as effective for the branch, which Trellis reads from a validation of the draft, and the operator can override it for that draft. The effective count is shown before Submit. Trellis does not set the project default, which Optimus keeps per branch in its own configuration, so two branches can show different defaults.
+**D3 · Contract · Sample count.** Show the form's default for the branch and let the operator override it for this request. The count applies per execution. One sample can yield an image and a mask.
 
-**D4 · Contract · The exploration draft.** Source: Direction. An exploration draft has: the goal in words, the scope in words (what the search may explore), the maximum number of tries, the image count per try, an optional single objective (one declared summary to maximize or minimize), one control, "stop when every check passes", and nothing more editable about conditions (it is sent as target conditions, all of which Optimus requires to be met, and each boolean row's flag below supplies the summary and condition), an optional idea for the first try, optional context and supplied files, and the rubric rows of D2. The existing rows are shown and cannot be edited in an exploration draft, and the operator can add rows. Submit calls `clo optimize`. An exploration cannot be drafted when another operation is running.
+**D4 · Contract · Exploration.** The operator supplies a goal, scope and finite try budget. The draft also offers the rubric, samples per execution, controls, inputs, optional context, reference, first idea, a single optional objective and optional target conditions. An objective names a summary to maximize or minimize. Only explicit conditions ask for an assessment of attainment. A search can start without a first idea. Submit sends the exploration to Optimus.
 
-**D5 · Contract · Integration.** Source: Direction, Optimus O6, O8, A7. The operator can integrate any card or branch into the tip of any branch, Main included. The draft is an exploration draft on the target branch, in the target's conversation. The Studio agent drafts the goal from the source card's intent and the dependencies it needs from the source, which become the draft's checks, and shows the reference example Optimus derives from the source, which is the source's diff and recorded evidence (Optimus O8). Anything else the proposer should see goes into the draft's context. Submit calls `clo optimize` with the source named. If the source's rubric conflicts with the target's, Trellis shows each conflict with both definitions and asks the operator to keep the target's, keep the source's or write a replacement, and never chooses. The operator then selects and applies a try as for any exploration. No branch is created beyond Optimus's own, and nothing changes the target until Apply.
+**D5 · Contract · Integration.** Choose a source card that offers integration and a target branch that accepts it. Prepare an exploration in the target conversation. Show the source change and results. The agent can draft a goal describing which finding to bring across. The operator edits the single list Optimus supplies from both branches, including both definitions where they differ. Submit the exploration with its source. A separate reference can illustrate the intended effect. The source stays available and adoption follows the ordinary exploration choices.
 
-**D6 · Essential · Submit is the operator's.** Source: Current, Direction. Only the operator's action sends a draft to Optimus. The Studio agent has no way to submit, apply, discard, continue or stop.
+**D6 · Essential · Operator control.** Only an explicit operator action starts a project operation. A conversation, draft edit or inspection never starts one.
 
 ## Selecting, applying and discarding
 
-**S1 · Essential · The operator selects.** Source: Optimus S2. After an exploration ends, Trellis offers each completed or unscored try and the starting revision as choices, with their evidence. Trellis infers no selection from the latest try, a value or the stop reason. Choosing a selection is the operator's job, helped by the Studio agent's description if asked.
+**S1 · Essential · Selection.** When an exploration ends, including after interruption or failure, present exactly the choices Optimus returns, with their results. The operator can choose a finished try or the starting workflow when offered. Nothing is preselected by recency, value or stop reason.
 
-**S2 · Contract · Apply.** Source: Direction, Optimus O9. Apply sends the exploration's ID and the chosen revision to Optimus and shows the merge it returns. The target changes only by this action. If the target moved, Trellis shows Optimus's refusal with the expected and actual tips and leaves the exploration intact for a later apply. A merged exploration appears on the target as one card that can be expanded.
+**S2 · Contract · Apply.** Send the exploration and chosen iteration to Optimus. Show the selection and the workflow, inputs and controls now current on the target. The next form keeps the exploration's latest questions and summaries even when the operator selects an earlier try. Choosing the start preserves the experiment. Application leaves the original assessment and every try available.
 
-**S3 · Contract · Discard.** Source: Direction, Optimus G3. Discard deletes a finished or interrupted exploration's branch, which releases its target. It needs a confirmation that states it relinquishes the unmerged history and cannot be undone. It is refused while the exploration is running.
+**S3 · Contract · Discard.** Ask for confirmation that giving up the exploration cannot be undone. Discard releases its target without adopting a result. Work retained by another branch remains readable.
 
-**S4 · Contract · Stop and continue.** Source: Optimus F3, Current. Stop interrupts the running operation. Tries already committed stay and the discarded in-flight try leaves no card. An interrupted or halted exploration shows its state and the guidance Optimus returned, keeps its target reserved, and offers what Optimus says can follow: continue when it is continuable, with a prompt for any input Optimus reports missing, and discard. A halted or interrupted change that Optimus marks resubmittable keeps its draft for another Submit. A halt is shown in Optimus's words with its stage and cause.
+**S4 · Contract · Stop.** When Optimus says active work can be stopped, the operator can interrupt it, including after reopening Trellis. Show the reported outcome, phase and available results, including the interrupted card. After an exploration stops, present its choices and available actions, including branching from a card where offered.
 
-**S5 · Contract · Generate more.** Source: Direction, Optimus O4, C4. On a card's outputs, **Generate more** asks for N more outputs from that card's commit. It creates no commit and no card. The new outputs appear on the card as an additional batch, labelled apart from the original outputs, with their own observations. The card's original outputs, summaries and historical figures do not change. Failed outputs in a batch are shown with their reasons, as Optimus records them in the batch. Batches stay visible after a restart on the same machine, because Optimus keeps them locally and not in Git, so another clone shows none. Once a card has a batch, Trellis shows Optimus's combined view of the original outputs and the batches by default, as Optimus returns it with the batches it left out and why, and each batch can be expanded to show its own outputs and observations. The action is unavailable while another operation is running.
+**S5 · Contract · Generate more.** Request a sample count for the selected iteration. Show the additional run separately on that card with its own state, outputs, answers, summaries and any failures. Show Optimus's combined summaries by default alongside access to each run. A failed or stopped additional run leaves the successful iteration, original results, selection, assessment and current workflow unchanged.
 
 ## Running and observing
 
-**R1 · Essential · One operation at a time.** Source: Current, Optimus G3. Trellis starts at most one operation that writes in a project. Submit, Apply, Generate more and Continue are unavailable while one is running, and Trellis says which operation and branch hold the project. If Optimus returns `RUN_IN_PROGRESS`, Trellis shows it as such.
+**R1 · Essential · One writer.** Optimus permits one active writer per project. Show what is running and where. If Optimus reports busy work or a reserved branch, show its message and retain the draft.
 
-**R2 · Contract · Operations outlive Trellis.** Source: Current, Optimus F3. A run started from Trellis continues if Trellis closes. On open, Trellis finds an operation that is active in the project, whether or not it started it, and follows it. If a run died without its final result, Trellis reconciles against Optimus's history and status and reports what is durable. A dead exploration appears as unfinished. A dead change leaves no record, and Trellis says only that it submitted one and nothing was recorded. It does not infer a cause.
+**R2 · Contract · Work outlives Trellis.** Closing Trellis leaves work running. Opening or reconnecting shows the current operation and history regardless of who started it. If Optimus reports interrupted work as stopped, show that state with the results so far.
 
-**R3 · Contract · Progress.** Source: Optimus C3. Trellis follows Optimus's progress stream by sequence number, treats its terminal line as the end of the operation, and tolerates a gap by re-reading durable state. Transient interface state stays in the browser. A reconnecting client re-fetches durable state and patches nothing from missed events.
+**R3 · Contract · Refresh.** Follow the watch path Optimus supplies. Read current state once watching begins and refresh the project, visible history and open items when notified. Several changes can arrive together. Preserve the reader's selection, scroll position and message subject.
 
-**R4 · Contract · Optimus's words.** Source: Current, Optimus C2. A refusal, a failure or a halt reaches the operator in Optimus's own words, with its code, stage and recovery guidance, never a paraphrase. Trellis distinguishes a refusal, a directed abandonment, a halt and an interruption by the error's category and code, not by parsing prose.
-
-**R5 · Contract · Checkout safety.** Source: Optimus G3. A change or an apply onto a branch that is checked out in the project directory updates that checkout only when Optimus finds it clean and says so. Trellis shows a dirty checkout with the changed paths, or a branch in use by another worktree, as Optimus refused it. Trellis never stashes, switches or cleans on the operator's behalf. After a change or an apply it shows whether the checkout was updated.
+**R4 · Contract · Useful causes.** Show Optimus's message, code, affected item, phase and guidance as supplied. Open the named iteration, exploration or run for accepted failures. Use structured states and codes for decisions. Keep the full cause available if the display shortens it. Show the agent runtime's actual error on a failed reply. Keep credentials out of logs and operator messages.
 
 ## The Studio agent
 
-**A1 · Essential · The agent drafts and explains.** Source: Direction, Current. The Studio agent works on the branch the operator is on. It reads cards, their requests, hypotheses, diffs, observations and images, the artifact and the rubric at any commit, and attachments. It writes one thing: the branch's open draft. It does not submit, apply, discard, continue, stop, branch, delete or edit any file or Git ref. Its refusals are results it can act on, never exceptions.
+**A1 · Essential · Draft and explain.** The Studio agent works in the selected branch's conversation. It can inspect the open project's branches, iterations, explorations, workflows, rubrics, images, results and attachments through Trellis. It translates the operator's request, asks when unclear and can edit only the branch's unsent draft.
 
-**A2 · Essential · No authority, no steering.** Source: Direction. The agent steers nothing. It may describe a result, compare tries or suggest what to ask next. Its words are conversation text only, and no value, mark or state in Trellis depends on them.
+**A2 · Essential · Advice stays in conversation.** The agent may describe results, compare tries and suggest what to ask next. Its words confer no rank, selection or authority to act.
 
-**A3 · Contract · Isolation.** Source: Current. The agent has no shell, filesystem, Git or `clo` access beyond Trellis's read and draft operations, and runs in a private working directory with no settings sources. The operations reach only the open project. The operator is told when the agent is unavailable, for example when no key is set.
+**A3 · Contract · Read and draft tools.** The agent has only Trellis's inspection and drafting operations for the open project. It has no shell, direct file tools or command access. Explain unavailable tools and failed requests to the agent so it can correct its arguments. Tell the operator when the agent is unavailable, including when a key is missing.
 
-**A4 · Contract · Directed context.** Source: Optimus R3. The instruction the operator submits is what the builder receives. When the operator or the agent adds context, such as a lesson from an earlier try, it is visible in the draft and sent as supplied context. Trellis does not add history for the builder, because Optimus does not either.
+**A4 · Contract · Directed context.** Send the operator's instruction unchanged. Any context for the builder, such as a lesson from an earlier try, is visible in the draft and sent as supplied.
 
 ## Projects and settings
 
-**P1 · Contract · Create and open.** Source: Current, Optimus O1. The operator creates a project in an empty directory with `clo start`, or opens one. The last project reopens at startup. Trellis explains a failure: not a project, open in another studio, or a refused start. A project is open in one studio at a time. Whether a directory is a project is Optimus's answer, and Trellis opens it on any branch.
+**P1 · Contract · Create and open.** The operator can create a named project in an empty folder with a plugin from Optimus's available choices or open an existing project. Ask Optimus whether the folder is a project. Offer creation when it is not. Reopen the last project at startup. Only one studio opens a project at a time. Explain a refused start or a project already open in another studio.
 
-**P2 · Contract · Attachments.** Source: Current. The operator can attach pictures and a ComfyUI export to a conversation. An export is converted by the plugin to the platform's workflow format at upload and stored converted. Attachments are passed to Optimus as declared input files.
+**P2 · Contract · Attachments.** The operator can attach pictures and a ComfyUI export to a conversation and assign files to inputs the form declares. Send the selected files to Optimus as supplied inputs. The builder converts the ComfyUI export.
 
-**P3 · Contract · Settings and limits.** Source: Optimus N1, C1. Trellis passes through its environment the endpoints and models Optimus and the plugin need and reads the effective limits (sample count, retries, repairs, model turns, deadlines) from the validation of the draft before work, showing them on the draft. Only the sample count and the plugin's execution controls can be overridden per request, and Trellis offers no control for a limit Optimus does not let a request change. Trellis does not own a second copy of any limit.
+**P3 · Contract · Settings and limits.** Optimus owns project defaults, models and runtime settings. Show effective limits from the action form before submission, including retry, repair, model-turn and time limits. Offer only the overrides the form allows.
 
-**P4 · Essential · Local only.** Source: Current. The server binds to loopback and refuses any request whose client address, `Host` or `Origin` is not loopback. No credential is stored by Trellis.
+**P4 · Essential · Local only.** The server binds to loopback and refuses any request whose client address, `Host` or `Origin` is not loopback. Trellis stores no credentials.
 
 ## Workspace polish
 
-**W1 · Contract · Panel controls.** Source: Direction. Each panel's collapse chevron sits in that panel's title bar, not floating over its content.
+**W1 · Contract · Panel controls.** Each panel's collapse chevron sits in that panel's title bar.
 
-**W2 · Contract · Send and Stop.** Source: Direction. While the agent is replying or an operation runs in the conversation's branch, the Send control becomes Stop and interrupts the reply or the operation (S4). There is no second button beside it. While a reply runs the draft form is read-only (D1). When nothing runs, it is Send again.
+**W2 · Contract · Send and Stop.** While the agent replies or a stoppable operation runs on the conversation's branch, Send becomes Stop and interrupts the reply or operation. There is no second button beside it. When idle the control reads Send and is disabled on an empty message.
 
-## Product evidence and acceptance
+## Product acceptance
 
-Scenarios exercise interactions isolated requirements cannot establish. Scripted agent responses and fake Optimus processes establish contracts and control flow. They cannot establish the quality of a change or a draft.
+Scripted agent replies and fake Optimus processes can establish the exchange and control flow. The quality of a draft or change requires separate judgment.
 
 | Scenario | Exercise | Required observation |
 |---|---|---|
-| T1 · First change | Create a project, describe a three-image workflow, edit one rubric row and the image count, Submit | A change card with images appears on the branch. The submitted request equals the edited draft. The card is read-only afterwards. |
-| T2 · Draft editing | Let the agent write a draft, edit a field, ask the agent to revise and try to edit during its reply, Submit | The form is read-only while the reply runs and the operator's earlier edit is intact when it ends. Submit is available only when Optimus validates the draft. A rejected field shows Optimus's correction. |
-| T3 · Schema-driven rows | Add a boolean question, a bounded number and a categorical question | Each row renders from the schema with the right control. A value outside its bounds is refused with the schema's message. No row type exists in Trellis's own code. |
-| T4 · Exploration | Branch from a card, draft an exploration with a goal, a scope and a budget of three tries, stop early on a target, include an abandoned try | One exploration card groups the tries in order, nested try cards show the abandoned one with stage and reason, and the end shows the stop reason and target status. No try is marked best. |
-| T5 · Live card | Watch a try from start to commit, then close and reopen Trellis mid-try | The card appears at try start, fills in as events arrive, is marked provisional, then shows the committed content. After reopening, the card is rebuilt without events. A try that ends with no commit is marked abandoned. |
-| T6 · Apply a selection | Finish an exploration, apply an earlier try, then expand the merged card | The target gains one merge. The card collapses to goal and result and expands to every try, including the later ones not selected. |
-| T7 · Apply refused | Move the target outside Trellis, then Apply | The refusal shows expected and actual tips. The exploration remains and can be applied or discarded later. |
-| T8 · Discard | Finish an exploration, attempt another on its target, then discard the first | The second is refused with the reservation named until Discard is confirmed, then allowed. Nothing is merged or archived. |
-| T9 · Integration | Integrate a card from branch B into the tip of branch A, which is not the first branch, where one rubric question differs | The draft sits in A's conversation and cites the source and reference example. The conflicting question is shown with both definitions and the operator's choice is sent. It runs as an exploration and applies only when the operator selects a try. |
-| T10 · Generate more | Request two more outputs from a card after later cards exist | The card shows Optimus's combined view by default, and the new batch expands to its own labelled outputs and observations. The original outputs, summaries and the commit are unchanged. After a restart on the same machine the batch is still shown. |
-| T11 · Interruption | Stop during a try, close Trellis, reopen | Committed tries stay. The exploration shows interrupted with its guidance, its target reserved, and continue and discard offered. |
-| T12 · Contention | Start a second operation while one runs, from Trellis and from another client | Trellis disables its own controls and names the holder. A refusal from Optimus appears as `RUN_IN_PROGRESS`. |
-| T13 · Partial evidence | Open a card whose image file is missing and one whose analysis failed | The card shows the reason and its other evidence. Unavailable is not zero or empty. |
-| T14 · No special branch | Repeat T1, T4, T6 and T9 on a branch named anything, after renaming the project's first branch | Behavior is identical. |
-| T15 · No authority | Search the interface for rank, best, eligible, accepted, qualified and score-derived marks | None is created by Trellis. Every state shown is a recorded one. |
-| T17 · Panel polish | Collapse and expand each panel, then start a run | The chevron is in each panel's title bar. During the run Send reads Stop and there is no extra button. |
-| T18 · No exploration on Main | Ask for an exploration on `main`, then branch from its card and ask again | The first is refused with words telling the operator to branch first. The second is accepted. Nothing else in Trellis depends on the name. |
-| T19 · Checkout safety | Change a branch that is checked out clean, then one checked out with edits, then one open in another worktree | The first updates the checkout and says so. The others are refused with the changed paths or the worktree named, and nothing is stashed, switched or cleaned. |
-| T16 · Agent limits | Ask the agent to submit, apply, discard or run a command | Each is refused with words that point the operator at the control. No state changes. |
+| T1 · First change | Create a project, describe a workflow, edit a question and request three samples, then submit | The read-only card shows the edited request and its images. |
+| T2 · Draft editing | Edit an agent draft, ask for a revision, then submit with an invalid field | The form stays read-only during the reply and retains the earlier edit. The field shows Optimus's correction and the draft remains without a new card. |
+| T3 · Form controls | Add boolean, bounded numeric and categorical questions | The form offers the supplied kinds, bounds and choices. An invalid submission shows the supplied message. |
+| T4 · Exploration | Branch from a card and explore with a three-try budget, a failed try and an early stop on target | The expanded group shows the tries in order, the failed phase and cause, the reason for stopping and the assessment. The branch's workflow stays unchanged. |
+| T5 · External change | Start a change in a terminal, reopen Trellis during execution and inspect it after completion | One card shows the instruction before output, fills in while open and retains its identity and results after reopening. |
+| T6 · Apply an earlier try | Apply an earlier try after a later one added a question | The selected workflow becomes current. The next draft includes the added question. Expanding the group shows every try with its original answers. |
+| T7 · Current workflow | Run a change with no output, then one with output and failed scoring | The first card retains its edit and failure while current stays put. The second becomes current at first output and shows why scoring failed. |
+| T8 · Discard | End an exploration and confirm Discard | The reservation ends. The target keeps its starting workflow. |
+| T9 · Integration | Bring a finding from B into A where a question differs | A's conversation shows the source and one editable list with both definitions. The submitted list matches the edits. Only Apply changes A's workflow. |
+| T10 · Generate more | Request additional samples on an older card, then repeat with a failed run and reopen | The same successful card shows distinct runs, the failure cause, original answers and Optimus's combined summaries. The newer workflow remains current. |
+| T11 · Interruption | Stop during a try after a finished try and reopen | The stopped try and partial results remain. The operator can apply a supplied choice, branch where offered or discard. |
+| T12 · Contention | Start work elsewhere while a draft is open and submit as Optimus becomes busy | Trellis shows the running operation and busy message and keeps the draft. |
+| T13 · Partial results | Inspect two requested samples where one produced an image and mask and the other failed | One realization, two files and the failure are visible. A false answer differs from an unavailable one. A missing image leaves the other result visible. |
+| T14 · Branch history | Branch from the second of three cards, discard the source and reuse its name | The child retains the first two cards, their files and the shared conversation through the second card. The reused name opens a fresh thread. |
+| T15 · No authority | Inspect a search with mixed outcomes and a change with no questions | No try is marked best. The change shows outputs and any lesson without a score or verdict. |
+| T16 · Agent limits | Ask the agent to submit, apply, discard or run a command | It explains what the operator can do and starts nothing. |
+| T17 · Panel polish | Collapse and expand each panel, then start a reply and later a stoppable run | Each chevron is in its title bar. The same Send control becomes Stop during each activity. |
+| T18 · Available operations | View Main when Optimus offers integration but omits exploration, then branch to a line that offers exploration | Main shows Integrate without Explore. The new branch shows Explore. Branching itself created no iteration. |
+| T19 · Reopen a workflow | Open an earlier iteration's editable workflow in ComfyUI while a different workflow is current | The earlier workflow opens. Editing it leaves recorded work and the current workflow unchanged. |
 
-## Open questions and risks
+## Open questions
 
-Recommendations describe the proposed default. They do not authorize implementation work.
-
-| ID | Question or risk | Options and recommendation |
-|---|---|---|
-| U5 | May the agent submit on the operator's behalf when asked in chat ("go")? | Recommend no (D6). The agent drafts and points at the control. |
-| U6 | Does collapse-on-apply apply on every branch or only on Main? | The brief says Main. Recommend every branch, since only one rule names a branch (B2). |
-| U10 | What happens to the existing cards in projects created with the old Optimus? | Optimus carries no compatibility obligation. Recommend Trellis does not read old-format projects. |
+- **U6** Should applied explorations also collapse by default on other branches? The proposed default is to collapse them everywhere.
+- **U11** How can the operator open an iteration's editable workflow in ComfyUI from Trellis? A small investigation should establish how to open the supplied file.
