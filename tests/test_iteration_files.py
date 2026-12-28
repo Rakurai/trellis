@@ -155,3 +155,17 @@ def test_a_path_with_a_nul_byte_is_refused_like_any_other_outside_path(
 
     assert response.status_code == 404
     assert response.json()["error"]["kind"] == "output_not_found"
+
+
+def test_only_an_image_is_shown_in_place_and_any_other_file_is_sandboxed_as_a_download(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    files = Files(start_server, tmp_path, fake_clo)
+    page = files.output_dir / "page.html"
+    page.write_text("<script>alert(1)</script>")
+
+    image = files.get("i1", files.output_dir / "image.png")
+    other = files.get("i1", page)
+
+    assert "content-disposition" not in image.headers and "content-security-policy" not in image.headers
+    assert other.headers["content-disposition"] == "attachment" and other.headers["content-security-policy"] == "sandbox"

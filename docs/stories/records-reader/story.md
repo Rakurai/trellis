@@ -1,5 +1,7 @@
 # Cards from Optimus's records
 
+> **Superseded for the card shapes** by `docs/stories/iteration-card/story.md`. Cards, details and exploration groups are now read from the Iteration and Exploration documents, and images from the paths in them. The collapse of an applied exploration on every branch carries over unchanged.
+
 **Outcome.** The operator sees the cards of a branch as Optimus recorded them. Every field on a card comes from Optimus's own history and record views, so what the operator reads is what Optimus wrote, not what Trellis inferred from Git commit text or private files.
 
 **Source.** `plans/roadmap.html` item "Cards from Optimus's records"; PRD K1, K2, K3, K5, K6.

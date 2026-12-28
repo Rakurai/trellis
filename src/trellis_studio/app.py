@@ -468,7 +468,11 @@ def create_app(
     async def item_file(identifier: str, path: str) -> Response:
         """A file inside one of the item's runs' output directories, or its artifact; anything else is refused."""
         content, media_type = await asyncio.to_thread(open_project_parts().iterations.file, identifier, path)
-        return Response(content, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})
+        headers = {"X-Content-Type-Options": "nosniff"}
+        if not media_type.startswith("image/"):
+            headers["Content-Security-Policy"] = "sandbox"
+            headers["Content-Disposition"] = "attachment"
+        return Response(content, media_type=media_type, headers=headers)
 
     @app.post(
         "/api/project/branches/{branch:path}/card/submit",
