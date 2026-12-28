@@ -49,7 +49,7 @@ The first release supports ComfyUI image workflows through the Optimus plugin. V
 
 **B4 · Essential · Separate search.** An exploration appears as a group on its target branch. It has its own sequence of workflow changes. Show the reservation of its target until Apply or Discard. Even a successful try leaves the target's current workflow unchanged until Apply.
 
-**B5 · Contract · Discard a branch.** Show the remaining tree and history from Optimus. Inherited cards, workflows and outputs remain readable on descendant branches. Remove the discarded branch's conversation unless a child still reads it.
+**B5 · Contract · Discard a branch.** Show the remaining tree and history from Optimus. Inherited cards, workflows and outputs remain readable on descendant branches. Remove the discarded branch's conversation unless a child still reads it. Keep every attachment that a retained card names as a supplied input.
 
 ## Cards
 
@@ -63,9 +63,9 @@ The first release supports ComfyUI image workflows through the Optimus plugin. V
 
 **K5 · Essential · No authority over results.** Trellis shows values, summaries and assessments as recorded. It never ranks, recommends, sorts by value, chooses a best try, hides a try or computes a verdict. The Studio agent's interpretation has no effect on project state.
 
-**K6 · Essential · Files and answers.** Show every image in the run's output directory. If a file is missing, say so and leave the other results visible. Distinguish unavailable answers and their reasons from false, empty text, zero and questions never asked. For any iteration that produced a workflow, the operator can open its editable workflow in ComfyUI without changing recorded work or the project's current workflow.
+**K6 · Essential · Files and answers.** Show the files Optimus reports for each sample and run, without listing the output directory. If a file is missing, say so and leave the other results visible. Distinguish unavailable answers and their reasons from false, empty text and zero. An answer Optimus has not recorded on a finished run reads "No answer recorded", and Trellis does not claim a question was never asked. For any iteration that produced a workflow, the operator can open its editable workflow in ComfyUI without changing recorded work or the project's current workflow.
 
-**K7 · Contract · Progress and outcome.** An accepted iteration keeps one card while running and after it finishes, fails or stops. Show its phase, request and any proposal reason as they become known, then the edit, Check objections and repairs in order, outputs, observations and lesson as they arrive. Keep the phase and actual cause on failure.
+**K7 · Contract · Progress and outcome.** An accepted iteration keeps one card while running and after it finishes, fails or stops. Show its phase, request and any proposal reason as they become known, then the edit, Check objections and repair diagnostics in the order Optimus returns them in the iteration's repairs, outputs, observations and lesson as they arrive. Keep the phase and actual cause on failure.
 
 A directed change becomes current as soon as it produces any output, even before scoring. Poor results, missing answers, a failed lesson or some failed samples leave that outcome intact. With no output the branch keeps its previous workflow, if any, and the edit stays readable.
 
@@ -119,7 +119,7 @@ A directed change becomes current as soon as it produces any output, even before
 
 **P1 · Contract · Create and open.** The operator can create a named project in an empty folder with a plugin from Optimus's available choices or open an existing project. Ask Optimus whether the folder is a project. Offer creation when it is not. Reopen the last project at startup. Only one studio opens a project at a time. Explain a refused start or a project already open in another studio.
 
-**P2 · Contract · Attachments.** The operator can attach pictures and a ComfyUI export to a conversation and assign files to inputs the form declares. Send the selected files to Optimus as supplied inputs. The builder converts the ComfyUI export.
+**P2 · Contract · Attachments.** The operator can attach pictures and a ComfyUI export to a conversation and assign files to inputs the form declares. Send the selected files to Optimus as supplied inputs, one path for each input or an ordered list where the form says it accepts several. An attached file keeps its path and content for as long as any retained card uses it. The builder converts the ComfyUI export.
 
 **P3 · Contract · Settings and limits.** Optimus owns project defaults, models and runtime settings. Show effective limits from the action form before submission, including retry, repair, model-turn and time limits. Offer only the overrides the form allows.
 
