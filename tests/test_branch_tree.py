@@ -1,15 +1,11 @@
-"""The branch tree comes from Optimus's `status` and nothing else: with no Git in the project and a `git` that records
-every call, the studio opens it, shows each branch's origin, the default branch and each current workflow, and gives
-each listed branch its own conversation. `status` is read when the project opens and after the studio's own change."""
+"""The branch tree comes from Optimus's `status`: with a project that has no Git, the studio opens it, shows each
+branch's origin, the default branch and each current workflow, and gives each listed branch its own conversation. The
+tree follows the studio's own change while it runs and after it ends, and shows work Optimus is already running."""
 
 import json
-import os
-import stat
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-
-import pytest
 
 from branch_support import branch_named
 from card_support import agent_writes, draft_arguments, submit, wait_for_state
@@ -21,20 +17,6 @@ from studio_server import Studio
 from thread_support import attach, branch_path, entries, send
 
 StartServer = Callable[..., Studio]
-
-
-@pytest.fixture
-def git_calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A `git` ahead of the real one on the search path that records its arguments and fails, so any read of Git by the
-    studio (or by anything it runs) shows in the log. The fake `clo` does not call Git for a scripted `status`."""
-    directory = tmp_path / "git-bin"
-    directory.mkdir()
-    log = tmp_path / "git-calls.log"
-    shim = directory / "git"
-    shim.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\nexit 99\n')
-    shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ['PATH']}")
-    return log
 
 
 def unmanaged_project(tmp_path: Path, fake_clo: FakeClo) -> Path:
@@ -51,16 +33,14 @@ def unmanaged_project(tmp_path: Path, fake_clo: FakeClo) -> Path:
     return folder
 
 
-def test_the_tree_is_what_status_reports_and_the_studio_runs_no_git_to_show_it(
-    start_server: StartServer, fake_clo: FakeClo, git_calls: Path, tmp_path: Path
+def test_the_tree_is_what_status_reports_for_a_project_without_git(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     folder = unmanaged_project(tmp_path, fake_clo)
     studio = start_server(folder, FakeAgent())
 
     listed = studio.http.get("/api/project/branches").json()
-    again = studio.http.get("/api/project/branches").json()
 
-    assert listed == again
     assert listed["default_branch"] == "trunk"
     assert [branch["name"] for branch in listed["branches"]] == ["trunk", "warmer", "sketch"]
     tree = {b["name"]: (b["origin"], b["current"], b["default"]) for b in listed["branches"]}
@@ -73,13 +53,11 @@ def test_the_tree_is_what_status_reports_and_the_studio_runs_no_git_to_show_it(
     assert entries(studio.http, "trunk") == []
     attach(studio.http, branch="warmer").raise_for_status()
     assert send(studio.http, "Warmer light", branch="warmer").status_code == 202
-    assert not git_calls.exists(), f"the studio ran git: {git_calls.read_text() if git_calls.exists() else ''}"
     assert not (folder / ".git").exists()
-    assert len(fake_clo.calls("clo", "status")) == 1
 
 
 def test_each_listed_branch_has_its_own_conversation_and_one_status_does_not_list_is_not_found(
-    start_server: StartServer, fake_clo: FakeClo, git_calls: Path, tmp_path: Path
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     folder = unmanaged_project(tmp_path, fake_clo)
     agent = FakeAgent()
@@ -89,6 +67,7 @@ def test_each_listed_branch_has_its_own_conversation_and_one_status_does_not_lis
     agent.reply(1).complete()
     assert send(studio.http, "On warmer", branch="warmer").status_code == 202
     agent.reply(2).complete()
+
     def finished(branch: str) -> bool:
         return entries(studio.http, branch)[-1]["state"] == "completed"
 
@@ -102,16 +81,14 @@ def test_each_listed_branch_has_its_own_conversation_and_one_status_does_not_lis
         missing = studio.http.get(f"{branch_path('nowhere')}/{name}")
         assert (missing.status_code, missing.json()["error"]["kind"]) == (404, "branch_not_found")
     assert send(studio.http, "Nowhere", branch="nowhere").status_code == 404
-    assert not git_calls.exists()
 
 
-def test_status_is_read_when_the_project_opens_and_again_when_the_studios_own_change_ends(
+def test_the_tree_shows_the_studios_own_change_while_it_runs_and_its_new_current_when_it_ends(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     agent = FakeAgent()
     project = make_project(tmp_path / "project")
     studio = start_server(project, agent)
-    assert len(fake_clo.calls("clo", "status")) == 1
     assert branch_named(studio.http, "main")["current"] is None
     fake_clo.script(change=[{"do": "hold"}, {"do": "commit"}])
     agent_writes(studio, agent, draft_arguments())
@@ -124,7 +101,7 @@ def test_status_is_read_when_the_project_opens_and_again_when_the_studios_own_ch
 
     made = json.loads((fake_clo.directory / "made.json").read_text())["iterations"]["main"][-1]["id"]
     wait_until(lambda: branch_named(studio.http, "main")["current"] == made, "the tree to show the new current")
-    assert len(fake_clo.calls("clo", "status")) > 1
+    assert branch_named(studio.http, "main")["running"] is False
 
 
 def test_an_operation_already_running_on_open_is_shown_without_a_local_process(

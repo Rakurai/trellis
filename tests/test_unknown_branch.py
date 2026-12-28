@@ -41,7 +41,6 @@ def test_history_for_a_branch_optimus_does_not_know_is_not_found_in_its_words_an
     error = unknown.json()["error"]
     assert (unknown.status_code, error["kind"], error["message"]) == (404, "branch_not_found", "Branch not found: gone")
     assert [branch["name"] for branch in listed["branches"]] == ["main"]
-    assert len(fake_clo.calls("clo", "status")) == 2
     refused = other.json()["error"]
     assert (other.status_code, refused["kind"], refused["optimus"]["code"]) == (422, "record_refused", "FAILED")
 

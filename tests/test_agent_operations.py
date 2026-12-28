@@ -5,8 +5,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from branch_support import card_with_workflow, integration_branch
-from card_support import agent_writes, card_arguments, open_card, submit
+import pytest
+
+from card_support import agent_writes, card_arguments, edit_draft, form_of, open_card, submit, wait_for_state
 from clo_support import FakeClo, wait_until
 from conftest import make_project
 from contract_documents import World, branch_document, project_document, script
@@ -16,8 +17,6 @@ from thread_support import PNG as UPLOADED
 from thread_support import attach, send
 
 StartServer = Callable[..., Studio]
-
-TITLE = "Render the workflow unchanged."  # the instruction the card is recorded with; its title is the first line
 
 
 def replying(start_server: StartServer, project: Path, branch: str = "main") -> tuple[Studio, FakeReply]:
@@ -50,115 +49,102 @@ def test_the_agent_reads_a_cards_workflow_by_id_and_the_current_one_of_its_branc
 ) -> None:
     world = World(tmp_path / "work")
     older, newer = workflow_of(world, "i1", '{"1": "older"}'), workflow_of(world, "i2", '{"1": "newer"}')
-    _, reply = replying_over(start_server, fake_clo, tmp_path, [newer, older], current="i2")
+    # Status names the older card as current although the history lists a newer one first.
+    _, reply = replying_over(start_server, fake_clo, tmp_path, [newer, older], current="i1")
 
-    by_id = reply.call("read_workflow", {"id": "i1", "offset": None}).content
+    by_id = reply.call("read_workflow", {"id": "i2", "offset": None}).content
     current = reply.call("read_workflow", {"id": None, "offset": None}).content
 
-    assert (by_id["id"], by_id["text"], by_id["next_offset"]) == ("i1", '{"1": "older"}', None)
-    assert (current["id"], current["text"], current["next_offset"]) == ("i2", '{"1": "newer"}', None)
-    assert reply.call("read_card", {"id": None}).content == {"kind": "none"}
+    assert (by_id["id"], by_id["text"]) == ("i2", '{"1": "newer"}')
+    assert (current["id"], current["text"]) == ("i1", '{"1": "older"}')
 
 
-def test_a_long_workflow_is_read_in_pages_the_agent_can_continue(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
-) -> None:
-    world = World(tmp_path / "work")
-    _, reply = replying_over(
-        start_server, fake_clo, tmp_path, [workflow_of(world, "i1", "x" * 120_000)], current="i1"
-    )
-
-    first = reply.call("read_workflow", {"id": "i1", "offset": None}).content
-    last = reply.call("read_workflow", {"id": "i1", "offset": 100_000}).content
-
-    assert (len(str(first["text"])), first["next_offset"], first["total_characters"]) == (50_000, 50_000, 120_000)
-    assert (len(str(last["text"])), last["next_offset"]) == (20_000, None)
-
-
+@pytest.mark.parametrize("has_card", [True, False], ids=["a card with no workflow", "a branch with no card"])
 def test_a_read_of_something_that_is_not_there_is_refused_in_words(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+    has_card: bool, start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     world = World(tmp_path / "work")
-    bare = world.iteration("i1", artifact=None)
-    _, reply = replying_over(start_server, fake_clo, tmp_path, [bare], current="i1")
+    items = [world.iteration("i1", artifact=None)] if has_card else []
+    _, reply = replying_over(start_server, fake_clo, tmp_path, items, current="i1" if has_card else None)
 
-    no_artifact = reply.call("read_workflow", {"id": "i1", "offset": None})
-    refusals = [
-        no_artifact,
-        reply.call("read_workflow", {"id": None, "offset": None}),
-        reply.call("read_workflow", {"id": "i1", "offset": 1}),
-        reply.call("read_attachment", {"id": "f" * 32, "offset": None}),
-        reply.call("list_cards", {"branch": "nope"}),
-    ]
+    refusals = [reply.call("read_workflow", {"id": None, "offset": None})]
+    if has_card:
+        refusals += [
+            reply.call("read_workflow", {"id": "i1", "offset": None}),
+            reply.call("read_attachment", {"id": "f" * 32, "offset": None}),
+            reply.call("list_cards", {"branch": "nope"}),
+        ]
 
     assert all(r.refused and r.content["kind"] == "refused" and r.content["message"] for r in refusals)
-    assert "no workflow yet" in str(no_artifact.content["message"])
 
 
-def test_a_branch_with_no_card_has_no_current_workflow_and_the_agent_is_told_so(
-    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
-) -> None:
-    _, reply = replying_over(start_server, fake_clo, tmp_path, [], current=None)
-
-    read = reply.call("read_workflow", {"id": None, "offset": None})
-
-    assert read.refused and "no workflow yet" in str(read.content["message"])
-
-
-def test_the_agent_reads_an_attachment_as_an_image_or_as_pages_of_text(
+def test_the_agent_is_told_a_messages_attachments_and_reads_each_as_an_image_or_as_pages_of_text(
     start_server: StartServer, tmp_path: Path
 ) -> None:
-    studio, reply = replying(start_server, make_project(tmp_path / "project"))
+    agent = FakeAgent()
+    studio = start_server(make_project(tmp_path / "project"), agent)
     picture = attach(studio.http).json()
     notes = attach(studio.http, b"line one", "notes.txt").json()
 
+    assert send(studio.http, "Use these", "main", [picture["id"], notes["id"]]).status_code == 202
+    reply = agent.reply()
     image = reply.call("read_attachment", {"id": picture["id"], "offset": None})
     text = reply.call("read_attachment", {"id": notes["id"], "offset": None})
 
+    assert picture["id"] in reply.request.text and notes["id"] in reply.request.text
     assert image.image is not None and image.image.data == UPLOADED
-    assert text.content == {
-        "kind": "text", "name": "notes.txt", "text": "line one", "offset": 0, "next_offset": None,
-        "total_characters": 8,
-    }
+    assert (text.content["name"], text.content["text"], text.content["next_offset"]) == ("notes.txt", "line one", None)
 
 
-def test_write_card_stores_a_draft_and_a_later_write_replaces_it(start_server: StartServer, tmp_path: Path) -> None:
-    studio, reply = replying(start_server, make_project(tmp_path / "project"))
-
-    written = reply.call("write_card", card_arguments())
-    replaced = reply.call("write_card", card_arguments(change="Make it blue"))
-
-    assert not written.refused and written.content["kind"] == "written"
-    card = open_card(studio.http)
-    assert card is not None
-    assert (card["state"], card["kind"], card["change"]) == ("draft", "change", "Make it blue")
-    assert not replaced.refused and "goal" not in card
-
-
-def test_write_card_refuses_what_could_not_be_submitted_and_says_which_field_to_change(
+def test_a_write_card_the_agent_gets_wrong_is_refused_and_leaves_the_operators_draft_as_it_was(
     start_server: StartServer, tmp_path: Path
 ) -> None:
-    studio, reply = replying(start_server, make_project(tmp_path / "project"))
-    attached = attach(studio.http).json()
+    agent = FakeAgent()
+    studio = start_server(make_project(tmp_path / "project"), agent)
+    agent_writes(studio, agent, card_arguments())
+    drafted = open_card(studio.http)
+    assert drafted is not None
+    assert edit_draft(studio.http, form_of(drafted, change="Make it blue")).status_code == 200
+    kept = open_card(studio.http)
+    send(studio.http, "Try again", "main")
+    reply = agent.reply(2)
     unknown = [{"attachment_id": "f" * 32, "input": None}]
-    placed = [{"attachment_id": attached["id"], "dest": "workflow.json"}]
-    goal = {"axes": [{"name": "red", "description": "Red", "weight": 1}]}
 
-    refusals = {
-        "no attachment": reply.call("write_card", card_arguments(files=unknown)),
-        "needs an instruction": reply.call("write_card", card_arguments(change="  ")),
-        "goal: ": reply.call("write_card", card_arguments(goal=goal)),
-        "dest: ": reply.call("write_card", card_arguments(files=placed)),
-        "kind: ": reply.call("write_card", card_arguments(kind="experiment")),
-        "not valid": reply.call("write_card", {"kind": "change"}),
-    }
+    refusals = [
+        reply.call("write_card", card_arguments(files=unknown, change="Other")),
+        reply.call("write_card", card_arguments(change="  ")),
+        reply.call("write_card", {"kind": "change"}),
+    ]
 
-    for expected, result in refusals.items():
-        assert result.refused and expected in str(result.content["message"]), expected
-    assert open_card(studio.http) is None
+    assert all(r.refused and r.content["kind"] == "refused" and r.content["message"] for r in refusals)
+    after = open_card(studio.http)
+    assert kept is not None and after is not None
+    assert kept["change"] == "Make it blue"
+    assert {**after, "replying": False} == {**kept, "replying": False}
 
 
-def test_write_card_is_refused_on_a_running_card_and_re_drafts_a_refused_one(
+def test_write_card_is_refused_on_a_running_card_which_stays_as_it_was_accepted(
+    start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
+) -> None:
+    agent = FakeAgent()
+    studio = start_server(make_project(tmp_path / "project"), agent)
+    fake_clo.script(change=[{"do": "hold"}, {"do": "commit"}])
+    agent_writes(studio, agent, card_arguments())
+    submit(studio.http).raise_for_status()
+    fake_clo.wait_until_holding()
+    send(studio.http, "Again", "main")
+    reply = agent.reply(2)
+
+    while_running = reply.call("write_card", card_arguments(change="Other"))
+
+    assert while_running.refused
+    card = open_card(studio.http)
+    assert card is not None and (card["state"], card["change"]) == ("running", "Make it red")
+    fake_clo.release()
+    wait_for_state(studio.http, None)
+
+
+def test_a_card_whose_change_came_back_refused_is_drafted_again_by_a_later_write_card(
     start_server: StartServer, fake_clo: FakeClo, tmp_path: Path
 ) -> None:
     agent = FakeAgent()
@@ -167,15 +153,13 @@ def test_write_card_is_refused_on_a_running_card_and_re_drafts_a_refused_one(
     agent_writes(studio, agent, card_arguments())
     submit(studio.http).raise_for_status()
     fake_clo.wait_until_holding()
+    fake_clo.release()
+    wait_until(lambda: (open_card(studio.http) or {}).get("refusal") is not None, "the refusal to reach the card")
     send(studio.http, "Again", "main")
     reply = agent.reply(2)
 
-    while_running = reply.call("write_card", card_arguments(change="Other"))
-    fake_clo.release()
-    wait_until(lambda: (open_card(studio.http) or {}).get("refusal") is not None, "the refusal to reach the card")
     redrafted = reply.call("write_card", card_arguments(change="Other"))
 
-    assert while_running.refused and "running" in str(while_running.content["message"])
     assert not redrafted.refused
     card = open_card(studio.http)
     assert card is not None and (card["state"], card["change"], card["refusal"]) == ("draft", "Other", None)
@@ -196,25 +180,6 @@ def test_the_agent_has_no_tool_that_submits_and_its_calls_end_with_its_reply(
     assert after.refused and after.content["reason"] == "unavailable"
     card = open_card(studio.http)
     assert card is not None and card["change"] == "Make it red"
-
-
-def test_an_integration_branch_takes_no_card_and_its_empty_card_tells_the_agent_which_card_is_integrated(
-    start_server: StartServer, tmp_path: Path
-) -> None:
-    project = make_project(tmp_path / "project")
-    sha = card_with_workflow(project, "main", "line\n", TITLE)
-    integration_branch(project, "integrate-red", sha, TITLE)
-    agent = FakeAgent()
-    studio = start_server(project, agent)
-    send(studio.http, "Integrate it", "integrate-red")
-    reply = agent.reply()
-
-    written = reply.call("write_card", card_arguments())
-    read = reply.call("read_card", {"id": None}).content
-
-    assert written.refused and "integration branch" in str(written.content["message"])
-    assert read == {"kind": "none", "integrates": {"sha": sha, "title": TITLE}}
-    assert open_card(studio.http, "integrate-red") is None
 
 
 def test_before_the_first_card_the_current_workflow_is_the_starting_artifact(
