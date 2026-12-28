@@ -4,7 +4,6 @@ Optimus's own words stay visible: a refusal carries the message of the error Opt
 """
 
 import json
-import os
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
@@ -54,10 +53,6 @@ class Optimus:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
 
-    def _environment(self) -> Mapping[str, str]:
-        extra = {} if self._settings.comfyui_url is None else {"COMFYUI_URL": self._settings.comfyui_url}
-        return {**os.environ, **extra}
-
     def _run(
         self,
         command: list[str],
@@ -73,7 +68,6 @@ class Optimus:
             done = subprocess.run(
                 command,
                 cwd=cwd,
-                env=self._environment(),
                 capture_output=True,
                 text=True,
                 input=stdin,
