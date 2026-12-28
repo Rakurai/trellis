@@ -133,7 +133,7 @@ def test_a_tool_call_runs_the_operation_with_the_agents_arguments_and_returns_it
 
 def test_an_image_read_arrives_as_an_image_block_with_its_bytes_and_media_type_beside_its_text() -> None:
     operations = RecordingOperations()
-    arguments: dict[str, object] = {"sha": "a" * 40, "n": 0}
+    arguments: dict[str, object] = {"id": "i2", "n": 0}
 
     (read,) = calls(operations, (READ_IMAGE, arguments))
 
