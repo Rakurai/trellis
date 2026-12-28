@@ -469,7 +469,8 @@ def create_app(
         """A file inside one of the item's runs' output directories, or its artifact; anything else is refused."""
         content, media_type = await asyncio.to_thread(open_project_parts().iterations.file, identifier, path)
         headers = {"X-Content-Type-Options": "nosniff"}
-        if not media_type.startswith("image/"):
+        # SVG is an image type but can carry script, so only raster images serve inline.
+        if not media_type.startswith("image/") or media_type == "image/svg+xml":
             headers["Content-Security-Policy"] = "sandbox"
             headers["Content-Disposition"] = "attachment"
         return Response(content, media_type=media_type, headers=headers)
