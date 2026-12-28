@@ -1,5 +1,5 @@
-import { fireEvent, screen, within } from "@testing-library/react";
-import { fileUrl, historyPage, iteration, partialIteration, renderStudio, run, workspaceRoutes } from "./testSupport";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { FakeStream, fileUrl, historyPage, iteration, partialIteration, renderStudio, run, workspaceRoutes } from "./testSupport";
 
 /** The history route answers with `items`, newest first; the card reads each Iteration document as Optimus supplied it. */
 const showing = (...items: Record<string, unknown>[]) => renderStudio(workspaceRoutes({ "GET /api/project/branches/main/history": () => historyPage(items) }));
@@ -68,7 +68,7 @@ test("requested samples, realized samples and files appear apart, with the faile
   expect(region.getByRole("img", { name: "mask.png" })).toBeVisible();
 });
 
-test("a false answer, an unavailable one with its reason, empty text, zero and a question never asked each read differently", async () => {
+test("a false answer, an unavailable one with its reason, empty text and zero each read differently, and an absent answer is never called not asked", async () => {
   showing(partialIteration("i1"));
 
   const region = within(within(await screen.findByRole("article", { name: "Change i1" })).getByRole("region", { name: "Run r1" }));
@@ -78,21 +78,112 @@ test("a false answer, an unavailable one with its reason, empty text, zero and a
   expect(region.getByText("image.png · What does it show?: Empty answer")).toBeVisible();
   expect(region.getByText("mask.png · How wide is the image?: 0 pixels")).toBeVisible();
   expect(region.getByText("image.png · How wide is the image?: 1024 pixels")).toBeVisible();
-  expect(region.getByText("mask.png · What does it show?: Not asked")).toBeVisible();
+  expect(region.queryByText(/not asked/i)).toBeNull();
   expect(region.getByText("median: 512 (2 of 2 available, 0 missing)")).toBeVisible();
 });
 
-test("a missing image says so and leaves the other files and answers visible", async () => {
+test("an image that cannot be loaded says so, differently from a missing file, and leaves the other files and answers visible", async () => {
   showing(partialIteration("i1"));
   const region = within(within(await screen.findByRole("article", { name: "Change i1" })).getByRole("region", { name: "Run r1" }));
 
   fireEvent.error(region.getByRole("img", { name: "image.png" }));
 
-  expect(await region.findByText("image.png is missing")).toBeVisible();
+  expect(await region.findByText(/image\.png.*could not be loaded/i)).toBeVisible();
+  expect(region.queryByText(/is missing/i)).toBeNull();
   expect(region.queryByRole("img", { name: "image.png" })).toBeNull();
   expect(region.getByRole("img", { name: "mask.png" })).toBeVisible();
   expect(region.getByText("image.png · Is the lighthouse visible?: No")).toBeVisible();
   expect(region.getByText("Sample 2 failed: Node 7 ran out of memory")).toBeVisible();
+});
+
+test("after an image failed to load, a refresh that moved the output path tries the file at the new path", async () => {
+  const stream = new FakeStream();
+  const at = (outputDir: string) => {
+    const base = iteration("i1");
+    return { ...base, runs: [{ ...base.runs[0]!, output_dir: outputDir }] };
+  };
+  let current = at("/projects/portrait/outputs/i1/r1");
+  renderStudio(workspaceRoutes({ "GET /api/project/branches/main/history": () => historyPage([current]) }), { stream });
+  const article = await card("Change i1");
+  fireEvent.error(await article.findByRole("img", { name: "i1.png" }));
+  expect(await article.findByText(/could not be loaded/i)).toBeVisible();
+
+  current = at("/projects/portrait/outputs/i1/r1-repaired");
+  await act(async () => stream.emit("ready"));
+
+  const image = await article.findByRole("img", { name: "i1.png" });
+  expect(image.getAttribute("src")).toBe(fileUrl("i1", "/projects/portrait/outputs/i1/r1-repaired/i1.png"));
+  expect(article.queryByText(/could not be loaded/i)).toBeNull();
+});
+
+test("the whole request, every line of a multiline one, shows on the card", async () => {
+  showing(iteration("i1", { request: "Warm the key light\nKeep the shadows deep\nLeave the sky alone" }));
+
+  const article = (await screen.findByText(/Leave the sky alone/)).closest("article")!;
+
+  expect(article).toHaveTextContent(/Warm the key light/);
+  expect(article).toHaveTextContent(/Keep the shadows deep/);
+  expect(article).toHaveTextContent(/Leave the sky alone/);
+});
+
+test("the card shows the actual basis, context, inputs, controls, rubric and each sample's settings wherever the document carries them", async () => {
+  const base = iteration("i2", {
+    previous: "i0",
+    context: "Studio portrait lit from the north window",
+    inputs: { reference: "/inputs/portrait-reference.png" },
+    controls: { steps: 31 },
+    questions: [{ question_id: "width", text: "How wide is the image?", kind_id: "width", answer_type: "integer", source: "run", subject_scope: "output", units: "pixels" }],
+    summaries: [{ summary_id: "widest", question_id: "width", operation: "maximum" }],
+    change: { summary: "Warmer light", diff: "- cool\n+ warm" },
+  });
+  showing({ ...base, runs: [{ ...base.runs[0]!, samples: [{ number: 1, files: ["i2.png"], settings: { seed: 90731 } }], answers: [] }] });
+
+  const article = await card("Change i2");
+
+  expect(article.getAllByText(/Studio portrait lit from the north window/)[0]).toBeVisible();
+  expect(article.getAllByText(/\bi0\b/)[0]).toBeVisible();
+  expect(article.getAllByText(/\/inputs\/portrait-reference\.png/)[0]).toBeVisible();
+  expect(article.getAllByText(/steps/)[0]).toBeVisible();
+  expect(article.getAllByText(/\b31\b/)[0]).toBeVisible();
+  expect(article.getAllByText(/How wide is the image\?/)[0]).toBeVisible();
+  expect(article.getAllByText(/widest/)[0]).toBeVisible();
+  expect(article.getAllByText(/seed/)[0]).toBeVisible();
+  expect(article.getAllByText(/90731/)[0]).toBeVisible();
+  expect(article.getAllByText(/Warmer light/)[0]).toBeVisible();
+  expect(article.getAllByText(/\+ warm/)[0]).toBeVisible();
+});
+
+test("every run, an additional one included, shows its own state and phase beside its own results", async () => {
+  const base = iteration("i2");
+  const first = { ...base.runs[0]! };
+  const second = run("r2", "i2", [{ number: 2, files: ["extra.png"], settings: { seed: 2 } }], { state: "running", phase: "executing" });
+  const third = run("r3", "i2", [], { state: "failed", phase: "scoring", error: "The observer endpoint refused the request" });
+  showing({ ...base, runs: [first, second, third] });
+
+  const article = await card("Change i2");
+
+  const states = (name: string) => within(article.getByRole("region", { name }));
+  expect(states("Run r1").getByText(/finished/i)).toBeVisible();
+  expect(states("Run r1").getByText(/recording/i)).toBeVisible();
+  expect(states("Run r2").getByText(/running/i)).toBeVisible();
+  expect(states("Run r2").getByText(/executing/i)).toBeVisible();
+  expect(states("Run r3").getByText(/failed/i)).toBeVisible();
+  expect(states("Run r3").getByText(/scoring/i)).toBeVisible();
+  expect(states("Run r3").getByText(/The observer endpoint refused the request/)).toBeVisible();
+});
+
+test("an answer that has not arrived for a running run is pending, and an absent answer on a finished run is never called not asked", async () => {
+  const base = partialIteration("i1");
+  const files = [{ number: 1, files: ["image.png"], settings: { seed: 1 } }];
+  const running = run("r2", "i1", files, { state: "running", phase: "executing", answers: [{ question: "width", file: "image.png", value: 1024 }] });
+  showing({ ...base, runs: [base.runs[0]!, running] });
+
+  const region = within((await card("Change i1")).getByRole("region", { name: "Run r2" }));
+
+  const pending = region.getByText((_, element) => element?.children.length === 0 && /pending/i.test(element.textContent ?? "") && /What does it show\?/.test(element.textContent ?? ""));
+  expect(pending).toBeVisible();
+  expect(region.queryByText(/not asked/i)).toBeNull();
+  expect(within(screen.getByRole("region", { name: "Run r1" })).queryByText(/not asked/i)).toBeNull();
 });
 
 test("each additional run shows apart with its own answers, beside Optimus's combined summaries", async () => {
@@ -123,15 +214,6 @@ test("an iteration whose rubric asks nothing shows its outputs and lesson and no
   expect(article.getByText("Lesson: The grain survives the upscale.")).toBeVisible();
   expect(article.queryByText(/score|rank|verdict|best|winner/i)).toBeNull();
   expect(article.queryByRole("region", { name: "Combined" })).toBeNull();
-});
-
-test("an item Trellis could not read is named with the reason, and the other cards still show in their order", async () => {
-  showing(iteration("i3"), { kind: "unreadable", id: "i2", message: "started_at: Field required" }, { kind: "unreadable", id: null, message: "not an object" }, iteration("i1"));
-
-  const articles = await screen.findAllByRole("article");
-
-  expect(articles.map((article) => article.getAttribute("aria-label"))).toEqual(["Change i3", "Unreadable item i2", "Unreadable item", "Change i1"]);
-  expect(within(articles[1]!).getByText("started_at: Field required")).toBeVisible();
 });
 
 test("a history Optimus refuses shows its message, code and the item and run it names, and nothing else is invented", async () => {

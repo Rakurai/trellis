@@ -85,3 +85,50 @@ test("members are never counted twice: each try is drawn once, inside its explor
   expect(within(top).getByRole("button", { name: "Tries (3)" })).toBeVisible();
   expect(screen.getAllByRole("article", { name: "Change i1" })).toHaveLength(1);
 });
+
+const conditions = [
+  { type: "mechanical", summary_id: "latency", comparator: "le", threshold: 8, relative: null },
+  { type: "mechanical", summary_id: "memory", comparator: "ge", threshold: 0.2, relative: "fractional_reduction" },
+  { type: "interpretive", text: "The lighthouse stays visible", reference: "i0" },
+];
+const assessed = [
+  { condition: conditions[1], status: "met", reason: "Memory fell by a quarter" },
+  { condition: conditions[2], status: "unmet", reason: "Try 2 has no image" },
+];
+
+test("expanding an applied exploration shows its goal, scope, budget, conditions, stop reason, target and assessments with every try", async () => {
+  showing([exploration("x1", tries(), { selected: "t3", choices: [], actions: [], conditions, assessments: assessed, target: "unmet", stop_reason: "The goal was reached on try 3" })]);
+  const article = await screen.findByRole("article", { name: "Exploration x1" });
+
+  await userEvent.click(within(article).getByRole("button", { name: "Tries (3)" }));
+
+  const group = within(article);
+  expect(group.getByText("Goal: Widen the image without losing the lighthouse")).toBeVisible();
+  expect(group.getByText("Chosen: t3")).toBeVisible();
+  expect(group.getAllByText(/The upscale stage/)[0]).toBeVisible();
+  expect(group.getAllByText(/budget.*\b4\b|\b4\b.*tries/i)[0]).toBeVisible();
+  expect(group.getAllByText(/The goal was reached on try 3/)[0]).toBeVisible();
+  expect(group.getAllByText(/target.*unmet/i)[0]).toBeVisible();
+  expect(group.getAllByText(/Memory fell by a quarter/)[0]).toBeVisible();
+  expect(group.getAllByText(/Try 2 has no image/)[0]).toBeVisible();
+  expect(group.getAllByText(/latency/)[0]).toBeVisible();
+  expect(group.getAllByText(/The lighthouse stays visible/)[0]).toBeVisible();
+  expect(triesOf(article)).toEqual(["Change t1", "Change t2", "Change t3"]);
+});
+
+test("a condition relative to a starting value shows as relative wherever it appears, and an absolute one does not", async () => {
+  showing([exploration("x1", tries(), { selected: "t3", choices: [], actions: [], conditions, assessments: assessed })]);
+  const article = await screen.findByRole("article", { name: "Exploration x1" });
+  await userEvent.click(within(article).getByRole("button", { name: "Tries (3)" }));
+
+  const leaves = (name: RegExp) => within(article).getAllByText((_, element) => element?.children.length === 0 && name.test(element.textContent ?? ""));
+  const relative = leaves(/memory/);
+  const absolute = leaves(/latency/);
+
+  expect(relative.length).toBeGreaterThanOrEqual(2); // the condition and its assessment
+  for (const element of relative) expect(element).toHaveTextContent(/fractional[ _]reduction/i);
+  for (const element of absolute) expect(element).not.toHaveTextContent(/fractional|difference/i);
+  expect(leaves(/0\.2/).length).toBeGreaterThan(0);
+  const reference = leaves(/The lighthouse stays visible/);
+  expect(reference.some((element) => /\bi0\b/.test(element.textContent ?? ""))).toBe(true);
+});
