@@ -81,6 +81,8 @@ _STATUS = {
 _OPTIMUS_STATUS = {"refusal": 422, "abandonment": 422, "halt": 502, "interruption": 503}
 """The status each of Optimus's error categories implies; any other category is a bad gateway."""
 _OTHER_OPTIMUS_STATUS = 502
+_UNKNOWN_BRANCH_CODES = frozenset({"NOT_FOUND", "BRANCH_NOT_FOUND"})
+"""The codes on which Optimus reports a history read's branch as unknown: the caller contract's and its main's today."""
 
 
 class StudioView(BaseModel):
@@ -266,9 +268,9 @@ def create_app(
             raise StudioError(ErrorKind.NO_PROJECT_OPEN, "No project is open.")
         return project
 
-    def known(branch: str) -> _Project:
+    async def known(branch: str) -> _Project:
         found = open_project_parts()
-        found.branches.require(branch)
+        await asyncio.to_thread(found.branches.require, branch)
         return found
 
     @app.exception_handler(StudioError)
@@ -377,7 +379,7 @@ def create_app(
         ),
     )
     async def approve(branch: str) -> Approved:
-        found = known(branch)
+        found = await known(branch)
         commit = await asyncio.to_thread(found.lifecycle.approve, branch)
         await found.threads.forget(branch)
         await asyncio.to_thread(found.open_cards.discard, branch)
@@ -388,7 +390,7 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND),
     )
     async def branch_card(branch: str) -> OpenCardView:
-        found = known(branch)
+        found = await known(branch)
         open_card = await asyncio.to_thread(found.open_cards.view, branch)
         return OpenCardView(open=open_card)
 
@@ -406,7 +408,7 @@ def create_app(
         ),
     )
     async def edit_card(branch: str, form: DraftEdit) -> OpenCard:
-        return await asyncio.to_thread(known(branch).open_cards.edit, branch, form)
+        return await asyncio.to_thread((await known(branch)).open_cards.edit, branch, form)
 
     @app.post(
         "/api/project/branches/{branch:path}/card/validate",
@@ -422,16 +424,30 @@ def create_app(
     )
     async def validate_card(branch: str) -> Verdict:
         """Optimus's verdict on the stored change draft, built as the request Approve & Go will send."""
-        return await asyncio.to_thread(known(branch).open_cards.validate, branch)
+        return await asyncio.to_thread((await known(branch)).open_cards.validate, branch)
 
     @app.get(
         "/api/project/branches/{branch:path}/history",
         response_model_exclude_unset=True,
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.RECORD_REFUSED, optimus=True),
+        responses=_declared_failures(
+            ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.RECORD_REFUSED, optimus=True
+        ),
     )
     async def branch_history(branch: str, page: Annotated[int, Query(ge=1)] = 1) -> HistoryPage:
         """One page of the branch's Iterations and Explorations, newest first as Optimus orders them."""
-        return await asyncio.to_thread(open_project_parts().iterations.page, branch, page)
+        found = open_project_parts()
+
+        def read() -> HistoryPage:
+            try:
+                return found.iterations.page(branch, page)
+            except StudioError as error:
+                if error.optimus is None or error.optimus.code not in _UNKNOWN_BRANCH_CODES:
+                    raise
+                # The branch is gone: read the list again so the page's re-read no longer lists it.
+                found.branches.refresh()
+                raise StudioError(ErrorKind.BRANCH_NOT_FOUND, error.message) from None
+
+        return await asyncio.to_thread(read)
 
     @app.get(
         "/api/project/items/{identifier}",
@@ -481,7 +497,7 @@ def create_app(
         ),
     )
     async def submit(branch: str) -> None:
-        await asyncio.to_thread(known(branch).open_cards.submit, branch)
+        await asyncio.to_thread((await known(branch)).open_cards.submit, branch)
 
     @app.post(
         "/api/project/branches/{branch:path}/card/stop",
@@ -489,7 +505,7 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.NOT_RUNNING),
     )
     async def stop(branch: str) -> None:
-        await asyncio.to_thread(known(branch).open_cards.stop, branch)
+        await asyncio.to_thread((await known(branch)).open_cards.stop, branch)
 
     @app.delete(
         "/api/project/branches/{branch:path}/card",
@@ -497,7 +513,7 @@ def create_app(
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.CARD_RUNNING),
     )
     async def cancel(branch: str) -> None:
-        await asyncio.to_thread(known(branch).open_cards.cancel, branch)
+        await asyncio.to_thread((await known(branch)).open_cards.cancel, branch)
 
     @app.get(
         "/api/project/branches/{branch:path}/thread",
@@ -506,7 +522,7 @@ def create_app(
         ),
     )
     async def thread(branch: str) -> ThreadView:
-        return await known(branch).threads.of(branch).view()
+        return await (await known(branch)).threads.of(branch).view()
 
     @app.post(
         "/api/project/branches/{branch:path}/thread/messages",
@@ -520,7 +536,7 @@ def create_app(
         ),
     )
     async def send_message(branch: str, request: SendRequest) -> MessageAccepted:
-        found = known(branch)
+        found = await known(branch)
         for attachment in request.attachments:
             await asyncio.to_thread(found.attachments.file, attachment)
         return await found.threads.of(branch).send(request.text, request.attachments)
@@ -537,7 +553,7 @@ def create_app(
         ),
     )
     async def stop_reply(branch: str, reply_id: str) -> StopAccepted:
-        return await known(branch).threads.of(branch).stop(reply_id)
+        return await (await known(branch)).threads.of(branch).stop(reply_id)
 
     @app.post(
         "/api/project/branches/{branch:path}/attachments",
@@ -550,7 +566,7 @@ def create_app(
         ),
     )
     async def attach(branch: str, file: UploadFile) -> AttachmentView:
-        found = known(branch)
+        found = await known(branch)
         content = await file.read()
         return await asyncio.to_thread(found.attachments.save, file.filename or "", content)
 
