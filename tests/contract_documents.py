@@ -38,6 +38,37 @@ LIGHT = {
 TIMES = {"started_at": "2026-12-28T14:01:00Z", "ended_at": "2026-12-28T14:01:24Z"}
 
 
+def branch_document(
+    name: str,
+    current: str | None = None,
+    origin: tuple[str, str] | None = None,
+    actions: tuple[str, ...] = ("change", "explore", "discard"),
+) -> dict[str, Any]:
+    """The contract's Branch: `from` names the branch and iteration it was made from, and is null for the first."""
+    return {
+        "name": name,
+        "from": None if origin is None else {"branch": origin[0], "iteration": origin[1]},
+        "current": current,
+        "actions": list(actions),
+    }
+
+
+def project_document(
+    path: Path, branches: list[dict[str, Any]], default: str = "main", **fields: Any
+) -> dict[str, Any]:
+    """The contract's Project, the answer of `status` and `start`: `watch` is an absolute path and `running` null."""
+    return {
+        "project": path.name,
+        "plugin": "example-image",
+        "initial_artifact": None,
+        "watch": str(path / ".clo" / "watch"),
+        "default_branch": default,
+        "running": None,
+        "branches": branches,
+        **fields,
+    }
+
+
 def worked_iteration() -> dict[str, Any]:
     """Optimus's own two-run iteration `i2`, unchanged: its paths name `/projects/portrait`, which does not exist."""
     document: dict[str, Any] = json.loads((FIXTURES / "iteration-more.json").read_text())

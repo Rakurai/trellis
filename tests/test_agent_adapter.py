@@ -19,7 +19,7 @@ from trellis_studio.agent.runtime import (
     ReplyRequest,
 )
 
-STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
+STATE = Path("/projects/lighthouse/.trellis/agent")
 
 
 def request(*, resume: bool) -> ReplyRequest:
@@ -60,7 +60,11 @@ def test_the_agent_can_only_inspect_and_draft_through_trellis_tools_under_the_sd
 
     assert options.tools == []
     assert options.allowed_tools
-    assert all(tool.startswith("mcp__trellis__") for tool in options.allowed_tools)
+    assert "mcp__trellis__write_card" in options.allowed_tools
+    assert all(
+        tool.startswith(("mcp__trellis__read_", "mcp__trellis__list_")) or tool == "mcp__trellis__write_card"
+        for tool in options.allowed_tools
+    )
     assert options.strict_mcp_config is True
     assert options.setting_sources == []
     assert options.skills == []

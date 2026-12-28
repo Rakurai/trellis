@@ -4,13 +4,12 @@ edits, when the form is read-only, and what survives a restart. Approve & Go is 
 Row kinds and the rubric come from Optimus's fixtures (`tests/fixtures/plugin/row-kinds.json`, `caller/rubric.json`);
 the expected ids below are spelled out here so a Trellis-side copy of either would not satisfy them."""
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 
 from card_support import agent_writes, draft_arguments, edit_draft, open_card, row_ids
 from clo_support import FakeClo, wait_until
-from conftest import git, make_project
+from conftest import make_project
 from fake_agent import FakeAgent
 from studio_server import Studio
 from thread_support import entries, send
@@ -116,7 +115,7 @@ def test_the_form_is_read_only_exactly_while_a_reply_runs_and_the_operators_edit
     assert card["rows"][0]["question_id"] == "q-duration" and card["rows"][1]["question_id"]
 
 
-def test_the_draft_is_kept_outside_git_survives_a_restart_and_a_rewrite_that_names_no_rows_keeps_the_operators(
+def test_the_draft_survives_a_restart_and_a_rewrite_that_names_no_rows_keeps_the_operators(
     start_server: StartServer, tmp_path: Path
 ) -> None:
     first, agent, project = started(start_server, tmp_path)
@@ -138,9 +137,6 @@ def test_the_draft_is_kept_outside_git_survives_a_restart_and_a_rewrite_that_nam
     assert card is not None
     assert (card["change"], card["context"], card["sample_count"]) == ("Make it blue", "Keep the sky", 4)
     assert row_ids(card) == [("q-duration", "execution_duration")]
-    assert git(project, "status", "--porcelain") == ""
-    (stored,) = (project / ".git/trellis-studio/threads").glob("*/card.json")
-    assert json.loads(stored.read_text())["context"] == "Keep the sky"
     send(second.http, "What context is there?")
     reply = reopened.reply()
     read = reply.call("read_card", {"id": None}).content["card"]

@@ -11,6 +11,8 @@ test("the operator edits and approves a change, watches it run and reopens the r
   writeFileSync(join(studio.fakeClo, "script.json"), JSON.stringify({ change: [{ do: "hold" }, { do: "commit" }] }));
   await page.goto(studio.url);
   await page.getByRole("textbox", { name: "Project directory" }).fill(join(studio.scratch, "lighthouse"));
+  await expect(page.getByRole("textbox", { name: "Project name" })).toHaveValue("lighthouse");
+  await expect(page.getByRole("combobox", { name: "Plugin" })).toHaveValue("example-image");
   await page.getByRole("button", { name: "Create project" }).click();
 
   const conversation = page.getByRole("complementary", { name: "Conversation" });
@@ -23,7 +25,7 @@ test("the operator edits and approves a change, watches it run and reopens the r
   const draft = page.getByRole("region", { name: "Open card" });
   const change = draft.getByRole("textbox", { name: "What to change" });
   await expect(change).toHaveValue(instruction);
-  await expect(draft.getByRole("combobox", { name: /Input for lighthouse/ })).toHaveValue("reference_image");
+  await draft.getByRole("combobox", { name: /Input for lighthouse/ }).selectOption("reference_image");
   await change.fill(edited);
   await draft.getByRole("button", { name: "Approve & Go" }).click();
   await expect(draft.getByText(/^Working,/)).toBeVisible();

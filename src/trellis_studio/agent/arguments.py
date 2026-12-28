@@ -7,8 +7,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from trellis_studio.goal import Goal
-
 _MAX_ERRORS = 8
 _MAX_LOCATION = 40
 
@@ -27,9 +25,10 @@ class ReadCardArguments(_Arguments):
     id: str | None = Field(description="The card's id, as list_cards gives it. Null reads this branch's open card.")
 
 
-class ReadFileArguments(_Arguments):
-    rev: str = Field(description="A branch name or a Git commit.")
-    path: Literal["workflow.json", "goal.yaml", "clo/policy.yaml"] = Field(description="The file to read.")
+class ReadWorkflowArguments(_Arguments):
+    id: str | None = Field(
+        description="The card's id, as list_cards gives it. Null reads this branch's current workflow."
+    )
     offset: int | None = Field(
         ge=0, description="The character to start from: null for the start, else the next_offset an earlier page gave."
     )
@@ -49,15 +48,9 @@ class ReadAttachmentArguments(_Arguments):
 
 class CardFile(_Arguments):
     attachment_id: str = Field(description="The attachment's id.")
-    dest: str | None = Field(
-        default=None,
-        description="Experiment only: `workflow.json` for a ComfyUI export, or `input/<file name>` for an input image. "
-        "A change's file has no dest: leave it null.",
-    )
     input: str | None = Field(
         default=None,
-        description="Change only: the name of the plugin input this file is for, or null while unassigned. An "
-        "experiment's file has no input: leave it null.",
+        description="The name of the plugin input this file is for, or null while unassigned.",
     )
 
 
@@ -72,28 +65,21 @@ class CardRow(_Arguments):
 
 
 class WriteCardArguments(_Arguments):
-    kind: Literal["change", "experiment"] = Field(
-        description="`change` makes one change to the workflow. `experiment` explores toward the goal on its own."
-    )
+    kind: Literal["change"] = Field(description="`change` makes one change to the workflow.")
     change: str = Field(
-        description="The instruction for the builder, in the operator's words, exact values verbatim. For an "
-        "experiment, the idea in words, or an empty string to explore plainly."
+        description="The instruction for the builder, in the operator's words, exact values verbatim."
     )
     context: str = Field(
-        description="Change only: what the builder should know beyond the instruction, such as what a reference "
-        "shows. Empty for none. For an experiment, empty."
+        description="What the builder should know beyond the instruction, such as what a reference shows. Empty for "
+        "none."
     )
     sample_count: int | None = Field(
-        ge=1, description="Change only: how many samples to render, or null while the operator has not set it."
-    )
-    goal: Goal | None = Field(
-        description="Experiment only: what this branch should now pass; null keeps the current goal and is refused "
-        "when there is none. A change has no goal: leave it null."
+        ge=1, description="How many samples to render, or null while the operator has not set it."
     )
     files: list[CardFile] = Field(description="Every attachment this card supplies. A write replaces the whole list.")
     rows: list[CardRow] | None = Field(
-        description="Change only: the questions that say how to judge it. Null seeds them from the branch's "
-        "rubric the first time and keeps the draft's own afterwards; a list replaces them all. For an experiment, null."
+        description="The questions that say how to judge it. Null seeds them from the branch's rubric the first "
+        "time and keeps the draft's own afterwards; a list replaces them all."
     )
 
 

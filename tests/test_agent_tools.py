@@ -20,15 +20,15 @@ from trellis_studio.agent.operations import (
     LIST_CARDS,
     READ_ATTACHMENT,
     READ_CARD,
-    READ_FILE,
     READ_IMAGE,
+    READ_WORKFLOW,
     WRITE_CARD,
     AgentOperations,
     OperationResult,
 )
 from trellis_studio.agent.runtime import ReplyRequest
 
-STATE = Path("/projects/lighthouse/.git/trellis-studio/agent")
+STATE = Path("/projects/lighthouse/.trellis/agent")
 WRITTEN = OperationResult(refused=False, content={"kind": "written", "state": "draft"})
 IMAGE_BYTES = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) + b"synthetic image"
 
@@ -50,8 +50,8 @@ class RecordingOperations:
     async def read_card(self, arguments: object) -> OperationResult:
         return await self._answer(READ_CARD, arguments, {"kind": "none"})
 
-    async def read_file(self, arguments: object) -> OperationResult:
-        return await self._answer(READ_FILE, arguments, {"kind": "file", "text": "{}"})
+    async def read_workflow(self, arguments: object) -> OperationResult:
+        return await self._answer(READ_WORKFLOW, arguments, {"kind": "workflow", "text": "{}"})
 
     async def read_attachment(self, arguments: object) -> OperationResult:
         self.calls.append((READ_ATTACHMENT, arguments))
@@ -109,7 +109,7 @@ def test_a_tool_call_runs_the_operation_with_the_agents_arguments_and_returns_it
     arguments: dict[str, object] = {
         "kind": "change",
         "change": "Make it red",
-        "files": [{"attachment_id": "a" * 32, "dest": "workflow.json"}],
+        "files": [{"attachment_id": "a" * 32, "input": "reference_image"}],
     }
 
     written, listed, read = calls(

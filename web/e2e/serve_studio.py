@@ -1,4 +1,8 @@
-"""Run the real Studio with a scripted agent that drafts a directed change and uses the attached reference."""
+"""Serves the studio for the browser tests: the real application and routes, with a scripted Studio Agent for the model.
+
+The agent answers every message by writing the open card from it: the message is the change and each attached file
+goes in, not yet assigned to an input.
+"""
 
 import argparse
 import re
@@ -26,18 +30,8 @@ class ScriptedReply:
     async def events(self) -> AsyncIterator[ReplyEvent]:
         yield SessionStarted()
         change, _, attached = self._request.text.partition("\n\n[Attached: ")
-        card = {
-            "kind": "change",
-            "change": change,
-            "context": "",
-            "sample_count": None,
-            "goal": None,
-            "rows": None,
-            "files": [
-                {"attachment_id": identifier, "input": "reference_image"}
-                for identifier in re.findall(r"[0-9a-f]{32}", attached)
-            ],
-        }
+        files = [{"attachment_id": identifier, "input": None} for identifier in re.findall(r"[0-9a-f]{32}", attached)]
+        card = {"kind": "change", "change": change, "context": "", "sample_count": None, "files": files, "rows": None}
         result = await self._request.operations.write_card(card)
         yield TextDelta("I wrote the card for you to submit." if not result.refused else str(result.content["message"]))
         yield Completed()

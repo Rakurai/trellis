@@ -43,8 +43,14 @@ def write_log(project: Path, thread_id: str, log: str, branch: str = "main") -> 
     (directory / "turns.jsonl").write_text(log)
 
 
-def create_branch(http: httpx.Client, name: str, source: str, **fields: object) -> httpx.Response:
-    return http.post("/api/project/branches", json={"name": name, "from": source, **fields})
+def integration_branch(project: Path, name: str, source: str, title: str = "Render the workflow unchanged.") -> None:
+    """An integration branch as the earlier studio made it, for Approve to act on: a branch at Main's tip in the fake's
+    own repository and a thread record that says which card it brings in. No route makes one any more."""
+    git(project, "branch", name, "main")
+    directory = state_root(project) / "threads" / f"thread-{name}"
+    directory.mkdir(parents=True)
+    record = {"format": 1, "thread_id": directory.name, "branch": name, "session_id": "s", "session_established": False}
+    (directory / "thread.json").write_text(json.dumps({**record, "integrates": {"sha": source, "title": title}}))
 
 
 def branch_named(http: httpx.Client, name: str) -> dict[str, Any]:

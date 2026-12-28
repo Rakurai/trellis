@@ -9,6 +9,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from clo_support import FakeClo
 from conftest import make_project
 from contract_documents import World, same, script, worked_iteration
@@ -30,6 +32,43 @@ def serving(
 def requests(fake_clo: FakeClo, command: str) -> list[object]:
     """The JSON request of each `clo <command>` call, in order."""
     return [call["request"] for call in fake_clo.calls("clo", command)]
+
+
+def test_a_supplied_input_is_a_path_or_a_list_of_paths_and_a_list_keeps_the_order_it_was_given(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo
+) -> None:
+    world = World(tmp_path / "work")
+    inputs = {"reference": "/projects/portrait/attachments/ref.png", "images": ["/p/b.png", "/p/a.png", "/p/c.png"]}
+    studio, _ = serving(
+        start_server, tmp_path, fake_clo, [world.iteration("i1", inputs=inputs, artifact="/work/export.json")]
+    )
+
+    shown = studio.http.get("/api/project/items/i1").json()
+    listed = studio.http.get(MAIN).json()["items"][0]
+
+    assert shown["artifact"] == listed["artifact"] == "/work/export.json"
+    assert shown["inputs"] == inputs
+    assert listed["inputs"] == inputs
+
+
+@pytest.mark.parametrize(
+    "change", [{"diff": "- a\n+ b"}, {"summary": None, "diff": "- a\n+ b"}], ids=["absent", "null"]
+)
+def test_an_edit_with_no_summary_and_a_diff_reads_and_keeps_its_diff(
+    start_server: StartServer, tmp_path: Path, fake_clo: FakeClo, change: dict[str, Any]
+) -> None:
+    world = World(tmp_path / "work")
+    studio, _ = serving(start_server, tmp_path, fake_clo, [world.iteration("i2", change=change), world.iteration("i1")])
+
+    listed = studio.http.get(MAIN)
+    shown = studio.http.get("/api/project/items/i2")
+
+    for response in (listed, shown):
+        assert response.status_code == 200
+    assert listed.json()["items"][0]["change"]["diff"] == "- a\n+ b"
+    assert shown.json()["change"]["diff"] == "- a\n+ b"
+    assert not shown.json()["change"].get("summary")
+    assert listed.json()["items"][1]["change"]["summary"] == "Edit i1"
 
 
 def test_the_two_run_iteration_keeps_each_run_apart_with_its_files_answers_and_summaries(
@@ -134,12 +173,10 @@ def test_optimus_refusals_reach_the_operator_in_its_own_words_with_the_item_and_
 
     unknown = studio.http.get("/api/project/items/i9")
     failed = studio.http.get("/api/project/items/i1")
-    nobody = studio.http.get("/api/project/branches/nowhere/history")
 
     for response, code, message in (
         (unknown, "NOT_FOUND", "No item i9."),
         (failed, "FAILED", "Node 7 ran out of memory"),
-        (nobody, "NOT_FOUND", "No branch nowhere."),
     ):
         error = response.json()["error"]
         assert (response.status_code, error["kind"], error["message"], error["optimus"]["code"]) == (
@@ -149,6 +186,12 @@ def test_optimus_refusals_reach_the_operator_in_its_own_words_with_the_item_and_
             code,
         )
     assert (failed.json()["error"]["optimus"]["iteration"], failed.json()["error"]["optimus"]["run"]) == ("i1", "r1")
+    nobody = studio.http.get("/api/project/branches/nowhere/history")
+    assert (nobody.status_code, nobody.json()["error"]["kind"], nobody.json()["error"]["message"]) == (
+        404,
+        "branch_not_found",
+        "No branch nowhere.",
+    )
 
 
 def test_an_output_file_no_sample_names_is_not_listed_as_a_result(
