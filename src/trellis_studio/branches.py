@@ -15,7 +15,7 @@ from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.atomic_file import write_json_atomically
 from trellis_studio.errors import ErrorBody, ErrorKind, StudioError
 from trellis_studio.project_documents import Project
-from trellis_studio.thread import Integrates, ParentLink, PrefixUnreadable, Thread, ThreadRecord, new_record, record_in
+from trellis_studio.thread import Integrates, PrefixUnreadable, Thread, ThreadRecord, new_record, record_in
 
 logger = logging.getLogger("trellis_studio")
 
@@ -103,14 +103,6 @@ class Branches:
             if record.branch == branch and not record.deleted:
                 return directory
         return self._threads / self._fresh.setdefault(branch, uuid.uuid4().hex)
-
-    def create_thread(self, branch: str, parent: ParentLink | None, integrates: Integrates | None) -> Path:
-        """Make the thread of a new branch, which reads `parent`'s conversation first."""
-        self._fresh.pop(branch, None)
-        directory = self._threads / uuid.uuid4().hex
-        directory.mkdir(parents=True)
-        write_json_atomically(directory / "thread.json", new_record(directory.name, branch, parent, integrates))
-        return directory
 
     def retire(self, branch: str) -> None:
         """Remove the thread of a branch that is gone, or hide it while a child still reads its conversation.

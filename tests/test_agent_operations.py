@@ -4,7 +4,7 @@ refusals that tell it what to change. Calls arrive through the agent boundary's 
 from collections.abc import Callable
 from pathlib import Path
 
-from branch_support import card_with_workflow, create_branch
+from branch_support import card_with_workflow, integration_branch
 from card_support import GOAL, card_arguments, open_card, submit, wait_for_state
 from clo_support import FakeClo, optimize, wait_until
 from conftest import git, make_project
@@ -196,12 +196,13 @@ def test_the_open_card_and_an_empty_branch_both_tell_the_agent_which_card_is_bei
 ) -> None:
     project = make_project(tmp_path / "project")
     sha = card_with_workflow(project, "main", "line\n", TITLE)
+    integration_branch(project, "integrate-red", sha, TITLE)
     agent = FakeAgent()
     studio = start_server(project, agent)
-    create_branch(studio.http, "integrate-red", sha, integrates=sha).raise_for_status()
     send(studio.http, "Integrate it", "integrate-red")
     reply = agent.reply()
 
+    reply.call("write_card", experiment())
     drafted = reply.call("read_card", {"id": None}).content
     studio.http.delete("/api/project/branches/integrate-red/card").raise_for_status()
     emptied = reply.call("read_card", {"id": None}).content

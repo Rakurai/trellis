@@ -26,7 +26,6 @@ from trellis_studio.attachments import Attachments
 from trellis_studio.branches import Branches, RunningView
 from trellis_studio.change_request import BuiltRequest, RemovedRow, build_request, every_image_summaries, field_of
 from trellis_studio.errors import ErrorKind, StudioError
-from trellis_studio.git_support import run_git
 from trellis_studio.goal import Goal
 from trellis_studio.optimus import (
     RENDER_UNCHANGED,
@@ -457,13 +456,6 @@ class OpenCards:
                 if card is not None and self._derive(branch, card) is None:
                     self._file(branch).unlink(missing_ok=True)
 
-    def start_draft(self, branch: str) -> None:
-        """The empty experiment card a new branch opens with, for the agent to fill."""
-        empty = StoredCard(kind="experiment", change="", goal=None, files=[])
-        with self._changing:
-            write_json_atomically(self._branches.ensure_thread(branch) / CARD_FILE, empty)
-        self._publish()
-
     def write(
         self,
         branch: str,
@@ -692,15 +684,6 @@ class OpenCards:
             f"Bring this change into the workflow; part of it may already be applied.\n"
             f"```diff\n{difference or '(no difference)'}{note}\n```"
         )
-
-    def delete_branch(self, branch: str) -> None:
-        """Delete the Git branch with its thread and open card, unless its run has started."""
-        with self._changing:
-            if self._runs(branch):
-                raise StudioError(ErrorKind.BRANCH_PROTECTED, f"{branch} cannot be deleted: it is running.")
-            run_git(self._project, "branch", "-D", branch)
-            self._branches.retire(branch)
-        self._publish()
 
     def discard(self, branch: str) -> None:
         """Remove the thread and open card of a branch that is gone."""

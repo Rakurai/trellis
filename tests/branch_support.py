@@ -53,10 +53,6 @@ def integration_branch(project: Path, name: str, source: str, title: str = "Rend
     (directory / "thread.json").write_text(json.dumps({**record, "integrates": {"sha": source, "title": title}}))
 
 
-def create_branch(http: httpx.Client, name: str, source: str, **fields: object) -> httpx.Response:
-    return http.post("/api/project/branches", json={"name": name, "from": source, **fields})
-
-
 def branch_named(http: httpx.Client, name: str) -> dict[str, Any]:
     listed: list[dict[str, Any]] = http.get("/api/project/branches").json()["branches"]
     return next(branch for branch in listed if branch["name"] == name)

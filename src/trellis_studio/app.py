@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
@@ -66,16 +66,12 @@ _STATUS = {
     ErrorKind.REPLY_NOT_ACTIVE: 409,
     ErrorKind.THREAD_UNREADABLE: 500,
     ErrorKind.BRANCH_NOT_FOUND: 404,
-    ErrorKind.CARD_NOT_FOUND: 404,
     ErrorKind.NO_OPEN_CARD: 404,
     ErrorKind.RUN_ACTIVE: 409,
     ErrorKind.CARD_RUNNING: 409,
     ErrorKind.NOT_RUNNING: 409,
     ErrorKind.ATTACHMENT_INVALID: 422,
     ErrorKind.ATTACHMENT_NOT_FOUND: 404,
-    ErrorKind.INVALID_BRANCH_NAME: 422,
-    ErrorKind.BRANCH_EXISTS: 409,
-    ErrorKind.BRANCH_PROTECTED: 409,
     ErrorKind.NOT_APPROVABLE: 409,
     ErrorKind.TARGET_MOVED: 409,
     ErrorKind.INTEGRATE_REFUSED: 422,
@@ -109,16 +105,6 @@ class BranchList(BaseModel):
     default_branch: str
     branches: list[BranchView]
     run: RunningView | None
-
-
-class CreateBranchRequest(BaseModel):
-    name: str
-    source: str = Field(alias="from")
-    """The card to branch from. An integration branch starts at Main's tip whatever this says."""
-    integrates: str | None = None
-    """The card to bring into Main; makes this an integration branch."""
-    parent: str | None = None
-    """The branch whose conversation the new one shares. Default: the branch that holds the card."""
 
 
 class Approved(BaseModel):
@@ -216,7 +202,7 @@ def create_app(
 
         threads = Threads(branches, state / "agent", agent, operations, thread_changed)
         open_cards.watch_replies(threads.replying)
-        lifecycle = Lifecycle(path, branches, git, iterations, open_cards, optimus)
+        lifecycle = Lifecycle(path, branches, iterations, open_cards, optimus)
         return _Project(
             held, events, branches, git, iterations, lifecycle, attachments, open_cards, threads, observe
         )
@@ -382,26 +368,6 @@ def create_app(
         return {"inputs": await asyncio.to_thread(optimus.plugin_inputs, Path(found.held.view.path))}
 
     @app.post(
-        "/api/project/branches",
-        status_code=201,
-        responses=_declared_failures(
-            ErrorKind.NO_PROJECT_OPEN,
-            ErrorKind.INVALID_BRANCH_NAME,
-            ErrorKind.BRANCH_EXISTS,
-            ErrorKind.BRANCH_NOT_FOUND,
-            ErrorKind.CARD_NOT_FOUND,
-            ErrorKind.RECORD_REFUSED,
-            ErrorKind.THREAD_UNREADABLE,
-            optimus=True,
-        ),
-    )
-    async def create_branch(request: CreateBranchRequest) -> BranchView:
-        found = open_project_parts()
-        return await asyncio.to_thread(
-            found.lifecycle.create, request.name, request.source, request.integrates, request.parent
-        )
-
-    @app.post(
         "/api/project/branches/{branch:path}/approve",
         responses=_declared_failures(
             ErrorKind.NO_PROJECT_OPEN,
@@ -538,18 +504,6 @@ def create_app(
     )
     async def cancel(branch: str) -> None:
         await asyncio.to_thread(known(branch).open_cards.cancel, branch)
-
-    # Declared after the card routes: a branch's name may hold slashes, so this path would otherwise take theirs.
-    @app.delete(
-        "/api/project/branches/{branch:path}",
-        status_code=204,
-        responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, ErrorKind.BRANCH_PROTECTED),
-    )
-    async def delete_branch(branch: str) -> None:
-        found = known(branch)
-        found.lifecycle.check_deletable(branch)
-        await found.threads.forget(branch)
-        await asyncio.to_thread(found.lifecycle.delete, branch)
 
     @app.get(
         "/api/project/branches/{branch:path}/thread",

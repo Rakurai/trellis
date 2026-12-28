@@ -1,24 +1,11 @@
 """The plain Git reads the studio still makes about a project: none of them reads a card."""
 
-import re
-from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple
 
 from trellis_studio.errors import ErrorKind, StudioError
 from trellis_studio.git_support import run_git
 
 INTEGRATION_DIFF_LIMIT = 40 * 1024
-_COMMIT = re.compile(r"[0-9a-f]{40}")
-_KIND_PREFIX = re.compile(r"clo-[^:\s]+: ")
-
-
-class CommitSummary(NamedTuple):
-    """What branching and integrating need of a commit: its ID, its time and its title."""
-
-    sha: str
-    time: datetime
-    title: str
 
 
 class ProjectGit:
@@ -56,15 +43,3 @@ class ProjectGit:
         """The commits `branch` has that `base` does not, newest first."""
         listed = run_git(self._project, "rev-list", "--first-parent", f"{base}..refs/heads/{branch}", check=False)
         return listed.stdout.decode().split() if listed.returncode == 0 else []
-
-    def summary(self, sha: str) -> CommitSummary:
-        """The time and title of commit `sha`, the title being its first line without a leading `clo-<kind>: `. Only a
-        full commit ID is asked about; anything else is no card."""
-        missing = StudioError(ErrorKind.CARD_NOT_FOUND, "There is no card with that identifier.")
-        if not _COMMIT.fullmatch(sha):
-            raise missing
-        shown = run_git(self._project, "show", "-s", "--format=%cI%n%s", f"{sha}^{{commit}}", check=False)
-        if shown.returncode != 0:
-            raise missing
-        stamp, _, subject = shown.stdout.decode(errors="replace").partition("\n")
-        return CommitSummary(sha, datetime.fromisoformat(stamp.strip()), _KIND_PREFIX.sub("", subject.strip(), count=1))
