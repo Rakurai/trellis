@@ -5,7 +5,8 @@ import { useApi } from "./api/ApiContext";
 import { AttachmentThumb } from "./Attachment";
 import { type ControlField, complete, controlFields, EDITABLE, edited, type Form, formOf } from "./draftForm";
 import { Part } from "./Part";
-import { branchesKey, cardsKey, ensureOk, type OpenCard, useAttach, useChangeForm } from "./queries";
+import { ConditionsEditor } from "./ConditionsEditor";
+import { branchesKey, cardsKey, ensureOk, type OpenCard, useAttach, useChangeForm, useItem } from "./queries";
 import { RubricEditor } from "./RubricEditor";
 import { quiet } from "./theme";
 
@@ -13,6 +14,68 @@ import { quiet } from "./theme";
 export type Settle = () => Promise<boolean>;
 
 const pathOf = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
+
+/** A control holding a list or other structure, edited as JSON; text that does not parse stays as typed and is not saved. */
+function JsonControl({ control, value, disabled, error, onCommit }: { control: ControlField; value: unknown; disabled: boolean; error: { error: boolean; helperText?: string }; onCommit: (value: unknown) => void }) {
+  const shown = value === undefined ? "" : JSON.stringify(value);
+  const [typed, setTyped] = useState(shown);
+  const [seen, setSeen] = useState(shown);
+  if (seen !== shown) {
+    setSeen(shown);
+    setTyped(shown);
+  }
+  let invalid = false;
+  if (typed.trim() !== "") {
+    try {
+      JSON.parse(typed);
+    } catch {
+      invalid = true;
+    }
+  }
+  return (
+    <TextField
+      size="small"
+      multiline
+      label={control.label}
+      value={typed}
+      disabled={disabled || control.fixed}
+      error={error.error || invalid}
+      helperText={invalid ? "Enter valid JSON." : error.helperText}
+      onChange={(event) => setTyped(event.target.value)}
+      onBlur={() => {
+        if (invalid || typed === shown) return;
+        onCommit(typed.trim() === "" ? undefined : (JSON.parse(typed) as unknown));
+      }}
+      sx={{ maxWidth: 480 }}
+    />
+  );
+}
+
+/** Where an integration comes from: the source iteration's change and results, read from the studio. */
+function SourceDetails({ source, item }: { source: string | null; item: ReturnType<typeof useItem> }) {
+  if (item.isError) return <Alert severity="error">{item.error.message}</Alert>;
+  const found = item.data;
+  if (!found || found.kind !== "iteration") return <Typography sx={quiet}>{`Source ${source ?? ""}`}</Typography>;
+  return (
+    <Part name={`Source ${found.id}`}>
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
+        <Typography sx={quiet}>{`Branch ${found.branch}`}</Typography>
+        {found.change?.summary && <Typography variant="body2">{found.change.summary}</Typography>}
+        {found.change && (
+          <Box component="pre" aria-label="Source change" sx={{ m: 0, fontSize: 12, whiteSpace: "pre-wrap", maxHeight: 240, overflow: "auto" }}>
+            {found.change.diff}
+          </Box>
+        )}
+        {(found.combined ?? []).map((each) => (
+          <Typography key={each.summary_id} sx={quiet}>{`${each.summary_id}: ${each.value ?? "none"} (${each.available} of ${each.total} available)`}</Typography>
+        ))}
+        {(found.assessments ?? []).map((each, at) => (
+          <Typography key={at} sx={quiet}>{`${JSON.stringify(each.condition)}: ${each.status}. ${each.reason}`}</Typography>
+        ))}
+      </Box>
+    </Part>
+  );
+}
 
 /** The controls with one typed value set; a blank removes it and a number that does not parse is kept as typed text for Optimus to refuse. */
 function nextControls(controls: Form["controls"], name: string, typed: string, numeric: boolean): Form["controls"] {
@@ -26,8 +89,10 @@ function nextControls(controls: Form["controls"], name: string, typed: string, n
 export function ChangeDraft({ branch, card, locked, register }: { branch: string; card: OpenCard; locked: boolean; register?: (settle: Settle | null) => void }) {
   const api = useApi();
   const queries = useQueryClient();
-  const exploring = card.kind === "explore";
-  const declared = useChangeForm(branch, exploring ? "explore" : "change");
+  const exploring = card.kind !== "change";
+  const integrating = card.kind === "integrate";
+  const declared = useChangeForm(branch, card.kind, true, card.source ?? null);
+  const origin = useItem(integrating ? (card.source ?? null) : null);
   const controls = controlFields(declared.data);
   const fileInputs = (declared.data?.inputs ?? []).filter((each) => each.kind === "file");
   const [form, setForm] = useState<Form>(() => formOf(card));
@@ -163,6 +228,7 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
       {declared.data && Object.keys(declared.data.limits).length > 0 && (
         <Typography sx={quiet}>Limits · {Object.entries(declared.data.limits).map(([key, value]) => `${key.replaceAll("_", " ")} ${String(value)}`).join(" · ")}</Typography>
       )}
+      {integrating && <SourceDetails source={card.source ?? null} item={origin} />}
       {exploring ? (
         <>
           <TextField
@@ -313,12 +379,14 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
             {controls.map((control) => {
               const value = form.controls[control.name];
               const errors = problem(named(`controls.${control.name}`), control.description);
+              if (control.type === "array" || control.type === "object")
+                return <JsonControl key={control.name} control={control} value={value} disabled={disabled} error={errors} onCommit={(next) => setControl(control, next)} />;
               if (control.type === "boolean")
                 return (
                   <FormControlLabel
                     key={control.name}
                     label={control.label}
-                    control={<Checkbox checked={value === true} disabled={disabled} onChange={(event) => setControl(control, event.target.checked)} />}
+                    control={<Checkbox checked={value === true} disabled={disabled || control.fixed} onChange={(event) => setControl(control, event.target.checked)} />}
                   />
                 );
               if (control.choices)
@@ -329,7 +397,7 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
                     size="small"
                     label={control.label}
                     value={value === undefined ? "" : String(value)}
-                    disabled={disabled}
+                    disabled={disabled || control.fixed}
                     {...errors}
                     slotProps={{ select: { native: true } }}
                     onChange={(event) => setControl(control, control.choices?.find((each) => String(each) === event.target.value))}
@@ -349,7 +417,7 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
                   type={numeric ? "number" : "text"}
                   label={control.label}
                   value={value === undefined || value === null ? "" : String(value)}
-                  disabled={disabled}
+                  disabled={disabled || control.fixed}
                   {...errors}
                   slotProps={{ htmlInput: numeric ? { min: control.min, max: control.max, step: control.type === "integer" ? 1 : "any" } : {} }}
                   onChange={(event) => edit({ ...form, controls: nextControls(form.controls, control.name, event.target.value, numeric) })}
@@ -418,6 +486,17 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
           onChange={(questions, summaries) => edit({ ...form, questions, summaries }, true)}
         />
       </Part>
+      {exploring && (
+        <Part name="Target conditions">
+          <ConditionsEditor
+            conditions={form.conditions}
+            summaries={form.summaries}
+            disabled={disabled}
+            errors={refusals}
+            onChange={(conditions) => edit({ ...form, conditions }, true)}
+          />
+        </Part>
+      )}
       {declared.isError && <Alert severity="error">{declared.error.message}</Alert>}
       {save.isError && <Alert severity="error">{save.error.message}</Alert>}
     </Box>
