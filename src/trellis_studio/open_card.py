@@ -300,6 +300,8 @@ class OpenCards:
     def cancel(self, branch: str) -> None:
         self._branches.require(branch)
         with self._changing:
+            if self._replying(branch):
+                raise StudioError(ErrorKind.REPLY_RUNNING, "Wait for the Studio Agent to finish before discarding.")
             if branch in self._sending:
                 raise StudioError(ErrorKind.CARD_RUNNING, "The card is running. Stop it first.")
             self._file(branch).unlink(missing_ok=True)

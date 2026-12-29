@@ -54,7 +54,7 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
   return (
     <Box component="section" aria-label="Open card" sx={{ ...panel, borderLeft: "3px solid #7AA7FF", display: "flex", flexDirection: "column", gap: 1.5 }}>
       <Typography component="h2" sx={sectionLabel}>{integrating ? "New integration" : exploring ? "New exploration" : "New change"}</Typography>
-      <ChangeDraft branch={branch} card={card} locked={card.state !== "draft"} register={register} />
+      <ChangeDraft branch={branch} card={card} locked={card.state !== "draft" || submit.isPending} register={register} />
       {card.refusal && <OptimusAnswer refusal={card.refusal} />}
       {card.state === "running" && (
         <Box role="status" sx={{ display: "flex", alignItems: "center", gap: 2 }}>
@@ -69,7 +69,7 @@ export function OpenCardView({ branch, card, runningElsewhere, canChange }: { br
               {integrating ? "Submit integration" : exploring ? "Submit exploration" : "Approve & Go"}
             </Button>
           )}
-          <Button variant="outlined" color="inherit" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+          <Button variant="outlined" color="inherit" disabled={cancel.isPending || submit.isPending || card.replying} onClick={() => cancel.mutate()}>
             Discard draft
           </Button>
           {canChange === false && <Typography sx={quiet}>{`Optimus does not list ${integrating ? "an integration" : exploring ? "an exploration" : "a change"} for this branch, so it cannot be run.`}</Typography>}

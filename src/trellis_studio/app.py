@@ -230,7 +230,13 @@ def create_app(
         def operations(branch: str) -> Callable[[], StudioOperations]:
             return lambda: StudioOperations(branch, branches, iterations, open_cards, attachments)
 
+        replying: set[str] = set()
+
         def thread_changed(branch: str, revision: int) -> None:
+            active = threads.replying(branch)
+            if active != (branch in replying):
+                (replying.add if active else replying.discard)(branch)
+                events.publish("branches", {})
             events.publish("thread", ThreadChangedEvent(branch=branch, revision=revision).model_dump())
 
         threads = Threads(branches, state / "agent", agent, operations, thread_changed)

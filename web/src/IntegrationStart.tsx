@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { draftFromForm } from "./draftForm";
-import { branchesKey, cardsKey, ensureOk, type HistoryItem, readForm, unwrap, useBranches } from "./queries";
+import { branchesKey, cardsKey, ensureOk, type HistoryItem, formKey, readForm, unwrap, useBranches } from "./queries";
 
 type Source = { id: string; branch: string; label: string };
 
@@ -56,7 +56,11 @@ export function IntegrationStart({ branch, source }: { branch: string; source?: 
       const from = source ?? chosen;
       const existing = unwrap(await api.GET("/api/project/branches/{branch}/card", { params: { path: { branch: target } } }), "The studio did not read the open card.");
       if (existing.open) throw new Error(`${target} already has a draft. Submit or discard that draft first.`);
-      const form = await readForm(api, target, "integrate", from);
+      const form = await queries.fetchQuery({
+        queryKey: formKey(target, "integrate", from),
+        queryFn: () => readForm(api, target, "integrate", from),
+        staleTime: 0,
+      });
       ensureOk(await api.PUT("/api/project/branches/{branch}/card", { params: { path: { branch: target } }, body: draftFromForm(form, "integrate", from) }), "The studio did not start the integration draft.");
       return target;
     },

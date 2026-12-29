@@ -153,7 +153,7 @@ export type ChangeForm = {
 /** The kinds of draft the form is read for: a directed change, an exploration or an integration (the last two submitted to Optimus as optimize). */
 export type FormAction = "change" | "explore" | "integrate";
 
-export const formKey = (branch: string, action: FormAction = "change", source: string | null = null) => [...cardsKey(branch), "form", action, source] as const;
+export const formKey = (branch: string, action: FormAction = "change", source: string | null = null) => ["draft-form", branch, action, source] as const;
 
 export const readForm = async (api: ReturnType<typeof useApi>, branch: string, action: FormAction, source: string | null): Promise<ChangeForm> =>
   unwrap(
@@ -164,7 +164,9 @@ export const readForm = async (api: ReturnType<typeof useApi>, branch: string, a
 /** The form of a branch for the action: its defaults, limits, row kinds and declared inputs. */
 export function useChangeForm(branch: string, action: FormAction = "change", enabled = true, source: string | null = null) {
   const api = useApi();
-  return useQuery({ queryKey: formKey(branch, action, source), enabled, queryFn: () => readForm(api, branch, action, source) });
+  // Card and history updates do not change a draft's field declarations. During acceptance
+  // Optimus withdraws the source action, so a second form request would be refused.
+  return useQuery({ queryKey: formKey(branch, action, source), enabled, queryFn: () => readForm(api, branch, action, source), staleTime: Infinity, retry: false });
 }
 
 /** Reads the form afresh, for the moment a new draft starts from the defaults as Optimus gives them now. */

@@ -97,7 +97,7 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
   const queries = useQueryClient();
   const exploring = card.kind !== "change";
   const integrating = card.kind === "integrate";
-  const declared = useChangeForm(branch, card.kind, true, card.source ?? null);
+  const declared = useChangeForm(branch, card.kind, !locked, card.source ?? null);
   const origin = useItem(integrating ? (card.source ?? null) : null);
   const controls = controlFields(declared.data);
   const fileInputs = (declared.data?.inputs ?? []).filter((each) => each.kind === "file");

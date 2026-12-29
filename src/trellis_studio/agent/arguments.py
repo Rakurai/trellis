@@ -18,6 +18,7 @@ class _Arguments(BaseModel):
 
 
 class ListCardsArguments(_Arguments):
+    page: int = Field(default=1, ge=1, description="History page, starting at 1. Follow next_page for older work.")
     branch: str | None = Field(description="The branch to list. Null lists this conversation's branch.")
 
 

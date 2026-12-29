@@ -26,6 +26,7 @@ export function useProjectEvents() {
     stream.addEventListener("retired", (event) => {
       const { branch } = JSON.parse(event.data) as { branch: string };
       unsent.write(branch, "");
+      queries.removeQueries({ queryKey: ["draft-form", branch] });
       queries.removeQueries({ queryKey: threadKey(branch) });
       queries.removeQueries({ queryKey: cardsKey(branch) });
     });

@@ -27,3 +27,15 @@ assistant `message.usage` for reported token and cache counts, and `message.cont
 `tool_use` and `tool_result` for tool calls and results. Missing usage is unknown.
 The Studio sets SDK retention to 36,500 days. Thread retirement leaves the agent directory intact.
 Treat these local files as private project data. They can contain prompts, replies and tool contents.
+
+## Branches, search and discard
+
+An integration is an exploration on a receiving branch with a source iteration. A reference is separate.
+Trellis uses the single merged rubric supplied by the integration form. Absolute and relative targets
+and their baseline, assessments and stop reasons are recorded by Optimus. The Studio displays them as given.
+
+On branch removal Trellis retires the thread, clears the draft and forgets the unsent conversation text.
+It keeps a retired parent while a descendant needs the shared conversation prefix. Attachments are
+project-wide and remain available at their original paths. Reusing a name after an observed removal
+creates a new conversation. If another client removes and recreates the same name between two Studio
+observations, for example while Studio is closed, the caller contract cannot distinguish those branches.

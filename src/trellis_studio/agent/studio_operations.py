@@ -161,13 +161,14 @@ class StudioOperations:
     async def _list(self, wanted: ListCardsArguments) -> OperationResult:
         branch = wanted.branch or self._branch
         await asyncio.to_thread(self._branches.require, branch)
-        page = await asyncio.to_thread(self._iterations.page, branch, 1)
+        page = await asyncio.to_thread(self._iterations.page, branch, wanted.page)
         listing = [_listed(item) for item in page.items]
         return _done({
             "kind": "cards",
             "branch": branch,
             "cards": listing,
             "has_older": page.next_page is not None,
+            "next_page": page.next_page,
             "branches": [item.model_dump(by_alias=True) for item in self._branches.answer.branches],
         })
 

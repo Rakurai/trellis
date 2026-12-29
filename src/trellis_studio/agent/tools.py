@@ -38,8 +38,7 @@ ALLOWED_TOOLS = [f"mcp__{SERVER}__{name}" for name in OPERATION_NAMES]
 _LIST_DESCRIPTION = (
     "List project branches with current workflows and actions, plus latest cards newest first. "
     "Returns {branches, cards: [{id, kind, "
-    "state, title}], has_older}. A card is an iteration or an exploration. A card the history cannot read is listed "
-    "with its id and a message."
+    "state, title}], has_older, next_page}. A card is an iteration or an exploration. Follow next_page for older work."
 )
 _READ_DESCRIPTION = "Read the recorded iteration or exploration by ID. Null returns the branch draft or kind none."
 _WORKFLOW_DESCRIPTION = (
