@@ -6,7 +6,7 @@ import os
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -116,6 +116,14 @@ class ApplyRequest(BaseModel):
     iteration: str
 
 
+class DiscardBranch(BaseModel):
+    branch: str
+
+
+class DiscardExploration(BaseModel):
+    exploration: str
+
+
 class BranchList(BaseModel):
     activity: ProjectActivity | None = None
     default_branch: str
@@ -165,6 +173,32 @@ class _Project:
     open_cards: OpenCards
     threads: Threads
     watcher: asyncio.Task[None] | None = None
+    tree_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    async def retire(self, branch: str) -> None:
+        await self.threads.forget(branch)
+        await asyncio.to_thread(self.open_cards.discard, branch)
+        self.events.publish("retired", {"branch": branch})
+
+    async def refresh(self) -> None:
+        """Follow external branches too, including changes made while the studio was closed."""
+        async with self.tree_lock:
+            try:
+                await asyncio.to_thread(self.branches.refresh, required=True)
+                records = await asyncio.to_thread(self.branches.conversations)
+                for branch in self.branches.answer.branches:
+                    origin = branch.from_
+                    if branch.name in records or origin is None or origin.branch not in records:
+                        continue
+                    source = await asyncio.to_thread(self.iterations.item, origin.iteration)
+                    await asyncio.to_thread(
+                        self.branches.inherit, branch.name, origin.branch, source.ended_at or source.started_at
+                    )
+                    records.add(branch.name)
+                for removed in records.difference(self.branches.names()):
+                    await self.retire(removed)
+            except StudioError as error:
+                logger.warning("Could not refresh conversations: %s", error.message)
 
 
 def create_app(
@@ -242,7 +276,7 @@ def create_app(
                     parts = await asyncio.to_thread(build, held)
                     events = parts.events
                     parts.watcher = asyncio.create_task(
-                        watch(Path(held.project.watch), parts.branches.refresh, events, poll_seconds)
+                        watch(Path(held.project.watch), parts.refresh, events, poll_seconds)
                     )
                     project = parts
                 except BaseException:
@@ -360,14 +394,19 @@ def create_app(
         "/api/project/branches/{branch:path}/form",
         responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, ErrorKind.BRANCH_NOT_FOUND, optimus=True),
     )
-    async def draft_form(branch: str, action: Literal["change", "explore"] = "change") -> dict[str, Any]:
-        return await asyncio.to_thread((await known(branch)).open_cards.form, branch, action)
+    async def draft_form(
+        branch: str, action: Literal["change", "explore", "integrate"] = "change", source: str | None = None
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread((await known(branch)).open_cards.form, branch, action, source)
 
     @app.get("/api/project/form", responses=_declared_failures(ErrorKind.NO_PROJECT_OPEN, optimus=True))
     def action_form(
-        action: Literal["branch", "run", "apply"], iteration: str | None = None, exploration: str | None = None
+        action: Literal["branch", "run", "apply", "discard"],
+        iteration: str | None = None,
+        exploration: str | None = None,
+        branch: str | None = None,
     ) -> dict[str, Any]:
-        context = {"action": action, "iteration": iteration, "exploration": exploration}
+        context = {"action": action, "iteration": iteration, "exploration": exploration, "branch": branch}
         return optimus.call(
             "schema", Path(open_project_parts().held.view.path), {k: v for k, v in context.items() if v is not None}
         )
@@ -392,8 +431,19 @@ def create_app(
     )
 
     @app.post("/api/project/branches/{branch:path}/branch", responses=action_errors)
-    def new_branch(branch: str, request: BranchRequest) -> None:
-        operate(branch, "branch", request)
+    async def new_branch(branch: str, request: BranchRequest) -> None:
+        async with open_project_parts().tree_lock:
+            await asyncio.to_thread(operate, branch, "branch", request)
+
+    @app.post("/api/project/discard", responses=action_errors)
+    async def discard(request: DiscardBranch | DiscardExploration) -> None:
+        found = open_project_parts()
+        async with found.tree_lock:
+            await asyncio.to_thread(optimus.call, "discard", Path(found.held.view.path), request.model_dump())
+            await asyncio.to_thread(found.branches.refresh)
+            if isinstance(request, DiscardBranch):
+                await found.retire(request.branch)
+            found.events.publish("branches", {})
 
     @app.post("/api/project/branches/{branch:path}/run", responses=action_errors)
     def more_samples(branch: str, request: RunRequest) -> None:
@@ -595,7 +645,7 @@ def create_app(
     )
     async def events(found: Annotated[_Project, Depends(open_project_parts)]) -> AsyncIterator[ServerSentEvent]:
         """`ready`, then `branches` when the branch list, the run or an open card changed (refetch them) and `thread`
-        with the branch and revision after each change of a conversation."""
+        with the branch and revision after each change of a conversation. `retired` clears the removed branch."""
         async for name, data in stream(found.events):
             yield ServerSentEvent(event=name, data=data)
 

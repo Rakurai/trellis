@@ -1,7 +1,7 @@
 """What changes without a request: a project's event hub and the poll that notices its run and cards moving."""
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -36,11 +36,11 @@ def _stamp(path: Path) -> int | None:
         return None
 
 
-async def watch(path: Path, refresh: Callable[[], None], events: Events, interval: float) -> None:
+async def watch(path: Path, refresh: Callable[[], Awaitable[None]], events: Events, interval: float) -> None:
     """Read the marker before each refresh so writes during a read trigger another pass."""
     seen = await asyncio.to_thread(_stamp, path)
     while True:
-        await asyncio.to_thread(refresh)
+        await refresh()
         events.publish("branches", {})
         while True:
             await asyncio.sleep(interval)

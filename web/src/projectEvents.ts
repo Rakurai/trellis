@@ -1,5 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect } from "react";
+import { cardsKey, threadKey } from "./queries";
+import { useUnsentStore } from "./unsent";
 import { EventsContext } from "./api/events";
 
 /**
@@ -9,6 +11,7 @@ import { EventsContext } from "./api/events";
 export function useProjectEvents() {
   const openStream = useContext(EventsContext);
   const queries = useQueryClient();
+  const unsent = useUnsentStore();
   useEffect(() => {
     if (!openStream) return;
     const stream = openStream("/api/project/events");
@@ -18,7 +21,13 @@ export function useProjectEvents() {
       refetch("branches")();
       refetch("cards")();
     });
+    stream.addEventListener("retired", (event) => {
+      const { branch } = JSON.parse(event.data) as { branch: string };
+      unsent.write(branch, "");
+      queries.removeQueries({ queryKey: threadKey(branch) });
+      queries.removeQueries({ queryKey: cardsKey(branch) });
+    });
     stream.addEventListener("thread", refetch("thread"));
     return () => stream.close();
-  }, [openStream, queries]);
+  }, [openStream, queries, unsent]);
 }

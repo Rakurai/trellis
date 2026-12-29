@@ -118,6 +118,10 @@ class Branches:
                 found.append((record_file.parent, record))
         return found
 
+    def conversations(self) -> set[str]:
+        """Branches with a live conversation or an allocated directory, including those loaded before restart."""
+        return {record.branch for _, record in self._records() if not record.deleted} | self._fresh.keys()
+
     def thread_directory(self, branch: str) -> Path:
         """The directory of the branch's thread: its own if a record names the branch, else one that a first message
         or card will create."""
