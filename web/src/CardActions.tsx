@@ -3,18 +3,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
+import { DiscardAction } from "./DiscardAction";
+import { IntegrationStart } from "./IntegrationStart";
 import { branchesKey, cardsKey, ensureOk, unwrap, type ExplorationDocument, type IterationDocument } from "./queries";
 
-type Action = "branch" | "run" | "apply";
+type Action = "branch" | "run" | "apply" | "discard";
 
-
-const labels: Record<Action, string> = { branch: "Branch from here", run: "Generate more", apply: "Apply" };
+const labels: Record<Action, string> = { branch: "Branch from here", run: "Generate more", apply: "Apply", discard: "Discard" };
 
 /** The operations Optimus offers on one card, exactly as offered; each opens Optimus's own defaults before anything is sent. */
 export function CardActions({ item }: { item: IterationDocument | ExplorationDocument }) {
   const [open, setOpen] = useState<Action | null>(null);
-  const offered = item.actions.filter((action): action is Action => action === "branch" || action === "run" || action === "apply");
-  if (offered.length === 0) return null;
+  const offered = item.actions.filter((action): action is Action => action === "branch" || action === "run" || action === "apply" || action === "discard");
+  const integrate = item.actions.includes("integrate");
+  if (offered.length === 0 && !integrate) return null;
   return (
     <Box sx={{ mt: 1.5, display: "flex", flexDirection: "column", gap: 1 }}>
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
@@ -24,12 +26,14 @@ export function CardActions({ item }: { item: IterationDocument | ExplorationDoc
           </Button>
         ))}
       </Box>
-      {open && offered.includes(open) && <ActionForm key={open} action={open} item={item} onClose={() => setOpen(null)} />}
+      {integrate && <IntegrationStart branch={item.branch} source={item.id} />}
+      {open === "discard" && item.kind === "exploration" && <DiscardAction subject={{ exploration: item.id, on: item.branch }} onClose={() => setOpen(null)} />}
+      {open && open !== "discard" && offered.includes(open) && <ActionForm key={open} action={open} item={item} onClose={() => setOpen(null)} />}
     </Box>
   );
 }
 
-function ActionForm({ action, item, onClose }: { action: Action; item: IterationDocument | ExplorationDocument; onClose: () => void }) {
+function ActionForm({ action, item, onClose }: { action: Exclude<Action, "discard">; item: IterationDocument | ExplorationDocument; onClose: () => void }) {
   const api = useApi();
   const branch = useParams()["*"] ?? "";
   const context = item.kind === "exploration" ? { exploration: item.id } : { iteration: item.id };
