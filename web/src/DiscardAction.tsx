@@ -1,6 +1,5 @@
 import { Alert, Box, Button, Typography } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { branchesKey, cardsKey, ensureOk, unwrap } from "./queries";
@@ -18,11 +17,14 @@ export function DiscardAction({ subject, onClose }: { subject: Subject; onClose:
   const navigate = useNavigate();
   const unsent = useUnsentStore();
   const viewing = useParams()["*"] ?? "";
-  const [confirmed, setConfirmed] = useState(false);
   const what = "branch" in subject ? `branch ${subject.branch}` : `exploration ${subject.exploration}`;
+  const body = "branch" in subject ? { branch: subject.branch } : { exploration: subject.exploration };
+  const form = useQuery({
+    queryKey: ["action", "discard", body],
+    queryFn: async () => unwrap(await api.GET("/api/project/form", { params: { query: { action: "discard", ...body } } }), "Could not read discard form."),
+  });
   const send = useMutation({
     mutationFn: async () => {
-      const body = "branch" in subject ? { branch: subject.branch } : { exploration: subject.exploration };
       ensureOk(await api.POST("/api/project/discard", { body }), `The studio did not discard ${what}.`);
     },
     onSuccess: async () => {
@@ -41,13 +43,10 @@ export function DiscardAction({ subject, onClose }: { subject: Subject; onClose:
   return (
     <Box role="alertdialog" aria-label={`Discard ${what}`} sx={{ display: "flex", flexDirection: "column", gap: 1, maxWidth: 420 }}>
       <Typography sx={{ fontSize: 13 }}>{`Discard ${what}? This removes it from the history and cannot be undone.`}</Typography>
+      {form.isError && <Alert severity="error">{form.error.message}</Alert>}
       {send.isError && <Alert severity="error">{send.error.message}</Alert>}
       <Box sx={{ display: "flex", gap: 1 }}>
-        {confirmed ? (
-          <Button size="small" variant="contained" color="error" disabled={send.isPending} onClick={() => send.mutate()}>Yes, discard permanently</Button>
-        ) : (
-          <Button size="small" variant="outlined" color="error" onClick={() => setConfirmed(true)}>Discard</Button>
-        )}
+        <Button size="small" variant="contained" color="error" disabled={!form.isSuccess || send.isPending} onClick={() => send.mutate()}>Yes, discard permanently</Button>
         <Button size="small" color="inherit" onClick={onClose}>Cancel</Button>
       </Box>
     </Box>

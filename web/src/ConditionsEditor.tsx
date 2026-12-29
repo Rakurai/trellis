@@ -46,12 +46,14 @@ export function ConditionsEditor({ conditions, summaries, disabled, errors, onCh
   const set = (index: number, next: Row) => onChange(conditions.map((condition, at) => (at === index ? next : condition)));
   const patch = (index: number, change: Row) => set(index, { ...conditions[index], ...change });
   const setRelative = (index: number, relative: string) => {
-    const { relative: _, ...rest } = conditions[index] ?? {};
+    const rest = { ...conditions[index] };
+    delete rest.relative;
     set(index, relative === "" ? rest : { ...rest, relative });
   };
   const setType = (index: number, type: string) => set(index, type === "interpretive" ? { type, text: "" } : blankMechanical(summaries));
   const setReference = (index: number, reference: string) => {
-    const { reference: _, ...rest } = conditions[index] ?? {};
+    const rest = { ...conditions[index] };
+    delete rest.reference;
     set(index, reference.trim() === "" ? rest : { ...rest, reference });
   };
 

@@ -4,6 +4,7 @@ import { type DragEvent, useEffect, useLayoutEffect, useRef, useState } from "re
 import { useApi } from "./api/ApiContext";
 import { AttachmentThumb } from "./Attachment";
 import { type ControlField, complete, controlFields, EDITABLE, edited, type Form, formOf } from "./draftForm";
+import { RunRegion } from "./IterationCard";
 import { Part } from "./Part";
 import { ConditionsEditor } from "./ConditionsEditor";
 import { branchesKey, cardsKey, ensureOk, type OpenCard, useAttach, useChangeForm, useItem } from "./queries";
@@ -16,7 +17,7 @@ export type Settle = () => Promise<boolean>;
 const pathOf = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
 /** A control holding a list or other structure, edited as JSON; text that does not parse stays as typed and is not saved. */
-function JsonControl({ control, value, disabled, error, onCommit }: { control: ControlField; value: unknown; disabled: boolean; error: { error: boolean; helperText?: string }; onCommit: (value: unknown) => void }) {
+function JsonControl({ control, value, disabled, error, onCommit, invalidFields }: { invalidFields: Set<string>; control: ControlField; value: unknown; disabled: boolean; error: { error: boolean; helperText?: string }; onCommit: (value: unknown) => void }) {
   const shown = value === undefined ? "" : JSON.stringify(value);
   const [typed, setTyped] = useState(shown);
   const [seen, setSeen] = useState(shown);
@@ -32,6 +33,10 @@ function JsonControl({ control, value, disabled, error, onCommit }: { control: C
       invalid = true;
     }
   }
+  useLayoutEffect(() => {
+    if (invalid) invalidFields.add(control.name);
+    return () => { invalidFields.delete(control.name); };
+  }, [invalidFields, invalid, control.name]);
   return (
     <TextField
       size="small"
@@ -66,6 +71,7 @@ function SourceDetails({ source, item }: { source: string | null; item: ReturnTy
             {found.change.diff}
           </Box>
         )}
+        {found.runs.map((run) => <RunRegion key={run.id} run={run} itemId={found.id} questions={found.questions} />)}
         {(found.combined ?? []).map((each) => (
           <Typography key={each.summary_id} sx={quiet}>{`${each.summary_id}: ${each.value ?? "none"} (${each.available} of ${each.total} available)`}</Typography>
         ))}
@@ -151,6 +157,7 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
     onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: cardsKey(branch) }), queries.invalidateQueries({ queryKey: branchesKey })]),
   });
 
+  const [invalidFields] = useState(() => new Set<string>());
   const latest = useRef({ form });
   useLayoutEffect(() => {
     latest.current = { form };
@@ -159,7 +166,7 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
       await queue.current.catch(() => undefined);
       const current = latest.current.form;
       setAttempted(true);
-      if (!complete(current)) return false;
+      if (!complete(current) || invalidFields.size > 0) return false;
       try {
         if (JSON.stringify(current) !== sentNow.current) await save.mutateAsync(current);
         return true;
@@ -380,7 +387,7 @@ export function ChangeDraft({ branch, card, locked, register }: { branch: string
               const value = form.controls[control.name];
               const errors = problem(named(`controls.${control.name}`), control.description);
               if (control.type === "array" || control.type === "object")
-                return <JsonControl key={control.name} control={control} value={value} disabled={disabled} error={errors} onCommit={(next) => setControl(control, next)} />;
+                return <JsonControl invalidFields={invalidFields} key={control.name} control={control} value={value} disabled={disabled} error={errors} onCommit={(next) => setControl(control, next)} />;
               if (control.type === "boolean")
                 return (
                   <FormControlLabel

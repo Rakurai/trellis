@@ -155,7 +155,7 @@ export type FormAction = "change" | "explore" | "integrate";
 
 export const formKey = (branch: string, action: FormAction = "change", source: string | null = null) => [...cardsKey(branch), "form", action, source] as const;
 
-const readForm = async (api: ReturnType<typeof useApi>, branch: string, action: FormAction, source: string | null): Promise<ChangeForm> =>
+export const readForm = async (api: ReturnType<typeof useApi>, branch: string, action: FormAction, source: string | null): Promise<ChangeForm> =>
   unwrap(
     await api.GET("/api/project/branches/{branch}/form", { params: { path: { branch }, query: { action, source: source ?? undefined } } }),
     "The studio did not read the form.",

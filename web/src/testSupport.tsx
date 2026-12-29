@@ -65,6 +65,8 @@ export const branchList = (overrides: Partial<BranchList> = {}): BranchList => (
 
 export const openCard = (overrides: Partial<OpenCard> = {}): OpenCard => ({
   kind: "change",
+  source: null,
+  conditions: [],
   goal: "",
   scope: "",
   max_tries: 2,
@@ -263,6 +265,7 @@ export const treeBranch = (name: string, overrides: Record<string, unknown> = {}
   current: null,
   has_initial_artifact: false,
   default: false,
+  actions: [],
   running: false,
   ...overrides,
 });

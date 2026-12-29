@@ -143,6 +143,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard */
+        post: operations["discard_api_project_discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/branches/{branch}/run": {
         parameters: {
             query?: never;
@@ -385,7 +402,7 @@ export interface paths {
         /**
          * Events
          * @description `ready`, then `branches` when the branch list, the run or an open card changed (refetch them) and `thread`
-         *     with the branch and revision after each change of a conversation.
+         *     with the branch and revision after each change of a conversation. `retired` clears the removed branch.
          */
         get: operations["events_api_project_events_get"];
         put?: never;
@@ -534,6 +551,16 @@ export interface components {
             /** Directory */
             directory: string;
         };
+        /** DiscardBranch */
+        DiscardBranch: {
+            /** Branch */
+            branch: string;
+        };
+        /** DiscardExploration */
+        DiscardExploration: {
+            /** Exploration */
+            exploration: string;
+        };
         /**
          * DraftEdit
          * @description The whole change-draft form as the operator's edit replaces it.
@@ -570,7 +597,16 @@ export interface components {
              * @default change
              * @enum {string}
              */
-            kind: "change" | "explore";
+            kind: "change" | "explore" | "integrate";
+            /** Source */
+            source?: string | null;
+            /**
+             * Conditions
+             * @default []
+             */
+            conditions: {
+                [key: string]: unknown;
+            }[];
             /**
              * Goal
              * @default
@@ -906,7 +942,13 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "change" | "explore";
+            kind: "change" | "explore" | "integrate";
+            /** Source */
+            source: string | null;
+            /** Conditions */
+            conditions: {
+                [key: string]: unknown;
+            }[];
             /** Goal */
             goal: string;
             /** Scope */
@@ -1491,7 +1533,8 @@ export interface operations {
     draft_form_api_project_branches__branch__form_get: {
         parameters: {
             query?: {
-                action?: "change" | "explore";
+                action?: "change" | "explore" | "integrate";
+                source?: string | null;
             };
             header?: never;
             path: {
@@ -1553,9 +1596,10 @@ export interface operations {
     action_form_api_project_form_get: {
         parameters: {
             query: {
-                action: "branch" | "run" | "apply";
+                action: "branch" | "run" | "apply" | "discard";
                 iteration?: string | null;
                 exploration?: string | null;
+                branch?: string | null;
             };
             header?: never;
             path?: never;
@@ -1615,6 +1659,66 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BranchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    discard_api_project_discard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscardBranch"] | components["schemas"]["DiscardExploration"];
             };
         };
         responses: {

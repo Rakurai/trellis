@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApi } from "./api/ApiContext";
 import { draftFromForm } from "./draftForm";
-import { branchesKey, cardsKey, ensureOk, type HistoryItem, unwrap, useBranches } from "./queries";
+import { branchesKey, cardsKey, ensureOk, type HistoryItem, readForm, unwrap, useBranches } from "./queries";
 
 type Source = { id: string; branch: string; label: string };
 
@@ -27,17 +27,20 @@ export function IntegrationStart({ branch, source }: { branch: string; source?: 
     enabled: shown && source === undefined,
     queryFn: async (): Promise<Source[]> => {
       const found: Source[] = [];
+      const seen = new Set<string>();
       for (const other of (branches.data?.branches ?? []).filter((each) => each.name !== branch)) {
         let page: number | null = 1;
         while (page !== null) {
-          const read = unwrap(
+          const read: { items: HistoryItem[]; next_page: number | null } = unwrap(
             await api.GET("/api/project/branches/{branch}/history", { params: { path: { branch: other.name }, query: { page } } }),
             `The studio did not read the cards of ${other.name}.`,
           );
-          for (const item of read.items as HistoryItem[]) {
+          for (const item of read.items) {
             const iterations = item.kind === "exploration" ? item.tries : [item];
             for (const each of iterations) {
-              if (each.actions.includes("integrate")) found.push({ id: each.id, branch: other.name, label: `${each.id} · ${each.request ?? "Iteration"}` });
+              if (each.branch === branch || seen.has(each.id) || !each.actions.includes("integrate")) continue;
+              seen.add(each.id);
+              found.push({ id: each.id, branch: each.branch, label: `${each.id} · ${each.request ?? "Iteration"}` });
             }
           }
           page = read.next_page;
@@ -52,11 +55,8 @@ export function IntegrationStart({ branch, source }: { branch: string; source?: 
       const target = source === undefined ? branch : chosen;
       const from = source ?? chosen;
       const existing = unwrap(await api.GET("/api/project/branches/{branch}/card", { params: { path: { branch: target } } }), "The studio did not read the open card.");
-      if (existing.open) throw new Error(`${target} already has a draft. Run or cancel it first; it was not replaced.`);
-      const form = unwrap(
-        await api.GET("/api/project/branches/{branch}/form", { params: { path: { branch: target }, query: { action: "integrate", source: from } } }),
-        "The studio did not read the form.",
-      );
+      if (existing.open) throw new Error(`${target} already has a draft. Submit or discard that draft first.`);
+      const form = await readForm(api, target, "integrate", from);
       ensureOk(await api.PUT("/api/project/branches/{branch}/card", { params: { path: { branch: target } }, body: draftFromForm(form, "integrate", from) }), "The studio did not start the integration draft.");
       return target;
     },

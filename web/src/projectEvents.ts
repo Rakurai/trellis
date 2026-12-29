@@ -20,6 +20,8 @@ export function useProjectEvents() {
     stream.addEventListener("branches", () => {
       refetch("branches")();
       refetch("cards")();
+      refetch("items")();
+      refetch("integration-sources")();
     });
     stream.addEventListener("retired", (event) => {
       const { branch } = JSON.parse(event.data) as { branch: string };

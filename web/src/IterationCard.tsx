@@ -247,7 +247,7 @@ const filePath = (run: Run, file: string) => (file.startsWith("/") ? file : `${r
 type Awaiting = { question: Question; key: string; subject: string | null };
 
 /** One run: what was asked and made, each sample, its files, every answer as recorded and the run's own summaries. */
-function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; questions: Question[] }) {
+export function RunRegion({ run, itemId, questions }: { run: Run; itemId: string; questions: Question[] }) {
   const files = run.samples.flatMap((sample) => sample.files);
   const text = new Map(questions.map((question) => [question.question_id, question]));
   const answered = new Set(run.answers.map((answer) => `${answer.question}\n${answer.file ?? ""}\n${answer.sample ?? ""}`));

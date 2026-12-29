@@ -247,11 +247,28 @@
             "schema": {
               "enum": [
                 "change",
-                "explore"
+                "explore",
+                "integrate"
               ],
               "type": "string",
               "default": "change",
               "title": "Action"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
             }
           }
         ],
@@ -324,7 +341,8 @@
               "enum": [
                 "branch",
                 "run",
-                "apply"
+                "apply",
+                "discard"
               ],
               "type": "string",
               "title": "Action"
@@ -360,6 +378,22 @@
                 }
               ],
               "title": "Exploration"
+            }
+          },
+          {
+            "name": "branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch"
             }
           }
         ],
@@ -482,6 +516,80 @@
               }
             },
             "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/api/project/discard": {
+      "post": {
+        "summary": "Discard",
+        "operationId": "discard_api_project_discard_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DiscardBranch"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DiscardExploration"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1537,7 +1645,7 @@
     "/api/project/events": {
       "get": {
         "summary": "Events",
-        "description": "`ready`, then `branches` when the branch list, the run or an open card changed (refetch them) and `thread`\nwith the branch and revision after each change of a conversation.",
+        "description": "`ready`, then `branches` when the branch list, the run or an open card changed (refetch them) and `thread`\nwith the branch and revision after each change of a conversation. `retired` clears the removed branch.",
         "operationId": "events_api_project_events_get",
         "responses": {
           "200": {
@@ -2008,6 +2116,32 @@
         ],
         "title": "DirectoryRequest"
       },
+      "DiscardBranch": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch"
+        ],
+        "title": "DiscardBranch"
+      },
+      "DiscardExploration": {
+        "properties": {
+          "exploration": {
+            "type": "string",
+            "title": "Exploration"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exploration"
+        ],
+        "title": "DiscardExploration"
+      },
       "DraftEdit": {
         "properties": {
           "change": {
@@ -2070,10 +2204,31 @@
             "type": "string",
             "enum": [
               "change",
-              "explore"
+              "explore",
+              "integrate"
             ],
             "title": "Kind",
             "default": "change"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "conditions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Conditions",
+            "default": []
           },
           "goal": {
             "type": "string",
@@ -3106,9 +3261,29 @@
             "type": "string",
             "enum": [
               "change",
-              "explore"
+              "explore",
+              "integrate"
             ],
             "title": "Kind"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "conditions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Conditions"
           },
           "goal": {
             "type": "string",
@@ -3239,6 +3414,8 @@
         "type": "object",
         "required": [
           "kind",
+          "source",
+          "conditions",
           "goal",
           "scope",
           "max_tries",
