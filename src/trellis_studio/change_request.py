@@ -22,7 +22,9 @@ class Draft(Protocol):
     controls: dict[str, Any]
     reference: str | None
     inputs: dict[str, Any]
-    kind: Literal["change", "explore"]
+    kind: Literal["change", "explore", "integrate"]
+    source: str | None
+    conditions: list[dict[str, Any]]
     goal: str
     scope: str
     max_tries: int
@@ -42,7 +44,7 @@ class DraftProblems(Exception):
 
 
 def build_request(branch: str, draft: Draft, form: Mapping[str, Any], path_of: Callable[[str], Path]) -> dict[str, Any]:
-    """Build a change or exploration request. Files replace path defaults with the same name.
+    """Build a change, exploration or integration request. Files replace path defaults with the same name.
     A declaration with `multiple` takes a list, any other a single path."""
     declared = {item["name"]: bool(item.get("multiple")) for item in form.get("inputs", [])}
     assigned: dict[str, list[str]] = {}
@@ -69,8 +71,10 @@ def build_request(branch: str, draft: Draft, form: Mapping[str, Any], path_of: C
         "inputs": inputs,
         "controls": draft.controls,
     }
-    if draft.kind == "explore":
-        request.update(goal=draft.goal, scope=draft.scope, max_tries=draft.max_tries)
+    if draft.kind != "change":
+        request.update(goal=draft.goal, scope=draft.scope, max_tries=draft.max_tries, conditions=draft.conditions)
+        if draft.kind == "integrate":
+            request["source"] = draft.source
         if draft.first_idea is not None:
             request["first_idea"] = draft.first_idea
         if draft.objective is not None:

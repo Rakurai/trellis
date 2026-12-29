@@ -55,13 +55,28 @@ class CardFile(_Arguments):
 
 
 class ReadFormArguments(_Arguments):
-    action: Literal["change", "explore"] = Field(
-        description="Which form: the change form, or the explore form with its goal, scope and try budget."
+    action: Literal["change", "explore", "integrate"] = Field(
+        description="Which form: the change form, the explore form with its goal, scope and try budget, or the "
+        "integrate form that brings a source iteration's finding into this branch."
+    )
+    source: str | None = Field(
+        default=None, description="For integrate: the id of the source iteration. Null for the other forms."
     )
 
 
 class WriteCardArguments(_Arguments):
-    kind: Literal["change", "explore"] = Field(description="A change, or an exploration of a goal.")
+    kind: Literal["change", "explore", "integrate"] = Field(
+        description="A change, an exploration of a goal, or an integration of a source iteration's finding."
+    )
+    source: str | None = Field(
+        default=None,
+        description="For an integration: the id of the iteration that supplies the finding. Not a reference.",
+    )
+    conditions: list[dict[str, Any]] | None = Field(
+        default=None,
+        description="For an exploration or integration: the targets, each a mechanical or interpretive condition as "
+        "the form shapes it. An empty list means no target; null keeps the draft's.",
+    )
     change: str = Field(
         default="",
         description="For a change: instruction for the builder in the operator's own words. Empty for an exploration.",

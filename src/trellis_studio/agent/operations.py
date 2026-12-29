@@ -68,7 +68,7 @@ class AgentOperations(Protocol):
         """An uploaded file: an image, or one page of text from the offset given."""
 
     async def read_form(self, arguments: object) -> OperationResult:
-        """Optimus's change or explore form for this branch: defaults, limits, inputs and rubric row kinds."""
+        """Optimus's change, explore or integrate form for this branch: defaults, limits, inputs and rubric row kinds."""
 
     async def write_card(self, arguments: object) -> OperationResult:
         """The only write: the whole open card of this branch."""
