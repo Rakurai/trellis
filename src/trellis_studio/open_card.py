@@ -26,6 +26,8 @@ logger = logging.getLogger("trellis_studio")
 
 CARD_FILE = "card.json"
 
+Kind = Literal["change", "explore", "integrate"]
+
 
 class CardRefused(Exception):
     """The card was not written; the message says what to change."""
@@ -69,7 +71,9 @@ class DraftEdit(BaseModel):
     controls: dict[str, Any]
     reference: str | None
     inputs: dict[str, Any]
-    kind: Literal["change", "explore"] = "change"
+    kind: Kind = "change"
+    source: str | None = None
+    conditions: list[dict[str, Any]] = []
     goal: str = ""
     scope: str = ""
     max_tries: int = 1
@@ -82,7 +86,9 @@ class StoredCard(DraftEdit):
 
 
 class OpenCard(BaseModel):
-    kind: Literal["change", "explore"]
+    kind: Kind
+    source: str | None
+    conditions: list[dict[str, Any]]
     goal: str
     scope: str
     max_tries: int
@@ -135,10 +141,13 @@ class OpenCards:
         """Tell the cards whether a branch's thread has a reply running; the threads are built after the cards."""
         self._replying = replying
 
-    def form(self, branch: str, action: Literal["change", "explore"] = "change") -> dict[str, Any]:
-        """Optimus's Form for a change or an exploration on `branch`."""
+    def form(self, branch: str, action: Kind = "change", source: str | None = None) -> dict[str, Any]:
+        """Optimus's Form for a change, an exploration or an integration of `source` into `branch`."""
         self._branches.require(branch)
-        return self._optimus.call("schema", self._project, {"action": action, "branch": branch})
+        context: dict[str, Any] = {"action": action, "branch": branch}
+        if action == "integrate":
+            context["source"] = source
+        return self._optimus.call("schema", self._project, context)
 
     def _file(self, branch: str) -> Path:
         return self._branches.thread_directory(branch) / CARD_FILE
@@ -191,7 +200,9 @@ class OpenCards:
         controls: dict[str, Any] | None = None,
         reference: str | None = None,
         *,
-        kind: Literal["change", "explore"] | None = None,
+        kind: Kind | None = None,
+        source: str | None = None,
+        conditions: list[dict[str, Any]] | None = None,
         goal: str | None = None,
         scope: str | None = None,
         max_tries: int | None = None,
@@ -199,8 +210,8 @@ class OpenCards:
         objective: dict[str, Any] | None = None,
     ) -> OpenCard:
         """The agent's draft. A new card starts from the form's defaults; an omitted part of an existing card stays
-        as it is. Switching the kind starts again from the other form's defaults. An empty `first_idea` clears it.
-        Refusals say what to change."""
+        as it is. Switching the kind, or an integration's source, starts again from the other form's defaults. An
+        empty `first_idea` clears it. Refusals say what to change."""
         self._branches.require(branch)
         try:
             self._check_files(files or [])
@@ -211,14 +222,22 @@ class OpenCards:
                 raise CardRefused("This branch is sending its card. Wait for it to finish before you change it.")
             previous = self._stored(branch)
             wanted = kind or (previous.kind if previous is not None else "change")
-            base = previous if previous is not None and previous.kind == wanted else self._seed(branch, wanted)
+            wanted_source = None
+            if wanted == "integrate":
+                wanted_source = source or (previous.source if previous is not None else None)
+                if wanted_source is None:
+                    raise CardRefused("An integration needs a source iteration. Name the iteration to integrate.")
+            same = previous is not None and previous.kind == wanted and previous.source == wanted_source
+            base = previous if previous is not None and same else self._seed(branch, wanted, wanted_source)
             if wanted == "change" and not change.strip():
                 raise CardRefused("A change needs an instruction for the builder. Say what to change.")
             new_goal = base.goal if goal is None else goal
-            if wanted == "explore" and not new_goal.strip():
-                raise CardRefused("An exploration needs a goal. Say what to improve.")
+            if wanted != "change" and not new_goal.strip():
+                raise CardRefused("An exploration or integration needs a goal. Say what to improve.")
             stored = StoredCard(
                 kind=wanted,
+                source=wanted_source,
+                conditions=[] if wanted == "change" else (base.conditions if conditions is None else conditions),
                 change=change if wanted == "change" else "",
                 goal=new_goal,
                 scope=base.scope if scope is None else scope,
@@ -238,11 +257,13 @@ class OpenCards:
         self._publish()
         return self._view(branch, stored)
 
-    def _seed(self, branch: str, kind: Literal["change", "explore"] = "change") -> StoredCard:
+    def _seed(self, branch: str, kind: Kind = "change", source: str | None = None) -> StoredCard:
         """A draft made of the form's defaults."""
-        defaults = self.form(branch, kind).get("defaults", {})
+        defaults = self.form(branch, kind, source).get("defaults", {})
         return StoredCard(
             kind=kind,
+            source=source,
+            conditions=defaults.get("conditions", []),
             change="",
             goal=defaults.get("goal", ""),
             scope=defaults.get("scope", ""),
@@ -320,7 +341,7 @@ class OpenCards:
         leaves it with the refusal."""
         refusal: Refusal | None = None
         try:
-            form = self.form(branch, card.kind)
+            form = self.form(branch, card.kind, card.source)
             request = build_request(branch, card, form, self._attachments.file)
             self._optimus.call("change" if card.kind == "change" else "optimize", self._project, request)
         except DraftProblems as error:

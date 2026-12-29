@@ -232,14 +232,18 @@ class StudioOperations:
 
     async def _read_form(self, wanted: ReadFormArguments) -> OperationResult:
         await asyncio.to_thread(self._branches.require, self._branch)
-        form = await asyncio.to_thread(self._open_cards.form, self._branch, wanted.action)
-        return _done({"kind": "form", "action": wanted.action, "form": form})
+        if wanted.action == "integrate" and wanted.source is None:
+            return refused(Refusal.INVALID_INPUT, "The integrate form needs the source iteration's id.")
+        form = await asyncio.to_thread(self._open_cards.form, self._branch, wanted.action, wanted.source)
+        return _done({"kind": "form", "action": wanted.action, "source": wanted.source, "form": form})
 
     async def _write_card(self, wanted: WriteCardArguments) -> OperationResult:
         files = [FileRef(attachment=f.attachment_id, input=f.input) for f in wanted.files]
         explore: dict[str, Any] = {
             name: value
             for name, value in (
+                ("source", wanted.source),
+                ("conditions", wanted.conditions),
                 ("goal", wanted.goal),
                 ("scope", wanted.scope),
                 ("max_tries", wanted.max_tries),

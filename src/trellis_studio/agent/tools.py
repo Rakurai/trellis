@@ -54,8 +54,9 @@ _IMAGE_DESCRIPTION = (
     "{kind: 'image', id, n, path, media_type, size_bytes} beside the image."
 )
 _FORM_DESCRIPTION = (
-    "Read Optimus's change or explore form for this branch: defaults, limits, declared inputs and the rubric row "
-    "kinds that questions and summaries may use. Read it before drafting a rubric or an exploration."
+    "Read Optimus's change, explore or integrate form for this branch: defaults, limits, declared inputs and the "
+    "rubric row kinds that questions and summaries may use. The integrate form also needs the source iteration's id "
+    "and offers the merged questions and summaries. Read it before drafting a rubric, targets or an exploration."
 )
 _ATTACHMENT_DESCRIPTION = (
     "Read an uploaded file by id. An image returns {kind: 'image', ...} beside the picture. Text returns {kind: "
@@ -63,7 +64,8 @@ _ATTACHMENT_DESCRIPTION = (
 )
 _WRITE_DESCRIPTION = (
     "Prepare this branch's unsent draft: kind 'change' with an instruction, or kind 'explore' with goal, scope and "
-    "max_tries (change left empty). Read the draft first and preserve operator edits. "
+    "max_tries (change left empty), or kind 'integrate' with the source iteration's id, goal, scope and max_tries. "
+    "Targets go in conditions. Read the draft first and preserve operator edits, including source and conditions. "
     "Include every attachment with attachment_id and input. An omitted rubric preserves the form defaults. "
     "Only the operator can start the work."
 )
