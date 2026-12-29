@@ -8,7 +8,7 @@ export type Form = Omit<DraftEdit, "sample_count" | "max_tries"> & { sample_coun
 /** The text and list fields the operator edits; a field holding unsaved text keeps it when the studio's draft changes. */
 export const EDITABLE = [
   "change", "context", "sample_count", "files", "questions", "summaries", "controls", "reference", "inputs",
-  "goal", "scope", "max_tries", "first_idea", "objective",
+  "goal", "scope", "max_tries", "first_idea", "objective", "conditions",
 ] as const satisfies readonly (keyof Form)[];
 
 const list = (value: unknown): Record_[] => (Array.isArray(value) ? (value as Record_[]) : []);
@@ -16,11 +16,13 @@ const record = (value: unknown): Record_ => (value !== null && typeof value === 
 const text = (value: unknown, fallback = ""): string => (typeof value === "string" ? value : fallback);
 
 /** What the first save of a new draft holds: the form's defaults as Optimus gave them, with no instruction or goal yet. */
-export function draftFromForm(form: ChangeForm, kind: FormAction = "change"): DraftEdit {
+export function draftFromForm(form: ChangeForm, kind: FormAction = "change", source: string | null = null): DraftEdit {
   const { defaults } = form;
-  const explore = kind === "explore";
+  const explore = kind !== "change";
   return {
     kind,
+    source: kind === "integrate" ? source : null,
+    conditions: list(defaults.conditions),
     change: explore ? "" : text(defaults.instruction),
     context: text(defaults.context),
     sample_count: typeof defaults.sample_count === "number" ? defaults.sample_count : 1,
@@ -42,6 +44,8 @@ export function draftFromForm(form: ChangeForm, kind: FormAction = "change"): Dr
 export const formOf = (card: OpenCard): Form =>
   ({
     kind: card.kind,
+    source: card.source ?? null,
+    conditions: card.conditions,
     change: card.change,
     context: card.context,
     sample_count: card.sample_count,
@@ -63,12 +67,12 @@ export const edited = (form: Form): DraftEdit | null => (form.sample_count === n
 
 /** Whether the draft has what Optimus needs before it will look at it: the instruction or the goal, scope and budget, a count, and every file placed. */
 export function complete(form: Form): boolean {
-  const kindOk = form.kind === "explore" ? form.goal.trim() !== "" && form.scope.trim() !== "" && form.max_tries !== null && form.max_tries >= 1 : form.change.trim() !== "";
-  return kindOk && form.sample_count !== null && form.files.every((file) => file.input !== null);
+  const kindOk = form.kind !== "change" ? form.goal.trim() !== "" && form.scope.trim() !== "" && form.max_tries !== null && form.max_tries >= 1 : form.change.trim() !== "";
+  return kindOk && (form.kind !== "integrate" || (form.source ?? "") !== "") && form.sample_count !== null && form.files.every((file) => file.input !== null);
 }
 
 /** One plugin control, as the form's request schema declares it. */
-export type ControlField = { name: string; label: string; type: string; choices: unknown[] | null; min?: number; max?: number; description?: string };
+export type ControlField = { name: string; label: string; type: string; choices: unknown[] | null; fixed: boolean; min?: number; max?: number; description?: string };
 
 /** Follows a local `$ref` such as `#/$defs/Settings` inside the form's schema. */
 function resolve(schema: Record_, root: Record_): Record_ {
@@ -91,6 +95,7 @@ export function controlFields(form: ChangeForm | undefined): ControlField[] {
       label: text(each.title, name),
       type: text(each.type, "string"),
       choices: options,
+      fixed: each.const !== undefined,
       min: typeof each.minimum === "number" ? each.minimum : undefined,
       max: typeof each.maximum === "number" ? each.maximum : undefined,
       description: typeof each.description === "string" ? each.description : undefined,

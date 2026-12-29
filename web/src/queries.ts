@@ -100,7 +100,9 @@ export function useHistory(branch: string) {
   const [shown, setShown] = useState<{ branch: string; items: HistoryItem[] }>({ branch, items: [] });
   const before = shown.branch === branch ? shown.items : [];
   const last = fresh.at(-1);
-  const items = last === undefined || before.length === 0 ? fresh : dedupe([...fresh, ...olderThan(last, before)]);
+  // Once the loaded pages reach the end of the history nothing older is left to keep, so a discarded item drops out.
+  const reachedEnd = pages.data !== undefined && pages.data.pages.at(-1)?.next_page == null;
+  const items = last === undefined || before.length === 0 || reachedEnd ? fresh : dedupe([...fresh, ...olderThan(last, before)]);
   if (shown.branch !== branch || items.length !== before.length || items.some((item, at) => item.id !== before[at]?.id)) setShown({ branch, items });
   return { ...pages, items };
 }
@@ -148,28 +150,39 @@ export type ChangeForm = {
   row_kinds: unknown[];
 };
 
-/** The kinds of draft the form is read for: a directed change or an exploration (submitted to Optimus as optimize). */
-export type FormAction = "change" | "explore";
+/** The kinds of draft the form is read for: a directed change, an exploration or an integration (the last two submitted to Optimus as optimize). */
+export type FormAction = "change" | "explore" | "integrate";
 
-export const formKey = (branch: string, action: FormAction = "change") => [...cardsKey(branch), "form", action] as const;
+export const formKey = (branch: string, action: FormAction = "change", source: string | null = null) => [...cardsKey(branch), "form", action, source] as const;
 
-const readForm = async (api: ReturnType<typeof useApi>, branch: string, action: FormAction): Promise<ChangeForm> =>
+const readForm = async (api: ReturnType<typeof useApi>, branch: string, action: FormAction, source: string | null): Promise<ChangeForm> =>
   unwrap(
-    await api.GET("/api/project/branches/{branch}/form", { params: { path: { branch }, query: { action } } }),
+    await api.GET("/api/project/branches/{branch}/form", { params: { path: { branch }, query: { action, source: source ?? undefined } } }),
     "The studio did not read the form.",
   ) as unknown as ChangeForm;
 
 /** The form of a branch for the action: its defaults, limits, row kinds and declared inputs. */
-export function useChangeForm(branch: string, action: FormAction = "change", enabled = true) {
+export function useChangeForm(branch: string, action: FormAction = "change", enabled = true, source: string | null = null) {
   const api = useApi();
-  return useQuery({ queryKey: formKey(branch, action), enabled, queryFn: () => readForm(api, branch, action) });
+  return useQuery({ queryKey: formKey(branch, action, source), enabled, queryFn: () => readForm(api, branch, action, source) });
 }
 
 /** Reads the form afresh, for the moment a new draft starts from the defaults as Optimus gives them now. */
 export function useReadChangeForm(branch: string) {
   const api = useApi();
   const queries = useQueryClient();
-  return (action: FormAction = "change") => queries.fetchQuery({ queryKey: formKey(branch, action), queryFn: () => readForm(api, branch, action), staleTime: 0 });
+  return (action: FormAction = "change", source: string | null = null) =>
+    queries.fetchQuery({ queryKey: formKey(branch, action, source), queryFn: () => readForm(api, branch, action, source), staleTime: 0 });
+}
+
+/** An iteration or exploration by ID, for a card that shows what it came from. */
+export function useItem(identifier: string | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["items", identifier] as const,
+    enabled: identifier !== null,
+    queryFn: async () => unwrap(await api.GET("/api/project/items/{identifier}", { params: { path: { identifier: identifier ?? "" } } }), "The studio did not read the item."),
+  });
 }
 
 /** Uploads a file to the branch's attachments; `onUploaded` gets what the studio stored. */
