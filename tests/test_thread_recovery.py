@@ -1,5 +1,6 @@
 """Closing and reopening: the thread and its attachments return from stored files, with no agent process or replay."""
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -28,6 +29,16 @@ def test_reopening_restores_turns_and_attachments_without_starting_an_agent_and_
         stream.wait_for_revision("main", 4)
     stored = thread(first.http)
     first.stop()
+
+    session_id = first_agent.requests[0].session_id
+    index = project / ".trellis" / "agent" / "index" / f"{session_id}.json"
+    entry = json.loads(index.read_text())
+    assert entry == {
+        "thread_id": next((project / ".trellis" / "threads").iterdir()).name,
+        "session_id": session_id,
+        "branch": "main",
+        "parent": None,
+    }
 
     second_agent = FakeAgent()
     second = start_server(project, second_agent)

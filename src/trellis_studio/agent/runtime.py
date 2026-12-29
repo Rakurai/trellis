@@ -19,7 +19,7 @@ _SECRET_VARIABLES = (
 )
 _SECRET_SHAPES = re.compile(
     r"(sk-[A-Za-z0-9_\-]{8,}|Bearer\s+[A-Za-z0-9._~+/=\-]{8,}"
-    r"|(?i:(?:api[_-]?key|token|secret|authorization|password)\s*[=:]\s*)\S+)"
+    r"|(?i:(?:api[_-]?key|token|secret|authorization|password)\s*[=:]\s*(?:(?:bearer|basic)\s+)?)\S+)"
 )
 _MAX_DETAIL = 2000
 

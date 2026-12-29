@@ -13,3 +13,17 @@ Trellis stores conversations, unsent drafts, attachments and Studio agent sessio
 An operating system lock limits a project to one open Studio. The last-project preference belongs to the local user.
 The Claude Agent SDK provides the Studio conversation with Trellis inspection and draft tools.
 Only an operator can submit a project operation. Running work outlives the Studio.
+
+## Reviewing Studio sessions
+
+Within a project's `.trellis/agent/`, look up a branch in `index/<session_id>.json`.
+This records the thread ID, branch and parent split point beside the SDK data, separate from
+`.trellis/threads/<thread_id>/turns.jsonl`, the operator-facing thread. A reused branch name
+can have several sessions. Follow the session ID to `config/projects/*/<session_id>.jsonl`.
+The index is written before contact with the SDK, so an attempt that never connected can lack a transcript.
+
+The SDK appends resumed turns to the same transcript. Read record timestamps for elapsed intervals,
+assistant `message.usage` for reported token and cache counts, and `message.content` blocks of type
+`tool_use` and `tool_result` for tool calls and results. Missing usage is unknown.
+The Studio sets SDK retention to 36,500 days. Thread retirement leaves the agent directory intact.
+Treat these local files as private project data. They can contain prompts, replies and tool contents.

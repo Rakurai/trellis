@@ -33,7 +33,7 @@ from trellis_studio.agent.runtime import (
     TextDelta,
     safe_detail,
 )
-from trellis_studio.atomic_file import write_json_atomically
+from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
 from trellis_studio.errors import ErrorKind, StudioError
 
 logger = logging.getLogger("trellis_studio")
@@ -566,7 +566,18 @@ class Thread:
             created = new_record(self._thread_id, self._branch)
             await asyncio.to_thread(self._store_thread_record, created)
             self._thread_record = created
+        await asyncio.to_thread(self._index_session, self._thread_record)
         return self._thread_record
+
+    def _index_session(self, record: ThreadRecord) -> None:
+        """Keep the SDK transcript identifiable even after the thread is discarded."""
+        path = self._agent_directory / "index" / f"{record.session_id}.json"
+        try:
+            if not path.exists():
+                data = record.model_dump_json(include={"session_id", "thread_id", "branch", "parent"})
+                write_bytes_atomically(path, (data + "\n").encode())
+        except OSError:
+            logger.warning("Could not index Studio session %s", record.session_id)
 
     def _store_thread_record(self, record: ThreadRecord) -> None:
         self._agent_directory.mkdir(parents=True, exist_ok=True)
