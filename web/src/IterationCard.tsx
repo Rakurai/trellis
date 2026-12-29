@@ -57,6 +57,11 @@ function ExplorationDetails({ exploration }: { exploration: ExplorationDocument 
       <Typography sx={line}>{`Budget: ${exploration.max_tries} tries`}</Typography>
       <Typography sx={line}>{`State: ${exploration.state}`}</Typography>
       <Typography sx={line}>{`Phase: ${exploration.phase}`}</Typography>
+      {exploration.source && <Typography sx={line}>{`Source: ${exploration.source}`}</Typography>}
+      {exploration.start && <Typography sx={line}>{`Start: ${exploration.start}`}</Typography>}
+      {exploration.reference && <Typography sx={line}>{`Reference: ${exploration.reference}`}</Typography>}
+      {exploration.first_idea && <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`First idea: ${exploration.first_idea}`}</Typography>}
+      {exploration.objective && <Typography sx={line}>{`Objective: ${exploration.objective.sense} ${exploration.objective.summary_id}`}</Typography>}
       <Entries label="Control" entries={exploration.controls} />
       {exploration.conditions?.map((condition, position) => (
         <Typography key={position} sx={line}>{`Condition: ${conditionText(condition)}`}</Typography>
@@ -65,15 +70,28 @@ function ExplorationDetails({ exploration }: { exploration: ExplorationDocument 
       {exploration.target && <Typography sx={line}>{`Target: ${exploration.target}`}</Typography>}
       {exploration.error && <Typography sx={line}>{`Cause: ${exploration.error}`}</Typography>}
       <Assessments assessments={exploration.assessments} />
+      {exploration.baseline && (
+        <Box sx={{ mt: 0.5 }}>
+          <Typography sx={{ ...line, fontWeight: 600 }}>Baseline</Typography>
+          <RunRegion run={exploration.baseline} itemId={exploration.id} questions={exploration.questions} />
+        </Box>
+      )}
     </>
   );
 }
 
 /** A condition as the contract carries it: a mechanical one's summary, comparator, threshold and relative kind; an interpretive one's text and reference. */
+const COMPARATOR_TEXT: Record<string, string> = { lt: "<", le: "≤", gt: ">", ge: "≥", eq: "=", ne: "≠" };
+const RELATIVE_TEXT: Record<string, string> = {
+  difference: "difference from the starting value",
+  fractional_reduction: "fractional reduction from the starting value",
+  fractional_increase: "fractional increase over the starting value",
+};
+
 const conditionText = (condition: Assessment["condition"]) =>
   condition.type === "interpretive"
     ? `${condition.text}${condition.reference ? ` (reference ${condition.reference})` : ""}`
-    : `${condition.summary_id} ${condition.comparator} ${condition.threshold}${condition.relative ? ` (${condition.relative})` : ""}`;
+    : `${condition.relative ? `${RELATIVE_TEXT[condition.relative] ?? condition.relative} of ` : ""}${condition.summary_id} ${COMPARATOR_TEXT[condition.comparator] ?? condition.comparator} ${condition.threshold}`;
 
 function Assessments({ assessments }: { assessments: Assessment[] | undefined }) {
   if (!assessments || assessments.length === 0) return null;
@@ -186,7 +204,7 @@ function WorkflowDownload({ iteration, artifact }: { iteration: IterationDocumen
       >
         Download workflow
       </Button>
-      <Typography sx={{ ...line, color: "text.secondary" }}>Open it in ComfyUI or drop it on its page.</Typography>
+      <Typography sx={{ ...line, color: "text.secondary" }}>Open the downloaded file in ComfyUI (Workflow › Open) or drop it onto the canvas to edit it. Your project is unchanged.</Typography>
       {failure && <Typography role="alert" sx={line}>{failure}</Typography>}
     </Box>
   );
