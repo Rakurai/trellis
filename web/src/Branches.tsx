@@ -1,5 +1,7 @@
-import { Alert, Box, Link, Typography } from "@mui/material";
+import { Alert, Box, Button, Link, Typography } from "@mui/material";
+import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
+import { DiscardAction } from "./DiscardAction";
 import { type BranchView, useBranches } from "./queries";
 import { quiet, sectionLabel } from "./theme";
 
@@ -32,6 +34,7 @@ export function Branches({ open }: { open: string }) {
 }
 
 function Branch({ branch, open, childrenOf, depth }: { branch: BranchView; open: string; childrenOf: (name: string) => BranchView[]; depth: number }) {
+  const [discarding, setDiscarding] = useState(false);
   const children = depth < 64 ? childrenOf(branch.name) : [];
   const words = [
     branch.origin ? `From ${branch.origin.branch} at ${branch.origin.iteration}` : null,
@@ -58,6 +61,15 @@ function Branch({ branch, open, childrenOf, depth }: { branch: BranchView; open:
         <Box sx={{ px: "10px", pb: "7px", display: "flex", flexDirection: "column" }}>
           {branch.default && <Typography component="span" sx={{ ...quiet, fontSize: 11.5 }}>Default</Typography>}
           {words.map((line) => line && <Typography key={line} component="span" sx={{ ...quiet, fontSize: 11.5 }}>{line}</Typography>)}
+          {branch.actions.includes("discard") && (
+            <Box sx={{ mt: "4px" }}>
+              {discarding ? (
+                <DiscardAction subject={{ branch: branch.name }} onClose={() => setDiscarding(false)} />
+              ) : (
+                <Button size="small" color="inherit" onClick={() => setDiscarding(true)} sx={{ fontSize: 11.5, p: 0, minWidth: 0 }}>Discard branch…</Button>
+              )}
+            </Box>
+          )}
         </Box>
       </Box>
       {children.length > 0 && (

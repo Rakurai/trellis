@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { FailureAlert } from "./FailureBlock";
+import { IntegrationStart } from "./IntegrationStart";
 import { HistoryCard } from "./IterationCard";
 import { NewChange } from "./NewChange";
 import { OpenCardView } from "./OpenCard";
@@ -14,6 +15,8 @@ export function Cards({ branch }: { branch: string }) {
   const branches = listing.isError ? undefined : listing.data;
   const running = branches?.run ?? null;
   const listed = branches?.branches.find((each) => each.name === branch);
+  // An exploration that has finished without a result kept reserves the branch until it is applied or discarded.
+  const pending = history.items.find((item) => item.kind === "exploration" && item.state !== "running" && item.selected === null && item.actions.some((action) => action === "discard" || action === "apply"));
   const scroller = useRef<HTMLDivElement>(null);
   const stack = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ card: Element; top: number } | null>(null);
@@ -51,7 +54,11 @@ export function Cards({ branch }: { branch: string }) {
         {history.isPending && <CircularProgress aria-label="Loading cards" sx={{ m: "auto" }} />}
         {history.isError && <FailureAlert error={history.error} />}
         {!open && listed && (listed.actions.includes("change") || listed.actions.includes("explore")) && <NewChange branch={branch} busy={running?.branch ?? null} actions={listed.actions} />}
-        {open && !(open.state === "running" && branches?.activity?.branch === branch) && <OpenCardView branch={branch} card={open} runningElsewhere={running && running.branch !== branch ? running.branch : null} canChange={branches?.activity ? undefined : listed?.actions.includes(open.kind === "explore" ? "explore" : "change")} />}
+        {!open && listed?.actions.includes("integrate") && <IntegrationStart branch={branch} />}
+        {listed && listed.actions.length === 0 && pending && (
+          <Typography role="status" sx={{ fontSize: 14, color: "text.secondary" }}>{`This branch is reserved by exploration ${pending.id}. Apply a result or discard it to free the branch.${open ? " The draft below stays available to edit." : ""}`}</Typography>
+        )}
+        {open && !(open.state === "running" && branches?.activity?.branch === branch) && <OpenCardView branch={branch} card={open} runningElsewhere={running && running.branch !== branch ? running.branch : null} canChange={branches?.activity ? undefined : listed?.actions.includes(open.kind)} />}
         {history.items.map((item) => (
           <HistoryCard key={item.id} item={item} />
         ))}
