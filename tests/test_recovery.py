@@ -37,15 +37,34 @@ def change(identifier: str, parent: str | None, **fields: Any) -> dict[str, Any]
         json.dumps({"active": "a", "tabs": [], "closed": [], "parents": {"c": 3}}).encode(),
     ],
 )
-def test_a_damaged_tab_index_refuses_to_open_and_is_left_exactly_as_found(tmp_path: Path, damaged: bytes) -> None:
+def test_a_damaged_tab_index_allows_navigation_in_memory_and_is_left_exactly_as_found(
+    tmp_path: Path, damaged: bytes
+) -> None:
     (tmp_path / "tabs.json").write_bytes(damaged)
 
-    with pytest.raises(IndexProblem) as problem:
-        Tabs(tmp_path)
+    tabs = Tabs(tmp_path)
+    scratch = tabs.open(None)
+    tabs.refresh([change("c1", None)])
 
+    assert tabs.damaged and tabs.problem is not None and "tabs.json" in tabs.problem
+    assert tabs.active == scratch
+    assert [v["entries"] for v in tabs.views() if v["external"]] == [[{"change": "c1", "prior": []}]]
     assert (tmp_path / "tabs.json").read_bytes() == damaged
     assert sorted(p.name for p in tmp_path.iterdir()) == ["tabs.json"]
-    assert "tabs.json" in str(problem.value)
+
+
+def test_a_missing_index_warns_only_when_the_project_already_has_changes(tmp_path: Path) -> None:
+    (tmp_path / "new").mkdir()
+    (tmp_path / "old").mkdir()
+    new, old = Tabs(tmp_path / "new"), Tabs(tmp_path / "old")
+    new.accepted(new.active, "c1")
+
+    new.refresh([change("c1", None)])
+    old.refresh([change("c1", None)])
+
+    assert new.problem is None and not new.damaged
+    assert old.problem is not None and "not recovered" in old.problem
+    assert [v["entries"] for v in old.views() if v["external"]] == [[{"change": "c1", "prior": []}]]
 
 
 def test_a_missing_tab_index_starts_with_one_blank_tab_and_survives_reopening(tmp_path: Path) -> None:
