@@ -693,8 +693,8 @@ def test_approval_rechecks_inherited_evaluations_after_the_displayed_snapshot(
             assert browser.get("/api/state").json()["tabs"][0]["draft"] == draft
 
 
-@pytest.mark.parametrize("outcome", ["refused", "interrupted", "settled"])
-def test_discard_checks_the_specific_unsuccessful_execution_even_after_a_child(
+@pytest.mark.parametrize("outcome", ["refused", "interrupted", "settled", "interrupted_leaf"])
+def test_discard_recovers_rendering_and_preserves_leaf_only_evaluation(
     browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str
 ) -> None:
     from loam.client import Refused
@@ -732,7 +732,8 @@ def test_discard_checks_the_specific_unsuccessful_execution_even_after_a_child(
             tmp_path / "changes" / "c1" / "runs" / "r1" / "run.json",
             dict(id="r1", adapter=ADAPTER, accepted_at=AT, started_at=AT, origin="execute", change="c1", requested=1),
         )
-    workflow(tmp_path, "c2", "c1")
+    if outcome != "interrupted_leaf":
+        workflow(tmp_path, "c2", "c1")
     response = current()
     pending = response["evaluation"]["pending"]
     target = {"request_id": pending["request_id"], "run": pending.get("run")}
@@ -753,9 +754,48 @@ def test_discard_checks_the_specific_unsuccessful_execution_even_after_a_child(
     assert send("discard_evaluations", **target).is_success
     reopen(browser, context["project"])
     after = current()["evaluation"]
-    assert not after["pending"] and "c2 continues" in after["blocked"]
-    assert send("add_evaluations", **request).status_code == 422
+    assert not after["pending"]
+    if outcome != "interrupted_leaf":
+        assert "c2 continues" in after["blocked"]
+        assert send("add_evaluations", **request).status_code == 422
     execute.side_effect = None
     execute.return_value = {"id": "r2"}
     assert send("execute", count=1).json()["id"] == "r2"
     assert execute.await_args and execute.await_args.args[1]["execution"]["scoring"] == "original"
+
+    if outcome == "interrupted_leaf":
+        write(
+            tmp_path / "changes" / "c1" / "runs" / "r2" / "run.json",
+            dict(
+                id="r2",
+                adapter=ADAPTER,
+                accepted_at=AT,
+                started_at=AT,
+                ended_at=AT,
+                outcome="completed",
+                origin="execute",
+                change="c1",
+                requested=1,
+                samples=[dict(id="s2", number=1, outcome="completed")],
+            ),
+        )
+        observe = AsyncMock(return_value={"id": "o2"})
+        monkeypatch.setattr(Client, "observe", observe)
+        ready = current()["evaluation"]
+        assert not ready["blocked"] and ready["subjects"] == [
+            {"kind": "run", "id": "r2"},
+            {"kind": "sample", "id": "s2"},
+        ]
+        addition = {"rubric": full, "subjects": ready["subjects"]}
+        activity.return_value = [dict(id="r1", kind="run", state="active")]
+        assert current()["evaluation"]["blocked"]
+        assert send("add_evaluations", **addition).status_code == 422
+        activity.side_effect = Refused([{"field": "activity", "message": "No activity available."}])
+        assert current()["evaluation"]["blocked"]
+        assert send("add_evaluations", **addition).status_code == 422
+        observe.assert_not_awaited()
+        activity.side_effect = None
+        activity.return_value = []
+        assert not current()["evaluation"]["blocked"]
+        assert send("add_evaluations", **addition).json()["id"] == "o2"
+        assert observe.await_args and observe.await_args.args[1]["subjects"] == [{"kind": "sample", "id": "s2"}]

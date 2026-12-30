@@ -162,8 +162,6 @@ class Evaluations:
             blocked = f"{children[0].id} continues this workflow. Start a new branch from here for further evaluations."
         elif pending and pending.run:
             blocked = "The first render with these evaluations has no confirmed outcome."
-        elif any(r.unfinished for r in runs):
-            blocked = "A render on this workflow has no recorded outcome."
 
         view: Json = {
             "effective": effective,
@@ -185,7 +183,15 @@ class Evaluations:
         """Approve additions to `args["change"]` and return the accepted ID: an Observe, or the first Execute."""
         # Studio serializes commands. Projection can still settle runs, so disk updates
         # re-read under the same file guard as settlement.
-        change, view = await asyncio.to_thread(self._check, args)
+        change, view, unfinished = await asyncio.to_thread(self._check, args)
+        if unfinished:
+            # Like mark_interruptions, only accept work seen unfinished both before and after checking ownership.
+            active = {item["id"] for item in await client.activity(str(self.root))}
+            if unfinished & active:
+                raise InvalidAction("Wait for the active render to finish before adding evaluations.")
+            change, view, remaining = await asyncio.to_thread(self._check, args)
+            if remaining != unfinished:
+                raise InvalidAction(CHANGED)
         rubric = args["rubric"]
         additions: Json = {}
         for key in ("questions", "summaries"):
@@ -261,7 +267,9 @@ class Evaluations:
 
     def current(self, identifier: str) -> tuple[Change, Json]:
         """Revalidate against a fresh snapshot: the change, its evaluation view and the protected rubric."""
-        reader = Reader(self.root, snapshot=True)
+        return self._current(Reader(self.root, snapshot=True), identifier)
+
+    def _current(self, reader: Reader, identifier: str) -> tuple[Change, Json]:
         try:
             change = reader.change(identifier)
         except ReaderError as error:
@@ -271,12 +279,13 @@ class Evaluations:
             raise InvalidAction(view["warning"])
         return change, view
 
-    def _check(self, args: Json) -> tuple[Change, Json]:
-        change, view = self.current(args["change"])
+    def _check(self, args: Json) -> tuple[Change, Json, set[str]]:
+        reader = Reader(self.root, snapshot=True)
+        change, view = self._current(reader, args["change"])
         if view["blocked"]:
             raise InvalidAction(view["blocked"])
         protect(view["effective"], args["rubric"])
         shown = [(s["kind"], s["id"]) for s in args["subjects"]]
         if len(shown) != len(set(shown)) or set(shown) != {(s["kind"], s["id"]) for s in view["subjects"]}:
             raise InvalidAction(CHANGED)
-        return change, view
+        return change, view, {r.id for r in reader.runs(change.id) if r.unfinished}

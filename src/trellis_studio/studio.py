@@ -192,7 +192,10 @@ class Studio:
         for change in changes:
             evaluation = change.get("evaluation")
             if evaluation and not evaluation.get("blocked"):
-                evaluation["blocked"] = blockers.get(change["id"])
+                if any(run["unfinished"] and not run.get("interrupted") for run in change["runs"]):
+                    evaluation["blocked"] = "A render is active or its status is unknown."
+                else:
+                    evaluation["blocked"] = blockers.get(change["id"])
         state.update(
             project=dict(project, path=self.project, activity_scope=self.feed.scope),
             workspaces=workspaces,
