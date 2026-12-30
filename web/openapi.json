@@ -211,10 +211,7 @@
                     "$ref": "#/components/schemas/Dismiss"
                   },
                   {
-                    "$ref": "#/components/schemas/Reveal"
-                  },
-                  {
-                    "$ref": "#/components/schemas/Apply"
+                    "$ref": "#/components/schemas/Adopt"
                   },
                   {
                     "$ref": "#/components/schemas/Select"
@@ -223,7 +220,13 @@
                     "$ref": "#/components/schemas/Open_"
                   },
                   {
-                    "$ref": "#/components/schemas/Close"
+                    "$ref": "#/components/schemas/Rename"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Archive"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Restore"
                   },
                   {
                     "$ref": "#/components/schemas/Execute"
@@ -272,11 +275,12 @@
                     "explore": "#/components/schemas/Explore",
                     "stop_search": "#/components/schemas/StopSearch",
                     "dismiss": "#/components/schemas/Dismiss",
-                    "reveal": "#/components/schemas/Reveal",
-                    "apply": "#/components/schemas/Apply",
+                    "adopt": "#/components/schemas/Adopt",
                     "select": "#/components/schemas/Select",
                     "open": "#/components/schemas/Open_",
-                    "close": "#/components/schemas/Close",
+                    "rename": "#/components/schemas/Rename",
+                    "archive": "#/components/schemas/Archive",
+                    "restore": "#/components/schemas/Restore",
                     "execute": "#/components/schemas/Execute",
                     "stop": "#/components/schemas/Stop",
                     "workspace": "#/components/schemas/CreateWorkspace",
@@ -703,6 +707,41 @@
         "type": "object",
         "title": "AdapterDescription"
       },
+      "Adopt": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "adopt",
+            "title": "Action"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "id",
+          "change"
+        ],
+        "title": "Adopt"
+      },
       "AgentEntry": {
         "properties": {
           "kind": {
@@ -912,41 +951,30 @@
         "title": "ApiFailure",
         "description": "Every refusal the browser receives. `field` is a dotted path, or a stable area name when no field applies."
       },
-      "Apply": {
+      "Archive": {
         "properties": {
           "project": {
             "type": "string",
             "title": "Project"
           },
           "tab": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Tab"
           },
           "action": {
             "type": "string",
-            "const": "apply",
+            "const": "archive",
             "title": "Action"
-          },
-          "change": {
-            "type": "string",
-            "title": "Change"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "project",
-          "action",
-          "change"
+          "tab",
+          "action"
         ],
-        "title": "Apply"
+        "title": "Archive"
       },
       "Assessment": {
         "properties": {
@@ -1133,6 +1161,28 @@
           "project"
         ],
         "title": "Body_upload_api_upload_post"
+      },
+      "BranchChange": {
+        "properties": {
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "prior": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Prior"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "change",
+          "prior"
+        ],
+        "title": "BranchChange"
       },
       "Cancel": {
         "properties": {
@@ -1460,31 +1510,6 @@
         ],
         "title": "ChangeView",
         "description": "A Contract 1 change with its evidence. The artifact text is read through `/api/file` instead."
-      },
-      "Close": {
-        "properties": {
-          "project": {
-            "type": "string",
-            "title": "Project"
-          },
-          "tab": {
-            "type": "string",
-            "title": "Tab"
-          },
-          "action": {
-            "type": "string",
-            "const": "close",
-            "title": "Action"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "project",
-          "tab",
-          "action"
-        ],
-        "title": "Close"
       },
       "CloseProject": {
         "properties": {
@@ -2699,6 +2724,69 @@
         "type": "object",
         "title": "ExecutionSpec"
       },
+      "ExplorationGroup": {
+        "properties": {
+          "search": {
+            "type": "string",
+            "title": "Search"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "tries": {
+            "items": {
+              "$ref": "#/components/schemas/GroupTry"
+            },
+            "type": "array",
+            "title": "Tries"
+          },
+          "adopted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adopted"
+          },
+          "dismissed": {
+            "type": "boolean",
+            "title": "Dismissed"
+          },
+          "follow_up": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "search",
+          "start",
+          "tries",
+          "adopted",
+          "dismissed",
+          "follow_up"
+        ],
+        "title": "ExplorationGroup"
+      },
       "Explore": {
         "properties": {
           "project": {
@@ -2948,6 +3036,25 @@
           "action"
         ],
         "title": "FileDelta"
+      },
+      "GroupTry": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "number",
+          "change"
+        ],
+        "title": "GroupTry"
       },
       "Health": {
         "type": "string",
@@ -4482,6 +4589,38 @@
         ],
         "title": "RemoveWorkspace"
       },
+      "Rename": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "rename",
+            "title": "Action"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "title"
+        ],
+        "title": "Rename"
+      },
       "ReplyEvent": {
         "properties": {
           "type": {
@@ -4797,41 +4936,30 @@
         "type": "object",
         "title": "ReportUsage"
       },
-      "Reveal": {
+      "Restore": {
         "properties": {
           "project": {
             "type": "string",
             "title": "Project"
           },
           "tab": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Tab"
           },
           "action": {
             "type": "string",
-            "const": "reveal",
+            "const": "restore",
             "title": "Action"
-          },
-          "id": {
-            "type": "string",
-            "title": "Id"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "project",
-          "action",
-          "id"
+          "tab",
+          "action"
         ],
-        "title": "Reveal"
+        "title": "Restore"
       },
       "Review": {
         "properties": {
@@ -5462,6 +5590,13 @@
             "type": "string",
             "title": "Suggested Directory"
           },
+          "archived": {
+            "items": {
+              "$ref": "#/components/schemas/Tab"
+            },
+            "type": "array",
+            "title": "Archived"
+          },
           "tabs": {
             "items": {
               "$ref": "#/components/schemas/Tab"
@@ -5845,6 +5980,36 @@
       },
       "Tab": {
         "properties": {
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "entries": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/BranchChange"
+                },
+                {
+                  "$ref": "#/components/schemas/ExplorationGroup"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "external": {
+            "type": "boolean",
+            "title": "External",
+            "default": false
+          },
           "id": {
             "type": "string",
             "title": "Id"
@@ -5952,7 +6117,8 @@
           "pending",
           "draft"
         ],
-        "title": "Tab"
+        "title": "Tab",
+        "description": "A branch with oldest-first entries. Its split basis belongs to another branch."
       },
       "ThreadView": {
         "properties": {

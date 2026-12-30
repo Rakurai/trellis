@@ -548,7 +548,31 @@ class Attempt(BaseModel):
     parent: str | None
 
 
+class BranchChange(Strict):
+    change: str
+    prior: list[str]
+
+
+class GroupTry(Strict):
+    number: int
+    change: str
+
+
+class ExplorationGroup(Strict):
+    search: str
+    start: str | None
+    tries: list[GroupTry]
+    adopted: str | None
+    dismissed: bool
+    follow_up: str | None
+
+
 class Tab(BaseModel):
+    """A branch with oldest-first entries. Its split basis belongs to another branch."""
+
+    basis: str | None = None
+    entries: list[BranchChange | ExplorationGroup] = Field(default_factory=list)
+    external: bool = False
     id: str
     title: str
     tip: str | None
@@ -615,6 +639,7 @@ class StudioState(BaseModel):
     description: AdapterDescription
     limits: JsonObject
     suggested_directory: str
+    archived: list[Tab] = Field(default_factory=list)
     tabs: list[Tab]
     active: str | None
     changes: list[ChangeView]
@@ -676,13 +701,9 @@ class Dismiss(OptionalTabCommand):
     id: str
 
 
-class Reveal(OptionalTabCommand):
-    action: Literal["reveal"]
+class Adopt(TabCommand):
+    action: Literal["adopt"]
     id: str
-
-
-class Apply(OptionalTabCommand):
-    action: Literal["apply"]
     change: str
 
 
@@ -700,8 +721,17 @@ class Open_(OptionalTabCommand):
     from_: str | None = Field(default=None, alias="from")
 
 
-class Close(TabCommand):
-    action: Literal["close"]
+class Rename(TabCommand):
+    action: Literal["rename"]
+    title: str = Field(min_length=1, max_length=100)
+
+
+class Archive(TabCommand):
+    action: Literal["archive"]
+
+
+class Restore(TabCommand):
+    action: Literal["restore"]
 
 
 class Execute(OptionalTabCommand):
@@ -789,11 +819,12 @@ Action = Annotated[
     | Explore
     | StopSearch
     | Dismiss
-    | Reveal
-    | Apply
+    | Adopt
     | Select
     | Open_
-    | Close
+    | Rename
+    | Archive
+    | Restore
     | Execute
     | Stop
     | CreateWorkspace
@@ -816,11 +847,12 @@ ACTIONS = (
     "explore",
     "stop_search",
     "dismiss",
-    "reveal",
-    "apply",
+    "adopt",
     "select",
     "open",
-    "close",
+    "rename",
+    "archive",
+    "restore",
     "execute",
     "stop",
     "workspace",

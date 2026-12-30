@@ -150,6 +150,22 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** Adopt */
+        Adopt: {
+            /** Project */
+            project: string;
+            /** Tab */
+            tab: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "adopt";
+            /** Id */
+            id: string;
+            /** Change */
+            change: string;
+        };
         /** AgentEntry */
         AgentEntry: {
             /**
@@ -211,19 +227,17 @@ export interface components {
             /** Correlation Id */
             correlation_id?: string | null;
         };
-        /** Apply */
-        Apply: {
+        /** Archive */
+        Archive: {
             /** Project */
             project: string;
             /** Tab */
-            tab?: string | null;
+            tab: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            action: "apply";
-            /** Change */
-            change: string;
+            action: "archive";
         };
         /** Assessment */
         Assessment: {
@@ -293,6 +307,13 @@ export interface components {
             file: string;
             /** Project */
             project: string;
+        };
+        /** BranchChange */
+        BranchChange: {
+            /** Change */
+            change: string;
+            /** Prior */
+            prior: string[];
         };
         /** Cancel */
         Cancel: {
@@ -399,18 +420,6 @@ export interface components {
             paths?: {
                 [key: string]: string;
             };
-        };
-        /** Close */
-        Close: {
-            /** Project */
-            project: string;
-            /** Tab */
-            tab: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            action: "close";
         };
         /** CloseProject */
         CloseProject: {
@@ -859,6 +868,21 @@ export interface components {
              */
             scoring: ("original" | "none") | components["schemas"]["Rubric"];
         };
+        /** ExplorationGroup */
+        ExplorationGroup: {
+            /** Search */
+            search: string;
+            /** Start */
+            start: string | null;
+            /** Tries */
+            tries: components["schemas"]["GroupTry"][];
+            /** Adopted */
+            adopted: string | null;
+            /** Dismissed */
+            dismissed: boolean;
+            /** Follow Up */
+            follow_up: string | null;
+        };
         /** Explore */
         Explore: {
             /** Project */
@@ -942,6 +966,13 @@ export interface components {
             action: "add" | "modify" | "remove";
             /** Patch */
             patch?: string | null;
+        };
+        /** GroupTry */
+        GroupTry: {
+            /** Number */
+            number: number;
+            /** Change */
+            change: string;
         };
         /** @enum {string} */
         Health: "connecting" | "live" | "stale";
@@ -1497,6 +1528,20 @@ export interface components {
             /** Workspace */
             workspace: string;
         };
+        /** Rename */
+        Rename: {
+            /** Project */
+            project: string;
+            /** Tab */
+            tab: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "rename";
+            /** Title */
+            title: string;
+        };
         /** ReplyEvent */
         ReplyEvent: {
             /**
@@ -1615,19 +1660,17 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
-        /** Reveal */
-        Reveal: {
+        /** Restore */
+        Restore: {
             /** Project */
             project: string;
             /** Tab */
-            tab?: string | null;
+            tab: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            action: "reveal";
-            /** Id */
-            id: string;
+            action: "restore";
         };
         /**
          * Review
@@ -1860,6 +1903,8 @@ export interface components {
             };
             /** Suggested Directory */
             suggested_directory: string;
+            /** Archived */
+            archived?: components["schemas"]["Tab"][];
             /** Tabs */
             tabs: components["schemas"]["Tab"][];
             /** Active */
@@ -1995,8 +2040,20 @@ export interface components {
             /** Error */
             error?: string | null;
         };
-        /** Tab */
+        /**
+         * Tab
+         * @description A branch with oldest-first entries. Its split basis belongs to another branch.
+         */
         Tab: {
+            /** Basis */
+            basis?: string | null;
+            /** Entries */
+            entries?: (components["schemas"]["BranchChange"] | components["schemas"]["ExplorationGroup"])[];
+            /**
+             * External
+             * @default false
+             */
+            external: boolean;
             /** Id */
             id: string;
             /** Title */
@@ -2322,7 +2379,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Reveal"] | components["schemas"]["Apply"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Close"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
+                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
             };
         };
         responses: {
