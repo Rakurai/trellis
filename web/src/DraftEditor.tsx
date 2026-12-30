@@ -136,10 +136,22 @@ export function DraftEditor({ state, act, busy, tab }: StudioProps & { tab: Tab 
 
   const proposed = asRecord(review?.controls);
   const diff: Json[] = Array.isArray(review?.diff) ? (review?.diff as Json[]) : [];
-  const unresolved: FieldError[] = Array.isArray(review?.unresolved) ? (review?.unresolved as FieldError[]) : [];
+  const issues: FieldError[] = Array.isArray(review?.unresolved) ? (review?.unresolved as FieldError[]) : [];
+  // Adapter suggestions are not operator decisions. Show a blank selection until confirmed.
+  const pendingPolicies = new Set<string>();
+  const unresolved = issues.filter(issue => {
+    const index = /^controls\.randomness\.(\d+)\.policy$/.exec(issue.field)?.[1];
+    if (index === undefined) return true;
+    const suggestion = proposed.randomness?.[index];
+    const path = suggestion?.path;
+    const row = (draft.controls?.randomness ?? []).find((r:Json)=>r.path===path);
+    if (row?.policy && (row.policy!==suggestion?.policy || draft.confirmed?.[path]===review?.handle || draft.retry_of)) return false;
+    pendingPolicies.add(path);
+    return true;
+  });
   const warnings: string[] = Array.isArray(review?.warnings) ? (review?.warnings as string[]) : [];
   const handled = review !== null && typeof review.handle === "string" && review.handle !== "";
-  const canApprove = !locked && (!handleNeeded || handled) && unresolved.length === 0;
+  const canApprove = !locked && (!handleNeeded || handled) && pendingPolicies.size === 0;
   const requestErrors = errors.filter((each) => each.field === "request" || !/^(source|parent|references|context|inputs|controls|summary|rubric|execution|limits)(\.|\[|$)/.test(each.field));
 
   return (
@@ -286,7 +298,7 @@ export function DraftEditor({ state, act, busy, tab }: StudioProps & { tab: Tab 
 
       <InputsEditor title="Inputs" note="Material for construction." inputs={asRecord(draft.inputs)} disabled={locked} errors={errors} prefix="inputs" onChange={(inputs) => update({ inputs })} />
 
-      <SeedEditor controls={asRecord(draft.controls)} proposed={proposed} disabled={locked} errors={errors} onChange={(controls) => update({ controls })} />
+      <SeedEditor pending={pendingPolicies} controls={asRecord(draft.controls)} proposed={proposed} disabled={locked} errors={errors} onChange={(controls,path) => update({ controls, ...(path ? {confirmed:{...draft.confirmed,[path]:review?.handle}} : {}) })} />
 
       <Section title="Execution" note={kind === "import" ? "An import never executes." : kind === "candidate" ? "Publication runs the candidate fresh." : undefined}>
         <FormControlLabel

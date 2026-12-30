@@ -6,7 +6,7 @@ import { mono, quiet } from "./theme";
 const DEFAULT_POLICIES = ["fixed", "increment", "random"];
 
 /** Approved randomness choices: one row per source, with policy and start; frozen values are kept as proposed. */
-export function SeedEditor({ controls, proposed, disabled, errors, onChange }: { controls: Json; proposed: Json; disabled: boolean; errors: FieldError[]; onChange: (controls: Json) => void }) {
+export function SeedEditor({ pending, controls, proposed, disabled, errors, onChange }: { pending?: Set<string>; controls: Json; proposed: Json; disabled: boolean; errors: FieldError[]; onChange: (controls: Json, path?:string) => void }) {
   const rows: Json[] = Array.isArray(controls.randomness) ? (controls.randomness as unknown[]).map(asRecord) : [];
   const frozen: unknown[] = Array.isArray(controls.frozen) ? (controls.frozen as unknown[]) : [];
   const sources: Json[] = Array.isArray(proposed.randomness) ? (proposed.randomness as unknown[]).map(asRecord) : [];
@@ -25,7 +25,7 @@ export function SeedEditor({ controls, proposed, disabled, errors, onChange }: {
       {rows.map((row, index) => (
         <Box key={index} sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
           <TextField size="small" label="Source path" value={String(row.path ?? "")} disabled={disabled} onChange={(event) => setRow(index, { path: event.target.value })} sx={{ flex: 1, minWidth: 220 }} slotProps={{ htmlInput: { style: { ...mono } } }} />
-          <TextField select size="small" label="Policy" value={String(row.policy ?? "")} disabled={disabled} onChange={(event) => setRow(index, { policy: event.target.value })} sx={{ width: 140 }}>
+          <TextField select size="small" label="Policy" value={pending?.has(row.path)?"":String(row.policy ?? "")} disabled={disabled} onChange={(event) => onChange({...controls,randomness:rows.map((r,i)=>i===index?{...r,policy:event.target.value}:r)},row.path)} sx={{ width: 140 }}>
             {optionsFor(row.path, row.policy).map((policy) => (
               <MenuItem key={policy} value={policy}>
                 {policy}
