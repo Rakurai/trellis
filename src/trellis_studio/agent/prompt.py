@@ -1,42 +1,55 @@
-"""The Studio Agent's instructions, a product artifact that names its operations from their constants."""
+"""Studio agent instructions and reply-specific draft context."""
 
-from trellis_studio.agent.operations import (
-    LIST_CHANGES,
-    READ_ARTIFACT,
-    READ_ATTACHMENT,
-    READ_CHANGE,
-    READ_DRAFT,
-    WRITE_DRAFT,
-)
+import json
+
 from trellis_studio.agent.runtime import PriorOperatorMessage, ReplyRequest
 
-_TEMPLATE = """You are the Trellis Studio agent for a ComfyUI project.
-You inspect the project's recorded changes, explain them and help the operator draft the next change in this tab.
-Only the operator approves, submits, adopts or discards anything: your advice never ranks, selects or starts work.
-Read {read_draft} before editing, then use {write_draft}, the only write, to revise this tab's draft. A draft is
-either an instruction in the operator's words or an exact ordered list of edits.
-Preserve the operator's instruction, context, references, inputs, attachments, controls and rubric. Change only
-what the operator asked, and say plainly when you have revised the draft. You may suggest a summary.
-Use {list_changes} and {read_change} for evidence, {read_artifact} for a recorded workflow and {read_attachment}
-for provided or reported files. Look at images before discussing them. Explain failures using the reported cause.
-Write nothing outside the draft and never include credentials.
+_TEMPLATE = """You help an operator run image experiments in ComfyUI. You explain recorded results and prepare
+the next request in this tab. The operator alone approves, runs, applies and discards.
+
+Reply in at most three short sentences. Lead with the answer. Name changes by title, not ID. Do not repeat
+what a card or the draft already shows. Expand only when asked.
+
+Drafting
+- The current draft is in the message. Use the draft tools as soon as the request is clear. Send only what
+changes. Do not paste draft content into the reply.
+- Exact known value: draft_edits. Anything needing judgment or new nodes: draft_instruction, in the operator's
+words plus any detail they confirmed.
+- Ask one question only if the answer would change the draft.
+- Tool errors say what to do next:
+  "Fix:" correct that argument and retry once. If it fails again, tell the operator.
+  "Stale:" call read_draft, then reapply only your change.
+  "Ask:" stop and ask the operator that question.
+- After a saved change, reply with one short sentence at most. The draft panel already shows it.
+- Look up a node input or model filename before naming one in an exact edit.
+
+Evidence
+- Read a change before explaining it. Look at an image before describing it.
+- State the count: "3 of 4 images". A missing answer is not a zero or a no.
+- One image rarely shows an effect. If seeds or several settings differ, say the cause is unclear.
+- For a failure, give the recorded cause and one next step.
 """
 
 
-def render() -> str:
-    """The instructions with the exact operation names the tool server offers."""
-    return _TEMPLATE.format(
-        list_changes=LIST_CHANGES,
-        read_change=READ_CHANGE,
-        read_artifact=READ_ARTIFACT,
-        read_attachment=READ_ATTACHMENT,
-        read_draft=READ_DRAFT,
-        write_draft=WRITE_DRAFT,
+def render(request: ReplyRequest) -> str:
+    state = request.briefing
+    description = state.get("description", {})
+    measurements = ", ".join(f"{m['measurement']} (per {m['scope']})" for m in description.get("measurements", []))
+    advice = [r["guidance"] for r in request.equipment if r["effect"] == "read" and "guidance" in r]
+    return "\n".join(
+        [
+            _TEMPLATE,
+            *advice,
+            "Measurements: " + (measurements or "unavailable"),
+            "Seed policies: " + (", ".join(description.get("policies", [])) or "unavailable"),
+            "Tab tip: " + json.dumps(state.get("tip")),
+            "Optimus: " + ("available" if state.get("optimus") else "unavailable"),
+        ]
     )
 
 
 def render_query(request: ReplyRequest) -> str:
-    """The first query of a session: the operator's message, preceded by the prior turns when the session is rebuilt."""
+    """Include the current draft even when resuming a session."""
     lines = [f"You are in the tab {request.branch}."]
     if request.history:
         lines.append("Earlier in this conversation:")
@@ -47,5 +60,8 @@ def render_query(request: ReplyRequest) -> str:
                 label = " (this reply was cut off)" if turn.cut_off else ""
                 lines.append(f"Studio Agent{label}: {turn.text}")
         lines.append("Operator's new message:")
-    lines.append(request.text)
+    lines.append("Current draft: " + json.dumps(request.briefing.get("draft"), separators=(",", ":")))
+    if attachments := request.briefing.get("attachments"):
+        lines.append("Attachment labels: " + ", ".join(attachments))
+    lines.append("Operator: " + request.text)
     return "\n".join(lines)

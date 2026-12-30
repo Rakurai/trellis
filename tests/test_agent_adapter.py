@@ -62,11 +62,23 @@ def test_the_agent_can_only_inspect_and_draft_through_trellis_tools_under_the_sd
 
     assert options.tools == []
     assert options.allowed_tools
-    assert "mcp__trellis__write_draft" in options.allowed_tools
-    assert all(
-        tool.startswith(("mcp__trellis__read_", "mcp__trellis__list_")) or tool == "mcp__trellis__write_draft"
-        for tool in options.allowed_tools
-    )
+    assert "mcp__trellis__write_draft" not in options.allowed_tools
+    assert {name.removeprefix("mcp__trellis__") for name in options.allowed_tools} == {
+        "list_tabs",
+        "list_changes",
+        "read_change",
+        "read_attachment",
+        "read_artifact",
+        "read_draft",
+        "draft_context",
+        "draft_edits",
+        "draft_instruction",
+        "draft_seed",
+        "draft_samples",
+        "add_question",
+        "remove_question",
+        "add_reference",
+    }
     assert options.strict_mcp_config is True
     assert options.setting_sources == []
     assert options.skills == []
@@ -191,3 +203,34 @@ def test_a_failed_reply_logs_its_sanitized_runner_stderr_under_the_reference_it_
     logged = [r.getMessage() for r in caplog.records if reference in r.getMessage() and "stderr" in r.getMessage()]
     assert logged
     assert "secret" not in logged[0]
+
+
+def test_only_read_equipment_and_current_draft_reach_a_resumed_reply() -> None:
+    from dataclasses import replace
+
+    from trellis_studio.agent.prompt import render_query
+
+    server = {"command": "python", "args": ["-m", "lookups"], "env": {"EXAMPLE": "local"}}
+    reply = replace(
+        request(resume=True),
+        equipment=(
+            {"effect": "read", "name": "comfyui", "server": server},
+            {"effect": "read", "name": "comparisons", "guidance": "compare seeds"},
+            {"effect": "edit", "name": "builder", "guidance": "private edit note"},
+            {"effect": "edit", "name": "unrelated", "server": server},
+        ),
+        briefing={
+            "draft": {"context": "a fresh request"},
+            "description": {"policies": ["increment"], "measurements": [{"measurement": "width", "scope": "output"}]},
+            "attachments": ["a1"],
+        },
+    )
+    options = build_options(reply, lambda _: None)
+    assert isinstance(options.mcp_servers, dict)
+    assert set(options.mcp_servers) == {"trellis", "comfyui"}
+    assert options.mcp_servers["comfyui"] == server
+    assert options.allowed_tools and "mcp__comfyui__node_info" in options.allowed_tools
+    assert isinstance(options.system_prompt, str)
+    assert "compare seeds" in options.system_prompt and "private edit note" not in options.system_prompt
+    assert "width (per output)" in options.system_prompt and "increment" in options.system_prompt
+    assert "a fresh request" in render_query(reply) and "a1" in render_query(reply)

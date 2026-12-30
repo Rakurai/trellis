@@ -3,7 +3,7 @@
 These models also describe the operations to the model, so the schema the agent sees is the one that validates.
 """
 
-from typing import Any
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -26,6 +26,7 @@ class ListChangesArguments(_Arguments):
 
 
 class ReadChangeArguments(_Arguments):
+    part: Literal["summary", "answers", "diagnostics", "files", "diff"] = "summary"
     id: str = Field(description="The change's id, as list_changes gives it.")
     offset: int | None = Field(
         default=None, ge=0, description="The character to start from: null for the start, else a next_offset."
@@ -46,13 +47,6 @@ class ReadAttachmentArguments(_Arguments):
 
 class ReadDraftArguments(_Arguments):
     pass
-
-
-class WriteDraftArguments(_Arguments):
-    draft: dict[str, Any] = Field(
-        description="The draft fields to replace, each whole: source, parent, references, context, inputs, controls, "
-        "rubric, summary, execution or limits. Omitted fields keep their values."
-    )
 
 
 def describe_problems(error: ValidationError) -> str:

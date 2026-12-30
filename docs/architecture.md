@@ -65,3 +65,17 @@ An Optimus failure marks the last available reports as stale.
 When a local tab or workspace index exists but cannot be read or validated, Studio blocks
 replacement writes. Close Studio, preserve a copy of the damaged index, then restore a known
 good copy or repair its contents and reopen the project. Removing an index loses its metadata.
+
+## Studio agent tools
+
+Every operator message includes the current draft, even after a session resumes.
+One reply owns a snapshot of the draft it last saw. A successful tool edit advances that
+snapshot. If another writer changes the draft, the agent must call `read_draft` again.
+The eight draft tools change only the source, appended context, sample count, one seed,
+questions and their linked summaries, or references. They cannot submit work.
+
+The prompt uses the adapter's measurement catalog and seed policies. The optional
+ComfyUI server supplies node and model lookups. No editing equipment or skills are
+included. The agent can name this message's attachments as `a1`, `a2` and so on, or
+a recorded image as `<change ID>/<image number>`. Studio resolves those labels to
+project file references for judged questions. Loam handles scoring and unavailable files.

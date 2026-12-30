@@ -10,6 +10,7 @@ from collections import deque
 from collections.abc import AsyncIterator, Callable
 from contextvars import ContextVar
 from dataclasses import replace
+from typing import Any
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
@@ -84,13 +85,19 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: s
     refuses any other tool as unknown. CLAUDE_CODE_SIMPLE leaves out the CLI's note about a working directory and
     shell the agent does not have, which it sends as a later system message that local models' templates refuse. It
     also turns SDK hooks off, so none is set here."""
+    servers: dict[str, Any] = {SERVER: tool_server(request.operations)}
+    allowed = list(ALLOWED_TOOLS)
+    for entry in request.equipment:
+        if entry["effect"] == "read" and entry["name"] == "comfyui" and "server" in entry:
+            servers["comfyui"] = entry["server"]
+            allowed.extend(["mcp__comfyui__node_info", "mcp__comfyui__list_local_models"])
     return ClaudeAgentOptions(
         model=model,
         max_turns=int(os.environ["TRELLIS_AGENT_MAX_TURNS"]) if os.getenv("TRELLIS_AGENT_MAX_TURNS") else None,
         tools=[],
-        allowed_tools=ALLOWED_TOOLS,
-        mcp_servers={SERVER: tool_server(request.operations)},
-        system_prompt=render_prompt(),
+        allowed_tools=allowed,
+        mcp_servers=servers,
+        system_prompt=render_prompt(request),
         strict_mcp_config=True,
         setting_sources=[],
         skills=[],

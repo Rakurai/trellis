@@ -3,10 +3,10 @@
 import os
 import re
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from trellis_studio.agent.operations import AgentOperations
 
@@ -78,6 +78,8 @@ class ReplyRequest:
     """What the agent can call during this reply. They refuse once the reply has ended."""
     branch: str
     """The branch the operator is talking about; the conversation, its open card and its files are this branch's."""
+    briefing: dict[str, Any] = field(default_factory=dict)
+    equipment: tuple[dict[str, Any], ...] = ()
     history: tuple[PriorTurn, ...] = ()
     """The conversation's earlier turns, given only when the session is rebuilt rather than resumed."""
 

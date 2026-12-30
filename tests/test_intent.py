@@ -227,17 +227,100 @@ def test_a_refresh_answered_after_the_draft_changed_does_not_replace_it(tmp_path
 def test_the_agent_writes_against_the_revision_it_was_shown(tmp_path: Path) -> None:
     async def scenario() -> list[OperationResult]:
         drafts, _, tab = make(tmp_path)
-        shown = await open_draft(drafts, tab)
+        await open_draft(drafts, tab)
         operations = StudioOperations(
             tab,
-            lambda: {"agent_draft": shown},
+            lambda: {"agent_draft": stored(drafts, tab)},
             lambda edit, draft_id, revision: drafts.agent_save(tab, edit, draft_id, revision),
             lambda path: (b"", "text/plain"),
         )
-        first = await operations.write_draft({"draft": {"context": "one"}})
-        second = await operations.write_draft({"draft": {"context": "two"}})  # still shows revision 1
+        operations.briefing({})
+        first = await operations.edit("draft_context", {"add": "one"})
+        current = stored(drafts, tab)
+        await drafts.edit("save", tab, {"draft": {**current, "context": "operator"}})
+        second = await operations.edit("draft_context", {"add": "two"})
+        assert stored(drafts, tab)["context"] == "operator"
+        await operations.read_draft({})
+        assert not (await operations.edit("draft_context", {"add": "three"})).refused
+        assert stored(drafts, tab)["context"] == "operator\nthree"
         return [first, second]
 
     first, second = asyncio.run(scenario())
     assert not first.refused
-    assert second.refused
+    assert second.refused and str(second.content["message"]).startswith("Stale:")
+
+
+def test_two_tool_edits_preserve_inputs_and_capture(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, _, tab = make(tmp_path)
+        shown = await open_draft(drafts, tab)
+        row = {"path": "/5/inputs/seed", "start": 9007199254740993, "policy": "fixed"}
+        controls = {"randomness": [row], "frozen": ["/4/inputs/name"], "images": {"3": "image"}}
+        execution = {"count": 1, "inputs": {"data": {"location": "project", "path": "data"}}, "scoring": "none"}
+        draft = {**shown, "controls": controls, "execution": execution}
+        await drafts.edit("save", tab, {"draft": draft})
+        operations = StudioOperations(
+            tab,
+            lambda: {"agent_draft": stored(drafts, tab), "description": {"policies": ["increment", "fixed"]}},
+            lambda patch, identifier, revision: drafts.agent_save(tab, patch, identifier, revision),
+            lambda path: (b"", "text/plain"),
+        )
+        operations.briefing({})
+        assert not (await operations.edit("draft_seed", {"path": row["path"], "policy": "increment"})).refused
+        assert not (await operations.edit("draft_samples", {"count": 5})).refused
+        saved = stored(drafts, tab)
+        assert saved["controls"] == {**controls, "randomness": [{**row, "policy": "increment"}]}
+        assert saved["execution"] == {**execution, "count": 5}
+        assert saved["source"] == shown["source"]
+        invalid = await operations.edit("draft_samples", {"count": 0})
+        assert invalid.refused and str(invalid.content["message"]).startswith("Fix:")
+        assert saved == stored(drafts, tab)
+        frozen = {**controls, "frozen": [row["path"]]}
+        await drafts.edit("save", tab, {"draft": {**saved, "controls": frozen}})
+        await operations.read_draft({})
+        before = stored(drafts, tab)
+        for patch in ({"policy": "increment"}, {"policy": "fixed", "start": 7}):
+            error = await operations.edit("draft_seed", {"path": row["path"], **patch})
+            assert error.refused and "frozen" in str(error.content["message"])
+            assert stored(drafts, tab) == before
+
+    asyncio.run(scenario())
+
+
+def test_rubric_tools_use_catalog_labels_and_predicates(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, _, tab = make(tmp_path)
+        measured = dict(
+            id="completed", text="Completed", scope="run", type="boolean", method="measure", measurement="completed"
+        )
+        snapshot = {
+            "description": {"measurements": [measured]},
+            "changes": [{"id": "c1", "runs": [{"outputs": [{"path": "p.png", "media_type": "image/png"}]}]}],
+        }
+        operations = StudioOperations(
+            tab,
+            lambda: dict(snapshot, agent_draft=drafts.tabs.get(tab)["draft"] or drafts.fresh(None)),
+            lambda patch, identifier, revision: drafts.agent_save(tab, patch, identifier, revision),
+            lambda path: (b"", "text/plain"),
+        )
+        operations.briefing({"a1": ".trellis/attachments/id/photo.png"})
+        added = await operations.edit("add_question", {"measurement": "completed", "summarize": "fraction"})
+        assert not added.refused, added
+        initial = stored(drafts, tab)["rubric"]
+        assert initial["questions"][0]["scope"] == "run"
+        assert initial["summaries"][0]["predicate"] == {"op": "eq", "value": True}
+        args = {"text": "Similarity", "type": "integer", "min": 1, "max": 5, "summarize": "fraction", "reference": "a1"}
+        refused = await operations.edit("add_question", args)
+        assert refused.refused and "passes" in str(refused.content["message"])
+        assert stored(drafts, tab)["rubric"] == initial
+        for label, path in [("a1", ".trellis/attachments/id/photo.png"), ("c1/1", "p.png")]:
+            result = await operations.edit(
+                "add_question", {**args, "reference": label, "passes": {"op": "ge", "value": 4}}
+            )
+            assert not result.refused, result
+            question = stored(drafts, tab)["rubric"]["questions"][-1]
+            assert question["parameters"]["reference"] == {"location": "project", "path": path}
+            assert not (await operations.edit("remove_question", {"id": question["id"]})).refused
+            assert stored(drafts, tab)["rubric"] == initial
+
+    asyncio.run(scenario())

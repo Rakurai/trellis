@@ -21,9 +21,9 @@ from trellis_studio.agent.arguments import (
     ReadAttachmentArguments,
     ReadChangeArguments,
     ReadDraftArguments,
-    WriteDraftArguments,
     describe_problems,
 )
+from trellis_studio.agent.draft_tools import TOOLS, Arguments, edit
 from trellis_studio.agent.operations import (
     ENDED,
     LIST_CHANGES,
@@ -32,34 +32,19 @@ from trellis_studio.agent.operations import (
     READ_ATTACHMENT,
     READ_CHANGE,
     READ_DRAFT,
-    WRITE_DRAFT,
     ImageBlock,
     OperationResult,
     Refusal,
     refused,
 )
-from trellis_studio.errors import InvalidAction
+from trellis_studio.errors import InvalidAction, StudioError
 
 logger = logging.getLogger("trellis_studio")
 
-PAGE_CHARACTERS = 50_000
+PAGE_CHARACTERS = 6_000
 """The most characters one page of text holds. The next page is one call away."""
-LIST_LIMIT = 20
+LIST_LIMIT = 10
 _FAILED = "Trellis could not complete this operation because of an internal error. Tell the operator and go on."
-_HEAVY = ("runs", "observations", "combined", "artifact_text", "effective_controls")
-_WRITABLE = (
-    "source",
-    "parent",
-    "references",
-    "context",
-    "inputs",
-    "controls",
-    "rubric",
-    "summary",
-    "execution",
-    "limits",
-)
-_AGENT_SOURCES = ("instruction", "edits")
 
 
 def _done(content: dict[str, object], image: ImageBlock | None = None) -> OperationResult:
@@ -79,22 +64,52 @@ def _page(text: str, offset: int | None) -> dict[str, object] | None:
     }
 
 
+def _outputs(change: dict[str, Any]) -> dict[str, str]:
+    # Runs are newest first. Number images in creation order so later runs append labels.
+    paths = [
+        o["path"]
+        for r in reversed(change.get("runs", []))
+        for o in r["outputs"]
+        if o.get("media_type", "").startswith("image/")
+    ]
+    return {f"{change['id']}/{i}": path for i, path in enumerate(paths, 1)}
+
+
 def _summary(change: dict[str, Any]) -> dict[str, Any]:
-    brief = {key: value for key, value in change.items() if key not in _HEAVY}
-    brief["run_count"] = len(change.get("runs") or [])
-    brief["observation_count"] = len(change.get("observations") or [])
-    return brief
+    images = _outputs(change)
+    return dict(
+        id=change["id"],
+        title=change.get("summary") or change.get("submission", {}).get("source", {}).get("instruction", "")[:100],
+        status=change.get("outcome") or change.get("phase") or "pending",
+        images=len(images),
+        labels=list(images)[:10],
+        answers=sum(a.get("value") is not None for o in change.get("observations", []) for a in o["answers"]),
+    )
 
 
-def _dropped(current: Any, new: Any) -> bool:
-    """True when `new` discards something deliberate that `current` holds."""
-    if not current:
-        return False
-    if isinstance(current, list):
-        return not isinstance(new, list) or any(item not in new for item in current)
-    if isinstance(current, dict):
-        return not isinstance(new, dict) or any(key not in new for key in current)
-    return not new
+def _part(change: dict[str, Any], part: str) -> dict[str, Any]:
+    if part == "answers":
+        return dict(questions=change["combined"])
+    if part == "diagnostics":
+        return {
+            r["id"]: r["diagnostics"] for r in [change, *change["runs"], *change["observations"]] if r["diagnostics"]
+        }
+    if part == "files":
+        return dict(
+            artifact=change.get("artifact"),
+            outputs=_outputs(change),
+            companions=change["companions"],
+            inputs=change["submission"].get("inputs"),
+        )
+    if part == "diff":
+        return dict(diff=change["diff"], corrections=change["corrections"])
+    return dict(
+        _summary(change),
+        parent=change["parent"],
+        controls=change["effective_controls"],
+        eligible=change["eligible"],
+        runs=[dict(id=r["id"], status=r.get("outcome"), counts=r["counts"]) for r in change["runs"]],
+    )
 
 
 class StudioOperations:
@@ -110,6 +125,8 @@ class StudioOperations:
         self._save = save
         self._read = read
         self._ended = False
+        self._images: dict[str, str] = {}
+        self._seen: dict[str, Any] = {}
         self._running: set[asyncio.Task[OperationResult]] = set()
 
     def end(self) -> None:
@@ -138,8 +155,31 @@ class StudioOperations:
     async def read_draft(self, arguments: object) -> OperationResult:
         return await self._run(READ_DRAFT, arguments, ReadDraftArguments, self._read_draft)
 
-    async def write_draft(self, arguments: object) -> OperationResult:
-        return await self._run(WRITE_DRAFT, arguments, WriteDraftArguments, self._write_draft)
+    def briefing(self, attachments: dict[str, str]) -> dict[str, Any]:
+        state = self._snapshot()
+        self._seen = state["agent_draft"]
+        self._images = dict(attachments)
+        for change in state.get("changes", []):
+            self._images.update(_outputs(change))
+        tab: dict[str, Any] = next((t for t in state.get("tabs", []) if t["id"] == self._tab), {})
+        tip = self._find(state, tab.get("tip") or "")
+        return dict(
+            draft=self._visible(),
+            attachments=list(attachments),
+            description=state.get("description", {}),
+            tip=_summary(tip) if tip else None,
+            optimus=state.get("optimus") is not None,
+        )
+
+    def _visible(self) -> dict[str, Any]:
+        return {
+            k: v
+            for k, v in self._seen.items()
+            if k not in ("draft_id", "revision", "review", "confirmed", "reviewed_source", "prepare_source")
+        }
+
+    async def edit(self, name: str, arguments: object) -> OperationResult:
+        return await self._run(name, arguments, TOOLS[name], self._edit)
 
     async def _run[A](
         self, name: str, arguments: object, model: type[A], body: Callable[[A], Awaitable[OperationResult]]
@@ -207,13 +247,11 @@ class StudioOperations:
         change = self._find(await self._state(), wanted.id)
         if change is None:
             return refused(Refusal.NOT_FOUND, f"There is no change {wanted.id}. Ask list_changes for the ids.")
-        text = json.dumps({key: value for key, value in change.items() if key != "artifact_text"}, indent=1)
+        text = json.dumps(_part(change, wanted.part))
         page = _page(text, wanted.offset)
         if page is None:
             return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
-        return _done(
-            {"kind": "change", "id": wanted.id, "has_artifact": change.get("artifact_text") is not None, **page}
-        )
+        return _done({"kind": "change", "id": wanted.id, "has_artifact": change.get("artifact_present", False), **page})
 
     async def _read_artifact(self, wanted: ReadArtifactArguments) -> OperationResult:
         change = self._find(await self._state(), wanted.id)
@@ -233,8 +271,8 @@ class StudioOperations:
 
     async def _read_attachment(self, wanted: ReadAttachmentArguments) -> OperationResult:
         try:
-            content, media_type = await asyncio.to_thread(self._read, wanted.path)
-        except (OSError, ValueError, KeyError, PermissionError) as error:
+            content, media_type = await asyncio.to_thread(self._read, self._images.get(wanted.path, wanted.path))
+        except (OSError, ValueError, KeyError, StudioError) as error:
             logger.info("Agent read refused: %s", type(error).__name__)
             return refused(
                 Refusal.NOT_FOUND, "That path is not a file the operator has provided or the project reported."
@@ -253,47 +291,21 @@ class StudioOperations:
         return _done({"kind": "text", "path": wanted.path, "media_type": media_type, **page})
 
     async def _read_draft(self, wanted: ReadDraftArguments) -> OperationResult:
-        state = await self._state()
-        return _done({"kind": "draft", "tab": self._tab, "draft": state.get("agent_draft")})
+        self._seen = self._snapshot()["agent_draft"]
+        return _done({"draft": self._visible()})
 
-    async def _write_draft(self, wanted: WriteDraftArguments) -> OperationResult:
-        edit = wanted.draft
-        unknown = sorted(set(edit) - set(_WRITABLE))
-        if unknown:
-            return refused(
-                Refusal.INVALID_INPUT,
-                f"These fields are not yours to write: {', '.join(unknown)}. Write only {', '.join(_WRITABLE)}.",
-            )
-        if not edit:
-            return refused(Refusal.INVALID_INPUT, "The draft has no fields to write.")
-        state = await self._state()
-        current = state.get("agent_draft")
-        if not isinstance(current, dict):
-            return refused(Refusal.UNAVAILABLE, "This tab has no draft the agent can edit. Tell the operator.")
-        if "parent" in edit and edit["parent"] != current.get("parent"):
-            return refused(Refusal.REFUSED, "The operator chooses the basis. Keep this tab's parent unchanged.")
-        if "source" in edit and current.get("review"):
-            return refused(Refusal.REFUSED, "Do not replace a reviewed capture. Suggest a separate change instead.")
-        if "source" in edit:
-            old, new = current.get("source") or {}, edit["source"]
-            kind = new.get("kind") if isinstance(new, dict) else None
-            if kind not in _AGENT_SOURCES:
-                return refused(Refusal.INVALID_INPUT, "The source must be an instruction or an edits source.")
-            if old.get("kind") not in (None, *_AGENT_SOURCES):
-                return refused(Refusal.REFUSED, "The operator chose this source; the agent cannot replace it.")
-        for field in ("context", "references", "inputs"):
-            if field in edit and _dropped(current.get(field), edit[field]):
-                return refused(
-                    Refusal.REFUSED,
-                    f"The operator's {field} would be lost. Write {field} with everything read_draft shows, plus "
-                    "any additions.",
-                )
+    async def _edit(self, wanted: Arguments) -> OperationResult:
+        state = self._snapshot()
+        if self._seen != state["agent_draft"]:
+            return refused(Refusal.REFUSED, "Stale: the draft changed.")
         try:
-            # No await between the read above and this write, so the revision shown is the one compared.
-            self._save(edit, current.get("draft_id"), current.get("revision"))
-        except InvalidAction as error:
-            return refused(
-                Refusal.REFUSED, f"{error} Read the draft again with read_draft and repeat any change still needed."
-            )
-        saved = (await self._state()).get("agent_draft")
-        return _done({"kind": "written", "tab": self._tab, "draft": saved})
+            patch = edit(wanted, self._seen, state, self._images)
+            self._save(patch, self._seen.get("draft_id"), self._seen.get("revision"))
+        except InvalidAction as exc:
+            return refused(Refusal.REFUSED, f"Stale: {exc}")
+        except ValidationError:
+            raise
+        except ValueError as exc:
+            return refused(Refusal.INVALID_INPUT, str(exc))
+        self._seen = self._snapshot()["agent_draft"]
+        return _done({"ok": True})

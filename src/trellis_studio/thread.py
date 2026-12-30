@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, BinaryIO, Literal
+from typing import Annotated, Any, BinaryIO, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, TypeAdapter, ValidationError
 
@@ -412,7 +412,14 @@ class Thread:
             entries=_entries(records, set(self._live)),
         )
 
-    async def send(self, text: str, attachments: list[str]) -> MessageAccepted:
+    async def send(
+        self,
+        text: str,
+        attachments: list[str],
+        *,
+        labels: dict[str, str] | None = None,
+        equipment: tuple[dict[str, Any], ...] = (),
+    ) -> MessageAccepted:
         """Record the message and the start of its reply, then run the reply. Refused while a reply is running."""
         await self._loaded()
         async with self._lock:
@@ -430,7 +437,9 @@ class Thread:
             await self._write(ReplyStarted(reply_id=reply_id, message_id=message_id, started_at=now), durable=True)
             operations = self._operations() if self._operations else NoOperations()
             request = ReplyRequest(
-                text=_with_attachments(text, attachments),
+                text=text,
+                briefing=operations.briefing(labels or {}),
+                equipment=equipment,
                 session_id=session.session_id,
                 resume=session.session_established,
                 state_dir=self._agent_directory,

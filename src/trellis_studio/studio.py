@@ -183,7 +183,21 @@ class Studio:
             case "remove_workspace":
                 self.workspaces.remove(args["workspace"])
             case "send":
-                await self.thread(tab).send(args["text"], args["attachments"])
+                labels = {
+                    f"a{i}": str(self.attachments.file(key).relative_to(self.root))
+                    for i, key in enumerate(args["attachments"], 1)
+                }
+                try:
+                    resources = await self.client.equipment(self.project)
+                except (httpx.HTTPError, Refused):
+                    # A saved project remains readable while Loam is offline.
+                    resources = []
+                await self.thread(tab).send(
+                    args["text"],
+                    args["attachments"],
+                    labels=labels,
+                    equipment=tuple(r for r in resources if r["effect"] == "read"),
+                )
             case "stop_reply":
                 await self.thread(tab).stop(args["id"])
             case _:

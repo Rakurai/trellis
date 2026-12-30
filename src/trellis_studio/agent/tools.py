@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Any
 
 from claude_agent_sdk import McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
@@ -15,8 +16,8 @@ from trellis_studio.agent.arguments import (
     ReadAttachmentArguments,
     ReadChangeArguments,
     ReadDraftArguments,
-    WriteDraftArguments,
 )
+from trellis_studio.agent.draft_tools import TOOLS
 from trellis_studio.agent.operations import (
     LIST_CHANGES,
     LIST_TABS,
@@ -25,7 +26,6 @@ from trellis_studio.agent.operations import (
     READ_ATTACHMENT,
     READ_CHANGE,
     READ_DRAFT,
-    WRITE_DRAFT,
     AgentOperations,
     OperationResult,
 )
@@ -39,44 +39,42 @@ _TABS_DESCRIPTION = (
     "List the operator's open tabs and which is this conversation's. Returns {tabs: [{id, title, tip, pending, "
     "has_draft, this_conversation}], active, this_tab}."
 )
-_CHANGES_DESCRIPTION = (
-    "List the project's changes newest first, as summaries with run and observation counts. Returns {changes, "
-    "has_older, next_page}. Follow next_page for older work."
-)
+_CHANGES_DESCRIPTION = "Ten changes per page, newest first. IDs, titles, status and image and answer counts."
 _CHANGE_DESCRIPTION = (
-    "Read one change with its settings, runs and their files, observations, combined results and diagnostics. "
-    "Returns {kind: 'change', id, has_artifact, text, offset, next_offset, total_characters}; when next_offset is "
-    "not null, call again with it."
+    "Read a change by ID. Choose summary, answers, diagnostics, files or diff. Follow next_offset for more."
 )
-_ARTIFACT_DESCRIPTION = (
-    "Read a change's recorded artifact text, for example its workflow. Paged like read_change. A change with no "
-    "artifact is refused in words."
-)
-_ATTACHMENT_DESCRIPTION = (
-    "Read a file by its absolute path: an attachment, an input or a file a run reported. An image returns {kind: "
-    "'image', ...} beside the picture. Text returns {kind: 'text', text, offset, next_offset, total_characters}. "
-    "Other paths are refused."
-)
-_READ_DRAFT_DESCRIPTION = (
-    "Read this tab's draft exactly as the operator sees it, or the fresh instruction basis when there is none."
-)
-_WRITE_DRAFT_DESCRIPTION = (
-    "Edit this tab's unsent draft. Give the fields to replace, each whole; omitted fields keep their values. "
-    "Read the draft first and preserve the operator's instruction, context, references, inputs and attachments. "
-    "Returns the saved draft. Only the operator can submit it."
-)
+_ARTIFACT_DESCRIPTION = "Read a recorded workflow by change ID, 6000 characters at a time. Follow next_offset."
+_ATTACHMENT_DESCRIPTION = "Read an image or text by label (a1, c1/2) or path. Follow next_offset for more text."
+_READ_DRAFT_DESCRIPTION = "Read this tab's draft again after Stale: or to find question IDs."
 
 
 def _schema(model: type[Any]) -> dict[str, Any]:
-    """The model's JSON Schema as guidance for the agent. Operations enforce which fields are required."""
-    schema: dict[str, Any] = model.model_json_schema()
-    schema.pop("required", None)
-    schema.pop("title", None)
-    return schema
+    """Publish argument hints. SDK schema rejections bypass the field-specific Fix: responses.
+
+    The Pydantic model enforces all constraints in the handler, even on missing and unknown keys.
+    """
+    schema = model.model_json_schema()
+    properties = {}
+    for name, field in schema["properties"].items():
+        choices = field.get("anyOf", [field])
+        types = " or ".join(
+            " | ".join(item["enum"]) if "enum" in item else item["type"]
+            for item in choices
+            if item.get("type") != "null"
+        )
+        required = "required" if name in schema.get("required", []) else "optional"
+        hint = field.get("description", "")
+        properties[name] = {"description": f"{required} {types}. {hint}".strip()}
+    return {"type": "object", "properties": properties}
 
 
 def _wire(result: OperationResult) -> dict[str, Any]:
-    content: list[dict[str, Any]] = [{"type": "text", "text": json.dumps(result.content)}]
+    text = (
+        str(result.content["message"])
+        if result.refused
+        else ("ok" if result.content == {"ok": True} else json.dumps(result.content))
+    )
+    content: list[dict[str, Any]] = [{"type": "text", "text": text}]
     if result.image is not None:
         content.append(
             {
@@ -110,6 +108,9 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
             _handler(operations.read_attachment)
         ),
         tool(READ_DRAFT, _READ_DRAFT_DESCRIPTION, _schema(ReadDraftArguments))(_handler(operations.read_draft)),
-        tool(WRITE_DRAFT, _WRITE_DRAFT_DESCRIPTION, _schema(WriteDraftArguments))(_handler(operations.write_draft)),
+        *(
+            tool(name, model.__doc__ or name, _schema(model))(_handler(partial(operations.edit, name)))
+            for name, model in TOOLS.items()
+        ),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)

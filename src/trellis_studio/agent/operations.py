@@ -6,7 +6,9 @@ refusal is a result the agent can act on, never an exception, and its content st
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
+
+from trellis_studio.agent.draft_tools import TOOLS
 
 LIST_TABS = "list_tabs"
 LIST_CHANGES = "list_changes"
@@ -14,10 +16,10 @@ READ_CHANGE = "read_change"
 READ_ARTIFACT = "read_artifact"
 READ_ATTACHMENT = "read_attachment"
 READ_DRAFT = "read_draft"
-WRITE_DRAFT = "write_draft"
 
-OPERATION_NAMES = (LIST_TABS, LIST_CHANGES, READ_CHANGE, READ_ARTIFACT, READ_ATTACHMENT, READ_DRAFT, WRITE_DRAFT)
-"""Every operation the agent can call. Each name is also the `AgentOperations` method that runs it."""
+
+OPERATION_NAMES = (LIST_TABS, LIST_CHANGES, READ_CHANGE, READ_ARTIFACT, READ_ATTACHMENT, READ_DRAFT, *TOOLS)
+"""Every operation the agent can call. Draft tools share the edit handler."""
 
 
 class Refusal(StrEnum):
@@ -70,12 +72,15 @@ class AgentOperations(Protocol):
     async def read_draft(self, arguments: object) -> OperationResult:
         """This tab's draft as the operator sees it, or a fresh instruction basis."""
 
-    async def write_draft(self, arguments: object) -> OperationResult:
+    async def edit(self, name: str, arguments: object) -> OperationResult:
         """The only write: edit fields of this tab's draft. Never submits."""
 
 
 class ReplyOperations(AgentOperations, Protocol):
     """One reply's operations and how the thread ends them."""
+
+    def briefing(self, attachments: dict[str, str]) -> dict[str, Any]:
+        """Capture the draft and image labels for the operator message."""
 
     def end(self) -> None:
         """Refuse every call from now on."""
@@ -88,6 +93,8 @@ ENDED = "This reply has ended, so the operation did nothing."
 
 
 def refused(reason: Refusal, message: str) -> OperationResult:
+    if not message.startswith(("Fix:", "Stale:", "Ask:")):
+        message = ("Ask: " if reason in (Refusal.UNAVAILABLE, Refusal.REFUSED) else "Fix: ") + message
     return OperationResult(refused=True, content={"kind": "refused", "reason": reason.value, "message": message})
 
 
@@ -97,7 +104,13 @@ class NoOperations:
     async def _refuse(self, arguments: object = None) -> OperationResult:
         return refused(Refusal.UNAVAILABLE, ENDED)
 
-    list_tabs = list_changes = read_change = read_artifact = read_attachment = read_draft = write_draft = _refuse
+    list_tabs = list_changes = read_change = read_artifact = read_attachment = read_draft = _refuse
+
+    async def edit(self, name: str, arguments: object) -> OperationResult:
+        return await self._refuse()
+
+    def briefing(self, attachments: dict[str, str]) -> dict[str, Any]:
+        return {}
 
     def end(self) -> None:
         return None
