@@ -4,6 +4,7 @@ The Loam client is replaced at the service boundary; drafts, tabs and agent oper
 """
 
 import asyncio
+import copy
 import json
 from pathlib import Path
 from typing import Any
@@ -569,5 +570,96 @@ def test_undoing_an_agent_created_draft_removes_it_and_cancel_or_approval_retire
         drafts.agent_save(tab, {"context": "again"}, None, None, "r2")
         await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
         assert client.submitted and undo_of(drafts, tab) is None
+
+    asyncio.run(scenario())
+
+
+Q1 = {"id": "q1", "type": "boolean", "method": "m", "parameters": {"n": 1}}
+S1 = {"id": "s1", "question": "q1", "operation": "fraction", "predicate": {"op": "eq", "value": True}}
+RUBRIC: Json = {"questions": [Q1], "summaries": [S1]}
+EXTRA = {"id": "q2", "type": "boolean", "method": "m", "parameters": {"n": 2}}
+
+
+def change(identifier: str, parent: str | None = None, **more: Any) -> Json:
+    return {
+        "id": identifier,
+        "parent": parent,
+        "eligible": True,
+        "references": [],
+        "artifact": "a",
+        "rubric": copy.deepcopy(RUBRIC),
+        "submission": {"kind": "instruction", "source": {"instruction": "x"}},
+        **more,
+    }
+
+
+def project(tmp_path: Path, *changes: Json, client: FakeClient | None = None) -> tuple[Drafts, FakeClient, str]:
+    drafts, fake, _ = make(tmp_path, client)
+    tabs = drafts.tabs
+    drafts.changes = {c["id"]: c for c in changes}
+    tabs.refresh(list(changes))
+    return drafts, fake, tabs.open(changes[-1]["id"])
+
+
+def with_rubric(draft: Json, rubric: Json) -> Json:
+    return {"draft": {**draft, "rubric": rubric}}
+
+
+def test_a_continuation_inherits_the_effective_rubric_and_cannot_drop_it(tmp_path: Path) -> None:
+    extended = {"questions": [Q1, EXTRA], "summaries": [S1]}
+    drafts, _, tab = project(tmp_path, change("c0", evaluation={"effective": extended}))
+
+    async def scenario() -> None:
+        shown = await open_draft(drafts, tab)
+        assert shown["rubric"] == extended
+        added = {**extended, "questions": [Q1, EXTRA, {**EXTRA, "id": "q3"}]}
+        await drafts.edit("save", tab, with_rubric(shown, added))
+        saved = stored(drafts, tab)
+        with pytest.raises(InvalidAction):
+            await drafts.edit("save", tab, with_rubric(saved, RUBRIC))
+        with pytest.raises(InvalidAction):
+            drafts.agent_save(tab, {"rubric": RUBRIC}, saved["draft_id"], saved["revision"])
+        assert stored(drafts, tab)["revision"] == saved["revision"]
+
+    asyncio.run(scenario())
+
+
+def test_approval_refuses_when_extension_records_are_missing(tmp_path: Path) -> None:
+    flagged = {"effective": RUBRIC, "warning": "Record x is gone"}
+    drafts, client, tab = project(tmp_path, change("c0", evaluation=flagged))
+
+    async def scenario() -> None:
+        shown = await open_draft(drafts, tab)
+        with pytest.raises(Refused):
+            await drafts.edit("submit", tab, {"draft": shown})
+        assert client.submitted == []
+
+    asyncio.run(scenario())
+
+
+def test_fork_copies_an_ordinary_draft_and_moves_a_prepared_capture(tmp_path: Path) -> None:
+    drafts, client, tab = project(tmp_path, change("c0"))
+
+    async def scenario() -> None:
+        shown = await open_draft(drafts, tab)
+        await drafts.edit("fork_draft", tab, {"draft_id": shown["draft_id"], "revision": shown["revision"]})
+        branch = drafts.tabs.active
+        assert branch != tab
+        copied = stored(drafts, branch)
+        assert copied["draft_id"] != shown["draft_id"] and copied["context"] == shown["context"]
+        assert stored(drafts, tab)["draft_id"] == shown["draft_id"]
+        assert drafts.tabs.get(branch)["parent"] == "c0"
+
+        await drafts.edit("save", branch, with_rubric(copied, {"questions": [], "summaries": []}))
+
+        await drafts.edit("cancel", branch, {"draft_id": copied["draft_id"], "revision": 2})
+        await drafts.prepare(tab, {"path": "w.json"})
+        prepared = stored(drafts, drafts.tabs.active)
+        origin = drafts.tabs.active
+        await drafts.edit("fork_draft", origin, {"draft_id": prepared["draft_id"], "revision": prepared["revision"]})
+        moved = drafts.tabs.active
+        holders = [t["id"] for t in drafts.tabs.views() if (t["draft"] or {}).get("review", {}).get("handle") == "h1"]
+        assert holders == [moved] and drafts.tabs.get(origin)["draft"] is None
+        assert client.discarded == []
 
     asyncio.run(scenario())

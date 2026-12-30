@@ -256,6 +256,23 @@ class Tabs:
             record["external"] = False
         self._save()
 
+    def is_split(self, tab: str, basis: str | None) -> bool:
+        """Whether `tab` is an explicit branch still waiting for its first change at `basis`, so its rubric is free."""
+        record = self._find(tab)
+        return not record["entries"] and not record["external"] and basis is not None and record["basis"] == basis
+
+    def fork(self, tab: str, draft: dict[str, Any], move: bool) -> str:
+        """Open and select a new branch at the draft's basis holding `draft`; `move` takes it out of `tab`.
+
+        One tab file write after the branch exists makes the move whole: the draft is never in both tabs."""
+        source = self._find(tab)
+        new = self._find(self._create(draft["parent"], tab))
+        new["draft"], new["external"] = draft, False
+        if move:
+            source["draft"] = source["undo"] = None
+        self._save()
+        return str(new["id"])
+
     def held_undo(self, tab: str) -> dict[str, Any] | None:
         """The stored Undo with its `before` snapshot, for the code that extends or applies it."""
         held: dict[str, Any] | None = copy.deepcopy(self._find(tab)["undo"])

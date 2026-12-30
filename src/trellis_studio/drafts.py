@@ -5,6 +5,7 @@ including the agent's, increments the revision by one. Saves, refreshes, cancels
 revision they were made against, so a superseded view can never overwrite or approve newer work.
 """
 
+import copy
 import json
 import re
 import uuid
@@ -35,6 +36,9 @@ REQUEST = (
 SUPERSEDED = "This draft changed since you opened it. Reload it and try again."
 _INTEGER = re.compile(r"[0-9]{1,20}")
 _RANDOMNESS = re.compile(r"controls\.randomness\.(\d+)\.policy")
+_OWNED = frozenset({"parent", "retry_of", "lock", "review", "workspace"})
+"""Draft fields only a new or replacement draft may set. The agent cannot write them."""
+_SINGULAR = {"questions": "question", "summaries": "summary"}
 
 
 def execution(count: int = 1) -> Json:
@@ -55,6 +59,33 @@ def same(left: object, right: object) -> bool:
     if isinstance(left, list) and isinstance(right, list):
         return len(left) == len(right) and all(same(a, b) for a, b in zip(left, right, strict=True))
     return left == right
+
+
+def effective(change: Json) -> Json:
+    """The rubric a draft built on `change` inherits: its operator-approved extensions, else the literal rubric."""
+    found = (change.get("evaluation") or {}).get("effective")
+    return found if found is not None else (change.get("rubric") or {"questions": [], "summaries": []})
+
+
+def protect(inherited: Json, proposed: Json) -> None:
+    """Refuse a rubric that removes or redefines an inherited question or summary. Additions are allowed."""
+    for kind, noun in _SINGULAR.items():
+        rows = proposed.get(kind, [])
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise InvalidAction(f"The rubric {kind} must be a list of {noun} definitions.")
+        indexed = {row.get("id"): row for row in rows}
+        if len(indexed) != len(rows):
+            raise InvalidAction(f"Two {kind} share an id. Give each {noun} its own id.")
+        for old in inherited.get(kind) or []:
+            now = indexed.get(old["id"])
+            if now is None:
+                raise InvalidAction(
+                    f"Inherited {noun} {old.get('id')} cannot be removed here. Use New branch from here to remove it."
+                )
+            if not same(old, now):
+                raise InvalidAction(
+                    f"Inherited {noun} {old.get('id')} cannot be changed here. Use New branch from here to redefine it."
+                )
 
 
 def wire_controls(controls: Json) -> Json:
@@ -177,6 +208,11 @@ class Drafts:
         base = self.changes.get(tip or "", {})
         if (base.get("interrupted") or base.get("outcome") in ("stopped", "failed")) and kind != "fix":
             base = self.changes.get(base.get("parent") or "", {})
+        controls = base.get("effective_controls", {})
+        rows = controls.get("randomness")
+        count = int(self.defaults.get("count") or self.defaults.get("samples") or 1)
+        if rows and all(row.get("policy") == "fixed" for row in rows):
+            count = 1
         return dict(
             parent=base.get("id"),
             references=[],
@@ -184,10 +220,10 @@ class Drafts:
             summary=None,
             limits=self.limits(),
             inputs=base.get("submission", {}).get("inputs", {}),
-            controls=base.get("effective_controls", {}),
-            rubric=base.get("rubric", {"questions": [], "summaries": []}),
+            controls=controls,
+            rubric=copy.deepcopy(effective(base)),
             execution={
-                **execution(int(self.defaults.get("count") or self.defaults.get("samples") or 1)),
+                **execution(count),
                 "inputs": (base.get("submission", {}).get("execution") or {}).get("inputs", {}),
             },
             source={"kind": "edits", "edits": []} if kind == "edits" else {"kind": "instruction", "instruction": ""},
@@ -196,6 +232,49 @@ class Drafts:
     @staticmethod
     def _stamp(draft: Json, draft_id: str | None = None, revision: int = 1) -> Json:
         return {**draft, "draft_id": draft_id or str(uuid.uuid4()), "revision": revision}
+
+    def _guard(self, tab: str, draft: Json, prior: Json | None = None) -> None:
+        """Refuse a draft whose rubric drops or redefines what its basis passes on.
+
+        An explicit split (a branch opened at its basis with nothing submitted) may edit freely. A Retry protects only
+        the inherited items its literal submitted rubric kept."""
+        parent = self.changes.get(draft.get("parent") or "")
+        if parent is None or self.tabs.is_split(tab, draft.get("parent")):
+            return
+        inherited = copy.deepcopy(effective(parent))
+        if draft.get("retry_of"):
+            literal = (self.changes.get(draft["retry_of"]) or {}).get("rubric") or {}
+            for kind in _SINGULAR:
+                kept = literal.get(kind) or []
+                inherited[kind] = [r for r in inherited.get(kind) or [] if any(same(r, k) for k in kept)]
+        if prior:
+            # A first render may finish while this draft is open. Keep edits saveable
+            # until the operator includes the new items or branches. Approval checks all.
+            for kind in _SINGULAR:
+                rows = (prior.get("rubric") or {}).get(kind, [])
+                inherited[kind] = [q for q in inherited.get(kind, []) if any(same(q, row) for row in rows)]
+        protect(inherited, draft.get("rubric") or {})
+
+    def _retrying(self, tab: str, draft: Json) -> bool:
+        """Whether `retry_of` names the failed tip of this branch, the only thing that makes a draft a Retry."""
+        change = self.changes.get(draft.get("retry_of") or "")
+        return bool(
+            change
+            and change.get("outcome") == "failed"
+            and self.tabs.get(tab)["tip"] == draft["retry_of"]
+            and draft.get("parent") == change.get("parent")
+        )
+
+    def _fork(self, tab: str, current: Json, args: Json) -> None:
+        """Open a new editable branch at this draft's basis holding a copy of it, selected, with a new identity.
+
+        A prepared capture moves to the new branch in one write, so its handle is never held twice and the original
+        branch keeps its tip, changes and conversation but not that draft. An ordinary draft is copied."""
+        _check(current, args.get("draft_id"), args.get("revision"))
+        if tab in self.approving:
+            raise InvalidAction("The operator is approving this draft.")
+        draft = {k: v for k, v in copy.deepcopy(current).items() if k != "retry_of"}
+        self.tabs.fork(tab, self._stamp(draft), move=bool((current.get("review") or {}).get("handle")))
 
     async def new(self, tab: str, kind: str, change: str | None) -> None:
         view = self.tabs.get(tab)
@@ -277,7 +356,15 @@ class Drafts:
         tip = item["parent"] if item else None
         draft = self.fresh(tip, "fix")
         if item:
-            draft.update(workspace=workspace, rubric=item["rubric"])
+            rubric = copy.deepcopy(item["rubric"])
+            if tip == view["tip"] and not prior and not self.tabs.is_split(tab, tip):
+                # A workspace may predate later evaluations of its parent.
+                for kind in _SINGULAR:
+                    rows = rubric.setdefault(kind, [])
+                    known = {row["id"] for row in rows}
+                    rows.extend(q for q in draft["rubric"].get(kind, []) if q["id"] not in known)
+                protect(draft["rubric"], rubric)
+            draft.update(workspace=workspace, rubric=rubric)
         else:
             draft["execution"] = None
         await self.review(draft, {"path": args["path"]}, "candidate" if item else "import")
@@ -296,7 +383,9 @@ class Drafts:
         current = self.tabs.get(tab)["draft"]
         if not current:
             raise InvalidAction("This draft is no longer open.")
-        if action == "cancel":
+        if action == "fork_draft":
+            self._fork(tab, current, args)
+        elif action == "cancel":
             _check(current, args.get("draft_id"), args.get("revision"))
             self.tabs.draft(tab, None)
             await self.release(current)
@@ -307,6 +396,9 @@ class Drafts:
                 raise InvalidAction("The draft basis changed. Open a new draft to use another workflow.")
             if draft.get("review") != current.get("review"):
                 raise InvalidAction("The reviewed capture changed. Reopen this draft before editing.")
+            if not same(draft.get("lock"), current.get("lock")):
+                raise InvalidAction("The sample lock cannot be changed here. Start a replacement draft to unlock.")
+            self._guard(tab, draft, current)
             self.tabs.draft(tab, self._stamp(draft, current["draft_id"], current["revision"] + 1))
             if draft.get("workspace") and any(w["id"] == draft["workspace"] for w in self.workspaces.views()):
                 self.workspaces.rubric(draft["workspace"], draft["rubric"])
@@ -322,8 +414,14 @@ class Drafts:
         """Approve exactly the stored draft the operator saw: same identity, revision and saved content."""
         if not same(shown, current):
             raise InvalidAction(SUPERSEDED)
+        if current.get("retry_of") and not self._retrying(tab, current):
+            raise InvalidAction("This Retry no longer matches the failed workflow. Open a new draft.")
+        self._guard(tab, current)
         if found := objections(current):
             raise Refused(found)
+        warning = ((self.changes.get(current.get("parent") or "") or {}).get("evaluation") or {}).get("warning")
+        if warning and not current.get("retry_of"):
+            raise Refused([{"field": "rubric", "message": str(warning)}])
         scoring = (current.get("execution") or {}).get("scoring")
         if current["source"].get("kind") == "candidate" and scoring != "original":
             message = "A publication runs fresh, scored by its original rubric."
@@ -339,15 +437,15 @@ class Drafts:
             self.approving.discard(tab)
         return str(result["id"])
 
-    def agent_save(
-        self, tab: str, edit: Json, draft_id: str | None, revision: int | None, reply_id: str = ""
-    ) -> None:
+    def agent_save(self, tab: str, edit: Json, draft_id: str | None, revision: int | None, reply_id: str = "") -> None:
         """Merge the agent's fields into the draft it was shown (`draft_id`/`revision` None: no stored draft).
 
         The first save of a reply keeps the draft as it stood for one-step Undo; later saves of that reply extend
         the same Undo. Without a `reply_id` every save keeps its own."""
         if tab in self.approving:
             raise InvalidAction("The operator is approving this draft. Do not change it.")
+        if found := sorted(_OWNED & edit.keys()):
+            raise InvalidAction(f"The draft's {', '.join(found)} cannot be changed here. Start a new draft instead.")
         view = self.tabs.get(tab)
         if unresolved_search(view):
             raise InvalidAction("The exploration occupies this branch. You can inspect it or start another branch.")
@@ -363,6 +461,7 @@ class Drafts:
             _check(current, draft_id, revision)
             base = current
             saved = self._stamp({**current, **edit}, current["draft_id"], current["revision"] + 1)
+        self._guard(tab, saved, current)
         held = self.tabs.held_undo(tab)
         if reply_id and held and held["reply_id"] == reply_id:
             before = held["before"]
