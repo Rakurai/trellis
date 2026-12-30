@@ -135,7 +135,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
 
       {donorChange && startChange && <Resolve recipient={startChange} donor={donorChange} reports={list(state.optimus?.records)} onResolve={(rubric,conditions)=>{set({rubric}); setConditions(conditions); setObjective({summary_id:"",sense:"minimize"});}} />}
       <Section title="Rubric" note="Questions and summaries the exploration scores each try with. Copied from the start.">
-        <RubricEditor rubric={asRecord(basis.rubric)} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
+        <RubricEditor measurements={state.description.measurements} rubric={asRecord(basis.rubric)} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
       </Section>
 
       <Section title="Objective and conditions" note="Conditions must all hold on the same completed try. No conditions means no verdict.">

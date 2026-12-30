@@ -4,7 +4,7 @@ import { type FieldError, asRecord, messagesFor, problem } from "./EditFields";
 import { quiet } from "./theme";
 
 type Props = {
-  rubric: Json;
+  rubric: Json; measurements?: Json[];
   disabled: boolean;
   onChange: (rubric: Json) => void;
   errors: FieldError[];
@@ -62,7 +62,7 @@ function Value({ type, value, disabled, onChange }: { type: unknown; value: unkn
 }
 
 /** A Contract 1 rubric: questions and the summaries that reduce their answers. */
-export function RubricEditor({ rubric, disabled, onChange, errors, prefix = "rubric" }: Props) {
+export function RubricEditor({ measurements=[],rubric, disabled, onChange, errors, prefix = "rubric" }: Props) {
   const questions: Json[] = Array.isArray(rubric.questions) ? (rubric.questions as unknown[]).map(asRecord) : [];
   const summaries: Json[] = Array.isArray(rubric.summaries) ? (rubric.summaries as unknown[]).map(asRecord) : [];
   const emit = (qs: Json[], ss: Json[]) => onChange(normalize(qs, ss));
@@ -91,6 +91,10 @@ export function RubricEditor({ rubric, disabled, onChange, errors, prefix = "rub
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
       <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
         <Typography variant="subtitle2">Questions</Typography>
+        {measurements.length>0&&<Box sx={{display:"flex",flexWrap:"wrap",gap:1}}>
+         {measurements.map(m=><Button key={m.id} size="small" disabled={disabled||questions.some(q=>q.id===m.id)}
+           onClick={()=>emit([...questions,m],summaries)}>Add {m.id}</Button>)}
+        </Box>}
         {questions.length === 0 && <Typography sx={quiet}>No questions yet.</Typography>}
         {questions.map((question, index) => {
           const at = `${prefix}.questions.${index}`;

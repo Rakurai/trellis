@@ -46,6 +46,12 @@ class Studio:
     def file(self, path: str) -> Path:
         if path in self.allowed:
             return self.root / path
+        candidate = Path(path)
+        if (
+            candidate.parent.parent == self.root / ".trellis" / "attachments"
+            and self.attachments.file(candidate.parent.name) == candidate
+        ):
+            return candidate
         if path.isalnum():
             return self.attachments.file(path)
         raise ValueError("No such file in this project.")

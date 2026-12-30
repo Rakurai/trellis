@@ -112,8 +112,14 @@ function Open({ state, act, busy }: StudioProps) {
     [act],
   );
 
+  const tool = useCallback(async (action:string,args?:Record<string,unknown>)=>{
+    await act(action,args);
+    if (action==="workspace") setShowWorkspaces(true);
+    if (action==="prepare") setShowWorkspaces(false);
+    if (["workspace","prepare","draft","submit"].includes(action)) scroller.current?.scrollTo({top:0});
+  },[act]);
   const draftOpen = !!tab?.draft;
-  const canDraft = !!tab && !draftOpen && !tab.replying && !busy;
+  const canDraft = !!tab && !tab.pending && !draftOpen && !tab.replying && !busy;
 
   return (
     <Box sx={{ height: viewportHeight, display: "flex", overflow: "hidden", bgcolor: "#101114" }}>
@@ -177,9 +183,9 @@ function Open({ state, act, busy }: StudioProps) {
           onScroll={(event) => scrolls.current.set(scrollKey, event.currentTarget.scrollTop)}
           sx={{ flex: 1, minHeight: 0, overflow: "auto", p: 2, display: "flex", flexDirection: "column", gap: 2 }}
         >
-          {showWorkspaces && <Workspaces state={state} act={act} busy={busy} />}
+          {showWorkspaces && <Workspaces state={state} act={tool} busy={busy} />}
           {tab && <Experiments key={tab.id+"-search"} state={state} act={act} busy={busy} tab={tab} />}
-          {tab && draftOpen && <DraftEditor key={tab.id} state={state} act={act} busy={busy} tab={tab} />}
+          {tab && draftOpen && <DraftEditor key={tab.id} state={state} act={tool} busy={busy} tab={tab} />}
           {focus && !focused && <Alert severity="info">That change is no longer listed.</Alert>}
           {focused && (
             <Typography sx={quiet}>Browsing from {focused.id}. This view is separate from the tab's own lineage.</Typography>
@@ -187,7 +193,7 @@ function Open({ state, act, busy }: StudioProps) {
           {waiting && <Typography sx={quiet}>Accepted work is starting…</Typography>}
           {tab &&
             lineage.map((change) => (
-              <EvidenceCard key={change.id} state={state} act={act} busy={busy} change={change} tab={tab} />
+              <EvidenceCard key={change.id} state={state} act={tool} busy={busy} change={change} tab={tab} />
             ))}
           {tab && lineage.length === 0 && !waiting && !draftOpen && (
             <Box sx={{ p: 4, textAlign: "center" }}>

@@ -94,7 +94,7 @@ async function upload(file: File): Promise<string> {
 }
 
 const refPaths = (value: unknown): string[] =>
-  (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]).map((each) => String(asRecord(each).path ?? "")).filter((path) => path !== "");
+  (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]).map((each) => String(asRecord(each).path ?? ""));
 
 /** Named inputs, each an ordered list of path references; files can be uploaded or typed as absolute paths. */
 export function InputsEditor({ title, note, inputs, disabled, errors, prefix, onChange }: { title: string; note?: string; inputs: Json; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
@@ -106,7 +106,10 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
   const setPaths = (key: string, paths: string[]) => {
     const next = { ...inputs };
     if (paths.length === 0) delete next[key];
-    else next[key] = paths.map((path) => ({ location: "external", path }));
+    else {
+      const refs=paths.map(path=>({location:path.startsWith("/")?"external":"project",path}));
+      next[key]=refs.length===1?refs[0]:refs;
+    }
     onChange(next);
   };
   const choose = (key: string) => {
@@ -126,7 +129,7 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
           try {
             setFailure(null);
             const path = await upload(file);
-            setPaths(target.current, [...refPaths(inputs[target.current]), path]);
+            setPaths(target.current, [...refPaths(inputs[target.current]).filter(Boolean), path]);
           } catch (error) {
             setFailure(error instanceof Error ? error.message : "Upload failed.");
           }
@@ -141,7 +144,7 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
             {paths.map((path, at) => (
               <Box key={at} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
                 <TextField size="small" fullWidth value={path} disabled={disabled} onChange={(event) => setPaths(key, paths.map((p, i) => (i === at ? event.target.value : p)))} />
-                {path.startsWith("/") && (
+                {path && (
                   <Button size="small" color="inherit" href={fileUrl(path)} target="_blank">
                     Preview
                   </Button>
@@ -177,7 +180,7 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
           color="inherit"
           disabled={disabled || name.trim() === "" || names.includes(name.trim())}
           onClick={() => {
-            onChange({ ...inputs, [name.trim()]: [] });
+            onChange({ ...inputs, [name.trim()]: [{location:"external",path:""}] });
             setName("");
           }}
         >

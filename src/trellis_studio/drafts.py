@@ -50,7 +50,7 @@ class Drafts:
             inputs=base.get("submission", {}).get("inputs", {}),
             controls=base.get("effective_controls", {}),
             rubric=base.get("rubric", {"questions": [], "summaries": []}),
-            execution=execution(),
+            execution={**execution(), "inputs": (base.get("submission", {}).get("execution") or {}).get("inputs", {})},
             source={"kind": "edits", "edits": []} if kind == "edits" else {"kind": "instruction", "instruction": ""},
         )
 
@@ -90,7 +90,12 @@ class Drafts:
             # Keep explicit operator choices; refresh untouched fields from the new capture.
             if not prior or prior.get(key) == draft.get(key):
                 draft[key] = review.get(key, {})
-        draft.update(review=review, prepare_source=source, source={"kind": kind, "handle": review.get("handle")})
+        draft.update(
+            review=review,
+            prepare_source=source,
+            reviewed_source=source,
+            source={"kind": kind, "handle": review.get("handle")},
+        )
 
     async def prepare(self, tab: str, args: Json) -> None:
         view = self.tabs.get(tab)
@@ -130,6 +135,8 @@ class Drafts:
             await self.release(current)
         elif action == "save":
             draft = args["draft"]
+            if draft.get("review") != current.get("review"):
+                raise ValueError("The reviewed capture changed. Reopen this draft before editing.")
             self.tabs.draft(tab, draft)
             if draft.get("workspace") and any(w["id"] == draft["workspace"] for w in self.workspaces.views()):
                 self.workspaces.rubric(draft["workspace"], draft["rubric"])

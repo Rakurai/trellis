@@ -114,7 +114,7 @@ export function DraftEditor({ state, act, busy, tab }: StudioProps & { tab: Tab 
   };
   const prepare = (path: string) =>
     run(async () => {
-      update({ prepare_source: { path } });
+      if (path) update({ prepare_source: { path } });
       if (!(await flush())) return;
       await act("prepare", { tab: tabId, path });
     });
@@ -151,8 +151,9 @@ export function DraftEditor({ state, act, busy, tab }: StudioProps & { tab: Tab 
   });
   const warnings: string[] = Array.isArray(review?.warnings) ? (review?.warnings as string[]) : [];
   const handled = review !== null && typeof review.handle === "string" && review.handle !== "";
-  const canApprove = !locked && (!handleNeeded || handled) && pendingPolicies.size === 0;
-  const requestErrors = errors.filter((each) => each.field === "request" || !/^(source|parent|references|context|inputs|controls|summary|rubric|execution|limits)(\.|\[|$)/.test(each.field));
+  const sourceChanged=Boolean(review&&draft.reviewed_source&&draft.reviewed_source.path!==sourcePath&&(draft.reviewed_source.path||sourcePath));
+  const canApprove = !sourceChanged && !locked && (!handleNeeded || handled) && pendingPolicies.size === 0;
+  const requestErrors = errors;
 
   return (
     <Box component="form" aria-label="Draft" onSubmit={(event) => event.preventDefault()} sx={{ ...panel, display: "flex", flexDirection: "column", gap: 2.5 }}>
@@ -179,8 +180,8 @@ export function DraftEditor({ state, act, busy, tab }: StudioProps & { tab: Tab 
       />
 
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-        <TextField select size="small" label="Source" value={kind} disabled={locked} onChange={(event) => setKind(event.target.value)} sx={{ width: 190 }}>
-          {KINDS.map(([value, label]) => (
+        <TextField select size="small" label="Source" value={kind} disabled={locked||handleNeeded} onChange={(event) => setKind(event.target.value)} sx={{ width: 190 }}>
+          {KINDS.filter(([id])=>id===kind||id==="instruction"||id==="edits").map(([value, label]) => (
             <MenuItem key={value} value={value}>
               {label}
             </MenuItem>
@@ -247,6 +248,7 @@ export function DraftEditor({ state, act, busy, tab }: StudioProps & { tab: Tab 
               {uploadFailure}
             </Typography>
           )}
+          {sourceChanged&&<Alert severity="info">Refresh to review the new source before approval.</Alert>}
           {!review && <Typography sx={quiet}>Nothing reviewed yet. Review captures the source; later edits to the file do not change it until you refresh.</Typography>}
         </Section>
       )}
@@ -293,6 +295,12 @@ export function DraftEditor({ state, act, busy, tab }: StudioProps & { tab: Tab 
         </Section>
       )}
 
+      {kind!=="import"&&<TextField select label="References" size="small" disabled={locked}
+       value={draft.references??[]} slotProps={{select:{multiple:true}}}
+       onChange={event=>update({references:typeof event.target.value==="string"?event.target.value.split(","):event.target.value})}
+       {...problem(errors,"references")}>
+        {state.changes.filter(c=>c.eligible&&c.id!==parent).map(c=><MenuItem key={c.id} value={c.id}>{c.summary||c.id}</MenuItem>)}
+      </TextField>}
       <TextField label="Context" multiline minRows={2} value={String(draft.context ?? "")} disabled={locked} {...problem(errors, "context")} onChange={(event) => update({ context: event.target.value })} />
       <TextField label="Summary" multiline value={String(draft.summary ?? "")} disabled={locked} {...problem(errors, "summary")} onChange={(event) => update({ summary: event.target.value })} />
 
@@ -335,7 +343,7 @@ export function DraftEditor({ state, act, busy, tab }: StudioProps & { tab: Tab 
               </TextField>
             </Box>
             {typeof execution.scoring === "object" && execution.scoring !== null && (
-              <RubricEditor rubric={asRecord(execution.scoring)} prefix="execution.scoring" disabled={locked} errors={errors} onChange={(scoring) => setExecution({ scoring })} />
+              <RubricEditor measurements={state.description.measurements} rubric={asRecord(execution.scoring)} prefix="execution.scoring" disabled={locked} errors={errors} onChange={(scoring) => setExecution({ scoring })} />
             )}
             <InputsEditor title="Execution inputs" note="Data bound for each draw." inputs={asRecord(execution.inputs)} disabled={locked} errors={errors} prefix="execution.inputs" onChange={(inputs) => setExecution({ inputs })} />
           </>
@@ -343,9 +351,13 @@ export function DraftEditor({ state, act, busy, tab }: StudioProps & { tab: Tab 
       </Section>
 
       <Section title="Rubric" note="Questions asked of the results and the summaries that reduce their answers.">
-        <RubricEditor rubric={asRecord(draft.rubric ?? EMPTY_RUBRIC)} disabled={locked} errors={errors} onChange={(rubric) => update({ rubric })} />
+        <RubricEditor measurements={state.description.measurements} rubric={asRecord(draft.rubric ?? EMPTY_RUBRIC)} disabled={locked} errors={errors} onChange={(rubric) => update({ rubric })} />
       </Section>
 
+      <details>
+        <summary>Review complete request, defaults and limits</summary>
+        <Box component="pre" sx={{...mono,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify({request:draft,defaults:state.project?.defaults,limits:state.limits,adapter:state.description},null,2)}</Box>
+      </details>
       {requestErrors.map((each) => (
         <Alert key={`${each.field}${each.message}`} severity="error">
           {each.field === "request" ? each.message : `${each.field}: ${each.message}`}
