@@ -12,7 +12,6 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from trellis_studio.errors import ErrorKind, StudioError
-from trellis_studio.optimus import Optimus
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -25,9 +24,8 @@ class AttachmentView(BaseModel):
 
 
 class Attachments:
-    def __init__(self, root: Path, optimus: Optimus) -> None:
+    def __init__(self, root: Path) -> None:
         self._root = root
-        self._optimus = optimus
 
     def save(self, filename: str, content: bytes) -> AttachmentView:
         """Store the bytes untouched under a new id."""

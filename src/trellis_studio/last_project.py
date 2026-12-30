@@ -15,7 +15,7 @@ class LastProject(BaseModel):
 
 
 def _record_file(home: Path) -> Path:
-    return home / ".trellis" / "last-project.json"
+    return home / ".trellis" / "last-loam-project.json"
 
 
 def read_last_project(home: Path) -> str | None:

@@ -1,63 +1,34 @@
-import { Alert, Box, CircularProgress, CssBaseline, ThemeProvider } from "@mui/material";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { ApiContext } from "./api/ApiContext";
-import type { ApiClient } from "./api/client";
-import { EventsContext, type OpenEventStream } from "./api/events";
-import { Chooser } from "./Chooser";
-import { useBranches, useStudio } from "./queries";
-import { theme, viewportHeight } from "./theme";
-import { createUnsentStore, UnsentContext } from "./unsent";
+import { Alert, LinearProgress, Snackbar } from "@mui/material";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
+import { request, type Json, type StudioState } from "./studio";
 import { Workspace } from "./Workspace";
 
-/** The chooser while no project is open; once one is, the workspace at the branch the address names. */
-function Gate() {
-  const studio = useStudio();
-  if (studio.isPending) {
-    return (
-      <Box sx={{ minHeight: viewportHeight, display: "grid", placeItems: "center" }}>
-        <CircularProgress aria-label="Loading studio" />
-      </Box>
-    );
-  }
-  if (studio.isError) return <Alert severity="error">{studio.error.message}</Alert>;
-  const { project, open_failure, suggested_directory, missing_settings } = studio.data;
-  if (!project) return <Chooser suggestedDirectory={suggested_directory} openFailure={open_failure} />;
-  return (
-    <Routes>
-      <Route path="/branch/*" element={<Workspace project={project} missingSettings={missing_settings} />} />
-      <Route path="*" element={<OpenDefault />} />
-    </Routes>
-  );
-}
-
-/** Opens the default branch Optimus names, once the list is read. */
-function OpenDefault() {
-  const branches = useBranches();
-  if (branches.isError) return <Alert severity="error">{branches.error.message}</Alert>;
-  if (!branches.data) return <CircularProgress aria-label="Loading branches" sx={{ m: 2 }} />;
-  return <Navigate to={`/branch/${branches.data.default_branch}`} replace />;
-}
-
-/** `events` opens the project event stream; left out, the page shows what it read and does not follow changes. */
-export function App({ api, events = null }: { api: ApiClient; events?: OpenEventStream | null }) {
-  const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-  const [unsent] = useState(createUnsentStore);
-  return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <ApiContext.Provider value={api}>
-        <EventsContext.Provider value={events}>
-          <UnsentContext.Provider value={unsent}>
-            <QueryClientProvider client={queries}>
-              <BrowserRouter>
-                <Gate />
-              </BrowserRouter>
-            </QueryClientProvider>
-          </UnsentContext.Provider>
-        </EventsContext.Provider>
-      </ApiContext.Provider>
-    </ThemeProvider>
-  );
+export function App() {
+  const client=useQueryClient();
+  const [pending,setPending]=useState(0);
+  const [error,setError]=useState("");
+  const query=useQuery<StudioState>({queryKey:["state"], queryFn:()=>request("state"),refetchInterval:1200});
+  const act=useCallback(async(action:string,args:Json={})=>{
+    const visible=action !== "save";
+    if(visible) setPending(n=>n+1);
+    try {
+      const next=await request("action",{...args,action});
+      await client.cancelQueries({queryKey:["state"]});
+      client.setQueryData(["state"],next);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+      throw e;
+    } finally {
+      if(visible) setPending(n=>n-1);
+    }
+  },[client]);
+  if(!query.data) return query.error?<Alert severity="error">{query.error.message}</Alert>:<LinearProgress/>;
+  return <>
+    <Workspace state={query.data} act={act} busy={pending>0}/>
+    <Snackbar open={!!error} autoHideDuration={8500} onClose={()=>setError("")}>
+      <Alert severity="error" sx={{whiteSpace:"pre-wrap"}} onClose={()=>setError("")}>{error}</Alert>
+    </Snackbar>
+  </>;
 }
