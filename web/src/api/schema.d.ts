@@ -1041,6 +1041,11 @@ export interface components {
         };
         /** GroupTry */
         GroupTry: {
+            /**
+             * Linked
+             * @default false
+             */
+            linked: boolean;
             /** Number */
             number: number;
             /** Change */

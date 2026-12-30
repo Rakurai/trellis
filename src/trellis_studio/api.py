@@ -554,6 +554,7 @@ class BranchChange(Strict):
 
 
 class GroupTry(Strict):
+    linked: bool = False
     number: int
     change: str
 

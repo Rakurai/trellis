@@ -410,14 +410,17 @@ class Tabs:
         # Missing/stale activity alone cannot establish that a search is over.
         if report.get("ended_at") or report.get("phase") == "interrupted":
             group["finished"] = True
+        recorded = {t["number"] for t in group["tries"]}
         for item in report.get("tries") or []:
             change = item.get("change")
-            if (
-                change is not None
-                and item["number"] not in {t["number"] for t in group["tries"]}
-                and self._claim(change)
-            ):
-                group["tries"].append({"number": item["number"], "change": change})
+            if change is None or item["number"] in recorded:
+                continue
+            # A protected placement (e.g. a renamed branch) keeps the card. Only its link joins the group.
+            attempt = {"number": item["number"], "change": change}
+            if not self._claim(change):
+                attempt["linked"] = True
+            group["tries"].append(attempt)
+            recorded.add(item["number"])
         group["tries"].sort(key=lambda t: t["number"])
         if dismissed and group["adopted"] is None:
             group["dismissed"] = True
@@ -512,7 +515,7 @@ class Tabs:
     @staticmethod
     def _members(entry: dict[str, Any]) -> list[str]:
         if "search" in entry:
-            return [t["change"] for t in entry["tries"]]
+            return [t["change"] for t in entry["tries"] if not t.get("linked")]
         return [entry["change"], *entry["prior"]]
 
     def _assigned(self) -> set[str]:

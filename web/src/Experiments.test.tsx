@@ -76,7 +76,17 @@ it("requires a fresh choice when the donor changes", async () => {
 });
 
 const group = (over: Partial<Schema["ExplorationGroup"]> = {}): Schema["ExplorationGroup"] => ({
-  finished: true, search: "r1", start: "c1", tries: [{ number: 1, change: "c2" }, { number: 2, change: "c3" }], adopted: null, dismissed: false, follow_up: null, ...over,
+  finished: true,
+  search: "r1",
+  start: "c1",
+  tries: [
+    { number: 1, change: "c2", linked: false },
+    { number: 2, change: "c3", linked: false },
+  ],
+  adopted: null,
+  dismissed: false,
+  follow_up: null,
+  ...over,
 });
 
 function card(g: Schema["ExplorationGroup"], optimus: StudioState["optimus"] = null, busy = false) {
@@ -97,6 +107,14 @@ it("lists persisted tries oldest first and adopts under the group's search id wi
   expect(Array.from(document.querySelectorAll('[id^="change-"]')).map((each) => each.id)).toEqual(["change-c2", "change-c3"]);
   await user.click(screen.getByRole("button", { name: "Adopt try 1" }));
   expect(act).toHaveBeenCalledWith("adopt", { id: "r1", tab: "t1", change: "c2" });
+});
+
+it("locates an adopted linked result without duplicating its card on the exploration branch", async () => {
+  const { user, onJump } = card(group({ adopted: "c2", tries: [{ number: 1, change: "c2", linked:true }] }));
+  expect(document.getElementById("change-c2")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Locate try 1" }));
+  expect(onJump).toHaveBeenCalledWith("c2");
+  expect(document.getElementById("change-c2")).toBeNull();
 });
 
 it("collapses an adopted group to the chosen try and can still locate the others", async () => {

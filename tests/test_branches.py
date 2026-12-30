@@ -280,3 +280,60 @@ def test_blank_and_same_basis_branches_have_distinct_durable_names(tmp_path: Pat
     titles = [item["title"] for item in tabs.views()]
     assert len(set(titles)) == len(titles) == 5
     assert [item["title"] for item in Tabs(tmp_path).views()] == titles
+
+
+@pytest.mark.parametrize("order", list(itertools.permutations("CDE")))
+def test_tries_in_an_operator_renamed_branch_stay_there_and_are_linked_from_the_late_report_group(
+    tmp_path: Path, order: tuple[str, ...]
+) -> None:
+    tabs, op = operator(tmp_path)
+    tabs.begin_search(op, "s1", "B")
+    graph = [change("B", None), change("C", "B"), change("D", "C"), change("E", "D")]
+    tabs.refresh(graph)
+    renamed = next(v["id"] for v in tabs.views() if v["external"])
+    tabs.rename(renamed, "Kept by me")
+    late = report(*order)
+
+    tabs.refresh(graph, reports=[late])
+    tabs.refresh(graph, reports=[])
+
+    for cold in (tabs, Tabs(tmp_path)):
+        group = cold.get(op)["entries"][1]
+        assert [(t["change"], t.get("linked")) for t in group["tries"]] == [(c, True) for c in order]
+        owner = cold.get(renamed)
+        assert (owner["title"], owner["external"], shape(owner["entries"])) == ("Kept by me", False, ["C", "D", "E"])
+        assert shape(cold.get(op)["entries"][:1]) == ["B"]
+        assert cold.open("D") == renamed
+        assert [v["id"] for v in cold.views()].count(renamed) == 1
+
+
+@pytest.mark.parametrize(("adopt", "basis"), [(True, "D"), (False, "B")])
+def test_a_linked_try_keeps_its_owner_and_the_exact_follow_up_after_settlement(
+    tmp_path: Path, adopt: bool, basis: str
+) -> None:
+    tabs, op = operator(tmp_path)
+    tabs.begin_search(op, "s1", "B")
+    graph = [change("B", None), change("C", "B"), change("D", "C")]
+    tabs.refresh(graph)
+    renamed = next(v["id"] for v in tabs.views() if v["external"])
+    tabs.rename(renamed, "Kept by me")
+    tabs.refresh(graph, reports=[report("C", "D")])
+
+    if adopt:
+        tabs.adopt(op, "s1", "D")
+    else:
+        tabs.dismiss(op, "s1")
+    tabs.draft(op, {"parent": basis})
+    tabs.accepted(op, "F")
+    tabs.refresh([*graph, change("F", basis)])
+
+    cold = Tabs(tmp_path)
+    entries = cold.get(op)["entries"]
+    assert shape(entries) == ["B", ("C", "D"), "F"]
+    assert entries[1]["adopted"] == ("D" if adopt else None)
+    assert entries[1]["dismissed"] is not adopt
+    assert entries[1]["follow_up"] == "F"
+    assert cold.get(op)["tip"] == "F"
+    assert shape(cold.get(renamed)["entries"]) == ["C", "D"]
+    assert cold.open("D") == renamed
+    assert cold.open("F") == op

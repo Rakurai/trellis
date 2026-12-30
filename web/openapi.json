@@ -3274,6 +3274,11 @@
       },
       "GroupTry": {
         "properties": {
+          "linked": {
+            "type": "boolean",
+            "title": "Linked",
+            "default": false
+          },
           "number": {
             "type": "integer",
             "title": "Number"

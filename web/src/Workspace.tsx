@@ -57,7 +57,14 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
   const byId = useMemo(() => new Map(state?.changes.map((change) => [change.id, change])), [state?.changes]);
   const entries = useMemo(() => tab?.entries ?? [], [tab?.entries]);
   const inTab = useMemo(
-    () => new Set(entries.flatMap((entry) => (isChange(entry) ? [entry.change, ...entry.prior] : entry.tries.map((each) => each.change)))),
+    () =>
+      new Set(
+        entries.flatMap((entry) =>
+          isChange(entry)
+            ? [entry.change, ...entry.prior]
+            : entry.tries.filter((each) => !each.linked).map((each) => each.change),
+        ),
+      ),
     [entries],
   );
   const last = entries[entries.length - 1];

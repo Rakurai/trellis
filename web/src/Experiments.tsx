@@ -347,12 +347,25 @@ function TrialDetails({each}:{each:Schema["Try"]}) {
 }
 
 /** One try of a group: its change with the ordinary evidence card, adoption and a way to locate it. */
-function GroupTryRow({ props, group, number, id, onLocate }: { props: Props; group: Schema["ExplorationGroup"]; number: number; id: string; onLocate: () => void }) {
+function GroupTryRow({
+  props,
+  group,
+  attempt,
+  onLocate,
+}: {
+  props: Props;
+  group: Schema["ExplorationGroup"];
+  attempt: Schema["GroupTry"];
+  onLocate: () => void;
+}) {
+  const { number, change: id, linked } = attempt;
   const { state, act, busy, tab } = props;
   const change = state.changes.find((each) => each.id === id);
   const chosen = group.adopted === id;
-  const trial = state.optimus?.records.find(record=>record.id===group.search)?.tries?.find(each=>each.number===number);
-  const live = state.optimus?.activity?.some(item=>item.id===group.search);
+  const trial = state.optimus?.records
+    .find((record) => record.id === group.search)
+    ?.tries?.find((each) => each.number === number);
+  const live = state.optimus?.activity?.some((item) => item.id === group.search);
   const [open, setOpen] = useState(chosen);
   const [failure, setFailure] = useState<string | null>(null);
   const perform = async (action: "adopt" | "open") => {
@@ -365,13 +378,26 @@ function GroupTryRow({ props, group, number, id, onLocate }: { props: Props; gro
     }
   };
   return (
-    <Box tabIndex={-1} id={`change-${id}`} sx={{ p: 1, border: 1, borderColor: chosen ? "primary.main" : "divider", borderRadius: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
+    <Box
+      tabIndex={-1}
+      id={linked ? undefined : `change-${id}`}
+      sx={{
+        p: 1,
+        border: 1,
+        borderColor: chosen ? "primary.main" : "divider",
+        borderRadius: 1,
+        display: "flex",
+        flexDirection: "column",
+        gap: 0.5,
+      }}
+    >
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
         <Typography sx={{ fontWeight: 600 }}>{`Try ${number}`}</Typography>
         {chosen && <Chip size="small" color="primary" label="Adopted" />}
         <Typography sx={quiet}>{change ? cardTitle(change) : id}</Typography>
         <Box sx={{ flex: 1 }} />
-        {change && (
+        {linked && <Chip size="small" label="Linked result" />}
+        {change && !linked && (
           <Button size="small" color="inherit" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? `Hide details of try ${number}` : `Show details of try ${number}`}
           </Button>
@@ -380,26 +406,46 @@ function GroupTryRow({ props, group, number, id, onLocate }: { props: Props; gro
           {`New branch from try ${number}`}
         </Button>
         <Button size="small" color="inherit" onClick={onLocate}>{`Locate try ${number}`}</Button>
-        {!live && group.finished && !group.adopted && !group.dismissed && change?.eligible && change.outcome === "completed" && (
-          <Button size="small" variant="outlined" disabled={busy} onClick={() => perform("adopt")}>
-            {`Adopt try ${number}`}
-          </Button>
-        )}
+        {!live &&
+          group.finished &&
+          !group.adopted &&
+          !group.dismissed &&
+          change?.eligible &&
+          change.outcome === "completed" && (
+            <Button size="small" variant="outlined" disabled={busy} onClick={() => perform("adopt")}>
+              {`Adopt try ${number}`}
+            </Button>
+          )}
       </Box>
-      {failure && <Typography role="alert" color="error" variant="caption">{failure}</Typography>}
-      {trial && <TrialDetails each={trial}/>}
+      {failure && (
+        <Typography role="alert" color="error" variant="caption">
+          {failure}
+        </Typography>
+      )}
+      {trial && <TrialDetails each={trial} />}
       {!change && <Typography sx={quiet}>This change is not listed yet. Its details appear when it is.</Typography>}
-      {change && open && <EvidenceCard state={state} act={act} busy={busy} saveDraft={props.saveDraft} change={change} tab={tab} />}
+      {change && !linked && open && (
+        <EvidenceCard state={state} act={act} busy={busy} saveDraft={props.saveDraft} change={change} tab={tab} />
+      )}
     </Box>
   );
 }
 
 /** One exploration group inline in its branch: tries oldest first, collapsed to the choice once adopted or dismissed. */
-export function ExplorationCard({ state, act, busy, saveDraft, tab, group, target, onJump }: Props & { target?: string | null; group: Schema["ExplorationGroup"]; onJump: (id: string) => void }) {
+export function ExplorationCard({
+  state,
+  act,
+  busy,
+  saveDraft,
+  tab,
+  group,
+  target,
+  onJump,
+}: Props & { target?: string | null; group: Schema["ExplorationGroup"]; onJump: (id: string) => void }) {
   const decided = Boolean(group.adopted) || group.dismissed;
   const [showAll, setExpanded] = useState(false);
   const expanded = !decided || showAll;
-  if (!expanded && target && group.tries.some(each => each.change === target)) setExpanded(true);
+  if (!expanded && target && group.tries.some((each) => !each.linked && each.change === target)) setExpanded(true);
   const [failure, setFailure] = useState<string | null>(null);
   const live = state.optimus?.activity?.find((each) => each.id === group.search);
   const report = state.optimus?.records.find((each) => each.id === group.search);
@@ -422,11 +468,31 @@ export function ExplorationCard({ state, act, busy, saveDraft, tab, group, targe
   const adopted = group.tries.find((each) => each.change === group.adopted);
   const count = `${group.tries.length} ${group.tries.length === 1 ? "try" : "tries"}`;
   return (
-    <Box component="section" aria-label={`Exploration ${group.search}`} sx={{ ...panel, display: "flex", flexDirection: "column", gap: 1, py: 1.25 }}>
+    <Box
+      component="section"
+      aria-label={`Exploration ${group.search}`}
+      sx={{ ...panel, display: "flex", flexDirection: "column", gap: 1, py: 1.25 }}
+    >
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
         <Typography sx={{ fontWeight: 600 }}>{report?.mandate.goal || `Exploration ${group.search}`}</Typography>
-        {live && <Chip size="small" color="primary" label={`${str(live.state)}${live.phase ? ` · ${str(live.phase)}` : ""}`} />}
-        <Chip size="small" variant="outlined" label={group.dismissed ? "Dismissed" : adopted ? `Adopted try ${adopted.number}` : group.adopted ? "Adopted" : group.finished ? "Choose a result" : "Awaiting completion"} />
+        {live && (
+          <Chip size="small" color="primary" label={`${str(live.state)}${live.phase ? ` · ${str(live.phase)}` : ""}`} />
+        )}
+        <Chip
+          size="small"
+          variant="outlined"
+          label={
+            group.dismissed
+              ? "Dismissed"
+              : adopted
+                ? `Adopted try ${adopted.number}`
+                : group.adopted
+                  ? "Adopted"
+                  : group.finished
+                    ? "Choose a result"
+                    : "Awaiting completion"
+          }
+        />
         <Typography sx={quiet}>{count}</Typography>
         <Box sx={{ flex: 1 }} />
         {decided && (
@@ -435,26 +501,62 @@ export function ExplorationCard({ state, act, busy, saveDraft, tab, group, targe
           </Button>
         )}
         {live && !stopping && (
-          <Button size="small" color="warning" variant="outlined" onClick={() => decide("stop_search")}>Stop</Button>
+          <Button size="small" color="warning" variant="outlined" onClick={() => decide("stop_search")}>
+            Stop
+          </Button>
         )}
-        {stopping && <Button size="small" color="warning" variant="outlined" disabled>Stopping…</Button>}
+        {stopping && (
+          <Button size="small" color="warning" variant="outlined" disabled>
+            Stopping…
+          </Button>
+        )}
         {!decided && !live && group.finished && (
-          <Button size="small" color="inherit" disabled={busy} onClick={() => decide("dismiss")}>Dismiss</Button>
+          <Button size="small" color="inherit" disabled={busy} onClick={() => decide("dismiss")}>
+            Dismiss
+          </Button>
         )}
       </Box>
-      {failure && <Typography role="alert" color="error" variant="caption">{failure}</Typography>}
-      {group.dismissed && !expanded && <Typography sx={quiet}>Dismissed. Work continues from the basis before this search. The tries stay inspectable.</Typography>}
-      {group.dismissed && !expanded && group.tries.map((each) => (
-        <Button key={each.change} size="small" color="inherit" sx={{ alignSelf: "flex-start" }} onClick={() => locate(each.change)}>{`Try ${each.number} · ${each.change}`}</Button>
-      ))}
-      {group.adopted && !adopted && !expanded && <Typography sx={quiet}>{`Adopted ${group.adopted}`}</Typography>}
-      {report && expanded && <Report record={report}/>}
-      {expanded && report?.tries?.filter(each=>!each.change).map(each=>
-        <Box key={each.number}><Typography>Try {each.number}</Typography><TrialDetails each={each}/></Box>
+      {failure && (
+        <Typography role="alert" color="error" variant="caption">
+          {failure}
+        </Typography>
       )}
+      {group.dismissed && !expanded && (
+        <Typography sx={quiet}>
+          Dismissed. Work continues from the basis before this search. The tries stay inspectable.
+        </Typography>
+      )}
+      {group.dismissed &&
+        !expanded &&
+        group.tries.map((each) => (
+          <Button
+            key={each.number}
+            size="small"
+            color="inherit"
+            sx={{ alignSelf: "flex-start" }}
+            onClick={() => locate(each.change)}
+          >{`Try ${each.number} · ${each.change}`}</Button>
+        ))}
+      {group.adopted && !adopted && !expanded && <Typography sx={quiet}>{`Adopted ${group.adopted}`}</Typography>}
+      {report && expanded && <Report record={report} />}
+      {expanded &&
+        report?.tries
+          ?.filter((each) => !each.change)
+          .map((each) => (
+            <Box key={each.number}>
+              <Typography>Try {each.number}</Typography>
+              <TrialDetails each={each} />
+            </Box>
+          ))}
       {!report && <Typography sx={quiet}>Report detail is unavailable until Optimus can be read again.</Typography>}
       {visible.map((each) => (
-        <GroupTryRow key={each.change} props={props} group={group} number={each.number} id={each.change} onLocate={() => locate(each.change)} />
+        <GroupTryRow
+          key={each.number}
+          props={props}
+          group={group}
+          attempt={each}
+          onLocate={() => locate(each.change)}
+        />
       ))}
       {group.follow_up && <Typography sx={quiet}>{`Continued as ${group.follow_up}`}</Typography>}
     </Box>
