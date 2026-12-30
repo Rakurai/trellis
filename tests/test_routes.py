@@ -649,8 +649,9 @@ def test_approval_rechecks_inherited_evaluations_after_the_displayed_snapshot(
     draft = next(t for t in browser.get("/api/state").json()["tabs"] if t["id"] == tab)["draft"]
     if draft and operation != "retry":
         draft["context"] = "keep these edits"
-        assert send("save", draft=draft).is_success
-        draft["revision"] += 1
+        saved = send("save", draft=draft)
+        assert saved.is_success
+        draft["revision"] = saved.json()["revision"]
 
     # An accepted observation lands before Studio's next refresh.
     write(

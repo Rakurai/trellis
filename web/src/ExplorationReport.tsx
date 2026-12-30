@@ -111,8 +111,8 @@ export function Report({ record, live }: { record: Schema["Report"]; live?: Sche
       {record.last_assessment?.at && (
         <Interpretation a={record.last_assessment} title="Latest assessment" rubric={rubric} />
       )}
-      {Array.isArray(record.limitations) && record.limitations.length > 0 && (
-        <Typography sx={quiet}>{`Limitations: ${(record.limitations as unknown[]).map(shown).join("; ")}`}</Typography>
+      {!!record.limitations?.length && (
+        <Typography sx={quiet}>{`Limitations: ${record.limitations.join("; ")}`}</Typography>
       )}
     </Box>
   );

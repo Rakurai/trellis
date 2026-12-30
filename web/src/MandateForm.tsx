@@ -124,11 +124,11 @@ export function MandateForm({
   const setCondition = (index: number, patch: Json) =>
     setConditions(conditions.map((each, at) => (at === index ? (patch.type ? patch : { ...each, ...patch }) : each)));
 
-  const records = list(state.optimus?.records);
+  const records = state.optimus?.records ?? [];
   const pairKey = `${start}|${donor}`;
-  const conflict = Boolean(
-    donorChange && startChange && differ(criteria(startChange, records), criteria(donorChange, records)),
-  );
+  const recipient = donorChange && startChange && criteria(startChange, records);
+  const donorCriteria = donorChange && startChange && criteria(donorChange, records);
+  const conflict = recipient && donorCriteria && differ(recipient, donorCriteria);
   const unresolved = conflict && resolvedFor !== pairKey;
   // Continuing this branch's own tip would compete with its draft or other work; an earlier start or scratch branches instead.
   const last = tab.entries?.at(-1);
@@ -399,13 +399,12 @@ export function MandateForm({
         </Box>
       </Section>
 
-      {donorChange && startChange && conflict && (
+      {conflict && (
         <Resolve
           key={pairKey}
           protectRecipient={protectedStart}
-          recipient={startChange}
-          donor={donorChange}
-          reports={records}
+          recipient={recipient}
+          donor={donorCriteria}
           resolved={!unresolved}
           onResolve={(rubric, resolved) => {
             if (rubric) {
