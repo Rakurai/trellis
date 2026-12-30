@@ -103,7 +103,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
   const [detailed, setDetailed] = useState(change.id === (tab.pending??tab.tip));
   const reference = (change.companions??[]).find((file:Json)=>file.role==="reference_image");
   const defaults: Json = state.project?.defaults ?? {};
-  const [count, setCount] = useState(String(change.submission?.execution?.count ?? defaults.count ?? 1));
+  const [count, setCount] = useState(String(change.submission?.execution?.count ?? defaults.count ?? defaults.samples ?? 1));
   const [problem, setProblem] = useState<string | null>(null);
   const parent = change.parent ? state.changes.find((item) => item.id === change.parent) : undefined;
   const feed = useFeed(state.project?.activity_scope);
@@ -129,7 +129,13 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
       setProblem(fields.length > 0 ? fields.map((item) => `${item.field}: ${item.message}`).join("; ") : error instanceof Error ? error.message : String(error));
     }
   };
-  const draft = (kind: "instruction"|"edits"|"retry"|"fix") => perform("draft", { tab: tab.id, kind, change: change.id });
+  // At the tab's own tip a new change continues the branch; from any earlier card it forks. Retry and Fix name their card.
+  const atTip = change.id === tab.tip;
+  const draft = (kind: "instruction"|"edits"|"retry"|"fix") =>
+    perform("draft", { tab:tab.id, kind, change:change.id });
+  const last = tab.entries?.at(-1);
+  const exploring = last && "search" in last && !last.adopted && !last.dismissed;
+  const continuing = busy || (atTip && Boolean(tab.draft || waiting || exploring));
 
   const status = active.length || fallback.length ? unavailable ? "last known" : stateOf(active) : outcomeLabel(change);
   const runs = change.runs;
@@ -271,22 +277,22 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
 
       <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", pt: 0.5, borderTop: "1px solid #2A2E35" }}>
         {failed && tab.tip === change.id && (
-          <Button size="small" variant="outlined" disabled={waiting} onClick={() => draft("retry")}>
+          <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("retry")}>
             Retry
           </Button>
         )}
-        {failed && hasArtifact && (
-          <Button size="small" variant="outlined" disabled={waiting} onClick={() => draft("fix")}>
+        {failed && change.eligible && (
+          <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("fix")}>
             Fix this
           </Button>
         )}
-        {change.eligible && (
+        {change.eligible && !failed && (
           <>
-            <Button size="small" variant="outlined" disabled={waiting} onClick={() => draft("edits")}>
-              Exact edit
+            <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("edits")}>
+              {atTip ? "Exact edit" : "Branch with exact edit"}
             </Button>
-            <Button size="small" variant="outlined" disabled={waiting} onClick={() => draft("instruction")}>
-              Instruct
+            <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("instruction")}>
+              {atTip ? "Instruct" : "Branch from here"}
             </Button>
             <Button size="small" variant="outlined" disabled={busy} onClick={() => perform("workspace", { change: change.id })}>
               {workspaces.length > 0 ? "New workspace" : "Workspace"}
@@ -310,6 +316,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
               slotProps={{ htmlInput: { min: 1, step: 1, "aria-label": "Execute count" } }}
               sx={{ width: 84 }}
             />
+            {typeof defaults.trellis_request_seconds === "number" && <Typography sx={quiet}>{defaults.trellis_request_seconds} s timeout</Typography>}
             <Button size="small" variant="contained" disabled={busy || !validCount} onClick={() => perform("execute", { change: change.id, count: parsed })}>
               Execute
             </Button>

@@ -1,10 +1,7 @@
-import { Box, Button, Chip, IconButton, SvgIcon, Typography } from "@mui/material";
-import type { ReactNode } from "react";
-import type { Change, StudioProps, Tab } from "./studio";
+import { Box, Button, Chip, ListItemButton, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from "@mui/material";
+import { useState, type ReactNode } from "react";
+import { fileUrl, type Change, type StudioProps, type Tab } from "./studio";
 import { quiet, sectionLabel } from "./theme";
-
-const ICON_CLOSE = "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z";
-const ICON_BRANCH = "M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3z";
 
 /** A short, human line for a change: its summary, the instruction it was commissioned with, or its identity. */
 export function changeLabel(change: Change): string {
@@ -23,8 +20,11 @@ export function changeStatus(change: Change): { label: string; color: "success" 
   return { label: "open", color: "default" };
 }
 
-/** all:unset removes the browser outline; keep keyboard focus visible whether or not the row is selected. */
-const focusRing = { "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: "-2px", borderRadius: "8px" } } as const;
+/** The same basis is shown for the composer and the draft action, including failed roots. */
+export function draftBasis(tab: Tab, tip?: Change) {
+  if (tab.draft) return tab.draft.parent;
+  return tip?.outcome === "failed" || tip?.outcome === "stopped" || tip?.interrupted ? tip.parent : tab.tip;
+}
 
 function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
@@ -35,100 +35,99 @@ function Section({ title, count, children }: { title: string; count?: number; ch
   );
 }
 
-/** The left column: this studio's tabs, the whole project's changes to browse from the active tab. */
-export function TabSidebar({
-  state,
-  act,
-  busy,
-  tab,
-  focus,
-  inTab,
-  onBrowse,
-}: StudioProps & { tab: Tab | null; focus: string | null; inTab: Set<string>; onBrowse: (id: string) => void }) {
-  const attempt=act;
+/** The left column: one entry per branch. Selecting, renaming, archiving and restoring all go through the guarded act. */
+export function TabSidebar({ state, act, busy, tab }: StudioProps & { tab: Tab | null }) {
+  const [renaming, setRenaming] = useState<Tab | null>(null);
+  const [title, setTitle] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const byId = new Map(state.changes.map((change) => [change.id, change]));
+  const archived = state.archived ?? [];
+  const name = (listed: Tab) => listed.title || "Untitled branch";
+
+  const rename = async () => {
+    if (renaming && title.trim() !== "") await act("rename", { tab: renaming.id, title: title.trim() });
+    setRenaming(null);
+  };
+
   return (
     <Box sx={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column" }}>
-      <Section title="Tabs" count={state.tabs.length}>
+      <Section title="Branches" count={state.tabs.length}>
         {state.tabs.map((listed) => {
-          const active = listed.id === state.active;
+          const active = listed.id === tab?.id;
+          const basis = listed.basis ? byId.get(listed.basis) : undefined;
+          const tip = listed.tip ? byId.get(listed.tip) : undefined;
+          const image = tip?.runs.flatMap(run => run.outputs ?? []).find(output => output.media_type?.startsWith("image/"));
+          const running = listed.entries?.some(entry => "search" in entry &&
+            state.optimus?.activity?.some(item => item.id === entry.search));
+          const working = listed.pending || running || (tip && !tip.outcome && !tip.interrupted) || tip?.runs.some(run => !run.outcome && !run.interrupted);
           return (
-            <Box
-              key={listed.id}
-              sx={{
-                mx: "6px",
-                display: "flex",
-                alignItems: "center",
-                borderRadius: "8px",
-                bgcolor: active ? "rgba(122,167,255,.14)" : "transparent",
-                border: active ? "1px solid rgba(122,167,255,.35)" : "1px solid transparent",
-              }}
-            >
-              <Box
-                component="button"
-                type="button"
-                aria-current={active ? "true" : undefined}
-                onClick={() => attempt("select", { tab: listed.id })}
-                sx={{ all: "unset", cursor: "pointer", flex: 1, minWidth: 0, px: "8px", py: "7px", display: "flex", flexDirection: "column", gap: "2px", ...focusRing }}
-              >
-                <Typography noWrap sx={{ fontSize: 13, fontWeight: active ? 650 : 500 }}>
-                  {listed.title || "Untitled tab"}
-                </Typography>
-                <Box sx={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-                  {listed.pending && <Chip size="small" label="working" color="warning" variant="outlined" sx={{ height: 18, fontSize: 10.5 }} />}
-                  {listed.replying && <Chip size="small" label="replying" color="primary" variant="outlined" sx={{ height: 18, fontSize: 10.5 }} />}
-                  {listed.draft && <Chip size="small" label="draft" variant="outlined" sx={{ height: 18, fontSize: 10.5 }} />}
-                  {listed.outcome==="failed" && <Chip size="small" label="failed tip" color="error" variant="outlined" sx={{ height: 18, fontSize: 10.5 }} />}
+            <Box key={listed.id} sx={{mx:1}}>
+              <ListItemButton selected={active} aria-current={active ? "true" : undefined}
+                onClick={() => void act("select", { tab: listed.id })}
+                sx={{ borderRadius:1, p:1, gap:1, borderLeft:3, borderColor:active?"primary.main":"transparent",
+                  "&:focus-visible":{outline:"2px solid",outlineColor:"primary.main"} }}>
+                {image && <Box component="img" alt="" src={fileUrl(image.path)} sx={{width:44,height:40,objectFit:"contain"}}/>}
+                <Box sx={{minWidth:0}}>
+                  <Typography variant="subtitle2" noWrap title={name(listed)}>{name(listed)}</Typography>
+                  {tip && changeLabel(tip)!==name(listed) && <Typography noWrap sx={quiet}>{changeLabel(tip)}</Typography>}
+                  {listed.basis && <Typography noWrap sx={quiet}>{`based on ${basis ? changeLabel(basis) : listed.basis}`}</Typography>}
+                  <Box sx={{ display:"flex",gap:0.5,flexWrap:"wrap" }}>
+                    {working && <Chip size="small" label="working" color="warning" variant="outlined" />}
+                    {listed.replying && <Chip size="small" label="replying" color="primary" variant="outlined" />}
+                    {listed.draft && <Chip size="small" label="draft" variant="outlined" />}
+                    {listed.external && <Chip size="small" label="external" variant="outlined" />}
+                    {listed.outcome === "failed" && <Chip size="small" label="failed tip" color="error" variant="outlined" />}
+                    {tip?.outcome==="completed" && tip.runs[0]?.outcome==="failed" && <Chip size="small" label="render failed" color="error" variant="outlined" />}
+                  </Box>
                 </Box>
+              </ListItemButton>
+              <Box sx={{ display: "flex", px: "4px" }}>
+                <Button size="small" color="inherit" disabled={busy} aria-label={`Rename ${name(listed)}`} onClick={() => { setTitle(listed.title); setRenaming(listed); }}>
+                  Rename
+                </Button>
+                <Button size="small" color="inherit" disabled={busy} aria-label={`Archive ${name(listed)}`} onClick={() => void act("archive", { tab: listed.id })}>
+                  Archive
+                </Button>
               </Box>
-              <IconButton size="small" aria-label={`Close ${listed.title || "tab"}`} onClick={() => attempt("close", { tab: listed.id })} sx={{ color: "#9097A1" }}>
-                <SvgIcon sx={{ fontSize: 16 }}>
-                  <path d={ICON_CLOSE} />
-                </SvgIcon>
-              </IconButton>
             </Box>
           );
         })}
-        <Button size="small" disabled={busy} onClick={() => attempt("open", { tip: null })} sx={{ alignSelf: "flex-start", mx: "10px" }}>
-          + New tab
+        <Button size="small" disabled={busy} onClick={() => void act("open", { tip: null })} sx={{ alignSelf: "flex-start", mx: "10px" }}>
+          + New empty branch
         </Button>
       </Section>
 
-      <Section title="Project changes" count={state.changes.length}>
-        {state.changes.length === 0 && <Typography sx={{ ...quiet, px: "14px" }}>Nothing yet. Import a workflow to begin.</Typography>}
-        {state.changes.map((change) => {
-          const status = changeStatus(change);
-          const shown = focus === change.id;
-          return (
-            <Box key={change.id} sx={{ mx: "6px", display: "flex", alignItems: "center", borderRadius: "8px", bgcolor: shown ? "#1C1F24" : "transparent" }}>
-              <Box
-                component="button"
-                type="button"
-                title={change.id}
-                aria-label={`Browse ${changeLabel(change)}`}
-                onClick={() => onBrowse(change.id)}
-                sx={{ all: "unset", cursor: "pointer", flex: 1, minWidth: 0, px: "8px", py: "5px", display: "flex", alignItems: "center", gap: "6px", ...focusRing }}
-              >
-                <Box component="span" sx={{ width: 6, height: 6, borderRadius: "50%", flex: "none", bgcolor: inTab.has(change.id) ? "primary.main" : "transparent", border: "1px solid #3A3F48" }} />
-                <Typography noWrap sx={{ fontSize: 12.5, flex: 1, minWidth: 0 }}>
-                  {changeLabel(change)}
+      {archived.length > 0 && (
+        <Section title="Archived" count={archived.length}>
+          <Button size="small" color="inherit" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)} sx={{ alignSelf: "flex-start", mx: "10px" }}>
+            {showArchived ? "Hide archived" : "Show archived"}
+          </Button>
+          {showArchived &&
+            archived.map((listed) => (
+              <Box key={listed.id} sx={{ mx: "6px", px: "8px", display: "flex", alignItems: "center", gap: 1 }}>
+                <Typography noWrap sx={{ fontSize: 13, flex: 1, minWidth: 0 }}>
+                  {name(listed)}
                 </Typography>
-                <Chip size="small" label={status.label} color={status.color} variant="outlined" sx={{ height: 18, fontSize: 10.5 }} />
+                <Button size="small" disabled={busy} aria-label={`Restore ${name(listed)}`} onClick={() => void act("restore", { tab: listed.id })}>
+                  Restore
+                </Button>
               </Box>
-              <IconButton
-                size="small"
-                aria-label={`Open ${changeLabel(change)} in a new tab`}
-                disabled={busy}
-                onClick={() => attempt("open", { tip: change.id, from: tab?.id })}
-                sx={{ color: "#9097A1" }}
-              >
-                <SvgIcon sx={{ fontSize: 16 }}>
-                  <path d={ICON_BRANCH} />
-                </SvgIcon>
-              </IconButton>
-            </Box>
-          );
-        })}
-      </Section>
+            ))}
+        </Section>
+      )}
+
+      <Dialog open={renaming !== null} onClose={() => setRenaming(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Rename branch</DialogTitle>
+        <DialogContent sx={{ pt: "8px !important" }}>
+          <TextField autoFocus fullWidth label="Branch name" value={title} onChange={(event) => setTitle(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void rename(); }} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRenaming(null)}>Cancel</Button>
+          <Button variant="contained" disabled={title.trim() === ""} onClick={() => void rename()}>
+            Rename
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

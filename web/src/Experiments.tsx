@@ -1,8 +1,9 @@
 import type {Schema} from "./studio";
 import { useState } from "react";
-import { Box, Button, Chip, MenuItem, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, MenuItem, TextField, Typography } from "@mui/material";
 import { type Change, type FieldError, type Json, type StudioProps, type Tab, fieldsOf } from "./studio";
 import { InputsEditor, Section, asRecord, messagesFor, problem } from "./EditFields";
+import { EvidenceCard, cardTitle } from "./EvidenceCard";
 import { RubricEditor } from "./RubricEditor";
 import { SeedEditor } from "./SeedEditor";
 import { mono, panel, quiet } from "./theme";
@@ -13,7 +14,6 @@ const COMPARATORS: [string, string][] = [["lt", "<"], ["le", "≤"], ["eq", "="]
 const RELATIVES: [string, string][] = [["", "Absolute"], ["difference", "Difference from baseline"], ["fractional_reduction", "Fractional reduction"], ["fractional_increase", "Fractional increase"]];
 const list = (value: unknown): Json[] => (Array.isArray(value) ? (value as unknown[]).map(asRecord) : []);
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
-const shown = (value: unknown): string => (value === undefined || value === null ? "unknown" : typeof value === "object" ? JSON.stringify(value) : String(value));
 
 function Select({ label, value, onChange, options, disabled, width = 200 }: { label: string; value: string; onChange: (value: string) => void; options: [string, string][]; disabled?: boolean; width?: number }) {
   return (
@@ -83,6 +83,11 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
   const pairKey = `${start}|${donor}`;
   const conflict = Boolean(donorChange && startChange && differ(criteria(startChange, records), criteria(donorChange, records)));
   const unresolved = conflict && resolvedFor !== pairKey;
+  // Continuing this branch's own tip would compete with its draft or other work; an earlier start or scratch branches instead.
+  const last=tab.entries?.at(-1);
+  const occupied = Boolean(tab.draft || tab.pending || tab.replying || (last && "search" in last && !last.adopted && !last.dismissed));
+  const continuing = (start || null) === tab.tip;
+  const blocked = continuing && occupied;
   const restart = (id: string, clearConditions: boolean) => {
     setBasis(basisOf(candidates.find((change) => change.id === id)));
     setResolvedFor(null);
@@ -149,6 +154,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
             {message}
           </Typography>
         ))}
+        {blocked && <Typography role="alert" color="warning.main" sx={quiet}>This branch has a draft or other work in progress. Start from an earlier change or from scratch to explore on a new branch.</Typography>}
       </Section>
 
       <Section title="Mandate">
@@ -238,7 +244,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
         </Box>
       )}
       <Box sx={{ display: "flex", gap: 1 }}>
-        <Button variant="contained" disabled={busy || unresolved || goal.trim() === "" || scope.trim() === "" || Boolean(donor && (!start || donor === start))} onClick={submit}>
+        <Button variant="contained" disabled={busy || blocked || unresolved || goal.trim() === "" || scope.trim() === "" || Boolean(donor && (!start || donor === start))} onClick={submit}>
           Start exploration
         </Button>
         {unresolved && <Typography sx={quiet}>Resolve the differing criteria first.</Typography>}
@@ -250,6 +256,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
   );
 }
 
+const shown = (value: unknown): string => (value === undefined || value === null ? "unknown" : typeof value === "object" ? JSON.stringify(value) : String(value));
 function Evidence({ evidence: e }: { evidence: Schema["Evidence"] }) {
   const label = e.summary?.id || e.question?.text || e.question?.id || "File citation";
   return (
@@ -271,17 +278,10 @@ const conditionText = (condition: Json): string => {
   return `${str(condition.summary_id)} ${op} ${shown(condition.threshold)}${condition.relative ? ` (${String(condition.relative).replace("_", " ")})` : ""}`;
 };
 
-function Report({ record, live, props }: { record: Schema["Report"]; live: Schema["OptimusActivity"] | undefined; props: Props }) {
-  const { act, busy, tab } = props;
+function Report({record}:{record:Schema["Report"]}) {
   const mandate = asRecord(record.mandate);
-  const tries = record.tries??[];
   const assessment = record.last_assessment;
   const conditions = list(mandate.conditions);
-  const ended = Boolean(record.ended_at);
-  const stopping = live?.state === "stopping";
-  const id = str(record.id);
-  const alternatives = Array.isArray(record.alternatives) ? (record.alternatives as unknown[]).map(str) : [];
-  const listedTries = new Set(tries.map((each) => str(each.change)));
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, pt: 1 }}>
       <details>
@@ -294,9 +294,7 @@ function Report({ record, live, props }: { record: Schema["Report"]; live: Schem
           {record.explanation ? ` — ${str(record.explanation)}` : ""}
         </Typography>
       )}
-      {list(record.interruptions).map((each, index) => (
-        <Typography key={index} color="warning.main" sx={quiet}>{`Interrupted: ${shown(each.reason ?? each.message ?? each)}`}</Typography>
-      ))}
+      {record.interruptions?.map((item,index)=><Typography key={index} color="warning.main">Interrupted · {shown(item)}</Typography>)}
       <Typography sx={quiet}>{`Scope: ${str(mandate.scope)}`}</Typography>
       {Boolean(mandate.objective) && <Typography sx={quiet}>{`Objective: ${str(asRecord(mandate.objective).sense)} ${str(asRecord(mandate.objective).summary_id)}`}</Typography>}
       {conditions.map((condition, index) => (
@@ -310,42 +308,6 @@ function Report({ record, live, props }: { record: Schema["Report"]; live: Schem
           ))}
         </Box>
       )}
-      {tries.map((each) => (
-        <Box key={String(each.number)} sx={{ p: 1, border: 1, borderColor: "divider", borderRadius: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
-          <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-            <Typography sx={{ fontWeight: 600 }}>{`Try ${String(each.number)}`}</Typography>
-            <Chip size="small" label={str(each.outcome) || "underway"} />
-            {each.basis && <Typography sx={quiet}>{`from ${str(each.basis)}`}</Typography>}
-            <Box sx={{ flex: 1 }} />
-            {each.change && (
-              <>
-                <Button size="small" color="inherit" disabled={busy} onClick={() => act("open", { tip: str(each.change), from: tab.id })}>
-                  {`Open ${str(each.change)}`}
-                </Button>
-                {(each.outcome === "completed" || alternatives.includes(str(each.change))) && (
-                  <Button size="small" variant="outlined" disabled={busy} onClick={() => act("apply", { change: str(each.change), tab: tab.id })}>
-                    Apply
-                  </Button>
-                )}
-              </>
-            )}
-          </Box>
-          <Typography sx={{ whiteSpace: "pre-wrap" }}>{shown(each.prescription)}</Typography>
-          {each.change && <details><summary>Actual changes and evidence</summary><Box component="pre" sx={{...mono,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify({diff:props.state.changes.find(c=>c.id===each.change)?.diff,runs:each.runs,observations:each.observations,assessments:each.assessments},null,2)}</Box></details>}
-          {each.reason && <Typography sx={quiet}>{`Why: ${str(each.reason)}`}</Typography>}
-          {each.lesson && <Typography sx={quiet}>{`Lesson: ${str(each.lesson)}`}</Typography>}
-          {each.assessments?.at(-1)?.lesson && each.assessments.at(-1)?.lesson !== each.lesson &&
-            <Typography sx={quiet}>Latest lesson · {each.assessments.at(-1)?.lesson}</Typography>}
-          {each.assessments?.at(-1)?.evidence?.map((evidence, index) => (
-            <Evidence key={index} evidence={evidence} />
-          ))}
-          {list(each.diagnostics).map((diagnostic, index) => (
-            <Typography key={index} color="error" variant="caption">
-              {shown(diagnostic.message ?? diagnostic)}
-            </Typography>
-          ))}
-        </Box>
-      ))}
       {record.attainment && <Typography variant="subtitle2">Target met on try {record.attainment.try_number} · {record.attainment.assessment.at}</Typography>}
       {assessment?.at && (
         <Box>
@@ -359,141 +321,170 @@ function Report({ record, live, props }: { record: Schema["Report"]; live: Schem
           {assessment.rationale && <Typography sx={quiet}>{str(assessment.rationale)}</Typography>}
         </Box>
       )}
-      {alternatives.length > 0 && (
-        <Box>
-          <Typography variant="subtitle2">Completed alternatives</Typography>
-          {alternatives.map((change) => (
-            <Box key={change} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-              <Typography sx={mono}>{change}</Typography>
-              <Button size="small" color="inherit" disabled={busy} onClick={() => act("open", { tip: change, from: tab.id })}>
-                {`Open ${change}`}
-              </Button>
-              {!listedTries.has(change) && (
-                <Button size="small" variant="outlined" disabled={busy} onClick={() => act("apply", { change, tab: tab.id })}>
-                  {`Apply ${change}`}
-                </Button>
-              )}
-            </Box>
-          ))}
-        </Box>
-      )}
       {Array.isArray(record.limitations) && record.limitations.length > 0 && <Typography sx={quiet}>{`Limitations: ${(record.limitations as unknown[]).map(shown).join("; ")}`}</Typography>}
       {record.usage && <Typography sx={{ ...quiet, ...mono }}>{`Usage: ${shown(record.usage)}`}</Typography>}
-      <Box sx={{ display: "flex", gap: 1 }}>
-        {!ended && live && (
-          <Button size="small" color="warning" variant="outlined" disabled={stopping} onClick={() => act("stop_search", { id })}>
-            {stopping ? "Stopping…" : "Stop"}
-          </Button>
-        )}
-
-        {(ended || !live) && (
-          <Button size="small" color="inherit" disabled={busy} onClick={() => act("dismiss", { id })}>
-            Dismiss
-          </Button>
-        )}
-      </Box>
     </Box>
   );
 }
 
-/** T6: delegated explorations for this tab, collapsed to a single line unless opened. */
-export function Experiments(props: Props) {
-  const { state } = props;
-  const optimus = state.optimus;
-  const [open, setOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [shownId, setShownId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const attempt: Props["act"] = async (action,args) => {
-    setActionError(null);
+function TrialDetails({each}:{each:Schema["Try"]}) {
+  return <Box>
+    <Typography variant="caption">{each.outcome ?? "Underway"}{each.basis ? " · from "+each.basis : ""}</Typography>
+          <Typography sx={{ whiteSpace: "pre-wrap" }}>{shown(each.prescription)}</Typography>
+          {each.reason && <Typography sx={quiet}>{`Why: ${str(each.reason)}`}</Typography>}
+          {each.lesson && <Typography sx={quiet}>{`Lesson: ${str(each.lesson)}`}</Typography>}
+          {each.assessments?.at(-1)?.lesson && each.assessments.at(-1)?.lesson !== each.lesson &&
+            <Typography sx={quiet}>Latest lesson · {each.assessments.at(-1)?.lesson}</Typography>}
+          {each.assessments?.at(-1)?.evidence?.map((evidence, index) => (
+            <Evidence key={index} evidence={evidence} />
+          ))}
+          {list(each.diagnostics).map((diagnostic, index) => (
+            <Typography key={index} color="error" variant="caption">
+              {shown(diagnostic.message ?? diagnostic)}
+            </Typography>
+          ))}
+  </Box>;
+}
+
+/** One try of a group: its change with the ordinary evidence card, adoption and a way to locate it. */
+function GroupTryRow({ props, group, number, id, onLocate }: { props: Props; group: Schema["ExplorationGroup"]; number: number; id: string; onLocate: () => void }) {
+  const { state, act, busy, tab } = props;
+  const change = state.changes.find((each) => each.id === id);
+  const chosen = group.adopted === id;
+  const trial = state.optimus?.records.find(record=>record.id===group.search)?.tries?.find(each=>each.number===number);
+  const live = state.optimus?.activity?.some(item=>item.id===group.search);
+  const [open, setOpen] = useState(chosen);
+  const [failure, setFailure] = useState<string | null>(null);
+  const perform = async (action: "adopt" | "open") => {
+    setFailure(null);
     try {
-      await props.act(action,args);
+      if (action === "adopt") await act("adopt", { id: group.search, tab: tab.id, change: id });
+      else await act("open", { tip: id, from: tab.id });
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Exploration action failed.");
+      setFailure(error instanceof Error ? error.message : "The action failed.");
     }
   };
-  if (!optimus) return null;
-
-  const records = optimus.records;
-  const activity = optimus.activity??[];
-  const listed = optimus.list;
-  const liveKnown = Array.isArray(optimus.activity);
-  const liveFor = (id: string) => activity.find((each) => each.id === id);
-  const running = activity.length;
-  const hidden = new Set(Array.isArray(optimus.dismissed) ? (optimus.dismissed as unknown[]).map(str) : []);
-  const rows = listed.filter((row) => !hidden.has(str(row.id))).map((row) => records.find((r) => r.id === row.id) ?? row);
-  const dismissedRows = listed.filter((row) => hidden.has(str(row.id))).map((row) => records.find((r) => r.id === row.id) ?? row);
-  const problemText = typeof optimus.error === "string" ? optimus.error : null;
-
   return (
-    <Box component="section" aria-label="Explorations" sx={{ ...panel, display: "flex", flexDirection: "column", gap: 1, py: 1.25 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <Button color="inherit" size="small" onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? "▾" : "▸"} Explorations
-        </Button>
-        <Typography sx={quiet}>{rows.length === 0 ? "None yet" : `${rows.length} shown${liveKnown ? `, ${running} running` : ", live status unknown"}`}</Typography>
+    <Box tabIndex={-1} id={`change-${id}`} sx={{ p: 1, border: 1, borderColor: chosen ? "primary.main" : "divider", borderRadius: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
+      <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+        <Typography sx={{ fontWeight: 600 }}>{`Try ${number}`}</Typography>
+        {chosen && <Chip size="small" color="primary" label="Adopted" />}
+        <Typography sx={quiet}>{change ? cardTitle(change) : id}</Typography>
         <Box sx={{ flex: 1 }} />
-        {!creating && optimus.description && (
-          <Button size="small" variant="outlined" color="inherit" disabled={props.busy} onClick={() => { setOpen(true); setCreating(true); }}>
-            New exploration
+        {change && (
+          <Button size="small" color="inherit" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? `Hide details of try ${number}` : `Show details of try ${number}`}
+          </Button>
+        )}
+        <Button size="small" color="inherit" disabled={busy || !change?.eligible} onClick={() => perform("open")}>
+          {`New branch from try ${number}`}
+        </Button>
+        <Button size="small" color="inherit" onClick={onLocate}>{`Locate try ${number}`}</Button>
+        {!live && group.finished && !group.adopted && !group.dismissed && change?.eligible && change.outcome === "completed" && (
+          <Button size="small" variant="outlined" disabled={busy} onClick={() => perform("adopt")}>
+            {`Adopt try ${number}`}
           </Button>
         )}
       </Box>
-      {actionError && <Typography role="alert" color="error">{actionError}</Typography>}
+      {failure && <Typography role="alert" color="error" variant="caption">{failure}</Typography>}
+      {trial && <TrialDetails each={trial}/>}
+      {!change && <Typography sx={quiet}>This change is not listed yet. Its details appear when it is.</Typography>}
+      {change && open && <EvidenceCard state={state} act={act} busy={busy} saveDraft={props.saveDraft} change={change} tab={tab} />}
+    </Box>
+  );
+}
+
+/** One exploration group inline in its branch: tries oldest first, collapsed to the choice once adopted or dismissed. */
+export function ExplorationCard({ state, act, busy, saveDraft, tab, group, target, onJump }: Props & { target?: string | null; group: Schema["ExplorationGroup"]; onJump: (id: string) => void }) {
+  const decided = Boolean(group.adopted) || group.dismissed;
+  const [showAll, setExpanded] = useState(false);
+  const expanded = !decided || showAll;
+  if (!expanded && target && group.tries.some(each => each.change === target)) setExpanded(true);
+  const [failure, setFailure] = useState<string | null>(null);
+  const live = state.optimus?.activity?.find((each) => each.id === group.search);
+  const report = state.optimus?.records.find((each) => each.id === group.search);
+  const stopping = live?.state === "stopping";
+  const props: Props = { state, act, busy, saveDraft, tab };
+  const visible = expanded ? group.tries : group.tries.filter((each) => each.change === group.adopted);
+  const decide = async (action: "dismiss" | "stop_search") => {
+    setFailure(null);
+    try {
+      if (action === "dismiss") await act("dismiss", { id: group.search, tab: tab.id });
+      else await act("stop_search", { id: group.search });
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "The action failed.");
+    }
+  };
+  const locate = (id: string) => {
+    setExpanded(true);
+    onJump(id);
+  };
+  const adopted = group.tries.find((each) => each.change === group.adopted);
+  const count = `${group.tries.length} ${group.tries.length === 1 ? "try" : "tries"}`;
+  return (
+    <Box component="section" aria-label={`Exploration ${group.search}`} sx={{ ...panel, display: "flex", flexDirection: "column", gap: 1, py: 1.25 }}>
+      <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+        <Typography sx={{ fontWeight: 600 }}>{report?.mandate.goal || `Exploration ${group.search}`}</Typography>
+        {live && <Chip size="small" color="primary" label={`${str(live.state)}${live.phase ? ` · ${str(live.phase)}` : ""}`} />}
+        <Chip size="small" variant="outlined" label={group.dismissed ? "Dismissed" : adopted ? `Adopted try ${adopted.number}` : group.adopted ? "Adopted" : group.finished ? "Choose a result" : "Awaiting completion"} />
+        <Typography sx={quiet}>{count}</Typography>
+        <Box sx={{ flex: 1 }} />
+        {decided && (
+          <Button size="small" color="inherit" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Collapse" : `Show ${count}`}
+          </Button>
+        )}
+        {live && !stopping && (
+          <Button size="small" color="warning" variant="outlined" onClick={() => decide("stop_search")}>Stop</Button>
+        )}
+        {stopping && <Button size="small" color="warning" variant="outlined" disabled>Stopping…</Button>}
+        {!decided && !live && group.finished && (
+          <Button size="small" color="inherit" disabled={busy} onClick={() => decide("dismiss")}>Dismiss</Button>
+        )}
+      </Box>
+      {failure && <Typography role="alert" color="error" variant="caption">{failure}</Typography>}
+      {group.dismissed && !expanded && <Typography sx={quiet}>Dismissed. Work continues from the basis before this search. The tries stay inspectable.</Typography>}
+      {group.dismissed && !expanded && group.tries.map((each) => (
+        <Button key={each.change} size="small" color="inherit" sx={{ alignSelf: "flex-start" }} onClick={() => locate(each.change)}>{`Try ${each.number} · ${each.change}`}</Button>
+      ))}
+      {group.adopted && !adopted && !expanded && <Typography sx={quiet}>{`Adopted ${group.adopted}`}</Typography>}
+      {report && expanded && <Report record={report}/>}
+      {expanded && report?.tries?.filter(each=>!each.change).map(each=>
+        <Box key={each.number}><Typography>Try {each.number}</Typography><TrialDetails each={each}/></Box>
+      )}
+      {!report && <Typography sx={quiet}>Report detail is unavailable until Optimus can be read again.</Typography>}
+      {visible.map((each) => (
+        <GroupTryRow key={each.change} props={props} group={group} number={each.number} id={each.change} onLocate={() => locate(each.change)} />
+      ))}
+      {group.follow_up && <Typography sx={quiet}>{`Continued as ${group.follow_up}`}</Typography>}
+    </Box>
+  );
+}
+
+/** T6: a compact Explore launcher. Searches themselves appear inline in their branch as exploration cards. */
+export function Experiments(props: Props) {
+  const optimus = props.state.optimus;
+  const [creating, setCreating] = useState(false);
+  if (!optimus) return null;
+  const problemText = typeof optimus.error === "string" ? optimus.error : null;
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       {problemText && (
-        <Typography role="alert" color="warning.main" sx={quiet}>
-          {optimus.stale ? `Showing the last known explorations; they may be out of date. ${problemText}` : problemText}
-        </Typography>
+        <Alert severity="warning">{optimus.stale ? `Showing the last known explorations; they may be out of date. ${problemText}` : problemText}</Alert>
       )}
-      {open && creating && <MandateForm {...props} onDone={() => setCreating(false)} />}
-      {open &&
-        !creating &&
-        rows.map((row) => {
-          const id = str(row.id);
-          const mandate = asRecord(row.mandate);
-          const live = liveFor(id);
-          const status = live ? `${str(live.state)}${live.phase ? ` · ${str(live.phase)}` : ""}${live.try_number ? ` · try ${shown(live.try_number)}` : ""}` : row.stop_reason ? str(row.stop_reason) : liveKnown ? (row.ended_at ? "ended" : "not running") : "unknown";
-          const tries = list(row.tries).length || Number(asRecord(row.progress).tries ?? 0);
-          const expanded = shownId === id;
-          return (
-            <Box key={id} sx={{ borderTop: 1, borderColor: "divider", pt: 1 }}>
-              <Box
-                role="button"
-                tabIndex={0}
-                aria-expanded={expanded}
-                sx={{ display: "flex", gap: 1, alignItems: "center", cursor: "pointer" }}
-                onClick={() => setShownId(expanded ? null : id)}
-                onKeyDown={(event:React.KeyboardEvent) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setShownId(expanded ? null : id);
-                  }
-                }}
-              >
-                <Typography sx={{ flex: 1, fontWeight: 600 }}>{str(mandate.goal) || str(row.goal) || id}</Typography>
-                <Chip size="small" color={live ? "primary" : "default"} label={status} />
-                {Boolean(row.verdict) && <Chip size="small" variant="outlined" label={str(row.verdict)} />}
-                <Typography sx={quiet}>{`${tries} ${tries === 1 ? "try" : "tries"}`}</Typography>
-              </Box>
-              {expanded && records.filter(each=>each.id===id).map(report=><Report key={report.id} record={report} live={live} props={{...props,act:attempt}} />)}
-              {expanded && !records.some((each) => each.id === id) && <Typography sx={quiet}>Report unavailable until Optimus can be read again.</Typography>}
-            </Box>
-          );
-        })}
-      {open && !creating && dismissedRows.length > 0 && (
-        <Box sx={{ borderTop: 1, borderColor: "divider", pt: 1 }}>
-          <Typography sx={quiet}>{`${dismissedRows.length} dismissed`}</Typography>
-          {dismissedRows.map((row) => (
-            <Box key={str(row.id)} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-              <Typography sx={{ flex: 1 }}>{str(asRecord(row.mandate).goal) || str(row.goal) || str(row.id)}</Typography>
-              <Button size="small" color="inherit" onClick={() => attempt("reveal", { id: str(row.id) })}>
-                {`Show ${str(row.id)}`}
-              </Button>
-            </Box>
-          ))}
+      {creating ? (
+        <Box sx={{ ...panel, py: 1.25 }}>
+          <MandateForm {...props} onDone={() => setCreating(false)} />
         </Box>
+      ) : (
+        optimus.description && (
+          <Box>
+            <Button size="small" variant="outlined" color="inherit" disabled={props.busy} onClick={() => setCreating(true)}>
+              Explore
+            </Button>
+          </Box>
+        )
       )}
-      {open && !creating && rows.length === 0 && <Typography sx={quiet}>Delegate a bounded exploration. Nothing starts until you approve its mandate.</Typography>}
     </Box>
   );
 }

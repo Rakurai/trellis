@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { act as flush, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Experiments } from "./Experiments";
+import { ExplorationCard, Experiments } from "./Experiments";
 import { type Schema, type Change, type Json, type StudioState, type Tab, type Upload, upload } from "./studio";
 
 vi.mock("./studio", async (original) => ({ ...(await original<typeof import("./studio")>()), upload: vi.fn() }));
@@ -18,7 +18,7 @@ const donorCondition = { type: "interpretive", text: "donor condition", referenc
 
 function setup(dismissed: string[], optimus: Json = {}) {
   const act = vi.fn().mockResolvedValue(undefined);
-  const tab: Tab = { id: "t1", title: "T", tip: "c1", pending: null, draft: null, replying: false };
+  const tab: Tab = { external: false, id: "t1", title: "T", tip: "c1", pending: null, draft: null, replying: false };
   const records = [report("r1", "c1", []), report("r2", "c2", [donorCondition]), report("r3", "c3", [])];
   const state: StudioState = {
     project: null, suggested_directory: "", adapters: [], description: { measurements: [] }, limits: {}, service: true, agent: true,
@@ -36,7 +36,7 @@ async function choose(user: ReturnType<typeof userEvent.setup>, label: string, o
 }
 
 async function openForm(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "New exploration" }));
+  await user.click(screen.getByRole("button", { name: "Explore" }));
   await user.type(screen.getByLabelText("Goal"), "g");
   await user.type(screen.getByLabelText("Scope (what may change)"), "s");
 }
@@ -75,24 +75,83 @@ it("requires a fresh choice when the donor changes", async () => {
   expect(mandate.conditions).toEqual([]);
 });
 
-it("lets Stop work while another action is busy and shows stale data with its error", async () => {
+const group = (over: Partial<Schema["ExplorationGroup"]> = {}): Schema["ExplorationGroup"] => ({
+  finished: true, search: "r1", start: "c1", tries: [{ number: 1, change: "c2" }, { number: 2, change: "c3" }], adopted: null, dismissed: false, follow_up: null, ...over,
+});
+
+function card(g: Schema["ExplorationGroup"], optimus: StudioState["optimus"] = null, busy = false) {
   const act = vi.fn().mockResolvedValue(undefined);
-  const tab: Tab = { id: "t1", title: "T", tip: null, pending: null, draft: null, replying: false };
-  const running: Schema["Report"] = { id: "r9",phase:"ready",accepted_at:"t", mandate: { context:"",samples:1,scope:"example",max_tries:1,goal: "running goal", conditions: [] }, tries: [] };
+  const onJump = vi.fn();
+  const tab: Tab = { external: false, id: "t1", title: "T", tip: "c1", pending: null, draft: null, replying: false };
   const state: StudioState = {
     project: null, suggested_directory: "", adapters: [], description: { measurements: [] }, limits: {}, service: true, agent: true,
-    errors: [], tabs: [tab], active: "t1", activity: [], workspaces: [], changes: [],
-    optimus: { description: {}, list: [{ id: "r9",goal:"running goal" }], records: [running], activity: [{ id: "r9", phase:"waiting",state: "running" }], dismissed: [], stale: true, error: "Optimus failed (exit 2, ref ab12cd34)." },
+    errors: [], tabs: [tab], active: "t1", activity: [], workspaces: [],
+    changes: [change("c1", "a"), { ...change("c2", "b"), outcome: "completed" }, { ...change("c3", "c"), outcome: "completed" }], optimus,
   };
-  const user = userEvent.setup();
-  render(<Experiments saveDraft={vi.fn()} state={state} act={act} busy={true} tab={tab} />);
-  expect(screen.getByRole("alert")).toHaveTextContent(/last known.*exit 2/);
-  await user.click(screen.getByRole("button", { name: /Explorations/ }));
-  const header = screen.getByRole("button", { name: /running goal/ });
-  header.focus();
-  await user.keyboard("{Enter}");
+  render(<ExplorationCard saveDraft={vi.fn()} state={state} act={act} busy={busy} tab={tab} group={g} onJump={onJump} />);
+  return { act, onJump, user: userEvent.setup() };
+}
+
+it("lists persisted tries oldest first and adopts under the group's search id without Optimus", async () => {
+  const { act, user } = card(group());
+  expect(Array.from(document.querySelectorAll('[id^="change-"]')).map((each) => each.id)).toEqual(["change-c2", "change-c3"]);
+  await user.click(screen.getByRole("button", { name: "Adopt try 1" }));
+  expect(act).toHaveBeenCalledWith("adopt", { id: "r1", tab: "t1", change: "c2" });
+});
+
+it("collapses an adopted group to the chosen try and can still locate the others", async () => {
+  const { user, onJump } = card(group({ adopted: "c2" }));
+  expect(document.getElementById("change-c2")).not.toBeNull();
+  expect(document.getElementById("change-c3")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Adopt try/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Show 2 tries" }));
+  await user.click(screen.getByRole("button", { name: "Locate try 2" }));
+  expect(onJump).toHaveBeenCalledWith("c3");
+});
+
+it("keeps a dismissed group inspectable through its summary and offers no second dismissal", async () => {
+  const { user, onJump, act } = card(group({ dismissed: true }));
+  expect(document.getElementById("change-c2")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: /Try 1 · c2/ }));
+  expect(document.getElementById("change-c2")).not.toBeNull();
+  expect(onJump).toHaveBeenCalledWith("c2");
+  expect(act).not.toHaveBeenCalled();
+});
+
+it("dismisses an undecided ended search under the group's search id", async () => {
+  const { act, user } = card(group());
+  await user.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(act).toHaveBeenCalledWith("dismiss", { id: "r1", tab: "t1" });
+});
+
+it("lets Stop work while another action is busy", async () => {
+  const optimus = { description: {}, list: [], records: [], activity: [{ id: "r1", phase: "waiting", state: "running" }], dismissed: [], stale: false, error: null } as StudioState["optimus"];
+  const { act, user } = card(group(), optimus, true);
   await user.click(screen.getByRole("button", { name: "Stop" }));
-  expect(act).toHaveBeenCalledWith("stop_search", { id: "r9" });
+  expect(act).toHaveBeenCalledWith("stop_search", { id: "r1" });
+});
+
+it("shows stale Optimus data with its error beside the launcher", () => {
+  setup([], { stale: true, error: "Optimus failed (exit 2, ref ab12cd34)." });
+  expect(screen.getByRole("alert")).toHaveTextContent(/last known.*exit 2/);
+});
+
+it("blocks continuing a branch that has a draft but allows branching from scratch", async () => {
+  const act = vi.fn().mockResolvedValue(undefined);
+  const tab: Tab = { external: false, id: "t1", title: "T", tip: "c1", pending: null, draft: { draft_id: "d", revision: 1 } as Tab["draft"], replying: false };
+  const state: StudioState = {
+    project: null, suggested_directory: "", adapters: [], description: { measurements: [] }, limits: {}, service: true, agent: true,
+    errors: [], tabs: [tab], active: "t1", activity: [], workspaces: [], changes: [change("c1", "a")],
+    optimus: { description: { defaults: {} }, list: [], records: [], activity: [], dismissed: [], stale: false, error: null },
+  };
+  render(<Experiments saveDraft={vi.fn()} state={state} act={act} busy={false} tab={tab} />);
+  const user = userEvent.setup();
+  await openForm(user);
+  expect(screen.getByRole("button", { name: "Start exploration" })).toBeDisabled();
+  await choose(user, "Start", "From scratch");
+  await user.click(screen.getByRole("button", { name: "Start exploration" }));
+  expect(act).toHaveBeenCalledWith("explore", expect.objectContaining({ tab: "t1", mandate: expect.objectContaining({ start: null }) }));
 });
 
 const stored: Upload = { name: "n.png", path: ".trellis/attachments/1/n.png", id: "1", media_type: "image/png", size: 1 };
@@ -129,4 +188,11 @@ it("keeps an upload that finishes while the basis is unchanged", async () => {
   await finish();
   await user.click(screen.getByRole("button", { name: "Start exploration" }));
   expect(act.mock.calls[0]?.[1].mandate.inputs).toEqual({ img: { location: "project", path: stored.path } });
+});
+
+it("keeps a just accepted group read-only when no activity snapshot has arrived",()=>{
+  card(group({finished:false}));
+  expect(screen.queryByRole("button",{name:"Dismiss"})).toBeNull();
+  expect(screen.queryByRole("button",{name:/Adopt try/})).toBeNull();
+  expect(screen.getByText("Awaiting completion")).toBeInTheDocument();
 });

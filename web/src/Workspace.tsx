@@ -1,41 +1,28 @@
 import {upload as storeFile, type Act} from "./studio";
-import { Experiments } from "./Experiments";
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, SvgIcon, TextField, Typography } from "@mui/material";
+import { ExplorationCard, Experiments } from "./Experiments";
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, useMediaQuery, IconButton, LinearProgress, SvgIcon, TextField, Typography } from "@mui/material";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Chooser } from "./Chooser";
-import { Conversation, hasUnsent } from "./Conversation";
+import { Chooser, ProjectDefaults } from "./Chooser";
+import { Conversation } from "./Conversation";
 import { DraftEditor } from "./DraftEditor";
 import { EvidenceCard } from "./EvidenceCard";
-import type { Change, StudioProps, Tab } from "./studio";
+import type { Change, Schema, StudioProps, Tab } from "./studio";
 import { ActivityPanel } from "./ActivityPanel";
-import { TabSidebar, changeLabel } from "./TabSidebar";
-import { quiet } from "./theme";
+import { TabSidebar, changeLabel, draftBasis } from "./TabSidebar";
+import { panel, quiet } from "./theme";
 import { Workspaces } from "./Workspaces";
 
-const COLLAPSED = 48;
 
-/** Where a tab is looking: a stack of focused changes (null is the tab's own lineage) with the position in it. */
-type Browse = { stack: (string | null)[]; at: number };
-const START: Browse = { stack: [null], at: 0 };
+const REGIONS: Record<string, string> = { Digit1: "region-branches", Digit2: "region-timeline", Digit3: "region-studio", Digit4: "region-activity" };
+/** Everything that leaves the branch or the draft first settles pending saves. */
+const SETTLES = ["select", "open", "close_project", "draft", "prepare", "send", "archive", "restore", "rename", "adopt", "dismiss", "explore"];
+const focusRing = { "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: "-2px" } } as const;
 
 const errorText = (error:unknown) => error instanceof Error ? error.message : "The Studio could not do that.";
+type Entry = NonNullable<Tab["entries"]>[number];
+const isChange = (entry: Entry): entry is Schema["BranchChange"] => "change" in entry;
 
-/** The change and its parents back to the root, newest first. */
-function chain(from: string | null | undefined, byId: Map<string, Change>): Change[] {
-  const out: Change[] = [];
-  const seen = new Set<string>();
-  let id = from ?? null;
-  while (id && !seen.has(id)) {
-    seen.add(id);
-    const change = byId.get(id);
-    if (!change) break;
-    out.push(change);
-    id = change.parent;
-  }
-  return out;
-}
-
-/** The Round 2 laptop layout: tabs and project browsing on the left, the active lineage in the middle, its conversation on the right. */
+/** The Round 2 laptop layout: branches on the left, the selected branch's own timeline in the middle, its conversation on the right. */
 type LoadingProps = Omit<StudioProps,"state"> & {state?:StudioProps["state"]; scope?:string|null};
 export function Workspace({state,scope,...props}: LoadingProps) {
   // Either channel can observe a switch first. Hide the old side until it catches up.
@@ -50,22 +37,30 @@ export function Workspace({state,scope,...props}: LoadingProps) {
 
 function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
   const tab: Tab | null = state?.tabs.find((listed) => listed.id === state.active) ?? state?.tabs[0] ?? null;
+  const narrow = useMediaQuery("(max-width: 1040px)");
+  const [drawer,setDrawer] = useState<"left"|"right"|null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
   const [showWorkspaces, setShowWorkspaces] = useState(false);
+  const [defaultsOpen,setDefaultsOpen]=useState(false);
   const [importing, setImporting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [browsing, setBrowsing] = useState<Record<string, Browse>>({});
+  const [target, setTarget] = useState<string | null>(null);
   const scrolls = useRef(new Map<string, number>());
   const scroller = useRef<HTMLDivElement | null>(null);
   const opened = useRef<string | null>(null);
 
   const byId = useMemo(() => new Map(state?.changes.map((change) => [change.id, change])), [state?.changes]);
-  const browse = (tab && browsing[tab.id]) || START;
-  const focus = browse.stack[browse.at] ?? null;
-  const focused = focus ? byId.get(focus) : undefined;
+  const entries = useMemo(() => tab?.entries ?? [], [tab?.entries]);
+  const inTab = useMemo(
+    () => new Set(entries.flatMap((entry) => (isChange(entry) ? [entry.change, ...entry.prior] : entry.tries.map((each) => each.change)))),
+    [entries],
+  );
+  const last = entries[entries.length - 1];
+  // An unresolved search holds the branch's next position.
+  const exploring = !!last && !isChange(last) && !last.adopted && !last.dismissed;
 
-  // An empty project needs somewhere to import into. Opening a tab commissions nothing.
+  // An empty project needs somewhere to import into. Opening a branch commissions nothing.
   const projectPath: string = state?.project?.path ?? "";
   useEffect(() => {
     if (state?.tabs.length === 0 && opened.current !== projectPath) {
@@ -74,50 +69,54 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
     }
   }, [state?.tabs.length, projectPath, act]);
 
-  const lineage = useMemo(() => {
-    if (focused) return chain(focused.id, byId);
-    if (!tab) return [];
-    return chain(tab.pending && byId.has(tab.pending) ? tab.pending : tab.tip, byId);
-  }, [focused, tab, byId]);
-  const inTab = useMemo(() => {
-    const path = focused ? chain(tab?.pending && byId.has(tab.pending) ? tab.pending : tab?.tip, byId) : lineage;
-    return new Set(path.map(change => change.id));
-  },[lineage,focused,tab,byId]);
-  const waiting = !focused && typeof tab?.pending === "string" && !byId.has(tab.pending);
-
-  const move = (update: (current: Browse) => Browse) => {
-    if (!tab) return;
-    setBrowsing((all) => ({ ...all, [tab.id]: update(all[tab.id] ?? START) }));
-  };
-  const open = (id: string) => move((current) => (current.stack[current.at] === id ? current : { stack: [...current.stack.slice(0, current.at + 1), id], at: current.at + 1 }));
-  const home = () => move((current) => (current.stack[current.at] === null ? current : { stack: [...current.stack.slice(0, current.at + 1), null], at: current.at + 1 }));
-  const back = () => move((current) => ({ ...current, at: Math.max(0, current.at - 1) }));
-  const forward = () => move((current) => ({ ...current, at: Math.min(current.stack.length - 1, current.at + 1) }));
-
-  // Each tab and view keeps its own reading position across polling and switching.
-  const scrollKey = `${tab?.id ?? ""}:${focus ?? ""}`;
+  // Each branch keeps its own reading position across polling and switching.
+  const tabId = tab?.id ?? "";
   useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = scrolls.current.get(scrollKey) ?? 0;
-  }, [scrollKey]);
+    if (scroller.current) scroller.current.scrollTop = scrolls.current.get(tabId) ?? 0;
+  }, [tabId]);
 
-  // Leaving a tab, the project or the draft must never lose typing, and must never strand unsent work.
+  // A jump waits for its card: the owning branch may still be arriving.
+  useEffect(() => {
+    const card = target ? document.getElementById(`change-${target}`) : null;
+    if (!card) return;
+    const frame=requestAnimationFrame(()=>{
+      card.scrollIntoView({ block: "start" });
+      card.focus({ preventScroll: true });
+      setTarget(null);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  }, [target, state]);
+
+  // Alt+1..4 move between branches, the timeline, Studio and activity without a pointer.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const region = event.altKey ? REGIONS[event.code] : undefined;
+      if (!region) return;
+      event.preventDefault();
+      if (narrow) setDrawer(region==="region-branches"?"left":region==="region-studio"?"right":null);
+      if (region === "region-branches") setSidebarOpen(true);
+      if (region === "region-studio") setConversationOpen(true);
+      requestAnimationFrame(()=>{
+      const element = document.getElementById(region);
+      (element?.matches("[tabindex]") ? element : element?.querySelector<HTMLElement>("button,input,textarea,a[href]"))?.focus();
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [narrow]);
+
+  // Leaving a branch, the project or the draft must never lose typing.
   const settleDraft = useRef<(() => Promise<boolean>) | null>(null);
   const register = useCallback((settle: (() => Promise<boolean>) | null) => { settleDraft.current = settle; }, []);
-  const tabs = state?.tabs;
   const guarded = useCallback<Act>(
     async (action,args) => {
-      if (["select","open","apply","close","close_project","draft","prepare","send"].includes(action) && !(await (settleDraft.current?.() ?? true))) {
+      if (SETTLES.includes(action) && !(await (settleDraft.current?.() ?? true))) {
         throw new Error("The draft could not be saved. Your edits are still here. Check the draft and try again.");
       }
-      if (action === "close") {
-        const closing = tabs?.find((listed) => args && "tab" in args && listed.id === args.tab);
-        if (closing && (closing.draft || hasUnsent(closing.id))) {
-          throw new Error(`${closing.title || "This tab"} has an unsent draft or message. Send, approve or cancel it before closing the tab.`);
-        }
-      }
       await act(action,args);
+      if (["open","select","restore","archive"].includes(action)) setDrawer(null);
     },
-    [act,tabs],
+    [act],
   );
   const attempt = useCallback<Act>(
     async (action,args) => {
@@ -130,84 +129,95 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
     },
     [guarded],
   );
+  // A card in view is scrolled to. Otherwise its owning branch, never a copy of it, is selected first.
+  const jump = useCallback((id: string) => {
+    setTarget(id);
+    if (!inTab.has(id)) {
+      void guarded("open", { tip: id }).catch((error: unknown) => { setProblem(errorText(error)); setTarget(null); });
+    }
+  }, [guarded, inTab]);
 
   const tool = useCallback<Act>(async (action,args)=>{
+    if(action==="open" && args && "tip" in args && typeof args.tip==="string" && !("from" in args)) {
+      jump(args.tip);
+      return;
+    }
     await guarded(action,args);
     if (action==="workspace") setShowWorkspaces(true);
     if (action==="prepare") setShowWorkspaces(false);
     if (["workspace","prepare","draft","submit"].includes(action)) scroller.current?.scrollTo({top:0});
-  },[guarded]);
+  },[guarded,jump]);
   if (!state) return <>
     <Box sx={{flex:1}}><LinearProgress/></Box>
     {scope && <ActivityPanel/>}
   </>;
   const draftOpen = !!tab?.draft;
-  // A change browsed from elsewhere is drafted in a new tab with it as the parent; the current tab and its draft stay untouched.
-  const fork = !!focused && focused.id !== tab?.tip;
-  const forkable = fork && focused?.eligible;
-  const canDraft = !!tab && !busy && (!focus || !!focused) && (fork ? forkable : !tab.pending && !draftOpen && !tab.replying);
+  const tip = tab?.tip ? byId.get(tab.tip) : undefined;
+  const tipName = tip ? changeLabel(tip) : tab?.tip;
+  const nextBasis=tab ? draftBasis(tab,tip) : null;
+  const next=nextBasis ? byId.get(nextBasis) : undefined;
+  const branchName = tab?.title || "this branch";
+  const canDraft = !!tab && !busy && !tab.pending && !draftOpen && !tab.replying && !exploring;
   const startDraft = (kind: "instruction" | "edits") => {
-    if (tab) void attempt("draft", fork && focused ? { tab: tab.id, kind, change: focused.id } : { tab: tab.id, kind });
+    if (tab) void tool("draft", { tab: tab.id, kind, change:tab.tip }).catch(error=>setProblem(errorText(error)));
   };
-  const destination = !fork
-    ? null
-    : forkable
-      ? `New change and Exact edit start from “${changeLabel(focused)}” (${focused.id}) in a new tab. Chat and any open draft stay with “${tab?.title || "Untitled tab"}”.`
-      : `${focused?.id} is unavailable as a basis. Go back to the tab lineage or browse a completed change.`;
-
+  const starting = typeof tab?.pending === "string" && !byId.has(tab.pending);
+  const basis = tab?.basis ? byId.get(tab.basis) : undefined;
 
   return (
     <>
-    <Box sx={{ flex:1,minHeight:0, display: "flex", overflow: "hidden", bgcolor: "#101114" }}>
+    <Box component="header" sx={{ display:"flex",alignItems:"center",gap:1,px:2,py:0.75,flexWrap:"wrap",bgcolor:"background.paper",borderBottom:1,borderColor:"divider" }}>
+      <Typography variant="h6">Trellis</Typography>
+      <Button size="small" aria-label="Projects" onClick={()=>void attempt("close_project")}>{state.project?.name} ▾</Button>
+      <Button size="small" onClick={()=>narrow ? setDrawer("left") : setSidebarOpen(!sidebarOpen)}>Branches</Button>
+      <Button size="small" onClick={()=>setDefaultsOpen(true)}>Defaults</Button>
+      <Button size="small" aria-pressed={showWorkspaces} onClick={()=>setShowWorkspaces(!showWorkspaces)}>Workspaces · {state.workspaces.length}</Button>
+      <Box sx={{flex:1}}/>
+      {state.comfyui?.status==="ready" && <Button size="small" href={state.comfyui.url} target="_blank" rel="noreferrer" color="success">Open ComfyUI</Button>}
+      <Button size="small" onClick={()=>narrow ? setDrawer("right") : setConversationOpen(!conversationOpen)}>Studio</Button>
+    </Box>
+    <Box sx={{ flex:1,minHeight:0, display: "flex", overflow: "hidden", bgcolor: "background.default" }}>
       <Side
-        label="Project sidebar"
+        id="region-branches"
+        label="Branches"
         component="nav"
-        open={sidebarOpen}
-        toggle={{ label: sidebarOpen ? "Collapse sidebar" : "Expand sidebar", onClick: () => setSidebarOpen(!sidebarOpen) }}
+        narrow={narrow} open={narrow ? drawer==="left" : sidebarOpen}
+        toggle={{ label: sidebarOpen ? "Collapse sidebar" : "Expand sidebar", onClick: () => narrow ? setDrawer(null) : setSidebarOpen(!sidebarOpen) }}
         edge="left"
-        width={272}
+        width={232}
         headerHeight={48}
         title={
           <Typography noWrap sx={{ fontSize: 14.5, fontWeight: 700 }}>
-            {state.project?.name}
+            Branch navigation
           </Typography>
         }
       >
-        <TabSidebar state={state} act={attempt} busy={busy} saveDraft={saveDraft} tab={tab} focus={focus} inTab={inTab} onBrowse={open} />
+        <TabSidebar state={state} act={attempt} busy={busy} saveDraft={saveDraft} tab={tab} />
       </Side>
 
-      <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, display: "flex", flexDirection: "column", bgcolor: "#16181C" }}>
-        <Box sx={{ flex: "none", minHeight: 56, px: 3, py: "10px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", borderBottom: "1px solid #23262C" }}>
-          <Button size="small" onClick={()=>void attempt("close_project")}>Projects</Button>
-          <Arrow label="Back" disabled={browse.at === 0} onClick={back} path="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
-          <Arrow label="Forward" disabled={browse.at >= browse.stack.length - 1} onClick={forward} path="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z" />
-          <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em", flex: 1, minWidth: 120 }}>
-            {tab?.title || state.project?.name}
-          </Typography>
-          {focus && (
-            <Button size="small" onClick={home}>
-              Back to tab lineage
-            </Button>
-          )}
+      <Box component="main" id="region-timeline" aria-label="Branch timeline" tabIndex={-1} sx={{ flex: "1 1 560px", minWidth: 0, display: "flex", flexDirection: "column", bgcolor: "background.default", ...focusRing }}>
+        <Box sx={{ flex: "none", minHeight: 56, px: 3, py: "10px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", borderBottom: 1, borderColor:"divider" }}>
+          <Box sx={{ flex: 1, minWidth: 120 }}>
+            <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em" }}>
+              {tab?.title || state.project?.name}
+            </Typography>
+            {tab && <Typography noWrap sx={quiet}>{exploring ? "Exploration in progress or awaiting a decision" : nextBasis ? `Based on “${next ? changeLabel(next) : nextBasis}”` : "No parent · new workflow"}</Typography>}
+          </Box>
           <Button size="small" variant="outlined" disabled={!tab || draftOpen || busy} onClick={() => setImporting(true)}>
             Import
           </Button>
-          <Button size="small" variant="contained" disabled={!canDraft} onClick={() => startDraft("instruction")}>
+          <Button size="small" variant="contained" aria-label={`New change on ${branchName}`} disabled={!canDraft} onClick={() => startDraft("instruction")}>
             New change
           </Button>
-          <Button size="small" variant="outlined" disabled={!canDraft} onClick={() => startDraft("edits")}>
+          <Button size="small" variant="outlined" aria-label={`Exact edit on ${branchName}`} disabled={!canDraft} onClick={() => startDraft("edits")}>
             Exact edit
           </Button>
-          <Button size="small" aria-pressed={showWorkspaces} onClick={() => setShowWorkspaces(!showWorkspaces)}>
-            {`Workspaces · ${state.workspaces.length}`}
+          <Button size="small" variant="outlined" aria-label={`New branch from ${tipName ?? "the tip"}`} disabled={!tab?.tip || busy} onClick={() => tab?.tip && void attempt("open", { tip: tab.tip, from: tab.id })}>
+            New branch
           </Button>
+          {draftOpen && <Button onClick={()=>document.getElementById("draft-slot")?.scrollIntoView()}>Return to draft</Button>}
         </Box>
 
-        {destination && (
-          <Alert severity={forkable ? "info" : "warning"} sx={{ m: 2, mb: 0 }}>
-            {destination}
-          </Alert>
-        )}
         {problem && (
           <Alert severity="error" onClose={() => setProblem(null)} sx={{ m: 2, mb: 0 }}>
             {problem}
@@ -228,63 +238,120 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
 
         <Box
           ref={scroller}
-          onScroll={(event) => scrolls.current.set(scrollKey, event.currentTarget.scrollTop)}
+          onScroll={(event) => scrolls.current.set(tabId, event.currentTarget.scrollTop)}
           sx={{ flex: 1, minHeight: 0, overflow: "auto", p: 2, display: "flex", flexDirection: "column", gap: 2 }}
         >
           {showWorkspaces && <Workspaces state={state} act={tool} busy={busy} saveDraft={saveDraft} />}
           {tab && <Experiments key={tab.id+"-search"} state={state} act={guarded} busy={busy} saveDraft={saveDraft} tab={tab} />}
-          {tab && draftOpen && <DraftEditor key={tab.draft?.draft_id} state={state} act={tool} busy={busy} saveDraft={saveDraft} tab={tab} register={register} />}
-          {focus && !focused && <Alert severity="info">That change is no longer listed.</Alert>}
-          {focused && (
-            <Typography sx={quiet}>Browsing from {focused.id}. This view is separate from the tab's own lineage.</Typography>
+          {tab && draftOpen && (
+            <DraftSlot key={tab.draft?.draft_id} tab={tab} state={state} onJump={jump}>
+              <DraftEditor state={state} act={tool} busy={busy} saveDraft={saveDraft} tab={tab} register={register} />
+            </DraftSlot>
           )}
-          {waiting && <Typography sx={quiet}>Accepted work is starting…</Typography>}
-          {tab &&
-            lineage.map((change) => (
-              <EvidenceCard key={change.id} state={state} act={tool} busy={busy} saveDraft={saveDraft} change={change} tab={tab} />
-            ))}
-          {tab && lineage.length === 0 && !waiting && !draftOpen && (
-            <Box sx={{ p: 4, textAlign: "center" }}>
-              <Typography sx={{ fontSize: 15, fontWeight: 600, mb: 0.5 }}>This tab has no changes yet</Typography>
-              <Typography sx={quiet}>Import a workflow, describe a change, or pick one from the project list.</Typography>
+          {starting && <Typography sx={quiet}>Accepted work is starting…</Typography>}
+          {tab && [...entries].reverse().map((entry) =>
+            isChange(entry) ? (
+              <Attempts key={entry.change} entry={entry} byId={byId} target={target}>
+                {(change) => (
+                  <Box id={`change-${change.id}`} tabIndex={-1} sx={focusRing}>
+                    <EvidenceCard state={state} act={tool} busy={busy} saveDraft={saveDraft} change={change} tab={tab} />
+                  </Box>
+                )}
+              </Attempts>
+            ) : (
+              <Box key={entry.search} id={`exploration-${entry.search}`}>
+                <ExplorationCard state={state} act={guarded} busy={busy} saveDraft={saveDraft} tab={tab} group={entry} target={target} onJump={jump} />
+              </Box>
+            ),
+          )}
+          {tab?.basis && (
+            <Box sx={{ ...panel, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+              <Typography sx={{ ...quiet, flex: 1 }}>{`This branch split from “${basis ? changeLabel(basis) : tab.basis}”. Earlier history stays with the branch that owns it.`}</Typography>
+              <Button size="small" onClick={() => tab.basis && jump(tab.basis)}>
+                {`View basis${basis ? `: ${changeLabel(basis)}` : ""}`}
+              </Button>
             </Box>
           )}
-          {!tab && <Typography sx={quiet}>Open a tab to begin.</Typography>}
+          {tab && !tab.basis && entries.length === 0 && !starting && !draftOpen && (
+            <Box sx={{ p: 4, textAlign: "center" }}>
+              <Typography sx={{ fontSize: 15, fontWeight: 600, mb: 0.5 }}>This branch has no changes yet</Typography>
+              <Button variant="outlined" onClick={()=>setImporting(true)}>Import workflow</Button>
+              <Button variant="contained" disabled={!canDraft} onClick={()=>startDraft("instruction")} sx={{m:1}}>Describe a workflow</Button>
+              <Typography sx={quiet}>Nothing starts until you approve a request.</Typography>
+            </Box>
+          )}
+          {!tab && <Typography sx={quiet}>Open a branch to begin.</Typography>}
         </Box>
       </Box>
 
       <Side
+        id="region-studio"
         label="Conversation"
         component="aside"
-        open={conversationOpen}
-        toggle={{ label: conversationOpen ? "Hide conversation" : "Show conversation", onClick: () => setConversationOpen(!conversationOpen) }}
+        narrow={narrow} open={narrow ? drawer==="right" : conversationOpen}
+        toggle={{ label: conversationOpen ? "Hide conversation" : "Show conversation", onClick: () => narrow ? setDrawer(null) : setConversationOpen(!conversationOpen) }}
         edge="right"
-        width={360}
+        width={300}
         headerHeight={56}
         title={
           <Typography component="h2" noWrap sx={{ fontWeight: 600, fontSize: 13.5 }}>
-            {tab?.title || "Conversation"}
+            {tab ? `Studio · ${branchName}${draftOpen ? " · editing its draft" : ""}` : "Studio"}
           </Typography>
         }
       >
         {tab ? <Conversation key={tab.id} state={state} act={guarded} busy={busy} saveDraft={saveDraft} tab={tab} /> : null}
       </Side>
 
+      {defaultsOpen && <ProjectDefaults state={state} act={guarded} busy={busy} onClose={()=>setDefaultsOpen(false)}/>}
       {importing && tab && <ImportDialog project={state.project?.path} tab={tab} act={guarded} onClose={() => setImporting(false)} />}
     </Box>
-    <ActivityPanel state={state} inTab={inTab} focus={focus} onBrowse={open}
-      onTab={id=>void attempt("select",{tab:id})} />
+    <Box id="region-activity" sx={{ display: "contents" }}>
+      <ActivityPanel state={state} inTab={inTab} focus={null} onBrowse={jump}
+        onTab={id=>void attempt("select",{tab:id})} />
+    </Box>
     </>
   );
 }
 
-function Arrow({ label, disabled, onClick, path }: { label: string; disabled: boolean; onClick: () => void; path: string }) {
+/** A branch change with its replaced attempts folded underneath. A jump to one of them opens the fold. */
+function Attempts({ entry, byId, target, children }: { entry: Schema["BranchChange"]; byId: Map<string, Change>; target: string | null; children: (change: Change) => ReactNode }) {
+  const [shown, setOpen] = useState(false);
+  // Opened during render so the jumped-to card is in the document before the jump looks for it.
+  if (!shown && target !== null && entry.prior.includes(target)) setOpen(true);
+  const change = byId.get(entry.change);
+  const prior = entry.prior.flatMap((id) => byId.get(id) ?? []);
   return (
-    <IconButton aria-label={label} size="small" disabled={disabled} onClick={onClick} sx={{ color: "#9097A1" }}>
-      <SvgIcon fontSize="small">
-        <path d={path} />
-      </SvgIcon>
-    </IconButton>
+    <>
+      {change ? children(change) : <Typography sx={quiet}>{`${entry.change} is no longer listed.`}</Typography>}
+      {prior.length > 0 && (
+        <Box sx={{ ml: 3, display: "flex", flexDirection: "column", gap: 1 }}>
+          <Button size="small" color="inherit" aria-expanded={shown} onClick={() => setOpen(!shown)} sx={{ alignSelf: "flex-start" }}>
+            {`${shown ? "Hide" : "Show"} prior attempts · ${prior.length}`}
+          </Button>
+          {shown && prior.map((each) => <Box key={each.id}>{children(each)}</Box>)}
+        </Box>
+      )}
+    </>
+  );
+}
+
+/** The draft at the next position: collapsible, and always naming the branch and the basis it extends. */
+function DraftSlot({ tab, state, onJump, children }: { tab: Tab; state: StudioProps["state"]; onJump: (id: string) => void; children: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  const basisId = tab.draft?.parent;
+  const basis = state.changes.find((change) => change.id === basisId);
+  return (
+    <Box id="draft-slot" component="section" aria-label="Draft" sx={{ ...panel, display: "flex", flexDirection: "column", gap: 1 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+        <Typography sx={{ flex: 1, fontSize: 13.5, fontWeight: 600 }}>
+          {`Draft on “${tab.title || "this branch"}” · basis ${basisId ? `“${basis ? changeLabel(basis) : basisId}”` : "none (a new workflow)"}`}
+        </Typography>
+        {basisId && <Button size="small" onClick={() => onJump(basisId)}>View basis</Button>}
+        <Button size="small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Collapse draft" : "Expand draft"}</Button>
+      </Box>
+      {/* Hidden rather than unmounted so edits and the pending save survive collapsing. */}
+      <Box sx={{ display: open ? "block" : "none" }}>{children}</Box>
+    </Box>
   );
 }
 
@@ -354,6 +421,8 @@ function ImportDialog({ project, tab, act, onClose }: Pick<StudioProps, "act"> &
 
 /** A collapsible column. Its toggle stays visible when the content is hidden. */
 function Side({
+  narrow,
+  id,
   label,
   component,
   open,
@@ -364,7 +433,9 @@ function Side({
   title,
   children,
 }: {
+  id: string;
   label: string;
+  narrow: boolean;
   component: "nav" | "aside";
   open: boolean;
   toggle: { label: string; onClick: () => void };
@@ -375,17 +446,20 @@ function Side({
   children: ReactNode;
 }) {
   const pointsLeft = open === (edge === "left");
-  return (
+  const content = (
     <Box
       component={component}
+      id={id}
+      tabIndex={-1}
       aria-label={label}
       sx={{
-        flex: `0 0 ${open ? width : COLLAPSED}px`,
+        ...focusRing,
+        flex: narrow ? 1 : `0 0 ${width}px`,
         minWidth: 0,
         display: "flex",
         flexDirection: "column",
-        bgcolor: "#131519",
-        [edge === "left" ? "borderRight" : "borderLeft"]: "1px solid #23262C",
+        bgcolor: "background.paper",
+        [edge === "left" ? "borderRight" : "borderLeft"]: 1, borderColor:"divider",
         overflow: "hidden",
       }}
     >
@@ -399,11 +473,11 @@ function Side({
           justifyContent: open ? "space-between" : "center",
           gap: 1,
           px: open ? "10px" : 0,
-          borderBottom: "1px solid #23262C",
+          borderBottom: 1, borderColor:"divider",
         }}
       >
         {open && <Box sx={{ minWidth: 0, flex: 1, px: edge === "left" ? "4px" : 0 }}>{title}</Box>}
-        <IconButton aria-label={toggle.label} aria-expanded={open} onClick={toggle.onClick} size="small" sx={{ color: "#9097A1" }}>
+        <IconButton aria-label={toggle.label} aria-expanded={open} onClick={toggle.onClick} size="small" sx={{ color: "text.secondary" }}>
           <SvgIcon fontSize="small">
             <path d={pointsLeft ? "M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" : "M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"} />
           </SvgIcon>
@@ -413,4 +487,7 @@ function Side({
       <Box sx={{ flex: 1, minHeight: 0, display: open ? "flex" : "none", flexDirection: "column", overflow: "auto" }}>{children}</Box>
     </Box>
   );
+  if (!narrow) return open ? content : null;
+  return <Drawer anchor={edge} open={open} onClose={toggle.onClick}
+    slotProps={{paper:{sx:{width, maxWidth:"95vw"}}}}>{content}</Drawer>;
 }
