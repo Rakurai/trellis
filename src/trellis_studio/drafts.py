@@ -314,6 +314,11 @@ class Drafts:
     async def review(self, draft: Json, source: Json, kind: str, preserve: bool = False) -> None:
         review = await self.client.prepare(self.project, source, draft["parent"])
         prior = draft.get("review", {})
+        if draft.get("workspace") and not review.get("handle"):
+            issues = review.get("unresolved", [])
+            reason = " ".join(issue["message"] for issue in issues) or "No usable capture."
+            recovery = "The previous review is retained." if prior else "Review the saved workflow or another preview."
+            raise InvalidAction(f"{reason} {recovery}")
         for key in ("controls", "inputs"):
             if preserve:
                 continue
@@ -330,47 +335,98 @@ class Drafts:
     async def refresh(self, tab: str, args: Json) -> None:
         """Re-capture the open reviewed draft, keeping its identity and advancing its revision."""
         prior = self.tabs.get(tab)["draft"]
-        if not prior or prior.get("source", {}).get("kind") not in ("import", "candidate"):
+        if not prior or not prior.get("review") or prior.get("source", {}).get("kind") not in ("import", "candidate"):
             raise InvalidAction("This draft has no reviewed capture to refresh.")
         _check(prior, args.get("draft_id"), args.get("revision"))
+        if tab in self.approving:
+            raise InvalidAction("The operator is approving this draft.")
         draft = dict(prior)
         source = {"path": args["path"]} if args.get("path") else draft["prepare_source"]
+        if workspace := draft.get("workspace"):
+            self._belongs(self._workspace(workspace), source.get("path"))
         await self.review(draft, source, draft["source"]["kind"])
-        # The service call awaited: a save or replacement may have landed meanwhile.
+        # The service call awaited: a save, replacement, approval or retirement may have landed meanwhile.
         current = self.tabs.get(tab)["draft"]
-        if not current or current.get("draft_id") != prior["draft_id"] or current.get("revision") != prior["revision"]:
+        try:
+            if (
+                not current
+                or current.get("draft_id") != prior["draft_id"]
+                or current.get("revision") != prior["revision"]
+                or tab in self.approving
+            ):
+                raise InvalidAction(SUPERSEDED)
+            if workspace:
+                self._workspace(workspace)
+        except InvalidAction:
             await self.release(draft)
-            raise InvalidAction(SUPERSEDED)
+            raise
         self.tabs.draft(tab, {**draft, "revision": prior["revision"] + 1})
         await self.release(prior)
+
+    def _workspace(self, identifier: str) -> Json:
+        """The workspace if it is still open to publication."""
+        item = next((w for w in self.workspaces.views() if w["id"] == identifier), None)
+        if item is None:
+            raise InvalidAction("Workspace is unavailable.")
+        if identifier in self.tabs.publications:
+            raise InvalidAction(
+                "This workspace was already published. Continue editing the published workflow instead."
+            )
+        return item
+
+    @staticmethod
+    def _belongs(item: Json, path: object) -> None:
+        workflow = item.get("path") if item.get("available") else None
+        if not path or (path != workflow and path not in item.get("previews", [])):
+            raise InvalidAction("Choose this workspace's saved workflow or one of its previews.")
 
     async def prepare(self, tab: str, args: Json) -> None:
         if args.get("draft_id") is not None or args.get("revision") is not None:
             return await self.refresh(tab, args)
-        view = self.tabs.get(tab)
-        prior = view["draft"] or {}
         workspace = args.get("workspace")
-        item = next((w for w in self.workspaces.views() if w["id"] == workspace), None)
-        if workspace and not item:
-            raise InvalidAction("Workspace is unavailable.")
+        item = self._workspace(workspace) if workspace else None
+        if item:
+            self._belongs(item, args["path"])
+            for view in self.tabs.views() + self.tabs.archived():
+                if (view["draft"] or {}).get("workspace") == workspace:
+                    raise InvalidAction(
+                        f"This workspace is under review on {view['title']}. Refresh or cancel that review first."
+                    )
         tip = item["parent"] if item else None
         draft = self.fresh(tip, "fix")
         if item:
-            rubric = copy.deepcopy(item["rubric"])
-            if tip == view["tip"] and not prior and not self.tabs.is_split(tab, tip):
-                # A workspace may predate later evaluations of its parent.
-                for kind in _SINGULAR:
-                    rows = rubric.setdefault(kind, [])
-                    known = {row["id"] for row in rows}
-                    rows.extend(q for q in draft["rubric"].get(kind, []) if q["id"] not in known)
-                protect(draft["rubric"], rubric)
-            draft.update(workspace=workspace, rubric=rubric)
+            draft.update(parent=tip, workspace=item["id"], rubric=copy.deepcopy(item["rubric"]))
+            draft["execution"] = execution(draft["execution"]["count"])
         else:
             draft["execution"] = None
         await self.review(draft, {"path": args["path"]}, "candidate" if item else "import")
-        if tip != view["tip"] or prior or view["pending"] or unresolved_search(view):
-            tab = self.tabs.open(tip, tab if tip else None)
-        self.tabs.draft(tab, self._stamp(draft))
+        try:
+            target = self._place(tab, tip, draft, item)
+        except InvalidAction:
+            await self.release(draft)
+            raise
+        self.tabs.draft(target, self._stamp(draft))
+
+    def _place(self, tab: str, tip: str | None, draft: Json, item: Json | None) -> str:
+        """Choose and select the branch for a captured draft from the state after the service call.
+
+        A workspace uses its own branch while that is still on its basis with nothing in its next position. Otherwise
+        a new branch opens at the basis, sharing the workspace branch's conversation: the copy is never rebased and a
+        concurrent draft is never replaced."""
+        candidate = (item or {}).get("tab") or tab
+        view = self.tabs.get(candidate)
+        if view["tip"] == tip and not (view["draft"] or view["pending"] or unresolved_search(view)):
+            if item and not self.tabs.is_split(candidate, tip):
+                # A workspace may predate later evaluations of its parent.
+                inherited = copy.deepcopy(effective(self.changes.get(tip or "", {})))
+                for kind in _SINGULAR:
+                    rows = draft["rubric"].setdefault(kind, [])
+                    known = {row["id"] for row in rows}
+                    rows.extend(q for q in inherited.get(kind, []) if q["id"] not in known)
+                protect(inherited, draft["rubric"])
+            self.tabs.restore(candidate)
+            return candidate
+        return self.tabs.open(tip, candidate if tip else None)
 
     async def edit(self, action: str, tab: str, args: Json) -> str | None:
         """Apply a draft action. Returns the accepted change id for a submission, else None."""
@@ -392,9 +448,18 @@ class Drafts:
         elif action == "save":
             draft = args["draft"]
             _check(current, draft.get("draft_id"), draft.get("revision"))
-            if draft.get("parent") != current.get("parent") or draft.get("retry_of") != current.get("retry_of"):
+            if (
+                draft.get("parent") != current.get("parent")
+                or draft.get("retry_of") != current.get("retry_of")
+                or draft.get("workspace") != current.get("workspace")
+            ):
                 raise InvalidAction("The draft basis changed. Open a new draft to use another workflow.")
-            if draft.get("review") != current.get("review"):
+            captured: tuple[str, ...] = (
+                ("review", "source", "reviewed_source") if current.get("review") else ("review",)
+            )
+            if current.get("workspace"):
+                captured += ("prepare_source",)
+            if any(not same(draft.get(key), current.get(key)) for key in captured):
                 raise InvalidAction("The reviewed capture changed. Reopen this draft before editing.")
             if not same(draft.get("lock"), current.get("lock")):
                 raise InvalidAction("The sample lock cannot be changed here. Start a replacement draft to unlock.")
@@ -416,6 +481,14 @@ class Drafts:
             raise InvalidAction(SUPERSEDED)
         if current.get("retry_of") and not self._retrying(tab, current):
             raise InvalidAction("This Retry no longer matches the failed workflow. Open a new draft.")
+        if workspace := current.get("workspace"):
+            if workspace in self.tabs.publications:
+                raise InvalidAction("This workspace was already published. Continue editing the published workflow.")
+            view = self.tabs.get(tab)
+            if view["pending"] or view["tip"] != current.get("parent") or unresolved_search(view):
+                raise InvalidAction(
+                    "This branch moved on since the review. Use New branch from here to publish on a separate branch."
+                )
         self._guard(tab, current)
         if found := objections(current):
             raise Refused(found)
@@ -461,6 +534,8 @@ class Drafts:
             _check(current, draft_id, revision)
             base = current
             saved = self._stamp({**current, **edit}, current["draft_id"], current["revision"] + 1)
+        if current and current.get("review") and not same(saved.get("source"), current.get("source")):
+            raise InvalidAction("Only an explicit refresh can replace a reviewed capture.")
         self._guard(tab, saved, current)
         held = self.tabs.held_undo(tab)
         if reply_id and held and held["reply_id"] == reply_id:

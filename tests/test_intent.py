@@ -130,7 +130,7 @@ def test_a_publication_must_run_fresh_with_its_original_rubric_and_shows_its_dif
 
     class Published(Workspaces):
         def views(self) -> list[Json]:
-            return [{"id": "w", "parent": "p", "rubric": {}}]
+            return [{"id": "w", "parent": "p", "rubric": {}, "path": "a.json", "available": True}]
 
         def rubric(self, workspace: str, rubric: Json) -> None:
             pass
@@ -154,6 +154,7 @@ def test_a_publication_must_run_fresh_with_its_original_rubric_and_shows_its_dif
         tab = drafts.tabs.active
         draft = stored(drafts, tab)
         assert draft["source"]["kind"] == "candidate" and draft["rubric"] == {}
+        operations.briefing({})
         shown = (await operations.read_artifact({})).content
         assert (shown["text"], shown["diff"]) == ("captured", [{"path": "n"}])
         for refused in (None, {**draft["execution"], "scoring": "none"}, {**draft["execution"], "scoring": {}}):
@@ -661,5 +662,58 @@ def test_fork_copies_an_ordinary_draft_and_moves_a_prepared_capture(tmp_path: Pa
         holders = [t["id"] for t in drafts.tabs.views() if (t["draft"] or {}).get("review", {}).get("handle") == "h1"]
         assert holders == [moved] and drafts.tabs.get(origin)["draft"] is None
         assert client.discarded == []
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("advanced", [True, False])
+def test_workspace_review_splits_from_original_basis_after_other_work(tmp_path: Path, advanced: bool) -> None:
+    class Copies(Workspaces):
+        def views(self) -> list[Json]:
+            return [{"id": "w", "parent": "b", "tab": own, "path": "w.json", "available": True, "rubric": {}}]
+
+    drafts, client, own = make(tmp_path, workspaces=Copies())
+    basis: Json = {
+        "id": "b",
+        "parent": None,
+        "eligible": True,
+        "artifact": True,
+        "outcome": "completed",
+        "submission": {"execution": {"inputs": {"image": "override"}}},
+    }
+    drafts.tabs.accepted(own, "b")
+    drafts.tabs.refresh([basis])
+    drafts.changes = {"b": basis}
+
+    async def scenario() -> None:
+        if advanced:
+            drafts.tabs.accepted(own, "c")
+            drafts.tabs.refresh([basis, {**basis, "id": "c", "parent": "b"}])
+        client.gate = asyncio.Event()
+        args = {"workspace": "w", "path": "w.json"}
+        task = asyncio.create_task(drafts.prepare(own, args))
+        await client.entered.wait()
+        if not advanced:
+            drafts.agent_save(own, {"context": "agent wrote this"}, None, None)
+        client.gate.set()
+        await task
+        split = drafts.tabs.active
+        assert split != own
+        shown = stored(drafts, split)
+        assert shown["parent"] == "b" and shown["execution"]["inputs"] == {}
+        if advanced:
+            assert drafts.tabs.get(own)["tip"] == "c"
+        else:
+            assert stored(drafts, own)["context"] == "agent wrote this"
+        for patch in (
+            {"workspace": "other"},
+            {"source": {"kind": "candidate", "handle": "stolen"}},
+            {"prepare_source": {"path": "elsewhere"}},
+        ):
+            with pytest.raises(InvalidAction):
+                await drafts.edit("save", split, {"draft": {**shown, **patch}})
+        drafts.tabs.close(split)
+        with pytest.raises(InvalidAction):
+            await drafts.prepare(own, args)
 
     asyncio.run(scenario())

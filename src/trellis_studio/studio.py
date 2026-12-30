@@ -174,6 +174,9 @@ class Studio:
         archived = self.tabs.archived()
         self.allowed = file_paths(changes)
         for workspace in workspaces:
+            workspace["published"] = self.tabs.publications.get(workspace["id"])
+            if workspace["available"]:
+                self.allowed.add(workspace["path"])
             self.allowed.update(workspace["previews"])
         for tab in tabs + archived:
             review = (tab["draft"] or {}).get("review") or {}
@@ -323,9 +326,25 @@ class Studio:
             case "stop":
                 await self.client.stop(self.project, args["id"])
             case "workspace":
-                return await self.workspaces.create(args["change"], effective(self.drafts.changes[args["change"]]))
+                basis = args["change"]
+                source = self.drafts.changes.get(basis)
+                if not source or not source.get("eligible"):
+                    raise InvalidAction("Choose a workflow with a retained artifact.")
+                identifier, limitations = await self.workspaces.copy(self.client, basis)
+                if self.tabs.get(tab)["tip"] != basis:
+                    tab = self.tabs.open(basis, tab)
+                self.tabs.claim_branch(tab)
+                self.workspaces.attach(identifier, basis, tab, limitations, effective(source))
+                return identifier
             case "remove_workspace":
-                self.workspaces.remove(args["workspace"])
+                workspace = args["workspace"]
+                if workspace in self.tabs.publications:
+                    raise InvalidAction("Published supporting files stay with the published workflow.")
+                if any(
+                    (t["draft"] or {}).get("workspace") == workspace for t in self.tabs.views() + self.tabs.archived()
+                ):
+                    raise InvalidAction("Finish or cancel the workspace review before removing this copy.")
+                self.workspaces.remove(workspace)
             case "send":
                 attachments = args.get("attachments", [])
                 pictures = resolve(self.snapshot, args.get("pictures", []))

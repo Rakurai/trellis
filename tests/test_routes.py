@@ -426,3 +426,150 @@ def test_agent_edit_is_labeled_after_undo_and_never_submits(tmp_path: Path, monk
         assert restored["draft"] is None and restored["undo"] is None
         assert restored["thread"]["entries"][-1]["edit_summary"] == undo["summary"]
         submit.assert_not_called()
+
+
+def workflow(root: Path, identifier: str, parent: str | None = None) -> None:
+    from project_support import change, write
+
+    change(root, identifier)
+    directory = root / "changes" / identifier
+    record = directory / "change.json"
+    data = json.loads(record.read_text())
+    data.update(parent=parent, artifact=f"changes/{identifier}/workflow.json")
+    data["submission"]["inputs"] = {"image": {"location": "external", "path": f"/{identifier}/photo.png"}}
+    write(record, data)
+    write(directory / "workflow.json", {})
+
+
+def reopen(browser: TestClient, project: str) -> Json:
+    assert browser.post("/api/action", json={"action": "close_project", "project": project}).is_success
+    result = browser.post("/api/action", json={"action": "open_project", "path": project})
+    assert result.is_success, result.text
+    cold: Json = browser.get("/api/state").json()
+    return cold
+
+
+def test_publish_an_earlier_preview_after_a_different_save(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "project.json").write_text(
+        '{"name":"trial","adapter":"synthetic","settings":{"workflows_dir":"wf","output_dir":"out"}}'
+    )
+    workflow(tmp_path, "c1")
+    initial = browser.get("/api/state").json()
+    project = initial["project"]["path"]
+    tab = initial["active"]
+
+    def send(action: str, **args: Any) -> Any:
+        return browser.post("/api/action", json={"action": action, "project": project, "tab": tab, **args})
+
+    def editable(root: str, change: str, destination: str) -> Json:
+        Path(destination).write_text(change)
+        return {}
+
+    monkeypatch.setattr(Client, "editable_copy", AsyncMock(side_effect=editable))
+    result = send("workspace", change="c1")
+    assert result.is_success, (initial["changes"], initial["errors"], result.text)
+    state = browser.get("/api/state").json()
+    (item,) = state["workspaces"]
+    assert state["active"] == item["tab"] == tab
+    preview = tmp_path / "out" / "Trellis" / item["id"] / "earlier.png"
+    preview.parent.mkdir(parents=True)
+    preview.write_bytes(b"preview")
+    canvas = Path(item["path"])
+    canvas.write_text("another save")
+    review = {
+        "handle": "captured",
+        "inputs": {"image": {"location": "external", "path": "/bound/photo.png"}},
+        "controls": {},
+    }
+    prepare = AsyncMock(return_value=review)
+    monkeypatch.setattr(Client, "prepare", prepare)
+    source = {"path": str(preview), "workspace": item["id"]}
+    response = send("prepare", **source)
+    assert response.is_success, response.text
+    prepare.assert_awaited_once_with(project, {"path": str(preview)}, "c1")
+    draft = browser.get("/api/state").json()["tabs"][0]["draft"]
+    prepare.return_value = {"handle": None, "unresolved": [{"field": "source.path", "message": "No prompt metadata"}]}
+    refused = send("prepare", path=str(preview), draft_id=draft["draft_id"], revision=draft["revision"])
+    assert refused.status_code == 422 and "previous review is retained" in refused.text
+    assert browser.get("/api/state").json()["tabs"][0]["draft"] == draft
+    canvas.write_text("later divergence")
+    approve = AsyncMock(return_value={"id": "c2"})
+    monkeypatch.setattr(Client, "change", approve)
+    accepted = send("submit", draft=draft)
+    assert accepted.is_success, accepted.text
+    assert approve.await_args
+    request = approve.await_args.args[1]
+    assert request["parent"] == "c1" and request["source"] == {"kind": "candidate", "handle": "captured"}
+    assert request["execution"]["scoring"] == "original" and request["inputs"] == review["inputs"]
+    workflow(tmp_path, "c2", "c1")
+    cold = reopen(browser, project)
+    (retired,) = cold["workspaces"]
+    assert retired["published"] == "c2" and retired["previews"] == [str(preview)]
+    assert cold["active"] == tab and cold["tabs"][0]["tip"] == "c2"
+    assert browser.get("/api/file", params={"path": str(canvas)}).content == b"later divergence"
+    assert send("prepare", **source).status_code == 422
+    assert send("workspace", change="c2").is_success
+    fresh, prior = browser.get("/api/state").json()["workspaces"]
+    assert prior == retired and fresh["tab"] == tab and Path(fresh["path"]).read_text() == "c2"
+
+
+@pytest.mark.parametrize(("decision", "basis"), [("adopt", "D"), ("dismiss", "B")])
+def test_exploration_preserves_the_decided_basis_and_single_followup_offline(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision: str, basis: str
+) -> None:
+    from project_support import AT
+    from trellis_studio.searches import Searches
+
+    workflow(tmp_path, "B")
+    state = browser.get("/api/state").json()
+    project = state["project"]["path"]
+    tab = state["active"]
+
+    def send(action: str, **args: Any) -> None:
+        result = browser.post("/api/action", json={"project": project, "tab": tab, "action": action, **args})
+        assert result.is_success, result.text
+
+    mandate = {"start": "B", "goal": "Kite", "scope": "Sky", "max_tries": 4, "rubric": state["changes"][0]["rubric"]}
+    monkeypatch.setattr(Searches, "act", AsyncMock(return_value="search"))
+    send("explore", mandate=mandate)
+    for parent, child in zip("BCD", "CDE", strict=True):
+        workflow(tmp_path, child, parent)
+    attempts = [{"number": n, "started_at": AT, "change": c} for n, c in enumerate("CDE", 1)]
+    attempts.append(
+        {
+            "number": 4,
+            "started_at": AT,
+            "outcome": "refused",
+            "diagnostics": [{"field": "inputs", "message": "missing"}],
+        }
+    )
+    report = {"id": "search", "accepted_at": AT, "ended_at": AT, "mandate": mandate, "tries": attempts}
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            Searches, "poll", lambda _: dict(description=None, list=[], activity=[], records=[report], dismissed=[])
+        )
+        assert (
+            browser.get("/api/state").json()["optimus"]["records"][0]["tries"][-1]["diagnostics"][0]["field"]
+            == "inputs"
+        )
+        send(decision, id="search", **({"change": "D"} if decision == "adopt" else {}))
+    send("draft", kind="instruction")
+    draft = browser.get("/api/state").json()["tabs"][0]["draft"]
+    assert draft["parent"] == basis and draft["inputs"]["image"]["path"] == f"/{basis}/photo.png"
+    draft["source"]["instruction"] = "Follow up"
+    send("save", draft=draft)
+    draft["revision"] += 1
+    monkeypatch.setattr(Client, "change", AsyncMock(return_value={"id": "F"}))
+    send("submit", draft=draft)
+    workflow(tmp_path, "F", basis)
+    browser.get("/api/state").raise_for_status()
+    send("open", tip=basis, **{"from": tab})
+    cold = reopen(browser, project)
+    assert cold["optimus"] is None
+    original, split = cold["tabs"]
+    assert original["id"] == tab and original["tip"] == "F"
+    assert split["tip"] == basis and not split["entries"]
+    _, group, followup = original["entries"]
+    assert group["follow_up"] == followup["change"] == "F"

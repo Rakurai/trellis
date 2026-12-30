@@ -5,6 +5,7 @@ import secrets
 from pathlib import Path
 from typing import Any
 
+from loam.client import Client
 from pydantic import BaseModel, ConfigDict
 
 from trellis_studio.atomic_file import write_bytes_atomically
@@ -19,6 +20,7 @@ class _Item(BaseModel):
 
     id: str
     parent: str | None = None
+    tab: str | None = None
     limitations: list[str] = []
     rubric: dict[str, Any] | None = None
 
@@ -115,19 +117,18 @@ class Workspaces:
                 {
                     "id": identifier,
                     "parent": item.get("parent"),
+                    "tab": item.get("tab"),
                     "path": str(path) if path is not None else "",
                     "limitations": [str(x) for x in item.get("limitations", [])],
                     "previews": self._previews(identifier),
                     "rubric": item.get("rubric") or {},
-                    "available": path is not None and path.is_file(),
+                    "available": path is not None and path.is_file() and not path.is_symlink(),
                 }
             )
         return result
 
-    async def create(self, change: str, rubric: dict[str, Any]) -> str:
-        """Write an editable copy of `change` into a fresh workflow file and record it."""
-        from loam.client import Client  # imported lazily: only creation needs the service
-
+    async def copy(self, client: Client, change: str) -> tuple[str, list[str]]:
+        """Write an editable copy of `change` into a fresh workflow file before committing any branch change."""
         items = self._load()
         taken = {item["id"] for item in items}
         identifier = f"{change}-{secrets.token_hex(3)}"
@@ -137,13 +138,16 @@ class Workspaces:
         if destination is None:
             raise WorkspaceError("The project has no workflows_dir setting.")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        returned = await Client().editable_copy(str(self.project), change, str(destination))
+        returned = await client.editable_copy(str(self.project), change, str(destination))
         limitations = _limitations(returned)
         if not destination.is_file():
             raise WorkspaceError("The editable copy was not written to the workspace location.")
-        items.append({"id": identifier, "parent": change, "limitations": limitations, "rubric": rubric})
+        return identifier, limitations
+
+    def attach(self, identifier: str, change: str, tab: str, limitations: list[str], rubric: dict[str, Any]) -> None:
+        items = self._load()
+        items.append(dict(id=identifier, parent=change, tab=tab, limitations=limitations, rubric=rubric))
         self._save(items)
-        return identifier
 
     def remove(self, identifier: str) -> None:
         """Forget a workspace. Its workflow and preview files stay where they are."""
