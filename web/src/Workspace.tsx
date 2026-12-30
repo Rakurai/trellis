@@ -1,3 +1,4 @@
+import { Experiments } from "./Experiments";
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, SvgIcon, TextField, Typography } from "@mui/material";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Chooser } from "./Chooser";
@@ -177,6 +178,7 @@ function Open({ state, act, busy }: StudioProps) {
           sx={{ flex: 1, minHeight: 0, overflow: "auto", p: 2, display: "flex", flexDirection: "column", gap: 2 }}
         >
           {showWorkspaces && <Workspaces state={state} act={act} busy={busy} />}
+          {tab && <Experiments key={tab.id+"-search"} state={state} act={act} busy={busy} tab={tab} />}
           {tab && draftOpen && <DraftEditor key={tab.id} state={state} act={act} busy={busy} tab={tab} />}
           {focus && !focused && <Alert severity="info">That change is no longer listed.</Alert>}
           {focused && (

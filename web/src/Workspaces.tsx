@@ -9,7 +9,7 @@ export function Workspaces({ state, act }: StudioProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const workspaces: Json[] = state.workspaces ?? [];
-  const url: string | undefined = state.project?.settings?.comfyui_url;
+  const url: string | undefined = state.project?.settings?.comfyui_url || "http://127.0.0.1:8188";
 
   const run = async (key: string, action: string, args: Json) => {
     setBusy(key);

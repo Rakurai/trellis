@@ -46,7 +46,7 @@ function basisOf(change: Change | undefined): Json {
 
 function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => void }) {
   const defaults = asRecord(asRecord(state.optimus).description?.defaults);
-  const candidates = state.changes.filter((change) => change.artifact);
+  const candidates = state.changes.filter((change) => change.eligible);
   const tip = candidates.find((change) => change.id === tab.tip);
   const [start, setStart] = useState<string>(tip?.id ?? "");
   const [donor, setDonor] = useState("");
@@ -62,6 +62,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
   const [objective, setObjective] = useState<Json>({ summary_id: "", sense: "minimize" });
   const [conditions, setConditions] = useState<Json[]>([]);
   const [errors, setErrors] = useState<FieldError[]>([]);
+  const donorChange = candidates.find(c=>c.id===donor);
   const startChange = candidates.find((change) => change.id === start);
   const summaries = list(asRecord(basis.rubric).summaries).map((summary) => str(summary.id));
   const summaryOptions: [string, string][] = summaries.map((id) => [id, id]);
@@ -132,6 +133,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
         </Box>
       </Section>
 
+      {donorChange && startChange && <Resolve recipient={startChange} donor={donorChange} reports={list(state.optimus?.records)} onResolve={(rubric,conditions)=>{set({rubric}); setConditions(conditions); setObjective({summary_id:"",sense:"minimize"});}} />}
       <Section title="Rubric" note="Questions and summaries the exploration scores each try with. Copied from the start.">
         <RubricEditor rubric={asRecord(basis.rubric)} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
       </Section>
@@ -185,7 +187,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
       {errors.length > 0 && (
         <Box>
           {errors.map((each) => (
-            <Typography key={each.field + each.message} color="error" variant="caption" display="block">
+            <Typography key={each.field + each.message} color="error" variant="caption" sx={{display:"block"}}>
               {each.field ? `${each.field} · ${each.message}` : each.message}
             </Typography>
           ))}
@@ -273,6 +275,7 @@ function Report({ record, live, props }: { record: Json; live: Json | undefined;
             )}
           </Box>
           <Typography sx={{ whiteSpace: "pre-wrap" }}>{shown(each.prescription)}</Typography>
+          {each.change && <details><summary>Actual changes and evidence</summary><Box component="pre" sx={{...mono,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify({diff:props.state.changes.find(c=>c.id===each.change)?.diff,runs:each.runs,observations:each.observations,assessments:each.assessments},null,2)}</Box></details>}
           {each.reason && <Typography sx={quiet}>{`Why: ${str(each.reason)}`}</Typography>}
           {each.lesson && <Typography sx={quiet}>{`Lesson: ${str(each.lesson)}`}</Typography>}
           {list(each.assessments).slice(-1).flatMap((a) => list(a.evidence)).map((evidence, index) => (
@@ -303,9 +306,7 @@ function Report({ record, live, props }: { record: Json; live: Json | undefined;
             {stopping ? "Stopping…" : "Stop"}
           </Button>
         )}
-        <Button size="small" color="inherit" disabled={busy} onClick={() => act("reveal", { id })}>
-          Reveal files
-        </Button>
+
         {(ended || !live) && (
           <Button size="small" color="inherit" disabled={busy} onClick={() => act("dismiss", { id })}>
             Dismiss
@@ -318,7 +319,7 @@ function Report({ record, live, props }: { record: Json; live: Json | undefined;
 
 /** T6: delegated explorations for this tab, collapsed to a single line unless opened. */
 export function Experiments(props: Props) {
-  const { state, tab } = props;
+  const { state } = props;
   const optimus = state.optimus as Json | null | undefined;
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -331,7 +332,7 @@ export function Experiments(props: Props) {
   const liveKnown = Array.isArray(optimus.activity);
   const liveFor = (id: string) => activity.find((each) => each.id === id);
   const running = activity.length;
-  const rows = records.length > 0 ? records : listed;
+  const rows = listed.map(row=>records.find(r=>r.id===row.id)??row);
 
   return (
     <Box component="section" aria-label="Explorations" sx={{ ...panel, display: "flex", flexDirection: "column", gap: 1, py: 1.25 }}>
@@ -366,11 +367,39 @@ export function Experiments(props: Props) {
                 <Typography sx={quiet}>{`${tries} ${tries === 1 ? "try" : "tries"}`}</Typography>
               </Box>
               {expanded && records.some((each) => each.id === id) && <Report record={row} live={live} props={props} />}
-              {expanded && !records.some((each) => each.id === id) && <Typography sx={quiet}>Report not available offline.</Typography>}
+              {expanded && !records.some((each) => each.id === id) && <Typography sx={quiet}><Button size="small" onClick={()=>props.act("reveal",{id})}>Show report</Button></Typography>}
             </Box>
           );
         })}
       {open && !creating && rows.length === 0 && <Typography sx={quiet}>Delegate a bounded exploration. Nothing starts until you approve its mandate.</Typography>}
     </Box>
   );
+}
+
+function Resolve({recipient,donor,reports,onResolve}:{recipient:Change;donor:Change;reports:Json[];onResolve:(rubric:Json,conditions:Json[])=>void}){
+ const criteria=(change:Change)=>{
+   const report=reports.find(r=>list(r.tries).some(t=>t.change===change.id));
+   return {rubric:change.rubric,conditions:list(report?.mandate?.conditions)};
+ };
+ const a=criteria(recipient),b=criteria(donor);
+ const keepBoth=()=>{
+   const names=new Set([...list(a.rubric.questions),...list(a.rubric.summaries)].map(q=>q.id));
+   const unique=(id:string)=>{let next=id;while(names.has(next))next="donor_"+next;names.add(next);return next;};
+   const questions=new Map(list(b.rubric.questions).map(q=>[q.id,unique(q.id)]));
+   const summaries=new Map(list(b.rubric.summaries).map(q=>[q.id,unique(q.id)]));
+   onResolve({
+     questions:[...list(a.rubric.questions),...list(b.rubric.questions).map(q=>({...q,id:questions.get(q.id)}))],
+     summaries:[...list(a.rubric.summaries),...list(b.rubric.summaries).map(q=>({...q,id:summaries.get(q.id),question:questions.get(q.question)}))]
+   },[...a.conditions,...b.conditions.map(c=>c.summary_id?{...c,summary_id:summaries.get(c.summary_id)}:c)]);
+ };
+ return <Section title="Resolve criteria" note="Choose which definitions to copy. Edit or remove individual questions and conditions below.">
+   <Box sx={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:1}}>
+     {[a,b].map((entry,i)=><Box key={i}>
+       <Button onClick={()=>onResolve(entry.rubric,entry.conditions)}>Use {i?"donor":"recipient"}</Button>
+       <Box component="pre" sx={{...mono,maxHeight:240,overflow:"auto"}}>{JSON.stringify(entry,null,2)}</Box>
+     </Box>)}
+   </Box>
+   <Button onClick={keepBoth}>Keep both with distinct names</Button>
+   <Button onClick={()=>onResolve({questions:[],summaries:[]},[])}>Drop both</Button>
+ </Section>;
 }

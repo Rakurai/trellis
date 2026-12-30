@@ -298,7 +298,7 @@ export function DraftEditor({ state, act, busy, tab }: StudioProps & { tab: Tab 
 
       <InputsEditor title="Inputs" note="Material for construction." inputs={asRecord(draft.inputs)} disabled={locked} errors={errors} prefix="inputs" onChange={(inputs) => update({ inputs })} />
 
-      <SeedEditor pending={pendingPolicies} controls={asRecord(draft.controls)} proposed={proposed} disabled={locked} errors={errors} onChange={(controls,path) => update({ controls, ...(path ? {confirmed:{...draft.confirmed,[path]:review?.handle}} : {}) })} />
+      <SeedEditor captured={handleNeeded} pending={pendingPolicies} controls={asRecord(draft.controls)} proposed={proposed} disabled={locked} errors={errors} onChange={(controls,path) => update({ controls, ...(path ? {confirmed:{...draft.confirmed,[path]:review?.handle}} : {}) })} />
 
       <Section title="Execution" note={kind === "import" ? "An import never executes." : kind === "candidate" ? "Publication runs the candidate fresh." : undefined}>
         <FormControlLabel

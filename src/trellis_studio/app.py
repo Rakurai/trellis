@@ -46,7 +46,7 @@ def create_app(
         problem = ""
         if studio and studio.root == path:
             return
-        new = Studio(path, client, None if config.missing else agent)
+        new = Studio(path, client, None if config.missing else agent, config.clo)
         if studio:
             await studio.close()
         studio = new

@@ -6,7 +6,7 @@ import { mono, quiet } from "./theme";
 const DEFAULT_POLICIES = ["fixed", "increment", "random"];
 
 /** Approved randomness choices: one row per source, with policy and start; frozen values are kept as proposed. */
-export function SeedEditor({ pending, controls, proposed, disabled, errors, onChange }: { pending?: Set<string>; controls: Json; proposed: Json; disabled: boolean; errors: FieldError[]; onChange: (controls: Json, path?:string) => void }) {
+export function SeedEditor({ captured, pending, controls, proposed, disabled, errors, onChange }: { captured?:boolean; pending?: Set<string>; controls: Json; proposed: Json; disabled: boolean; errors: FieldError[]; onChange: (controls: Json, path?:string) => void }) {
   const rows: Json[] = Array.isArray(controls.randomness) ? (controls.randomness as unknown[]).map(asRecord) : [];
   const frozen: unknown[] = Array.isArray(controls.frozen) ? (controls.frozen as unknown[]) : [];
   const sources: Json[] = Array.isArray(proposed.randomness) ? (proposed.randomness as unknown[]).map(asRecord) : [];
@@ -24,7 +24,7 @@ export function SeedEditor({ pending, controls, proposed, disabled, errors, onCh
       {rows.length === 0 && <Typography sx={quiet}>No randomness sources approved.</Typography>}
       {rows.map((row, index) => (
         <Box key={index} sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
-          <TextField size="small" label="Source path" value={String(row.path ?? "")} disabled={disabled} onChange={(event) => setRow(index, { path: event.target.value })} sx={{ flex: 1, minWidth: 220 }} slotProps={{ htmlInput: { style: { ...mono } } }} />
+          <TextField size="small" label="Source path" value={String(row.path ?? "")} disabled={disabled||captured} onChange={(event) => setRow(index, { path: event.target.value })} sx={{ flex: 1, minWidth: 220 }} slotProps={{ htmlInput: { style: { ...mono } } }} />
           <TextField select size="small" label="Policy" value={pending?.has(row.path)?"":String(row.policy ?? "")} disabled={disabled} onChange={(event) => onChange({...controls,randomness:rows.map((r,i)=>i===index?{...r,policy:event.target.value}:r)},row.path)} sx={{ width: 140 }}>
             {optionsFor(row.path, row.policy).map((policy) => (
               <MenuItem key={policy} value={policy}>
@@ -41,7 +41,7 @@ export function SeedEditor({ pending, controls, proposed, disabled, errors, onCh
             onChange={(event) => setRow(index, { start: event.target.value === "" ? 0 : Number(event.target.value) })}
             sx={{ width: 140 }}
           />
-          <Box component="button" type="button" disabled={disabled} onClick={() => set(rows.filter((_, at) => at !== index))} sx={{ alignSelf: "center", color: "text.secondary", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1, py: 0.5, cursor: "pointer" }}>
+          <Box component="button" type="button" disabled={disabled||captured} onClick={() => set(rows.filter((_, at) => at !== index))} sx={{ alignSelf: "center", color: "text.secondary", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1, py: 0.5, cursor: "pointer" }}>
             Remove
           </Box>
         </Box>
@@ -63,7 +63,7 @@ export function SeedEditor({ pending, controls, proposed, disabled, errors, onCh
           ))}
         </Box>
       )}
-      <Box component="button" type="button" disabled={disabled} onClick={() => set([...rows, { path: "", policy: "random", start: 0 }])} sx={{ alignSelf: "flex-start", color: "text.primary", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1.5, py: 0.5, cursor: "pointer" }}>
+      <Box component="button" type="button" disabled={disabled||captured} onClick={() => set([...rows, { path: "", policy: "random", start: 0 }])} sx={{ alignSelf: "flex-start", color: "text.primary", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1.5, py: 0.5, cursor: "pointer" }}>
         Add source
       </Box>
       <Typography sx={quiet}>{frozen.length > 0 ? `Frozen values kept as proposed: ${JSON.stringify(frozen)}` : "No frozen values."}</Typography>

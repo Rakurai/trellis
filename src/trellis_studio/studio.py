@@ -15,6 +15,7 @@ from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments
 from trellis_studio.drafts import Drafts, execution
 from trellis_studio.evidence import evidence, file_paths
+from trellis_studio.searches import Searches
 from trellis_studio.tabs import Tabs
 from trellis_studio.thread import Thread
 from trellis_studio.workspaces import Workspaces
@@ -23,7 +24,7 @@ Json = dict[str, Any]
 
 
 class Studio:
-    def __init__(self, path: Path, client: Client, agent: AgentRuntime | None) -> None:
+    def __init__(self, path: Path, client: Client, agent: AgentRuntime | None, command: str = "clo") -> None:
         reader = Reader(path)
         self.root: Path = reader.root
         self.project = str(self.root)
@@ -33,6 +34,7 @@ class Studio:
         self.lock.acquire(timeout=0)
         self.client = client
         self.agent = agent
+        self.searches = Searches(self.root, command)
         self.tabs = Tabs(private)
         self.workspaces = Workspaces(self.root, reader.project.settings)
         self.attachments = Attachments(private / "attachments")
@@ -75,6 +77,7 @@ class Studio:
         return self.threads[tab]
 
     async def close(self) -> None:
+        await self.searches.close()
         for thread in self.threads.values():
             await thread.close()
         self.lock.release()
@@ -106,6 +109,7 @@ class Studio:
             tabs=tabs,
             active=self.tabs.active,
         )
+        state["optimus"] = self.searches.poll()
         self.snapshot = state
         if state["service"]:
             try:
@@ -117,6 +121,10 @@ class Studio:
         tab = args.get("tab") or self.tabs.active
         self.tabs.get(tab)
         match action:
+            case "explore" | "stop_search" | "dismiss" | "reveal":
+                await self.searches.act(action, args)
+            case "apply":
+                self.tabs.open(args["change"], tab)
             case "select":
                 self.tabs.select(tab)
             case "open":

@@ -193,11 +193,14 @@ export function Answers({ change, kind, id, detailed }: { change: Change; kind: 
 
 /** What a summary result looks like once normalised: its definition from the rubric, plus Loam's reduction. */
 export function summaryRows(results: Json[] | undefined, rubric: Json | undefined) {
-  return (results ?? []).map((result) => {
+  return (results ?? []).flatMap(group => {
+    if (!Array.isArray(group.summaries)) return [group];
+    return group.summaries.map((entry:Json)=>({summary:entry.definition,question:group.question,...entry.result}));
+  }).map((result:Json) => {
     const id = result.summary?.id ?? result.summary_id ?? result.id;
     const definition: Json | undefined =
       (typeof result.summary === "object" && result.summary) || (rubric?.summaries ?? []).find((summary: Json) => summary.id === id);
-    const question: Json | undefined = (rubric?.questions ?? []).find((item: Json) => item.id === definition?.question);
+    const question: Json | undefined = result.question ?? (rubric?.questions ?? []).find((item: Json) => item.id === definition?.question);
     return { id: String(id ?? "?"), definition, question, result };
   });
 }

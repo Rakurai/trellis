@@ -284,7 +284,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
               Instruct
             </Button>
             <Button size="small" variant="outlined" disabled={busy} onClick={() => perform("workspace", { change: change.id })}>
-              {workspaces.length > 0 ? "Open workspace" : "Workspace"}
+              {workspaces.length > 0 ? "New workspace" : "Workspace"}
             </Button>
           </>
         )}
@@ -305,7 +305,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
               slotProps={{ htmlInput: { min: 1, step: 1, "aria-label": "Execute count" } }}
               sx={{ width: 84 }}
             />
-            <Button size="small" variant="contained" disabled={busy || active.length > 0 || !validCount} onClick={() => perform("execute", { change: change.id, count: parsed })}>
+            <Button size="small" variant="contained" disabled={busy || !validCount} onClick={() => perform("execute", { change: change.id, count: parsed })}>
               Execute
             </Button>
           </Box>
