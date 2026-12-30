@@ -1,12 +1,45 @@
-import { Alert, Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
-import { useState } from "react";
-import { type StudioProps, type Tab, upload, fileUrl } from "./studio";
+import { AssistantRuntimeProvider, AttachmentPrimitive, MessagePrimitive, ComposerPrimitive, ThreadPrimitive, useAui, useExternalStoreRuntime, type ThreadMessageLike } from "@assistant-ui/react";
+import { Alert, Avatar, Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
+import { useEffect, useState } from "react";
+import { type Schema, type StudioProps, type Tab, upload, fileUrl } from "./studio";
 
-import { useUnsent } from "./unsent";
+import { usePictures } from "./Pictures";
+import { useUnsent, dispatched, recovered, refused } from "./unsent";
 import { changeLabel, draftBasis } from "./TabSidebar";
 
-export function Conversation({state,act,busy,tab}:StudioProps & {tab:Tab}) {
-  const {text,files,change}=useUnsent(state.project?.path ?? "", tab.id);
+type Entry = NonNullable<Tab["thread"]>["entries"][number];
+type Reply = Schema["AgentEntry"];
+
+/** The runtime gets metadata only. The project file endpoint supplies content on demand. */
+const toMessage = (entry: Entry): ThreadMessageLike => {
+  if(entry.kind === "agent") return { id:entry.id, role:"assistant", content:entry.text };
+  const uploads=entry.attachments.map((path,index)=>({path,label:"Attachment "+(index+1)}));
+  return {
+    id:entry.id, role:"user", content:entry.text,
+    attachments:[...uploads, ...entry.pictures ?? []].map(({path,label})=>({
+      id:path, type:"file", name:label, content:[], status:{type:"complete"},
+    })),
+  };
+};
+
+/** The composer's text follows the staged message, which survives switching and refusal. */
+function Mirror({text}: {text: string}) {
+  const aui = useAui();
+  useEffect(() => {
+    if (aui.composer.getState().text !== text) aui.composer.setText(text);
+  }, [aui, text]);
+  return null;
+}
+
+export function Conversation(props: StudioProps & {tab: Tab}) {
+  // A new runtime per project and branch keeps one thread, composer and pending send from reaching another.
+  return <Scoped key={JSON.stringify([props.state.project?.path ?? "", props.tab.id])} {...props} />;
+}
+
+function Scoped({state,act,busy,tab}: StudioProps & {tab: Tab}) {
+  const {text,files,excluded,pictures,failed,pending,change}=useUnsent(state.project?.path ?? "", tab.id);
+  const {selected}=usePictures();
+  const included=pictures ?? selected.filter(picture=>!excluded.includes(picture.path));
   const tip=state.changes?.find(item=>item.id===tab.tip);
   const basis=draftBasis(tab,tip);
   const parent=state.changes?.find(item=>item.id===basis);
@@ -14,45 +47,106 @@ export function Conversation({state,act,busy,tab}:StudioProps & {tab:Tab}) {
   const reserved=last&&"search" in last&&!last.adopted&&!last.dismissed;
   const [error,setError]=useState("");
   const entries=tab.thread?.entries??[];
-  const send=async()=>{
-    try {
-      const reply=entries.at(-1); if(tab.replying&&reply) await act("stop_reply",{tab:tab.id,id:reply.id});
-      else {
-        const sent={text,files};
-        await act("send",{tab:tab.id,text:sent.text,attachments:sent.files.map(file=>file.id)});
-        change(now=>({text:now.text===sent.text?"":now.text,files:now.files.filter(file=>!sent.files.some(s=>s.id===file.id))}));
-      }
-      setError("");
-    }catch(e){setError((e as Error).message);}
+  const reply=entries.findLast((entry): entry is Reply=>entry.kind==="agent"&&(entry.state==="streaming"||entry.state==="stopping"));
+  const attempt=async(work:()=>Promise<void>)=>{
+    try {await work(); setError("");}catch(e){setError(e instanceof Error?e.message:"The request was refused.");}
   };
-  return <Stack spacing={1} sx={{p:1.5,flex:1,minHeight:0}}>
-    <Typography variant="subtitle2" color="primary">
-      {tab.title || "Untitled branch"} / {parent ? changeLabel(parent) : basis || "No parent"}
-    </Typography>
-    <Typography variant="caption" color="text.secondary">
-      {reserved || tab.pending ? "Studio can inspect while work is pending." :
-        tab.draft ? "Studio can edit this draft. Only you can approve it." : "Studio can draft a change here. Only you can approve it."}
-    </Typography>
-    {!state.agent&&<Alert severity="info">Configure the Studio model and ANTHROPIC_API_KEY to chat. Direct changes are available.</Alert>}
-    <Stack spacing={1} sx={{flex:1,overflow:"auto"}}>
-      {entries.map(entry=><Box key={entry.id} sx={{p:1,borderRadius:1,bgcolor:entry.kind==="operator"?"#21304b":"#1c1d23"}}>
-        <Typography variant="caption">{entry.kind==="operator"?"You":"Studio · "+entry.state}</Typography>
-        <Typography variant="body2" sx={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{entry.text}</Typography>
-        {entry.kind==="operator"&&entry.attachments?.map((id:string,i:number)=><Button size="small" key={id} href={fileUrl(id)} target="_blank">Attachment {i+1}</Button>)}
-        {entry.kind==="agent"&&entry.failure&&<Alert severity="warning">{entry.failure.what_failed} {entry.failure.detail}</Alert>}
-      </Box>)}
+  // A selection removed from the drawer no longer needs an exclusion. Selecting it again includes it.
+  useEffect(()=>{
+    if(excluded.some(path=>!selected.some(picture=>picture.path===path)))
+      change(now=>({...now,excluded:now.excluded.filter(path=>selected.some(picture=>picture.path===path))}));
+  },[excluded,selected,change]);
+  const runtime=useExternalStoreRuntime({
+    messages: entries,
+    convertMessage: toMessage,
+    isRunning: tab.replying,
+    isDisabled: !state.agent,
+    isSendDisabled: busy || !!pending || included.length>4,
+    // The staged content leaves the slot when sent. A refusal puts back only that content, beside anything newer.
+    onNew: async()=>{
+      const sent=change(now=>dispatched(now,included.map(({path,label})=>({path,label}))));
+      const args={tab:tab.id,text:sent.text,attachments:sent.files.map(file=>file.id),pictures:included.map(picture=>picture.path)};
+      try {await act("send",args); change(now=>({...now,pending:undefined})); setError("");}
+      catch(e){change(refused); setError(e instanceof Error?e.message:"The request was refused.");}
+    },
+    onCancel: ()=>attempt(async()=>{
+      if(!reply) throw new Error("There is no reply to stop.");
+      await act("stop_reply",{tab:tab.id,id:reply.id});
+    }),
+  });
+  const byId=new Map(entries.map(entry=>[entry.id,entry]));
+  const undo=tab.undo;
+  const undoable=!!undo&&tab.draft?.draft_id===undo.draft_id&&tab.draft.revision===undo.revision;
+  return <AssistantRuntimeProvider runtime={runtime}>
+    <Mirror text={text} />
+    <Stack spacing={1} sx={{p:1.5,flex:1,minHeight:0}}>
+      <Typography variant="subtitle2" noWrap color="primary">
+        {tab.title || "Untitled branch"} / {parent ? changeLabel(parent) : basis || "No parent"}
+      </Typography>
+      <Typography variant="caption" color="text.secondary">
+        {reserved || tab.pending ? "Studio can inspect while work is pending." :
+          tab.draft ? "Studio can edit this draft. Only you can approve it." : "Studio can draft a change here. Only you can approve it."}
+      </Typography>
+      {!state.agent&&<Alert severity="info">Configure the Studio model and ANTHROPIC_API_KEY to chat. Direct changes are available.</Alert>}
+      <ThreadPrimitive.Root render={<Stack sx={{flex:1,minHeight:0}} />}>
+        <ThreadPrimitive.Viewport render={<Stack spacing={1} sx={{flex:1,overflow:"auto"}} />}>
+          <ThreadPrimitive.Messages>{({message})=>{
+            const entry=byId.get(message.id);
+            if(!entry) return null;
+            const edit=undo?.reply_id===entry.id ? undo : null;
+            const summary=entry.kind==="agent" && (entry.edit_summary || edit?.summary);
+            return <Box sx={{p:1,borderRadius:1,bgcolor:entry.kind==="operator"?"action.selected":"background.default"}}>
+              <Typography variant="caption">{entry.kind==="operator"?"You":"Studio · "+entry.state}</Typography>
+              <Typography component="div" variant="body2" sx={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>
+                <MessagePrimitive.Parts/>
+              </Typography>
+              {entry.kind==="operator"&&<MessagePrimitive.Attachments>{({attachment})=>
+                <AttachmentPrimitive.Root>
+                  <Button size="small" href={fileUrl(attachment.id)} title={attachment.id} target="_blank" rel="noreferrer">
+                    <AttachmentPrimitive.Name/>
+                  </Button>
+                </AttachmentPrimitive.Root>
+              }</MessagePrimitive.Attachments>}
+              {entry.kind==="agent"&&entry.failure&&<Alert severity="warning">{entry.failure.what_failed} {entry.failure.detail}</Alert>}
+              {summary&&<Alert severity="info" action={edit&&undoable&&
+                <Button size="small" disabled={busy} onClick={()=>attempt(()=>act("undo_edit",{tab:tab.id,draft_id:edit.draft_id,revision:edit.revision}))}>Undo</Button>}>
+                {summary}
+              </Alert>}
+            </Box>;
+          }}</ThreadPrimitive.Messages>
+        </ThreadPrimitive.Viewport>
+      </ThreadPrimitive.Root>
+      {error&&<Alert severity="error">{error}</Alert>}
+      {failed&&<Alert severity="warning" action={<Button size="small" onClick={()=>change(recovered)}>Restore unsent message</Button>}>
+        Check the thread before resending this unconfirmed message{failed.text?": “"+failed.text.slice(0,80)+(failed.text.length>80?"…":"")+"”":""}.
+      </Alert>}
+      {tab.replying&&<Typography variant="caption">Studio is replying and may revise this draft.</Typography>}
+      <ComposerPrimitive.Root render={<Stack component="form" spacing={1} />}>
+        {(files.length>0||included.length>0)&&<Stack direction="row" spacing={0.5} useFlexGap sx={{flexWrap:"wrap"}}>
+          {files.map(file=><Chip key={file.id} label={file.name} onDelete={()=>change(now=>({...now,files:now.files.filter(f=>f.id!==file.id)}))}/>)}
+          {included.map(picture=><Chip key={picture.path} label={picture.label}
+            avatar={<Avatar alt="" src={fileUrl(picture.path)} />}
+            deleteIcon={<span aria-label={"Remove "+picture.label+" from message"} title="Remove from this message">×</span>}
+            onDelete={()=>change(now=>now.pictures
+              ? {...now, pictures:now.pictures.filter(item=>item.path!==picture.path)}
+              : {...now,excluded:[...now.excluded,picture.path]})}/>)}
+        </Stack>}
+        {included.length>4 && <Alert severity="warning">Remove pictures to send up to four.</Alert>}
+        {pictures && <Button size="small" onClick={()=>change(now=>({...now,pictures:undefined,excluded:[]}))}>Use current selection</Button>}
+        <ComposerPrimitive.Input autoFocus={false} onChange={event=>{
+          const next=event.target.value;
+          change(now=>({...now,text:next}));
+        }} render={<TextField label="Message Studio" multiline minRows={2} maxRows={5} />} />
+        <Stack direction="row" sx={{justifyContent:"space-between"}}>
+          <Button component="label" disabled={!state.agent||busy}>Attach<input type="file" hidden onChange={async e=>{
+            const file=e.target.files?.[0]; if(!file)return;
+            try{const uploaded=await upload(file,state.project?.path);change(now=>({...now,files:[...now.files,{ id: uploaded.id, name: uploaded.name }]}));}catch(e){setError((e as Error).message);}
+          }}/></Button>
+          {tab.replying
+            ? <ComposerPrimitive.Cancel render={<Button variant="contained" />}>Stop</ComposerPrimitive.Cancel>
+            : <ComposerPrimitive.Send render={<Button variant="contained" />}>Send</ComposerPrimitive.Send>}
+        </Stack>
+      </ComposerPrimitive.Root>
     </Stack>
-    {error&&<Alert severity="error">{error}</Alert>}
-    {tab.replying&&<Typography variant="caption">Studio is replying and may revise this draft.</Typography>}
-    {files.map(file=><Chip key={file.id} label={file.name} onDelete={()=>change(now=>({...now,files:now.files.filter(f=>f.id!==file.id)}))}/>)}
-    <TextField label="Message Studio" multiline minRows={2} maxRows={8} disabled={!state.agent} value={text} onChange={e=>change(now=>({...now,text:e.target.value}))}/>
-    <Stack direction="row" sx={{justifyContent:"space-between"}}>
-      <Button component="label" disabled={!state.agent||busy}>Attach<input type="file" hidden onChange={async e=>{
-        const file=e.target.files?.[0]; if(!file)return;
-
-        try{const uploaded=await upload(file,state.project?.path);change(now=>({...now,files:[...now.files,{ id: uploaded.id, name: uploaded.name }]}));}catch(e){setError((e as Error).message);}
-      }}/></Button>
-      <Button variant="contained" disabled={!tab.replying&&(!state.agent||busy||!text.trim())} onClick={send}>{tab.replying?"Stop":"Send"}</Button>
-    </Stack>
-  </Stack>;
+  </AssistantRuntimeProvider>;
 }
