@@ -1,11 +1,7 @@
 import { Box, Typography } from "@mui/material";
-import { OutputFile, coverage, questionKey, show, stable, summaryRows, summaryText } from "./RunEvidence";
+import { OutputFile, coverage, show, stable, summaryRows, summaryText } from "./RunEvidence";
 import type { Change, Json } from "./studio";
 import { mono, quiet, sectionLabel } from "./theme";
-
-/** A summary's identity across changes: its question's definition without the local id, plus operation and predicate. */
-const summaryKey = (definition: Json | undefined, question: Json | undefined) =>
-  `${questionKey(question)}|${definition?.operation}|${stable(definition?.predicate ?? null)}`;
 
 const cell = { fontSize: 13, overflowWrap: "anywhere" } as const;
 
@@ -41,11 +37,11 @@ const reference = (change: Change) => (change.companions ?? []).find((item: Json
 /** A parent and its child side by side: definitions, inputs, methods, coverage and files. It states no verdict about comparability. */
 export function Comparison({ parent, change }: { parent: Change; change: Change }) {
   const sides = [parent, change].map((item) => summaryRows(item.combined));
-  const order: string[] = [];
+  const order: number[] = [];
   const maps = sides.map((rows) => {
-    const map = new Map<string, (typeof rows)[number]>();
+    const map = new Map<number, (typeof rows)[number]>();
     for (const row of rows) {
-      const key = summaryKey(row.definition, row.question);
+      const key = row.comparison;
       if (!map.has(key)) map.set(key, row);
       if (!order.includes(key)) order.push(key);
     }

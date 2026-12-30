@@ -8,7 +8,7 @@ const question={id:"width",type:"integer",method:"measure",text:"Image width",un
 it("shows combined reductions with their definition, unit and distinct subject coverage",()=>{
   const definition={id:"medianWidth",question:"width",operation:"median"} as const;
   const result={question,summary:definition,value:288,available:1,total:2,missing:1};
-  render(<Summaries results={[{question,scope:"sample",subjects:[],question_ids:["width"],coverage:{total:2,available:1,missing:1},summaries:[{definition,result}]}]}/>);
+  render(<Summaries results={[{question,scope:"sample",subjects:[],question_ids:["width"],coverage:{total:2,available:1,missing:1},summaries:[{comparison:0,definition,result}]}]}/>);
   expect(screen.getByText("288 px")).toBeInTheDocument();
   expect(screen.getByText(/median of Image width · 1 of 2 available · 1 missing/)).toBeInTheDocument();
 });

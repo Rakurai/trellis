@@ -143,6 +143,13 @@ export interface components {
              */
             revision: string;
         };
+        /** AdapterDescription */
+        AdapterDescription: {
+            /** Methods */
+            methods?: components["schemas"]["CatalogMethod"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** AgentEntry */
         AgentEntry: {
             /**
@@ -292,6 +299,26 @@ export interface components {
             draft_id: string;
             /** Revision */
             revision: number;
+        };
+        /** CatalogMethod */
+        CatalogMethod: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "run" | "sample" | "output";
+            /** Evidence */
+            evidence: string;
+            /** Parameters */
+            parameters: components["schemas"]["MethodParameter"][];
+            /** Outputs */
+            outputs: components["schemas"]["Question"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /**
          * ChangeView
@@ -1043,6 +1070,24 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** MethodParameter */
+        MethodParameter: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "number" | "integer" | "boolean" | "choices" | "reference";
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            default?: components["schemas"]["JsonValue"];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** NewDraft */
         NewDraft: {
             /** Project */
@@ -1768,10 +1813,7 @@ export interface components {
             project: components["schemas"]["Project"] | null;
             /** Adapters */
             adapters: string[];
-            /** Description */
-            description: {
-                [key: string]: components["schemas"]["JsonValue"];
-            };
+            description: components["schemas"]["AdapterDescription"];
             /** Limits */
             limits: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -1906,6 +1948,8 @@ export interface components {
          * @description A summary definition and either its result or why it could not be computed.
          */
         SummaryRow: {
+            /** Comparison */
+            comparison: number;
             definition: components["schemas"]["Summary"];
             result?: components["schemas"]["Summarized"] | null;
             /** Error */

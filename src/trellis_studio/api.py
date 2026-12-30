@@ -467,6 +467,7 @@ class AnswerView(Answer):
 class SummaryRow(BaseModel):
     """A summary definition and either its result or why it could not be computed."""
 
+    comparison: int
     definition: Summary
     result: Summarized | None = None
     error: str | None = None
@@ -573,10 +574,30 @@ class ComfyUIStatus(BaseModel):
     message: str | None
 
 
+class MethodParameter(Open):
+    name: str
+    type: Literal["text", "number", "integer", "boolean", "choices", "reference"]
+    required: bool = False
+    default: JsonValue = None
+
+
+class CatalogMethod(Open):
+    name: str
+    description: str
+    scope: Literal["run", "sample", "output"]
+    evidence: str
+    parameters: list[MethodParameter]
+    outputs: list[Question]
+
+
+class AdapterDescription(Open):
+    methods: list[CatalogMethod] = Field(default_factory=list)
+
+
 class StudioState(BaseModel):
     project: Project | None
     adapters: list[str]
-    description: JsonObject
+    description: AdapterDescription
     limits: JsonObject
     suggested_directory: str
     tabs: list[Tab]

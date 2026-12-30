@@ -34,13 +34,11 @@ Evidence
 def render(request: ReplyRequest) -> str:
     state = request.briefing
     description = state.get("description", {})
-    measurements = ", ".join(f"{m['measurement']} (per {m['scope']})" for m in description.get("measurements", []))
     advice = [r["guidance"] for r in request.equipment if r["effect"] == "read" and "guidance" in r]
     return "\n".join(
         [
             _TEMPLATE,
             *advice,
-            "Measurements: " + (measurements or "unavailable"),
             "Seed policies: " + (", ".join(description.get("policies", [])) or "unavailable"),
             "Tab tip: " + json.dumps(state.get("tip")),
             "Optimus: " + ("available" if state.get("optimus") else "unavailable"),

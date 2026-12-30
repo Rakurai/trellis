@@ -7,6 +7,7 @@ from functools import partial
 from typing import Any
 
 from claude_agent_sdk import McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
+from loam.catalog import authoring_description, authoring_schema
 
 from trellis_studio.agent.arguments import (
     ListChangesArguments,
@@ -16,7 +17,7 @@ from trellis_studio.agent.arguments import (
     ReadChangeArguments,
     ReadDraftArguments,
 )
-from trellis_studio.agent.draft_tools import TOOLS, AddQuestion, Seed
+from trellis_studio.agent.draft_tools import TOOLS, Seed, SetQuestion
 from trellis_studio.agent.operations import (
     LIST_CHANGES,
     LIST_TABS,
@@ -53,9 +54,8 @@ def _schema(model: type[Any], catalog: dict[str, Any] | None = None) -> dict[str
     if catalog:
         if model is Seed and catalog.get("policies"):
             schema["properties"]["policy"]["enum"] = catalog["policies"]
-        if model is AddQuestion and catalog.get("measurements"):
-            names = [m["measurement"] for m in catalog["measurements"]]
-            schema["properties"]["measurement"]["enum"] = [*names, None]
+        if model is SetQuestion and catalog.get("methods"):
+            schema["properties"].update(authoring_schema(catalog["methods"]))
     return schema
 
 
@@ -90,6 +90,13 @@ def _handler(
 
 def tool_server(operations: AgentOperations, catalog: dict[str, Any] | None = None) -> McpSdkServerConfig:
     """One server exposing exactly the reply's operations."""
+
+    def description(model: type[Any]) -> str:
+        text = model.__doc__ or model.__name__
+        if model is SetQuestion and catalog and catalog.get("methods"):
+            text += "\n" + authoring_description(catalog["methods"])
+        return text
+
     tools: list[SdkMcpTool[Any]] = [
         tool(LIST_TABS, _TABS_DESCRIPTION, _schema(ListTabsArguments))(_handler(operations.list_tabs)),
         tool(LIST_CHANGES, _CHANGES_DESCRIPTION, _schema(ListChangesArguments))(_handler(operations.list_changes)),
@@ -100,7 +107,7 @@ def tool_server(operations: AgentOperations, catalog: dict[str, Any] | None = No
         ),
         tool(READ_DRAFT, _READ_DRAFT_DESCRIPTION, _schema(ReadDraftArguments))(_handler(operations.read_draft)),
         *(
-            tool(name, model.__doc__ or name, _schema(model, catalog))(_handler(partial(operations.edit, name)))
+            tool(name, description(model), _schema(model, catalog))(_handler(partial(operations.edit, name)))
             for name, model in TOOLS.items()
         ),
     ]

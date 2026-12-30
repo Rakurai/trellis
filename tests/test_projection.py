@@ -163,3 +163,18 @@ def test_each_record_file_is_read_once_however_many_changes_exist(
 
     records = {path: count for path, count in reads.items() if path.endswith(".json")}
     assert records and max(records.values()) == 1
+
+
+def test_comparison_matches_renamed_measurements_but_separates_other_reductions(project: Path) -> None:
+    for name, op in [("old", "median"), ("new", "median"), ("other", "range")]:
+        change(project, name)
+        path = project / "changes" / name / "change.json"
+        record = json.loads(path.read_text())
+        record["rubric"] = {
+            "questions": [dict(QUESTION, id=name, text=name, measurement="width")],
+            "summaries": [dict(id=name, question=name, operation=op)],
+        }
+        write(path, record)
+
+    keys = {item["id"]: item["combined"][0]["summaries"][0]["comparison"] for item in evidence(project)}
+    assert keys["old"] == keys["new"] != keys["other"]

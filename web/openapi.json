@@ -687,6 +687,22 @@
         ],
         "title": "Adapter"
       },
+      "AdapterDescription": {
+        "properties": {
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogMethod"
+            },
+            "type": "array",
+            "title": "Methods"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "title": "AdapterDescription"
+      },
       "AgentEntry": {
         "properties": {
           "kind": {
@@ -1119,6 +1135,58 @@
           "revision"
         ],
         "title": "Cancel"
+      },
+      "CatalogMethod": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "run",
+              "sample",
+              "output"
+            ],
+            "title": "Scope"
+          },
+          "evidence": {
+            "type": "string",
+            "title": "Evidence"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/MethodParameter"
+            },
+            "type": "array",
+            "title": "Parameters"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "type": "array",
+            "title": "Outputs"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "scope",
+          "evidence",
+          "parameters",
+          "outputs"
+        ],
+        "title": "CatalogMethod"
       },
       "ChangeView": {
         "properties": {
@@ -3267,6 +3335,43 @@
         "type": "object",
         "title": "Method"
       },
+      "MethodParameter": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "integer",
+              "boolean",
+              "choices",
+              "reference"
+            ],
+            "title": "Type"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": false
+          },
+          "default": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "MethodParameter"
+      },
       "NewDraft": {
         "properties": {
           "project": {
@@ -5189,11 +5294,7 @@
             "title": "Adapters"
           },
           "description": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "type": "object",
-            "title": "Description"
+            "$ref": "#/components/schemas/AdapterDescription"
           },
           "limits": {
             "additionalProperties": {
@@ -5550,6 +5651,10 @@
       },
       "SummaryRow": {
         "properties": {
+          "comparison": {
+            "type": "integer",
+            "title": "Comparison"
+          },
           "definition": {
             "$ref": "#/components/schemas/Summary"
           },
@@ -5577,6 +5682,7 @@
         },
         "type": "object",
         "required": [
+          "comparison",
           "definition"
         ],
         "title": "SummaryRow",

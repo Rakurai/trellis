@@ -183,7 +183,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
         />
       )}
       <Section title="Rubric" note="Questions and summaries the exploration scores each try with. Copied from the start.">
-        <RubricEditor measurements={list(state.description.measurements)} rubric={asRecord(basis.rubric)} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
+        <RubricEditor methods={state.description.methods} changes={state.changes} rubric={asRecord(basis.rubric)} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
       </Section>
 
       <Section title="Objective and conditions" note="Conditions must all hold on the same completed try. No conditions means no verdict.">

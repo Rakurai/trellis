@@ -439,7 +439,7 @@ function Editor({state,act,busy,tab,saveDraft,initial}:StudioProps & {tab:Tab;in
               </TextField>
             </Box>
             {typeof execution.scoring === "object" && execution.scoring !== null && (
-              <RubricEditor measurements={asList(state.description.measurements).map(asRecord)} rubric={asRecord(execution.scoring)} prefix="execution.scoring" disabled={locked} errors={shown} onChange={(scoring) => setExecution({ scoring })} />
+              <RubricEditor methods={state.description.methods} changes={state.changes} rubric={asRecord(execution.scoring)} prefix="execution.scoring" disabled={locked} errors={shown} onChange={(scoring) => setExecution({ scoring })} />
             )}
             <InputsEditor title="Execution inputs" note="Data bound for each draw." inputs={asRecord(execution.inputs)} disabled={locked} errors={shown} prefix="execution.inputs" onChange={(inputs) => setExecution({ inputs })} />
           </>
@@ -447,7 +447,7 @@ function Editor({state,act,busy,tab,saveDraft,initial}:StudioProps & {tab:Tab;in
       </Section>
 
       <Section title="Rubric" note="Questions asked of the results and the summaries that reduce their answers.">
-        <RubricEditor measurements={asList(state.description.measurements).map(asRecord)} rubric={asRecord(draft.rubric ?? EMPTY_RUBRIC)} disabled={locked} errors={shown} onChange={(rubric) => update({ rubric })} />
+        <RubricEditor methods={state.description.methods} changes={state.changes} rubric={asRecord(draft.rubric ?? EMPTY_RUBRIC)} disabled={locked} errors={shown} onChange={(rubric) => update({ rubric })} />
       </Section>
 
       <details>

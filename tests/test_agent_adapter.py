@@ -75,7 +75,7 @@ def test_the_agent_can_only_inspect_and_draft_through_trellis_tools_under_the_sd
         "draft_instruction",
         "draft_seed",
         "draft_samples",
-        "add_question",
+        "set_question",
         "remove_question",
         "add_reference",
     }
@@ -232,7 +232,7 @@ def test_only_read_equipment_and_current_draft_reach_a_resumed_reply() -> None:
     assert options.allowed_tools and "mcp__comfyui__node_info" in options.allowed_tools
     assert isinstance(options.system_prompt, str)
     assert "compare seeds" in options.system_prompt and "private edit note" not in options.system_prompt
-    assert "width (per output)" in options.system_prompt and "increment" in options.system_prompt
+    assert "width" not in options.system_prompt and "increment" in options.system_prompt
     assert "a fresh request" in render_query(reply) and "a1" in render_query(reply)
 
 
@@ -258,7 +258,18 @@ def test_sdk_publishes_argument_types_and_preserves_semantic_refusals() -> None:
     from trellis_studio.agent.tools import tool_server
 
     async def scenario() -> None:
-        catalog = {"policies": ["fixed", "increment"], "measurements": [{"measurement": "width"}]}
+        catalog = {
+            "policies": ["fixed", "increment"],
+            "methods": [
+                dict(
+                    name="dimensions",
+                    parameters=[],
+                    outputs=[dict(id="width", type="integer")],
+                    scope="output",
+                    description="Image dimensions",
+                )
+            ],
+        }
         draft: dict[str, Any] = {
             "parent": "c1",
             "source": {"kind": "instruction"},
@@ -279,7 +290,7 @@ def test_sdk_publishes_argument_types_and_preserves_semantic_refusals() -> None:
             assert samples["properties"]["count"]["type"] == "integer"
             assert samples["required"] == ["count"]
             assert schemas["draft_seed"]["properties"]["policy"]["enum"] == catalog["policies"]
-            assert "width" in schemas["add_question"]["properties"]["measurement"]["enum"]
+            assert "width" in schemas["set_question"]["properties"]["output"]["enum"]
             assert "diagnostics" in schemas["read_change"]["properties"]["part"]["enum"]
             assert (await client.call_tool("draft_samples", {"count": "two"})).is_error
             assert (await client.call_tool("draft_seed", {"policy": "random", "path": "/seed"})).is_error

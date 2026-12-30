@@ -2,7 +2,9 @@
 
 from typing import Any, Literal
 
-from loam.models import ExecutionSpec, PathRef, Predicate, Question, Submission
+from loam.catalog import author_question, identify
+from loam.models import ExecutionSpec, PathRef, Predicate, Question, Submission, Summary
+from loam.reader import Reader
 from loam.validation import validate_rubric
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -34,9 +36,7 @@ class Edits(Arguments):
     """Append RFC 6902 operations to the current workflow. Send only new operations and summarize the full change."""
 
     ops: list[Patch] = Field(min_length=1)
-    summary: str = Field(
-        pattern=r"\S", description="One short sentence saying what changes, for the change history."
-    )
+    summary: str = Field(pattern=r"\S", description="One short sentence saying what changes, for the change history.")
 
 
 class Context(Arguments):
@@ -59,20 +59,20 @@ class Seed(Arguments):
     start: int | None = Field(default=None, ge=0, le=2**64 - 1)
 
 
-class AddQuestion(Arguments):
-    """Add a measurement by name or a judged output question by text and type. For ratings anchor min and max
-    in text (1 = different, 5 = same pose). Use reference labels like a1 or c1/2. Nonboolean fractions need
-    passes, e.g. {"op":"ge","value":4}."""
+class Reduction(Arguments):
+    operation: Literal["range", "median", "fraction", "count"]
+    predicate: PassCondition | None = None
 
-    text: str | None = Field(default=None, min_length=1)
-    type: Literal["integer", "number", "boolean", "text"] | None = None
-    measurement: str | None = None
-    min: float | None = None
-    max: float | None = None
-    choices: list[str | bool | int | float] = Field(default_factory=list)
-    reference: str | None = None
-    summarize: Literal["range", "median", "fraction", "count"] | None = None
-    passes: PassCondition | None = None
+
+class SetQuestion(Arguments):
+    """Add one output or revise an existing question by id. On revision send only changed parameters.
+    Use reference labels like a1 or c1/2. Omit summaries to keep compatible ones or pass [] to clear."""
+
+    method: str
+    output: str
+    parameters: dict[str, str | int | float | bool | list[str] | None] = Field(default_factory=dict)
+    summaries: list[Reduction] | None = None
+    id: str | None = None
 
 
 class RemoveQuestion(Arguments):
@@ -93,7 +93,7 @@ TOOLS: dict[str, type[Arguments]] = {
     "draft_context": Context,
     "draft_samples": Samples,
     "draft_seed": Seed,
-    "add_question": AddQuestion,
+    "set_question": SetQuestion,
     "remove_question": RemoveQuestion,
     "add_reference": Reference,
 }
@@ -104,7 +104,7 @@ def _new_id(rows: list[Json], prefix: str) -> str:
     return next(f"{prefix}{n}" for n in range(1, len(rows) + 2) if f"{prefix}{n}" not in used)
 
 
-def _rubric(args: AddQuestion | RemoveQuestion, draft: Json, description: Json, images: dict[str, str]) -> Json:
+def _rubric(args: SetQuestion | RemoveQuestion, draft: Json, description: Json, images: dict[str, str]) -> Json:
     rubric = draft["rubric"]
     questions = list(rubric.get("questions", []))
     summaries = list(rubric.get("summaries", []))
@@ -115,43 +115,53 @@ def _rubric(args: AddQuestion | RemoveQuestion, draft: Json, description: Json, 
         questions = remaining
         summaries = [s for s in summaries if s["question"] != args.id]
     else:
-        identifier = _new_id(questions, "q")
-        if args.measurement is not None:
-            entry = next((m for m in description.get("measurements", []) if m["measurement"] == args.measurement), None)
-            if entry is None or args.reference is not None:
-                raise ValueError("Fix: choose a listed measurement. Only judged questions take a reference.")
-            question = Question.model_validate({**entry, "id": identifier})
+        previous = next((q for q in questions if q["id"] == args.id), None)
+        methods = description.get("methods", [])
+        parameters: Json = {}
+        if args.id is not None:
+            if previous is None:
+                raise ValueError("Fix: unknown question id. Read the draft.")
+            mapped = identify(methods, Question.model_validate(previous))
+            if mapped and mapped[0] == args.method:
+                parameters.update(mapped[1])
+        parameters.update(args.parameters)
+        label = args.parameters.get("reference")
+        if label is not None:
+            if not isinstance(label, str) or label not in images:
+                raise ValueError("Ask: Which attached image or recorded output should be the reference?")
+            parameters["reference"] = PathRef(location="project", path=images[label]).model_dump()
+        identifier = args.id or _new_id(questions, "q")
+        try:
+            question = author_question(methods, args.method, parameters, args.output, identifier)
+        except ValueError as exc:
+            raise ValueError(f"Fix: {exc}") from exc
+        new = question.model_dump(mode="json")
+        if previous is None:
+            questions.append(new)
         else:
-            if not args.text or not args.text.strip() or not args.type:
-                raise ValueError("Fix: judged questions require text and type.")
-            parameters: Json = {}
-            if args.reference is not None:
-                if args.reference not in images:
-                    raise ValueError("Ask: Which attached image or recorded output should be the reference?")
-                parameters["reference"] = PathRef(location="project", path=images[args.reference]).model_dump()
-            question = Question(
-                id=identifier,
-                text=args.text,
-                type=args.type,
-                scope="output",
-                method="judge",
-                min=args.min,
-                max=args.max,
-                choices=args.choices,
-                parameters=parameters,
-            )
-        questions.append(question.model_dump(mode="json"))
-        if args.passes is not None and args.summarize != "fraction":
-            raise ValueError("Fix: passes only applies to a fraction.")
-        if args.summarize:
-            predicate = args.passes.model_dump() if args.passes is not None else None
-            if args.summarize == "fraction" and predicate is None:
-                if question.type != "boolean":
-                    raise ValueError("Fix: supply passes for a nonboolean fraction.")
-                predicate = {"op": "eq", "value": True}
-            summaries.append(
-                dict(id=_new_id(summaries, "s"), question=identifier, operation=args.summarize, predicate=predicate)
-            )
+            questions[questions.index(previous)] = new
+        linked = [s for s in summaries if s["question"] == identifier]
+        if args.summaries is None:
+            for row in linked:
+                objections: list[dict[str, str]] = []
+                validate_rubric({"questions": [new], "summaries": [row]}, "rubric", objections)
+                if objections:
+                    summaries.remove(row)
+        else:
+            remaining = linked.copy()
+            for reduction in args.summaries:
+                predicate = reduction.predicate
+                if reduction.operation == "fraction" and predicate is None and question.type == "boolean":
+                    predicate = PassCondition(op="eq", value=True)
+                summary = Summary(
+                    id=_new_id(summaries, "s"), question=identifier, operation=reduction.operation, predicate=predicate
+                )
+                match = next((s for s in remaining if Reader.match_summary(Summary.model_validate(s), summary)), None)
+                if match:
+                    remaining.remove(match)
+                else:
+                    summaries.append(summary.model_dump(mode="json"))
+            summaries = [s for s in summaries if s not in remaining]
     updated = {**rubric, "questions": questions, "summaries": summaries}
     errors: list[dict[str, str]] = []
     validate_rubric(updated, "rubric", errors)
@@ -221,6 +231,6 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
         if not any(c["id"] == args.change and c["eligible"] for c in state["changes"]):
             raise ValueError("Fix: choose an eligible recorded change from list_changes.")
         return {"references": list(dict.fromkeys([*draft["references"], args.change]))}
-    if isinstance(args, (AddQuestion, RemoveQuestion)):
+    if isinstance(args, (SetQuestion, RemoveQuestion)):
         return _rubric(args, draft, description, images)
     raise ValueError("Fix: unknown draft operation.")

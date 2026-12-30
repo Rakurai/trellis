@@ -14,7 +14,7 @@ import json
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from loam.models import Answer, Change, Observation, Question, Rubric, Run, Subject
+from loam.models import Answer, Change, Observation, Question, Rubric, Run, Subject, Summary
 from loam.reader import Reader, ReaderError
 
 Json = dict[str, Any]
@@ -30,9 +30,10 @@ def evidence(project: Path | Reader, errors: list[str] | None = None) -> list[Js
     problems: list[str] = errors if errors is not None else []
     reader = Reader(project, snapshot=True) if isinstance(project, Path) else project
     items: list[Json] = []
+    comparisons: list[tuple[Question, Summary]] = []
     for change in reader.changes():
         try:
-            items.append(_change(reader, change, problems))
+            items.append(_change(reader, change, problems, comparisons))
         except ReaderError as exc:
             problems.append(f"change {change.id}: {exc}")
     for problem in reader.problems:
@@ -64,7 +65,7 @@ def file_paths(changes: list[Json]) -> set[str]:
 # ---- change ----------------------------------------------------------------
 
 
-def _change(reader: Reader, change: Change, errors: list[str]) -> Json:
+def _change(reader: Reader, change: Change, errors: list[str], comparisons: list[tuple[Question, Summary]]) -> Json:
     item: Json = change.model_dump(mode="json")
     runs = reader.runs(change.id)
     observations = reader.observations(change=change.id)
@@ -75,7 +76,7 @@ def _change(reader: Reader, change: Change, errors: list[str]) -> Json:
     item["effective_controls"] = _controls(reader, change, errors)
     item["runs"] = [_run(reader, run) for run in runs]
     item["observations"] = [_observation(o) for o in observations]
-    item["combined"] = _combined(reader, change, runs, observations)
+    item["combined"] = _combined(reader, change, runs, observations, comparisons)
     item["paths"] = _paths(reader, item)
     for run in item["runs"]:
         for sample in run["samples"]:
@@ -180,7 +181,13 @@ def _subjects(runs: list[Run]) -> dict[str, list[Subject]]:
     }
 
 
-def _combined(reader: Reader, change: Change, runs: list[Run], observations: list[Observation]) -> list[Json]:
+def _combined(
+    reader: Reader,
+    change: Change,
+    runs: list[Run],
+    observations: list[Observation],
+    comparisons: list[tuple[Question, Summary]],
+) -> list[Json]:
     """Latest available answer per subject and question, never counting a retry twice.
 
     One entry per distinct question definition (grouped once by `Reader.match`) across the
@@ -235,25 +242,29 @@ def _combined(reader: Reader, change: Change, runs: list[Run], observations: lis
             }
         )
 
-    seen: set[tuple[int, str]] = set()
+    seen: set[int] = set()
     for rubric, slots in zip(rubrics, local, strict=True):
         for summary in rubric.summaries:
             slot = slots.get(summary.question)
             if slot is None:
                 continue
-            key = (
-                slot,
-                json.dumps(
-                    [summary.operation, summary.predicate.model_dump(mode="json") if summary.predicate else None],
-                    sort_keys=True,
+            question = entries[slot]
+            key = next(
+                (
+                    i
+                    for i, (q, s) in enumerate(comparisons)
+                    if reader.match(q, question) and reader.match_summary(s, summary)
                 ),
+                len(comparisons),
             )
             if key in seen:
                 continue
+            if key == len(comparisons):
+                comparisons.append((question, summary))
             seen.add(key)
-            combined[slot]["summaries"].append(
-                _summarize(reader, rubric, summary.id, scoped[entries[slot].scope], combined[slot])
-            )
+            row = _summarize(reader, rubric, summary.id, scoped[question.scope], combined[slot])
+            row["comparison"] = key
+            combined[slot]["summaries"].append(row)
     return combined
 
 

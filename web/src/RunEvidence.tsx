@@ -17,14 +17,6 @@ export const stable = (value: unknown): string => {
   return JSON.stringify(value ?? null);
 };
 
-/** A question's definition with its local id removed, which is what Loam compares. */
-export const questionKey = (question: Json | undefined): string => {
-  if (!question) return "?";
-  const rest: Json = { ...question };
-  delete rest.id;
-  return stable(rest);
-};
-
 /** A displayed value: absent is distinct from zero, false and empty text. */
 export const show = (value: unknown): string => {
   if (value === null || value === undefined) return "—";
@@ -186,6 +178,7 @@ export function summaryRows(combined: Schema["Combined"][] | undefined) {
   return (combined ?? []).flatMap((entry, position) =>
     entry.summaries.map((summary) => ({
       id: `${position}-${summary.definition?.id}`,
+      comparison: summary.comparison,
       definition: summary.definition,
       question: entry.question,
       result: summary.result ?? {value:null,available:0,total:0,missing:0},

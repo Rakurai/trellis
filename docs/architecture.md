@@ -118,7 +118,14 @@ snapshot. If another writer changes the draft, the agent must call `read_draft` 
 The eight draft tools change only the source, appended context, sample count, one seed,
 questions and their linked summaries, or references. They cannot submit work.
 
-The prompt uses the adapter's measurement catalog and seed policies. The optional
+The prompt includes seed policies and read-only adapter guidance. The `set_question` tool
+uses Loam's catalog description, typed choices and question authoring function. For revisions
+Studio restores effective parameters before applying edits and preserves compatible summaries.
+Each editor reconstructs groups from the catalog and the draft's flat questions. The selected
+outputs share the same effective parameters. Changing a parameter updates the group in place.
+For comparison, the server uses Loam's question and summary matching across a single snapshot.
+The browser aligns summary rows by their position in that comparison, never by local IDs.
+The optional
 ComfyUI server supplies node and model lookups. No editing equipment or skills are
 included. The agent can name this message's attachments as `a1`, `a2` and so on, or
 a recorded image as `<change ID>/<image number>`. Studio resolves those labels to

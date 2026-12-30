@@ -295,7 +295,20 @@ def test_rubric_tools_use_catalog_labels_and_predicates(tmp_path: Path) -> None:
             id="completed", text="Completed", scope="run", type="boolean", method="measure", measurement="completed"
         )
         snapshot = {
-            "description": {"measurements": [measured]},
+            "description": {
+                "methods": [
+                    dict(name="stats", parameters=[], outputs=[measured], scope="run"),
+                    dict(
+                        name="rating",
+                        scope="output",
+                        parameters=[
+                            dict(name="text", type="text", required=True),
+                            dict(name="reference", type="reference", required=False),
+                        ],
+                        outputs=[dict(id="answer", method="judge", type="number")],
+                    ),
+                ]
+            },
             "changes": [{"id": "c1", "runs": [{"outputs": [{"path": "p.png", "media_type": "image/png"}]}]}],
         }
         operations = StudioOperations(
@@ -305,22 +318,37 @@ def test_rubric_tools_use_catalog_labels_and_predicates(tmp_path: Path) -> None:
             lambda path: (b"", "text/plain"),
         )
         operations.briefing({"a1": ".trellis/attachments/id/photo.png"})
-        added = await operations.edit("add_question", {"measurement": "completed", "summarize": "fraction"})
+        added = await operations.edit(
+            "set_question", dict(method="stats", output="completed", summaries=[dict(operation="fraction")])
+        )
         assert not added.refused, added
         initial = stored(drafts, tab)["rubric"]
         assert initial["questions"][0]["scope"] == "run"
         assert initial["summaries"][0]["predicate"] == {"op": "eq", "value": True}
-        args = {"text": "Similarity", "type": "integer", "min": 1, "max": 5, "summarize": "fraction", "reference": "a1"}
-        refused = await operations.edit("add_question", args)
-        assert refused.refused and "passes" in str(refused.content["message"])
+        args = dict(method="rating", output="answer", parameters={"text": "Similarity", "reference": "a1"})
+        refused = await operations.edit("set_question", dict(args, summaries=[dict(operation="fraction")]))
+        assert refused.refused and "predicate" in str(refused.content["message"])
         assert stored(drafts, tab)["rubric"] == initial
         for label, path in [("a1", ".trellis/attachments/id/photo.png"), ("c1/1", "p.png")]:
             result = await operations.edit(
-                "add_question", {**args, "reference": label, "passes": {"op": "ge", "value": 4}}
+                "set_question",
+                dict(
+                    args,
+                    parameters=dict(text="Similarity", reference=label),
+                    summaries=[dict(operation="fraction", predicate=dict(op="ge", value=4)), dict(operation="median")],
+                ),
             )
             assert not result.refused, result
-            question = stored(drafts, tab)["rubric"]["questions"][-1]
+            before = stored(drafts, tab)["rubric"]
+            question = before["questions"][-1]
             assert question["parameters"]["reference"] == {"location": "project", "path": path}
+            revised = await operations.edit(
+                "set_question", dict(args, id=question["id"], parameters={"text": "Revised"})
+            )
+            assert not revised.refused, revised
+            after = stored(drafts, tab)["rubric"]
+            assert after["questions"][-1] == dict(question, text="Revised")
+            assert after["summaries"] == before["summaries"]
             assert not (await operations.edit("remove_question", {"id": question["id"]})).refused
             assert stored(drafts, tab)["rubric"] == initial
 
@@ -381,7 +409,7 @@ def test_retry_accumulates_only_applicable_edits_against_the_original_parent(tmp
             },
         }
         await drafts.new(tab, "retry", None)
-        files = {"base.json": b'{"nodes":{}}', "failed.json": b'{}'}
+        files = {"base.json": b'{"nodes":{}}', "failed.json": b"{}"}
         ops = StudioOperations(
             tab,
             lambda: {"agent_draft": stored(drafts, tab), "changes": list(drafts.changes.values())},

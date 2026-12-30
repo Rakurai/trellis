@@ -1,10 +1,12 @@
-import { Box, Button, MenuItem, TextField, Typography } from "@mui/material";
-import type { Json } from "./studio";
-import { type FieldError, asRecord, messagesFor, problem, str } from "./EditFields";
+import { Box, Button, Checkbox, FormControlLabel, MenuItem, TextField, Typography } from "@mui/material";
+import { useState } from "react";
+import { stable } from "./RunEvidence";
+import { type Json, type Schema, type Change, fileUrl, upload } from "./studio";
+import { type FieldError, asList, asRecord, messagesFor, str } from "./EditFields";
 import { quiet } from "./theme";
 
 type Props = {
-  rubric: Json; measurements?: Json[];
+  rubric: Json; methods?: Method[]; changes?: Change[];
   disabled: boolean;
   onChange: (rubric: Json) => void;
   errors: FieldError[];
@@ -73,187 +75,184 @@ function Value({ type, value, disabled, onChange }: { type: unknown; value: unkn
   return <TextField {...common} value={str(value)} onChange={(event) => onChange(event.target.value)} />;
 }
 
-/** A Contract 1 rubric: questions and the summaries that reduce their answers. */
-export function RubricEditor({ measurements=[],rubric, disabled, onChange, errors, prefix = "rubric" }: Props) {
-  const questions: Json[] = Array.isArray(rubric.questions) ? (rubric.questions as unknown[]).map(asRecord) : [];
-  const summaries: Json[] = Array.isArray(rubric.summaries) ? (rubric.summaries as unknown[]).map(asRecord) : [];
+type Method = Schema["CatalogMethod"];
+type Parameter = Schema["MethodParameter"];
+type Group = { method: Method; values: Json; selected: Map<string, Json[]> };
+const fields = new Set(["text", "choices", "min", "max"]);
+const title = (name: string) => name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " ");
+const row = { display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center" } as const;
+const column = { display: "flex", flexDirection: "column", gap: 1 } as const;
+
+function groupsOf(methods: Method[], questions: Json[]) {
+  const groups = new Map<string, Group>();
+  const unknown: Json[] = [];
+  for (const q of questions) {
+    let found = false;
+    for (const method of methods) {
+      const output = method.outputs.find(o => o.method === q.method && (o.measurement ?? null) === (q.measurement ?? null)
+        && (o.measurement || (o.type === q.type && method.parameters.some(p => p.name === "choices") === Boolean(asList(q.choices).length))));
+      if (!output) continue;
+      const values: Json = { ...asRecord(q.parameters) };
+      for (const p of method.parameters) {
+        const value = (fields.has(p.name) ? q[p.name] : values[p.name]) ?? p.default;
+        if (value != null) values[p.name] = value;
+      }
+      const key = stable([method.name, values]);
+      const group = groups.get(key) ?? { method, values, selected: new Map<string, Json[]>() };
+      group.selected.set(output.id, [...(group.selected.get(output.id) ?? []), q]);
+      groups.set(key, group);
+      found = true;
+      break;
+    }
+    if (!found) unknown.push(q);
+  }
+  return { groups: [...groups.values()], unknown };
+}
+
+function applyParameters(q: Json, values: Json) {
+  const parameters: Json = {};
+  const next: Json = { ...q, parameters };
+  for (const [key, value] of Object.entries(values)) {
+    if (value != null) (fields.has(key) ? next : parameters)[key] = value;
+    else if (fields.has(key)) delete next[key];
+  }
+  return next;
+}
+
+function Reference({ value, changes, disabled, onChange }: {
+  value: unknown; changes: Change[]; disabled: boolean; onChange: (value: unknown) => void;
+}) {
+  const path = str(asRecord(value).path) || str(value);
+  const [uploaded, setUploaded] = useState("");
+  const [error, setError] = useState("");
+  const outputs = changes.flatMap(c => c.runs.flatMap(r => r.outputs ?? []).filter(o => o.media_type?.startsWith("image/")));
+  const select = (next: string) => onChange(next ? { location: next.startsWith("/") ? "external" : "project", path: next } : null);
+  return <Box sx={column}>
+    <Box sx={row}>
+      {path && <a href={fileUrl(path)} target="_blank" rel="noreferrer"><img alt="Reference" src={fileUrl(path)} width={72} /></a>}
+      <TextField select size="small" label="Reference image" disabled={disabled} sx={{ minWidth: 175, maxWidth: "100%" }}
+        value={path} onChange={e => select(e.target.value)}>
+        <MenuItem value="">None</MenuItem>
+        {[...new Set([path, uploaded, ...outputs.map(o => o.path)].filter(Boolean))].map(p =>
+          <MenuItem key={p} value={p} title={p}>{p.split("/").at(-1)}</MenuItem>)}
+      </TextField>
+      <Button component="label" disabled={disabled}>Upload reference
+        <input hidden type="file" accept="image/*" disabled={disabled} onChange={async e => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          setError("");
+          try {
+            const result = await upload(file);
+            setUploaded(`.trellis/attachments/${result.id}/${result.name}`);
+          } catch (err) { setError(String(err)); }
+        }} />
+      </Button>
+    </Box>
+    {uploaded && uploaded !== path && <Button disabled={disabled} onClick={() => select(uploaded)}>Use {uploaded.split("/").at(-1)}</Button>}
+    {error && <Typography color="error">{error}</Typography>}
+  </Box>;
+}
+
+function ParameterField({ spec, value, changes, disabled, onChange }: {
+  spec: Parameter; value: unknown; changes: Change[]; disabled: boolean; onChange: (value: unknown) => void;
+}) {
+  const common = { label: title(spec.name), required: spec.required, size: "small" as const, disabled };
+  if (spec.type === "reference") return <Reference {...{ value, changes, disabled, onChange }} />;
+  if (spec.type === "boolean") return <FormControlLabel label={common.label} control={<Checkbox disabled={disabled} checked={value === true} onChange={e => onChange(e.target.checked)} />} />;
+  if (spec.type === "choices") return <TextField {...common} multiline helperText="One choice per line" value={asList(value).join("\n")} onChange={e => onChange(e.target.value.split("\n"))} />;
+  if (isNumeric(spec.type)) return <TextField {...common} type="number" value={num(value)} onChange={e => onChange(parse(e.target.value) ?? spec.default)} />;
+  return <TextField {...common} multiline value={str(value)} onChange={e => onChange(e.target.value)} />;
+}
+
+/** Groups are derived anew on each render. The draft only ever contains flat questions and summaries. */
+export function RubricEditor({ methods = [], changes = [], rubric, disabled, onChange, errors, prefix = "rubric" }: Props) {
+  const questions = asList(rubric.questions).map(asRecord);
+  const summaries = asList(rubric.summaries).map(asRecord);
+  const { groups, unknown } = groupsOf(methods, questions);
+  const [picker, setPicker] = useState("");
+  const pending = methods.find(m => m.name === picker);
   const emit = (qs: Json[], ss: Json[]) => onChange(normalize(qs, ss));
-  const setQuestion = (index: number, patch: Json) => emit(questions.map((q, at) => (at === index ? { ...q, ...patch } : q)), summaries);
-  const setSummary = (index: number, patch: Json) => emit(questions, summaries.map((s, at) => (at === index ? { ...s, ...patch } : s)));
-
-  const addQuestion = () =>
-    emit(
-      [...questions, { id: freshId("q", questions.map((q) => str(q.id))), text: "", scope: "sample", type: "boolean", method: "judge", measurement: null, unit: null, parameters: {}, min: null, max: null, choices: [] }],
-      summaries,
-    );
-  const addSummary = () => {
-    const first = questions[0];
-    if (first) emit(questions, [...summaries, { id: freshId("s", summaries.map((s) => str(s.id))), question: first.id, operation: "count" }]);
+  const add = (method: Method, output: Schema["Question"], values: Json) => {
+    const id = freshId("q", questions.map(q => str(q.id)));
+    emit([...questions, applyParameters({ ...output, id, scope: method.scope }, values)], summaries);
+    setPicker("");
   };
-  const setOperation = (index: number, operation: string) => {
-    const current = summaries[index] ?? {};
-    const rest = {...current}; delete rest.predicate;
-
-    emit(questions, summaries.map((s, at) => (at === index ? { ...rest, operation } : s)));
+  const choose = (name: string) => {
+    const method = methods.find(m => m.name === name);
+    const first = method?.outputs[0];
+    if (!method || !first || method.outputs.length > 1) return setPicker(name);
+    const defaults: Json = {};
+    for (const p of method.parameters) defaults[p.name] = p.default ?? (p.type === "choices" ? [""] : undefined);
+    add(method, first, defaults);
   };
-  const elsewhere = errors.filter((each) => (each.field === prefix || each.field.startsWith(`${prefix}.`)) && !new RegExp(`^${prefix}\\.(questions|summaries)\\.\\d+`).test(each.field));
-
-  return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-        <Typography variant="subtitle2">Questions</Typography>
-        {measurements.length>0&&<Box sx={{display:"flex",flexWrap:"wrap",gap:1}}>
-         {measurements.map(m=><Button key={str(m.id)} size="small" disabled={disabled||questions.some(q=>q.id===m.id)}
-           onClick={()=>emit([...questions,m],summaries)}>Add {str(m.id)}</Button>)}
-        </Box>}
-        {questions.length === 0 && <Typography sx={quiet}>No questions yet.</Typography>}
-        {questions.map((question, index) => {
-          const at = `${prefix}.questions.${index}`;
-          const measure = question.method === "measure";
-          return (
-            <Box key={index} component="section" aria-label={`Question ${str(question.id)}`} sx={{ display: "flex", flexDirection: "column", gap: 1, p: 1.5, border: 1, borderColor: "divider", borderRadius: 1 }}>
-              <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
-                <TextField
-                  label="Question ID"
-                  size="small"
-                  value={str(question.id)}
-                  disabled={disabled}
-                  {...problem(errors, `${at}.id`)}
-                  onChange={(event) => {
-                    const before = question.id;
-                    emit(
-                      questions.map((q, i) => (i === index ? { ...q, id: event.target.value } : q)),
-                      summaries.map((s) => (s.question === before ? { ...s, question: event.target.value } : s)),
-                    );
-                  }}
-                  sx={{ width: 150 }}
-                />
-                <TextField label="Text" size="small" multiline value={str(question.text)} disabled={disabled} {...problem(errors, `${at}.text`)} onChange={(event) => setQuestion(index, { text: event.target.value })} sx={{ flex: 1, minWidth: 260 }} />
-                <Button variant="outlined" color="inherit" disabled={disabled} onClick={() => emit(questions.filter((_, i) => i !== index), summaries)}>
-                  {`Remove question ${str(question.id)}`}
-                </Button>
-              </Box>
-              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "flex-start" }}>
-                <TextField select size="small" label="Scope" value={str(question.scope)} disabled={disabled} onChange={(event) => setQuestion(index, { scope: event.target.value })} sx={{ width: 110 }}>
-                  {["run", "sample", "output"].map((v) => (
-                    <MenuItem key={v} value={v}>
-                      {v}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                <TextField select size="small" label="Type" value={str(question.type)} disabled={disabled} onChange={(event) => setQuestion(index, { type: event.target.value, ...(isNumeric(event.target.value) ? {} : { min: null, max: null }) })} sx={{ width: 120 }}>
-                  {["boolean", "integer", "number", "text"].map((v) => (
-                    <MenuItem key={v} value={v}>
-                      {v}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                <TextField select size="small" label="Method" value={str(question.method)} disabled={disabled} onChange={(event) => setQuestion(index, { method: event.target.value })} sx={{ width: 110 }}>
-                  {["judge", "measure"].map((v) => (
-                    <MenuItem key={v} value={v}>
-                      {v}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                {measure && <TextField size="small" label="Measurement" value={str(question.measurement)} disabled={disabled} {...problem(errors, `${at}.measurement`)} onChange={(event) => setQuestion(index, { measurement: event.target.value || null })} sx={{ width: 170 }} />}
-                {isNumeric(question.type) && (
-                  <>
-                    <TextField size="small" label="Unit" value={str(question.unit)} disabled={disabled} {...problem(errors, `${at}.unit`)} onChange={(event) => setQuestion(index, { unit: event.target.value || null })} sx={{ width: 100 }} />
-                    <TextField size="small" type="number" label="Minimum" value={num(question.min)} disabled={disabled} {...problem(errors, `${at}.min`)} onChange={(event) => setQuestion(index, { min: parse(event.target.value) })} sx={{ width: 120 }} />
-                    <TextField size="small" type="number" label="Maximum" value={num(question.max)} disabled={disabled} {...problem(errors, `${at}.max`)} onChange={(event) => setQuestion(index, { max: parse(event.target.value) })} sx={{ width: 120 }} />
-                  </>
-                )}
-                <TextField
-                  size="small"
-                  label="Choices (comma separated)"
-                  value={Array.isArray(question.choices) ? (question.choices as unknown[]).join(", ") : ""}
-                  disabled={disabled}
-                  {...problem(errors, `${at}.choices`)}
-                  onChange={(event) =>
-                    setQuestion(index, {
-                      choices: event.target.value
-                        .split(",")
-                        .map((each) => each.trim())
-                        .filter((each) => each !== "")
-                        .map((each) => (isNumeric(question.type) && !Number.isNaN(Number(each)) ? Number(each) : question.type === "boolean" && (each === "true" || each === "false") ? each === "true" : each)),
-                    })
-                  }
-                  sx={{ minWidth: 200 }}
-                />
-              </Box>
-              {messagesFor(errors, `${at}.scope`).concat(messagesFor(errors, `${at}.type`), messagesFor(errors, `${at}.method`), messagesFor(errors, `${at}.parameters`)).map((message) => (
-                <Typography key={message} color="error" variant="caption">
-                  {message}
-                </Typography>
-              ))}
-            </Box>
-          );
-        })}
-        <Box>
-          <Button variant="outlined" color="inherit" disabled={disabled} onClick={addQuestion}>
-            Add question
-          </Button>
-        </Box>
+  const remove = (q: Json) => emit(questions.filter(item => item !== q), summaries);
+  const renderQuestion = (q: Json, removable: boolean) => (
+    <Box key={str(q.id)} sx={{ ...column, pl: 2 }}>
+      <Box sx={row}>
+        <Typography sx={quiet}>{[q.id, q.scope, q.type, q.unit].filter(Boolean).join(" · ")}</Typography>
+        <Button size="small" disabled={disabled} onClick={() => emit(questions, [...summaries, {
+          id: freshId("s", summaries.map(s => str(s.id))), question: q.id, operation: "count",
+        }])}>Add summary</Button>
+        {removable && <Button disabled={disabled} onClick={() => remove(q)}>Remove question {str(q.id)}</Button>}
       </Box>
-
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-        <Typography variant="subtitle2">Summaries</Typography>
-        {summaries.length === 0 && <Typography sx={quiet}>No summaries yet.</Typography>}
-        {summaries.map((summary, index) => {
-          const at = `${prefix}.summaries.${index}`;
-          const question = questions.find((q) => q.id === summary.question);
-          const predicate = asRecord(summary.predicate);
-          return (
-            <Box key={index} component="section" aria-label={`Summary ${str(summary.id)}`} sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
-              <TextField label="Summary ID" size="small" value={str(summary.id)} disabled={disabled} {...problem(errors, `${at}.id`)} onChange={(event) => setSummary(index, { id: event.target.value })} sx={{ width: 150 }} />
-              <TextField select label="Question" size="small" value={question ? str(summary.question) : ""} disabled={disabled} {...problem(errors, `${at}.question`)} onChange={(event) => setSummary(index, { question: event.target.value })} sx={{ width: 150 }}>
-                {questions.map((each) => (
-                  <MenuItem key={str(each.id)} value={str(each.id)}>
-                    {str(each.id)}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField select label="Operation" size="small" value={str(summary.operation)} disabled={disabled} {...problem(errors, `${at}.operation`)} onChange={(event) => setOperation(index, event.target.value)} sx={{ width: 130 }}>
-                {operationsFor(question?.type).map((operation) => (
-                  <MenuItem key={operation} value={operation}>
-                    {operation}
-                  </MenuItem>
-                ))}
-              </TextField>
-              {summary.operation === "fraction" && (
-                <>
-                  <TextField select label="Comparator" size="small" value={str(predicate.op) || fractionDefault(question?.type).op} disabled={disabled} onChange={(event) => setSummary(index, { predicate: { ...predicate, op: event.target.value } })} sx={{ width: 110 }}>
-                    {OPS.filter(([op]) => isNumeric(question?.type) || op === "eq" || op === "ne").map(([value, label]) => (
-                      <MenuItem key={value} value={value}>
-                        {label}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                  <Value type={question?.type} value={predicate.value} disabled={disabled} onChange={(value) => setSummary(index, { predicate: { ...predicate, value } })} />
-                  {messagesFor(errors, `${at}.predicate`).map((message) => (
-                    <Typography key={message} color="error" variant="caption">
-                      {message}
-                    </Typography>
-                  ))}
-                </>
-              )}
-              <Button variant="outlined" color="inherit" disabled={disabled} onClick={() => emit(questions, summaries.filter((_, i) => i !== index))}>
-                {`Remove summary ${str(summary.id)}`}
-              </Button>
-            </Box>
-          );
-        })}
-        <Box>
-          <Button variant="outlined" color="inherit" disabled={disabled || questions.length === 0} onClick={addSummary}>
-            Add summary
-          </Button>
-        </Box>
-      </Box>
-      {elsewhere.map((each) => (
-        <Typography key={`${each.field}${each.message}`} color="error" variant="caption">
-          {each.message}
-        </Typography>
-      ))}
+      {summaries.filter(s => s.question === q.id).map(s => {
+        const predicate = asRecord(s.predicate);
+        const patch = (update: Json) => emit(questions, summaries.map(item => item === s ? { ...s, ...update } : item));
+        return <Box key={str(s.id)} aria-label={`Summary ${str(s.id)}`} component="section" sx={row}>
+          <Typography sx={quiet}>{str(s.id)}</Typography>
+          <TextField select size="small" label="Operation" disabled={disabled} sx={{ width: 130 }} value={str(s.operation)}
+            onChange={e => {
+              const next: Json = { ...s, operation: e.target.value };
+              delete next.predicate;
+              emit(questions, summaries.map(item => item === s ? next : item));
+            }}>
+            {operationsFor(q.type).map(op => <MenuItem key={op} value={op}>{op}</MenuItem>)}
+          </TextField>
+          {s.operation === "fraction" && <>
+            <TextField select size="small" label="Comparator" disabled={disabled} sx={{ width: 125 }}
+              value={str(predicate.op) || fractionDefault(q.type).op} onChange={e => patch({ predicate: { ...predicate, op: e.target.value } })}>
+              {OPS.filter(([op]) => isNumeric(q.type) || op === "eq" || op === "ne").map(([value, label]) =>
+                <MenuItem key={value} value={value}>{label}</MenuItem>)}
+            </TextField>
+            <Value type={q.type} value={predicate.value ?? fractionDefault(q.type).value} disabled={disabled} onChange={value => patch({ predicate: { ...predicate, value } })} />
+          </>}
+          <Button disabled={disabled} onClick={() => emit(questions, summaries.filter(item => item !== s))}>Remove summary {str(s.id)}</Button>
+        </Box>;
+      })}
     </Box>
   );
+  return <Box sx={{ ...column, gap: 2 }}>
+    {groups.map(({ method, values, selected }) => {
+      const members = [...selected.values()].flat();
+      return <Box component="section" aria-label={title(method.name)} key={str(members[0]?.id)}
+        sx={{ ...column, border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
+        <Typography variant="subtitle2">{title(method.name)} · per {method.scope}</Typography>
+        <Typography sx={quiet}>{method.description} · {method.evidence}</Typography>
+        {method.parameters.map(p => <ParameterField key={p.name} spec={p} value={values[p.name]} changes={changes} disabled={disabled}
+          onChange={value => emit(questions.map(q => members.includes(q) ? applyParameters(q, { ...values, [p.name]: value }) : q), summaries)} />)}
+        {method.outputs.map(output => {
+          const matches = selected.get(output.id) ?? [];
+          return <Box key={output.id}>
+            <FormControlLabel label={title(output.id)} control={<Checkbox disabled={disabled} checked={matches.length > 0}
+              onChange={() => matches.length ? emit(questions.filter(q => !matches.includes(q)), summaries) : add(method, output, values)} />} />
+            {matches.map(q => renderQuestion(q, matches.length > 1))}
+          </Box>;
+        })}
+      </Box>;
+    })}
+    {unknown.map(q => <Box key={str(q.id)}>
+      <Typography>Unregistered method · {str(q.measurement) || str(q.text)}</Typography>
+      <Typography sx={{ ...quiet, overflowWrap: "anywhere" }}>{stable(q)}</Typography>
+      {renderQuestion(q, true)}
+    </Box>)}
+    <TextField select size="small" label="Add method" disabled={disabled || !methods.length} value={picker} onChange={e => choose(e.target.value)}>
+      {methods.map(m => <MenuItem key={m.name} value={m.name}
+        disabled={!m.parameters.length && groups.some(g => g.method === m)}>{title(m.name)}</MenuItem>)}
+    </TextField>
+    {!methods.length && <Typography sx={quiet}>Method catalog unavailable.</Typography>}
+    {pending?.outputs.map(o => <FormControlLabel key={o.id} label={title(o.id)} control={<Checkbox checked={false} disabled={disabled} onChange={() => add(pending, o, {})} />} />)}
+    {messagesFor(errors, prefix).length > 0 && errors.filter(e => e.field.startsWith(prefix)).map(e =>
+      <Typography key={e.field + e.message} color="error">{e.field} · {e.message}</Typography>)}
+  </Box>;
 }
