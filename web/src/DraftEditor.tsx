@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Chip, FormControlLabel, MenuItem, Switch, TextField, Typography } from "@mui/material";
 import type { Draft, FieldError, Schema, StudioProps, Tab } from "./studio";
 import { fieldsOf, fileUrl, upload } from "./studio";
+import { SAVE_DELAY, useDraftPersistence, type SaveState, type Settle } from "./useDraftPersistence";
 import {
   InputsEditor,
   PatchEditor,
@@ -22,8 +23,7 @@ import { ScalarEditor } from "./ScalarEditor";
 import { ApprovalReview, LockPanel, fixedRandomness, type Summary } from "./DraftReview";
 import { mono, panel, quiet } from "./theme";
 
-/** Quiet time after the last keystroke before a draft is saved. */
-export const SAVE_DELAY = 700;
+export { SAVE_DELAY };
 
 const KINDS: [string, string][] = [
   ["instruction", "Instruction"],
@@ -39,11 +39,9 @@ type Rubric = Schema["DraftRubric"];
 const DEFAULT_EXECUTION: Execution = { count: 1, inputs: {}, scoring: "original" };
 const EMPTY_RUBRIC: Rubric = { questions: [], summaries: [] };
 
-type SaveState = "saved" | "saving" | "unsaved";
 const SAVE_LABEL: Record<SaveState, string> = { saved: "Saved", saving: "Saving…", unsaved: "Not saved" };
 
 /** The draft of one tab as a form: construction source, execution, controls and rubric, saved as typed and approved on submit. */
-type Settle = () => Promise<boolean>;
 type Registry = { register?: (settle: Settle | null) => void };
 export function DraftEditor({ state, act, busy, tab, saveDraft, register }: StudioProps & Registry & { tab: Tab }) {
   if (!tab.draft) return null;
@@ -69,20 +67,24 @@ function Editor({
   initial,
   register,
 }: StudioProps & Registry & { tab: Tab; initial: Draft }) {
-  const [draft, setDraft] = useState(initial);
-  const [errors, setErrors] = useState<FieldError[]>([]);
   const [invalidScalar, setInvalidScalar] = useState<string | null>(null);
   const [invalidJson, setPatchInvalid] = useState(false);
   const patchInvalid = invalidJson || !!invalidScalar;
   const [working, setWorking] = useState(false);
-  const [saveState, setSaveState] = useState<SaveState>("saved");
   const [uploadFailure, setUploadFailure] = useState<string | null>(null);
-  const draftRef = useRef<Draft>(draft);
-  const dirty = useRef(false);
-  const saving = useRef(false);
-  const closed = useRef(false);
-  const chain = useRef<Promise<boolean>>(Promise.resolve(true));
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tabId = tab.id;
+  const { draft, draftRef, errors, setErrors, saveState, settle, update, close } = useDraftPersistence({
+    initial,
+    incoming: tab.draft,
+    tabId,
+    saveDraft,
+    blocked: patchInvalid,
+    register,
+    onAdopt: () => {
+      setPatchInvalid(false);
+      setInvalidScalar(null);
+    },
+  });
   const picker = useRef<HTMLInputElement>(null);
   const sourceUpload = useRef(0);
   useEffect(
@@ -90,81 +92,6 @@ function Editor({
       sourceUpload.current++;
     },
     [state.project?.path],
-  );
-  const save = useRef(saveDraft);
-  useEffect(() => {
-    save.current = saveDraft;
-  }, [saveDraft]);
-  const tabId = tab.id;
-
-  /** Saves until nothing typed is unsaved. Saves run one at a time, each carrying the revision the last one earned. */
-  const settle = useCallback((): Promise<boolean> => {
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
-    const run = chain.current.then(async () => {
-      while (dirty.current && !closed.current) {
-        const snapshot = draftRef.current;
-        dirty.current = false;
-        saving.current = true;
-        setSaveState("saving");
-        try {
-          const ack = await save.current(tabId, snapshot);
-          draftRef.current = { ...draftRef.current, draft_id: ack.draft_id, revision: ack.revision };
-          setDraft(draftRef.current);
-          setErrors([]);
-        } catch (error) {
-          // Keep the typing: it stays unsaved until a later save or approval succeeds.
-          dirty.current = true;
-          saving.current = false;
-          setErrors(fieldsOf(error));
-          setSaveState("unsaved");
-          return false;
-        }
-        saving.current = false;
-      }
-      setSaveState(dirty.current ? "unsaved" : "saved");
-      return !dirty.current;
-    });
-    chain.current = run;
-    return run;
-  }, [tabId]);
-  const settleRef = useRef(settle);
-  useEffect(() => {
-    settleRef.current = settle;
-  }, [settle]);
-
-  // Adopt a draft changed elsewhere (refresh, review, agent) only when it is newer than what is shown.
-  useEffect(() => {
-    const incoming = tab.draft;
-    if (incoming === null) return;
-    const local = draftRef.current;
-    if (incoming.draft_id === local.draft_id) {
-      if (Number(incoming.revision) <= Number(local.revision) || dirty.current || saving.current) return;
-    } else {
-      // A replacement draft: typing in the old one no longer has anywhere to go.
-      if (timer.current !== null) clearTimeout(timer.current);
-      timer.current = null;
-      dirty.current = false;
-    }
-    draftRef.current = incoming;
-    setDraft(incoming);
-    setPatchInvalid(false);
-    setInvalidScalar(null);
-    setSaveState("saved");
-  }, [tab.draft, saveState]);
-
-  // Let the workspace settle this draft before it navigates away.
-  useEffect(() => {
-    register?.(() => (patchInvalid ? Promise.resolve(false) : settleRef.current()));
-    return () => register?.(null);
-  }, [patchInvalid, register]);
-
-  // Settle pending edits when the form goes away.
-  useEffect(
-    () => () => {
-      if (dirty.current && !closed.current) void settleRef.current();
-    },
-    [],
   );
 
   if (!tab.draft) return null;
@@ -183,18 +110,6 @@ function Editor({
   const prepareSource = asRecord(draft.prepare_source);
   const sourcePath = str(prepareSource.path);
 
-  const update = (patch: Partial<Draft>) => {
-    const next: Draft = { ...draftRef.current, ...patch };
-    // Fully fixed randomness is one draw; a locked draft shows and sends that.
-    if (next.execution && fixedRandomness(next.controls) && Number(next.execution.count) !== 1)
-      next.execution = { ...next.execution, count: 1 };
-    draftRef.current = next;
-    dirty.current = true;
-    setDraft(next);
-    setSaveState(saving.current ? "saving" : "unsaved");
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void settle(), SAVE_DELAY);
-  };
   const updateSource = (patch: Partial<Source>) => update({ source: { ...draftRef.current.source, ...patch } });
   const setKind = (next: string) => {
     const base: Source = { kind: next };
@@ -406,18 +321,13 @@ function Editor({
     });
   const cancel = () =>
     run(async () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-      timer.current = null;
-      const unsaved = dirty.current;
-      dirty.current = false;
-      closed.current = true;
+      const { idle, reopen } = close();
       try {
-        await chain.current;
+        await idle();
         const current = draftRef.current;
         await act("cancel", { tab: tabId, draft_id: current.draft_id, revision: current.revision });
       } catch (error) {
-        closed.current = false;
-        dirty.current = unsaved || dirty.current;
+        reopen();
         throw error;
       }
     });
