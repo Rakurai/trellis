@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useState } from "react";
 import { getState,send,type Act,type Ack,type StudioProps,type StudioState } from "./studio";
 import { Workspace } from "./Workspace";
-import { ActivityContext, useActivity } from "./activity";
+import { ActivityContext, empty, useActivity } from "./activity";
 import { viewportHeight } from "./theme";
 
 const Project = memo(Workspace);
@@ -56,7 +56,7 @@ export function App() {
   return <ActivityContext.Provider value={feed}>
     <Box sx={{height:viewportHeight, display:"flex", flexDirection:"column", overflow:"hidden"}}>
       {query.error&&<Alert severity="warning">{ack?.id&&`Accepted ${ack.id}. `}{query.data&&"Showing previous results. "}Refresh failed. {query.error.message}</Alert>}
-      <Project state={query.data} scope={feed.disconnected&&!query.data?.project?null:feed.scope} act={act} saveDraft={saveDraft} busy={(pending[active]??0)>0}/>
+      <Project state={query.data} scope={feed===empty || (feed.disconnected&&query.data) ? undefined : feed.scope} act={act} saveDraft={saveDraft} busy={(pending[active]??0)>0}/>
     </Box>
   </ActivityContext.Provider>;
 }

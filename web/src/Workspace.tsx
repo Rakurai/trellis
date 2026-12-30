@@ -36,11 +36,16 @@ function chain(from: string | null | undefined, byId: Map<string, Change>): Chan
 }
 
 /** The Round 2 laptop layout: tabs and project browsing on the left, the active lineage in the middle, its conversation on the right. */
-type LoadingProps = Omit<StudioProps,"state"> & {state?:StudioProps["state"]; scope:string|null};
+type LoadingProps = Omit<StudioProps,"state"> & {state?:StudioProps["state"]; scope?:string|null};
 export function Workspace({state,scope,...props}: LoadingProps) {
-  if (state && !state.project && !scope) return <Chooser {...props} state={state}/>;
-  const project = state?.project?.activity_scope ?? scope;
-  return <Open key={project} {...props} state={state?.project?state:undefined} scope={project}/>;
+  // Either channel can observe a switch first. Hide the old side until it catches up.
+  const evidence = state ? state.project?.activity_scope ?? null : undefined;
+  const [matched,setMatched] = useState<string|null>();
+  if (evidence!==undefined && evidence===scope && matched!==scope) setMatched(scope);
+  const project = scope===undefined || (scope===matched && evidence!==undefined) ? evidence : scope;
+  if (state && !state.project && !project) return <Chooser {...props} state={state}/>;
+  const current = state?.project && evidence===project ? state : undefined;
+  return <Open key={project} {...props} state={current} scope={project}/>;
 }
 
 function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
@@ -74,7 +79,10 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
     if (!tab) return [];
     return chain(tab.pending && byId.has(tab.pending) ? tab.pending : tab.tip, byId);
   }, [focused, tab, byId]);
-  const inTab = useMemo(() => new Set(lineage.map((change) => change.id)), [lineage]);
+  const inTab = useMemo(() => {
+    const path = focused ? chain(tab?.pending && byId.has(tab.pending) ? tab.pending : tab?.tip, byId) : lineage;
+    return new Set(path.map(change => change.id));
+  },[lineage,focused,tab,byId]);
   const waiting = !focused && typeof tab?.pending === "string" && !byId.has(tab.pending);
 
   const move = (update: (current: Browse) => Browse) => {
