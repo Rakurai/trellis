@@ -183,9 +183,10 @@ class Studio:
             case "remove_workspace":
                 self.workspaces.remove(args["workspace"])
             case "send":
+                attachments = args.get("attachments", [])
                 labels = {
                     f"a{i}": str(self.attachments.file(key).relative_to(self.root))
-                    for i, key in enumerate(args["attachments"], 1)
+                    for i, key in enumerate(attachments, 1)
                 }
                 try:
                     resources = await self.client.equipment(self.project)
@@ -194,7 +195,7 @@ class Studio:
                     resources = []
                 await self.thread(tab).send(
                     args["text"],
-                    args["attachments"],
+                    attachments,
                     labels=labels,
                     equipment=tuple(r for r in resources if r["effect"] == "read"),
                 )

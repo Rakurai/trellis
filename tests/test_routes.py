@@ -13,6 +13,7 @@ from loam.client import Client
 
 from trellis_studio.app import create_app
 from trellis_studio.settings import Settings
+from trellis_studio.thread import Thread
 
 Json = dict[str, Any]
 
@@ -146,3 +147,13 @@ def test_sample_default_and_dotted_field_refusal(browser: TestClient) -> None:
     response = browser.post("/api/action", json={**context, "action": "save", "draft": draft})
     assert response.status_code == 422
     assert [item["field"] for item in response.json()["errors"]] == ["controls.randomness.0.policy"]
+
+
+def test_send_defaults_to_no_attachments(browser: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Client, "equipment", AsyncMock(return_value=[]))
+    send = AsyncMock()
+    monkeypatch.setattr(Thread, "send", send)
+    state = browser.get("/api/state").json()
+    payload = {"action": "send", "project": state["project"]["path"], "tab": state["active"], "text": "Hello"}
+    assert browser.post("/api/action", json=payload).is_success
+    send.assert_awaited_once_with("Hello", [], labels={}, equipment=())
