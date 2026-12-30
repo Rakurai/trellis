@@ -319,7 +319,7 @@ export interface components {
              * @default
              */
             reason: string;
-            objective?: components["schemas"]["JsonValue"];
+            objective?: components["schemas"]["RecordedObjective"] | null;
             /** Conditions */
             conditions?: components["schemas"]["ConditionResult"][];
             /** Evidence */
@@ -902,6 +902,8 @@ export interface components {
         };
         /** Evidence */
         Evidence: {
+            /** Summary Id */
+            summary_id?: string | null;
             question: components["schemas"]["Question"] | null;
             /** Files */
             files?: string[];
@@ -1464,6 +1466,8 @@ export interface components {
         };
         /** OptimusActivity */
         OptimusActivity: {
+            /** Active */
+            active?: string[];
             /** Id */
             id: string;
             /**
@@ -1724,6 +1728,22 @@ export interface components {
             /** Available */
             available: boolean;
         };
+        /** RecordedObjective */
+        RecordedObjective: {
+            /** Summary Id */
+            summary_id: string;
+            /**
+             * Sense
+             * @enum {string}
+             */
+            sense: "minimize" | "maximize";
+            /** Value */
+            value?: boolean | number | string | null;
+            /** Baseline Value */
+            baseline_value?: boolean | number | string | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** Refresh */
         Refresh: {
             /** Project */
@@ -1866,8 +1886,10 @@ export interface components {
             usage?: components["schemas"]["ReportUsage"];
             /** Limitations */
             limitations?: string[];
+            /** Active */
+            active?: string[];
             /** Interruptions */
-            interruptions?: components["schemas"]["JsonValue"][];
+            interruptions?: string[];
             /** Stop Reason */
             stop_reason?: ("target" | "budget" | "strategic" | "operator" | "failure") | null;
             /** Explanation */
@@ -2415,7 +2437,7 @@ export interface components {
             /** Outcome */
             outcome?: ("completed" | "failed" | "stopped" | "refused") | null;
             /** Diagnostics */
-            diagnostics?: (components["schemas"]["Diagnostic"] | components["schemas"]["DiagnosticRef"])[];
+            diagnostics?: (components["schemas"]["Diagnostic"] | components["schemas"]["DiagnosticRef"] | components["schemas"]["FieldError"])[];
             /** Lesson */
             lesson?: string | null;
             /** Assessments */
@@ -2484,6 +2506,10 @@ export interface components {
         Wait: "model" | "execution" | "target" | "samples";
         /** Workspace */
         Workspace: {
+            /** Tab */
+            tab?: string | null;
+            /** Published */
+            published?: string | null;
             /** Id */
             id: string;
             /** Parent */

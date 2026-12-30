@@ -291,7 +291,15 @@ class Mandate(Strict):
     conditions: list[Condition] = Field(default_factory=list)
 
 
+class RecordedObjective(Open):
+    summary_id: str
+    sense: Literal["minimize", "maximize"]
+    value: Value | None = None
+    baseline_value: Value | None = None
+
+
 class Evidence(Open):
+    summary_id: str | None = None
     question: Question | None
     files: list[str] = Field(default_factory=list)
     reference: str | None = None
@@ -318,7 +326,7 @@ class Assessment(Open):
     at: str
     lesson: str | None = None
     reason: str = ""
-    objective: JsonValue = None
+    objective: RecordedObjective | None = None
     conditions: list[ConditionResult] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     verdict: Literal["met", "unmet", "inconclusive"] | None = None
@@ -361,7 +369,7 @@ class Try(Open):
     runs: list[str] = Field(default_factory=list)
     observations: list[str] = Field(default_factory=list)
     outcome: Literal["completed", "failed", "stopped", "refused"] | None = None
-    diagnostics: list[Diagnostic | DiagnosticRef] = Field(default_factory=list)
+    diagnostics: list[Diagnostic | DiagnosticRef | FieldError] = Field(default_factory=list)
     lesson: str | None = None
     assessments: list[Assessment] = Field(default_factory=list)
     usage: dict[str, list[Usage]] = Field(default_factory=dict)
@@ -389,7 +397,8 @@ class Report(Open):
     alternatives: list[str] = Field(default_factory=list)
     usage: ReportUsage = Field(default_factory=ReportUsage)
     limitations: list[str] = Field(default_factory=list)
-    interruptions: list[JsonValue] = Field(default_factory=list)
+    active: list[str] = Field(default_factory=list)
+    interruptions: list[str] = Field(default_factory=list)
     stop_reason: Literal["target", "budget", "strategic", "operator", "failure"] | None = None
     explanation: str | None = None
 
@@ -407,6 +416,7 @@ class Listing(Open):
 
 
 class OptimusActivity(Open):
+    active: list[str] = Field(default_factory=list)
     id: str
     state: Literal["running", "stopping"]
     phase: str = ""
@@ -645,6 +655,8 @@ class Tab(BaseModel):
 
 
 class Workspace(BaseModel):
+    tab: str | None = None
+    published: str | None = None
     id: str
     parent: str | None = None
     path: str
