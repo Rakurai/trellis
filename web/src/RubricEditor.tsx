@@ -27,6 +27,11 @@ const num = (value: unknown): string => (typeof value === "number" ? String(valu
 const parse = (text: string): number | null => (text.trim() === "" || Number.isNaN(Number(text)) ? null : Number(text));
 const operationsFor = (type: unknown): string[] => (isNumeric(type) ? ["count", "median", "range", "fraction"] : ["count", "fraction"]);
 
+function fractionDefault(type: unknown) {
+  if (isNumeric(type)) return { op: "ge", value: 0 };
+  return { op: "eq", value: type === "boolean" ? true : "" };
+}
+
 function freshId(prefix: string, taken: string[]): string {
   let n = taken.length + 1;
   while (taken.includes(`${prefix}${n}`)) n += 1;
@@ -39,6 +44,14 @@ export function normalize(questions: Json[], summaries: Json[]): Json {
     .filter((summary) => questions.some((q) => q.id === summary.question))
     .map((summary) => {
       const type = questions.find((q) => q.id === summary.question)?.type;
+      if (summary.operation === "fraction") {
+        const predicate = asRecord(summary.predicate);
+        const fallback = fractionDefault(type);
+        if (typeof predicate.value !== typeof fallback.value) return { ...summary, predicate: fallback };
+        if (!isNumeric(type) && predicate.op !== "eq" && predicate.op !== "ne") {
+          return { ...summary, predicate: { ...predicate, op: "eq" } };
+        }
+      }
       if (operationsFor(type).includes(str(summary.operation))) return summary;
       const rest = {...summary}; delete rest.predicate;
       return { ...rest, operation: "count" };
@@ -80,9 +93,8 @@ export function RubricEditor({ measurements=[],rubric, disabled, onChange, error
   const setOperation = (index: number, operation: string) => {
     const current = summaries[index] ?? {};
     const rest = {...current}; delete rest.predicate;
-    const type = questions.find((q) => q.id === current.question)?.type;
-    const predicate = operation === "fraction" ? { op: "ge", value: type === "boolean" ? true : isNumeric(type) ? 0 : "" } : undefined;
-    emit(questions, summaries.map((s, at) => (at === index ? { ...rest, operation, ...(predicate ? { predicate } : {}) } : s)));
+
+    emit(questions, summaries.map((s, at) => (at === index ? { ...rest, operation } : s)));
   };
   const elsewhere = errors.filter((each) => (each.field === prefix || each.field.startsWith(`${prefix}.`)) && !new RegExp(`^${prefix}\\.(questions|summaries)\\.\\d+`).test(each.field));
 
@@ -210,8 +222,8 @@ export function RubricEditor({ measurements=[],rubric, disabled, onChange, error
               </TextField>
               {summary.operation === "fraction" && (
                 <>
-                  <TextField select label="Comparator" size="small" value={str(predicate.op) || "ge"} disabled={disabled} onChange={(event) => setSummary(index, { predicate: { ...predicate, op: event.target.value } })} sx={{ width: 110 }}>
-                    {OPS.map(([value, label]) => (
+                  <TextField select label="Comparator" size="small" value={str(predicate.op) || fractionDefault(question?.type).op} disabled={disabled} onChange={(event) => setSummary(index, { predicate: { ...predicate, op: event.target.value } })} sx={{ width: 110 }}>
+                    {OPS.filter(([op]) => isNumeric(question?.type) || op === "eq" || op === "ne").map(([value, label]) => (
                       <MenuItem key={value} value={value}>
                         {label}
                       </MenuItem>
