@@ -26,13 +26,13 @@ from starlette.types import Receive, Scope, Send
 from trellis_studio.activity import Feed, Message
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.api import (
-    ScalarFields,
     Ack,
     Action,
     ApiFailure,
     Directories,
     DirectoryEntry,
     RecentProject,
+    ScalarFields,
     StudioState,
     Upload,
     field_path,
@@ -105,9 +105,11 @@ def seed_integers(args: Json) -> None:
         value = args.get(section)
         if not value:
             continue
-        for owner in (value, value.get("review") or {}):
+        for owner in (value, value.get("review") or {}, value.get("lock") or {}):
             if "controls" in owner:
                 owner["controls"] = wire_controls(owner["controls"])
+            if "prior_controls" in owner:
+                owner["prior_controls"] = wire_controls(owner["prior_controls"])
 
 
 class RequestFaults(BaseHTTPMiddleware):
