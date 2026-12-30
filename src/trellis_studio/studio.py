@@ -10,6 +10,7 @@ from loam.client import Client, Refused
 from loam.reader import Reader
 
 from trellis_studio.activity import Feed
+from trellis_studio.agent.pictures import resolve
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments
@@ -87,7 +88,12 @@ class Studio:
                 return dict(self.snapshot, active=tab, agent_draft=draft)
 
             def save(edit: Json, draft_id: str | None, revision: int | None) -> None:
-                self.drafts.agent_save(tab, edit, draft_id, revision)
+                thread = self.threads[tab]
+                reply_id = thread.reply_id
+                if not reply_id:
+                    raise InvalidAction("This reply has ended.")
+                self.drafts.agent_save(tab, edit, draft_id, revision, reply_id)
+                thread.edited(reply_id, self.tabs.get(tab)["undo"]["summary"])
 
             self.threads[tab] = Thread(
                 self.tabs.directory(tab),
@@ -171,6 +177,8 @@ class Studio:
                 self.allowed.add(review["artifact"])
             self.allowed.update(c["path"] for c in review.get("companions", []))
             tab["replying"] = tab["id"] in self.threads and self.threads[tab["id"]].replying
+            if tab["replying"]:
+                tab["undo"] = None
             if tab["id"] == self.tabs.active:
                 tab["thread"] = thread
         state.update(
@@ -254,6 +262,7 @@ class Studio:
                 self.workspaces.remove(args["workspace"])
             case "send":
                 attachments = args.get("attachments", [])
+                pictures = resolve(self.snapshot, args.get("pictures", []))
                 labels = {
                     f"a{i}": str(self.attachments.file(key).relative_to(self.root))
                     for i, key in enumerate(attachments, 1)
@@ -266,11 +275,14 @@ class Studio:
                 await self.thread(tab).send(
                     args["text"],
                     attachments,
+                    pictures=pictures,
                     labels=labels,
                     equipment=tuple(r for r in resources if r["effect"] == "read"),
                 )
             case "stop_reply":
                 await self.thread(tab).stop(args["id"])
+            case "undo_edit" if tab in self.threads and self.threads[tab].replying:
+                raise InvalidAction("Wait for the Studio reply to finish or stop it before undoing its edit.")
             case _:
                 return await self.drafts.edit(action, tab, args)
         return None

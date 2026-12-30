@@ -568,8 +568,17 @@ class ExplorationGroup(Strict):
     follow_up: str | None
 
 
+class AgentEdit(BaseModel):
+    draft_id: str
+    revision: int
+    reply_id: str
+    summary: str
+
+
 class Tab(BaseModel):
     """A branch with oldest-first entries. Its split basis belongs to another branch."""
+
+    undo: AgentEdit | None = None
 
     basis: str | None = None
     entries: list[BranchChange | ExplorationGroup] = Field(default_factory=list)
@@ -794,8 +803,15 @@ class RemoveWorkspace(OptionalTabCommand):
 
 class Send(TabCommand):
     action: Literal["send"]
+    pictures: list[str] = Field(default_factory=list, max_length=4)
     text: str
     attachments: list[str] = Field(default_factory=list)
+
+
+class UndoEdit(TabCommand):
+    action: Literal["undo_edit"]
+    draft_id: str
+    revision: int
 
 
 class StopReply(TabCommand):
@@ -869,6 +885,7 @@ Action = Annotated[
     | CreateWorkspace
     | RemoveWorkspace
     | Send
+    | UndoEdit
     | StopReply
     | NewDraft
     | Prepare
@@ -899,6 +916,7 @@ ACTIONS = (
     "workspace",
     "remove_workspace",
     "send",
+    "undo_edit",
     "stop_reply",
     "draft",
     "prepare",

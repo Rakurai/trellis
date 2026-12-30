@@ -61,5 +61,8 @@ def render_query(request: ReplyRequest) -> str:
     lines.append("Current draft: " + json.dumps(request.briefing.get("draft"), separators=(",", ":")))
     if attachments := request.briefing.get("attachments"):
         lines.append("Attachment labels: " + ", ".join(attachments))
+    if pictures := request.briefing.get("pictures"):
+        lines.append("Pictures the operator included (read each with read_attachment by path):")
+        lines.extend(f"- {label} = {path}" for path, label in pictures.items())
     lines.append("Operator: " + request.text)
     return "\n".join(lines)

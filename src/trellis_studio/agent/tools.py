@@ -45,7 +45,10 @@ _ARTIFACT_DESCRIPTION = (
     "Read the reviewed capture and publication diff, current workflow with edits, or recorded workflow by ID. "
     "Follow next_offset."
 )
-_ATTACHMENT_DESCRIPTION = "Read an image or text by label (a1, c1/2) or path. Follow next_offset for more text."
+_ATTACHMENT_DESCRIPTION = (
+    "Read an image or text by label (a1, c1/2) or path, including a picture the operator included. "
+    "Follow next_offset for more text."
+)
 _READ_DRAFT_DESCRIPTION = "Read this tab's draft again after Stale: or to find question IDs."
 
 

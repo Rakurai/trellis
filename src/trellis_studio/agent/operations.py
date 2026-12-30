@@ -4,11 +4,13 @@ Arguments arrive as `object` because they come from a model and are validated wh
 refusal is a result the agent can act on, never an exception, and its content states what to change in words.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
 from trellis_studio.agent.draft_tools import TOOLS
+from trellis_studio.agent.pictures import Picture
 
 LIST_TABS = "list_tabs"
 LIST_CHANGES = "list_changes"
@@ -79,8 +81,8 @@ class AgentOperations(Protocol):
 class ReplyOperations(AgentOperations, Protocol):
     """One reply's operations and how the thread ends them."""
 
-    def briefing(self, attachments: dict[str, str]) -> dict[str, Any]:
-        """Capture the draft and image labels for the operator message."""
+    def briefing(self, attachments: dict[str, str], pictures: Sequence[Picture] = ()) -> dict[str, Any]:
+        """Capture the draft, image labels and referenced pictures for the operator message."""
 
     def end(self) -> None:
         """Refuse every call from now on."""
@@ -109,7 +111,7 @@ class NoOperations:
     async def edit(self, name: str, arguments: object) -> OperationResult:
         return await self._refuse()
 
-    def briefing(self, attachments: dict[str, str]) -> dict[str, Any]:
+    def briefing(self, attachments: dict[str, str], pictures: Sequence[Picture] = ()) -> dict[str, Any]:
         return {}
 
     def end(self) -> None:

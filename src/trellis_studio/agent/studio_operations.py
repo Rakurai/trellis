@@ -10,7 +10,7 @@ import json
 import logging
 import mimetypes
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -43,6 +43,7 @@ from trellis_studio.agent.operations import (
     Refusal,
     refused,
 )
+from trellis_studio.agent.pictures import Picture
 from trellis_studio.errors import InvalidAction, StudioError
 
 logger = logging.getLogger("trellis_studio")
@@ -162,7 +163,7 @@ class StudioOperations:
     async def read_draft(self, arguments: object) -> OperationResult:
         return await self._run(READ_DRAFT, arguments, ReadDraftArguments, self._read_draft)
 
-    def briefing(self, attachments: dict[str, str]) -> dict[str, Any]:
+    def briefing(self, attachments: dict[str, str], pictures: Sequence[Picture] = ()) -> dict[str, Any]:
         state = self._snapshot()
         self._seen = state["agent_draft"]
         self._attachments = dict(attachments)
@@ -174,6 +175,7 @@ class StudioOperations:
         return dict(
             draft=self._visible(),
             attachments=list(attachments),
+            pictures={p.path: p.label for p in pictures},
             description=state.get("description", {}),
             tip=_summary(tip) if tip else None,
             optimus=state.get("optimus") is not None,

@@ -186,8 +186,21 @@ export interface components {
             /** Change */
             change: string;
         };
+        /** AgentEdit */
+        AgentEdit: {
+            /** Draft Id */
+            draft_id: string;
+            /** Revision */
+            revision: number;
+            /** Reply Id */
+            reply_id: string;
+            /** Summary */
+            summary: string;
+        };
         /** AgentEntry */
         AgentEntry: {
+            /** Edit Summary */
+            edit_summary?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1313,6 +1326,8 @@ export interface components {
             text: string;
             /** Attachments */
             attachments: string[];
+            /** Pictures */
+            pictures?: components["schemas"]["Picture"][];
             /**
              * Sent At
              * Format: date-time
@@ -1430,6 +1445,29 @@ export interface components {
         PathSource: {
             /** Path */
             path: string;
+        };
+        /**
+         * Picture
+         * @description What a sent message keeps of one picture: enough to read it again and to say where it came from.
+         */
+        Picture: {
+            /** Path */
+            path: string;
+            /** Label */
+            label: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "output" | "late" | "reference" | "preview";
+            /** Change */
+            change?: string | null;
+            /** Run */
+            run?: string | null;
+            /** Sample */
+            sample?: number | null;
+            /** Workspace */
+            workspace?: string | null;
         };
         /** Predicate */
         Predicate: {
@@ -1927,6 +1965,8 @@ export interface components {
              * @enum {string}
              */
             action: "send";
+            /** Pictures */
+            pictures?: string[];
             /** Text */
             text: string;
             /** Attachments */
@@ -2132,6 +2172,7 @@ export interface components {
          * @description A branch with oldest-first entries. Its split basis belongs to another branch.
          */
         Tab: {
+            undo?: components["schemas"]["AgentEdit"] | null;
             /** Basis */
             basis?: string | null;
             /** Entries */
@@ -2228,6 +2269,22 @@ export interface components {
             subject: components["schemas"]["Subject"];
             /** Question */
             question: string;
+        };
+        /** UndoEdit */
+        UndoEdit: {
+            /** Project */
+            project: string;
+            /** Tab */
+            tab: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "undo_edit";
+            /** Draft Id */
+            draft_id: string;
+            /** Revision */
+            revision: number;
         };
         /** Upload */
         Upload: {
@@ -2551,7 +2608,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["ProjectDefaults"] | components["schemas"]["ForgetRecent"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
+                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["ProjectDefaults"] | components["schemas"]["ForgetRecent"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["UndoEdit"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
             };
         };
         responses: {

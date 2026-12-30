@@ -164,7 +164,7 @@ def test_send_defaults_to_no_attachments(browser: TestClient, monkeypatch: pytes
     state = browser.get("/api/state").json()
     payload = {"action": "send", "project": state["project"]["path"], "tab": state["active"], "text": "Hello"}
     assert browser.post("/api/action", json=payload).is_success
-    send.assert_awaited_once_with("Hello", [], labels={}, equipment=())
+    send.assert_awaited_once_with("Hello", [], pictures=[], labels={}, equipment=())
 
 
 def test_message_attachment_label_reads_uploaded_bytes_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -372,3 +372,55 @@ def test_search_decisions_wait_for_a_terminal_report(browser: TestClient, monkey
         refused = browser.post("/api/action", json={**context, **decision, "id": "search"})
         assert refused.status_code == 422 and "finish" in refused.text
     assert browser.post("/api/action", json={**context, "action": "draft", "kind": "instruction"}).status_code == 422
+
+
+def test_agent_edit_is_labeled_after_undo_and_never_submits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from collections.abc import AsyncIterator
+
+    from trellis_studio.agent.runtime import AgentReply, Completed, ReplyEvent, ReplyRequest
+
+    class Agent:
+        async def start_reply(self, request: ReplyRequest) -> AgentReply:
+            await request.operations.edit("draft_samples", {"count": 4})
+            return self
+
+        async def events(self) -> AsyncIterator[ReplyEvent]:
+            yield Completed()
+
+        async def interrupt(self) -> None:
+            pass
+
+    (tmp_path / "project.json").write_text('{"name":"trial","adapter":"synthetic"}')
+    monkeypatch.setattr(Client, "status", AsyncMock(return_value={"ready": False, "adapters": []}))
+    monkeypatch.setattr(Client, "limits", AsyncMock(return_value={}))
+    monkeypatch.setattr(Client, "equipment", AsyncMock(return_value=[]))
+    submit = AsyncMock()
+    monkeypatch.setattr(Client, "change", submit)
+    finished = threading.Event()
+    finish = Thread._finish
+
+    async def signal(thread: Thread, end: Any) -> None:
+        await finish(thread, end)
+        finished.set()
+
+    monkeypatch.setattr(Thread, "_finish", signal)
+    app = create_app(home=tmp_path, project_path=tmp_path, agent=Agent(), settings=Settings(clo=""))
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 14567)) as client:
+        state = client.get("/api/state").json()
+        context = {"project": state["project"]["path"], "tab": state["active"]}
+        payload = {**context, "action": "send", "text": "Try four samples"}
+        assert not client.post("/api/action", json={**payload, "pictures": ["project.json"]}).is_success
+        assert client.post("/api/action", json=payload).is_success
+        assert finished.wait(3)
+        tab = client.get("/api/state").json()["tabs"][0]
+        undo = tab["undo"]
+        assert undo["reply_id"] == tab["thread"]["entries"][-1]["id"]
+        assert tab["draft"]["execution"]["count"] == 4
+        assert client.post(
+            "/api/action",
+            json={**context, "action": "undo_edit", "draft_id": undo["draft_id"], "revision": undo["revision"]},
+        ).is_success
+        restored = client.get("/api/state").json()["tabs"][0]
+        assert restored["draft"] is None and restored["undo"] is None
+        assert restored["thread"]["entries"][-1]["edit_summary"] == undo["summary"]
+        submit.assert_not_called()

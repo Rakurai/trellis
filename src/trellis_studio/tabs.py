@@ -54,6 +54,12 @@ class IndexProblem(ValueError):
         self.path = path
 
 
+class _Undo(BaseModel):
+    reply_id: str
+    summary: str
+    before: dict[str, Any] | None
+
+
 class _Record(BaseModel):
     """What a stored tab record must hold. Unknown keys are allowed and kept: the raw dicts are what is saved."""
 
@@ -64,6 +70,7 @@ class _Record(BaseModel):
     tip: str | None
     pending: str | None
     draft: dict[str, Any] | None
+    undo: _Undo | None = None
     parent_tab: str | None
     parent: str | None
     attempt: dict[str, Any] | None
@@ -92,6 +99,7 @@ def _blank(tab: str, tip: str | None, parent_tab: str | None) -> dict[str, Any]:
         "tip": tip,
         "pending": None,
         "draft": None,
+        "undo": None,
         "parent_tab": parent_tab,
         "parent": tip,
         "attempt": None,
@@ -236,12 +244,22 @@ class Tabs:
         self._active = record["id"]
         self._save()
 
-    def draft(self, tab: str, value: dict[str, Any] | None) -> None:
+    def draft(self, tab: str, value: dict[str, Any] | None, undo: dict[str, Any] | None = None) -> None:
+        """Store the draft. Any write retires the held Undo unless it is the agent edit `undo` describes.
+
+        `undo` holds `reply_id`, `summary` and `before`, the draft as it stood before the agent's first edit in that
+        reply (None when it created the draft). It is kept with the tab so reopening the project keeps it."""
         record = self._find(tab)
         record["draft"] = value
+        record["undo"] = undo
         if value is not None:
             record["external"] = False
         self._save()
+
+    def held_undo(self, tab: str) -> dict[str, Any] | None:
+        """The stored Undo with its `before` snapshot, for the code that extends or applies it."""
+        held: dict[str, Any] | None = copy.deepcopy(self._find(tab)["undo"])
+        return held
 
     def begin_search(self, tab: str, search: str, start: str | None) -> None:
         """Reserve the exploration's place at the end of this branch as soon as it is accepted."""
@@ -296,7 +314,7 @@ class Tabs:
                 last["follow_up"] = change
             entries.append(_entry(change))
         record["pending"] = change
-        record["draft"] = None
+        record["draft"] = record["undo"] = None
         count = self._count(record["id"])
         if count is not None:
             record["offsets"][change] = count
@@ -529,8 +547,19 @@ class Tabs:
     # ---- records -------------------------------------------------------------------------------------------------
 
     def _view(self, record: dict[str, Any]) -> dict[str, Any]:
-        """The shared Tab shape plus `parent_tab`, `parent` (usable basis) and `attempt` (marker or null)."""
+        """The shared Tab shape plus `parent_tab`, `parent` (usable basis) and `attempt` (marker or null).
+
+        `undo` names the draft revision the agent's edit produced; the snapshot itself stays private."""
+        draft, undo = record["draft"], record["undo"]
         return {
+            "undo": None
+            if undo is None or draft is None
+            else {
+                "draft_id": draft["draft_id"],
+                "revision": draft["revision"],
+                "summary": undo["summary"],
+                "reply_id": undo["reply_id"],
+            },
             "id": record["id"],
             "title": record["title"],
             "tip": record["tip"],

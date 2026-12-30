@@ -485,3 +485,89 @@ def test_retry_accumulates_only_applicable_edits_against_the_original_parent(tmp
         assert client.submitted[0]["source"] == {"kind": "edits", "edits": [first, resize, rename]}
 
     asyncio.run(scenario())
+
+
+def undo_of(drafts: Drafts, tab: str) -> dict[str, object] | None:
+    undo = drafts.tabs.get(tab)["undo"]
+    assert undo is None or isinstance(undo, dict)
+    return undo
+
+
+def undo_args(drafts: Drafts, tab: str) -> dict[str, Any]:
+    draft = stored(drafts, tab)
+    return {"draft_id": draft["draft_id"], "revision": draft["revision"]}
+
+
+def test_undo_restores_the_draft_before_the_reply_and_survives_reopening(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, _, tab = make(tmp_path)
+        shown = await open_draft(drafts, tab)
+        await drafts.edit("save", tab, {"draft": {**shown, "context": "operator note"}})
+        saved = stored(drafts, tab)
+        drafts.agent_save(tab, {"context": "agent note"}, saved["draft_id"], saved["revision"], "r1")
+        mid = stored(drafts, tab)
+        drafts.agent_save(tab, {"summary": "Brighter"}, mid["draft_id"], mid["revision"], "r1")
+        after = stored(drafts, tab)
+
+        undo = undo_of(drafts, tab)
+        assert undo is not None
+        assert (undo["draft_id"], undo["revision"], undo["reply_id"]) == (after["draft_id"], after["revision"], "r1")
+        assert 'context to "agent note"' in str(undo["summary"]) and 'summary to "Brighter"' in str(undo["summary"])
+
+        reopened = Drafts(tmp_path, Tabs(tmp_path), drafts.workspaces, drafts.client)
+        assert undo_of(reopened, tab) == undo
+        await reopened.edit("undo_edit", tab, undo_args(reopened, tab))
+        restored = stored(reopened, tab)
+        assert (restored["context"], restored["summary"]) == ("operator note", None)
+        assert (restored["draft_id"], restored["revision"]) == (saved["draft_id"], after["revision"] + 1)
+        assert undo_of(reopened, tab) is None
+        with pytest.raises(InvalidAction):
+            await reopened.edit("undo_edit", tab, undo_args(reopened, tab))
+
+    asyncio.run(scenario())
+
+
+def test_an_operator_edit_retires_undo_and_keeps_both_drafts_intact(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, _, tab = make(tmp_path)
+        shown = await open_draft(drafts, tab)
+        drafts.agent_save(tab, {"context": "agent"}, shown["draft_id"], 1, "r1")
+        stale = undo_args(drafts, tab)
+        agent_draft = stored(drafts, tab)
+        await drafts.edit("save", tab, {"draft": {**agent_draft, "context": "newer typing"}})
+        assert undo_of(drafts, tab) is None
+        with pytest.raises(InvalidAction):
+            await drafts.edit("undo_edit", tab, stale)
+        assert stored(drafts, tab)["context"] == "newer typing"
+
+    asyncio.run(scenario())
+
+
+def test_undo_with_a_superseded_revision_is_refused_and_a_later_reply_replaces_it(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, _, tab = make(tmp_path)
+        shown = await open_draft(drafts, tab)
+        drafts.agent_save(tab, {"context": "first reply"}, shown["draft_id"], 1, "r1")
+        first = undo_args(drafts, tab)
+        drafts.agent_save(tab, {"context": "second reply"}, first["draft_id"], first["revision"], "r2")
+        with pytest.raises(InvalidAction):
+            await drafts.edit("undo_edit", tab, first)
+        await drafts.edit("undo_edit", tab, undo_args(drafts, tab))
+        assert stored(drafts, tab)["context"] == "first reply"
+
+    asyncio.run(scenario())
+
+
+def test_undoing_an_agent_created_draft_removes_it_and_cancel_or_approval_retires_undo(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path)
+        drafts.agent_save(tab, {"context": "from nothing"}, None, None, "r1")
+        assert undo_of(drafts, tab) is not None
+        await drafts.edit("undo_edit", tab, undo_args(drafts, tab))
+        assert drafts.tabs.get(tab)["draft"] is None
+
+        drafts.agent_save(tab, {"context": "again"}, None, None, "r2")
+        await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
+        assert client.submitted and undo_of(drafts, tab) is None
+
+    asyncio.run(scenario())

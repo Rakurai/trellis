@@ -1,0 +1,102 @@
+"""Picture references in operator messages: which paths resolve, what a sent message keeps, what the agent can read."""
+
+import asyncio
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from trellis_studio.agent.operations import OperationResult
+from trellis_studio.agent.pictures import resolve
+from trellis_studio.agent.prompt import render_query
+from trellis_studio.agent.runtime import AgentReply, Completed, ReplyEvent, ReplyRequest
+from trellis_studio.agent.studio_operations import StudioOperations
+from trellis_studio.errors import InvalidAction
+from trellis_studio.thread import OperatorEntry, Thread
+
+PNG = b"\x89PNG\r\n\x1a\nbytes"
+
+
+def state() -> dict[str, Any]:
+    run = {
+        "id": "r2",
+        "samples": [{"id": "s1", "number": 1}, {"id": "s2", "number": 2}],
+        "outputs": [
+            {"path": "out/a.png", "sample": "s1", "media_type": "image/png"},
+            {"path": "out/mask.png", "sample": "s1", "media_type": "image/png"},
+            {"path": "out/notes.txt", "sample": "s1", "media_type": "text/plain"},
+        ],
+        "late_files": ["out/late.png"],
+    }
+    first = {"id": "r1", "samples": [], "outputs": [], "late_files": []}
+    companions = [{"role": "reference_image", "path": "ref/sky.png"}, {"role": "workflow", "path": "x.png"}]
+    return {
+        "changes": [{"id": "c1", "summary": "Warmer sky", "companions": companions, "runs": [run, first]}],
+        "tabs": [{"id": "t", "draft": None}],
+        "workspaces": [{"id": "w1", "previews": ["/work/preview.png"]}],
+    }
+
+
+def test_only_known_images_resolve_and_each_gets_a_human_label() -> None:
+    pictures = resolve(state(), ["out/a.png", "out/late.png", "ref/sky.png", "/work/preview.png", "out/a.png"])
+
+    assert [p.label for p in pictures] == [
+        "Warmer sky · run 2 · sample 1",
+        "Warmer sky · run 2 · late file",
+        "Warmer sky · reference",
+        "Workspace w1 · preview.png",
+    ]
+    assert pictures[0].change == "c1" and pictures[0].run == "r2" and pictures[0].sample == 1
+    for refused in ("project.json", ".trellis/tabs.json", "out/notes.txt", "x.png", "out/../a.png"):
+        with pytest.raises(InvalidAction):
+            resolve(state(), [refused])
+    both = resolve(state(), ["out/a.png", "out/mask.png"])
+    assert both[0].label != both[1].label
+
+
+def test_a_sent_picture_persists_reaches_the_agent_and_is_read_on_demand(tmp_path: Path) -> None:
+    requests: list[ReplyRequest] = []
+    results: list[OperationResult] = []
+    asked = asyncio.Event()
+
+    class Agent:
+        async def start_reply(self, request: ReplyRequest) -> AgentReply:
+            requests.append(request)
+            results.append(await request.operations.read_attachment({"path": "out/a.png"}))
+            results.append(await request.operations.read_attachment({"path": "project.json"}))
+            asked.set()
+            return self
+
+        async def events(self) -> AsyncIterator[ReplyEvent]:
+            yield Completed()
+
+        async def interrupt(self) -> None:
+            pass
+
+    def read(path: str) -> tuple[bytes, str]:
+        if path != "out/a.png":
+            raise InvalidAction("No such file in this project.")
+        return PNG, "image/png"
+
+    def thread() -> Thread:
+        def operations() -> StudioOperations:
+            return StudioOperations("t", lambda: {"agent_draft": {"inputs": {}}, **state()}, lambda *_: None, read)
+
+        return Thread(tmp_path / "thread", tmp_path / "agent", Agent(), operations, branch="t")
+
+    async def scenario() -> None:
+        first = thread()
+        picked = resolve(state(), ["out/a.png"])
+        await first.send("Which is warmer?", [], pictures=picked)
+        await asyncio.wait_for(asked.wait(), 3)
+        await first.close()
+        reopened = await thread().view()
+        entry = reopened.entries[0]
+        assert isinstance(entry, OperatorEntry) and entry.pictures == picked
+
+    asyncio.run(scenario())
+
+    assert "Warmer sky · run 2 · sample 1 = out/a.png" in render_query(requests[0])
+    assert results[0].image is not None and results[0].image.data == PNG
+    assert results[1].refused

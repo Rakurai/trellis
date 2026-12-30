@@ -9,7 +9,7 @@ import logging
 import os
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -20,6 +20,7 @@ from pydantic import AwareDatetime, BaseModel, Field, TypeAdapter, ValidationErr
 
 from trellis_studio.activity import Feed
 from trellis_studio.agent.operations import NoOperations, ReplyOperations
+from trellis_studio.agent.pictures import Picture
 from trellis_studio.agent.runtime import (
     AgentReply,
     AgentRuntime,
@@ -80,10 +81,12 @@ class OperatorEntry(BaseModel):
     id: str
     text: str
     attachments: list[str]
+    pictures: list[Picture] = Field(default_factory=list)
     sent_at: AwareDatetime
 
 
 class AgentEntry(BaseModel):
+    edit_summary: str | None = None
     kind: Literal["agent"] = "agent"
     id: str
     message_id: str
@@ -139,6 +142,7 @@ class OperatorMessage(BaseModel):
     id: str
     text: str
     attachments: list[str] = []
+    pictures: list[Picture] = []
     sent_at: AwareDatetime
 
 
@@ -161,16 +165,19 @@ class StopRequested(BaseModel):
 
 
 class ReplyCompleted(BaseModel):
+    edit_summary: str | None = None
     kind: Literal["reply_completed"] = "reply_completed"
     reply_id: str
 
 
 class ReplyInterrupted(BaseModel):
+    edit_summary: str | None = None
     kind: Literal["reply_interrupted"] = "reply_interrupted"
     reply_id: str
 
 
 class ReplyFailed(BaseModel):
+    edit_summary: str | None = None
     kind: Literal["reply_failed"] = "reply_failed"
     reply_id: str
     failure: FailureKind
@@ -190,6 +197,7 @@ class _LiveReply:
     """A reply this process is running. `reply` is None until the runtime has started it."""
 
     operations: ReplyOperations
+    edit_summary: str | None = None
     task: asyncio.Task[None] | None = None
     reply: AgentReply | None = None
     stop_requested: bool = False
@@ -207,9 +215,11 @@ class _LogMalformed(Exception):
     """The records do not fold as a log. The reason is a fixed phrase of ours, never a parser's text."""
 
 
-def _with_attachments(text: str, attachments: list[str]) -> str:
-    """The operator's words, then the ids the agent reads attachments by."""
-    return text if not attachments else f"{text}\n\n[Attached: {', '.join(attachments)}]"
+def _with_attachments(text: str, attachments: list[str], pictures: Sequence[Picture] = ()) -> str:
+    """The operator's words, then the ids and paths the agent reads attachments and pictures by."""
+    notes = [f"[Attached: {', '.join(attachments)}]"] if attachments else []
+    notes += [f"[Picture: {p.label} = {p.path}]" for p in pictures]
+    return "\n\n".join([text, *notes])
 
 
 def _unreadable(branch: str, thread_id: str, what: str) -> StudioError:
@@ -244,7 +254,13 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry]:
     for item in order:
         if isinstance(item, OperatorMessage):
             entries.append(
-                OperatorEntry(id=item.id, text=item.text, attachments=item.attachments, sent_at=item.sent_at)
+                OperatorEntry(
+                    id=item.id,
+                    text=item.text,
+                    attachments=item.attachments,
+                    pictures=item.pictures,
+                    sent_at=item.sent_at,
+                )
             )
         else:
             reply = replies[item]
@@ -256,6 +272,7 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry]:
                     text="".join(reply.text),
                     state=state,
                     failure=failure,
+                    edit_summary=reply.end.edit_summary if reply.end else None,
                 )
             )
     return entries
@@ -401,6 +418,15 @@ class Thread:
         self._live: dict[str, _LiveReply] = {}
 
     @property
+    def reply_id(self) -> str | None:
+        """A thread accepts one reply at a time, including while stopping."""
+        return next(iter(self._live), None)
+
+    def edited(self, reply_id: str, summary: str) -> None:
+        """Keep the latest cumulative edit description with this reply, independent of Undo eligibility."""
+        self._live[reply_id].edit_summary = summary
+
+    @property
     def replying(self) -> bool:
         """Whether a reply is running on this thread."""
         return bool(self._live)
@@ -421,6 +447,7 @@ class Thread:
         text: str,
         attachments: list[str],
         *,
+        pictures: Sequence[Picture] = (),
         labels: dict[str, str] | None = None,
         equipment: tuple[dict[str, Any], ...] = (),
     ) -> MessageAccepted:
@@ -436,13 +463,16 @@ class Thread:
             message_id, reply_id = uuid.uuid4().hex, uuid.uuid4().hex
             now = datetime.now(UTC)
             await self._write(
-                OperatorMessage(id=message_id, text=text, attachments=attachments, sent_at=now), durable=True
+                OperatorMessage(
+                    id=message_id, text=text, attachments=attachments, pictures=list(pictures), sent_at=now
+                ),
+                durable=True,
             )
             await self._write(ReplyStarted(reply_id=reply_id, message_id=message_id, started_at=now), durable=True)
             operations = self._operations() if self._operations else NoOperations()
             request = ReplyRequest(
                 text=text,
-                briefing=operations.briefing(labels or {}),
+                briefing=operations.briefing(labels or {}, pictures),
                 equipment=equipment,
                 session_id=session.session_id,
                 resume=session.session_established,
@@ -500,7 +530,7 @@ class Thread:
         turns: list[PriorTurn] = []
         for entry in _entries(self._records, set()):
             if isinstance(entry, OperatorEntry):
-                turns.append(PriorOperatorMessage(_with_attachments(entry.text, entry.attachments)))
+                turns.append(PriorOperatorMessage(_with_attachments(entry.text, entry.attachments, entry.pictures)))
             elif entry.text:
                 turns.append(PriorAgentReply(entry.text, entry.state is not ReplyState.COMPLETED))
         return tuple(turns)
@@ -608,6 +638,7 @@ class Thread:
     async def _finish(self, end: ReplyEnd) -> None:
         """Write the reply's end and make the thread ready for the next message in the same step."""
         async with self._lock:
+            end.edit_summary = self._live[end.reply_id].edit_summary
             await self._write(end, durable=True)
             self._live.pop(end.reply_id, None)
             if self._feed:

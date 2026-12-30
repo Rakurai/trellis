@@ -351,6 +351,9 @@
                     "$ref": "#/components/schemas/Send"
                   },
                   {
+                    "$ref": "#/components/schemas/UndoEdit"
+                  },
+                  {
                     "$ref": "#/components/schemas/StopReply"
                   },
                   {
@@ -395,6 +398,7 @@
                     "workspace": "#/components/schemas/CreateWorkspace",
                     "remove_workspace": "#/components/schemas/RemoveWorkspace",
                     "send": "#/components/schemas/Send",
+                    "undo_edit": "#/components/schemas/UndoEdit",
                     "stop_reply": "#/components/schemas/StopReply",
                     "draft": "#/components/schemas/NewDraft",
                     "prepare": "#/components/schemas/Prepare",
@@ -851,8 +855,47 @@
         ],
         "title": "Adopt"
       },
+      "AgentEdit": {
+        "properties": {
+          "draft_id": {
+            "type": "string",
+            "title": "Draft Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "reply_id": {
+            "type": "string",
+            "title": "Reply Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft_id",
+          "revision",
+          "reply_id",
+          "summary"
+        ],
+        "title": "AgentEdit"
+      },
       "AgentEntry": {
         "properties": {
+          "edit_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Summary"
+          },
           "kind": {
             "type": "string",
             "const": "agent",
@@ -4080,6 +4123,13 @@
             "type": "array",
             "title": "Attachments"
           },
+          "pictures": {
+            "items": {
+              "$ref": "#/components/schemas/Picture"
+            },
+            "type": "array",
+            "title": "Pictures"
+          },
           "sent_at": {
             "type": "string",
             "format": "date-time",
@@ -4384,6 +4434,80 @@
           "path"
         ],
         "title": "PathSource"
+      },
+      "Picture": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "output",
+              "late",
+              "reference",
+              "preview"
+            ],
+            "title": "Kind"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run"
+          },
+          "sample": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "label",
+          "kind"
+        ],
+        "title": "Picture",
+        "description": "What a sent message keeps of one picture: enough to read it again and to say where it came from."
       },
       "Predicate": {
         "properties": {
@@ -5678,6 +5802,14 @@
             "const": "send",
             "title": "Action"
           },
+          "pictures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Pictures"
+          },
           "text": {
             "type": "string",
             "title": "Text"
@@ -6241,6 +6373,16 @@
       },
       "Tab": {
         "properties": {
+          "undo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "basis": {
             "anyOf": [
               {
@@ -6606,6 +6748,41 @@
           "question"
         ],
         "title": "Unanswered"
+      },
+      "UndoEdit": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "undo_edit",
+            "title": "Action"
+          },
+          "draft_id": {
+            "type": "string",
+            "title": "Draft Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "draft_id",
+          "revision"
+        ],
+        "title": "UndoEdit"
       },
       "Upload": {
         "properties": {

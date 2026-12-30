@@ -98,6 +98,35 @@ def objections(draft: Json) -> list[dict[str, str]]:
     return found
 
 
+def _changed(old: object, new: object, path: str, depth: int = 0) -> list[tuple[str, object]]:
+    """Paths whose value differs, to two levels, with the new value."""
+    if isinstance(old, dict) and isinstance(new, dict) and depth < 2:
+        return [
+            found
+            for key in sorted(old.keys() | new.keys())
+            for found in _changed(old.get(key), new.get(key), f"{path}.{key}" if path else key, depth + 1)
+        ]
+    return [] if same(old, new) else [(path, new)]
+
+
+def describe(before: Json, after: Json) -> str:
+    """What the agent changed between two drafts, as `path to value` for short values, else just the path."""
+    skipped = {"draft_id", "revision"}
+    paths = _changed(
+        {k: v for k, v in before.items() if k not in skipped}, {k: v for k, v in after.items() if k not in skipped}, ""
+    )
+    parts = [
+        f"{path} to {json.dumps(value)}"
+        if isinstance(value, str | int | float | bool) and len(json.dumps(value)) <= 40
+        else path
+        for path, value in paths
+    ]
+    if not parts:
+        return "Made no visible change to the draft"
+    shown = "; ".join(parts[:4])
+    return f"Changed {shown}" + (f" and {len(parts) - 4} more" if len(parts) > 4 else "")
+
+
 def _check(current: Json, draft_id: object, revision: object) -> None:
     if draft_id != current.get("draft_id") or type(revision) is not int or revision != current.get("revision"):
         raise InvalidAction(SUPERSEDED)
@@ -281,6 +310,8 @@ class Drafts:
             self.tabs.draft(tab, self._stamp(draft, current["draft_id"], current["revision"] + 1))
             if draft.get("workspace") and any(w["id"] == draft["workspace"] for w in self.workspaces.views()):
                 self.workspaces.rubric(draft["workspace"], draft["rubric"])
+        elif action == "undo_edit":
+            self._undo_edit(tab, current, args)
         elif action == "submit":
             return await self.submit(tab, current, args["draft"])
         else:
@@ -308,8 +339,13 @@ class Drafts:
             self.approving.discard(tab)
         return str(result["id"])
 
-    def agent_save(self, tab: str, edit: Json, draft_id: str | None, revision: int | None) -> None:
-        """Merge the agent's fields into the draft it was shown (`draft_id`/`revision` None: no stored draft)."""
+    def agent_save(
+        self, tab: str, edit: Json, draft_id: str | None, revision: int | None, reply_id: str = ""
+    ) -> None:
+        """Merge the agent's fields into the draft it was shown (`draft_id`/`revision` None: no stored draft).
+
+        The first save of a reply keeps the draft as it stood for one-step Undo; later saves of that reply extend
+        the same Undo. Without a `reply_id` every save keeps its own."""
         if tab in self.approving:
             raise InvalidAction("The operator is approving this draft. Do not change it.")
         view = self.tabs.get(tab)
@@ -321,7 +357,29 @@ class Drafts:
         if current is None:
             if draft_id is not None or revision is not None:
                 raise InvalidAction(SUPERSEDED)
-            self.tabs.draft(tab, self._stamp({**self.fresh(view["tip"]), **edit}))
-            return
-        _check(current, draft_id, revision)
-        self.tabs.draft(tab, self._stamp({**current, **edit}, current["draft_id"], current["revision"] + 1))
+            base = self.fresh(view["tip"])
+            saved = self._stamp({**base, **edit})
+        else:
+            _check(current, draft_id, revision)
+            base = current
+            saved = self._stamp({**current, **edit}, current["draft_id"], current["revision"] + 1)
+        held = self.tabs.held_undo(tab)
+        if reply_id and held and held["reply_id"] == reply_id:
+            before = held["before"]
+            base = before if before is not None else self.fresh(view["tip"])
+        else:
+            before = current
+        undo = {"reply_id": reply_id, "summary": describe(base, saved), "before": before}
+        self.tabs.draft(tab, saved, undo)
+
+    def _undo_edit(self, tab: str, current: Json, args: Json) -> None:
+        """Restore the draft as it stood before the agent's latest reply, as a new revision of the same draft."""
+        held = self.tabs.held_undo(tab)
+        if held is None:
+            raise InvalidAction("There is no agent edit to undo. The draft changed since it.")
+        _check(current, args.get("draft_id"), args.get("revision"))
+        if tab in self.approving:
+            raise InvalidAction("The operator is approving this draft.")
+        before = held["before"]
+        revision = current["revision"] + 1
+        self.tabs.draft(tab, None if before is None else self._stamp(before, before["draft_id"], revision))
