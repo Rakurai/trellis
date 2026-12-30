@@ -40,7 +40,9 @@ def placed(tabs: Tabs) -> list[str]:
     out: list[str] = []
     for view in tabs.views() + tabs.archived():
         for entry in view["entries"]:
-            out += [entry["change"]] if "change" in entry else [t["change"] for t in entry["tries"]]
+            out += (
+                [entry["change"]] if "change" in entry else [t["change"] for t in entry["tries"] if not t.get("linked")]
+            )
     return out
 
 
@@ -266,8 +268,13 @@ def test_grouping_the_last_entry_preserves_the_original_working_context(tmp_path
         (directory / "turns.jsonl").write_text(MESSAGE % "one")
     tabs.refresh(graph, reports=[report("C")])
     cold = Tabs(tmp_path)
-    assert (cold.get(tab)["basis"], cold.get(tab)["entries"]) == ("C", [])
-    assert (cold.get(tab) in cold.archived()) is archive
+    if archive:
+        assert (cold.get(tab) in cold.archived()) and shape(cold.get(tab)["entries"]) == ["C"]
+        assert cold.open("C") == tab and cold.active == tab
+        group = next(e for t in cold.views() for e in t["entries"] if "search" in e)
+        assert group["tries"] == [{"change": "C", "number": 1, "linked": True}]
+    else:
+        assert (cold.get(tab)["basis"], cold.get(tab)["entries"]) == ("C", [])
     assert sorted(placed(cold)) == ["B", "C"]
 
 
@@ -337,3 +344,49 @@ def test_a_linked_try_keeps_its_owner_and_the_exact_follow_up_after_settlement(
     assert shape(cold.get(renamed)["entries"]) == ["C", "D"]
     assert cold.open("D") == renamed
     assert cold.open("F") == op
+
+
+def test_a_change_from_another_basis_is_not_the_follow_up_of_the_adopted_try(tmp_path: Path) -> None:
+    tabs, op = operator(tmp_path)
+    tabs.begin_search(op, "s1", "B")
+    graph = [change("B", None), change("C", "B"), change("D", "C")]
+    tabs.refresh(graph, reports=[report("C", "D")])
+    tabs.draft(op, {"parent": "B"})
+    tabs.adopt(op, "s1", "D")
+
+    tabs.accepted(op, "F")
+
+    entries = Tabs(tmp_path).get(op)["entries"]
+    assert shape(entries) == ["B", ("C", "D"), "F"] and entries[1]["follow_up"] is None
+
+
+def test_a_search_reserved_after_its_report_took_the_tries_keeps_them_once_in_the_branch(tmp_path: Path) -> None:
+    tabs, op = operator(tmp_path)
+    graph = [change("B", None), change("C", "B"), change("D", "C"), change("E", "D")]
+    tabs.refresh(graph, reports=[report("C", "D")])
+
+    tabs.begin_search(op, "s1", "B")
+
+    cold = Tabs(tmp_path)
+    assert shape(cold.get(op)["entries"]) == ["B", ("C", "D")]
+    assert external(cold) == [("D", ["E"])]
+    assert sorted(placed(cold)) == ["B", "C", "D", "E"]
+
+
+def test_a_claimed_branch_is_not_extended_and_locating_a_dismissed_try_restores_its_owner(tmp_path: Path) -> None:
+    tabs, _ = operator(tmp_path)
+    graph = [change("B", None), change("C", "B")]
+    tabs.refresh(graph)
+    workspace = next(v["id"] for v in tabs.views() if v["external"])
+    tabs.claim_branch(workspace)
+
+    tabs.refresh([*graph, change("F", "C")])
+
+    cold = Tabs(tmp_path)
+    assert external(cold) == [("C", ["F"])] and shape(cold.get(workspace)["entries"]) == ["C"]
+    assert not cold.get(workspace)["external"]
+
+    later = [*graph, change("X", "B"), change("Y", "X")]
+    cold.refresh(later, reports=[report("X", "Y", search="s9")], dismissed={"s9"})
+    hidden = next(v["id"] for v in cold.archived())
+    assert cold.open("Y") == hidden and hidden in [v["id"] for v in cold.views()] and cold.active == hidden

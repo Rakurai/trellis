@@ -90,6 +90,7 @@ class _Index(BaseModel):
     tabs: list[_Record]
     closed: list[_Record]
     parents: dict[str, str | None] = {}
+    publications: dict[str, str] = {}
 
 
 def _blank(tab: str, tip: str | None, parent_tab: str | None) -> dict[str, Any]:
@@ -151,6 +152,7 @@ class Tabs:
         self._closed: list[dict[str, Any]] = []
         self._active = ""
         self._parents: dict[str, str | None] = {}
+        self.publications: dict[str, str] = {}
         self.damaged = False
         self._unreadable: str | None = None
         self._fresh = False
@@ -227,6 +229,7 @@ class Tabs:
     def close(self, tab: str) -> None:
         """Archive the tab: out of view, with its record, draft, entries and thread files kept. Work continues."""
         record = self._find_open(tab)
+        record["external"] = False
         index = self._open.index(record)
         self._open.remove(record)
         self._closed.append(record)
@@ -254,6 +257,11 @@ class Tabs:
         record["undo"] = undo
         if value is not None:
             record["external"] = False
+        self._save()
+
+    def claim_branch(self, tab: str) -> None:
+        """Make the branch the operator's, so external discovery never extends it or takes its changes."""
+        self._find(tab)["external"] = False
         self._save()
 
     def is_split(self, tab: str, basis: str | None) -> bool:
@@ -321,13 +329,21 @@ class Tabs:
         record = self._find(tab)
         record["external"] = False
         entries, tip, draft = record["entries"], record["tip"], record["draft"] or {}
+        if draft.get("workspace"):
+            self.publications[draft["workspace"]] = change
         self._claim(change)
         last = entries[-1] if entries else {}
         restart = self._failed(record) and tip in self._parents and draft.get("parent") == self._parents[tip]
         if tip is not None and last.get("change") == tip and (draft.get("retry_of") == tip or restart):
             entries[-1] = _entry(change, [*last["prior"], tip])
         elif change not in self._assigned():
-            if "search" in last and (last["adopted"] or last["dismissed"]) and last["follow_up"] is None:
+            settled = last.get("adopted") or last.get("start")
+            if (
+                "search" in last
+                and (last["adopted"] or last["dismissed"])
+                and last["follow_up"] is None
+                and draft.get("parent") == settled
+            ):
                 last["follow_up"] = change
             entries.append(_entry(change))
         record["pending"] = change
@@ -714,6 +730,7 @@ class Tabs:
             for key, value in _blank(record["id"], None, None).items():
                 record.setdefault(key, value)
         self._active, self._parents = index.active, dict(index.parents)
+        self.publications = dict(index.publications)
 
     def _damage(self, path: Path) -> None:
         self.damaged = True
@@ -722,5 +739,11 @@ class Tabs:
     def _save(self) -> None:
         if self.damaged:
             return
-        data = {"active": self._active, "tabs": self._open, "closed": self._closed, "parents": self._parents}
+        data = {
+            "active": self._active,
+            "tabs": self._open,
+            "closed": self._closed,
+            "parents": self._parents,
+            "publications": self.publications,
+        }
         write_bytes_atomically(self._state / _FILE, (json.dumps(data) + "\n").encode())
