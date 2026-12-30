@@ -1,0 +1,243 @@
+"""Operator intent: approval binds to the exact draft revision shown, and nothing supersedes it silently.
+
+The Loam client is replaced at the service boundary; drafts, tabs and agent operations are real.
+"""
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+import pytest
+from loam.client import Refused
+
+from trellis_studio.agent.operations import OperationResult
+from trellis_studio.agent.studio_operations import StudioOperations
+from trellis_studio.drafts import Drafts
+from trellis_studio.errors import InvalidAction
+from trellis_studio.tabs import Tabs
+
+Json = dict[str, Any]
+SEED = "9007199254740993"
+
+
+class Workspaces:
+    def views(self) -> list[Json]:
+        return []
+
+    def rubric(self, workspace: str, rubric: Json) -> None:
+        raise AssertionError("no workspace expected")
+
+
+class FakeClient:
+    """Records what the service receives. `gate` holds a call open so a test can act mid-flight."""
+
+    def __init__(self, review: Json | None = None) -> None:
+        self.review = review or {"handle": "h1", "controls": {}, "inputs": {}, "unresolved": []}
+        self.submitted: list[Json] = []
+        self.discarded: list[str] = []
+        self.gate: asyncio.Event | None = None
+        self.entered = asyncio.Event()
+
+    async def prepare(self, project: str, source: Json, parent: str | None) -> Json:
+        self.entered.set()
+        if self.gate:
+            await self.gate.wait()
+        return dict(self.review)
+
+    async def change(self, project: str, request: Json) -> Json:
+        self.entered.set()
+        if self.gate:
+            await self.gate.wait()
+        self.submitted.append(request)
+        return {"id": "c1"}
+
+    async def discard(self, project: str, handle: str) -> None:
+        self.discarded.append(handle)
+
+
+def make(tmp_path: Path, client: FakeClient | None = None) -> tuple[Drafts, FakeClient, str]:
+    fake = client or FakeClient()
+    tabs = Tabs(tmp_path)
+    drafts = Drafts(tmp_path, tabs, Workspaces(), fake)  # type: ignore[arg-type]
+    return drafts, fake, tabs.active
+
+
+def stored(drafts: Drafts, tab: str) -> Json:
+    draft = drafts.tabs.get(tab)["draft"]
+    assert isinstance(draft, dict)
+    return draft
+
+
+async def open_draft(drafts: Drafts, tab: str) -> Json:
+    await drafts.edit("draft", tab, {"kind": "instruction"})
+    return stored(drafts, tab)
+
+
+def test_saves_advance_the_revision_by_one_and_a_replacement_gets_a_new_identity(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, _, tab = make(tmp_path)
+        first = await open_draft(drafts, tab)
+        assert first["revision"] == 1
+        await drafts.edit("save", tab, {"draft": {**first, "context": "ui"}})
+        second = stored(drafts, tab)
+        assert (second["draft_id"], second["revision"], second["context"]) == (first["draft_id"], 2, "ui")
+        drafts.agent_save(tab, {"context": "agent"}, second["draft_id"], 2)
+        assert stored(drafts, tab)["revision"] == 3
+        await drafts.edit("cancel", tab, {"draft_id": first["draft_id"], "revision": 3})
+        assert (await open_draft(drafts, tab))["draft_id"] != first["draft_id"]
+
+    asyncio.run(scenario())
+
+
+def test_a_delayed_browser_save_cannot_overwrite_an_agent_edit(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, _, tab = make(tmp_path)
+        shown = await open_draft(drafts, tab)
+        drafts.agent_save(tab, {"context": "agent wrote this"}, shown["draft_id"], 1)
+        with pytest.raises(InvalidAction):
+            await drafts.edit("save", tab, {"draft": {**shown, "context": "stale browser text"}})
+        assert stored(drafts, tab)["context"] == "agent wrote this"
+
+    asyncio.run(scenario())
+
+
+def test_approval_submits_the_saved_content_with_exact_seeds_and_returns_the_change(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path)
+        shown = await open_draft(drafts, tab)
+        edited = {**shown, "controls": {"randomness": [{"path": "/1/seed", "policy": "fixed", "start": SEED}]}}
+        await drafts.edit("save", tab, {"draft": edited})
+        accepted = await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
+        assert accepted == "c1"
+        assert client.submitted[0]["controls"]["randomness"][0]["start"] == int(SEED)
+        assert drafts.tabs.get(tab)["pending"] == "c1"
+        assert drafts.tabs.get(tab)["draft"] is None
+
+    asyncio.run(scenario())
+
+
+def test_approval_of_an_older_view_is_refused_and_nothing_is_submitted(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path)
+        shown = await open_draft(drafts, tab)
+        drafts.agent_save(tab, {"context": "newer"}, shown["draft_id"], 1)
+        with pytest.raises(InvalidAction):
+            await drafts.edit("submit", tab, {"draft": shown})
+        with pytest.raises(InvalidAction):
+            await drafts.edit("submit", tab, {"draft": {**stored(drafts, tab), "revision": True}})
+        assert client.submitted == []
+
+    asyncio.run(scenario())
+
+
+def test_an_agent_write_during_approval_is_refused_and_the_reviewed_content_is_submitted(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path)
+        shown = await open_draft(drafts, tab)
+        client.gate = asyncio.Event()
+        approval = asyncio.create_task(drafts.edit("submit", tab, {"draft": shown}))
+        await client.entered.wait()
+        with pytest.raises(InvalidAction):
+            drafts.agent_save(tab, {"context": "too late"}, shown["draft_id"], 1)
+        client.gate.set()
+        assert await approval == "c1"
+        assert client.submitted[0]["context"] == ""
+        # Approval ended: the tab is writable again once a new draft exists.
+        assert tab not in drafts.approving
+
+    asyncio.run(scenario())
+
+
+def test_a_failed_approval_keeps_the_draft_and_releases_the_agent_block(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path)
+        shown = await open_draft(drafts, tab)
+
+        async def fail(project: str, request: Json) -> Json:
+            raise RuntimeError("service down")
+
+        client.change = fail  # type: ignore[method-assign]
+        with pytest.raises(RuntimeError):
+            await drafts.edit("submit", tab, {"draft": shown})
+        assert stored(drafts, tab) == shown
+        drafts.agent_save(tab, {"context": "ok"}, shown["draft_id"], 1)
+
+    asyncio.run(scenario())
+
+
+def test_unresolved_items_block_approval_until_the_operator_resolves_them(tmp_path: Path) -> None:
+    review = {
+        "handle": "h1",
+        "controls": {"randomness": [{"path": "/1/seed", "policy": "fixed"}]},
+        "inputs": {},
+        "unresolved": [
+            {"field": "inputs.image", "message": "Choose an image."},
+            {"field": "controls.randomness.0.policy", "message": "Choose a policy."},
+            {"field": "controls.frozen.0", "message": "Unknown source."},
+        ],
+    }
+
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path, FakeClient(review))
+        await drafts.edit("prepare", tab, {"path": "a.json"})
+        draft = stored(drafts, tab)
+        with pytest.raises(Refused) as caught:
+            await drafts.edit("submit", tab, {"draft": draft})
+        assert [e["field"] for e in caught.value.errors] == [
+            "inputs.image",
+            "controls.randomness.0.policy",
+            "controls.frozen.0",
+        ]
+        decided = {
+            **draft,
+            "inputs": {"image": {"location": "project", "path": "pics/a.png"}},
+            "controls": {"randomness": [{"path": "/1/seed", "policy": "fixed"}]},
+            "confirmed": {"/1/seed": "h1"},
+        }
+        await drafts.edit("save", tab, {"draft": decided})
+        with pytest.raises(Refused) as caught:
+            await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
+        assert [e["field"] for e in caught.value.errors] == ["controls.frozen.0"]
+        assert client.submitted == []
+
+    asyncio.run(scenario())
+
+
+def test_a_refresh_answered_after_the_draft_changed_does_not_replace_it(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path)
+        await drafts.edit("prepare", tab, {"path": "a.json"})
+        shown = stored(drafts, tab)
+        client.gate = asyncio.Event()
+        client.entered.clear()
+        refresh = asyncio.create_task(
+            drafts.edit("refresh", tab, {"path": "b.json", "draft_id": shown["draft_id"], "revision": 1})
+        )
+        await client.entered.wait()
+        drafts.agent_save(tab, {"context": "agent"}, shown["draft_id"], 1)
+        client.gate.set()
+        with pytest.raises(InvalidAction):
+            await refresh
+        assert stored(drafts, tab)["context"] == "agent"
+        assert client.discarded == ["h1"]
+
+    asyncio.run(scenario())
+
+
+def test_the_agent_writes_against_the_revision_it_was_shown(tmp_path: Path) -> None:
+    async def scenario() -> list[OperationResult]:
+        drafts, _, tab = make(tmp_path)
+        shown = await open_draft(drafts, tab)
+        operations = StudioOperations(
+            tab,
+            lambda: {"agent_draft": shown},
+            lambda edit, draft_id, revision: drafts.agent_save(tab, edit, draft_id, revision),
+            lambda path: (b"", "text/plain"),
+        )
+        first = await operations.write_draft({"draft": {"context": "one"}})
+        second = await operations.write_draft({"draft": {"context": "two"}})  # still shows revision 1
+        return [first, second]
+
+    first, second = asyncio.run(scenario())
+    assert not first.refused
+    assert second.refused

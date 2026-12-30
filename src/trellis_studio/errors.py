@@ -11,7 +11,6 @@ class ErrorKind(StrEnum):
     BRANCH_NOT_FOUND = "branch_not_found"
     ATTACHMENT_INVALID = "attachment_invalid"
     ATTACHMENT_NOT_FOUND = "attachment_not_found"
-    REPLY_RUNNING = "reply_running"
 
 
 class StudioError(Exception):
@@ -19,3 +18,7 @@ class StudioError(Exception):
         super().__init__(message)
         self.kind = kind
         self.message = message
+
+
+class InvalidAction(ValueError):
+    """A recoverable correction for the operator."""

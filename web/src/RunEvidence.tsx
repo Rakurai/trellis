@@ -1,6 +1,6 @@
 import { Box, Chip, Link, Typography } from "@mui/material";
 import { useState } from "react";
-import { fileUrl, type Change, type Json } from "./studio";
+import { fileUrl, type Change, type Json,type Schema } from "./studio";
 import { mono, quiet, sectionLabel } from "./theme";
 
 /** Evidence display for runs, samples, files and answers. Everything shown is what Loam recorded; nothing is ranked or judged. */
@@ -45,8 +45,34 @@ export const outcomeColor = (outcome: unknown): "success" | "error" | "warning" 
 
 export const outcomeLabel = (record: Json): string => {
   if (record.outcome) return String(record.outcome);
-  return record.ended_at ? "ended" : record.started_at ? "unfinished" : "accepted";
+  return record.ended_at ? "ended" : record.queued ? "queued" : record.started_at ? "unfinished" : "accepted";
 };
+
+const usageText = (usage: Schema["Usage"]): string =>
+  [
+    usage.role,usage.model,
+    typeof usage.elapsed_ms === "number" ? `${(usage.elapsed_ms / 1000).toFixed(1)} s` : null,
+    typeof usage.input_tokens === "number" || typeof usage.output_tokens === "number"
+      ? `${show(usage.input_tokens)} in / ${show(usage.output_tokens)} out tokens`
+      : null,
+    typeof usage.cost_usd === "number" ? `$${usage.cost_usd.toFixed(4)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/** What a record spent, one line per recorded entry; absent measurements are left out, never shown as zero. */
+export function Usage({ items }: { items: Schema["Usage"][] | undefined }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
+      {items.map((usage, position) => (
+        <Typography key={position} sx={{ fontSize: 12, color: "text.secondary", overflowWrap: "anywhere" }}>
+          {usageText(usage)}
+        </Typography>
+      ))}
+    </Box>
+  );
+}
 
 const label = { ...sectionLabel, mb: 0.5 } as const;
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
@@ -67,7 +93,7 @@ export function Diagnostics({ items, subject }: { items: Json[] | undefined; sub
 }
 
 /** One recorded output: an image when it is one, else a link. A file that cannot be loaded is reported as missing, not dropped. */
-export function OutputFile({ output, size = 96 }: { output: Json; size?: number }) {
+export function OutputFile({ output, size = 96 }: { output: {path:string;media_type?:string}; size?: number }) {
   const [missing, setMissing] = useState(false);
   const path = String(output.path ?? "");
   const name = path.split("/").pop() || path;
@@ -98,7 +124,7 @@ export function OutputFile({ output, size = 96 }: { output: Json; size?: number 
 
 /** The recorded outputs of every run on a change, as thumbnails, for the compact card. */
 export function Thumbnails({ change, max = 6 }: { change: Change; max?: number }) {
-  const outputs: Json[] = change.runs.flatMap((run) => run.outputs ?? []);
+  const outputs = change.runs.flatMap((run) => run.outputs ?? []);
   if (outputs.length === 0) return null;
   return (
     <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, alignItems: "center" }}>
@@ -110,80 +136,44 @@ export function Thumbnails({ change, max = 6 }: { change: Change; max?: number }
   );
 }
 
-type Entry = { answer: Json; question: Json | undefined };
-
-/** Every answer on a subject, with the question definition its own observation asked. */
-export function answersFor(observations: Json[], kind: string, id: string): Entry[] {
-  const found: Entry[] = [];
-  for (const observation of observations) {
-    const questions: Json[] = observation.rubric?.questions ?? [];
-    for (const answer of observation.answers ?? []) {
-      if (answer.subject?.kind === kind && answer.subject?.id === id)
-        found.push({ answer, question: questions.find((question) => question.id === answer.question) });
-    }
-  }
-  return found;
-}
-
-const available = (entry: Entry) => entry.answer.value !== null && entry.answer.value !== undefined && !entry.answer.unavailable;
-
-/** The latest available answer: greatest time, then greatest answer id. A later unavailable answer never hides it. */
-const latest = (entries: Entry[]): Entry | undefined =>
-  entries
-    .filter(available)
-    .sort((a, b) => String(b.answer.at).localeCompare(String(a.answer.at)) || String(b.answer.id).localeCompare(String(a.answer.id)))[0];
-
-const judge = (answer: Json) => {
-  const method: Json = answer.method ?? {};
-  const parts = [method.model, method.revision].filter(Boolean);
+const judge = (answer: Schema["AnswerView"]) => {
+  const method = answer.method;
+  const parts = [method?.model, method?.revision].filter(Boolean);
   return parts.length ? parts.join(" ") : "method unknown";
 };
 
 /** The answers on one subject, one row per question definition. A question asked but unanswered reads "no answer", never zero. */
 export function Answers({ change, kind, id, detailed }: { change: Change; kind: string; id: string; detailed: boolean }) {
-  const entries = answersFor(change.observations, kind, id);
-  const asked: Json[] = (change.rubric?.questions ?? []).filter((question: Json) => question.scope === kind);
-  const keys = new Map<string, { question: Json | undefined; entries: Entry[] }>();
-  for (const question of asked) keys.set(questionKey(question), { question, entries: [] });
-  for (const entry of entries) {
-    const key = questionKey(entry.question) === "?" ? `id:${entry.answer.question}` : questionKey(entry.question);
-    const slot = keys.get(key) ?? { question: entry.question, entries: [] };
-    slot.entries.push(entry);
-    keys.set(key, slot);
-  }
-  if (keys.size === 0) return null;
+  const rows = change.combined.flatMap((entry) => {
+    if (entry.scope !== kind) return [];
+    const row = entry.subjects.find((item) => item.subject.kind === kind && item.subject.id === id);
+    return row ? [{ question: entry.question, row }] : [];
+  });
+  if (rows.length === 0) return null;
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
-      {[...keys.entries()].map(([key, slot]) => {
-        const current = latest(slot.entries);
-        const unavailable = slot.entries.filter((entry) => !available(entry));
-        const text = slot.question?.text ?? slot.entries[0]?.answer.question ?? "question";
-        const unit = slot.question?.unit ? ` ${slot.question.unit}` : "";
-        const others = slot.entries.length - (current ? 1 : 0);
+      {rows.map(({ question, row }) => {
+        const answer = row.answer;
+        const retries = row.newer_unavailable ?? [];
+        const unit = question.unit ? ` ${question.unit}` : "";
         return (
-          <Typography key={key} sx={line}>
-            <Box component="span" sx={{ color: "text.secondary" }}>{`${text}: `}</Box>
-            {current ? (
+          <Typography key={question.id} component="div" sx={line}>
+            <Box component="span" sx={{ color: "text.secondary" }}>{`${question.text || question.id}: `}</Box>
+            {answer ? (
               <>
-                <b>{`${show(current.answer.value)}${unit}`}</b>
-                {detailed && <Box component="span" sx={{ ...quiet, ml: 0.75 }}>{`${judge(current.answer)} · ${when(current.answer.at)}`}</Box>}
+                <b>{`${show(answer.value)}${unit}`}</b>
+                {detailed && <Box component="span" sx={{ ...quiet, ml: 0.75 }}>{`${judge(answer)} · ${when(answer.at)}`}</Box>}
               </>
-            ) : unavailable.length > 0 ? (
-              <i>{`unavailable — ${unavailable[unavailable.length - 1]?.answer.unavailable ?? ""}`}</i>
+            ) : retries.length > 0 ? (
+              <i>unavailable</i>
             ) : (
               <i>no answer</i>
             )}
-            {detailed && current && others > 0 && (
-              <Box component="span" sx={{ ...quiet, ml: 0.75 }}>{`(${others} other answer${others === 1 ? "" : "s"} kept)`}</Box>
-            )}
-            {detailed &&
-              slot.entries
-                .filter((entry) => entry !== current)
-                .map((entry) => (
-                  <Box key={entry.answer.id} component="div" sx={{ ...quiet, pl: 2 }}>
-                    {`${entry.answer.unavailable ? `unavailable — ${entry.answer.unavailable}` : show(entry.answer.value)} · ${judge(entry.answer)} · ${when(entry.answer.at)}`}
-                  </Box>
-                ))}
+            {retries.map((retry) => (
+              <Box key={retry.id} component="div" sx={{ ...quiet, pl: 2 }}>
+                {`${answer ? "newer attempt " : "attempt "}unavailable — ${retry.unavailable ?? "no reason recorded"} · ${judge(retry)} · ${when(retry.at)}`}
+              </Box>
+            ))}
           </Typography>
         );
       })}
@@ -191,21 +181,20 @@ export function Answers({ change, kind, id, detailed }: { change: Change; kind: 
   );
 }
 
-/** What a summary result looks like once normalised: its definition from the rubric, plus Loam's reduction. */
-export function summaryRows(results: Json[] | undefined, rubric: Json | undefined) {
-  return (results ?? []).flatMap(group => {
-    if (!Array.isArray(group.summaries)) return [group];
-    return group.summaries.map((entry:Json)=>({summary:entry.definition,question:group.question,...entry.result}));
-  }).map((result:Json) => {
-    const id = result.summary?.id ?? result.summary_id ?? result.id;
-    const definition: Json | undefined =
-      (typeof result.summary === "object" && result.summary) || (rubric?.summaries ?? []).find((summary: Json) => summary.id === id);
-    const question: Json | undefined = result.question ?? (rubric?.questions ?? []).find((item: Json) => item.id === definition?.question);
-    return { id: String(id ?? "?"), definition, question, result };
-  });
+/** The summaries of a change's combined view: each definition, its question and Loam's reduction (empty when it could not be computed). */
+export function summaryRows(combined: Schema["Combined"][] | undefined) {
+  return (combined ?? []).flatMap((entry, position) =>
+    entry.summaries.map((summary) => ({
+      id: `${position}-${summary.definition?.id}`,
+      definition: summary.definition,
+      question: entry.question,
+      result: summary.result ?? {value:null,available:0,total:0,missing:0},
+      error: summary.error as string | undefined,
+    })),
+  );
 }
 
-export const summaryText = (definition: Json | undefined, question: Json | undefined) => {
+export const summaryText = (definition: Schema["Summary"] | undefined, question: Json | undefined) => {
   if (!definition) return "summary";
   const predicate = definition.predicate ? ` where ${definition.predicate.op} ${show(definition.predicate.value)}` : "";
   return `${definition.operation} of ${question?.text ?? definition.question}${predicate}`;
@@ -214,37 +203,30 @@ export const summaryText = (definition: Json | undefined, question: Json | undef
 export const coverage = (result: Json) => `${result.available ?? 0} of ${result.total ?? 0} available${result.missing ? ` · ${result.missing} missing` : ""}`;
 
 /** Summary results as lines: the value, how many subjects it covers and the reduction asked for. */
-export function Summaries({ results, rubric }: { results: Json[] | undefined; rubric: Json | undefined }) {
-  const rows = summaryRows(results, rubric);
+export function Summaries({ results }: { results: Schema["Combined"][] | undefined }) {
+  const rows = summaryRows(results);
   if (rows.length === 0) return null;
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
-      {rows.map(({ id, definition, question, result }) => (
+      {rows.map(({ id, definition, question, result, error }) => (
         <Typography key={id} sx={line}>
           <b>{result.value === null || result.value === undefined ? "n/a" : `${show(result.value)}${question?.unit ? ` ${question.unit}` : ""}`}</b>
-          <Box component="span" sx={{ color: "text.secondary", ml: 0.75 }}>{`${summaryText(definition, question)} · ${coverage(result)}`}</Box>
+          <Box component="span" sx={{ color: "text.secondary", ml: 0.75 }}>
+            {`${summaryText(definition, question)} · ${error ? `not computed: ${error}` : coverage(result)}`}
+          </Box>
         </Typography>
       ))}
     </Box>
   );
 }
 
-const seeds = (submitted: Json | undefined): string[] => {
-  if (!submitted) return [];
-  const found: string[] = [];
-  const walk = (value: unknown, path: string) => {
-    if (value && typeof value === "object") {
-      for (const [key, inner] of Object.entries(value as Json)) walk(inner, path ? `${path}.${key}` : key);
-    } else if (/seed/i.test(path)) found.push(`${path} ${show(value)}`);
-  };
-  walk(submitted, "");
-  return found;
-};
+const seeds = (submitted: Record<string, string> | undefined): string[] =>
+  Object.entries(submitted ?? {}).map(([path, value]) => `${path} ${value}`);
 
 /** One run: counts, then each sample with its files, answers and failure, then files that appeared without being recorded. */
-export function RunEvidence({ change, run, detailed = true }: { change: Change; run: Json; detailed?: boolean }) {
-  const samples: Json[] = run.samples ?? [];
-  const outputs: Json[] = run.outputs ?? [];
+export function RunEvidence({ change, run, detailed = true }: { change: Change; run: Schema["RunView"]; detailed?: boolean }) {
+  const samples = run.samples ?? [];
+  const outputs = run.outputs ?? [];
   const completed = samples.filter((sample) => sample.outcome === "completed").length;
   const late: string[] = run.late_files ?? [];
   const runAnswers = <Answers change={change} kind="run" id={run.id} detailed={detailed} />;
@@ -259,7 +241,9 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
         <Box component="pre" sx={{...mono,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify({requested:run.requested,accepted_at:run.accepted_at,inputs:run.inputs,settings:run.settings},null,2)}</Box>
       </details>
       {run.phase && !run.outcome && <Typography sx={quiet}>{`Phase: ${run.phase}`}</Typography>}
+      {run.queued && <Typography sx={quiet}>Queued: accepted but not yet started.</Typography>}
       {run.limitation && <Typography sx={quiet}>{`Limitation: ${run.limitation}`}</Typography>}
+      <Usage items={run.usage} />
       <Diagnostics items={(run.diagnostics ?? []).filter((item: Json) => !item.subject)} />
       {runAnswers}
       {samples.map((sample) => {
@@ -271,7 +255,7 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
               {`Sample ${sample.number} · ${sample.outcome ?? "unfinished"}`}
               {sample.outcome === "failed" && files.length === 0 ? " · failed, no file" : ""}
               {sample.outcome === "completed" && files.length === 0 ? " · completed, no file recorded" : ""}
-              {seeds(sample.submitted).length > 0 ? ` · ${seeds(sample.submitted).join(", ")}` : ""}
+              {seeds(sample.submitted_seeds).length > 0 ? ` · ${seeds(sample.submitted_seeds).join(", ")}` : ""}
             </Typography>
             {failures}
             {files.length > 0 && (
@@ -285,9 +269,6 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
               </Box>
             )}
             <Answers change={change} kind="sample" id={sample.id} detailed={detailed} />
-            {detailed && sample.submitted && Object.keys(sample.submitted).length > 0 && (
-              <Typography sx={{ ...quiet, ...mono, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(sample.submitted)}</Typography>
-            )}
           </Box>
         );
       })}
@@ -309,12 +290,6 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
               <OutputFile key={path} output={{ path, media_type: /\.(png|jpe?g|webp|gif)$/i.test(path) ? "image/*" : "" }} size={96} />
             ))}
           </Box>
-        </Box>
-      )}
-      {detailed && (run.summaries ?? []).length > 0 && (
-        <Box>
-          <Typography sx={label}>This run's summaries</Typography>
-          <Summaries results={run.summaries} rubric={change.rubric} />
         </Box>
       )}
       {detailed && (

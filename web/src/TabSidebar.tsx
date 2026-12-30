@@ -9,7 +9,7 @@ const ICON_BRANCH = "M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4zm-4 0
 /** A short, human line for a change: its summary, the instruction it was commissioned with, or its identity. */
 export function changeLabel(change: Change): string {
   const source = change.submission?.source ?? {};
-  const text: unknown = change.summary ?? source.instruction ?? (source.kind ? `${String(source.kind)}` : undefined) ?? change.submission?.kind;
+  const text: unknown = change.summary ?? source.instruction ?? change.submission?.kind;
   const line = typeof text === "string" ? (text.split("\n")[0] ?? "") : "";
   return line.trim() === "" ? change.id : line.trim();
 }
@@ -41,7 +41,7 @@ export function TabSidebar({
   inTab,
   onBrowse,
 }: StudioProps & { tab: Tab | null; focus: string | null; inTab: Set<string>; onBrowse: (id: string) => void }) {
-  const attempt = (action: string, args?: Record<string, unknown>) => void act(action, args).catch(() => undefined);
+  const attempt=act;
   return (
     <Box sx={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column" }}>
       <Section title="Tabs" count={state.tabs.length}>
@@ -73,7 +73,7 @@ export function TabSidebar({
                   {listed.pending && <Chip size="small" label="working" color="warning" variant="outlined" sx={{ height: 18, fontSize: 10.5 }} />}
                   {listed.replying && <Chip size="small" label="replying" color="primary" variant="outlined" sx={{ height: 18, fontSize: 10.5 }} />}
                   {listed.draft && <Chip size="small" label="draft" variant="outlined" sx={{ height: 18, fontSize: 10.5 }} />}
-                  {listed.failed && <Chip size="small" label="failed tip" color="error" variant="outlined" sx={{ height: 18, fontSize: 10.5 }} />}
+                  {listed.outcome==="failed" && <Chip size="small" label="failed tip" color="error" variant="outlined" sx={{ height: 18, fontSize: 10.5 }} />}
                 </Box>
               </Box>
               <IconButton size="small" aria-label={`Close ${listed.title || "tab"}`} onClick={() => attempt("close", { tab: listed.id })} sx={{ color: "#9097A1" }}>
@@ -129,8 +129,8 @@ export function TabSidebar({
       <Section title="Activity" count={state.activity.length}>
         {state.activity.length === 0 && <Typography sx={{ ...quiet, px: "14px" }}>No work in progress.</Typography>}
         {state.activity.map((item, index) => {
-          const change = item.change ?? state.changes.find(c=>c.id===item.id||c.runs.some(r=>r.id===item.id)||c.observations.some(o=>o.id===item.id))?.id;
-          const label = String(item.label ?? item.title ?? item.message ?? item.kind ?? "Work");
+          const change = state.changes.find(c=>c.id===item.id||c.runs.some(r=>r.id===item.id)||c.observations.some(o=>o.id===item.id))?.id;
+          const label = item.kind;
           const phase = [item.state,item.phase,item.id].filter(Boolean).join(" · ");
           return (
             <Box

@@ -1,0 +1,5464 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FastAPI",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/state": {
+      "get": {
+        "summary": "State",
+        "operationId": "state_api_state_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/action": {
+      "post": {
+        "summary": "Act",
+        "operationId": "act_api_action_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Create"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OpenProject"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CloseProject"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Explore"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StopSearch"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Dismiss"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Reveal"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Apply"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Select"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Open_"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Close"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Execute"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Stop"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateWorkspace"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RemoveWorkspace"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Send"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StopReply"
+                  },
+                  {
+                    "$ref": "#/components/schemas/NewDraft"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Prepare"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Refresh"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Cancel"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Save"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Submit"
+                  }
+                ],
+                "title": "Body",
+                "discriminator": {
+                  "propertyName": "action",
+                  "mapping": {
+                    "create": "#/components/schemas/Create",
+                    "open_project": "#/components/schemas/OpenProject",
+                    "close_project": "#/components/schemas/CloseProject",
+                    "explore": "#/components/schemas/Explore",
+                    "stop_search": "#/components/schemas/StopSearch",
+                    "dismiss": "#/components/schemas/Dismiss",
+                    "reveal": "#/components/schemas/Reveal",
+                    "apply": "#/components/schemas/Apply",
+                    "select": "#/components/schemas/Select",
+                    "open": "#/components/schemas/Open_",
+                    "close": "#/components/schemas/Close",
+                    "execute": "#/components/schemas/Execute",
+                    "stop": "#/components/schemas/Stop",
+                    "workspace": "#/components/schemas/CreateWorkspace",
+                    "remove_workspace": "#/components/schemas/RemoveWorkspace",
+                    "send": "#/components/schemas/Send",
+                    "stop_reply": "#/components/schemas/StopReply",
+                    "draft": "#/components/schemas/NewDraft",
+                    "prepare": "#/components/schemas/Prepare",
+                    "refresh": "#/components/schemas/Refresh",
+                    "cancel": "#/components/schemas/Cancel",
+                    "save": "#/components/schemas/Save",
+                    "submit": "#/components/schemas/Submit"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/upload": {
+      "post": {
+        "summary": "Upload",
+        "operationId": "upload_api_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_api_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/file": {
+      "get": {
+        "summary": "Document",
+        "operationId": "document_api_file_get",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Ack": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "id",
+          "draft_id",
+          "revision"
+        ],
+        "title": "Ack",
+        "description": "What a mutation did. `id` names a created or affected record; the draft pair names the saved draft."
+      },
+      "Activity": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "change",
+              "run",
+              "observation"
+            ],
+            "title": "Kind"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "active",
+              "stopping"
+            ],
+            "title": "State"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "state"
+        ],
+        "title": "Activity",
+        "description": "One queued or active Loam operation."
+      },
+      "Adapter": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Adapter"
+      },
+      "AgentEntry": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "agent",
+            "title": "Kind",
+            "default": "agent"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "message_id": {
+            "type": "string",
+            "title": "Message Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReplyState"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Failure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "message_id",
+          "text",
+          "state",
+          "failure"
+        ],
+        "title": "AgentEntry"
+      },
+      "Answer": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Subject"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "subject",
+          "question",
+          "at"
+        ],
+        "title": "Answer"
+      },
+      "AnswerView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Subject"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable"
+          },
+          "observation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "subject",
+          "question",
+          "at"
+        ],
+        "title": "AnswerView",
+        "description": "An answer with the observation that holds it."
+      },
+      "ApiFailure": {
+        "properties": {
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "errors"
+        ],
+        "title": "ApiFailure",
+        "description": "Every refusal the browser receives. `field` is a dotted path, or a stable area name when no field applies."
+      },
+      "Apply": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "apply",
+            "title": "Action"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action",
+          "change"
+        ],
+        "title": "Apply"
+      },
+      "Assessment": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "objective": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/ConditionResult"
+            },
+            "type": "array",
+            "title": "Conditions"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "met",
+                  "unmet",
+                  "inconclusive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale",
+            "default": ""
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "title": "Assessment"
+      },
+      "Attempt": {
+        "properties": {
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "artifact": {
+            "type": "boolean",
+            "title": "Artifact"
+          },
+          "missing": {
+            "type": "boolean",
+            "title": "Missing"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "change",
+          "outcome",
+          "artifact",
+          "missing",
+          "parent"
+        ],
+        "title": "Attempt",
+        "description": "The marker for a tip that is not an eligible basis, or is no longer shown by the reader."
+      },
+      "Baseline": {
+        "properties": {
+          "run": {
+            "type": "string",
+            "title": "Run"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observations"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "run"
+        ],
+        "title": "Baseline"
+      },
+      "Body_upload_api_upload_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_api_upload_post"
+      },
+      "Cancel": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "cancel",
+            "title": "Action"
+          },
+          "draft_id": {
+            "type": "string",
+            "title": "Draft Id"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "draft_id",
+          "revision"
+        ],
+        "title": "Cancel"
+      },
+      "ChangeView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "adapter": {
+            "$ref": "#/components/schemas/Adapter"
+          },
+          "accepted_at": {
+            "type": "string",
+            "title": "Accepted At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "failed",
+                  "stopped"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "default": ""
+          },
+          "diagnostics": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Diagnostic"
+                },
+                {
+                  "$ref": "#/components/schemas/DiagnosticRef"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Diagnostics"
+          },
+          "usage": {
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "type": "array",
+            "title": "Usage"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "submission": {
+            "$ref": "#/components/schemas/Submission"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Rubric"
+          },
+          "artifact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact"
+          },
+          "controls": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Controls"
+          },
+          "companions": {
+            "items": {
+              "$ref": "#/components/schemas/Companion"
+            },
+            "type": "array",
+            "title": "Companions"
+          },
+          "diff": {
+            "items": {
+              "$ref": "#/components/schemas/FileDelta"
+            },
+            "type": "array",
+            "title": "Diff"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/Correction"
+            },
+            "type": "array",
+            "title": "Corrections"
+          },
+          "queued": {
+            "type": "boolean",
+            "title": "Queued"
+          },
+          "artifact_present": {
+            "type": "boolean",
+            "title": "Artifact Present"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "effective_controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RunView"
+            },
+            "type": "array",
+            "title": "Runs"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/ObservationView"
+            },
+            "type": "array",
+            "title": "Observations"
+          },
+          "combined": {
+            "items": {
+              "$ref": "#/components/schemas/Combined"
+            },
+            "type": "array",
+            "title": "Combined"
+          },
+          "paths": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Paths"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "adapter",
+          "accepted_at",
+          "parent",
+          "references",
+          "submission",
+          "queued",
+          "artifact_present",
+          "eligible",
+          "runs",
+          "observations",
+          "combined"
+        ],
+        "title": "ChangeView",
+        "description": "A Contract 1 change with its evidence. The artifact text is read through `/api/file` instead."
+      },
+      "Close": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "close",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action"
+        ],
+        "title": "Close"
+      },
+      "CloseProject": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "action": {
+            "type": "string",
+            "const": "close_project",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action"
+        ],
+        "title": "CloseProject"
+      },
+      "Combined": {
+        "properties": {
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          },
+          "question_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Question Ids"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "run",
+              "sample",
+              "output"
+            ],
+            "title": "Scope"
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/CombinedRow"
+            },
+            "type": "array",
+            "title": "Subjects"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryRow"
+            },
+            "type": "array",
+            "title": "Summaries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "question_ids",
+          "scope",
+          "subjects",
+          "coverage",
+          "summaries"
+        ],
+        "title": "Combined",
+        "description": "The latest available answer per subject for one distinct question, never counting a retry twice."
+      },
+      "CombinedRow": {
+        "properties": {
+          "subject": {
+            "$ref": "#/components/schemas/Subject"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "value",
+              "unavailable",
+              "unanswered"
+            ],
+            "title": "State"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "newer_unavailable": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerView"
+            },
+            "type": "array",
+            "title": "Newer Unavailable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject",
+          "state"
+        ],
+        "title": "CombinedRow"
+      },
+      "Companion": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "path"
+        ],
+        "title": "Companion"
+      },
+      "ConditionResult": {
+        "properties": {
+          "condition": {
+            "type": "integer",
+            "title": "Condition"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "met",
+              "unmet",
+              "inconclusive"
+            ],
+            "title": "Result"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale",
+            "default": ""
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "condition",
+          "result"
+        ],
+        "title": "ConditionResult"
+      },
+      "Controls": {
+        "properties": {
+          "randomness": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Randomness"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Randomness"
+          },
+          "frozen": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "title": "Controls",
+        "description": "Adapter controls. Only randomness is interpreted by Studio; every other key is the adapter's."
+      },
+      "Correction": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/Diagnostic"
+          },
+          "diff": {
+            "items": {
+              "$ref": "#/components/schemas/FileDelta"
+            },
+            "type": "array",
+            "title": "Diff"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "cause",
+          "started_at"
+        ],
+        "title": "Correction"
+      },
+      "Coverage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "available",
+          "missing"
+        ],
+        "title": "Coverage"
+      },
+      "Create": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "create",
+            "title": "Action"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "adapter": {
+            "type": "string",
+            "title": "Adapter"
+          },
+          "settings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Settings"
+          },
+          "defaults": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Defaults"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "path",
+          "name",
+          "adapter"
+        ],
+        "title": "Create"
+      },
+      "CreateWorkspace": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "workspace",
+            "title": "Action"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action",
+          "change"
+        ],
+        "title": "CreateWorkspace"
+      },
+      "Diagnostic": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "candidate",
+              "dependency",
+              "infrastructure",
+              "limit",
+              "stop",
+              "other"
+            ],
+            "title": "Category"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category"
+        ],
+        "title": "Diagnostic"
+      },
+      "DiagnosticRef": {
+        "properties": {
+          "run": {
+            "type": "string",
+            "title": "Run"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run"
+        ],
+        "title": "DiagnosticRef",
+        "description": "Change-only pointer to its construction run for the cause."
+      },
+      "Dismiss": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "dismiss",
+            "title": "Action"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action",
+          "id"
+        ],
+        "title": "Dismiss"
+      },
+      "Draft": {
+        "properties": {
+          "draft_id": {
+            "type": "string",
+            "title": "Draft Id"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DraftSource"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "context": {
+            "type": "string",
+            "title": "Context",
+            "default": ""
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "limits": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Limits"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/DraftRubric"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftExecution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
+          },
+          "retry_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Of"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "import",
+                  "candidate",
+                  "edits",
+                  "instruction"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Review"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prepare_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathSource"
+              },
+              {
+                "$ref": "#/components/schemas/SubmissionSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepare Source"
+          },
+          "reviewed_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathSource"
+              },
+              {
+                "$ref": "#/components/schemas/SubmissionSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Source"
+          },
+          "confirmed": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "draft_id",
+          "revision",
+          "source"
+        ],
+        "title": "Draft",
+        "description": "An operator draft. `draft_id` and `revision` identify the saved content; a replacement gets a fresh id.\n\nOptional keys default to null or empty. Dump with `exclude_unset=True` to keep absent keys absent."
+      },
+      "DraftExecution": {
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Count",
+            "default": 1
+          },
+          "inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "scoring": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/DraftRubric"
+              }
+            ],
+            "title": "Scoring",
+            "default": "original"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DraftExecution"
+      },
+      "DraftPredicate": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "title": "Op",
+            "default": ""
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DraftPredicate"
+      },
+      "DraftQuestion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "default": ""
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "default": "sample"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "default": "text"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "default": "measure"
+          },
+          "measurement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "parameters": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Parameters"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "array",
+            "title": "Choices"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DraftQuestion",
+        "description": "A question as edited. Values may be incomplete or invalid until the operator submits."
+      },
+      "DraftRubric": {
+        "properties": {
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/DraftQuestion"
+            },
+            "type": "array",
+            "title": "Questions"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/DraftSummary"
+            },
+            "type": "array",
+            "title": "Summaries"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DraftRubric"
+      },
+      "DraftSource": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "instruction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
+          "edits": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edits"
+          },
+          "handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handle"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "DraftSource",
+        "description": "Instruction text, adapter edits or a review handle; `kind` says which. Other keys keep a retried source."
+      },
+      "DraftSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "default": ""
+          },
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "default": ""
+          },
+          "operation": {
+            "type": "string",
+            "title": "Operation",
+            "default": ""
+          },
+          "predicate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftPredicate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DraftSummary"
+      },
+      "Evidence": {
+        "properties": {
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Summary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/Subject"
+            },
+            "type": "array",
+            "title": "Subjects"
+          },
+          "answer_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Answer Ids"
+          },
+          "contributing_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Contributing Ids"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available",
+            "default": 0
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing",
+            "default": 0
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "baseline_value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Value"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "Evidence"
+      },
+      "Execute": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "execute",
+            "title": "Action"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Count",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action",
+          "change"
+        ],
+        "title": "Execute"
+      },
+      "ExecutionSpec": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "default": 1
+          },
+          "inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PathRef"
+                },
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/PathRef"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "scoring": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "original",
+                  "none"
+                ]
+              },
+              {
+                "$ref": "#/components/schemas/Rubric"
+              }
+            ],
+            "title": "Scoring",
+            "default": "original"
+          }
+        },
+        "type": "object",
+        "title": "ExecutionSpec"
+      },
+      "Explore": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "explore",
+            "title": "Action"
+          },
+          "mandate": {
+            "$ref": "#/components/schemas/Mandate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action",
+          "mandate"
+        ],
+        "title": "Explore"
+      },
+      "Failure": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FailureKind"
+          },
+          "what_failed": {
+            "type": "string",
+            "title": "What Failed"
+          },
+          "what_still_works": {
+            "type": "string",
+            "title": "What Still Works"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "what_failed",
+          "what_still_works"
+        ],
+        "title": "Failure"
+      },
+      "FailureKind": {
+        "type": "string",
+        "enum": [
+          "runtime_unavailable",
+          "reply_failed"
+        ],
+        "title": "FailureKind",
+        "description": "Why a reply failed. Redacted runtime details travel with the failure."
+      },
+      "FieldError": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "message"
+        ],
+        "title": "FieldError"
+      },
+      "FileDelta": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "modify",
+              "remove"
+            ],
+            "title": "Action"
+          },
+          "patch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "action"
+        ],
+        "title": "FileDelta"
+      },
+      "InterpretiveCondition": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "interpretive",
+            "title": "Type"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "text"
+        ],
+        "title": "InterpretiveCondition"
+      },
+      "JsonValue": {},
+      "Listing": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal",
+            "default": ""
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "donor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Donor"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Listing",
+        "description": "A row of `clo list`. Only the identity is required: progress is Optimus's to describe."
+      },
+      "Mandate": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "donor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Donor"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "context": {
+            "type": "string",
+            "title": "Context",
+            "default": ""
+          },
+          "first_idea": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Idea"
+          },
+          "max_tries": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Max Tries"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PathRef"
+                },
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/PathRef"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "execution_inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PathRef"
+                },
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/PathRef"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Execution Inputs"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "samples": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Samples",
+            "default": 1
+          },
+          "work_limits": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Work Limits"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Rubric"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Objective"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conditions": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/MechanicalCondition"
+                },
+                {
+                  "$ref": "#/components/schemas/InterpretiveCondition"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "interpretive": "#/components/schemas/InterpretiveCondition",
+                  "mechanical": "#/components/schemas/MechanicalCondition"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Conditions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "goal",
+          "scope",
+          "max_tries"
+        ],
+        "title": "Mandate",
+        "description": "A bounded exploration, as Contract 4 defines it. Defaults are resolved by Studio before sending."
+      },
+      "MechanicalCondition": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "mechanical",
+            "title": "Type"
+          },
+          "summary_id": {
+            "type": "string",
+            "title": "Summary Id"
+          },
+          "comparator": {
+            "type": "string",
+            "enum": [
+              "lt",
+              "le",
+              "eq",
+              "ne",
+              "ge",
+              "gt"
+            ],
+            "title": "Comparator"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold"
+          },
+          "relative": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "difference",
+                  "fractional_reduction",
+                  "fractional_increase"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "summary_id",
+          "comparator",
+          "threshold"
+        ],
+        "title": "MechanicalCondition"
+      },
+      "Method": {
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Settings"
+          }
+        },
+        "type": "object",
+        "title": "Method"
+      },
+      "NewDraft": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "draft",
+            "title": "Action"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "instruction",
+              "edits",
+              "retry",
+              "fix"
+            ],
+            "title": "Kind"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "kind"
+        ],
+        "title": "NewDraft"
+      },
+      "Objective": {
+        "properties": {
+          "summary_id": {
+            "type": "string",
+            "title": "Summary Id"
+          },
+          "sense": {
+            "type": "string",
+            "enum": [
+              "minimize",
+              "maximize"
+            ],
+            "title": "Sense"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "summary_id",
+          "sense"
+        ],
+        "title": "Objective"
+      },
+      "ObservationView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "adapter": {
+            "$ref": "#/components/schemas/Adapter"
+          },
+          "accepted_at": {
+            "type": "string",
+            "title": "Accepted At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "failed",
+                  "stopped"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "default": ""
+          },
+          "diagnostics": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Diagnostic"
+                },
+                {
+                  "$ref": "#/components/schemas/DiagnosticRef"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Diagnostics"
+          },
+          "usage": {
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "type": "array",
+            "title": "Usage"
+          },
+          "source_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Run"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Rubric"
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/Subject"
+            },
+            "type": "array",
+            "title": "Subjects"
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/Answer"
+            },
+            "type": "array",
+            "title": "Answers"
+          },
+          "queued": {
+            "type": "boolean",
+            "title": "Queued"
+          },
+          "unanswered": {
+            "items": {
+              "$ref": "#/components/schemas/Unanswered"
+            },
+            "type": "array",
+            "title": "Unanswered"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "adapter",
+          "accepted_at",
+          "queued"
+        ],
+        "title": "ObservationView"
+      },
+      "OpenProject": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "open_project",
+            "title": "Action"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "path"
+        ],
+        "title": "OpenProject"
+      },
+      "Open_": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "open",
+            "title": "Action"
+          },
+          "tip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tip"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action"
+        ],
+        "title": "Open_",
+        "description": "Open a tab on `tip`, or a blank one when `tip` is null. `from` names the tab it continues."
+      },
+      "OperatorEntry": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "operator",
+            "title": "Kind",
+            "default": "operator"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "attachments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Attachments"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sent At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "attachments",
+          "sent_at"
+        ],
+        "title": "OperatorEntry"
+      },
+      "Optimus": {
+        "properties": {
+          "description": {
+            "$ref": "#/components/schemas/OptimusDescription"
+          },
+          "list": {
+            "items": {
+              "$ref": "#/components/schemas/Listing"
+            },
+            "type": "array",
+            "title": "List"
+          },
+          "activity": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OptimusActivity"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            },
+            "type": "array",
+            "title": "Records"
+          },
+          "dismissed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dismissed"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "description",
+          "list",
+          "activity",
+          "records",
+          "dismissed"
+        ],
+        "title": "Optimus",
+        "description": "Optional exploration state. `records` holds every report, dismissed ones included; `dismissed` names them.\n\n`activity` is null when live status is unknown. `stale` marks a view older than the latest refresh attempt\nand `error` the sanitized reason the last refresh failed."
+      },
+      "OptimusActivity": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "stopping"
+            ],
+            "title": "State"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "default": ""
+          },
+          "try_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Try Number"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "state"
+        ],
+        "title": "OptimusActivity"
+      },
+      "OptimusDescription": {
+        "properties": {
+          "defaults": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaults"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "title": "OptimusDescription"
+      },
+      "OptimusUsage": {
+        "properties": {
+          "operation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "default": ""
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "title": "OptimusUsage",
+        "description": "Usage by operation and role. Unknown quantities stay null."
+      },
+      "OutputView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sample": {
+            "type": "string",
+            "title": "Sample"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type",
+            "default": ""
+          },
+          "present": {
+            "type": "boolean",
+            "title": "Present",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sample",
+          "path"
+        ],
+        "title": "OutputView"
+      },
+      "PathRef": {
+        "properties": {
+          "location": {
+            "type": "string",
+            "enum": [
+              "project",
+              "external"
+            ],
+            "title": "Location"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "location",
+          "path"
+        ],
+        "title": "PathRef"
+      },
+      "PathSource": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "PathSource"
+      },
+      "Predicate": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "eq",
+              "ne",
+              "lt",
+              "le",
+              "gt",
+              "ge"
+            ],
+            "title": "Op"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "op",
+          "value"
+        ],
+        "title": "Predicate"
+      },
+      "Prepare": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "prepare",
+            "title": "Action"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace"
+          },
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "path"
+        ],
+        "title": "Prepare",
+        "description": "Capture a candidate. `draft_id` and `revision` together name the existing draft whose review is refreshed."
+      },
+      "Project": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "adapter": {
+            "type": "string",
+            "title": "Adapter"
+          },
+          "settings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Settings"
+          },
+          "defaults": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Defaults"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "adapter",
+          "path"
+        ],
+        "title": "Project"
+      },
+      "Question": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "run",
+              "sample",
+              "output"
+            ],
+            "title": "Scope",
+            "default": "sample"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "boolean",
+              "integer",
+              "number",
+              "text"
+            ],
+            "title": "Type",
+            "default": "text"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "measure",
+              "judge"
+            ],
+            "title": "Method",
+            "default": "measure"
+          },
+          "measurement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "choices": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Choices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Question"
+      },
+      "Randomness": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "default": ""
+          },
+          "policy": {
+            "type": "string",
+            "title": "Policy",
+            "default": ""
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Start",
+            "default": 0
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "title": "Randomness",
+        "description": "One random source and how it varies across executions. Large seeds travel as decimal strings."
+      },
+      "Refresh": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "refresh",
+            "title": "Action"
+          },
+          "draft_id": {
+            "type": "string",
+            "title": "Draft Id"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "draft_id",
+          "revision"
+        ],
+        "title": "Refresh"
+      },
+      "RemoveWorkspace": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "remove_workspace",
+            "title": "Action"
+          },
+          "workspace": {
+            "type": "string",
+            "title": "Workspace"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action",
+          "workspace"
+        ],
+        "title": "RemoveWorkspace"
+      },
+      "ReplyState": {
+        "type": "string",
+        "enum": [
+          "streaming",
+          "stopping",
+          "completed",
+          "stopped",
+          "partial",
+          "failed"
+        ],
+        "title": "ReplyState"
+      },
+      "Report": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "mandate": {
+            "$ref": "#/components/schemas/Mandate"
+          },
+          "accepted_at": {
+            "type": "string",
+            "title": "Accepted At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "default": ""
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Baseline"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tries": {
+            "items": {
+              "$ref": "#/components/schemas/Try"
+            },
+            "type": "array",
+            "title": "Tries"
+          },
+          "last_assessment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Assessment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "met",
+                  "unmet",
+                  "inconclusive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "alternatives": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alternatives"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/ReportUsage"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          },
+          "interruptions": {
+            "items": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "array",
+            "title": "Interruptions"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "target",
+                  "budget",
+                  "strategic",
+                  "operator",
+                  "failure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "mandate",
+          "accepted_at"
+        ],
+        "title": "Report",
+        "description": "An exploration report, including partial results and dismissed explorations."
+      },
+      "ReportUsage": {
+        "properties": {
+          "reasoning": {
+            "items": {
+              "$ref": "#/components/schemas/OptimusUsage"
+            },
+            "type": "array",
+            "title": "Reasoning"
+          },
+          "loam": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/Usage"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Loam"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "title": "ReportUsage"
+      },
+      "Reveal": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "reveal",
+            "title": "Action"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action",
+          "id"
+        ],
+        "title": "Reveal"
+      },
+      "Review": {
+        "properties": {
+          "handle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handle"
+          },
+          "artifact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PathRef"
+                },
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/PathRef"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "companions": {
+            "items": {
+              "$ref": "#/components/schemas/Companion"
+            },
+            "type": "array",
+            "title": "Companions"
+          },
+          "diff": {
+            "items": {
+              "$ref": "#/components/schemas/FileDelta"
+            },
+            "type": "array",
+            "title": "Diff"
+          },
+          "unresolved": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array",
+            "title": "Unresolved"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "title": "Review",
+        "description": "The captured review of an import or candidate, exactly as Loam returned it."
+      },
+      "Rubric": {
+        "properties": {
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "type": "array",
+            "title": "Questions"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/Summary"
+            },
+            "type": "array",
+            "title": "Summaries"
+          }
+        },
+        "type": "object",
+        "title": "Rubric"
+      },
+      "RunCounts": {
+        "properties": {
+          "requested": {
+            "type": "integer",
+            "title": "Requested"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "unfinished": {
+            "type": "integer",
+            "title": "Unfinished"
+          },
+          "outputs": {
+            "type": "integer",
+            "title": "Outputs"
+          },
+          "missing_outputs": {
+            "type": "integer",
+            "title": "Missing Outputs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requested",
+          "completed",
+          "failed",
+          "unfinished",
+          "outputs",
+          "missing_outputs"
+        ],
+        "title": "RunCounts"
+      },
+      "RunView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "adapter": {
+            "$ref": "#/components/schemas/Adapter"
+          },
+          "accepted_at": {
+            "type": "string",
+            "title": "Accepted At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "failed",
+                  "stopped"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "default": ""
+          },
+          "diagnostics": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Diagnostic"
+                },
+                {
+                  "$ref": "#/components/schemas/DiagnosticRef"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Diagnostics"
+          },
+          "usage": {
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "type": "array",
+            "title": "Usage"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "construction",
+              "execute"
+            ],
+            "title": "Origin"
+          },
+          "requested": {
+            "type": "integer",
+            "title": "Requested",
+            "default": 0
+          },
+          "inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PathRef"
+                },
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/PathRef"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "settings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Settings"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/SampleView"
+            },
+            "type": "array",
+            "title": "Samples"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/OutputView"
+            },
+            "type": "array",
+            "title": "Outputs"
+          },
+          "limitation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limitation"
+          },
+          "queued": {
+            "type": "boolean",
+            "title": "Queued"
+          },
+          "late_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Late Files"
+          },
+          "missing_outputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Outputs"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RunCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "adapter",
+          "accepted_at",
+          "change",
+          "origin",
+          "samples",
+          "outputs",
+          "queued",
+          "counts"
+        ],
+        "title": "RunView"
+      },
+      "SampleView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "facts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Facts"
+          },
+          "submitted_seeds": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Submitted Seeds"
+          },
+          "outputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Outputs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number"
+        ],
+        "title": "SampleView",
+        "description": "A sample without its submitted graph. `submitted_seeds` maps each seed's path to its decimal string."
+      },
+      "Save": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "save",
+            "title": "Action"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/Draft"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "draft"
+        ],
+        "title": "Save"
+      },
+      "Select": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "select",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action"
+        ],
+        "title": "Select"
+      },
+      "Send": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "send",
+            "title": "Action"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "attachments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Attachments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "text"
+        ],
+        "title": "Send"
+      },
+      "Stop": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "stop",
+            "title": "Action"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action",
+          "id"
+        ],
+        "title": "Stop"
+      },
+      "StopReply": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "stop_reply",
+            "title": "Action"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "id"
+        ],
+        "title": "StopReply"
+      },
+      "StopSearch": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "stop_search",
+            "title": "Action"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action",
+          "id"
+        ],
+        "title": "StopSearch"
+      },
+      "StudioState": {
+        "properties": {
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Project"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adapters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Adapters"
+          },
+          "description": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Description"
+          },
+          "limits": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Limits"
+          },
+          "suggested_directory": {
+            "type": "string",
+            "title": "Suggested Directory"
+          },
+          "tabs": {
+            "items": {
+              "$ref": "#/components/schemas/Tab"
+            },
+            "type": "array",
+            "title": "Tabs"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeView"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "activity": {
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "type": "array",
+            "title": "Activity"
+          },
+          "workspaces": {
+            "items": {
+              "$ref": "#/components/schemas/Workspace"
+            },
+            "type": "array",
+            "title": "Workspaces"
+          },
+          "agent": {
+            "type": "boolean",
+            "title": "Agent"
+          },
+          "service": {
+            "type": "boolean",
+            "title": "Service"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "optimus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Optimus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "adapters",
+          "description",
+          "limits",
+          "suggested_directory",
+          "tabs",
+          "active",
+          "changes",
+          "activity",
+          "workspaces",
+          "agent",
+          "service",
+          "errors"
+        ],
+        "title": "StudioState"
+      },
+      "Subject": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "run",
+              "sample",
+              "output"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "Subject"
+      },
+      "Submission": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "import",
+              "instruction",
+              "edits",
+              "candidate"
+            ],
+            "title": "Kind"
+          },
+          "source": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Source"
+          },
+          "context": {
+            "type": "string",
+            "title": "Context",
+            "default": ""
+          },
+          "inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PathRef"
+                },
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/PathRef"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "controls": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Controls"
+          },
+          "limits": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Limits"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "Submission"
+      },
+      "SubmissionSource": {
+        "properties": {
+          "submission_of": {
+            "type": "string",
+            "title": "Submission Of"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "submission_of"
+        ],
+        "title": "SubmissionSource"
+      },
+      "Submit": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "submit",
+            "title": "Action"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/Draft"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "draft"
+        ],
+        "title": "Submit",
+        "description": "Approve the complete displayed draft. It must equal the saved draft, id and revision included."
+      },
+      "Summarized": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/Subject"
+            },
+            "type": "array",
+            "title": "Subjects"
+          },
+          "answer_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Answer Ids"
+          },
+          "contributing_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Contributing Ids"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available",
+            "default": 0
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing",
+            "default": 0
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "question"
+        ],
+        "title": "Summarized"
+      },
+      "Summary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "count",
+              "median",
+              "range",
+              "fraction"
+            ],
+            "title": "Operation"
+          },
+          "predicate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Predicate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "operation"
+        ],
+        "title": "Summary"
+      },
+      "SummaryRow": {
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Summarized"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "definition"
+        ],
+        "title": "SummaryRow",
+        "description": "A summary definition and either its result or why it could not be computed."
+      },
+      "Tab": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "tip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tip"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Draft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replying": {
+            "type": "boolean",
+            "title": "Replying",
+            "default": false
+          },
+          "parent_tab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Tab"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attempt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "thread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThreadView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "tip",
+          "pending",
+          "draft"
+        ],
+        "title": "Tab"
+      },
+      "ThreadView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "shared": {
+            "type": "integer",
+            "title": "Shared"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "entries": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/OperatorEntry"
+                },
+                {
+                  "$ref": "#/components/schemas/AgentEntry"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "agent": "#/components/schemas/AgentEntry",
+                  "operator": "#/components/schemas/OperatorEntry"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "branch",
+          "parent",
+          "shared",
+          "revision",
+          "entries"
+        ],
+        "title": "ThreadView"
+      },
+      "Try": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "prescription": {
+            "type": "string",
+            "title": "Prescription",
+            "default": ""
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Rubric"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "runs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Runs"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observations"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "failed",
+                  "stopped",
+                  "refused"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "diagnostics": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Diagnostic"
+                },
+                {
+                  "$ref": "#/components/schemas/DiagnosticRef"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Diagnostics"
+          },
+          "lesson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson"
+          },
+          "assessments": {
+            "items": {
+              "$ref": "#/components/schemas/Assessment"
+            },
+            "type": "array",
+            "title": "Assessments"
+          },
+          "usage": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/Usage"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Usage"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "started_at"
+        ],
+        "title": "Try"
+      },
+      "Unanswered": {
+        "properties": {
+          "subject": {
+            "$ref": "#/components/schemas/Subject"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject",
+          "question"
+        ],
+        "title": "Unanswered"
+      },
+      "Upload": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "id",
+          "media_type",
+          "size"
+        ],
+        "title": "Upload"
+      },
+      "Usage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "default": ""
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "title": "Usage"
+      },
+      "Workspace": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          },
+          "previews": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Previews"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/DraftRubric"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "path",
+          "available"
+        ],
+        "title": "Workspace"
+      }
+    }
+  }
+}

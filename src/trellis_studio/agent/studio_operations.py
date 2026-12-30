@@ -38,6 +38,7 @@ from trellis_studio.agent.operations import (
     Refusal,
     refused,
 )
+from trellis_studio.errors import InvalidAction
 
 logger = logging.getLogger("trellis_studio")
 
@@ -101,7 +102,7 @@ class StudioOperations:
         self,
         tab: str,
         snapshot: Callable[[], dict[str, Any]],
-        save: Callable[[dict[str, Any]], None],
+        save: Callable[[dict[str, Any], str | None, int | None], None],
         read: Callable[[str], tuple[bytes, str]],
     ) -> None:
         self._tab = tab
@@ -168,7 +169,7 @@ class StudioOperations:
         return result
 
     async def _state(self) -> dict[str, Any]:
-        return await asyncio.to_thread(self._snapshot)
+        return self._snapshot()  # on the event loop, so a read and its write see one consistent draft
 
     def _find(self, state: dict[str, Any], identifier: str) -> dict[str, Any] | None:
         return next((c for c in state.get("changes") or [] if c.get("id") == identifier), None)
@@ -218,10 +219,14 @@ class StudioOperations:
         change = self._find(await self._state(), wanted.id)
         if change is None:
             return refused(Refusal.NOT_FOUND, f"There is no change {wanted.id}. Ask list_changes for the ids.")
-        text = change.get("artifact_text")
-        if text is None:
+        path = change.get("artifact")
+        if not path:
             return refused(Refusal.NOT_FOUND, f"{wanted.id} has no artifact text to read.")
-        page = _page(str(text), wanted.offset)
+        try:
+            content, _ = await asyncio.to_thread(self._read, path)
+        except (OSError, ValueError):
+            return refused(Refusal.NOT_FOUND, "The reported artifact is unavailable.")
+        page = _page(content.decode(errors="replace"), wanted.offset)
         if page is None:
             return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
         return _done({"kind": "artifact", "id": wanted.id, **page})
@@ -283,6 +288,12 @@ class StudioOperations:
                     f"The operator's {field} would be lost. Write {field} with everything read_draft shows, plus "
                     "any additions.",
                 )
-        await asyncio.to_thread(self._save, edit)
+        try:
+            # No await between the read above and this write, so the revision shown is the one compared.
+            self._save(edit, current.get("draft_id"), current.get("revision"))
+        except InvalidAction as error:
+            return refused(
+                Refusal.REFUSED, f"{error} Read the draft again with read_draft and repeat any change still needed."
+            )
         saved = (await self._state()).get("agent_draft")
         return _done({"kind": "written", "tab": self._tab, "draft": saved})

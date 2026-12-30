@@ -36,3 +36,32 @@ assistant `message.usage` for reported token and cache counts, and `message.cont
 `tool_use` and `tool_result` for tool calls and results. Missing usage is unknown.
 The Studio sets SDK retention to 36,500 days. Thread retirement leaves the agent directory intact.
 Treat these local files as private project data. They can contain prompts, replies and tool contents.
+
+## Drafts and approval
+
+Each draft has a stable UUID and increasing revision. Browser saves run in order.
+Studio checks the saved identity and revision for both browser and agent edits.
+Approval waits for outstanding saves, then sends the entire displayed draft.
+The server compares the saved content and revision before commissioning work.
+A refusal leaves the operator's edits in place. A superseded draft cannot be approved.
+Integer seeds retain their decimal digits across capture, editing and submission.
+JSON Patch values retain the distinction between a quoted string and a numeric literal.
+
+A mutation acknowledges accepted work with its ID independently of the next refresh.
+If a refresh fails, check project history before resubmitting. Studio never automatically
+replays a submission. Stop addresses the project and job directly while a refresh is busy.
+The public request and response models in `api.py` generate `web/openapi.json` and
+`web/src/api/schema.d.ts`. Run `make check-fast` to detect drift.
+
+## Reading and recovery
+
+Each refresh uses one fresh Loam reader snapshot on a worker thread. Studio reads the
+artifact itself on demand. Evidence includes correction history, observations and reported
+usage. A failed change can still have a usable artifact. Its tab shows the failure in either case.
+Apply shares the conversation through the nearest adopted ancestor of the selected change.
+Optimus refreshes independently. Dismissing a report leaves its criteria available for integration.
+An Optimus failure marks the last available reports as stale.
+
+When a local tab or workspace index exists but cannot be read or validated, Studio blocks
+replacement writes. Close Studio, preserve a copy of the damaged index, then restore a known
+good copy or repair its contents and reopen the project. Removing an index loses its metadata.

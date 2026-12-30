@@ -1,3 +1,4 @@
+import type {Schema} from "./studio";
 import { useState } from "react";
 import { Box, Button, Chip, MenuItem, TextField, Typography } from "@mui/material";
 import { type Change, type Json, type StudioProps, type Tab } from "./studio";
@@ -44,8 +45,19 @@ function basisOf(change: Change | undefined): Json {
   };
 }
 
+const OWNED = ["start", "donor", "references", "goal", "scope", "context", "first_idea", "max_tries", "samples", "seconds", "rubric", "inputs", "execution_inputs", "controls", "conditions"];
+/** Fields whose objection is already shown beside their input. */
+const ownedField = (field: string): boolean => OWNED.some((name) => field === name || field.startsWith(`${name}.`) || field.startsWith(`${name}[`));
+
+/** The criteria a change was explored under, from durable reports whether or not they are dismissed. */
+function criteria(change: Change, reports: Json[]): { rubric: Json; conditions: Json[] } {
+  const report = reports.find((r) => list(r.tries).some((t) => t.change === change.id));
+  return { rubric: asRecord(change.rubric), conditions: list(asRecord(report?.mandate).conditions) };
+}
+const differ = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
+
 function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => void }) {
-  const defaults = asRecord(asRecord(state.optimus).description?.defaults);
+  const defaults = asRecord(state.optimus?.description?.defaults);
   const candidates = state.changes.filter((change) => change.eligible);
   const tip = candidates.find((change) => change.id === tab.tip);
   const [start, setStart] = useState<string>(tip?.id ?? "");
@@ -62,7 +74,8 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
   const [objective, setObjective] = useState<Json>({ summary_id: "", sense: "minimize" });
   const [conditions, setConditions] = useState<Json[]>([]);
   const [errors, setErrors] = useState<FieldError[]>([]);
-  const donorChange = candidates.find(c=>c.id===donor);
+  const [resolvedFor, setResolvedFor] = useState<string | null>(null);
+  const donorChange = candidates.find((c) => c.id === donor);
   const startChange = candidates.find((change) => change.id === start);
   const summaries = list(asRecord(basis.rubric).summaries).map((summary) => str(summary.id));
   const summaryOptions: [string, string][] = summaries.map((id) => [id, id]);
@@ -70,13 +83,29 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
   const set = (patch: Json) => setBasis({ ...basis, ...patch });
   const setCondition = (index: number, patch: Json) => setConditions(conditions.map((each, at) => (at === index ? (patch.type ? patch : { ...each, ...patch }) : each)));
 
+  const records = list(state.optimus?.records);
+  const pairKey = `${start}|${donor}`;
+  const conflict = Boolean(donorChange && startChange && differ(criteria(startChange, records), criteria(donorChange, records)));
+  const unresolved = conflict && resolvedFor !== pairKey;
+  const restart = (id: string, clearConditions: boolean) => {
+    setBasis(basisOf(candidates.find((change) => change.id === id)));
+    setResolvedFor(null);
+    if (clearConditions) {
+      setConditions([]);
+      setObjective({ summary_id: "", sense: "minimize" });
+    }
+  };
   const choose = (id: string) => {
     setStart(id);
-    if(!id||id===donor)setDonor("");
-    setBasis(basisOf(candidates.find((change) => change.id === id)));
+    if (!id || id === donor) setDonor("");
+    restart(id, Boolean(donor));
+  };
+  const chooseDonor = (id: string) => {
+    setDonor(id);
+    restart(start, true);
   };
   const submit = async () => {
-    const mandate: Json = {
+    const mandate: Schema["Mandate"] = {
       start: start || null,
       donor: donor || null,
       references,
@@ -89,8 +118,12 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
       samples: Number(samples),
       work_limits: asRecord(defaults.work_limits),
       ...basis,
-      objective: objective.summary_id ? objective : null,
-      conditions: conditions.map((each) => (each.type === "mechanical" ? { ...each, relative: each.relative || null } : { ...each, reference: each.reference || null })),
+      objective: objective.summary_id ? {summary_id:str(objective.summary_id),sense:objective.sense==="maximize"?"maximize":"minimize"} : null,
+      conditions: conditions.map(each=>each.type==="mechanical"?{
+        type:"mechanical",summary_id:str(each.summary_id),threshold:Number(each.threshold),
+        comparator:each.comparator==="eq"||each.comparator==="ne"||each.comparator==="lt"||each.comparator==="le"||each.comparator==="gt" ? each.comparator:"ge",
+        relative:each.relative==="difference"||each.relative==="fractional_increase"||each.relative==="fractional_reduction"?each.relative:null
+      }:{type:"interpretive",text:str(each.text),reference:str(each.reference)||null}),
     };
     try {
       setErrors([]);
@@ -106,7 +139,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
       <Section title="Basis" note="Start from scratch or from an ended change with an artifact. A donor asks Optimus to integrate its idea into the start.">
         <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
           <Select label="Start" value={start} onChange={choose} options={[["", "From scratch"], ...changeOptions]} disabled={busy} width={260} />
-          <Select label="Donor" value={donor} onChange={setDonor} options={[["", "None"], ...changeOptions.filter(([id])=>id!==start)]} disabled={busy||!start} width={260} />
+          <Select label="Donor" value={donor} onChange={chooseDonor} options={[["", "None"], ...changeOptions.filter(([id])=>id!==start)]} disabled={busy||!start} width={260} />
           <TextField select size="small" label="References" value={references} disabled={busy} onChange={(event) => setReferences(typeof event.target.value === "string" ? event.target.value.split(",") : event.target.value)} slotProps={{ select: { multiple: true } }} sx={{ minWidth: 260 }} {...problem(errors, "references")}>
             {changeOptions.map(([id, text]) => (
               <MenuItem key={id} value={id}>
@@ -134,9 +167,23 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
         </Box>
       </Section>
 
-      {donorChange && startChange && <Resolve recipient={startChange} donor={donorChange} reports={list(state.optimus?.records)} onResolve={(rubric,conditions)=>{set({rubric}); setConditions(conditions); setObjective({summary_id:"",sense:"minimize"});}} />}
+      {donorChange && startChange && conflict && (
+        <Resolve
+          key={pairKey}
+          recipient={startChange}
+          donor={donorChange}
+          reports={records}
+          resolved={!unresolved}
+          onResolve={(rubric, resolved) => {
+            set({ rubric });
+            setConditions(resolved);
+            setObjective({ summary_id: "", sense: "minimize" });
+            setResolvedFor(pairKey);
+          }}
+        />
+      )}
       <Section title="Rubric" note="Questions and summaries the exploration scores each try with. Copied from the start.">
-        <RubricEditor measurements={state.description.measurements} rubric={asRecord(basis.rubric)} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
+        <RubricEditor measurements={list(state.description.measurements)} rubric={asRecord(basis.rubric)} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
       </Section>
 
       <Section title="Objective and conditions" note="Conditions must all hold on the same completed try. No conditions means no verdict.">
@@ -185,9 +232,9 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
       <InputsEditor title="Execution inputs" note="Bound to the workflow's declared data inputs for every execution." inputs={asRecord(basis.execution_inputs)} disabled={busy} errors={errors} prefix="execution_inputs" onChange={(execution_inputs) => set({ execution_inputs })} />
       <SeedEditor controls={asRecord(basis.controls)} proposed={asRecord(startChange?.effective_controls)} disabled={busy} errors={errors} onChange={(controls) => set({ controls })} />
 
-      {errors.length > 0 && (
+      {errors.some((each) => !ownedField(each.field)) && (
         <Box>
-          {errors.map((each) => (
+          {errors.filter((each) => !ownedField(each.field)).map((each) => (
             <Typography key={each.field + each.message} color="error" variant="caption" sx={{display:"block"}}>
               {each.field ? `${each.field} · ${each.message}` : each.message}
             </Typography>
@@ -195,9 +242,10 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
         </Box>
       )}
       <Box sx={{ display: "flex", gap: 1 }}>
-        <Button variant="contained" disabled={busy || goal.trim() === "" || scope.trim() === "" || Boolean(donor&&(!start||donor===start))} onClick={submit}>
+        <Button variant="contained" disabled={busy || unresolved || goal.trim() === "" || scope.trim() === "" || Boolean(donor && (!start || donor === start))} onClick={submit}>
           Start exploration
         </Button>
+        {unresolved && <Typography sx={quiet}>Resolve the differing criteria first.</Typography>}
         <Button color="inherit" disabled={busy} onClick={onDone}>
           Cancel
         </Button>
@@ -223,15 +271,17 @@ const conditionText = (condition: Json): string => {
   return `${str(condition.summary_id)} ${op} ${shown(condition.threshold)}${condition.relative ? ` (${String(condition.relative).replace("_", " ")})` : ""}`;
 };
 
-function Report({ record, live, props }: { record: Json; live: Json | undefined; props: Props }) {
+function Report({ record, live, props }: { record: Schema["Report"]; live: Schema["OptimusActivity"] | undefined; props: Props }) {
   const { act, busy, tab } = props;
   const mandate = asRecord(record.mandate);
-  const tries = list(record.tries);
-  const assessment = asRecord(record.last_assessment);
+  const tries = record.tries??[];
+  const assessment = record.last_assessment;
   const conditions = list(mandate.conditions);
   const ended = Boolean(record.ended_at);
   const stopping = live?.state === "stopping";
   const id = str(record.id);
+  const alternatives = Array.isArray(record.alternatives) ? (record.alternatives as unknown[]).map(str) : [];
+  const listedTries = new Set(tries.map((each) => str(each.change)));
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, pt: 1 }}>
       <details>
@@ -248,7 +298,7 @@ function Report({ record, live, props }: { record: Json; live: Json | undefined;
         <Typography key={index} color="warning.main" sx={quiet}>{`Interrupted: ${shown(each.reason ?? each.message ?? each)}`}</Typography>
       ))}
       <Typography sx={quiet}>{`Scope: ${str(mandate.scope)}`}</Typography>
-      {mandate.objective && <Typography sx={quiet}>{`Objective: ${str(asRecord(mandate.objective).sense)} ${str(asRecord(mandate.objective).summary_id)}`}</Typography>}
+      {Boolean(mandate.objective) && <Typography sx={quiet}>{`Objective: ${str(asRecord(mandate.objective).sense)} ${str(asRecord(mandate.objective).summary_id)}`}</Typography>}
       {conditions.map((condition, index) => (
         <Typography key={index} sx={quiet}>{`Condition ${index + 1}: ${conditionText(condition)}`}</Typography>
       ))}
@@ -269,11 +319,11 @@ function Report({ record, live, props }: { record: Json; live: Json | undefined;
             <Box sx={{ flex: 1 }} />
             {each.change && (
               <>
-                <Button size="small" color="inherit" disabled={busy} onClick={() => act("open", { tip: each.change, from: tab.id })}>
+                <Button size="small" color="inherit" disabled={busy} onClick={() => act("open", { tip: str(each.change), from: tab.id })}>
                   {`Open ${str(each.change)}`}
                 </Button>
-                {each.outcome === "completed" && (
-                  <Button size="small" variant="outlined" disabled={busy} onClick={() => act("apply", { change: each.change, tab: tab.id })}>
+                {(each.outcome === "completed" || alternatives.includes(str(each.change))) && (
+                  <Button size="small" variant="outlined" disabled={busy} onClick={() => act("apply", { change: str(each.change), tab: tab.id })}>
                     Apply
                   </Button>
                 )}
@@ -294,7 +344,7 @@ function Report({ record, live, props }: { record: Json; live: Json | undefined;
           ))}
         </Box>
       ))}
-      {assessment.at && (
+      {assessment?.at && (
         <Box>
           <Typography variant="subtitle2">{`Latest assessment · ${str(assessment.verdict) || "no verdict"}`}</Typography>
           {list(assessment.conditions).map((each, index) => (
@@ -303,12 +353,29 @@ function Report({ record, live, props }: { record: Json; live: Json | undefined;
           {assessment.rationale && <Typography sx={quiet}>{str(assessment.rationale)}</Typography>}
         </Box>
       )}
-      {list(record.alternatives).length > 0 && <Typography sx={quiet}>{`Alternatives: ${(record.alternatives as unknown[]).join(", ")}`}</Typography>}
+      {alternatives.length > 0 && (
+        <Box>
+          <Typography variant="subtitle2">Completed alternatives</Typography>
+          {alternatives.map((change) => (
+            <Box key={change} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+              <Typography sx={mono}>{change}</Typography>
+              <Button size="small" color="inherit" disabled={busy} onClick={() => act("open", { tip: change, from: tab.id })}>
+                {`Open ${change}`}
+              </Button>
+              {!listedTries.has(change) && (
+                <Button size="small" variant="outlined" disabled={busy} onClick={() => act("apply", { change, tab: tab.id })}>
+                  {`Apply ${change}`}
+                </Button>
+              )}
+            </Box>
+          ))}
+        </Box>
+      )}
       {Array.isArray(record.limitations) && record.limitations.length > 0 && <Typography sx={quiet}>{`Limitations: ${(record.limitations as unknown[]).map(shown).join("; ")}`}</Typography>}
       {record.usage && <Typography sx={{ ...quiet, ...mono }}>{`Usage: ${shown(record.usage)}`}</Typography>}
       <Box sx={{ display: "flex", gap: 1 }}>
         {!ended && live && (
-          <Button size="small" color="warning" variant="outlined" disabled={busy || stopping} onClick={() => act("stop_search", { id })}>
+          <Button size="small" color="warning" variant="outlined" disabled={stopping} onClick={() => act("stop_search", { id })}>
             {stopping ? "Stopping…" : "Stop"}
           </Button>
         )}
@@ -326,19 +393,31 @@ function Report({ record, live, props }: { record: Json; live: Json | undefined;
 /** T6: delegated explorations for this tab, collapsed to a single line unless opened. */
 export function Experiments(props: Props) {
   const { state } = props;
-  const optimus = state.optimus as Json | null | undefined;
+  const optimus = state.optimus;
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [shownId, setShownId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const attempt: Props["act"] = async (action,args) => {
+    setActionError(null);
+    try {
+      await props.act(action,args);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Exploration action failed.");
+    }
+  };
   if (!optimus) return null;
 
-  const records = list(optimus.records);
-  const activity = list(optimus.activity);
-  const listed = list(optimus.list);
+  const records = optimus.records;
+  const activity = optimus.activity??[];
+  const listed = optimus.list;
   const liveKnown = Array.isArray(optimus.activity);
   const liveFor = (id: string) => activity.find((each) => each.id === id);
   const running = activity.length;
-  const rows = listed.map(row=>records.find(r=>r.id===row.id)??row);
+  const hidden = new Set(Array.isArray(optimus.dismissed) ? (optimus.dismissed as unknown[]).map(str) : []);
+  const rows = listed.filter((row) => !hidden.has(str(row.id))).map((row) => records.find((r) => r.id === row.id) ?? row);
+  const dismissedRows = listed.filter((row) => hidden.has(str(row.id))).map((row) => records.find((r) => r.id === row.id) ?? row);
+  const problemText = typeof optimus.error === "string" ? optimus.error : null;
 
   return (
     <Box component="section" aria-label="Explorations" sx={{ ...panel, display: "flex", flexDirection: "column", gap: 1, py: 1.25 }}>
@@ -354,6 +433,12 @@ export function Experiments(props: Props) {
           </Button>
         )}
       </Box>
+      {actionError && <Typography role="alert" color="error">{actionError}</Typography>}
+      {problemText && (
+        <Typography role="alert" color="warning.main" sx={quiet}>
+          {optimus.stale ? `Showing the last known explorations; they may be out of date. ${problemText}` : problemText}
+        </Typography>
+      )}
       {open && creating && <MandateForm {...props} onDone={() => setCreating(false)} />}
       {open &&
         !creating &&
@@ -366,46 +451,81 @@ export function Experiments(props: Props) {
           const expanded = shownId === id;
           return (
             <Box key={id} sx={{ borderTop: 1, borderColor: "divider", pt: 1 }}>
-              <Box sx={{ display: "flex", gap: 1, alignItems: "center", cursor: "pointer" }} onClick={() => setShownId(expanded ? null : id)}>
+              <Box
+                role="button"
+                tabIndex={0}
+                aria-expanded={expanded}
+                sx={{ display: "flex", gap: 1, alignItems: "center", cursor: "pointer" }}
+                onClick={() => setShownId(expanded ? null : id)}
+                onKeyDown={(event:React.KeyboardEvent) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setShownId(expanded ? null : id);
+                  }
+                }}
+              >
                 <Typography sx={{ flex: 1, fontWeight: 600 }}>{str(mandate.goal) || str(row.goal) || id}</Typography>
                 <Chip size="small" color={live ? "primary" : "default"} label={status} />
-                {row.verdict && <Chip size="small" variant="outlined" label={str(row.verdict)} />}
+                {Boolean(row.verdict) && <Chip size="small" variant="outlined" label={str(row.verdict)} />}
                 <Typography sx={quiet}>{`${tries} ${tries === 1 ? "try" : "tries"}`}</Typography>
               </Box>
-              {expanded && records.some((each) => each.id === id) && <Report record={row} live={live} props={props} />}
-              {expanded && !records.some((each) => each.id === id) && <Typography sx={quiet}><Button size="small" onClick={()=>props.act("reveal",{id})}>Show report</Button></Typography>}
+              {expanded && records.filter(each=>each.id===id).map(report=><Report key={report.id} record={report} live={live} props={{...props,act:attempt}} />)}
+              {expanded && !records.some((each) => each.id === id) && <Typography sx={quiet}>Report unavailable until Optimus can be read again.</Typography>}
             </Box>
           );
         })}
+      {open && !creating && dismissedRows.length > 0 && (
+        <Box sx={{ borderTop: 1, borderColor: "divider", pt: 1 }}>
+          <Typography sx={quiet}>{`${dismissedRows.length} dismissed`}</Typography>
+          {dismissedRows.map((row) => (
+            <Box key={str(row.id)} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+              <Typography sx={{ flex: 1 }}>{str(asRecord(row.mandate).goal) || str(row.goal) || str(row.id)}</Typography>
+              <Button size="small" color="inherit" onClick={() => attempt("reveal", { id: str(row.id) })}>
+                {`Show ${str(row.id)}`}
+              </Button>
+            </Box>
+          ))}
+        </Box>
+      )}
       {open && !creating && rows.length === 0 && <Typography sx={quiet}>Delegate a bounded exploration. Nothing starts until you approve its mandate.</Typography>}
     </Box>
   );
 }
 
-function Resolve({recipient,donor,reports,onResolve}:{recipient:Change;donor:Change;reports:Json[];onResolve:(rubric:Json,conditions:Json[])=>void}){
- const criteria=(change:Change)=>{
-   const report=reports.find(r=>list(r.tries).some(t=>t.change===change.id));
-   return {rubric:change.rubric,conditions:list(report?.mandate?.conditions)};
- };
- const a=criteria(recipient),b=criteria(donor);
- const keepBoth=()=>{
-   const names=new Set([...list(a.rubric.questions),...list(a.rubric.summaries)].map(q=>q.id));
-   const unique=(id:string)=>{let next=id;while(names.has(next))next="donor_"+next;names.add(next);return next;};
-   const questions=new Map(list(b.rubric.questions).map(q=>[q.id,unique(q.id)]));
-   const summaries=new Map(list(b.rubric.summaries).map(q=>[q.id,unique(q.id)]));
-   onResolve({
-     questions:[...list(a.rubric.questions),...list(b.rubric.questions).map(q=>({...q,id:questions.get(q.id)}))],
-     summaries:[...list(a.rubric.summaries),...list(b.rubric.summaries).map(q=>({...q,id:summaries.get(q.id),question:questions.get(q.question)}))]
-   },[...a.conditions,...b.conditions.map(c=>c.summary_id?{...c,summary_id:summaries.get(c.summary_id)}:c)]);
- };
- return <Section title="Resolve criteria" note="Choose which definitions to copy. Edit or remove individual questions and conditions below.">
-   <Box sx={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:1}}>
-     {[a,b].map((entry,i)=><Box key={i}>
-       <Button onClick={()=>onResolve(entry.rubric,entry.conditions)}>Use {i?"donor":"recipient"}</Button>
-       <Box component="pre" sx={{...mono,maxHeight:240,overflow:"auto"}}>{JSON.stringify(entry,null,2)}</Box>
-     </Box>)}
-   </Box>
-   <Button onClick={keepBoth}>Keep both with distinct names</Button>
-   <Button onClick={()=>onResolve({questions:[],summaries:[]},[])}>Drop both</Button>
- </Section>;
+function Resolve({ recipient, donor, reports, resolved, onResolve }: { recipient: Change; donor: Change; reports: Json[]; resolved: boolean; onResolve: (rubric: Json, conditions: Json[]) => void }) {
+  const a = criteria(recipient, reports);
+  const b = criteria(donor, reports);
+  const keepBoth = () => {
+    const names = new Set([...list(a.rubric.questions), ...list(a.rubric.summaries)].map((q) => str(q.id)));
+    const unique = (id: string) => {
+      let next = id;
+      while (names.has(next)) next = "donor_" + next;
+      names.add(next);
+      return next;
+    };
+    const questions = new Map(list(b.rubric.questions).map((q) => [str(q.id), unique(str(q.id))]));
+    const summaries = new Map(list(b.rubric.summaries).map((q) => [str(q.id), unique(str(q.id))]));
+    onResolve(
+      {
+        questions: [...list(a.rubric.questions), ...list(b.rubric.questions).map((q) => ({ ...q, id: questions.get(str(q.id)) }))],
+        summaries: [...list(a.rubric.summaries), ...list(b.rubric.summaries).map((q) => ({ ...q, id: summaries.get(str(q.id)), question: questions.get(str(q.question)) }))],
+      },
+      [...a.conditions, ...b.conditions.map((c) => (c.summary_id ? { ...c, summary_id: summaries.get(str(c.summary_id)) } : c))],
+    );
+  };
+  return (
+    <Section title="Resolve criteria" note="The recipient and donor were explored under different criteria. Choose which definitions to copy; the choice applies to this pair only. Edit or remove individual items below.">
+      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 1 }}>
+        {[a, b].map((entry, i) => (
+          <Box key={i}>
+            <Button onClick={() => onResolve(entry.rubric, entry.conditions)}>Use {i ? "donor" : "recipient"}</Button>
+            <Box component="pre" sx={{ ...mono, maxHeight: 240, overflow: "auto" }}>{JSON.stringify(entry, null, 2)}</Box>
+          </Box>
+        ))}
+      </Box>
+      <Button onClick={keepBoth}>Keep both with distinct names</Button>
+      <Button onClick={() => onResolve({ questions: [], summaries: [] }, [])}>Drop both</Button>
+      {resolved && <Typography sx={quiet}>Criteria resolved for this pair.</Typography>}
+    </Section>
+  );
 }

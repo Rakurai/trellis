@@ -1,22 +1,19 @@
 import { Alert, Box, Button, Chip, TextField, Typography } from "@mui/material";
 import { useState, type ReactNode } from "react";
 import { Comparison } from "./Comparison";
-import { Diagnostics, RunEvidence, Summaries, Thumbnails, OutputFile, outcomeColor, outcomeLabel, show, stable, when } from "./RunEvidence";
-import { fileUrl, type Change, type Json, type StudioProps, type Tab } from "./studio";
+import { Diagnostics, RunEvidence, Summaries, Thumbnails, OutputFile, Usage, outcomeColor, outcomeLabel, show, stable, when } from "./RunEvidence";
+import { fileUrl, type Change, type Schema,type Act,type Json, type StudioProps, type Tab } from "./studio";
 import { mono, panel, quiet, sectionLabel } from "./theme";
 
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
 
 /** What an active record is called in state.activity: the ids it can be matched on. */
-const touches = (entry: Json, ids: string[]) =>
-  [entry.id, entry.change, entry.run, entry.observation, entry.subject].some((value) => typeof value === "string" && ids.includes(value));
-
 const firstLine = (text: unknown) => (typeof text === "string" ? (text.split("\n", 1)[0] ?? "").trim() : "");
 
 /** The card's name: the operator's own words when there are any, else the recorded summary, else what kind of change it was. */
 export const cardTitle = (change: Change): string => {
-  const submission: Json = change.submission ?? {};
-  const source: Json = submission.source ?? {};
+  const submission = change.submission;
+  const source = submission.source ?? {};
   return (
     firstLine(source.instruction) ||
     firstLine(change.summary) ||
@@ -47,7 +44,7 @@ const Mono = ({ children }: { children: ReactNode }) => (
   <Typography sx={{ ...mono, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "text.secondary" }}>{children}</Typography>
 );
 
-function Patch({ delta }: { delta: Json }) {
+function Patch({ delta }: { delta: Schema["FileDelta"] }) {
   return (
     <Box>
       <Typography sx={line}>{`${delta.action} ${delta.path}`}</Typography>
@@ -57,9 +54,9 @@ function Patch({ delta }: { delta: Json }) {
 }
 
 function Request({ change, parent, open }: { change: Change; parent: Change | undefined; open:(id:string)=>void }) {
-  const submission: Json = change.submission ?? {};
-  const source: Json = submission.source ?? {};
-  const inputs: Json = submission.inputs ?? {};
+  const submission = change.submission;
+  const source = submission.source ?? {};
+  const inputs = submission.inputs ?? {};
   const references: string[] = change.references ?? [];
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
@@ -83,9 +80,9 @@ function Request({ change, parent, open }: { change: Change; parent: Change | un
   );
 }
 
-function Rubric({ rubric }: { rubric: Json | undefined }) {
-  const questions: Json[] = rubric?.questions ?? [];
-  const summaries: Json[] = rubric?.summaries ?? [];
+function Rubric({ rubric }: { rubric: Schema["Rubric"] | undefined }) {
+  const questions = rubric?.questions ?? [];
+  const summaries = rubric?.summaries ?? [];
   if (questions.length === 0 && summaries.length === 0) return <Typography sx={quiet}>No questions were asked.</Typography>;
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
@@ -110,7 +107,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
   const [problem, setProblem] = useState<string | null>(null);
   const parent = change.parent ? state.changes.find((item) => item.id === change.parent) : undefined;
   const ids = [change.id, ...change.runs.map((run) => String(run.id)), ...change.observations.map((item) => String(item.id))];
-  const active = state.activity.filter((entry) => touches(entry, ids));
+  const active = state.activity.filter((entry) => ids.includes(entry.id));
   const failed = change.outcome === "failed";
   const completed = change.outcome === "completed";
   const hasArtifact = Boolean(change.artifact);
@@ -119,7 +116,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
   const parsed = Number(count);
   const validCount = Number.isInteger(parsed) && parsed > 0;
 
-  const perform = async (action: string, args: Json) => {
+  const perform:Act = async (action,args) => {
     setProblem(null);
     try {
       await act(action, args);
@@ -128,15 +125,15 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
       setProblem(fields.length > 0 ? fields.map((item) => `${item.field}: ${item.message}`).join("; ") : error instanceof Error ? error.message : String(error));
     }
   };
-  const draft = (kind: string) => perform("draft", { tab: tab.id, kind, change: change.id });
+  const draft = (kind: "instruction"|"edits"|"retry"|"fix") => perform("draft", { tab: tab.id, kind, change: change.id });
 
   const status = active.length > 0 ? "active" : outcomeLabel(change);
   const runs = change.runs;
   const latest = runs[0];
   const earlier = runs.slice(1);
   const title = cardTitle(change);
-  const diagnostics: Json[] = change.diagnostics ?? [];
-  const corrections: Json[] = change.corrections ?? [];
+  const diagnostics = change.diagnostics ?? [];
+  const corrections = change.corrections ?? [];
 
   return (
     <Box component="article" aria-label={`Change ${change.id}`} sx={{ ...panel, display: "flex", flexDirection: "column", gap: 1.25, ...(change.id === tab.tip && { borderColor: "#3A4A6B" }) }}>
@@ -154,12 +151,13 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
       {active.map((entry, position) => (
         <Box key={`${entry.id}-${position}`} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <Typography sx={{ ...line, flex: 1 }}>{`${[entry.kind,entry.state,entry.phase].filter(Boolean).join(" · ") || "working"}${entry.id ? ` · ${entry.id}` : ""}`}</Typography>
-          <Button size="small" color="warning" disabled={busy || !entry.id} onClick={() => perform("stop", { id: entry.id })}>
+          <Button size="small" color="warning" disabled={!entry.id} onClick={() => perform("stop", { id: entry.id })}>
             {`Stop ${entry.id ?? ""}`}
           </Button>
         </Box>
       ))}
-      {active.length === 0 && !change.outcome && (
+      {active.length === 0 && change.queued && <Typography sx={quiet}>Queued: accepted but not yet started.</Typography>}
+      {active.length === 0 && !change.outcome && !change.queued && (
         <Typography sx={quiet}>{`Unfinished record${change.phase ? ` — last reported: ${change.phase}` : ""}. Studio is not reporting it as running.`}</Typography>
       )}
       <Diagnostics items={diagnostics} />
@@ -172,8 +170,8 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
         <>
           {change.summary && <Typography sx={{ ...line, color: "text.secondary" }}>{change.summary}</Typography>}
           <Thumbnails change={change} />
-          <Summaries results={change.combined} rubric={change.rubric} />
-          {latest && <Typography sx={quiet}>{`${runs.length} run${runs.length === 1 ? "" : "s"} · latest ${outcomeLabel(latest)}${(latest.late_files ?? []).length ? ` · ${latest.late_files.length} unrecorded file(s)` : ""}`}</Typography>}
+          <Summaries results={change.combined} />
+          {latest && <Typography sx={quiet}>{`${runs.length} run${runs.length === 1 ? "" : "s"} · latest ${outcomeLabel(latest)}${(latest.late_files ?? []).length ? ` · ${latest.late_files?.length} unrecorded file(s)` : ""}`}</Typography>}
         </>
       )}
 
@@ -202,7 +200,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
             {(change.combined ?? []).length > 0 && (
               <Box>
                 <Typography sx={sectionLabel}>Combined across runs</Typography>
-                <Summaries results={change.combined} rubric={change.rubric} />
+                <Summaries results={change.combined} />
               </Box>
             )}
           </Section>
@@ -215,17 +213,12 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
             <Rubric rubric={change.rubric} />
           </Section>
           {(change.diff ?? []).length > 0 && (
-            <Section title="Actual edit" folded count={change.diff.length}>
+            <Section title="Actual edit" folded count={change.diff?.length}>
               <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                {change.diff.map((delta: Json) => (
+                {change.diff?.map((delta: Schema["FileDelta"]) => (
                   <Patch key={delta.path} delta={delta} />
                 ))}
               </Box>
-            </Section>
-          )}
-          {typeof change.artifact_text === "string" && (
-            <Section title="Workflow" folded>
-              <Mono>{change.artifact_text}</Mono>
             </Section>
           )}
           {corrections.length > 0 && (
@@ -235,7 +228,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
                   <Box key={correction.number}>
                     <Typography sx={line}>{`Correction ${correction.number} · ${correction.cause?.category ?? "other"}: ${correction.cause?.message ?? ""}`}</Typography>
                     {(correction.diff ?? []).length === 0 && <Typography sx={quiet}>No edit.</Typography>}
-                    {(correction.diff ?? []).map((delta: Json) => (
+                    {(correction.diff ?? []).map((delta: Schema["FileDelta"]) => (
                       <Patch key={delta.path} delta={delta} />
                     ))}
                   </Box>
@@ -250,16 +243,18 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
                   <Typography key={observation.id} component="div" sx={line}>
                     {`${observation.id} · ${outcomeLabel(observation)} · ${(observation.answers ?? []).length} answer(s) for ${(observation.subjects ?? []).length} subject(s)${observation.source_run ? ` · from run ${observation.source_run}` : " · requested separately"} · ${when(observation.accepted_at)}`}
                     <Diagnostics items={observation.diagnostics} />
+                    <Usage items={observation.usage} />
                   </Typography>
                 ))}
               </Box>
             </Section>
           )}
           <Typography sx={quiet}>
-            {[`Adapter ${change.adapter?.name ?? "?"} ${change.adapter?.revision ?? ""}`, change.accepted_at && `accepted ${when(change.accepted_at)}`, change.ended_at && `ended ${when(change.ended_at)}`, change.usage?.length ? `${change.usage.length} usage entr${change.usage.length === 1 ? "y" : "ies"}` : ""]
+            {[`Adapter ${change.adapter?.name ?? "?"} ${change.adapter?.revision ?? ""}`, change.accepted_at && `accepted ${when(change.accepted_at)}`, change.ended_at && `ended ${when(change.ended_at)}`]
               .filter(Boolean)
               .join(" · ")}
           </Typography>
+          <Usage items={change.usage} />
         </>
       )}
 

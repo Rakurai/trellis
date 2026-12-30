@@ -1,4 +1,4 @@
-"""A branch's conversation: its stored record, its append-only turn log, its replies and its change notification.
+"""A branch's conversation: its stored record, its append-only turn log, and its replies.
 
 A branch made from a card reads its parent's first records and then its own, so nothing is copied. This module owns
 the write-free read of the first records of a log, which is how the shared prefix is read."""
@@ -345,12 +345,13 @@ def read_inherited(root: Path, link: ParentLink) -> list[Record]:
     return inherited + read_prefix(directory, link.count - len(inherited)).records
 
 
-def shared_count(root: Path, parent: str, after: datetime) -> int:
-    """How many records of the thread `parent` a branch made from a card made at `after` shares: those before the
-    first message sent later. Write-free; a torn final line is not counted. Raises `PrefixUnreadable`."""
-    directory = root / parent
+def conversation_count(root: Path, thread_id: str) -> int:
+    """How many records the conversation of `thread_id` has now: those it inherits plus its own complete lines.
+
+    Write-free; a torn final line is not counted. Raises `PrefixUnreadable`."""
+    directory = root / thread_id
     record = record_in(directory)
-    records = read_inherited(root, record.parent) if record is not None and record.parent is not None else []
+    inherited = read_inherited(root, record.parent) if record is not None and record.parent is not None else []
     try:
         data = (directory / _LOG_FILE).read_bytes()
     except FileNotFoundError:
@@ -358,12 +359,10 @@ def shared_count(root: Path, parent: str, after: datetime) -> int:
     except OSError:
         raise PrefixUnreadable from None
     try:
-        records += [_RECORD.validate_json(line) for line in data.split(b"\n")[:-1]]
+        own = [_RECORD.validate_json(line) for line in data.split(b"\n")[:-1]]
     except ValidationError:
         raise PrefixUnreadable from None
-    return next(
-        (i for i, r in enumerate(records) if isinstance(r, OperatorMessage) and r.sent_at > after), len(records)
-    )
+    return len(inherited) + len(own)
 
 
 class Thread:
@@ -382,9 +381,7 @@ class Thread:
         operations: Callable[[], ReplyOperations] | None = None,
         *,
         branch: str,
-        on_change: Callable[[str, int], None] | None = None,
     ) -> None:
-        self._on_change = on_change
         self._thread_id = directory.name
         self._branch = branch
         self._directory = directory
@@ -445,7 +442,6 @@ class Thread:
             live.task = asyncio.create_task(self._run(reply_id, request, live))
             live.task.add_done_callback(lambda task: self._released(reply_id, task))
             self._live[reply_id] = live
-        self._changed()
         logger.info("Message accepted: thread %s, message %s, reply %s", self._thread_id, message_id, reply_id)
         return MessageAccepted(message_id=message_id, reply_id=reply_id)
 
@@ -463,7 +459,6 @@ class Thread:
                 await self._write(StopRequested(reply_id=reply_id))
                 live.stop_requested = True
             reply = live.reply
-        self._changed()
         if not requested:
             logger.info("Stop requested: reply %s", reply_id)
             if reply is not None:
@@ -481,10 +476,6 @@ class Thread:
         if self._log is not None:
             await asyncio.to_thread(self._log.close)
             self._log = None
-
-    def _changed(self) -> None:
-        if self._on_change is not None and self._records is not None:
-            self._on_change(self._branch, len(self._records))
 
     def _history(self) -> tuple[PriorTurn, ...]:
         """The prior turns for a rebuilt session, as the log holds them."""
@@ -596,14 +587,12 @@ class Thread:
     async def _record(self, record: Record) -> None:
         async with self._lock:
             await self._write(record)
-        self._changed()
 
     async def _finish(self, end: ReplyEnd) -> None:
         """Write the reply's end and make the thread ready for the next message in the same step."""
         async with self._lock:
             await self._write(end, durable=True)
             self._live.pop(end.reply_id, None)
-        self._changed()
 
     async def _run(self, reply_id: str, request: ReplyRequest, live: _LiveReply) -> None:
         started = time.monotonic()
@@ -677,4 +666,3 @@ class Thread:
             logger.info("Reply %s was cancelled without an end record", reply_id)
         elif (error := task.exception()) is not None:
             logger.error("Reply %s could not be recorded: %s", reply_id, type(error).__name__, exc_info=error)
-        self._changed()

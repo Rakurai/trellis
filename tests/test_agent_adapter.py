@@ -4,13 +4,15 @@ These tests construct SDK values and make no SDK call.
 """
 
 import asyncio
+import logging
+import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import ResultMessage
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage
 
-from trellis_studio.agent.claude_runtime import ClaudeReply, build_options
+from trellis_studio.agent.claude_runtime import _SANITIZER, CORRELATION, ClaudeReply, build_options
 from trellis_studio.agent.operations import NoOperations
 from trellis_studio.agent.runtime import (
     Failed,
@@ -86,11 +88,15 @@ class FakeClient:
     """Stands in for the SDK client and ends a reply the way the real one did when stopped during a tool call."""
 
     messages: list[ResultMessage] = []
+    stderr_line: str | None = None
 
-    def __init__(self, options: object) -> None:
+    def __init__(self, options: ClaudeAgentOptions) -> None:
         self.interrupted = False
+        self._options = options
 
-    async def connect(self) -> None: ...
+    async def connect(self) -> None:
+        if self.stderr_line is not None and self._options.stderr is not None:
+            self._options.stderr(self.stderr_line)
 
     async def disconnect(self) -> None: ...
 
@@ -136,4 +142,52 @@ def test_a_reply_stopped_during_a_tool_call_ends_as_stopped_whatever_the_runner_
     FakeClient.messages = messages
 
     assert asyncio.run(final_event(reply_after_stop=True)) == after_stop
-    assert asyncio.run(final_event(reply_after_stop=False)) == unstopped
+    unstopped_event = asyncio.run(final_event(reply_after_stop=False))
+    if isinstance(unstopped, Failed):
+        assert isinstance(unstopped_event, Failed)
+        assert unstopped_event.kind is unstopped.kind
+        assert (unstopped_event.detail or "").startswith(unstopped.detail or "(reference ")
+        assert "(reference " in (unstopped_event.detail or "")
+    else:
+        assert unstopped_event == unstopped
+
+
+def test_sdk_log_records_keep_their_reply_reference_and_lose_credentials_and_tracebacks() -> None:
+    """The SDK logs reader exceptions that can echo runner output; the record must survive without the secret."""
+    CORRELATION.set("abc123")
+    try:
+        raise RuntimeError("boom")
+    except RuntimeError:
+        record = logging.LogRecord(
+            "claude_agent_sdk.query",
+            logging.ERROR,
+            __file__,
+            1,
+            "reader failed: token=sk-live-secret-value %s",
+            ("x",),
+            sys.exc_info(),
+        )
+
+    assert _SANITIZER.filter(record)
+    assert record.getMessage().startswith("[reply abc123] reader failed:")
+    assert "secret" not in record.getMessage()
+    assert record.exc_info is None
+
+
+def test_a_failed_reply_logs_its_sanitized_runner_stderr_under_the_reference_it_shows_the_operator(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr("trellis_studio.agent.claude_runtime.ClaudeSDKClient", FakeClient)
+    FakeClient.messages = [result(error=True, terminal_reason="model_error")]
+    FakeClient.stderr_line = "auth failed: api_key=sk-live-secret-value"
+    try:
+        with caplog.at_level(logging.WARNING, logger="trellis_studio.agent.claude_runtime"):
+            final = asyncio.run(final_event(reply_after_stop=False))
+    finally:
+        FakeClient.stderr_line = None
+
+    assert isinstance(final, Failed)
+    reference = (final.detail or "").rsplit("(reference ", 1)[1].rstrip(")")
+    logged = [r.getMessage() for r in caplog.records if reference in r.getMessage() and "stderr" in r.getMessage()]
+    assert logged
+    assert "secret" not in logged[0]

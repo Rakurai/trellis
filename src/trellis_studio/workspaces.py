@@ -5,10 +5,28 @@ import secrets
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict
+
 from trellis_studio.atomic_file import write_bytes_atomically
+from trellis_studio.tabs import IndexProblem
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"}
 SUBDIRECTORY = "Trellis"
+
+
+class _Item(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    id: str
+    parent: str | None = None
+    limitations: list[str] = []
+    rubric: dict[str, Any] | None = None
+
+
+class _Index(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    workspaces: list[_Item]
 
 
 class WorkspaceError(ValueError):
@@ -39,17 +57,31 @@ class Workspaces:
     def _previews_directory(self, identifier: str) -> Path | None:
         return self._directory("output_dir", identifier)
 
-    def _load(self) -> list[dict[str, Any]]:
+    def problem(self) -> str | None:
+        """Recovery instructions if the record exists but is unreadable or invalid, else None."""
         try:
-            data = json.loads(self.record.read_text())
-        except (OSError, ValueError):
+            self._load()
+        except IndexProblem as error:
+            return str(error)
+        return None
+
+    def _load(self) -> list[dict[str, Any]]:
+        """The stored items. A missing record means none; an unreadable or invalid one raises `IndexProblem` and is
+        never replaced, so nothing writes until the operator has corrected it."""
+        try:
+            raw = self.record.read_bytes()
+        except FileNotFoundError:
             return []
-        items = data.get("workspaces") if isinstance(data, dict) else None
-        return (
-            [item for item in items if isinstance(item, dict) and isinstance(item.get("id"), str)]
-            if isinstance(items, list)
-            else []
-        )
+        except OSError:
+            raise IndexProblem(self.record, "workspace index") from None
+        try:
+            index = _Index.model_validate_json(raw)
+            items = list(json.loads(raw)["workspaces"])
+        except ValueError:  # pydantic's ValidationError is one
+            raise IndexProblem(self.record, "workspace index") from None
+        if len({item.id for item in index.workspaces}) != len(index.workspaces):
+            raise IndexProblem(self.record, "workspace index")
+        return items
 
     def _save(self, items: list[dict[str, Any]]) -> None:
         write_bytes_atomically(self.record, (json.dumps({"workspaces": items}, indent=2) + "\n").encode())

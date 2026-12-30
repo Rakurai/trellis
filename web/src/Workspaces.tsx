@@ -1,6 +1,6 @@
 import { Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
 import { useState } from "react";
-import type { Json, StudioProps } from "./studio";
+import type { StudioProps } from "./studio";
 
 const preview = (path: string) => `/api/file?path=${encodeURIComponent(path)}`;
 
@@ -8,14 +8,15 @@ const preview = (path: string) => `/api/file?path=${encodeURIComponent(path)}`;
 export function Workspaces({ state, act }: StudioProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const workspaces: Json[] = state.workspaces ?? [];
-  const url: string | undefined = state.project?.settings?.comfyui_url || "http://127.0.0.1:8188";
+  const workspaces = state.workspaces ?? [];
+  const url= typeof state.project?.settings?.comfyui_url==="string"?state.project.settings.comfyui_url: "http://127.0.0.1:8188";
 
-  const run = async (key: string, action: string, args: Json) => {
+  const run = async (key: string, action: "prepare"|"remove_workspace", args: {workspace:string;tab?:string|null;path?:string}) => {
     setBusy(key);
     setError(null);
     try {
-      await act(action, args);
+      if(action==="remove_workspace") await act(action,{workspace:args.workspace});
+      else if(args.tab&&args.path) await act(action,{tab:args.tab,path:args.path,workspace:args.workspace});
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {

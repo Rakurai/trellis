@@ -1,6 +1,6 @@
 import { Box, Button, MenuItem, TextField, Typography } from "@mui/material";
 import type { Json } from "./studio";
-import { type FieldError, asRecord, messagesFor, problem } from "./EditFields";
+import { type FieldError, asRecord, messagesFor, problem, str } from "./EditFields";
 import { quiet } from "./theme";
 
 type Props = {
@@ -22,7 +22,6 @@ const OPS: [string, string][] = [
 ];
 
 const isNumeric = (type: unknown) => type === "integer" || type === "number";
-const str = (value: unknown): string => (typeof value === "string" ? value : "");
 const num = (value: unknown): string => (typeof value === "number" ? String(value) : "");
 /** A blank box means no bound. */
 const parse = (text: string): number | null => (text.trim() === "" || Number.isNaN(Number(text)) ? null : Number(text));
@@ -92,8 +91,8 @@ export function RubricEditor({ measurements=[],rubric, disabled, onChange, error
       <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
         <Typography variant="subtitle2">Questions</Typography>
         {measurements.length>0&&<Box sx={{display:"flex",flexWrap:"wrap",gap:1}}>
-         {measurements.map(m=><Button key={m.id} size="small" disabled={disabled||questions.some(q=>q.id===m.id)}
-           onClick={()=>emit([...questions,m],summaries)}>Add {m.id}</Button>)}
+         {measurements.map(m=><Button key={str(m.id)} size="small" disabled={disabled||questions.some(q=>q.id===m.id)}
+           onClick={()=>emit([...questions,m],summaries)}>Add {str(m.id)}</Button>)}
         </Box>}
         {questions.length === 0 && <Typography sx={quiet}>No questions yet.</Typography>}
         {questions.map((question, index) => {
@@ -147,7 +146,7 @@ export function RubricEditor({ measurements=[],rubric, disabled, onChange, error
                 {measure && <TextField size="small" label="Measurement" value={str(question.measurement)} disabled={disabled} {...problem(errors, `${at}.measurement`)} onChange={(event) => setQuestion(index, { measurement: event.target.value || null })} sx={{ width: 170 }} />}
                 {isNumeric(question.type) && (
                   <>
-                    <TextField size="small" label="Unit" value={str(question.unit)} disabled={disabled} onChange={(event) => setQuestion(index, { unit: event.target.value || null })} sx={{ width: 100 }} />
+                    <TextField size="small" label="Unit" value={str(question.unit)} disabled={disabled} {...problem(errors, `${at}.unit`)} onChange={(event) => setQuestion(index, { unit: event.target.value || null })} sx={{ width: 100 }} />
                     <TextField size="small" type="number" label="Minimum" value={num(question.min)} disabled={disabled} {...problem(errors, `${at}.min`)} onChange={(event) => setQuestion(index, { min: parse(event.target.value) })} sx={{ width: 120 }} />
                     <TextField size="small" type="number" label="Maximum" value={num(question.max)} disabled={disabled} {...problem(errors, `${at}.max`)} onChange={(event) => setQuestion(index, { max: parse(event.target.value) })} sx={{ width: 120 }} />
                   </>

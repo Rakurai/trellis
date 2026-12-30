@@ -1,9 +1,11 @@
 """Project evidence for the Studio browser and agent, read only through the Loam reader.
 
 `evidence` returns every change newest first as a flat JSON-ready dict: the Contract 1
-Change plus effective controls, basis eligibility, runs, observations, the combined
-current view and the exact artifact text. Nothing here reads Loam storage directly;
-the only files opened are ones the reader names (controls and artifact).
+Change plus effective controls, basis eligibility, runs, observations and the combined
+current view. Artifact text and full submitted graphs are not included; the browser asks
+for them when needed. Nothing here reads Loam storage directly; the only file opened is
+the controls file the reader names. Anything the reader could not load is reported, never
+dropped silently.
 """
 
 from __future__ import annotations
@@ -12,23 +14,32 @@ import json
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from loam.models import Change, Question, Rubric, Run, Subject
+from loam.models import Answer, Change, Observation, Question, Rubric, Run, Subject
 from loam.reader import Reader, ReaderError
 
 Json = dict[str, Any]
 
-# An artifact larger than this is not offered as editable text: truncating it would
-# make the exact patch editor lie, so it is withheld instead.
-MAX_ARTIFACT_BYTES = 4 * 1024 * 1024
 
-
-def evidence(project: Path) -> list[Json]:
+def evidence(project: Path | Reader, errors: list[str] | None = None) -> list[Json]:
     """Every change in `project`, newest first, with its evidence attached.
 
+    One snapshot reader loads each record file once. Unreadable records and per-change
+    failures are appended to `errors` as one-line messages when it is given.
     Raises `ReaderError` when the project manifest cannot be opened.
     """
-    reader = Reader(project)
-    return [_change(reader, change) for change in reader.changes()]
+    problems: list[str] = errors if errors is not None else []
+    reader = Reader(project, snapshot=True) if isinstance(project, Path) else project
+    items: list[Json] = []
+    for change in reader.changes():
+        try:
+            items.append(_change(reader, change, problems))
+        except ReaderError as exc:
+            problems.append(f"change {change.id}: {exc}")
+    for problem in reader.problems:
+        message = f"{problem.kind}: {problem.path or problem.id or ''} {problem.reason}".strip()
+        if message not in problems:
+            problems.append(message)
+    return items
 
 
 def file_paths(changes: list[Json]) -> set[str]:
@@ -53,50 +64,61 @@ def file_paths(changes: list[Json]) -> set[str]:
 # ---- change ----------------------------------------------------------------
 
 
-def _change(reader: Reader, change: Change) -> Json:
+def _change(reader: Reader, change: Change, errors: list[str]) -> Json:
     item: Json = change.model_dump(mode="json")
     runs = reader.runs(change.id)
     observations = reader.observations(change=change.id)
-    run_items = [_run(reader, run) for run in runs]
-    observation_items = [_observation(reader, o.model_dump(mode="json")) for o in observations]
     item["unfinished"] = change.unfinished
+    item["queued"] = _queued(change)
     item["artifact_present"] = reader.has_artifact(change.id)
     item["eligible"] = reader.eligible_basis(change.id)
-    item["effective_controls"] = _controls(reader, change)
-    item["runs"] = run_items
-    item["observations"] = observation_items
+    item["effective_controls"] = _controls(reader, change, errors)
+    item["runs"] = [_run(reader, run) for run in runs]
+    item["observations"] = [_observation(o) for o in observations]
     item["combined"] = _combined(reader, change, runs, observations)
-    item["artifact_text"] = _artifact_text(reader, change)
     item["paths"] = _paths(reader, item)
+    for run in item["runs"]:
+        for sample in run["samples"]:
+            # The full submitted graph is large and rarely read; only its seeds stay.
+            sample["submitted_seeds"] = _seeds(sample.pop("submitted"))
     return item
 
 
-def _controls(reader: Reader, change: Change) -> Json:
+def _queued(record: Change | Run | Observation) -> bool:
+    """Accepted but not begun: nothing has started and nothing has ended."""
+    return record.unfinished and record.started_at is None
+
+
+def _controls(reader: Reader, change: Change, errors: list[str]) -> Json:
     if change.controls is None:
         return {}
-    value = _read_json(reader, change.controls)
-    return value if isinstance(value, dict) else {}
-
-
-def _read_json(reader: Reader, path: str) -> Any:
     try:
-        resolved = reader.resolve(path)
-        return json.loads(Path(resolved.absolute).read_text(encoding="utf-8"))
-    except (ReaderError, OSError, ValueError):
-        return None
+        value = json.loads(Path(reader.resolve(change.controls).absolute).read_text(encoding="utf-8"))
+    except (ReaderError, OSError, ValueError) as exc:
+        errors.append(f"change {change.id}: controls file {change.controls} unreadable ({type(exc).__name__})")
+        return {}
+    if not isinstance(value, dict):
+        errors.append(f"change {change.id}: controls file {change.controls} is not an object")
+        return {}
+    return value
 
 
-def _artifact_text(reader: Reader, change: Change) -> str | None:
-    """Exact text of a single-file artifact, or None for a tree, binary, absent or huge file."""
-    if change.artifact is None:
-        return None
-    try:
-        file = Path(reader.resolve(change.artifact).absolute)
-        if not file.is_file() or file.stat().st_size > MAX_ARTIFACT_BYTES:
-            return None
-        return file.read_bytes().decode("utf-8")  # bytes, so line endings survive exactly
-    except (ReaderError, OSError, UnicodeDecodeError):
-        return None
+def _seeds(submitted: Json) -> dict[str, str]:
+    """Seed values in a submitted graph by dotted path, as text so large values stay exact."""
+    found: dict[str, str] = {}
+
+    def walk(value: Any, path: str) -> None:
+        if isinstance(value, dict):
+            for key, inner in value.items():
+                walk(inner, f"{path}.{key}" if path else str(key))
+        elif isinstance(value, list):
+            for index, inner in enumerate(value):
+                walk(inner, f"{path}.{index}" if path else str(index))
+        elif value is not None and "seed" in path.lower():
+            found[path] = value if isinstance(value, str) else json.dumps(value)
+
+    walk(submitted, "")
+    return found
 
 
 # ---- runs ------------------------------------------------------------------
@@ -113,6 +135,7 @@ def _run(reader: Reader, run: Run) -> Json:
     for sample in item["samples"]:
         sample["outputs"] = by_sample.get(sample["id"], [])
     item["unfinished"] = run.unfinished
+    item["queued"] = _queued(run)
     item["late_files"] = list(files.unrecorded)
     item["missing_outputs"] = list(files.missing)
     item["counts"] = {
@@ -129,15 +152,17 @@ def _run(reader: Reader, run: Run) -> Json:
 # ---- observations ----------------------------------------------------------
 
 
-def _observation(reader: Reader, item: Json) -> Json:
-    """Add what the record alone leaves implicit: unfinished state and unanswered pairs."""
-    answered = {(a["subject"]["kind"], a["subject"]["id"], a["question"]) for a in item["answers"]}
-    item["unfinished"] = item["ended_at"] is None and item["outcome"] is None
+def _observation(observation: Observation) -> Json:
+    """Add what the record alone leaves implicit: unfinished and queued state, unanswered pairs."""
+    item: Json = observation.model_dump(mode="json")
+    answered = {(a.subject.kind, a.subject.id, a.question) for a in observation.answers}
+    item["unfinished"] = observation.unfinished
+    item["queued"] = _queued(observation)
     item["unanswered"] = [
-        {"subject": subject, "question": question["id"]}
-        for question in item["rubric"]["questions"]
-        for subject in item["subjects"]
-        if subject["kind"] == question["scope"] and (subject["kind"], subject["id"], question["id"]) not in answered
+        {"subject": subject.model_dump(mode="json"), "question": question.id}
+        for question in observation.rubric.questions
+        for subject in observation.subjects
+        if subject.kind == question.scope and (subject.kind, subject.id, question.id) not in answered
     ]
     return item
 
@@ -155,91 +180,84 @@ def _subjects(runs: list[Run]) -> dict[str, list[Subject]]:
     }
 
 
-def _combined(reader: Reader, change: Change, runs: list[Run], observations: list[Any]) -> list[Json]:
+def _combined(reader: Reader, change: Change, runs: list[Run], observations: list[Observation]) -> list[Json]:
     """Latest available answer per subject and question, never counting a retry twice.
 
-    One entry per distinct question definition (matched by the reader, not by name) from the
-    change's rubric and from every observation of its subjects. Unsuccessful and newer
-    unavailable answers stay visible; an absent answer is never reported as zero or false.
+    One entry per distinct question definition (grouped once by `Reader.match`) across the
+    change's rubric and every observation of its subjects. Rows come from `Reader.latest`;
+    newer unavailable answers stay visible, and an absent answer is never reported as zero
+    or false. Each distinct summary appears once on its question's entry.
     """
     rubrics: list[Rubric] = [change.rubric, *(o.rubric for o in observations)]
-    owner: dict[str, str | None] = {}
-    for o in observations:
-        for answer in o.answers:
-            owner[answer.id] = o.id
+    owner = {a.id: o.id for o in observations for a in o.answers}
     scoped = _subjects(runs)
 
-    entries: list[tuple[Question, list[Question]]] = []
+    entries: list[Question] = []
+    local: list[dict[str, int]] = []  # per rubric: local question id -> entry index
     for rubric in rubrics:
+        slots: dict[str, int] = {}
         for question in rubric.questions:
-            for known, same in entries:
-                if reader.match(known, question):
-                    same.append(question)
-                    break
-            else:
-                entries.append((question, [question]))
+            slot = next((i for i, known in enumerate(entries) if reader.match(known, question)), None)
+            if slot is None:
+                entries.append(question)
+                slot = len(entries) - 1
+            slots[question.id] = slot
+        local.append(slots)
 
     combined: list[Json] = []
-    seen_summaries: list[tuple[Question, str]] = []
-    for question, same in entries:
+    for index, question in enumerate(entries):
         subjects = scoped[question.scope]
-        chosen = reader.latest(question, subjects)
-        newer = reader.newer_unavailable(question, subjects)
-        picked = {a.subject: a for a in chosen}
-        later: dict[Subject, list[Any]] = {}
-        for answer in newer:
+        picked = {a.subject: a for a in reader.latest(question, subjects)}
+        later: dict[Subject, list[Answer]] = {}
+        for answer in reader.newer_unavailable(question, subjects):
             later.setdefault(answer.subject, []).append(answer)
-
-        rows: list[Json] = []
-        for subject in subjects:
-            answer = picked.get(subject)
-            unavailable = later.get(subject, [])
-            rows.append(
-                {
-                    "subject": subject.model_dump(mode="json"),
-                    "state": "value" if answer is not None else "unavailable" if unavailable else "unanswered",
-                    "answer": _answer(answer, owner) if answer is not None else None,
-                    "newer_unavailable": [_answer(a, owner) for a in unavailable],
-                }
-            )
-        available = len(picked)
+        rows: list[Json] = [
+            {
+                "subject": subject.model_dump(mode="json"),
+                "state": "value" if subject in picked else "unavailable" if subject in later else "unanswered",
+                "answer": _answer(picked[subject], owner) if subject in picked else None,
+                "newer_unavailable": [_answer(a, owner) for a in later.get(subject, [])],
+            }
+            for subject in subjects
+        ]
         combined.append(
             {
                 "question": question.model_dump(mode="json"),
-                "question_ids": list(dict.fromkeys(q.id for q in same)),
+                "question_ids": [qid for slots in local for qid, slot in slots.items() if slot == index],
                 "scope": question.scope,
                 "subjects": rows,
                 "coverage": {
                     "total": len(subjects),
-                    "available": available,
-                    "missing": len(subjects) - available,
+                    "available": len(picked),
+                    "missing": len(subjects) - len(picked),
                 },
                 "summaries": [],
             }
         )
 
-    for rubric in rubrics:
+    seen: set[tuple[int, str]] = set()
+    for rubric, slots in zip(rubrics, local, strict=True):
         for summary in rubric.summaries:
-            local = next((q for q in rubric.questions if q.id == summary.question), None)
-            if local is None:
-                continue
-            slot = next((i for i, (q, _) in enumerate(entries) if reader.match(q, local)), None)
+            slot = slots.get(summary.question)
             if slot is None:
                 continue
-            key = json.dumps(
-                [summary.operation, summary.predicate.model_dump(mode="json") if summary.predicate else None],
-                sort_keys=True,
+            key = (
+                slot,
+                json.dumps(
+                    [summary.operation, summary.predicate.model_dump(mode="json") if summary.predicate else None],
+                    sort_keys=True,
+                ),
             )
-            if any(k == key for q, k in seen_summaries if reader.match(q, local)):
+            if key in seen:
                 continue
-            seen_summaries.append((local, key))
+            seen.add(key)
             combined[slot]["summaries"].append(
-                _summarize(reader, rubric, summary.id, scoped[local.scope], combined[slot])
+                _summarize(reader, rubric, summary.id, scoped[entries[slot].scope], combined[slot])
             )
     return combined
 
 
-def _answer(answer: Any, owner: dict[str, str | None]) -> Json:
+def _answer(answer: Answer, owner: dict[str, str]) -> Json:
     item: Json = answer.model_dump(mode="json")
     item["observation"] = owner.get(answer.id)
     return item
@@ -250,8 +268,7 @@ def _summarize(reader: Reader, rubric: Rubric, summary_id: str, subjects: list[S
     definition = next(s for s in rubric.summaries if s.id == summary_id)
     item: Json = {"definition": definition.model_dump(mode="json")}
     try:
-        result = reader.summarize(rubric, summary_id, subjects, chosen)
-        item["result"] = result.model_dump(mode="json")
+        item["result"] = reader.summarize(rubric, summary_id, subjects, chosen).model_dump(mode="json")
     except ReaderError as exc:
         item["result"] = None
         item["error"] = str(exc)

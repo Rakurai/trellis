@@ -1,3 +1,4 @@
+import {upload as storeFile, type Act} from "./studio";
 import { Experiments } from "./Experiments";
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, SvgIcon, TextField, Typography } from "@mui/material";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16,11 +17,7 @@ const COLLAPSED = 48;
 type Browse = { stack: (string | null)[]; at: number };
 const START: Browse = { stack: [null], at: 0 };
 
-const errorText = (error: unknown) => {
-  const fields = (error as { fields?: { field: string; message: string }[] } | null)?.fields ?? [];
-  const head = error instanceof Error ? error.message : "The studio could not do that.";
-  return fields.length > 0 ? `${head} ${fields.map((entry) => `${entry.field}: ${entry.message}`).join("; ")}` : head;
-};
+const errorText = (error:unknown) => error instanceof Error ? error.message : "The Studio could not do that.";
 
 /** The change and its parents back to the root, newest first. */
 function chain(from: string | null | undefined, byId: Map<string, Change>): Change[] {
@@ -44,7 +41,7 @@ export function Workspace(props: StudioProps) {
   return <Open {...props} />;
 }
 
-function Open({ state, act, busy }: StudioProps) {
+function Open({ state, act, busy,saveDraft }: StudioProps) {
   const tab: Tab | null = state.tabs.find((listed) => listed.id === state.active) ?? state.tabs[0] ?? null;
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
@@ -93,8 +90,8 @@ function Open({ state, act, busy }: StudioProps) {
     if (scroller.current) scroller.current.scrollTop = scrolls.current.get(scrollKey) ?? 0;
   }, [scrollKey]);
 
-  const attempt = useCallback(
-    async (action: string, args?: Record<string, unknown>) => {
+  const attempt = useCallback<Act>(
+    async (action,args) => {
       setProblem(null);
       try {
         await act(action, args);
@@ -105,7 +102,7 @@ function Open({ state, act, busy }: StudioProps) {
     [act],
   );
 
-  const tool = useCallback(async (action:string,args?:Record<string,unknown>)=>{
+  const tool = useCallback<Act>(async (action,args)=>{
     await act(action,args);
     if (action==="workspace") setShowWorkspaces(true);
     if (action==="prepare") setShowWorkspaces(false);
@@ -130,12 +127,12 @@ function Open({ state, act, busy }: StudioProps) {
           </Typography>
         }
       >
-        <TabSidebar state={state} act={act} busy={busy} tab={tab} focus={focus} inTab={inTab} onBrowse={open} />
+        <TabSidebar state={state} act={act} busy={busy} saveDraft={saveDraft} tab={tab} focus={focus} inTab={inTab} onBrowse={open} />
       </Side>
 
       <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, display: "flex", flexDirection: "column", bgcolor: "#16181C" }}>
         <Box sx={{ flex: "none", minHeight: 56, px: 3, py: "10px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", borderBottom: "1px solid #23262C" }}>
-          <Button size="small" onClick={()=>void act("close_project")}>Projects</Button>
+          <Button size="small" onClick={()=>void attempt("close_project")}>Projects</Button>
           <Arrow label="Back" disabled={browse.at === 0} onClick={back} path="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
           <Arrow label="Forward" disabled={browse.at >= browse.stack.length - 1} onClick={forward} path="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z" />
           <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em", flex: 1, minWidth: 120 }}>
@@ -176,9 +173,9 @@ function Open({ state, act, busy }: StudioProps) {
           onScroll={(event) => scrolls.current.set(scrollKey, event.currentTarget.scrollTop)}
           sx={{ flex: 1, minHeight: 0, overflow: "auto", p: 2, display: "flex", flexDirection: "column", gap: 2 }}
         >
-          {showWorkspaces && <Workspaces state={state} act={tool} busy={busy} />}
-          {tab && <Experiments key={tab.id+"-search"} state={state} act={act} busy={busy} tab={tab} />}
-          {tab && draftOpen && <DraftEditor key={tab.id} state={state} act={tool} busy={busy} tab={tab} />}
+          {showWorkspaces && <Workspaces state={state} act={tool} busy={busy} saveDraft={saveDraft} />}
+          {tab && <Experiments key={tab.id+"-search"} state={state} act={act} busy={busy} saveDraft={saveDraft} tab={tab} />}
+          {tab && draftOpen && <DraftEditor key={tab.draft?.draft_id} state={state} act={tool} busy={busy} saveDraft={saveDraft} tab={tab} />}
           {focus && !focused && <Alert severity="info">That change is no longer listed.</Alert>}
           {focused && (
             <Typography sx={quiet}>Browsing from {focused.id}. This view is separate from the tab's own lineage.</Typography>
@@ -186,7 +183,7 @@ function Open({ state, act, busy }: StudioProps) {
           {waiting && <Typography sx={quiet}>Accepted work is starting…</Typography>}
           {tab &&
             lineage.map((change) => (
-              <EvidenceCard key={change.id} state={state} act={tool} busy={busy} change={change} tab={tab} />
+              <EvidenceCard key={change.id} state={state} act={tool} busy={busy} saveDraft={saveDraft} change={change} tab={tab} />
             ))}
           {tab && lineage.length === 0 && !waiting && !draftOpen && (
             <Box sx={{ p: 4, textAlign: "center" }}>
@@ -212,7 +209,7 @@ function Open({ state, act, busy }: StudioProps) {
           </Typography>
         }
       >
-        {tab ? <Conversation key={tab.id} state={state} act={act} busy={busy} tab={tab} /> : null}
+        {tab ? <Conversation key={tab.id} state={state} act={act} busy={busy} saveDraft={saveDraft} tab={tab} /> : null}
       </Side>
 
       {importing && tab && <ImportDialog tab={tab} act={act} onClose={() => setImporting(false)} />}
@@ -253,11 +250,7 @@ function ImportDialog({ tab, act, onClose }: Pick<StudioProps, "act"> & { tab: T
     setWorking(true);
     setError(null);
     try {
-      const body = new FormData();
-      body.append("file", file);
-      const response = await fetch("/api/upload", { method: "POST", body });
-      if (!response.ok) throw new Error(`The upload failed (${response.status}).`);
-      const stored = (await response.json()) as { path: string };
+      const stored=await storeFile(file);
       await prepare(stored.path);
     } catch (failure) {
       setError(errorText(failure));

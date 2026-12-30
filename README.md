@@ -8,7 +8,6 @@ or set up an editable checkout with the following commands.
 
 ```sh
 uv sync
-uv pip install -e ../loam
 npm --prefix web ci
 npm --prefix web run build
 .venv/bin/trellis-studio --port 8770
@@ -19,3 +18,5 @@ LOAM_URL defaults to http://127.0.0.1:8771. Set TRELLIS_CLO to choose the option
 Set TRELLIS_AGENT_MODEL, ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY for the Studio model.
 Set TRELLIS_AGENT_MAX_TURNS to a positive integer to cap each Studio reply. Leave it unset to use the SDK default.
 Keep credentials in the process environment. Use fresh Loam projects. MVP projects are unsupported.
+
+After changing the Studio API, run `npm --prefix web run openapi` then `npm --prefix web run generate:api`. Commit both generated files. `make check-fast` checks drift.

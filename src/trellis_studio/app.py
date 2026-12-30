@@ -1,14 +1,19 @@
-"""Loopback API for one open Studio."""
+"""Loopback API. Mutations acknowledge accepted work independently of projection."""
 
 import asyncio
+import logging
 import os
-from collections.abc import AsyncIterator
+import re
+import traceback
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from filelock import Timeout
@@ -16,14 +21,46 @@ from loam.client import Client, Refused
 from loam.reader import ReaderError
 
 from trellis_studio.agent.runtime import AgentRuntime
-from trellis_studio.errors import StudioError
+from trellis_studio.api import Ack, Action, ApiFailure, StudioState, Upload, field_path
+from trellis_studio.drafts import wire_controls
+from trellis_studio.errors import InvalidAction, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
 from trellis_studio.loopback import LoopbackOnlyMiddleware
+from trellis_studio.searches import OptimusFailure
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.studio import Studio
+from trellis_studio.tabs import IndexProblem
+from trellis_studio.workspaces import WorkspaceError
 
 BUILT_WEB_APP = Path(__file__).resolve().parents[2] / "web" / "dist"
 Json = dict[str, Any]
+logger = logging.getLogger("trellis_studio.api")
+FAILURES: dict[int | str, dict[str, Any]] = {
+    code: {"model": ApiFailure} for code in [404, 409, 422, 500, 502, 503, 504]
+}
+
+
+def failure(code: int, message: str, ref: str | None = None) -> JSONResponse:
+    return JSONResponse({"errors": [{"field": "studio", "message": message}], "correlation_id": ref}, code)
+
+
+def report(exc: Exception, operation: str) -> str:
+    """Record traceback locations, never exception arguments, submitted data or locals."""
+    ref = uuid.uuid4().hex[:12]
+    frames = " > ".join(f"{Path(f.filename).name}:{f.lineno}:{f.name}" for f in traceback.extract_tb(exc.__traceback__))
+    logger.error("Studio %s failed [%s] %s %s", operation, ref, type(exc).__name__, frames)
+    return ref
+
+
+def seed_integers(args: Json) -> None:
+    """Only declared randomness starts use a decimal transport. Patches preserve JSON types."""
+    for section in ("draft", "mandate"):
+        value = args.get(section)
+        if not value:
+            continue
+        for owner in (value, value.get("review") or {}):
+            if "controls" in owner:
+                owner["controls"] = wire_controls(owner["controls"])
 
 
 def create_app(
@@ -37,20 +74,20 @@ def create_app(
     prefs = home or Path(os.getenv("TRELLIS_HOME", str(Path.home())))
     config = settings or read_settings()
     client = Client()
-    lock = asyncio.Lock()
+    mutations = asyncio.Lock()
     studio: Studio | None = None
     problem = ""
 
     async def switch(path: Path) -> None:
         nonlocal studio, problem
-        problem = ""
         if studio and studio.root == path:
             return
-        new = Studio(path, client, None if config.missing else agent, config.clo)
-        if studio:
-            await studio.close()
-        studio = new
-        write_last_project(prefs, str(path))
+        new = await asyncio.to_thread(Studio, path, client, None if config.missing else agent, config.clo)
+        old, studio = studio, new
+        problem = ""
+        if old:
+            await old.close()
+        await asyncio.to_thread(write_last_project, prefs, str(path))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -59,25 +96,78 @@ def create_app(
         if initial:
             try:
                 await switch(await asyncio.to_thread(Path(initial).resolve))
-            except (ReaderError, ValueError, OSError, Timeout) as exc:
+            except (ReaderError, IndexProblem, OSError, Timeout) as exc:
                 problem = f"Could not reopen {initial}. {exc}"
         yield
         if studio:
             await studio.close()
 
-    app = FastAPI(lifespan=lifespan)
+    app = FastAPI(lifespan=lifespan, responses=FAILURES)
+
+    @app.middleware("http")
+    async def faults(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        try:
+            return await call_next(request)
+        except Exception as exc:
+            ref = report(exc, request.method)
+            return failure(500, f"Unexpected Studio error [{ref}]. Refresh project history before retrying.", ref)
+
     app.add_middleware(LoopbackOnlyMiddleware)
 
-    async def fail(request: Request, exc: Exception) -> JSONResponse:
-        message = "Another Studio has this project open." if isinstance(exc, Timeout) else str(exc)
-        errors = exc.errors if isinstance(exc, Refused) else [{"field": "studio", "message": message}]
-        return JSONResponse({"errors": errors}, 422)
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse(
+            {"errors": [{"field": field_path(e["loc"]), "message": e["msg"]} for e in exc.errors()]}, 422
+        )
 
-    for failure in (ReaderError, ValueError, OSError, Timeout, KeyError, StudioError, httpx.HTTPError):
-        app.add_exception_handler(failure, fail)
+    async def expected(request: Request, exc: Exception) -> JSONResponse:
+        if isinstance(exc, Refused):
+            return JSONResponse(
+                {
+                    "errors": [
+                        dict(field=re.sub(r"\[(\d+)\]", r".\1", e["field"]), message=e["message"]) for e in exc.errors
+                    ]
+                },
+                422,
+            )
+        if isinstance(exc, Timeout):
+            return failure(409, "Another Studio has this project open.")
+        if isinstance(exc, httpx.HTTPError):
+            ref = report(exc, "Loam request")
+            if isinstance(exc, httpx.TimeoutException):
+                return failure(504, f"Loam timed out [{ref}]. Check project history before resubmitting.", ref)
+            if isinstance(exc, httpx.ConnectError):
+                return failure(503, f"Loam unavailable [{ref}].", ref)
+            return failure(502, f"Loam request failed [{ref}]. Check project history before resubmitting.", ref)
+        if isinstance(exc, OptimusFailure):
+            return failure(502, str(exc))
+        if isinstance(exc, IndexProblem):
+            return failure(409, str(exc))
+        return failure(422, str(exc))
 
-    async def snapshot() -> Json:
-        state: Json = dict(
+    for error in (
+        ReaderError,
+        InvalidAction,
+        OptimusFailure,
+        StudioError,
+        WorkspaceError,
+        IndexProblem,
+        Timeout,
+        Refused,
+        httpx.HTTPError,
+    ):
+        app.add_exception_handler(error, expected)
+
+    def opened(project: str | None = None) -> Studio:
+        current = studio
+        if current is None or (project is not None and project != current.project):
+            raise InvalidAction("The selected project changed. Refresh the Studio.")
+        return current
+
+    @app.get("/api/state", response_model_exclude_unset=True)
+    async def state() -> StudioState:
+        selected = studio
+        data: Json = dict(
             project=None,
             adapters=[],
             description={},
@@ -88,57 +178,67 @@ def create_app(
             changes=[],
             activity=[],
             workspaces=[],
+            optimus=None,
             agent=agent is not None and not config.missing,
             service=False,
             errors=[problem] if problem else [],
         )
         try:
             status = await client.status()
-            state["service"] = status["ready"]
-            state["adapters"] = [a["name"] for a in status["adapters"] if "error" not in a]
-            state["errors"].extend(a["error"] for a in status["adapters"] if "error" in a)
-            state["limits"] = await client.limits()
-            if state["adapters"]:
-                adapter = studio.snapshot.get("project", {}).get("adapter") if studio else None
-                state["description"] = await client.describe(adapter or state["adapters"][0])
+            data["service"] = status["ready"]
+            adapters = [a["name"] for a in status["adapters"] if "error" not in a]
+            data["adapters"] = adapters
+            data["errors"].extend(a["error"] for a in status["adapters"] if "error" in a)
+            data["limits"] = await client.limits()
+            if adapters:
+                data["description"] = await client.describe(selected.adapter if selected else adapters[0])
         except (Refused, httpx.HTTPError) as exc:
-            state["errors"].append(f"Loam unavailable. {exc}")
-        if studio:
-            await studio.update(state)
-        return state
+            data["service"] = False
+            data["errors"].append(f"Loam unavailable ({type(exc).__name__}). Showing saved evidence.")
+        if selected:
+            await selected.update(data)
+        if studio is not selected:
+            raise InvalidAction("Project changed during refresh.")
+        return StudioState.model_validate(data)
 
-    def opened() -> Studio:
-        if studio is None:
-            raise ValueError("Open a project first.")
-        return studio
-
-    @app.get("/api/state")
-    async def state() -> Json:
-        async with lock:
-            return await snapshot()
+    async def mutate(action: str, args: Json) -> Ack:
+        nonlocal studio
+        revision = None
+        draft_id = None
+        identifier = None
+        if action in ("open_project", "create"):
+            path = await asyncio.to_thread(lambda: Path(args["path"]).expanduser().resolve())
+            if action == "create":
+                await client.create(
+                    str(path), args["name"], args["adapter"], args.get("settings", {}), args.get("defaults", {})
+                )
+            await switch(path)
+        elif action == "close_project":
+            previous = opened(args["project"])
+            studio = None
+            await previous.close()
+        else:
+            current = opened(args["project"])
+            seed_integers(args)
+            identifier = await current.act(action, args)
+            if action == "save":
+                draft = current.tabs.get(args["tab"])["draft"]
+                draft_id, revision = draft["draft_id"], draft["revision"]
+        return Ack(action=action, id=identifier, draft_id=draft_id, revision=revision)
 
     @app.post("/api/action")
-    async def act(args: Json) -> Json:
-        nonlocal studio
-        async with lock:
-            action = args["action"]
-            if action == "close_project":
-                await opened().close()
-                studio = None
-            elif action in ("open_project", "create"):
-                path = await asyncio.to_thread(lambda: Path(args["path"]).expanduser().resolve())
-                if action == "create":
-                    await client.create(str(path), args["name"], args["adapter"], args["settings"], args["defaults"])
-                await switch(path)
-            else:
-                await opened().act(action, args)
-            return await snapshot()
+    async def act(body: Action) -> Ack:
+        args = body.model_dump(mode="json", exclude_unset=True, by_alias=True)
+        if body.action in ("stop", "stop_search", "stop_reply"):
+            return await mutate(body.action, args)
+        async with mutations:
+            return await mutate(body.action, args)
 
     @app.post("/api/upload")
-    async def upload(file: UploadFile) -> Json:
+    async def upload(file: UploadFile) -> Upload:
         store = opened().attachments
-        item = store.save(file.filename or "", await file.read())
-        return dict(item.model_dump(), path=str(store.file(item.id)))
+        item = await asyncio.to_thread(store.save, file.filename or "", await file.read())
+        return Upload.model_validate(dict(item.model_dump(), path=str(store.file(item.id))))
 
     @app.get("/api/file")
     def document(path: str) -> FileResponse:

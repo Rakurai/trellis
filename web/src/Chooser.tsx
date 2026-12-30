@@ -52,8 +52,12 @@ export function Chooser({ state, act, busy }: StudioProps) {
           setFailure({ text: "Defaults must be valid JSON.", fields: [{ field: "defaults", message: "Not valid JSON." }] });
           return;
         }
+        if(!parsed || typeof parsed!=="object"||Array.isArray(parsed)){
+          setFailure({text:"Defaults must be a JSON object.",fields:[]});
+          return;
+        }
         const given = Object.fromEntries(Object.entries(settings).filter(([, value]) => value.trim() !== ""));
-        await act("create", { path: directory, name, adapter: chosenAdapter, settings: given, defaults: parsed });
+        await act("create", { path: directory, name, adapter: chosenAdapter, settings: given, defaults: {...parsed} });
       }
     } catch (error) {
       setFailure(message(error));

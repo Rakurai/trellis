@@ -1,0 +1,148 @@
+"""Studio HTTP behavior with Loam replaced at the client boundary."""
+
+import threading
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi.testclient import TestClient
+from loam.client import Client
+
+from trellis_studio.app import create_app
+from trellis_studio.settings import Settings
+
+Json = dict[str, Any]
+
+
+@pytest.fixture
+def browser(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    (tmp_path / "project.json").write_text('{"name":"trial","adapter":"synthetic","defaults":{"count":3}}')
+    monkeypatch.setattr(Client, "status", AsyncMock(return_value={"ready": False, "adapters": []}))
+    monkeypatch.setattr(Client, "limits", AsyncMock(return_value={}))
+    app = create_app(home=tmp_path, project_path=tmp_path, settings=Settings(clo=""))
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 14567)) as client:
+        yield client
+
+
+def test_approval_is_exact_and_survives_a_failed_refresh(
+    browser: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    seed = 9007199254740993
+    path = "/5/inputs/seed"
+    review = {
+        "handle": "h1",
+        "controls": {"randomness": [{"path": path, "start": seed, "policy": "fixed"}]},
+        "inputs": {},
+        "unresolved": [{"field": "controls.randomness.0.policy", "message": "Confirm policy"}],
+    }
+    monkeypatch.setattr(Client, "prepare", AsyncMock(return_value=review))
+    change = AsyncMock(return_value={"id": "c1"})
+    monkeypatch.setattr(Client, "change", change)
+    initial = browser.get("/api/state").json()
+    context = {"project": initial["project"]["path"], "tab": initial["active"]}
+
+    def send(action: str, **args: Any) -> Any:
+        return browser.post("/api/action", json={**context, "action": action, **args})
+
+    assert send("prepare", path="/example.json").is_success
+    draft = browser.get("/api/state").json()["tabs"][0]["draft"]
+    assert draft["execution"] is None
+    assert draft["controls"]["randomness"][0]["start"] == seed
+    for owner in (draft, draft["review"]):
+        owner["controls"]["randomness"][0]["start"] = str(seed)
+    assert send("submit", draft=draft).status_code == 422
+    draft["confirmed"] = {path: "h1"}
+    ack = send("save", draft=draft)
+    assert ack.is_success, ack.text
+    assert send("submit", draft=draft).status_code == 422
+    draft["revision"] = ack.json()["revision"]
+
+    def broken(*args: Any, **kwargs: Any) -> None:
+        raise ValueError("private-canary")
+
+    monkeypatch.setattr("trellis_studio.studio.evidence", broken)
+    approved = send("submit", draft=draft)
+    assert approved.json()["id"] == "c1", approved.text
+    assert change.await_args is not None
+    assert change.await_args.args[1]["controls"]["randomness"][0]["start"] == seed
+    failure = browser.get("/api/state")
+    assert failure.status_code == 500
+    assert failure.json()["correlation_id"] in caplog.text
+    assert "private-canary" not in failure.text + caplog.text
+    assert send("submit", draft=draft).status_code == 422
+    change.assert_awaited_once()
+
+
+def test_stop_does_not_wait_for_projection(browser: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    entered = threading.Event()
+    release = threading.Event()
+
+    def busy(*args: Any, **kwargs: Any) -> list[Json]:
+        entered.set()
+        assert release.wait(5)
+        return []
+
+    initial = browser.get("/api/state").json()
+    project = initial["project"]["path"]
+    monkeypatch.setattr("trellis_studio.studio.evidence", busy)
+    stop = AsyncMock()
+    monkeypatch.setattr(Client, "stop", stop)
+    with ThreadPoolExecutor() as pool:
+        loading = pool.submit(browser.get, "/api/state")
+        try:
+            assert entered.wait(2)
+            response = browser.post("/api/action", json={"project": project, "action": "stop", "id": "r2"})
+            assert response.is_success
+            stop.assert_awaited_once_with(project, "r2")
+        finally:
+            release.set()
+        assert loading.result().is_success
+
+
+def test_retry_reopens_and_approves_exact_edits(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    project = str(tmp_path.resolve())
+    patch = [{"op": "replace", "path": "/seed", "value": 9007199254740993}]
+    change_file = tmp_path / "changes" / "c1" / "change.json"
+    change_file.parent.mkdir(parents=True)
+    change_file.write_text(
+        json.dumps(
+            {
+                "id": "c1",
+                "adapter": {"name": "synthetic", "revision": "1"},
+                "accepted_at": "2026-01-01T00:00:00Z",
+                "submission": {"kind": "edits", "source": {"edits": patch}},
+            }
+        )
+    )
+    state = browser.get("/api/state").json()
+    retry = {"action": "draft", "kind": "retry", "tab": state["active"], "change": "c1", "project": project}
+    assert browser.post("/api/action", json=retry).is_success
+    state = browser.get("/api/state").json()
+    tab = next(item for item in state["tabs"] if item["id"] == state["active"])
+    draft = tab["draft"]
+    assert draft["retry_of"] == "c1"
+    change = AsyncMock(return_value={"id": "c2"})
+    monkeypatch.setattr(Client, "change", change)
+    submit = {"action": "submit", "tab": tab["id"], "draft": draft, "project": project}
+    assert browser.post("/api/action", json=submit).json()["id"] == "c2"
+    assert change.await_args is not None
+    assert change.await_args.args[1]["source"] == {"kind": "edits", "edits": patch}
+
+
+def test_sample_default_and_dotted_field_refusal(browser: TestClient) -> None:
+    state = browser.get("/api/state").json()
+    context = {"project": state["project"]["path"], "tab": state["active"]}
+    assert browser.post("/api/action", json={**context, "action": "draft", "kind": "instruction"}).is_success
+    draft = browser.get("/api/state").json()["tabs"][0]["draft"]
+    assert draft["execution"]["count"] == 3
+    draft["controls"] = {"randomness": [{"path": "a", "policy": []}]}
+    response = browser.post("/api/action", json={**context, "action": "save", "draft": draft})
+    assert response.status_code == 422
+    assert [item["field"] for item in response.json()["errors"]] == ["controls.randomness.0.policy"]

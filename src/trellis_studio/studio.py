@@ -14,9 +14,10 @@ from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments
 from trellis_studio.drafts import Drafts, execution
+from trellis_studio.errors import InvalidAction
 from trellis_studio.evidence import evidence, file_paths
 from trellis_studio.searches import Searches
-from trellis_studio.tabs import Tabs
+from trellis_studio.tabs import IndexProblem, Tabs
 from trellis_studio.thread import Thread
 from trellis_studio.workspaces import Workspaces
 
@@ -35,7 +36,14 @@ class Studio:
         self.client = client
         self.agent = agent
         self.searches = Searches(self.root, command)
-        self.tabs = Tabs(private)
+        self.adapter = reader.project.adapter
+        self.closed = False
+        self.refresh_lock = asyncio.Lock()
+        try:
+            self.tabs = Tabs(private)
+        except BaseException:
+            self.lock.release()
+            raise
         self.workspaces = Workspaces(self.root, reader.project.settings)
         self.attachments = Attachments(private / "attachments")
         self.drafts = Drafts(self.root, self.tabs, self.workspaces, client)
@@ -54,7 +62,7 @@ class Studio:
             return candidate
         if path.isalnum():
             return self.attachments.file(path)
-        raise ValueError("No such file in this project.")
+        raise InvalidAction("No such file in this project.")
 
     def read(self, path: str) -> tuple[bytes, str]:
         file = self.file(path)
@@ -65,13 +73,15 @@ class Studio:
 
             def state() -> Json:
                 view = self.tabs.get(tab)
-                draft = view["draft"] or self.drafts.fresh(view["tip"])
+                draft = view["draft"]
+                if draft is None:
+                    draft = self.drafts.fresh(view["tip"])
+                    draft.pop("draft_id", None)
+                    draft.pop("revision", None)
                 return dict(self.snapshot, active=tab, agent_draft=draft)
 
-            def save(edit: Json) -> None:
-                if self.tabs.get(tab)["pending"]:
-                    raise ValueError("A submitted change is pending.")
-                self.tabs.draft(tab, {**state()["agent_draft"], **edit})
+            def save(edit: Json, draft_id: str | None, revision: int | None) -> None:
+                self.drafts.agent_save(tab, edit, draft_id, revision)
 
             self.threads[tab] = Thread(
                 self.tabs.directory(tab),
@@ -83,19 +93,46 @@ class Studio:
         return self.threads[tab]
 
     async def close(self) -> None:
+        self.closed = True
         await self.searches.close()
         for thread in self.threads.values():
             await thread.close()
         self.lock.release()
 
+    def projection(self, errors: list[str]) -> tuple[Json, list[Json], Workspaces, list[Json]]:
+        reader = Reader(self.root, snapshot=True)
+        project = reader.project.model_dump(mode="json")
+        workspaces = Workspaces(self.root, project["settings"])
+        try:
+            copies = workspaces.views()
+        except IndexProblem as exc:
+            errors.append(str(exc))
+            copies = []
+        return project, evidence(reader, errors), workspaces, copies
+
     async def update(self, state: Json) -> None:
-        project = Reader(self.root).project.model_dump(mode="json")
-        self.workspaces = Workspaces(self.root, project["settings"])
-        self.drafts.workspaces = self.workspaces
-        workspaces = self.workspaces.views()
-        changes = await asyncio.to_thread(evidence, self.root)
-        self.drafts.changes = {change["id"]: change for change in changes}
-        self.tabs.refresh(changes)
+        # Only projections queue behind another projection. No mutation, including Stop,
+        # acquires this lock. Keep mutable tab access on the event loop.
+        async with self.refresh_lock:
+            project, changes, workspaces, copies = await asyncio.to_thread(self.projection, state["errors"])
+            if state["service"]:
+                try:
+                    state["activity"] = await self.client.activity(self.project)
+                except (Refused, httpx.HTTPError) as exc:
+                    state["errors"].append(f"Live activity unavailable ({type(exc).__name__}).")
+            if self.closed:
+                raise InvalidAction("The project was closed during refresh.")
+            self.drafts.workspaces = self.workspaces = workspaces
+            self.drafts.defaults = project["defaults"]
+            self.drafts.changes = {change["id"]: change for change in changes}
+            self.tabs.refresh(changes)
+            active = self.tabs.active
+            thread = (await self.thread(active).view()).model_dump(mode="json")
+            if self.closed or active != self.tabs.active:
+                raise InvalidAction("The active tab changed during refresh.")
+            self.publish(state, project, changes, copies, thread)
+
+    def publish(self, state: Json, project: Json, changes: list[Json], workspaces: list[Json], thread: Json) -> None:
         tabs = self.tabs.views()
         self.allowed = file_paths(changes)
         for workspace in workspaces:
@@ -107,7 +144,7 @@ class Studio:
             self.allowed.update(c["path"] for c in review.get("companions", []))
             tab["replying"] = tab["id"] in self.threads and self.threads[tab["id"]].replying
             if tab["id"] == self.tabs.active:
-                tab["thread"] = (await self.thread(tab["id"]).view()).model_dump(mode="json")
+                tab["thread"] = thread
         state.update(
             project=dict(project, path=self.project),
             workspaces=workspaces,
@@ -117,18 +154,13 @@ class Studio:
         )
         state["optimus"] = self.searches.poll()
         self.snapshot = state
-        if state["service"]:
-            try:
-                state["activity"] = await self.client.activity(self.project)
-            except (Refused, httpx.HTTPError) as exc:
-                state["errors"].append(str(exc))
 
-    async def act(self, action: str, args: Json) -> None:
+    async def act(self, action: str, args: Json) -> str | None:
         tab = args.get("tab") or self.tabs.active
         self.tabs.get(tab)
         match action:
             case "explore" | "stop_search" | "dismiss" | "reveal":
-                await self.searches.act(action, args)
+                return await self.searches.act(action, args)
             case "apply":
                 self.tabs.open(args["change"], tab)
             case "select":
@@ -140,13 +172,14 @@ class Studio:
                     await self.threads.pop(tab).close()
                 self.tabs.close(tab)
             case "execute":
-                await self.client.execute(
+                accepted = await self.client.execute(
                     self.project, dict(change=args["change"], execution=execution(args["count"]), limits={})
                 )
+                return accepted["id"]
             case "stop":
                 await self.client.stop(self.project, args["id"])
             case "workspace":
-                await self.workspaces.create(args["change"], self.drafts.changes[args["change"]]["rubric"])
+                return await self.workspaces.create(args["change"], self.drafts.changes[args["change"]]["rubric"])
             case "remove_workspace":
                 self.workspaces.remove(args["workspace"])
             case "send":
@@ -154,4 +187,5 @@ class Studio:
             case "stop_reply":
                 await self.thread(tab).stop(args["id"])
             case _:
-                await self.drafts.edit(action, tab, args)
+                return await self.drafts.edit(action, tab, args)
+        return None
