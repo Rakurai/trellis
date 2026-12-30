@@ -1,13 +1,7 @@
-# Trellis Studio — first mockups — entire project
+# Historical Studio mockups
 
-This project’s pages, files, and uploads as this browser tab had them at export.
-Anything left out is listed below.
-
-## Which boards are the reference
-
-The Round 2 boards at laptop size are the visual reference for the studio workspace: its layout, look and main moments. Round 1 is exploration, and Round 2 governs where the rounds differ, and `docs/PRD.md` governs where a board and the product differ. The `_runtime/` folder only runs the pages in a browser and is not part of the design.
-
-The boards use example data and wording and depict features the product does not have: iterations and Main revisions, brief approval, comparison with a revision and provenance panels. Take layout and look from them, not behavior.
+These exported boards record two rounds of early layout studies. Their iterations, Main revisions and
+brief approvals are obsolete. Use the [current requirements](../../PRD.md) for behavior and layout.
 
 ## Contents
 
@@ -39,7 +33,7 @@ The boards use example data and wording and depict features the product does not
 
 ## Viewing
 
-To view a page, start a local web server in this folder (for example `python3 -I -m http.server`), then open an artboard’s `.dc.html` file through it. Opening the file directly may not work, because some browsers block its scripts.
+To view a page, start a local web server in this folder (for example `python3 -I -m http.server --bind 127.0.0.1`), then open an artboard’s `.dc.html` file through it. Opening the file directly may not work, because some browsers block its scripts.
 
 ## Left out of this export
 
