@@ -5,7 +5,11 @@ import json
 import logging
 import os
 import time
+import uuid
+from collections import deque
 from collections.abc import AsyncIterator, Callable
+from contextvars import ContextVar
+from dataclasses import replace
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
@@ -42,12 +46,27 @@ TRANSCRIPT_RETENTION_DAYS = 36500
 """Passed as `cleanupPeriodDays` so the SDK transcript Trellis resumes from is not pruned."""
 
 
-class _SuppressRecords(logging.Filter):
-    """Drops every record of the logger it is installed on: the SDK logs a reader's exception text, which can echo
-    a line a runner printed."""
+CORRELATION: ContextVar[str] = ContextVar("trellis_agent_correlation", default="-")
+"""The reply running in this task, so a record from the SDK's own tasks names the reply it belongs to."""
+STDERR_TAIL = 20
+_MAX_LINE = 500
+
+
+class _SanitizeRecords(logging.Filter):
+    """Keeps the SDK's records with credentials removed and the reply's correlation id in front. The SDK logs a
+    reader's exception text, which can echo a line a runner printed, so tracebacks are dropped."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        return False
+        message = safe_detail(record.getMessage()) or ""
+        record.msg = f"[reply {CORRELATION.get()}] {message[:_MAX_LINE]}"
+        record.args = None
+        record.exc_info = None
+        record.exc_text = None
+        record.stack_info = None
+        return True
+
+
+_SANITIZER = _SanitizeRecords()
 
 
 def _sdk_loggers() -> list[logging.Logger]:
@@ -138,10 +157,14 @@ class ClaudeReply:
         self._model = model
         self._client: ClaudeSDKClient | None = None
         self._interrupt_requested = False
+        self._correlation = uuid.uuid4().hex[:12]
         self._stderr_lines = 0
+        self._stderr_tail: deque[str] = deque(maxlen=STDERR_TAIL)
 
-    def _count_stderr(self, _line: str) -> None:
+    def _count_stderr(self, line: str) -> None:
+        """The runner's stderr is kept only as a short sanitized tail, logged if the reply fails."""
         self._stderr_lines += 1
+        self._stderr_tail.append((safe_detail(line) or "")[:_MAX_LINE])
 
     def _settled(self, outcome: Completed | Interrupted | Failed) -> Completed | Interrupted | Failed:
         """A reply that failed after the operator asked it to stop was stopped.
@@ -150,18 +173,20 @@ class ClaudeReply:
         A genuine failure that lands just after the stop request is also shown as stopped, which hides its cause
         and loses nothing else.
         """
-        if self._interrupt_requested and isinstance(outcome, Failed) and outcome.kind is FailureKind.REPLY_FAILED:
+        if not isinstance(outcome, Failed):
+            return outcome
+        if self._interrupt_requested and outcome.kind is FailureKind.REPLY_FAILED:
             return Interrupted()
-        return outcome
+        reference = f"(reference {self._correlation})"
+        return replace(outcome, detail=f"{outcome.detail} {reference}" if outcome.detail else reference)
 
     async def events(self) -> AsyncIterator[ReplyEvent]:
         started = time.monotonic()
         outcome: ReplyEvent | None = None
         client = ClaudeSDKClient(build_options(self._request, self._count_stderr, self._model))
-        sdk_logs = _sdk_loggers()
-        suppress = _SuppressRecords()
-        for sdk_log in sdk_logs:
-            sdk_log.addFilter(suppress)
+        CORRELATION.set(self._correlation)
+        for sdk_log in _sdk_loggers():
+            sdk_log.addFilter(_SANITIZER)
         try:
             await client.connect()
             self._client = client
@@ -181,17 +206,16 @@ class ClaudeReply:
                 yield outcome
         except Exception as error:
             outcome = self._settled(Failed(classify_exception(error), exception_detail(error)))
-            logger.warning("agent reply error class: %s", type(error).__name__)
+            logger.warning("agent reply %s error class: %s", self._correlation, type(error).__name__)
             yield outcome
         finally:
             self._client = None
-            try:
-                await client.disconnect()
-            finally:
-                for sdk_log in sdk_logs:
-                    sdk_log.removeFilter(suppress)
+            await client.disconnect()
+            if isinstance(outcome, Failed) and self._stderr_tail:
+                logger.warning("agent reply %s runner stderr tail: %s", self._correlation, " | ".join(self._stderr_tail))
             logger.info(
-                "agent reply session=%s outcome=%s stderr_lines=%d duration=%.2fs",
+                "agent reply %s session=%s outcome=%s stderr_lines=%d duration=%.2fs",
+                self._correlation,
                 self._request.session_id,
                 type(outcome).__name__ if outcome else "released",
                 self._stderr_lines,
