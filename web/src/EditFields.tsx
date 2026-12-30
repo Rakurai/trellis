@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Button, IconButton, TextField, Typography } from "@mui/material";
-import { type Json, fileUrl } from "./studio";
+import { type Json, fileUrl, upload } from "./studio";
+import { parseExact, stringifyExact } from "./numbers";
 import { mono, quiet, sectionLabel } from "./theme";
 
 export type FieldError = { field: string; message: string };
@@ -27,32 +28,60 @@ export function Section({ title, children, note }: { title: string; children: Re
 }
 
 export const asRecord = (value: unknown): Json => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {});
+export const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+export const str = (value: unknown): string => (typeof value === "string" ? value : "");
 
 const PATCH_EXAMPLE = '[\n  {"op": "replace", "path": "/3/inputs/steps", "value": 30}\n]';
+const patchText = (edits: unknown): string => (Array.isArray(edits) && edits.length > 0 ? stringifyExact(edits, 2) : "");
 
-/** Ordered JSON Patch array against the workflow artifact, with the parent's artifact text for reference. */
-export function PatchEditor({ edits, artifactText, disabled, errors, onChange, onInvalid }: { edits: unknown; artifactText: string | null; disabled: boolean; errors: FieldError[]; onChange: (edits: Json[]) => void; onInvalid: (invalid: boolean) => void }) {
-  const [text, setText] = useState(() => (Array.isArray(edits) && edits.length > 0 ? JSON.stringify(edits, null, 2) : ""));
+/** Ordered JSON Patch array against the workflow artifact. The parent's artifact is fetched only when its panel is opened. */
+export function PatchEditor({ edits, artifact, disabled, errors, onChange, onInvalid }: { edits: unknown; artifact: string | null; disabled: boolean; errors: FieldError[]; onChange: (edits: unknown[]) => void; onInvalid: (invalid: boolean) => void }) {
+  const [text, setText] = useState(() => patchText(edits));
   const [parseError, setParseError] = useState<string | null>(null);
+  const [parent, setParent] = useState<{ artifact: string; text: string | null } | null>(null);
+  const shown = useRef(text);
+  // Adopt edits that changed elsewhere; text typed here that the draft already holds is left alone.
+  useEffect(() => {
+    const incoming = patchText(edits);
+    if (incoming === shown.current) return;
+    shown.current = incoming;
+    setText(incoming);
+    setParseError(null);
+    onInvalid(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edits]);
   const change = (next: string) => {
     setText(next);
     if (next.trim() === "") {
+      shown.current = "";
       setParseError(null);
       onInvalid(false);
       onChange([]);
       return;
     }
     try {
-      const parsed: unknown = JSON.parse(next);
+      const parsed = parseExact(next);
       if (!Array.isArray(parsed)) throw new Error("A JSON Patch is an array of operations.");
+      shown.current = patchText(parsed);
       setParseError(null);
       onInvalid(false);
-      onChange(parsed as Json[]);
+      onChange(parsed);
     } catch (error) {
       setParseError(error instanceof Error ? error.message : "Not valid JSON.");
       onInvalid(true);
     }
   };
+  const load = () => {
+    if (artifact === null || parent?.artifact === artifact) return;
+    void fetch(fileUrl(artifact))
+      .then((response) => {
+        if (!response.ok) throw new Error(`Not available (${response.status}).`);
+        return response.text();
+      })
+      .then((body) => setParent({ artifact, text: body }))
+      .catch(() => setParent({ artifact, text: null }));
+  };
+  const loaded = parent !== null && parent.artifact === artifact ? parent : null;
   return (
     <Section title="Edits" note="An ordered RFC 6902 JSON Patch applied to the parent workflow (API JSON).">
       <TextField
@@ -68,14 +97,20 @@ export function PatchEditor({ edits, artifactText, disabled, errors, onChange, o
         slotProps={{ htmlInput: { style: { ...mono } } }}
       />
       <Typography sx={{ ...quiet, ...mono, whiteSpace: "pre" }}>{PATCH_EXAMPLE}</Typography>
-      {artifactText !== null ? (
-        <Box component="details">
+      {artifact !== null ? (
+        <Box component="details" onToggle={(event: React.SyntheticEvent<HTMLDetailsElement>) => event.currentTarget.open && load()}>
           <Box component="summary" sx={{ cursor: "pointer", ...quiet }}>
             Parent workflow
           </Box>
-          <Box component="pre" sx={{ ...mono, m: 0, mt: 1, p: 1, maxHeight: 320, overflow: "auto", bgcolor: "background.default", borderRadius: 1 }}>
-            {artifactText}
-          </Box>
+          {loaded === null ? (
+            <Typography sx={quiet}>Loading…</Typography>
+          ) : loaded.text === null ? (
+            <Typography sx={quiet}>The parent's workflow text is not available.</Typography>
+          ) : (
+            <Box component="pre" sx={{ ...mono, m: 0, mt: 1, p: 1, maxHeight: 320, overflow: "auto", bgcolor: "background.default", borderRadius: 1 }}>
+              {loaded.text}
+            </Box>
+          )}
         </Box>
       ) : (
         <Typography sx={quiet}>The parent's workflow text is not available.</Typography>
@@ -84,17 +119,16 @@ export function PatchEditor({ edits, artifactText, disabled, errors, onChange, o
   );
 }
 
-async function upload(file: File): Promise<string> {
-  const body = new FormData();
-  body.append("file", file);
-  const response = await fetch("/api/upload", { method: "POST", body });
-  if (!response.ok) throw new Error(`Upload failed (${response.status}).`);
-  const result = (await response.json()) as { path: string };
-  return result.path;
-}
+const refPaths = (value: unknown): string[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]).map((each) => str(asRecord(each).path));
 
-const refPaths = (value: unknown): string[] =>
-  (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]).map((each) => String(asRecord(each).path ?? ""));
+const BLANK_PATH = "Give a path or upload a file.";
+
+/** Bindings that would be approved with an empty path. */
+export function blankInputs(inputs: Json, prefix: string): FieldError[] {
+  return Object.keys(inputs)
+    .filter((key) => refPaths(inputs[key]).some((path) => path.trim() === ""))
+    .map((key) => ({ field: `${prefix}.${key}`, message: BLANK_PATH }));
+}
 
 /** Named inputs, each an ordered list of path references; files can be uploaded or typed as absolute paths. */
 export function InputsEditor({ title, note, inputs, disabled, errors, prefix, onChange }: { title: string; note?: string; inputs: Json; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
@@ -107,8 +141,8 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
     const next = { ...inputs };
     if (paths.length === 0) delete next[key];
     else {
-      const refs=paths.map(path=>({location:path.startsWith("/")?"external":"project",path}));
-      next[key]=refs.length===1?refs[0]:refs;
+      const refs = paths.map((path) => ({ location: path.startsWith("/") ? "external" : "project", path }));
+      next[key] = refs.length === 1 ? refs[0] : refs;
     }
     onChange(next);
   };
@@ -116,6 +150,7 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
     target.current = key;
     picker.current?.click();
   };
+  const orphans = messagesFor(errors, prefix).filter((message) => !names.some((key) => messagesFor(errors, `${prefix}.${key}`).includes(message)));
   return (
     <Section title={title} note={note}>
       <input
@@ -128,8 +163,8 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
           if (!file) return;
           try {
             setFailure(null);
-            const path = await upload(file);
-            setPaths(target.current, [...refPaths(inputs[target.current]).filter(Boolean), path]);
+            const uploaded = await upload(file);
+            setPaths(target.current, [...refPaths(inputs[target.current]).filter(Boolean), uploaded.path]);
           } catch (error) {
             setFailure(error instanceof Error ? error.message : "Upload failed.");
           }
@@ -180,7 +215,7 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
           color="inherit"
           disabled={disabled || name.trim() === "" || names.includes(name.trim())}
           onClick={() => {
-            onChange({ ...inputs, [name.trim()]: [{location:"external",path:""}] });
+            onChange({ ...inputs, [name.trim()]: [{ location: "external", path: "" }] });
             setName("");
           }}
         >
@@ -192,9 +227,9 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
           {failure}
         </Typography>
       )}
-      {messagesFor(errors, prefix).length > 0 && names.length === 0 && (
+      {orphans.length > 0 && (
         <Typography color="error" variant="caption">
-          {messagesFor(errors, prefix).join(" ")}
+          {orphans.join(" ")}
         </Typography>
       )}
     </Section>

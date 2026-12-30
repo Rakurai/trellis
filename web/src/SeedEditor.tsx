@@ -1,69 +1,101 @@
+import { useState } from "react";
 import { Box, MenuItem, TextField, Typography } from "@mui/material";
 import type { Json } from "./studio";
-import { type FieldError, Section, asRecord, messagesFor } from "./EditFields";
+import { type FieldError, Section, asList, asRecord, messagesFor, str } from "./EditFields";
 import { mono, quiet } from "./theme";
 
 const DEFAULT_POLICIES = ["fixed", "increment", "random"];
+const SEED_LIMIT = 18446744073709551615n;
+
+/** Seed text as the operator typed it: digits only, nothing above uint64. Null means refuse the keystroke. */
+export function seedText(text: string): string | null {
+  if (!/^\d*$/.test(text)) return null;
+  if (text === "") return "0";
+  const value = BigInt(text);
+  return value > SEED_LIMIT ? null : value.toString();
+}
+
+const startText = (value: unknown): string => (typeof value === "number" || typeof value === "string" ? String(value) : "0");
 
 /** Approved randomness choices: one row per source, with policy and start; frozen values are kept as proposed. */
-export function SeedEditor({ captured, pending, controls, proposed, disabled, errors, onChange }: { captured?:boolean; pending?: Set<string>; controls: Json; proposed: Json; disabled: boolean; errors: FieldError[]; onChange: (controls: Json, path?:string) => void }) {
-  const rows: Json[] = Array.isArray(controls.randomness) ? (controls.randomness as unknown[]).map(asRecord) : [];
-  const frozen: unknown[] = Array.isArray(controls.frozen) ? (controls.frozen as unknown[]) : [];
-  const sources: Json[] = Array.isArray(proposed.randomness) ? (proposed.randomness as unknown[]).map(asRecord) : [];
+export function SeedEditor({ captured, pending, controls, proposed, disabled, errors, onChange }: { captured?: boolean; pending?: Set<string>; controls: Json; proposed: Json; disabled: boolean; errors: FieldError[]; onChange: (controls: Json, confirmed?: string) => void }) {
+  const [refused, setRefused] = useState<number | null>(null);
+  const rows: Json[] = asList(controls.randomness).map(asRecord);
+  const frozen = asList(controls.frozen);
+  const sources: Json[] = asList(proposed.randomness).map(asRecord);
   const set = (next: Json[]) => onChange({ ...controls, randomness: next, frozen });
   const setRow = (index: number, patch: Json) => set(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)));
   const unlisted = sources.filter((source) => !rows.some((row) => row.path === source.path));
   const optionsFor = (path: unknown, current: unknown): string[] => {
     const source = sources.find((each) => each.path === path);
-    const given = source && Array.isArray(source.policies) ? (source.policies as unknown[]).map(String) : source && Array.isArray(source.allowed) ? (source.allowed as unknown[]).map(String) : DEFAULT_POLICIES;
+    const given = source && Array.isArray(source.policies) ? source.policies.map(String) : source && Array.isArray(source.allowed) ? source.allowed.map(String) : DEFAULT_POLICIES;
     return typeof current === "string" && current !== "" && !given.includes(current) ? [...given, current] : given;
   };
   const errorLines = messagesFor(errors, "controls");
   return (
     <Section title="Randomness" note="How each random source varies across executions. Each approved source takes a policy and a start value.">
       {rows.length === 0 && <Typography sx={quiet}>No randomness sources approved.</Typography>}
-      {rows.map((row, index) => (
-        <Box key={index} sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
-          <TextField size="small" label="Source path" value={String(row.path ?? "")} disabled={disabled||captured} onChange={(event) => setRow(index, { path: event.target.value })} sx={{ flex: 1, minWidth: 220 }} slotProps={{ htmlInput: { style: { ...mono } } }} />
-          <TextField select size="small" label="Policy" value={pending?.has(row.path)?"":String(row.policy ?? "")} disabled={disabled} onChange={(event) => onChange({...controls,randomness:rows.map((r,i)=>i===index?{...r,policy:event.target.value}:r)},row.path)} sx={{ width: 140 }}>
-            {optionsFor(row.path, row.policy).map((policy) => (
-              <MenuItem key={policy} value={policy}>
-                {policy}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            size="small"
-            type="number"
-            label="Start"
-            value={typeof row.start === "number" ? String(row.start) : ""}
-            disabled={disabled}
-            onChange={(event) => setRow(index, { start: event.target.value === "" ? 0 : Number(event.target.value) })}
-            sx={{ width: 140 }}
-          />
-          <Box component="button" type="button" disabled={disabled||captured} onClick={() => set(rows.filter((_, at) => at !== index))} sx={{ alignSelf: "center", color: "text.secondary", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1, py: 0.5, cursor: "pointer" }}>
-            Remove
+      {rows.map((row, index) => {
+        const path = str(row.path);
+        return (
+          <Box key={index} sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
+            <TextField size="small" label="Source path" value={path} disabled={disabled || captured} onChange={(event) => setRow(index, { path: event.target.value })} sx={{ flex: 1, minWidth: 220 }} slotProps={{ htmlInput: { style: { ...mono } } }} />
+            {/* An adapter suggestion is not a decision: the box stays blank until the operator picks, even the proposed value. */}
+            <TextField
+              select
+              size="small"
+              label="Policy"
+              value={pending?.has(path) ? "" : str(row.policy)}
+              disabled={disabled}
+              onChange={(event) => onChange({ ...controls, randomness: rows.map((each, at) => (at === index ? { ...each, policy: event.target.value } : each)), frozen }, path)}
+              sx={{ width: 140 }}
+            >
+              {optionsFor(row.path, row.policy).map((policy) => (
+                <MenuItem key={policy} value={policy}>
+                  {policy}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              size="small"
+              label="Start"
+              value={startText(row.start)}
+              disabled={disabled}
+              error={refused === index}
+              helperText={refused === index ? "A seed is a whole number from 0 to 18446744073709551615." : undefined}
+              onChange={(event) => {
+                const next = seedText(event.target.value);
+                setRefused(next === null ? index : null);
+                // Large starts travel as decimal text so no digit is rounded.
+                if (next !== null) setRow(index, { start: next });
+              }}
+              sx={{ width: 220 }}
+              slotProps={{ htmlInput: { inputMode: "numeric", style: { ...mono } } }}
+            />
+            <Box component="button" type="button" disabled={disabled || captured} onClick={() => set(rows.filter((_, at) => at !== index))} sx={{ alignSelf: "center", color: "text.secondary", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1, py: 0.5, cursor: "pointer" }}>
+              Remove
+            </Box>
           </Box>
-        </Box>
-      ))}
+        );
+      })}
       {unlisted.length > 0 && (
         <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
           <Typography sx={quiet}>Proposed, not yet approved:</Typography>
           {unlisted.map((source) => (
             <Box
-              key={String(source.path)}
+              key={str(source.path)}
               component="button"
               type="button"
               disabled={disabled}
-              onClick={() => set([...rows, { path: source.path, policy: optionsFor(source.path, "")[0] ?? "fixed", start: typeof source.start === "number" ? source.start : 0 }])}
+              onClick={() => set([...rows, { path: source.path, policy: optionsFor(source.path, "")[0] ?? "fixed", start: startText(source.start) }])}
               sx={{ ...mono, color: "primary.main", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1, py: 0.5, cursor: "pointer" }}
             >
-              {`Approve ${String(source.path)}`}
+              {`Approve ${str(source.path)}`}
             </Box>
           ))}
         </Box>
       )}
-      <Box component="button" type="button" disabled={disabled||captured} onClick={() => set([...rows, { path: "", policy: "random", start: 0 }])} sx={{ alignSelf: "flex-start", color: "text.primary", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1.5, py: 0.5, cursor: "pointer" }}>
+      <Box component="button" type="button" disabled={disabled || captured} onClick={() => set([...rows, { path: "", policy: "random", start: "0" }])} sx={{ alignSelf: "flex-start", color: "text.primary", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1.5, py: 0.5, cursor: "pointer" }}>
         Add source
       </Box>
       <Typography sx={quiet}>{frozen.length > 0 ? `Frozen values kept as proposed: ${JSON.stringify(frozen)}` : "No frozen values."}</Typography>
