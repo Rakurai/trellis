@@ -41,6 +41,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/directories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Directories
+         * @description Browse local directories for the project chooser. Only loopback callers reach this.
+         */
+        get: operations["directories_api_directories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/action": {
         parameters: {
             query?: never;
@@ -593,6 +613,27 @@ export interface components {
             /** Run */
             run: string;
         };
+        /**
+         * Directories
+         * @description The visible subdirectories of `path` for the project chooser. `parent` is null at the filesystem root.
+         */
+        Directories: {
+            /** Path */
+            path: string;
+            /** Parent */
+            parent: string | null;
+            /** Entries */
+            entries: components["schemas"]["DirectoryEntry"][];
+        };
+        /** DirectoryEntry */
+        DirectoryEntry: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Project */
+            project: boolean;
+        };
         /** Dismiss */
         Dismiss: {
             /** Project */
@@ -870,6 +911,11 @@ export interface components {
         };
         /** ExplorationGroup */
         ExplorationGroup: {
+            /**
+             * Finished
+             * @default false
+             */
+            finished: boolean;
             /** Search */
             search: string;
             /** Start */
@@ -966,6 +1012,19 @@ export interface components {
             action: "add" | "modify" | "remove";
             /** Patch */
             patch?: string | null;
+        };
+        /**
+         * ForgetRecent
+         * @description Remove a project from the recent list. The project itself is untouched.
+         */
+        ForgetRecent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "forget_recent";
+            /** Path */
+            path: string;
         };
         /** GroupTry */
         GroupTry: {
@@ -1433,6 +1492,20 @@ export interface components {
             /** Path */
             path: string;
         };
+        /** ProjectDefaults */
+        ProjectDefaults: {
+            /** Project */
+            project: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "project_defaults";
+            /** Count */
+            count: number;
+            /** Seconds */
+            seconds?: number | null;
+        };
         /** Question */
         Question: {
             /** Id */
@@ -1497,6 +1570,18 @@ export interface components {
             start: number | string;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /**
+         * RecentProject
+         * @description A project the operator opened before. `available` is false when its directory no longer holds a project.
+         */
+        RecentProject: {
+            /** Path */
+            path: string;
+            /** Name */
+            name: string;
+            /** Available */
+            available: boolean;
         };
         /** Refresh */
         Refresh: {
@@ -1905,6 +1990,8 @@ export interface components {
             suggested_directory: string;
             /** Archived */
             archived?: components["schemas"]["Tab"][];
+            /** Recent Projects */
+            recent_projects?: components["schemas"]["RecentProject"][];
             /** Tabs */
             tabs: components["schemas"]["Tab"][];
             /** Active */
@@ -2370,6 +2457,91 @@ export interface operations {
             };
         };
     };
+    directories_api_directories_get: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Directories"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+        };
+    };
     act_api_action_post: {
         parameters: {
             query?: never;
@@ -2379,7 +2551,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
+                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["ProjectDefaults"] | components["schemas"]["ForgetRecent"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
             };
         };
         responses: {

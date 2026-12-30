@@ -10,6 +10,7 @@ export type Change=Schema["ChangeView"];
 export type Draft=Schema["Draft"];
 export type StudioState=Schema["StudioState"];
 export type Upload=Schema["Upload"];
+export type RecentProject=Schema["RecentProject"];
 export type Ack=Schema["Ack"];
 export type Action=paths["/api/action"]["post"]["requestBody"]["content"]["application/json"];
 export type ActionName=Action["action"];
@@ -60,10 +61,14 @@ export async function getState(signal:AbortSignal){
   return done<StudioState>(await api.GET("/api/state",{signal,parseAs:"text"}));
 }
 export async function send<A extends ActionName>(project:string|undefined,action:A,args?:Args<A>){
-  const target=action==="create"||action==="open_project"?{}:{project};
+  const target=action==="create"||action==="open_project"||action==="forget_recent"?{}:{project};
   // Spreading generic Args loses its correlation with the action discriminator.
   const body={...args,action,...target} as Action;
   return done<Ack>(await api.POST("/api/action",{body,parseAs:"text"}));
+}
+/** The subdirectories of a local directory for the project chooser; an empty path starts where projects usually live. */
+export async function listDirectories(path:string,signal:AbortSignal){
+  return done<Schema["Directories"]>(await api.GET("/api/directories",{params:{query:{path}},signal,parseAs:"text"}));
 }
 /** Upload a file into a project. The generated body type calls the file a string, so this posts the form natively. */
 export async function upload(file:File,project:string|undefined){

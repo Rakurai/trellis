@@ -183,6 +183,107 @@
         }
       }
     },
+    "/api/directories": {
+      "get": {
+        "summary": "Directories",
+        "description": "Browse local directories for the project chooser. Only loopback callers reach this.",
+        "operationId": "directories_api_directories_get",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Directories"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        }
+      }
+    },
     "/api/action": {
       "post": {
         "summary": "Act",
@@ -197,6 +298,12 @@
                   },
                   {
                     "$ref": "#/components/schemas/OpenProject"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ProjectDefaults"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ForgetRecent"
                   },
                   {
                     "$ref": "#/components/schemas/CloseProject"
@@ -271,6 +378,8 @@
                   "mapping": {
                     "create": "#/components/schemas/Create",
                     "open_project": "#/components/schemas/OpenProject",
+                    "project_defaults": "#/components/schemas/ProjectDefaults",
+                    "forget_recent": "#/components/schemas/ForgetRecent",
                     "close_project": "#/components/schemas/CloseProject",
                     "explore": "#/components/schemas/Explore",
                     "stop_search": "#/components/schemas/StopSearch",
@@ -1935,6 +2044,63 @@
         "title": "DiagnosticRef",
         "description": "Change-only pointer to its construction run for the cause."
       },
+      "Directories": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/DirectoryEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "parent",
+          "entries"
+        ],
+        "title": "Directories",
+        "description": "The visible subdirectories of `path` for the project chooser. `parent` is null at the filesystem root."
+      },
+      "DirectoryEntry": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "project": {
+            "type": "boolean",
+            "title": "Project"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "project"
+        ],
+        "title": "DirectoryEntry"
+      },
       "Dismiss": {
         "properties": {
           "project": {
@@ -2726,6 +2892,11 @@
       },
       "ExplorationGroup": {
         "properties": {
+          "finished": {
+            "type": "boolean",
+            "title": "Finished",
+            "default": false
+          },
           "search": {
             "type": "string",
             "title": "Search"
@@ -3036,6 +3207,27 @@
           "action"
         ],
         "title": "FileDelta"
+      },
+      "ForgetRecent": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "forget_recent",
+            "title": "Action"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "path"
+        ],
+        "title": "ForgetRecent",
+        "description": "Remove a project from the recent list. The project itself is untouched."
       },
       "GroupTry": {
         "properties": {
@@ -4368,6 +4560,44 @@
         ],
         "title": "Project"
       },
+      "ProjectDefaults": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "action": {
+            "type": "string",
+            "const": "project_defaults",
+            "title": "Action"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Count"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "action",
+          "count"
+        ],
+        "title": "ProjectDefaults"
+      },
       "Question": {
         "properties": {
           "id": {
@@ -4516,6 +4746,30 @@
         "type": "object",
         "title": "Randomness",
         "description": "One random source and how it varies across executions. Large seeds travel as decimal strings."
+      },
+      "RecentProject": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "name",
+          "available"
+        ],
+        "title": "RecentProject",
+        "description": "A project the operator opened before. `available` is false when its directory no longer holds a project."
       },
       "Refresh": {
         "properties": {
@@ -5596,6 +5850,13 @@
             },
             "type": "array",
             "title": "Archived"
+          },
+          "recent_projects": {
+            "items": {
+              "$ref": "#/components/schemas/RecentProject"
+            },
+            "type": "array",
+            "title": "Recent Projects"
           },
           "tabs": {
             "items": {

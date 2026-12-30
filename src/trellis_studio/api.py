@@ -559,6 +559,7 @@ class GroupTry(Strict):
 
 
 class ExplorationGroup(Strict):
+    finished: bool = False
     search: str
     start: str | None
     tries: list[GroupTry]
@@ -613,6 +614,28 @@ class ComfyUIStatus(BaseModel):
     message: str | None
 
 
+class RecentProject(BaseModel):
+    """A project the operator opened before. `available` is false when its directory no longer holds a project."""
+
+    path: str
+    name: str
+    available: bool
+
+
+class DirectoryEntry(BaseModel):
+    name: str
+    path: str
+    project: bool
+
+
+class Directories(BaseModel):
+    """The visible subdirectories of `path` for the project chooser. `parent` is null at the filesystem root."""
+
+    path: str
+    parent: str | None
+    entries: list[DirectoryEntry]
+
+
 class MethodParameter(Open):
     name: str
     type: Literal["text", "number", "integer", "boolean", "choices", "reference"]
@@ -640,6 +663,7 @@ class StudioState(BaseModel):
     limits: JsonObject
     suggested_directory: str
     archived: list[Tab] = Field(default_factory=list)
+    recent_projects: list[RecentProject] = Field(default_factory=list)
     tabs: list[Tab]
     active: str | None
     changes: list[ChangeView]
@@ -677,8 +701,21 @@ class Create(Strict):
     defaults: JsonObject = Field(default_factory=dict)
 
 
+class ProjectDefaults(Command):
+    action: Literal["project_defaults"]
+    count: StrictInt = Field(ge=1)
+    seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+
+
 class OpenProject(Strict):
     action: Literal["open_project"]
+    path: str
+
+
+class ForgetRecent(Strict):
+    """Remove a project from the recent list. The project itself is untouched."""
+
+    action: Literal["forget_recent"]
     path: str
 
 
@@ -815,6 +852,8 @@ class Submit(TabCommand):
 Action = Annotated[
     Create
     | OpenProject
+    | ProjectDefaults
+    | ForgetRecent
     | CloseProject
     | Explore
     | StopSearch
@@ -843,6 +882,8 @@ Action = Annotated[
 ACTIONS = (
     "create",
     "open_project",
+    "project_defaults",
+    "forget_recent",
     "close_project",
     "explore",
     "stop_search",

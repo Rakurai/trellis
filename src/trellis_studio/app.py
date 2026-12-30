@@ -18,18 +18,33 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from filelock import Timeout
 from loam.client import Client, Refused
-from loam.reader import ReaderError
+from loam.reader import Reader, ReaderError
 from sse_starlette import EventSourceResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import Receive, Scope, Send
 
 from trellis_studio.activity import Feed, Message
 from trellis_studio.agent.runtime import AgentRuntime
-from trellis_studio.api import Ack, Action, ApiFailure, StudioState, Upload, field_path
+from trellis_studio.api import (
+    Ack,
+    Action,
+    ApiFailure,
+    Directories,
+    DirectoryEntry,
+    RecentProject,
+    StudioState,
+    Upload,
+    field_path,
+)
 from trellis_studio.comfyui import project_settings
 from trellis_studio.drafts import wire_controls
 from trellis_studio.errors import InvalidAction, StudioError
-from trellis_studio.last_project import read_last_project, write_last_project
+from trellis_studio.last_project import (
+    forget_recent_project,
+    read_last_project,
+    read_recent_projects,
+    write_last_project,
+)
 from trellis_studio.loopback import LoopbackOnlyMiddleware
 from trellis_studio.searches import OptimusFailure
 from trellis_studio.settings import Settings, read_settings
@@ -55,6 +70,32 @@ def report(exc: Exception, operation: str) -> str:
     frames = " > ".join(f"{Path(f.filename).name}:{f.lineno}:{f.name}" for f in traceback.extract_tb(exc.__traceback__))
     logger.error("Studio %s failed [%s] %s %s", operation, ref, type(exc).__name__, frames)
     return ref
+
+
+def recent_views(home: Path) -> list[RecentProject]:
+    """Recent projects with whether each still holds a project, so the chooser can say which are gone."""
+    return [
+        RecentProject(path=path, name=Path(path).name or path, available=(Path(path) / "project.json").is_file())
+        for path in read_recent_projects(home)
+    ]
+
+
+def list_directories(path: Path) -> Directories:
+    """The visible subdirectories of a local directory, marking those that already hold a project."""
+    if not path.is_dir():
+        raise InvalidAction(f"{path} is not a directory.")
+    try:
+        children = sorted(
+            (child for child in path.iterdir() if not child.name.startswith(".") and child.is_dir()),
+            key=lambda child: child.name.casefold(),
+        )
+    except OSError as exc:
+        raise InvalidAction(f"{path} cannot be listed ({exc.strerror or type(exc).__name__}).") from exc
+    entries = [
+        DirectoryEntry(name=child.name, path=str(child), project=(child / "project.json").is_file())
+        for child in children
+    ]
+    return Directories(path=str(path), parent=None if path.parent == path else str(path.parent), entries=entries)
 
 
 def seed_integers(args: Json) -> None:
@@ -207,6 +248,7 @@ def create_app(
             description={},
             limits={},
             suggested_directory=str(prefs / "Projects"),
+            recent_projects=[view.model_dump() for view in await asyncio.to_thread(recent_views, prefs)],
             tabs=[],
             active=None,
             changes=[],
@@ -235,6 +277,18 @@ def create_app(
             raise InvalidAction("Project changed during refresh.")
         return StudioState.model_validate(data)
 
+    async def check_seconds(seconds: object) -> None:
+        if seconds is None:
+            return
+        ceiling = (await client.limits()).get("ceilings", {}).get("seconds")
+        if (
+            isinstance(seconds, bool)
+            or not isinstance(seconds, int | float)
+            or seconds <= 0
+            or (ceiling is not None and seconds > ceiling)
+        ):
+            raise InvalidAction("Choose a positive request time within the service limit.")
+
     async def mutate(action: str, args: Json) -> Ack:
         nonlocal studio, feed
         revision = None
@@ -243,11 +297,26 @@ def create_app(
         if action in ("open_project", "create"):
             path = await asyncio.to_thread(lambda: Path(args["path"]).expanduser().resolve())
             if action == "create":
+                await check_seconds(args.get("defaults", {}).get("trellis_request_seconds"))
                 described = await client.describe(args["adapter"])
                 uses_comfyui = "comfyui_url" in described.get("settings", {})
                 own = await asyncio.to_thread(project_settings, path, {}) if uses_comfyui else {}
                 await client.create(str(path), args["name"], args["adapter"], own, args.get("defaults", {}))
             await switch(path)
+        elif action == "project_defaults":
+            project = opened(args["project"])
+            await check_seconds(args.get("seconds"))
+            defaults = await asyncio.to_thread(lambda: Reader(project.root).project.defaults)
+            key = "samples" if "samples" in defaults and "count" not in defaults else "count"
+            defaults[key] = args["count"]
+            if args.get("seconds") is None:
+                defaults.pop("trellis_request_seconds", None)
+            else:
+                defaults["trellis_request_seconds"] = args["seconds"]
+            await client.update(project.project, defaults=defaults)
+            project.drafts.defaults = defaults
+        elif action == "forget_recent":
+            await asyncio.to_thread(forget_recent_project, prefs, args["path"])
         elif action == "close_project":
             previous = opened(args["project"])
             studio = None
@@ -261,6 +330,12 @@ def create_app(
                 draft = current.tabs.get(args["tab"])["draft"]
                 draft_id, revision = draft["draft_id"], draft["revision"]
         return Ack(action=action, id=identifier, draft_id=draft_id, revision=revision)
+
+    @app.get("/api/directories")
+    def directories(path: str = "") -> Directories:
+        """Browse local directories for the project chooser. Only loopback callers reach this."""
+        start = Path(path).expanduser() if path else (prefs / "Projects" if (prefs / "Projects").is_dir() else prefs)
+        return list_directories(start.resolve())
 
     @app.post("/api/action")
     async def act(body: Action) -> Ack:
