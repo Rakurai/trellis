@@ -8,6 +8,9 @@ export type Picture = {
   run?: string;
   runNumber?: number;
   sample?: string;
+  /** The recorded sample and output identities. Only a managed sample's output has them, so only it can be locked. */
+  sampleId?: string;
+  outputId?: string;
   workspace?: string;
   seed?: string;
   reference?: boolean;
@@ -34,6 +37,7 @@ export function changePictures(change: Change): Picture[] {
         path: output.path,
         label: filename(output.path),
         sample: sample ? String(sample.number) : output.sample,
+        ...(sample ? { sampleId: sample.id, outputId: output.id } : {}),
         seed: seeds.length > 1 ? seeds.map(([key, value]) => key + " " + value).join(", ") : seeds[0]?.[1],
       });
     }

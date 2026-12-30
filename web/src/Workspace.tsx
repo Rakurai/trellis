@@ -19,7 +19,7 @@ import { Workspaces } from "./Workspaces";
 
 const REGIONS: Record<string, string> = { Digit1: "region-branches", Digit2: "region-timeline", Digit3: "region-studio", Digit4: "region-activity" };
 /** Everything that leaves the branch or the draft first settles pending saves. */
-const SETTLES = ["select", "open", "close_project", "draft", "prepare", "send", "undo_edit", "archive", "restore", "rename", "adopt", "dismiss", "explore"];
+const SETTLES = ["fork_draft", "lock_sample", "add_evaluations", "select", "open", "close_project", "draft", "prepare", "send", "undo_edit", "archive", "restore", "rename", "adopt", "dismiss", "explore"];
 const focusRing = { "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: "-2px" } } as const;
 
 const errorText = (error:unknown) => error instanceof Error ? error.message : "The Studio could not do that.";
@@ -36,7 +36,7 @@ export function Workspace({state,scope,...props}: LoadingProps) {
   const project = scope===undefined || (scope===matched && evidence!==undefined) ? evidence : scope;
   if (state && !state.project && !project) return <Chooser {...props} state={state}/>;
   const current = state?.project && evidence===project ? state : undefined;
-  return <PictureProvider key={project ?? state?.project?.path}><Open {...props} state={current} scope={project}/></PictureProvider>;
+  return <Open key={project ?? state?.project?.path} {...props} state={current} scope={project}/>;
 }
 
 function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
@@ -157,7 +157,7 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
     await guarded(...command);
     if (action==="workspace") setShowWorkspaces(true);
     if (action==="prepare") setShowWorkspaces(false);
-    if (["workspace","prepare","draft","submit"].includes(action)) scroller.current?.scrollTo({top:0});
+    if (["workspace","prepare","draft","submit","fork_draft","lock_sample"].includes(action)) scroller.current?.scrollTo({top:0});
   },[guarded,jump]);
   if (!state) return <>
     <Box sx={{flex:1}}><LinearProgress/></Box>
@@ -177,7 +177,7 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
   const basis = tab?.basis ? byId.get(tab.basis) : undefined;
 
   return (
-    <>
+    <PictureProvider studio={state} act={tool} busy={busy}>
     <Box component="header" sx={{ display:"flex",alignItems:"center",gap:1,px:2,py:0.75,flexWrap:"wrap",bgcolor:"background.paper",borderBottom:1,borderColor:"divider" }}>
       <Typography variant="h6">Trellis</Typography>
       <Button size="small" aria-label="Projects" endIcon={<KeyboardArrowDown/>} onClick={()=>void attempt("close_project")}>
@@ -324,7 +324,7 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
       <ActivityPanel state={state} inTab={inTab} focus={null} onBrowse={jump}
         onTab={id=>void attempt("select",{tab:id})} />
     </Box>
-    </>
+    </PictureProvider>
   );
 }
 

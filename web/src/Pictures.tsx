@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Box, Button, ButtonBase, IconButton, Popper, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Popper, Typography } from "@mui/material";
 import BrokenImageOutlined from "@mui/icons-material/BrokenImageOutlined";
 import CheckCircle from "@mui/icons-material/CheckCircle";
 import Close from "@mui/icons-material/Close";
+import LockOutlined from "@mui/icons-material/LockOutlined";
+import Refresh from "@mui/icons-material/Refresh";
 import VisibilityOutlined from "@mui/icons-material/VisibilityOutlined";
 import { PictureCompare, PictureViewer } from "./PictureViewer";
 import { changePictures, workspacePictures, type Picture } from "./pictureData";
-import { fileUrl, type StudioState } from "./studio";
+import { fieldsOf, fileUrl, type Act, type StudioState } from "./studio";
 import { quiet } from "./theme";
 import { PREVIEW_DELAY_MS, SELECTION_LIMIT, baseName, provenance, toggled } from "./viewer";
 
@@ -22,19 +24,32 @@ type PictureState = {
   /** Open one picture of a gallery in the viewer without selecting it. */
   view: (picture: Picture, gallery: Picture[]) => void;
   compare: () => void;
+  /** Whether this picture is a managed sample's output that can be locked from here. */
+  lockable: (picture: Picture) => boolean;
+  /** Prepare the next draft on the selected branch from this sample. */
+  lock: (picture: Picture) => void;
 };
 
-const idle: PictureState = { selected: [], notice: null, toggle: () => {}, remove: () => {}, clear: () => {}, view: () => {}, compare: () => {} };
+/** The service's refusal when the destination draft is modified; the operator may open a new branch instead. */
+
+type Refusal = { picture: Picture; message: string; offerBranch: boolean };
+const refusalText = (error: unknown) =>
+  fieldsOf(error).map((f) => (f.field === "branch" || f.field === "studio" || f.field === "request" ? f.message : `${f.field} · ${f.message}`)).join("\n");
+
+const idle: PictureState = { selected: [], notice: null, toggle: () => {}, remove: () => {}, clear: () => {}, view: () => {}, compare: () => {}, lockable: () => false, lock: () => {} };
 const Context = createContext<PictureState>(idle);
 
 /** The project's picture selection. Without a provider nothing is selected and every action does nothing. */
 export const usePictures = () => useContext(Context);
 
 /** One selection for the open project plus the viewer and compare dialogs. Mount it once per project so a switch clears it. */
-export function PictureProvider({ children }: { children?: ReactNode }) {
+export function PictureProvider({ children, studio, act, busy = false }: { children?: ReactNode; studio?: StudioState; act?: Act; busy?: boolean }) {
   const [state, setState] = useState<{ selected: Picture[]; notice: string | null }>({ selected: [], notice: null });
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const [comparing, setComparing] = useState(false);
+  const [locking, setLocking] = useState(false);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const tab = studio ? (studio.tabs.find((t) => t.id === studio.active) ?? studio.tabs[0])?.id : undefined;
 
   const toggle = useCallback((picture: Picture) => setState((s) => toggled(s.selected, picture)), []);
   const remove = useCallback((path: string) => setState((s) => ({ selected: s.selected.filter((p) => p.path !== path), notice: null })), []);
@@ -44,13 +59,41 @@ export function PictureProvider({ children }: { children?: ReactNode }) {
     setViewing(found < 0 ? { gallery: [picture], index: 0 } : { gallery, index: found });
   }, []);
   const compare = useCallback(() => setComparing(true), []);
-  const value = useMemo(() => ({ ...state, toggle, remove, clear, view, compare }), [state, toggle, remove, clear, view, compare]);
+  const lockable = useCallback((p: Picture) => !!(act && tab && p.change && p.sampleId && p.outputId) && !busy && !locking, [act, tab, busy, locking]);
+  const lockSample = useCallback(async (picture: Picture, branch: boolean) => {
+    if (!act || !tab || !picture.change || !picture.sampleId || !picture.outputId) return;
+    setLocking(true);
+    try {
+      await act("lock_sample", { tab, change: picture.change, sample: picture.sampleId, output: picture.outputId, branch });
+      setRefusal(null);
+    } catch (error) {
+      const offerBranch = !branch && fieldsOf(error).some((f) => f.field === "branch");
+      setRefusal({ picture, message: refusalText(error), offerBranch });
+    } finally {
+      setLocking(false);
+    }
+  }, [act, tab]);
+  const lock = useCallback((picture: Picture) => void lockSample(picture, false), [lockSample]);
+  const value = useMemo(() => ({ ...state, toggle, remove, clear, view, compare, lockable, lock }), [state, toggle, remove, clear, view, compare, lockable, lock]);
 
   return (
     <Context.Provider value={value}>
       {children}
       {viewing && <PictureViewer gallery={viewing.gallery} index={viewing.index} onIndex={(index) => setViewing({ ...viewing, index })} onClose={() => setViewing(null)} />}
       {comparing && state.selected.length > 1 && <PictureCompare pictures={state.selected} onClose={() => setComparing(false)} />}
+      {refusal && (
+        <Dialog open onClose={() => setRefusal(null)} aria-labelledby="lock-refused-title">
+          <DialogTitle id="lock-refused-title">Lock sample settings</DialogTitle>
+          <DialogContent>
+            <Typography role="alert" sx={{ whiteSpace: "pre-line" }}>{refusal.message}</Typography>
+            {refusal.offerBranch && <Typography sx={quiet}>Open the locked settings on a new branch to keep the existing draft.</Typography>}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setRefusal(null)}>{refusal.offerBranch ? "Cancel" : "Close"}</Button>
+            {refusal.offerBranch && <Button variant="contained" disabled={locking || busy} onClick={() => void lockSample(refusal.picture, true)}>Open on new branch</Button>}
+          </DialogActions>
+        </Dialog>
+      )}
     </Context.Provider>
   );
 }
@@ -81,14 +124,18 @@ function Thumb({ picture, height, missing, onMissing }: { picture: Picture; heig
  * a delayed hover (or the P key) shows a larger preview that Escape dismisses. Nothing here changes the workflow.
  */
 export function PictureTile({ picture, gallery, compact = false }: { picture: Picture; gallery: Picture[]; compact?: boolean }) {
-  const { selected, toggle, view } = usePictures();
+  const { selected, toggle, view, lockable, lock } = usePictures();
   const order = selected.findIndex((p) => p.path === picture.path);
   const on = order >= 0;
   const [missingPath, setMissingPath] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
+  const select = useRef<HTMLButtonElement>(null);
   const missing = missingPath === picture.path;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const height = compact ? 58 : 108;
+  /** Reload this thumbnail only. Selection is untouched and focus moves to the tile because the Retry button leaves. */
+  const retry = () => { setMissingPath(null); setTries((n) => n + 1); select.current?.focus(); };
   const identity = [picture.label,...provenance(picture).filter(part=>!part.startsWith("seed "))].join(" · ");
   const label = picture.reference ? "Reference" : picture.sample ? "R"+picture.runNumber+" S"+picture.sample : picture.label;
 
@@ -110,12 +157,13 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
   };
 
   return (
-    <Box sx={{ display: "inline-flex", flexDirection: "column", width: compact ? 104 : 150, minWidth: 96, maxWidth: "100%", border: 2, borderColor: on ? "primary.main" : "divider", borderRadius: 1, overflow: "hidden", bgcolor: "background.paper" }}>
-      <ButtonBase aria-label={`Select ${identity}`} aria-pressed={on} aria-keyshortcuts="P" aria-describedby={anchor ? "picture-preview" : undefined}
+    <Box sx={{ display: "inline-flex", flexDirection: "column", width: compact ? 104 : 150, minWidth: 96, maxWidth: "100%", border: 2, borderColor: on ? "primary.main" : "divider", borderRadius: 1, overflow: "hidden", bgcolor: "background.paper",
+      "& .lock": { opacity: 0 }, "&:hover .lock, &:focus-within .lock": { opacity: 1 }, "@media (hover: none)": { "& .lock": { opacity: 1 } } }}>
+      <ButtonBase ref={select} aria-label={`Select ${identity}`} aria-pressed={on} aria-keyshortcuts="P" aria-describedby={anchor ? "picture-preview" : undefined}
         onClick={() => toggle(picture)} onKeyDown={onKeyDown}
         onMouseEnter={(e) => hover(e.currentTarget)} onMouseLeave={stop} onBlur={stop}
         sx={{ position: "relative", display: "block", width: "100%", "&:focus-visible": { outline: 2, outlineStyle: "solid", outlineColor: "primary.main", outlineOffset: -2 } }}>
-        <Thumb picture={picture} height={height} missing={missing} onMissing={() => setMissingPath(picture.path)} />
+        <Thumb key={tries} picture={picture} height={height} missing={missing} onMissing={() => setMissingPath(picture.path)} />
         {on && (
           <Box sx={{ position: "absolute", top: 4, left: 4, display: "flex", alignItems: "center", gap: 0.25, px: 0.5, borderRadius: 1, bgcolor: "primary.main", color: "primary.contrastText", typography: "caption", fontWeight: 700 }}>
             <CheckCircle sx={{ fontSize: 14 }} />{order + 1}
@@ -124,7 +172,9 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
       </ButtonBase>
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, pl: 0.75, height: 28 }}>
         <Typography noWrap sx={{ ...quiet, flex: 1, minWidth: 0 }} title={picture.path}>{label}</Typography>
-        <IconButton size="small" aria-label={`View ${identity}`} onClick={() => view(picture, gallery)}><VisibilityOutlined fontSize="small" /></IconButton>
+        {missing && <IconButton size="small" sx={{ p: 0.25 }} aria-label={`Retry loading ${identity}`} onClick={retry}><Refresh fontSize="small" /></IconButton>}
+        {lockable(picture) && <IconButton className="lock" size="small" sx={{ p: 0.25 }} aria-label={`Lock settings of ${identity}`} onClick={() => lock(picture)}><LockOutlined fontSize="small" /></IconButton>}
+        <IconButton size="small" sx={{ p: 0.25 }} aria-label={`View ${identity}`} onClick={() => view(picture, gallery)}><VisibilityOutlined fontSize="small" /></IconButton>
       </Box>
       <Popper open={anchor !== null} anchorEl={anchor?.parentElement} placement="top" modifiers={[{name:"offset",options:{offset:[0,6]}},{name:"flip",options:{fallbackPlacements:["left","right","bottom"]}},{name:"preventOverflow",options:{padding:6}}]} id="picture-preview" role="tooltip" sx={{ zIndex: "tooltip", pointerEvents: "none" }}>
         <Box sx={{ p: 0.5, bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: 1, boxShadow: 6, maxWidth:"min(360px,90vw)" }}>
@@ -143,10 +193,13 @@ function DrawerItem({ picture, order, state }: { picture: Picture; order: number
   const identity=[picture.label,...provenance(picture)].join(" · ");
   const open = () => view(picture, change ? changePictures(change) : workspace ? workspacePictures(workspace) : [picture]);
   const [missingPath, setMissingPath] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
+  const viewButton = useRef<HTMLButtonElement>(null);
+  const retry = () => { setMissingPath(null); setTries((n) => n + 1); viewButton.current?.focus(); };
   return (
     <Box component="li" sx={{ display: "flex", alignItems: "center", flexShrink: 0, listStyle: "none", border: 1, borderColor: "divider", borderRadius: 1, overflow: "hidden" }}>
       <Box sx={{ position:"relative", width:76 }}>
-        <Thumb picture={picture} height={60} missing={missingPath === picture.path} onMissing={() => setMissingPath(picture.path)} />
+        <Thumb key={tries} picture={picture} height={60} missing={missingPath === picture.path} onMissing={() => setMissingPath(picture.path)} />
         <Box sx={{ position: "absolute", top: 2, left: 2, px: 0.5, borderRadius: 1, bgcolor: "primary.main", color: "primary.contrastText", typography: "caption", fontWeight: 700 }} aria-label={`Selection ${order}`}>{order}</Box>
       </Box>
       <Box sx={{display:{xs:"none",lg:"block"},width:92,px:0.5}} title={picture.path}>
@@ -154,7 +207,8 @@ function DrawerItem({ picture, order, state }: { picture: Picture; order: number
         <Typography noWrap sx={quiet}>{picture.sample ? "Run " + picture.runNumber + " · S" + picture.sample : picture.workspace || "Reference"}</Typography>
       </Box>
       <Box sx={{ display: "flex", flexDirection: "column" }}>
-        <IconButton size="small" aria-label={`View selected ${identity}`} onClick={open}><VisibilityOutlined fontSize="small" /></IconButton>
+        {missingPath === picture.path && <IconButton size="small" aria-label={`Retry loading ${identity}`} onClick={retry}><Refresh fontSize="small" /></IconButton>}
+        <IconButton ref={viewButton} size="small" aria-label={`View selected ${identity}`} onClick={open}><VisibilityOutlined fontSize="small" /></IconButton>
         <IconButton size="small" aria-label={`Remove ${identity} from selection`} onClick={() => remove(picture.path)}><Close fontSize="small" /></IconButton>
       </Box>
     </Box>

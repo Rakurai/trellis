@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PictureDrawer, PictureProvider, PictureTile } from "./Pictures";
 import type { Picture } from "./pictureData";
+import { StudioFailure, type Act, type StudioState } from "./studio";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -63,6 +64,60 @@ it("views along the gallery without selecting and keeps the drawer after closing
   expect(screen.getByText("2 of 4 selected")).toBeInTheDocument();
   fireEvent.click(within(viewer).getByRole("button", { name: "Close view" }));
   expect(screen.getByText("2 of 4 selected")).toBeInTheDocument();
+});
+
+const studio = { tabs: [{ id: "t1" }], active: "t1" } as unknown as StudioState;
+const managed: Picture = { ...gallery[0]!, sampleId: "smp1", outputId: "out1" };
+const lockTile = (act: Act | undefined, picture: Picture = managed) =>
+  render(<PictureProvider studio={studio} act={act}><PictureTile picture={picture} gallery={[picture]} /></PictureProvider>);
+const lockButton = () => screen.queryByRole("button", { name: /^Lock settings of/ });
+
+it("locks a managed sample onto the selected branch and offers a new branch only for work in progress", async () => {
+  const act = vi.fn<Act>()
+    .mockRejectedValueOnce(new StudioFailure([{ field: "branch", message: "This branch has work in progress: edit the draft first." }]))
+    .mockResolvedValueOnce(undefined);
+  lockTile(act);
+  fireEvent.click(lockButton()!);
+  const dialog = await screen.findByRole("dialog");
+  expect(act).toHaveBeenLastCalledWith("lock_sample", { tab: "t1", change: "c1", sample: "smp1", output: "out1", branch: false });
+  expect(within(dialog).getByRole("alert")).toHaveTextContent(/^This branch has work in progress/);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Open on new branch" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(act).toHaveBeenLastCalledWith("lock_sample", { tab: "t1", change: "c1", sample: "smp1", output: "out1", branch: true });
+});
+
+it("shows any other refusal without offering a branch, and Cancel leaves nothing started", async () => {
+  const act = vi.fn<Act>().mockRejectedValue(new StudioFailure([{ field: "sample", message: "No recorded seed binding." }]));
+  lockTile(act);
+  fireEvent.click(lockButton()!);
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("alert")).toHaveTextContent("sample · No recorded seed binding.");
+  expect(within(dialog).queryByRole("button", { name: "Open on new branch" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(act).toHaveBeenCalledTimes(1);
+});
+
+it("offers no lock without a managed sample, an action or a preview", () => {
+  const { unmount } = lockTile(vi.fn<Act>(), gallery[0]);
+  expect(lockButton()).toBeNull();
+  unmount();
+  lockTile(undefined);
+  expect(lockButton()).toBeNull();
+  cleanup();
+  lockTile(vi.fn<Act>(), { path: "w/p.png", label: "p.png", workspace: "w1" });
+  expect(lockButton()).toBeNull();
+});
+
+it("retries only the unavailable thumbnail, keeping the selection and returning focus to the tile", () => {
+  render(<Tiles />);
+  fireEvent.click(tile(2));
+  fireEvent.error(tile(1).querySelector("img")!);
+  expect(screen.queryByRole("button", { name: /^Retry loading Image 2/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Retry loading Image 1/ }));
+  expect(tile(1).querySelector("img")).not.toBeNull();
+  expect(screen.queryByRole("button", { name: /^Retry loading/ })).toBeNull();
+  expect(tile(1)).toHaveFocus();
+  expect(tile(2)).toHaveAttribute("aria-pressed", "true");
 });
 
 it("compares the selection with only the inputs that differ", () => {
