@@ -66,8 +66,12 @@ and new copies. Studio shows the effective bindings for each run and highlights 
 
 ## Local records
 
-The last-project pointer lives in `$TRELLIS_HOME/.trellis/last-loam-project.json`. TRELLIS_HOME defaults to the home directory.
-Per-project `.trellis/tabs.json` tracks tips, drafts, submitted changes awaiting evidence and conversation splits.
+The per-user recent project list supports removal without touching project contents. The last-project pointer lives in `$TRELLIS_HOME/.trellis/last-loam-project.json`. TRELLIS_HOME defaults to the home directory.
+Per-project `.trellis/tabs.json` retains branch identity, name, archive, split and thread offsets, draft, accepted work and ordered entries. A change entry can retain prior attempts. A search entry keeps its starting basis and ordered try identities, adoption or dismissal and exact follow-up. Loam owns actual lineage. Optimus owns assessment and lesson detail. Back up and relocate the entire project including `.trellis`.
+
+Preserve existing tabs and threads. On refresh reserve known assignments, reconcile reported try membership first, then place remaining work by graph. Extend only external tips along unambiguous paths. Split ambiguous siblings and protect operator branches, including their first children. Sort ties by stable identity. Record assignment and any replacement on acceptance, independent of later evidence. Retain group placement when reports disappear. Never guess unseen tries or infer intent from timestamps.
+
+The browser uses the service’s selected branch and links directly to cards. It keeps unsent messages and attachments in session storage by project and branch. Saved draft settlement precedes switching, including archive. Branch selection and scrolling require no separate route history.
 `.trellis/workspaces.json` tracks each workspace parent and editable rubric. A workspace is a saved workflow under
 `<workflows_dir>/Trellis/<id>.json`. Open it from the native ComfyUI Workflows browser to save in place.
 Trellis lists previews under `<output_dir>/Trellis/<id>/`. Removing a workspace only forgets its entry.
@@ -127,12 +131,12 @@ artifact itself on demand. Evidence includes correction history, observations an
 usage. An unfinished record is marked interrupted only after live activity omits it and a fresh reader
 confirms it is still unfinished. A pending tab then returns to its previous basis. Studio preserves
 the original record without replay. A failed change can still have a usable artifact. Its tab shows the failure in either case.
-Apply shares the conversation through the nearest adopted ancestor of the selected change.
+Explicit splits share conversation only through the selected basis. Adoption remains on the working branch.
 Optimus refreshes independently. Dismissing a report leaves its criteria available for integration.
 An Optimus failure marks the last available reports as stale.
 
 When a local tab or workspace index exists but cannot be read or validated, Studio blocks
-replacement writes. Close Studio, preserve a copy of the damaged index, then restore a known
+replacement writes to the damaged file. Expose recoverable workflows and warn that organization is unavailable. Close Studio, preserve a copy of the damaged index, then restore a known
 good copy or repair its contents and reopen the project. Removing an index loses its metadata.
 
 ## Studio agent tools
