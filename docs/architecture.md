@@ -106,6 +106,17 @@ execution with the reviewed rubric, even when that rubric contains no questions.
 A mutation acknowledges accepted work with its ID independently of the next refresh.
 If a refresh fails, check project history before resubmitting. Studio never automatically
 replays a submission. Stop addresses the project and job directly while a refresh is busy.
+TanStack Query manages server reads, cancellation and pending commands. Loopback requests
+do not wait for internet connectivity. Commands have no automatic retries. The browser owns
+save ordering, revision checks and association of a receipt with its project and operation.
+An independent Stop does not wait for a draft save. The editor requests the parent workflow
+only while showing it and keys the read by project and path.
+
+The generated API uses openapi-fetch for state and actions. Studio keeps its exact-number JSON
+codec because ordinary JSON parsing rounds large seeds. File uploads use native FormData
+because the generated binary field is a string. The server checks the initiating project before
+writing attachments. Native EventSource carries activity independently of the request cache.
+
 The public request and response models in `api.py` generate `web/openapi.json` and
 `web/src/api/schema.d.ts`. Run `make check-fast` to detect drift.
 
