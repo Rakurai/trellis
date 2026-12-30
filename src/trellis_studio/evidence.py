@@ -17,10 +17,14 @@ from typing import Any
 from loam.models import Answer, Change, Observation, Question, Rubric, Run, Subject, Summary
 from loam.reader import Reader, ReaderError
 
+from trellis_studio.evaluations import Evaluations
+
 Json = dict[str, Any]
 
 
-def evidence(project: Path | Reader, errors: list[str] | None = None) -> list[Json]:
+def evidence(
+    project: Path | Reader, errors: list[str] | None = None, evaluations: Evaluations | None = None
+) -> list[Json]:
     """Every change in `project`, newest first, with its evidence attached.
 
     One snapshot reader loads each record file once. Unreadable records and per-change
@@ -31,9 +35,11 @@ def evidence(project: Path | Reader, errors: list[str] | None = None) -> list[Js
     reader = Reader(project, snapshot=True) if isinstance(project, Path) else project
     items: list[Json] = []
     comparisons: list[tuple[Question, Summary]] = []
-    for change in reader.changes():
+    changes = reader.changes()
+    views = evaluations.project(reader, changes) if evaluations else {}
+    for change in changes:
         try:
-            items.append(_change(reader, change, problems, comparisons))
+            items.append(_change(reader, change, problems, comparisons, views.get(change.id)))
         except ReaderError as exc:
             problems.append(f"change {change.id}: {exc}")
     for problem in reader.problems:
@@ -84,7 +90,13 @@ def file_paths(changes: list[Json]) -> set[str]:
 # ---- change ----------------------------------------------------------------
 
 
-def _change(reader: Reader, change: Change, errors: list[str], comparisons: list[tuple[Question, Summary]]) -> Json:
+def _change(
+    reader: Reader,
+    change: Change,
+    errors: list[str],
+    comparisons: list[tuple[Question, Summary]],
+    evaluation: Json | None,
+) -> Json:
     item: Json = change.model_dump(mode="json")
     runs = reader.runs(change.id)
     observations = reader.observations(change=change.id)
@@ -98,7 +110,11 @@ def _change(reader: Reader, change: Change, errors: list[str], comparisons: list
     item["repeat_inputs"] = base | (item["submission"]["execution"]["inputs"] if initial else {})
     item["runs"] = [_run(reader, run) for run in runs]
     item["observations"] = [_observation(o) for o in observations]
-    item["combined"] = _combined(reader, change, runs, observations, comparisons)
+    basis = change.rubric
+    if evaluation:
+        item["evaluation"] = evaluation
+        basis = Rubric.model_validate(evaluation["effective"])
+    item["combined"] = _combined(reader, basis, runs, observations, comparisons)
     item["paths"] = _paths(reader, item)
     for run in item["runs"]:
         run["effective_inputs"] = base | run["inputs"]
@@ -206,7 +222,7 @@ def _subjects(runs: list[Run]) -> dict[str, list[Subject]]:
 
 def _combined(
     reader: Reader,
-    change: Change,
+    basis: Rubric,
     runs: list[Run],
     observations: list[Observation],
     comparisons: list[tuple[Question, Summary]],
@@ -218,7 +234,7 @@ def _combined(
     newer unavailable answers stay visible, and an absent answer is never reported as zero
     or false. Each distinct summary appears once on its question's entry.
     """
-    rubrics: list[Rubric] = [change.rubric, *(o.rubric for o in observations)]
+    rubrics: list[Rubric] = [basis, *(o.rubric for o in observations)]
     owner = {a.id: o.id for o in observations for a in o.answers}
     scoped = _subjects(runs)
 

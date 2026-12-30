@@ -14,9 +14,11 @@ from trellis_studio.agent.pictures import resolve
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments
+from trellis_studio.bindings import lock_sample
 from trellis_studio.comfyui import STUDIO_LOCK_SECONDS, ComfyUI, studio_lock
-from trellis_studio.drafts import Drafts, execution, unresolved_search
+from trellis_studio.drafts import Drafts, effective, execution, protect, same, unresolved_search
 from trellis_studio.errors import InvalidAction
+from trellis_studio.evaluations import Evaluations
 from trellis_studio.evidence import evidence, file_paths, mark_interruptions
 from trellis_studio.library import Library
 from trellis_studio.searches import Searches
@@ -33,6 +35,7 @@ class Studio:
         reader = Reader(path)
         self.root: Path = reader.root
         self.project = str(self.root)
+        self.evaluations = Evaluations(self.root)
         private = self.root / ".trellis"
         private.mkdir(exist_ok=True)
         self.lock = studio_lock(self.root)
@@ -124,7 +127,8 @@ class Studio:
         except IndexProblem as exc:
             errors.append(str(exc))
             copies = []
-        return project, evidence(reader, errors), workspaces, copies
+        changes = evidence(reader, errors, self.evaluations)
+        return project, changes, workspaces, copies
 
     async def update(self, state: Json) -> None:
         # Only projections queue behind another projection. No mutation, including Stop,
@@ -181,6 +185,11 @@ class Studio:
                 tab["undo"] = None
             if tab["id"] == self.tabs.active:
                 tab["thread"] = thread
+        blockers = self._draft_blockers()
+        for change in changes:
+            evaluation = change.get("evaluation")
+            if evaluation and not evaluation.get("blocked"):
+                evaluation["blocked"] = blockers.get(change["id"])
         state.update(
             project=dict(project, path=self.project, activity_scope=self.feed.scope),
             workspaces=workspaces,
@@ -190,10 +199,46 @@ class Studio:
             active=self.tabs.active,
         )
         if state["optimus"]:
-            state["optimus"]["dismissed"] = sorted({
-                entry["search"] for tab in tabs + archived for entry in tab["entries"] if entry.get("dismissed")
-            })
+            state["optimus"]["dismissed"] = sorted(
+                {entry["search"] for tab in tabs + archived for entry in tab["entries"] if entry.get("dismissed")}
+            )
         self.snapshot = state
+
+    def _draft_blockers(self) -> dict[str, str]:
+        """An ordinary draft keeps its reviewed rubric until the operator finishes it."""
+        blocked = {}
+        for branch in self.tabs.views() + self.tabs.archived():
+            draft = branch["draft"] or {}
+            parent = draft.get("parent")
+            if parent and not draft.get("retry_of") and not self.tabs.is_split(branch["id"], parent):
+                blocked[parent] = f"Finish the draft on {branch['title']} before extending its inherited rubric."
+        return blocked
+
+    async def _lock_sample(self, tab: str, args: Json) -> None:
+        change = args["change"]
+        source = self.drafts.changes.get(change, {})
+        if not source.get("eligible") or source.get("outcome") != "completed":
+            raise InvalidAction("Choose a completed workflow with a retained graph.")
+        prepared = await asyncio.to_thread(lock_sample, self.root, args, self.drafts.fresh(change))
+        branch = self.tabs.get(tab)
+        if args.get("branch") or branch["tip"] != change:
+            tab = self.tabs.open(change, tab)
+        else:
+            # An edit or agent answer may have arrived while the sample was being read.
+            draft = branch["draft"]
+            occupied = (
+                branch["pending"] or unresolved_search(branch) or (tab in self.threads and self.threads[tab].replying)
+            )
+            if draft:
+                kind = draft["source"]["kind"]
+                saved = {k: v for k, v in draft.items() if k not in ("draft_id", "revision")}
+                pristine = kind in ("instruction", "edits") and same(saved, self.drafts.fresh(change, kind))
+                occupied = occupied or not pristine
+                prepared["source"] = draft["source"]
+            if occupied:
+                message = "This branch has work in progress. Lock on a new branch instead."
+                raise Refused([{"field": "branch", "message": message}])
+        self.tabs.draft(tab, self.drafts._stamp(prepared))
 
     async def act(self, action: str, args: Json) -> str | None:
         tab = args.get("tab") or self.tabs.active
@@ -208,6 +253,12 @@ class Studio:
                     raise InvalidAction("Finish the current work or open a new branch first.")
                 if start and not self.drafts.changes.get(start, {}).get("eligible"):
                     raise InvalidAction("Choose a starting workflow with a retained artifact.")
+                if start:
+                    recipient = self.drafts.changes[start]
+                    if warning := (recipient.get("evaluation") or {}).get("warning"):
+                        raise InvalidAction(warning)
+                    if not split and not self.tabs.is_split(tab, start):
+                        protect(effective(recipient), args["mandate"].get("rubric", {}))
                 search_id = await self.searches.act(action, args)
                 if not search_id:
                     raise InvalidAction("No exploration ID returned. Check activity before retrying.")
@@ -243,13 +294,28 @@ class Studio:
                 self.tabs.close(tab)
             case "restore":
                 self.tabs.restore(tab)
+            case "lock_sample":
+                await self._lock_sample(tab, args)
+            case "add_evaluations":
+                if branch["tip"] != args["change"] or branch["pending"] or unresolved_search(branch):
+                    raise InvalidAction("Choose the completed branch tip before adding evaluations.")
+                if reason := self._draft_blockers().get(args["change"]):
+                    raise InvalidAction(reason)
+                return await self.evaluations.add(self.client, args, self.drafts.limits())
             case "execute":
                 change = self.drafts.changes.get(args["change"])
                 if change is None:
                     raise InvalidAction("Refresh to load the change before executing it.")
                 # Loam overlays these overrides on the immutable construction inputs.
+                _, evaluation = await asyncio.to_thread(self.evaluations.current, args["change"])
+                if not same(evaluation["effective"], effective(change)):
+                    raise InvalidAction("The evaluation criteria changed. Refresh before rendering again.")
+                if evaluation.get("pending"):
+                    raise InvalidAction("Review the retained first execution under Add evaluations.")
                 initial = change["submission"].get("execution") or {}
                 repeat = {**execution(args["count"]), "inputs": initial.get("inputs", {})}
+                if not same(effective(change), change.get("rubric")):
+                    repeat["scoring"] = effective(change)
                 accepted = await self.client.execute(
                     self.project, dict(change=args["change"], execution=repeat, limits=self.drafts.limits())
                 )
@@ -257,7 +323,7 @@ class Studio:
             case "stop":
                 await self.client.stop(self.project, args["id"])
             case "workspace":
-                return await self.workspaces.create(args["change"], self.drafts.changes[args["change"]]["rubric"])
+                return await self.workspaces.create(args["change"], effective(self.drafts.changes[args["change"]]))
             case "remove_workspace":
                 self.workspaces.remove(args["workspace"])
             case "send":
