@@ -95,6 +95,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scalars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scalars */
+        get: operations["scalars_api_scalars_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/file": {
         parameters: {
             query?: never;
@@ -169,6 +186,25 @@ export interface components {
             methods?: components["schemas"]["CatalogMethod"][];
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** AddEvaluations */
+        AddEvaluations: {
+            /** Project */
+            project: string;
+            /** Tab */
+            tab: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "add_evaluations";
+            /** Change */
+            change: string;
+            rubric: components["schemas"]["DraftRubric"];
+            /** Subjects */
+            subjects: components["schemas"]["Subject"][];
+            /** Count */
+            count?: number | null;
         };
         /** Adopt */
         Adopt: {
@@ -438,6 +474,7 @@ export interface components {
             artifact_present: boolean;
             /** Eligible */
             eligible: boolean;
+            evaluation?: components["schemas"]["Evaluation"] | null;
             /** Repeat Inputs */
             repeat_inputs?: {
                 [key: string]: components["schemas"]["PathRef"] | components["schemas"]["PathRef"][];
@@ -673,6 +710,7 @@ export interface components {
             /** Revision */
             revision: number;
             source: components["schemas"]["DraftSource"];
+            lock?: components["schemas"]["SampleLock"] | null;
             /** Parent */
             parent?: string | null;
             /** References */
@@ -824,6 +862,19 @@ export interface components {
              */
             operation: string;
             predicate?: components["schemas"]["DraftPredicate"] | null;
+        };
+        /** Evaluation */
+        Evaluation: {
+            effective: components["schemas"]["DraftRubric"];
+            /** Observations */
+            observations: string[];
+            /** Subjects */
+            subjects: components["schemas"]["Subject"][];
+            /** Blocked */
+            blocked?: string | null;
+            /** Warning */
+            warning?: string | null;
+            pending?: components["schemas"]["FirstExecution"] | null;
         };
         /** Event */
         Event: {
@@ -1026,6 +1077,14 @@ export interface components {
             /** Patch */
             patch?: string | null;
         };
+        /** FirstExecution */
+        FirstExecution: {
+            /** Count */
+            count: number;
+            rubric: components["schemas"]["DraftRubric"];
+            /** Run */
+            run?: string | null;
+        };
         /**
          * ForgetRecent
          * @description Remove a project from the recent list. The project itself is untouched.
@@ -1038,6 +1097,22 @@ export interface components {
             action: "forget_recent";
             /** Path */
             path: string;
+        };
+        /** ForkDraft */
+        ForkDraft: {
+            /** Project */
+            project: string;
+            /** Tab */
+            tab: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "fork_draft";
+            /** Draft Id */
+            draft_id: string;
+            /** Revision */
+            revision: number;
         };
         /** GroupTry */
         GroupTry: {
@@ -1122,6 +1197,29 @@ export interface components {
             /** Draw */
             draw?: number | null;
             progress?: components["schemas"]["Progress"] | null;
+        };
+        /** LockSample */
+        LockSample: {
+            /** Project */
+            project: string;
+            /** Tab */
+            tab: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "lock_sample";
+            /** Change */
+            change: string;
+            /** Sample */
+            sample: string;
+            /** Output */
+            output: string;
+            /**
+             * Branch
+             * @default false
+             */
+            branch: boolean;
         };
         /**
          * Mandate
@@ -1912,6 +2010,33 @@ export interface components {
             missing_outputs?: string[];
             counts: components["schemas"]["RunCounts"];
         };
+        /** SampleLock */
+        SampleLock: {
+            /** Sample */
+            sample: string;
+            /** Run */
+            run: string;
+            /** Output */
+            output: string;
+            /** Path */
+            path: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            controls: components["schemas"]["Controls"];
+            /** Prior Inputs */
+            prior_inputs: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Prior Overrides */
+            prior_overrides: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            prior_controls: components["schemas"]["Controls"];
+            /** Prior Count */
+            prior_count: number;
+        };
         /**
          * SampleView
          * @description A sample without its submitted graph. `submitted_seeds` maps each seed's path to its decimal string.
@@ -1946,6 +2071,37 @@ export interface components {
              */
             action: "save";
             draft: components["schemas"]["Draft"];
+        };
+        /** ScalarField */
+        ScalarField: {
+            /** Node */
+            node: string;
+            /** Class Type */
+            class_type: string;
+            /** Field */
+            field: string;
+            /** Path */
+            path: string;
+            /** Value */
+            value: string | number | boolean;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "integer" | "number" | "text" | "boolean";
+            /** Min */
+            min?: number | null;
+            /** Max */
+            max?: number | null;
+            /** Choices */
+            choices?: string[];
+        };
+        /** ScalarFields */
+        ScalarFields: {
+            /** Fields */
+            fields: components["schemas"]["ScalarField"][];
+            /** Warning */
+            warning: string | null;
         };
         /** Select */
         Select: {
@@ -2615,7 +2771,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["ProjectDefaults"] | components["schemas"]["ForgetRecent"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["UndoEdit"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
+                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["ProjectDefaults"] | components["schemas"]["ForgetRecent"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["AddEvaluations"] | components["schemas"]["LockSample"] | components["schemas"]["ForkDraft"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["UndoEdit"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
             };
         };
         responses: {
@@ -2713,6 +2869,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Upload"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+        };
+    };
+    scalars_api_scalars_get: {
+        parameters: {
+            query: {
+                project: string;
+                change: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScalarFields"];
                 };
             };
             /** @description Not Found */

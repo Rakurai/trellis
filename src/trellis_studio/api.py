@@ -186,6 +186,36 @@ class Review(Open):
     warnings: list[str] = Field(default_factory=list)
 
 
+class SampleLock(Strict):
+    sample: str
+    run: str
+    output: str
+    path: str
+    inputs: JsonObject
+    controls: Controls
+    prior_inputs: JsonObject
+    prior_overrides: JsonObject
+    prior_controls: Controls
+    prior_count: int
+
+
+class ScalarField(Strict):
+    node: str
+    class_type: str
+    field: str
+    path: str
+    value: str | int | float | bool
+    type: Literal["integer", "number", "text", "boolean"]
+    min: int | float | None = None
+    max: int | float | None = None
+    choices: list[str] = Field(default_factory=list)
+
+
+class ScalarFields(Strict):
+    fields: list[ScalarField]
+    warning: str | None
+
+
 class Draft(Strict):
     """An operator draft. `draft_id` and `revision` identify the saved content; a replacement gets a fresh id.
 
@@ -194,6 +224,7 @@ class Draft(Strict):
     draft_id: str
     revision: StrictInt = Field(ge=1)
     source: DraftSource
+    lock: SampleLock | None = None
     parent: str | None = None
     references: list[str] = Field(default_factory=list)
     context: str = ""
@@ -510,6 +541,21 @@ class Combined(BaseModel):
     summaries: list[SummaryRow]
 
 
+class FirstExecution(Strict):
+    count: int
+    rubric: DraftRubric
+    run: str | None = None
+
+
+class Evaluation(Strict):
+    effective: DraftRubric
+    observations: list[str]
+    subjects: list[Subject]
+    blocked: str | None = None
+    warning: str | None = None
+    pending: FirstExecution | None = None
+
+
 class ChangeView(Record):
     """A Contract 1 change with its evidence. The artifact text is read through `/api/file` instead."""
 
@@ -527,6 +573,7 @@ class ChangeView(Record):
     interrupted: bool = False
     artifact_present: bool
     eligible: bool
+    evaluation: Evaluation | None = None
     repeat_inputs: Inputs = Field(default_factory=dict)
     effective_controls: Controls = Field(default_factory=Controls)
     runs: list[RunView]
@@ -781,6 +828,28 @@ class Restore(TabCommand):
     action: Literal["restore"]
 
 
+class AddEvaluations(TabCommand):
+    action: Literal["add_evaluations"]
+    change: str
+    rubric: DraftRubric
+    subjects: list[Subject]
+    count: StrictInt | None = Field(default=None, ge=1)
+
+
+class LockSample(TabCommand):
+    action: Literal["lock_sample"]
+    change: str
+    sample: str
+    output: str
+    branch: bool = False
+
+
+class ForkDraft(TabCommand):
+    action: Literal["fork_draft"]
+    draft_id: str
+    revision: StrictInt = Field(ge=1)
+
+
 class Execute(OptionalTabCommand):
     action: Literal["execute"]
     change: str
@@ -882,6 +951,9 @@ Action = Annotated[
     | Rename
     | Archive
     | Restore
+    | AddEvaluations
+    | LockSample
+    | ForkDraft
     | Execute
     | Stop
     | CreateWorkspace
@@ -913,6 +985,9 @@ ACTIONS = (
     "rename",
     "archive",
     "restore",
+    "add_evaluations",
+    "lock_sample",
+    "fork_draft",
     "execute",
     "stop",
     "workspace",

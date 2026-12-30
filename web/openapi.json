@@ -336,6 +336,15 @@
                     "$ref": "#/components/schemas/Restore"
                   },
                   {
+                    "$ref": "#/components/schemas/AddEvaluations"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LockSample"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ForkDraft"
+                  },
+                  {
                     "$ref": "#/components/schemas/Execute"
                   },
                   {
@@ -393,6 +402,9 @@
                     "rename": "#/components/schemas/Rename",
                     "archive": "#/components/schemas/Archive",
                     "restore": "#/components/schemas/Restore",
+                    "add_evaluations": "#/components/schemas/AddEvaluations",
+                    "lock_sample": "#/components/schemas/LockSample",
+                    "fork_draft": "#/components/schemas/ForkDraft",
                     "execute": "#/components/schemas/Execute",
                     "stop": "#/components/schemas/Stop",
                     "workspace": "#/components/schemas/CreateWorkspace",
@@ -591,6 +603,114 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/scalars": {
+      "get": {
+        "summary": "Scalars",
+        "operationId": "scalars_api_scalars_get",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project"
+            }
+          },
+          {
+            "name": "change",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Change"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScalarFields"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
           }
         }
       }
@@ -819,6 +939,60 @@
         },
         "type": "object",
         "title": "AdapterDescription"
+      },
+      "AddEvaluations": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "add_evaluations",
+            "title": "Action"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/DraftRubric"
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/Subject"
+            },
+            "type": "array",
+            "title": "Subjects"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "change",
+          "rubric",
+          "subjects"
+        ],
+        "title": "AddEvaluations"
       },
       "Adopt": {
         "properties": {
@@ -1596,6 +1770,16 @@
             "type": "boolean",
             "title": "Eligible"
           },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Evaluation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "repeat_inputs": {
             "additionalProperties": {
               "anyOf": [
@@ -2194,6 +2378,16 @@
           "source": {
             "$ref": "#/components/schemas/DraftSource"
           },
+          "lock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SampleLock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "parent": {
             "anyOf": [
               {
@@ -2639,6 +2833,67 @@
         "additionalProperties": false,
         "type": "object",
         "title": "DraftSummary"
+      },
+      "Evaluation": {
+        "properties": {
+          "effective": {
+            "$ref": "#/components/schemas/DraftRubric"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observations"
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/Subject"
+            },
+            "type": "array",
+            "title": "Subjects"
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FirstExecution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "effective",
+          "observations",
+          "subjects"
+        ],
+        "title": "Evaluation"
       },
       "Event": {
         "properties": {
@@ -3251,6 +3506,35 @@
         ],
         "title": "FileDelta"
       },
+      "FirstExecution": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/DraftRubric"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "rubric"
+        ],
+        "title": "FirstExecution"
+      },
       "ForgetRecent": {
         "properties": {
           "action": {
@@ -3271,6 +3555,42 @@
         ],
         "title": "ForgetRecent",
         "description": "Remove a project from the recent list. The project itself is untouched."
+      },
+      "ForkDraft": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "fork_draft",
+            "title": "Action"
+          },
+          "draft_id": {
+            "type": "string",
+            "title": "Draft Id"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "draft_id",
+          "revision"
+        ],
+        "title": "ForkDraft"
       },
       "GroupTry": {
         "properties": {
@@ -3522,6 +3842,51 @@
           "updated_at"
         ],
         "title": "LiveItem"
+      },
+      "LockSample": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "lock_sample",
+            "title": "Action"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "sample": {
+            "type": "string",
+            "title": "Sample"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output"
+          },
+          "branch": {
+            "type": "boolean",
+            "title": "Branch",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "change",
+          "sample",
+          "output"
+        ],
+        "title": "LockSample"
       },
       "Mandate": {
         "properties": {
@@ -5683,6 +6048,72 @@
         ],
         "title": "RunView"
       },
+      "SampleLock": {
+        "properties": {
+          "sample": {
+            "type": "string",
+            "title": "Sample"
+          },
+          "run": {
+            "type": "string",
+            "title": "Run"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Inputs"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "prior_inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Prior Inputs"
+          },
+          "prior_overrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Prior Overrides"
+          },
+          "prior_controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "prior_count": {
+            "type": "integer",
+            "title": "Prior Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sample",
+          "run",
+          "output",
+          "path",
+          "inputs",
+          "controls",
+          "prior_inputs",
+          "prior_overrides",
+          "prior_controls",
+          "prior_count"
+        ],
+        "title": "SampleLock"
+      },
       "SampleView": {
         "properties": {
           "id": {
@@ -5766,6 +6197,128 @@
           "draft"
         ],
         "title": "Save"
+      },
+      "ScalarField": {
+        "properties": {
+          "node": {
+            "type": "string",
+            "title": "Node"
+          },
+          "class_type": {
+            "type": "string",
+            "title": "Class Type"
+          },
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "title": "Value"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "integer",
+              "number",
+              "text",
+              "boolean"
+            ],
+            "title": "Type"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Choices"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "node",
+          "class_type",
+          "field",
+          "path",
+          "value",
+          "type"
+        ],
+        "title": "ScalarField"
+      },
+      "ScalarFields": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ScalarField"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fields",
+          "warning"
+        ],
+        "title": "ScalarFields"
       },
       "Select": {
         "properties": {

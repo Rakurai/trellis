@@ -26,6 +26,7 @@ from starlette.types import Receive, Scope, Send
 from trellis_studio.activity import Feed, Message
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.api import (
+    ScalarFields,
     Ack,
     Action,
     ApiFailure,
@@ -356,6 +357,12 @@ def create_app(
             item = await asyncio.to_thread(owner.attachments.save, file.filename or "", content)
             path = owner.attachments.file(item.id)
         return Upload.model_validate(dict(item.model_dump(), path=str(path)))
+
+    @app.get("/api/scalars")
+    async def scalars(project: str, change: str) -> ScalarFields:
+        from trellis_studio.bindings import scalar_fields
+
+        return await scalar_fields(opened(project).root, change)
 
     @app.get("/api/file")
     def document(path: str) -> FileResponse:
