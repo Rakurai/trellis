@@ -43,3 +43,28 @@ it("jumps from a split to a grouped basis and from activity into a hidden attemp
     HTMLElement.prototype.scrollIntoView=original;
   }
 });
+
+it("keeps a preview selected across branches and opens its original gallery until the project closes",()=>{
+  const branch:Tab={id:"a",title:"Morning",tip:null,pending:null,draft:null,replying:false,external:false,entries:[]};
+  const state:StudioState={
+    project:{name:"test",path:"/p",adapter:"demo",activity_scope:"p"},
+    service:false,agent:false,suggested_directory:"",limits:{},adapters:[],description:{},
+    tabs:[branch,{...branch,id:"b",title:"Evening"}],active:"a",changes:[],activity:[],errors:[],
+    workspaces:[{id:"w1",path:"canvas.json",previews:["one.png","two.png"],available:true}],
+  };
+  const act=vi.fn(async()=>{});
+  const view=(active:string,scope="p")=><Workspace act={act} busy={false} saveDraft={vi.fn()}
+    state={{...state,active, project:{name:scope,path:"/"+scope,adapter:"demo",activity_scope:scope}}}/>;
+  const {rerender}=render(view("a"));
+  fireEvent.click(screen.getByRole("button",{name:/Workspaces/}));
+  fireEvent.click(screen.getByRole("button",{name:/Select two.png/}));
+  expect(act).not.toHaveBeenCalled();
+  rerender(view("b"));
+  fireEvent.click(screen.getByRole("button",{name:/View selected two.png/}));
+  const dialog=within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/2 of 2/)).toHaveTextContent("workspace w1");
+  fireEvent.click(dialog.getByRole("button",{name:"Close view"}));
+  expect(screen.getByText("1 of 4 selected")).toBeInTheDocument();
+  rerender(view("b","next"));
+  expect(screen.queryByRole("region",{name:"Selected pictures"})).toBeNull();
+});

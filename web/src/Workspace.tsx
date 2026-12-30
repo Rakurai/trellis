@@ -1,8 +1,12 @@
+import ChevronLeft from "@mui/icons-material/ChevronLeft";
+import ChevronRight from "@mui/icons-material/ChevronRight";
+import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
 import {upload as storeFile, type Act} from "./studio";
 import { ExplorationCard, Experiments } from "./Experiments";
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, useMediaQuery, IconButton, LinearProgress, SvgIcon, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, useMediaQuery, IconButton, LinearProgress, TextField, Typography } from "@mui/material";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Chooser, ProjectDefaults } from "./Chooser";
+import { PictureDrawer, PictureProvider } from "./Pictures";
 import { Conversation } from "./Conversation";
 import { DraftEditor } from "./DraftEditor";
 import { EvidenceCard } from "./EvidenceCard";
@@ -15,7 +19,7 @@ import { Workspaces } from "./Workspaces";
 
 const REGIONS: Record<string, string> = { Digit1: "region-branches", Digit2: "region-timeline", Digit3: "region-studio", Digit4: "region-activity" };
 /** Everything that leaves the branch or the draft first settles pending saves. */
-const SETTLES = ["select", "open", "close_project", "draft", "prepare", "send", "archive", "restore", "rename", "adopt", "dismiss", "explore"];
+const SETTLES = ["select", "open", "close_project", "draft", "prepare", "send", "undo_edit", "archive", "restore", "rename", "adopt", "dismiss", "explore"];
 const focusRing = { "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: "-2px" } } as const;
 
 const errorText = (error:unknown) => error instanceof Error ? error.message : "The Studio could not do that.";
@@ -32,12 +36,12 @@ export function Workspace({state,scope,...props}: LoadingProps) {
   const project = scope===undefined || (scope===matched && evidence!==undefined) ? evidence : scope;
   if (state && !state.project && !project) return <Chooser {...props} state={state}/>;
   const current = state?.project && evidence===project ? state : undefined;
-  return <Open key={project} {...props} state={current} scope={project}/>;
+  return <PictureProvider key={project ?? state?.project?.path}><Open {...props} state={current} scope={project}/></PictureProvider>;
 }
 
 function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
   const tab: Tab | null = state?.tabs.find((listed) => listed.id === state.active) ?? state?.tabs[0] ?? null;
-  const narrow = useMediaQuery("(max-width: 1040px)");
+  const narrow = useMediaQuery("(max-width: 1119px)");
   const [drawer,setDrawer] = useState<"left"|"right"|null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
@@ -91,7 +95,7 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const region = event.altKey ? REGIONS[event.code] : undefined;
-      if (!region) return;
+      if (!region || document.querySelector('[role="dialog"]')) return;
       event.preventDefault();
       if (narrow) setDrawer(region==="region-branches"?"left":region==="region-studio"?"right":null);
       if (region === "region-branches") setSidebarOpen(true);
@@ -168,7 +172,9 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
     <>
     <Box component="header" sx={{ display:"flex",alignItems:"center",gap:1,px:2,py:0.75,flexWrap:"wrap",bgcolor:"background.paper",borderBottom:1,borderColor:"divider" }}>
       <Typography variant="h6">Trellis</Typography>
-      <Button size="small" aria-label="Projects" onClick={()=>void attempt("close_project")}>{state.project?.name} ▾</Button>
+      <Button size="small" aria-label="Projects" endIcon={<KeyboardArrowDown/>} onClick={()=>void attempt("close_project")}>
+        <Typography noWrap variant="button" sx={{maxWidth:"28vw"}}>{state.project?.name}</Typography>
+      </Button>
       <Button size="small" onClick={()=>narrow ? setDrawer("left") : setSidebarOpen(!sidebarOpen)}>Branches</Button>
       <Button size="small" onClick={()=>setDefaultsOpen(true)}>Defaults</Button>
       <Button size="small" aria-pressed={showWorkspaces} onClick={()=>setShowWorkspaces(!showWorkspaces)}>Workspaces · {state.workspaces.length}</Button>
@@ -184,11 +190,11 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
         narrow={narrow} open={narrow ? drawer==="left" : sidebarOpen}
         toggle={{ label: sidebarOpen ? "Collapse sidebar" : "Expand sidebar", onClick: () => narrow ? setDrawer(null) : setSidebarOpen(!sidebarOpen) }}
         edge="left"
-        width={232}
+        width={216}
         headerHeight={48}
         title={
           <Typography noWrap sx={{ fontSize: 14.5, fontWeight: 700 }}>
-            Branch navigation
+            Branches
           </Typography>
         }
       >
@@ -196,7 +202,7 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
       </Side>
 
       <Box component="main" id="region-timeline" aria-label="Branch timeline" tabIndex={-1} sx={{ flex: "1 1 560px", minWidth: 0, display: "flex", flexDirection: "column", bgcolor: "background.default", ...focusRing }}>
-        <Box sx={{ flex: "none", minHeight: 56, px: 3, py: "10px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", borderBottom: 1, borderColor:"divider" }}>
+        <Box sx={{ flex: "none", minHeight: 48, px: 2, py: 0.5, display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", borderBottom: 1, borderColor:"divider" }}>
           <Box sx={{ flex: 1, minWidth: 120 }}>
             <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em" }}>
               {tab?.title || state.project?.name}
@@ -239,7 +245,7 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
         <Box
           ref={scroller}
           onScroll={(event) => scrolls.current.set(tabId, event.currentTarget.scrollTop)}
-          sx={{ flex: 1, minHeight: 0, overflow: "auto", p: 2, display: "flex", flexDirection: "column", gap: 2 }}
+          sx={{ flex: 1, minHeight: 0, overflow: "auto", px: {xs:1, md:2}, py: 1, display: "flex", flexDirection: "column", gap: 1 }}
         >
           {showWorkspaces && <Workspaces state={state} act={tool} busy={busy} saveDraft={saveDraft} />}
           {tab && <Experiments key={tab.id+"-search"} state={state} act={guarded} busy={busy} saveDraft={saveDraft} tab={tab} />}
@@ -292,10 +298,10 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
         toggle={{ label: conversationOpen ? "Hide conversation" : "Show conversation", onClick: () => narrow ? setDrawer(null) : setConversationOpen(!conversationOpen) }}
         edge="right"
         width={300}
-        headerHeight={56}
+        headerHeight={48}
         title={
           <Typography component="h2" noWrap sx={{ fontWeight: 600, fontSize: 13.5 }}>
-            {tab ? `Studio · ${branchName}${draftOpen ? " · editing its draft" : ""}` : "Studio"}
+            Studio
           </Typography>
         }
       >
@@ -305,6 +311,7 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
       {defaultsOpen && <ProjectDefaults state={state} act={guarded} busy={busy} onClose={()=>setDefaultsOpen(false)}/>}
       {importing && tab && <ImportDialog project={state.project?.path} tab={tab} act={guarded} onClose={() => setImporting(false)} />}
     </Box>
+    <PictureDrawer state={state}/>
     <Box id="region-activity" sx={{ display: "contents" }}>
       <ActivityPanel state={state} inTab={inTab} focus={null} onBrowse={jump}
         onTab={id=>void attempt("select",{tab:id})} />
@@ -478,12 +485,9 @@ function Side({
       >
         {open && <Box sx={{ minWidth: 0, flex: 1, px: edge === "left" ? "4px" : 0 }}>{title}</Box>}
         <IconButton aria-label={toggle.label} aria-expanded={open} onClick={toggle.onClick} size="small" sx={{ color: "text.secondary" }}>
-          <SvgIcon fontSize="small">
-            <path d={pointsLeft ? "M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" : "M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"} />
-          </SvgIcon>
+          {pointsLeft ? <ChevronLeft fontSize="small"/> : <ChevronRight fontSize="small"/>}
         </IconButton>
       </Box>
-      {/* Hidden rather than unmounted so a conversation and its unsent text survive collapsing. */}
       <Box sx={{ flex: 1, minHeight: 0, display: open ? "flex" : "none", flexDirection: "column", overflow: "auto" }}>{children}</Box>
     </Box>
   );
