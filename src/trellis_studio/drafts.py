@@ -5,6 +5,7 @@ including the agent's, increments the revision by one. Saves, refreshes, cancels
 revision they were made against, so a superseded view can never overwrite or approve newer work.
 """
 
+import json
 import re
 import uuid
 from contextlib import suppress
@@ -102,6 +103,31 @@ def _check(current: Json, draft_id: object, revision: object) -> None:
         raise InvalidAction(SUPERSEDED)
 
 
+def unresolved_search(branch: Json) -> str | None:
+    entries = branch.get("entries", [])
+    if entries:
+        last = entries[-1]
+        if not last.get("adopted") and not last.get("dismissed"):
+            return str(last["search"]) if "search" in last else None
+    return None
+
+
+def _repair_context(change: Json) -> str:
+    """Keep the intended edit and its reported cause together for repair."""
+    source = change["submission"].get("source", {})
+    intent = source.get("instruction") or source.get("edits") or change.get("summary")
+    details = [f"Repair {change['id']}"]
+    if intent:
+        details.append(intent if isinstance(intent, str) else json.dumps(intent, ensure_ascii=False))
+    for item in change.get("diagnostics", []):
+        if "run" in item:
+            item = next((run for run in change.get("runs", []) if run["id"] == item["run"]), item)
+            details.extend(json.dumps(error, ensure_ascii=False) for error in item.get("diagnostics", []))
+        else:
+            details.append(json.dumps(item, ensure_ascii=False))
+    return "\n".join(details)
+
+
 class Drafts:
     def __init__(self, project: Path, tabs: Tabs, workspaces: Workspaces, client: Client) -> None:
         self.project = str(project)
@@ -114,6 +140,10 @@ class Drafts:
         self.approving: set[str] = set()
         """Tabs whose approval awaits the service. The agent cannot write these."""
 
+    def limits(self) -> Json:
+        seconds = self.defaults.get("trellis_request_seconds")
+        return {"seconds": seconds} if seconds is not None else {}
+
     def fresh(self, tip: str | None, kind: str = "instruction") -> Json:
         base = self.changes.get(tip or "", {})
         if (base.get("interrupted") or base.get("outcome") in ("stopped", "failed")) and kind != "fix":
@@ -123,12 +153,12 @@ class Drafts:
             references=[],
             context="",
             summary=None,
-            limits={},
+            limits=self.limits(),
             inputs=base.get("submission", {}).get("inputs", {}),
             controls=base.get("effective_controls", {}),
             rubric=base.get("rubric", {"questions": [], "summaries": []}),
             execution={
-                **execution(self.defaults.get("count", 1)),
+                **execution(int(self.defaults.get("count") or self.defaults.get("samples") or 1)),
                 "inputs": (base.get("submission", {}).get("execution") or {}).get("inputs", {}),
             },
             source={"kind": "edits", "edits": []} if kind == "edits" else {"kind": "instruction", "instruction": ""},
@@ -142,9 +172,17 @@ class Drafts:
         view = self.tabs.get(tab)
         tip = change or view["tip"]
         fork = tip != view["tip"]
-        if not fork and (view["pending"] or view["draft"]):
+        if tip and tip not in self.changes:
+            raise InvalidAction("Refresh to load the selected workflow before editing.")
+        if kind == "retry" and (fork or not tip or self.changes[tip].get("outcome") != "failed"):
+            raise InvalidAction("Retry is only available for the failed tip of this branch.")
+        if kind == "fix" and (not tip or not self.changes[tip].get("eligible")):
+            raise InvalidAction("Fix this needs a retained workflow.")
+        if not fork and (view["pending"] or view["draft"] or unresolved_search(view)):
             raise InvalidAction("Finish or cancel the current change first.")
         draft = self.fresh(tip, kind)
+        if kind == "fix" and tip:
+            draft["context"] = _repair_context(self.changes[tip])
         if kind == "retry" and tip:
             old = self.changes[tip]
             submitted = old["submission"]
@@ -214,7 +252,7 @@ class Drafts:
         else:
             draft["execution"] = None
         await self.review(draft, {"path": args["path"]}, "candidate" if item else "import")
-        if tip != view["tip"] or prior or view["pending"]:
+        if tip != view["tip"] or prior or view["pending"] or unresolved_search(view):
             tab = self.tabs.open(tip, tab if tip else None)
         self.tabs.draft(tab, self._stamp(draft))
 
@@ -236,6 +274,8 @@ class Drafts:
         elif action == "save":
             draft = args["draft"]
             _check(current, draft.get("draft_id"), draft.get("revision"))
+            if draft.get("parent") != current.get("parent") or draft.get("retry_of") != current.get("retry_of"):
+                raise InvalidAction("The draft basis changed. Open a new draft to use another workflow.")
             if draft.get("review") != current.get("review"):
                 raise InvalidAction("The reviewed capture changed. Reopen this draft before editing.")
             self.tabs.draft(tab, self._stamp(draft, current["draft_id"], current["revision"] + 1))
@@ -273,6 +313,8 @@ class Drafts:
         if tab in self.approving:
             raise InvalidAction("The operator is approving this draft. Do not change it.")
         view = self.tabs.get(tab)
+        if unresolved_search(view):
+            raise InvalidAction("The exploration occupies this branch. You can inspect it or start another branch.")
         if view["pending"]:
             raise InvalidAction("A submitted change is pending.")
         current = view["draft"]

@@ -13,7 +13,6 @@ from loam.client import Refused
 from pydantic import ValidationError
 
 from trellis_studio.api import Optimus, Report
-from trellis_studio.atomic_file import write_bytes_atomically
 from trellis_studio.errors import InvalidAction
 
 Json = dict[str, Any]
@@ -35,8 +34,14 @@ class Searches:
         self.command = command
         self.view: Json | None = None
         self.task: asyncio.Task[None] | None = None
-        self.hidden = root / ".trellis" / "dismissed.json"
-        self.dismissed = set(json.loads(self.hidden.read_text()) if self.hidden.exists() else [])
+        # Older projects kept dismissal outside the branch index.
+        hidden = root / ".trellis" / "dismissed.json"
+        try:
+            previous = json.loads(hidden.read_text()) if hidden.exists() else []
+            self.dismissed = {key for key in previous if isinstance(key, str)} if isinstance(previous, list) else set()
+        except (OSError, ValueError):
+            self.dismissed = set()
+            log.warning("Could not read previous exploration dismissals.")
         self.description: Json | None = None
         # Durable provenance: every listed report is kept here whether or not it is dismissed.
         self.cache: dict[str, Json] = {}
@@ -196,12 +201,6 @@ class Searches:
                 )
             elif action == "stop_search":
                 await self.call("stop", id=args["id"])
-            else:
-                if action == "reveal":
-                    self.dismissed.discard(args["id"])
-                else:
-                    self.dismissed.add(args["id"])
-                write_bytes_atomically(self.hidden, json.dumps(sorted(self.dismissed)).encode())
         except OptimusFailure as error:
             raise InvalidAction(str(error)) from error
         await self.close()

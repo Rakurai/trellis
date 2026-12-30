@@ -14,7 +14,7 @@ from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments
 from trellis_studio.comfyui import STUDIO_LOCK_SECONDS, ComfyUI, studio_lock
-from trellis_studio.drafts import Drafts, execution
+from trellis_studio.drafts import Drafts, execution, unresolved_search
 from trellis_studio.errors import InvalidAction
 from trellis_studio.evidence import evidence, file_paths, mark_interruptions
 from trellis_studio.library import Library
@@ -139,7 +139,10 @@ class Studio:
             self.drafts.workspaces = self.workspaces = workspaces
             self.drafts.defaults = project["defaults"]
             self.drafts.changes = {change["id"]: change for change in changes}
-            self.tabs.refresh(changes)
+            optimus = state["optimus"] = self.searches.poll()
+            self.tabs.refresh(changes, optimus["records"] if optimus else [], self.searches.dismissed)
+            if self.tabs.problem:
+                state["errors"].append(self.tabs.problem)
             active = self.tabs.active
             thread = (await self.thread(active).view()).model_dump(mode="json")
             if self.closed or active != self.tabs.active:
@@ -158,10 +161,11 @@ class Studio:
 
     def publish(self, state: Json, project: Json, changes: list[Json], workspaces: list[Json], thread: Json) -> None:
         tabs = self.tabs.views()
+        archived = self.tabs.archived()
         self.allowed = file_paths(changes)
         for workspace in workspaces:
             self.allowed.update(workspace["previews"])
-        for tab in tabs:
+        for tab in tabs + archived:
             review = (tab["draft"] or {}).get("review") or {}
             if review.get("artifact"):
                 self.allowed.add(review["artifact"])
@@ -174,29 +178,63 @@ class Studio:
             workspaces=workspaces,
             changes=changes,
             tabs=tabs,
+            archived=archived,
             active=self.tabs.active,
         )
-        state["optimus"] = self.searches.poll()
+        if state["optimus"]:
+            state["optimus"]["dismissed"] = sorted({
+                entry["search"] for tab in tabs + archived for entry in tab["entries"] if entry.get("dismissed")
+            })
         self.snapshot = state
 
     async def act(self, action: str, args: Json) -> str | None:
         tab = args.get("tab") or self.tabs.active
-        self.tabs.get(tab)
+        if self.tabs.damaged and action not in {"select", "open", "stop", "stop_search", "stop_reply"}:
+            raise InvalidAction(self.tabs.problem or "Restore the branch index before editing.")
+        branch = self.tabs.get(tab)
         match action:
-            case "explore" | "stop_search" | "dismiss" | "reveal":
+            case "explore":
+                start = args["mandate"].get("start")
+                split = start != branch["tip"]
+                if not split and (branch["draft"] or branch["pending"] or unresolved_search(branch)):
+                    raise InvalidAction("Finish the current work or open a new branch first.")
+                if start and not self.drafts.changes.get(start, {}).get("eligible"):
+                    raise InvalidAction("Choose a starting workflow with a retained artifact.")
+                search_id = await self.searches.act(action, args)
+                if not search_id:
+                    raise InvalidAction("No exploration ID returned. Check activity before retrying.")
+                if split:
+                    tab = self.tabs.open(start, tab if start else None)
+                self.tabs.begin_search(tab, search_id, start)
+                return search_id
+            case "stop_search":
                 return await self.searches.act(action, args)
-            case "apply":
-                self.tabs.open(args["change"], tab)
+            case "adopt" | "dismiss":
+                search = args["id"]
+                if unresolved_search(branch) != search:
+                    raise InvalidAction("Choose the exploration awaiting a decision on this branch.")
+                view = self.searches.view or {}
+                if not branch["entries"][-1].get("finished") or any(
+                    item["id"] == search for item in view.get("activity") or []
+                ):
+                    raise InvalidAction("Wait for the exploration to finish before choosing a result.")
+                if action == "dismiss":
+                    self.tabs.dismiss(tab, search)
+                else:
+                    tried = self.drafts.changes.get(args["change"], {})
+                    if tried.get("outcome") != "completed" or not tried.get("eligible"):
+                        raise InvalidAction("This attempt has no usable workflow.")
+                    self.tabs.adopt(tab, search, args["change"])
             case "select":
                 self.tabs.select(tab)
             case "open":
                 self.tabs.open(args.get("tip"), args.get("from"))
-            case "close":
-                if self.tabs.get(tab)["draft"] or tab in self.drafts.approving:
-                    raise InvalidAction("Finish or cancel this tab's draft before closing it.")
-                if tab in self.threads:
-                    await self.threads.pop(tab).close()
+            case "rename":
+                self.tabs.rename(tab, args["title"])
+            case "archive":
                 self.tabs.close(tab)
+            case "restore":
+                self.tabs.restore(tab)
             case "execute":
                 change = self.drafts.changes.get(args["change"])
                 if change is None:
@@ -205,7 +243,7 @@ class Studio:
                 initial = change["submission"].get("execution") or {}
                 repeat = {**execution(args["count"]), "inputs": initial.get("inputs", {})}
                 accepted = await self.client.execute(
-                    self.project, dict(change=args["change"], execution=repeat, limits={})
+                    self.project, dict(change=args["change"], execution=repeat, limits=self.drafts.limits())
                 )
                 return accepted["id"]
             case "stop":

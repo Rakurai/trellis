@@ -121,12 +121,17 @@ def test_retry_reopens_and_approves_exact_edits(
                 "id": "c1",
                 "adapter": {"name": "synthetic", "revision": "1"},
                 "accepted_at": "2026-01-01T00:00:00Z",
+                "started_at": "2026-01-01T00:00:00Z",
+                "ended_at": "2026-01-01T00:00:01Z",
+                "outcome": "failed",
                 "submission": {"kind": "edits", "source": {"edits": patch}},
             }
         )
     )
     state = browser.get("/api/state").json()
-    retry = {"action": "draft", "kind": "retry", "tab": state["active"], "change": "c1", "project": project}
+    owner = next(item for item in state["tabs"] if item["tip"] == "c1")
+    assert browser.post("/api/action", json={"action": "select", "tab": owner["id"], "project": project}).is_success
+    retry = {"action": "draft", "kind": "retry", "tab": owner["id"], "change": "c1", "project": project}
     assert browser.post("/api/action", json=retry).is_success
     state = browser.get("/api/state").json()
     tab = next(item for item in state["tabs"] if item["id"] == state["active"])
@@ -260,7 +265,10 @@ def test_only_confirmed_interruption_releases_tab_without_replay(
     assert send("open", tip="c").is_success
     tab = browser.get("/api/state").json()["active"]
     assert send("draft", tab=tab, kind="instruction").is_success
-    assert send("close", tab=tab).status_code == 422
+    assert send("archive", tab=tab).is_success
+    archived = browser.get("/api/state").json()["archived"]
+    assert next(item for item in archived if item["id"] == tab)["draft"]
+    assert send("restore", tab=tab).is_success
     draft = next(t["draft"] for t in browser.get("/api/state").json()["tabs"] if t["id"] == tab)
     submit = AsyncMock(return_value={"id": "abandoned"})
     monkeypatch.setattr(Client, "change", submit)

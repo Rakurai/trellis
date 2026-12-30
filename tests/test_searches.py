@@ -63,10 +63,10 @@ async def settled(s: Searches) -> None:
 
 def test_dismissed_report_stays_readable_for_criteria_provenance(tmp_path: Path) -> None:
     async def scenario() -> None:
+        (tmp_path / ".trellis").mkdir()
+        (tmp_path / ".trellis" / "dismissed.json").write_text('["e1"]')
         s = searches(tmp_path)
         await s.refresh()
-        await s.act("dismiss", {"id": "e1"})
-        await settled(s)
         assert s.view is not None
         assert s.view["dismissed"] == ["e1"]
         assert [record["id"] for record in s.view["records"]] == ["e1", "e2"]
