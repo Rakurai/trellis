@@ -1,61 +1,88 @@
-import { Alert, Box, Button, CircularProgress, Tab, Tabs, TextField } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Alert, Box, Button, Chip, CircularProgress, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { type FormEvent, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { useApi } from "./api/ApiContext";
-import { FailureAlert } from "./FailureBlock";
-import { studioKey, StudioError, type StudioView, unwrap, usePlugins } from "./queries";
-import { viewportHeight } from "./theme";
+import type { StudioProps } from "./studio";
+import { mono, quiet, sectionLabel, viewportHeight } from "./theme";
 
 type Choice = "create" | "open";
+
+const SETTINGS = [
+  { key: "comfyui_url", label: "ComfyUI URL", placeholder: "http://127.0.0.1:8188" },
+  { key: "workflows_dir", label: "Workflows directory", placeholder: "Where ComfyUI saves workflows" },
+  { key: "input_dir", label: "Input directory", placeholder: "ComfyUI input folder" },
+  { key: "output_dir", label: "Output directory", placeholder: "ComfyUI output folder" },
+] as const;
 
 /** The last segment of a directory path: the name a new project starts with. */
 const lastSegment = (directory: string) => directory.split("/").filter(Boolean).at(-1) ?? "";
 
-/** The first screen with no project open: create a project in a directory or open one. Optimus's refusal shows on the form in its own words. */
-export function Chooser({ suggestedDirectory, openFailure }: { suggestedDirectory: string; openFailure: StudioView["open_failure"] }) {
-  const api = useApi();
-  const queries = useQueryClient();
-  const navigate = useNavigate();
+function message(error: unknown): { text: string; fields: { field: string; message: string }[] } {
+  const fields: { field: string; message: string }[] = (error as { fields?: { field: string; message: string }[] } | null)?.fields ?? [];
+  return { text: error instanceof Error ? error.message : "The studio could not do that.", fields };
+}
+
+/** The first screen with no project open: create an empty project or reopen one. Importing a workflow follows in the workspace. */
+export function Chooser({ state, act, busy }: StudioProps) {
   const [choice, setChoice] = useState<Choice>("create");
-  const [directory, setDirectory] = useState(suggestedDirectory);
+  const [directory, setDirectory] = useState(state.suggested_directory);
   const [typedName, setTypedName] = useState<string | null>(null);
-  const [chosenPlugin, setChosenPlugin] = useState<string | null>(null);
-  const [artifact, setArtifact] = useState("");
-  const plugins = usePlugins(choice === "create");
+  const [adapter, setAdapter] = useState<string | null>(null);
+  const [settings, setSettings] = useState<Record<string, string>>({});
+  const [defaults, setDefaults] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ReturnType<typeof message> | null>(null);
+  const [pending, setPending] = useState(false);
 
   const name = typedName ?? lastSegment(directory);
-  const plugin = chosenPlugin ?? plugins.data?.default ?? "";
+  const chosenAdapter = adapter ?? state.adapters[0] ?? "";
+  const defaultsText = defaults ?? JSON.stringify(state.description?.defaults ?? {}, null, 2);
+  const working = pending || busy;
+  const fieldError = (field: string) => failure?.fields.find((entry) => entry.field === field || entry.field.endsWith(`.${field}`))?.message;
 
-  const choose = useMutation({
-    mutationFn: async () => {
-      if (choice === "open") return unwrap(await api.POST("/api/projects/open", { body: { directory } }), "The studio could not open the project.");
-      const body = { directory, name, plugin, initial_artifact: artifact.trim() === "" ? null : artifact.trim() };
-      return unwrap(await api.POST("/api/projects", { body }), "The studio could not create the project.");
-    },
-    onSuccess: async () => {
-      await queries.invalidateQueries({ queryKey: studioKey });
-      void navigate("/", { replace: true });
-    },
-  });
-
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    choose.mutate();
+    setFailure(null);
+    setPending(true);
+    try {
+      if (choice === "open") {
+        await act("open_project", { path: directory });
+      } else {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(defaultsText.trim() === "" ? "{}" : defaultsText);
+        } catch {
+          setFailure({ text: "Defaults must be valid JSON.", fields: [{ field: "defaults", message: "Not valid JSON." }] });
+          return;
+        }
+        const given = Object.fromEntries(Object.entries(settings).filter(([, value]) => value.trim() !== ""));
+        await act("create", { path: directory, name, adapter: chosenAdapter, settings: given, defaults: parsed });
+      }
+    } catch (error) {
+      setFailure(message(error));
+    } finally {
+      setPending(false);
+    }
   };
 
-  const notAProject = choose.error instanceof StudioError && choose.error.optimus?.code === "NOT_A_PROJECT";
-  const canCreate = choice === "open" || (plugins.isSuccess && name.trim() !== "" && plugin !== "");
-
+  const limits = Object.entries(state.limits ?? {});
   return (
-    <Box sx={{ minHeight: viewportHeight, display: "grid", placeItems: "center", p: 3 }}>
+    <Box sx={{ minHeight: viewportHeight, display: "grid", placeItems: "center", p: 3, bgcolor: "#101114" }}>
       <Box
         component="form"
-        onSubmit={submit}
-        sx={{ width: 520, maxWidth: "100%", display: "flex", flexDirection: "column", gap: 2, p: 3, bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: "10px" }}
+        onSubmit={(event: FormEvent) => void submit(event)}
+        sx={{ width: 560, maxWidth: "100%", display: "flex", flexDirection: "column", gap: 2, p: 3, bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: "10px" }}
       >
-        {openFailure && <Alert severity="error">{openFailure.message}</Alert>}
-        <Tabs value={choice} onChange={(_event, value: Choice) => { setChoice(value); choose.reset(); }} aria-label="Project choice">
+        <Typography component="h1" sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em" }}>
+          Trellis
+        </Typography>
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+          <Chip size="small" variant="outlined" color={state.service ? "success" : "warning"} label={state.service ? "Loam service ready" : "Loam service unavailable"} />
+          <Chip size="small" variant="outlined" color={state.agent ? "success" : "default"} label={state.agent ? "Studio agent ready" : "Studio agent unavailable"} />
+        </Box>
+        {state.errors.map((error) => (
+          <Alert key={error} severity="error">
+            {error}
+          </Alert>
+        ))}
+        <Tabs value={choice} onChange={(_event, value: Choice) => { setChoice(value); setFailure(null); }} aria-label="Project choice">
           <Tab value="create" label="Create a project" />
           <Tab value="open" label="Open a project" />
         </Tabs>
@@ -63,55 +90,88 @@ export function Chooser({ suggestedDirectory, openFailure }: { suggestedDirector
           label="Project directory"
           value={directory}
           onChange={(event) => setDirectory(event.target.value)}
-          disabled={choose.isPending}
+          disabled={working}
           size="small"
           fullWidth
+          error={fieldError("path") !== undefined}
+          helperText={fieldError("path")}
           slotProps={{ htmlInput: { spellCheck: false } }}
         />
         {choice === "create" && (
           <>
-            <TextField label="Project name" value={name} onChange={(event) => setTypedName(event.target.value)} disabled={choose.isPending} size="small" fullWidth />
-            {plugins.isError && <FailureAlert error={plugins.error} />}
-            {plugins.isSuccess && (
-              <TextField
-                select
-                label="Plugin"
-                value={plugin}
-                onChange={(event) => setChosenPlugin(event.target.value)}
-                disabled={choose.isPending}
-                size="small"
-                fullWidth
-                slotProps={{ select: { native: true } }}
-              >
-                {plugins.data.plugins.map((listed) => (
-                  <option key={listed} value={listed}>
-                    {listed}
-                  </option>
-                ))}
-              </TextField>
-            )}
+            <TextField label="Project name" value={name} onChange={(event) => setTypedName(event.target.value)} disabled={working} size="small" fullWidth error={fieldError("name") !== undefined} helperText={fieldError("name")} />
             <TextField
-              label="Starting artifact (optional)"
-              value={artifact}
-              onChange={(event) => setArtifact(event.target.value)}
-              disabled={choose.isPending}
+              select
+              label="Adapter"
+              value={chosenAdapter}
+              onChange={(event) => setAdapter(event.target.value)}
+              disabled={working || state.adapters.length === 0}
               size="small"
               fullWidth
-              slotProps={{ htmlInput: { spellCheck: false } }}
+              error={fieldError("adapter") !== undefined}
+              helperText={fieldError("adapter") ?? (state.adapters.length === 0 ? "No adapter is installed." : undefined)}
+              slotProps={{ select: { native: true } }}
+            >
+              {state.adapters.map((listed) => (
+                <option key={listed} value={listed}>
+                  {listed}
+                </option>
+              ))}
+            </TextField>
+            <Typography sx={sectionLabel}>Settings</Typography>
+            {SETTINGS.map(({ key, label, placeholder }) => (
+              <TextField
+                key={key}
+                label={label}
+                placeholder={placeholder}
+                value={settings[key] ?? ""}
+                onChange={(event) => setSettings({ ...settings, [key]: event.target.value })}
+                disabled={working}
+                size="small"
+                fullWidth
+                error={fieldError(key) !== undefined}
+                helperText={fieldError(key)}
+                slotProps={{ htmlInput: { spellCheck: false } }}
+              />
+            ))}
+            <TextField
+              label="Defaults (JSON)"
+              value={defaultsText}
+              onChange={(event) => setDefaults(event.target.value)}
+              disabled={working}
+              size="small"
+              fullWidth
+              multiline
+              minRows={2}
+              error={fieldError("defaults") !== undefined}
+              helperText={fieldError("defaults") ?? "For example the number of samples per run. Adapter declarations are checked on creation."}
+              slotProps={{ htmlInput: { spellCheck: false, style: mono } }}
             />
+            {limits.length > 0 && (
+              <Typography sx={quiet}>
+                Limits: {limits.map(([key, value]) => `${key} ${typeof value === "object" ? JSON.stringify(value) : String(value)}`).join(" · ")}
+              </Typography>
+            )}
+            <Typography sx={quiet}>The project starts empty. Import an existing workflow from the workspace afterwards.</Typography>
           </>
         )}
-        {choose.isError && <FailureAlert error={choose.error} />}
-        {notAProject && (
-          <Button variant="outlined" onClick={() => { setChoice("create"); choose.reset(); }} sx={{ alignSelf: "flex-start" }}>
-            Create a project in this folder
-          </Button>
+        {failure && (
+          <Alert severity="error">
+            {failure.text}
+            {failure.fields.length > 0 && (
+              <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                {failure.fields.map((entry) => (
+                  <li key={`${entry.field}-${entry.message}`}>{`${entry.field}: ${entry.message}`}</li>
+                ))}
+              </Box>
+            )}
+          </Alert>
         )}
         <Button
           type="submit"
           variant="contained"
-          disabled={choose.isPending || !canCreate}
-          startIcon={choose.isPending ? <CircularProgress size={14} color="inherit" /> : undefined}
+          disabled={working || directory.trim() === "" || (choice === "create" && (name.trim() === "" || chosenAdapter === ""))}
+          startIcon={working ? <CircularProgress size={14} color="inherit" /> : undefined}
           sx={{ alignSelf: "flex-start" }}
         >
           {choice === "create" ? "Create project" : "Open project"}
