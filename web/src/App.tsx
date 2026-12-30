@@ -64,10 +64,11 @@ export function App() {
     });
     return {draft_id:result.draft_id,revision};
   },[client,path,scope,save]);
-  const act=useCallback<Act>(async(action,args)=>{
+  const act=useCallback<Act>(async(...request)=>{
+    const [action,args]=request;
     const tab=args&&"tab" in args&&typeof args.tab==="string"?args.tab:active;
     const draft=action==="submit" ? client.getQueryData<StudioState>(key)?.tabs.find(t=>t.id===tab)?.draft : null;
-    const ack=await command({tab,request:()=>send(path,action,args)});
+    const ack=await command({tab,request:()=>send(path,...request)});
     const current=client.getQueryData<StudioState>(key)?.project;
     if(current?.path!==path||current?.activity_scope!==scope)return;
     await client.cancelQueries({queryKey:key});

@@ -8,13 +8,13 @@ import type { StudioProps } from "./studio";
 export function Workspaces({ state, act, busy }: StudioProps) {
   const [error, setError] = useState<string | null>(null);
   const workspaces = state.workspaces ?? [];
+  const active = state.active;
   const url= typeof state.project?.settings?.comfyui_url==="string"?state.project.settings.comfyui_url: "http://127.0.0.1:8188";
 
-  const run = async (action: "prepare"|"remove_workspace", args: {workspace:string;tab?:string|null;path?:string}) => {
+  const run = async (request: () => Promise<void>) => {
     setError(null);
     try {
-      if(action==="remove_workspace") await act(action,{workspace:args.workspace});
-      else if(args.tab&&args.path) await act(action,{tab:args.tab,path:args.path,workspace:args.workspace});
+      await request();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     }
@@ -64,8 +64,8 @@ export function Workspaces({ state, act, busy }: StudioProps) {
                   after={(picture) => (
                     <Button
                       size="small"
-                      disabled={busy || !state.active}
-                      onClick={() => run("prepare", { tab: state.active, workspace: id, path: picture.path })}
+                      disabled={busy || !active}
+                      onClick={() => active && run(() => act("prepare", { tab: active, workspace: id, path: picture.path }))}
                     >
                       Prepare
                     </Button>
@@ -77,12 +77,12 @@ export function Workspaces({ state, act, busy }: StudioProps) {
               <Button
                 variant="outlined"
                 size="small"
-                disabled={busy || !available || !state.active}
-                onClick={() => run("prepare", { tab: state.active, workspace: id, path })}
+                disabled={busy || !available || !active}
+                onClick={() => active && run(() => act("prepare", { tab: active, workspace: id, path }))}
               >
                 Prepare workflow
               </Button>
-              <Button size="small" color="inherit" disabled={busy} onClick={() => run("remove_workspace", { workspace: id })}>
+              <Button size="small" color="inherit" disabled={busy} onClick={() => run(() => act("remove_workspace", { workspace: id }))}>
                 Forget
               </Button>
             </Stack>

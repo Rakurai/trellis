@@ -122,10 +122,10 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
   const parsed = Number(count);
   const validCount = Number.isInteger(parsed) && parsed > 0;
 
-  const perform:Act = async (action,args) => {
+  const perform:Act = async (...command) => {
     setProblem(null);
     try {
-      await act(action, args);
+      await act(...command);
     } catch (error) {
       const fields = fieldsOf(error);
       setProblem(fields.length > 0 ? fields.map((item) => `${item.field}: ${item.message}`).join("; ") : error instanceof Error ? error.message : String(error));

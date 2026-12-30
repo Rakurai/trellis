@@ -120,20 +120,20 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
   const settleDraft = useRef<(() => Promise<boolean>) | null>(null);
   const register = useCallback((settle: (() => Promise<boolean>) | null) => { settleDraft.current = settle; }, []);
   const guarded = useCallback<Act>(
-    async (action,args) => {
-      if (SETTLES.includes(action) && !(await (settleDraft.current?.() ?? true))) {
+    async (...command) => {
+      if (SETTLES.includes(command[0]) && !(await (settleDraft.current?.() ?? true))) {
         throw new Error("The draft could not be saved. Your edits are still here. Check the draft and try again.");
       }
-      await act(action,args);
-      if (["open","select","restore","archive"].includes(action)) setDrawer(null);
+      await act(...command);
+      if (["open","select","restore","archive"].includes(command[0])) setDrawer(null);
     },
     [act],
   );
   const attempt = useCallback<Act>(
-    async (action,args) => {
+    async (...command) => {
       setProblem(null);
       try {
-        await guarded(action, args);
+        await guarded(...command);
       } catch (error) {
         setProblem(errorText(error));
       }
@@ -148,12 +148,13 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
     }
   }, [guarded, inTab]);
 
-  const tool = useCallback<Act>(async (action,args)=>{
+  const tool = useCallback<Act>(async (...command)=>{
+    const [action,args]=command;
     if(action==="open" && args && "tip" in args && typeof args.tip==="string" && !("from" in args)) {
       jump(args.tip);
       return;
     }
-    await guarded(action,args);
+    await guarded(...command);
     if (action==="workspace") setShowWorkspaces(true);
     if (action==="prepare") setShowWorkspaces(false);
     if (["workspace","prepare","draft","submit"].includes(action)) scroller.current?.scrollTo({top:0});
