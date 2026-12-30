@@ -27,13 +27,14 @@ Named SSE messages carry JSON. A `snapshot` replaces items, health and recent hi
 An `activity` replaces just items and health. An `event` adds one transition.
 A Loam reconnect replaces only Loam data before Studio issues a fresh merged snapshot.
 Loam loss preserves its last readings as stale while Studio continues. Browser disconnection
-marks the entire view stale. The service and browser each retain up to 2,000 chronological
-events, dropping older detail first. Gaps are possible after loss or eviction. The stream
+marks the entire view stale. Studio takes the history limit from Loam and passes it to the browser
+in each snapshot. Both keep the newest events regardless of detail level. Gaps are possible after loss or eviction. The stream
 has no durable cursor. A 128-message queue per reader and three-second send deadline bound
 slow consumers. Heartbeats never enter history.
 
 The panel groups children by producer and accepted root, independently of the tab showing
-their evidence. Stop targets an individual record on its existing card. The card uses the
+their evidence. The headline and card status favor active children, then waiting children.
+Only a group whose children are all stopping appears as stopping. Stop targets an individual record on its existing card. The card uses the
 same live data, retaining inspection as a fallback. Only reconnects, retained samples and
 outcomes schedule extra evidence refreshes. Node readings update in place and elapsed time
 uses the browser clock. Optimus reports retain their separate refresh and presentation.

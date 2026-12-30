@@ -2669,6 +2669,10 @@
             "title": "Type",
             "default": "snapshot"
           },
+          "history_limit": {
+            "type": "integer",
+            "title": "History Limit"
+          },
           "history": {
             "items": {
               "anyOf": [
@@ -2690,6 +2694,7 @@
           "loam",
           "gap",
           "items",
+          "history_limit",
           "history"
         ],
         "title": "FeedSnapshot"

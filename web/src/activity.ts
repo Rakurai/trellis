@@ -7,9 +7,8 @@ type Snapshot = Schema["FeedSnapshot"];
 export type Item = Snapshot["items"][number];
 export type Entry = Snapshot["history"][number] & {key: number};
 export type Feed = Omit<Snapshot,"history"|"type"> & {disconnected:boolean; history:Entry[]; sequence:number};
-export const empty: Feed = {scope:null, loam:"connecting", gap:false, disconnected:false, items:[],history:[],sequence:0};
+export const empty: Feed = {scope:null, loam:"connecting", gap:false, disconnected:false, items:[],history_limit:0,history:[],sequence:0};
 export const ActivityContext = createContext(empty);
-const MAX_HISTORY = 2000;
 
 export function useFeed(scope?:string|null) {
   const feed = useContext(ActivityContext);
@@ -46,8 +45,8 @@ export function receive(feed:Feed, message:Message):Feed {
       let index = history.length;
       while(index && Date.parse(history[index-1]!.at)>at) index--;
       history.splice(index,0,{...message,key:sequence});
-      const overflow = history.length > MAX_HISTORY;
-      if(overflow) history.splice(Math.max(0,history.findIndex(e=>e.level==="detail")),1);
+      const overflow = history.length > feed.history_limit;
+      if(overflow) history.shift();
       return {...feed,history,sequence,gap:feed.gap || overflow};
     }
   }
@@ -105,9 +104,21 @@ export function belongs(item:Item|Entry, change:Change) {
     change.runs.some(r=>r.id===item.id) || change.observations.some(o=>o.id===item.id));
 }
 
+function childState(item:Item) {
+  if (item.state==="stopping") return "stopping";
+  if (item.source!=="Studio" && (item.state==="queued" || item.wait)) return "waiting";
+  return "active";
+}
+
+/** Cards and roots follow the child still doing work, then one waiting to start. */
+export function headline(items:Item[]) {
+  const active = items.filter(item=>childState(item)==="active");
+  return active.find(item=>item.source!=="Studio" && item.progress)
+    ?? active[0] ?? items.find(item=>childState(item)==="waiting") ?? items[0]!;
+}
+
 export function stateOf(items:Item[]) {
-  if (items.some(item=>item.state==="stopping")) return "stopping";
-  return items.every(item=>item.source!=="Studio" && item.wait) ? "waiting" : "active";
+  return childState(headline(items));
 }
 
 export function stale(feed:Feed, item:Item) {

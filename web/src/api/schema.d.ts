@@ -858,6 +858,8 @@ export interface components {
              * @constant
              */
             type: "snapshot";
+            /** History Limit */
+            history_limit: number;
             /** History */
             history: (components["schemas"]["Event"] | components["schemas"]["ReplyEvent"])[];
         };

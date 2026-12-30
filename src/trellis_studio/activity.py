@@ -6,17 +6,15 @@ from bisect import insort_right
 from collections.abc import AsyncIterator
 from contextlib import aclosing, suppress
 from datetime import UTC, datetime
-from itertools import islice
 from typing import Literal
 from uuid import uuid4
 
-from loam.activity import Activity, Event, LiveItem, Snapshot
+from loam.activity import HISTORY, Activity, Event, LiveItem, Snapshot
 from loam.client import Client
 from pydantic import BaseModel, ConfigDict
 from sse_starlette import ServerSentEvent
 
 logger = logging.getLogger(__name__)
-HISTORY_LIMIT = 2000
 type Level = Literal["detail", "summary"]
 type Health = Literal["connecting", "live", "stale"]
 
@@ -61,6 +59,7 @@ class FeedActivity(Current):
 
 class FeedSnapshot(Current):
     type: Literal["snapshot"] = "snapshot"
+    history_limit: int
     history: list[Event | ReplyEvent]
 
 
@@ -141,6 +140,7 @@ class Feed:
             loam=self.loam,
             gap=self.gap,
             items=[*self.items, *self.replies.values()],
+            history_limit=HISTORY,
             history=self.history,
         )
 
@@ -153,12 +153,9 @@ class Feed:
             self._publish(self._current())
 
     def _trim(self) -> None:
-        excess = len(self.history) - HISTORY_LIMIT
-        if excess > 0:
+        if len(self.history) > HISTORY:
             self.gap = True
-            details = (i for i, e in enumerate(self.history) if e.level == "detail")
-            removed = set(islice(details, excess))
-            self.history = [e for i, e in enumerate(self.history) if i not in removed][-HISTORY_LIMIT:]
+            del self.history[:-HISTORY]
 
     def _publish(self, message: Message) -> None:
         if not self.readers:

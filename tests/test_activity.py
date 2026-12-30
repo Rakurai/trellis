@@ -5,7 +5,7 @@ import json
 from collections.abc import AsyncGenerator
 
 from claude_agent_sdk import AssistantMessage, ToolUseBlock
-from loam.activity import Event, Message, Snapshot
+from loam.activity import HISTORY, Event, Message, Snapshot
 from loam.client import Client
 
 from trellis_studio.activity import Feed
@@ -18,14 +18,16 @@ def test_lagging_browser_rejoins_with_current_reply_and_bounded_history() -> Non
         slow = feed.stream()
         assert json.loads(str((await anext(slow)).data))["items"] == []
         feed.reply("t", "r", "accepted", "Reply started")
-        for i in range(2010):
-            feed.reply("t", "r", "tool", f"Tool {i}", "detail")
+        for i in range(HISTORY):
+            feed.reply("t", "r", "phase", f"Phase {i}")
+        feed.reply("t", "r", "tool", "Latest tool", "detail")
         assert await anext(slow, None) is None
         returning = feed.stream()
         snapshot = json.loads(str((await anext(returning)).data))
-        assert snapshot["gap"] and len(snapshot["history"]) == 2000
-        assert snapshot["history"][0]["kind"] == "accepted"
-        assert snapshot["items"][0]["phase"] == "Tool 2009"
+        assert snapshot["gap"] and len(snapshot["history"]) == snapshot["history_limit"] == HISTORY
+        assert snapshot["history"][0]["label"] == "Phase 1"
+        assert snapshot["history"][-1]["label"] == "Latest tool"
+        assert snapshot["items"][0]["phase"] == "Latest tool"
         await feed.close()
         assert await anext(returning, None) is None
 

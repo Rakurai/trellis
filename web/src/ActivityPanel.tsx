@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Entry, type Item, operation, reading, stale, stateOf, useFeed } from "./activity";
+import { type Entry, type Item, headline, operation, reading, stale, stateOf, useFeed } from "./activity";
 import { changeLabel } from "./TabSidebar";
 import type { StudioState } from "./studio";
 import "./activity.css";
@@ -49,11 +49,6 @@ function directory(state:StudioState|undefined, inTab:Set<string>|undefined) {
   };
 }
 
-function latest(items:Item[]) {
-  return items.find(i=>i.state==="stopping") ?? items.find(i=>i.source!=="Studio"&&i.progress)
-    ?? items.find(i=>i.source==="Studio"||!i.wait) ?? items[0]!;
-}
-
 export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
   const feed=useFeed(state?.project?.activity_scope);
   const [open,setOpen]=useState(false);
@@ -83,7 +78,7 @@ export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
     else groups.set(id,[item]);
   }
   const roots=[...groups.values()].map(group=>{
-    const item=latest(group);
+    const item=headline(group);
     return {item,group,info:lookup(item),status:stale(feed,item)?"stale":stateOf(group)};
   });
   const counts=["active","waiting","stopping","stale"].flatMap(status=>{
