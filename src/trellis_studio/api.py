@@ -804,6 +804,7 @@ class RemoveWorkspace(OptionalTabCommand):
 
 class Send(TabCommand):
     action: Literal["send"]
+    basis: str | None
     pictures: list[str] = Field(default_factory=list, max_length=4)
     text: str
     attachments: list[str] = Field(default_factory=list)

@@ -135,6 +135,7 @@ class StudioOperations:
         self._attachments: dict[str, str] = {}
         self._images: dict[str, str] = {}
         self._seen: dict[str, Any] = {}
+        self._parent: str | None = None
         self._running: set[asyncio.Task[OperationResult]] = set()
 
     def end(self) -> None:
@@ -166,6 +167,7 @@ class StudioOperations:
     def briefing(self, attachments: dict[str, str], pictures: Sequence[Picture] = ()) -> dict[str, Any]:
         state = self._snapshot()
         self._seen = state["agent_draft"]
+        self._parent = self._seen.get("parent")
         self._attachments = dict(attachments)
         self._images = dict(attachments)
         for change in state.get("changes", []):
@@ -235,6 +237,12 @@ class StudioOperations:
         outcome = "refused" if result.refused else "ok"
         logger.info("Agent operation %s: %s after %.3fs", name, outcome, time.monotonic() - started)
         return result
+
+    def _moved(self, state: dict[str, Any]) -> OperationResult | None:
+        """A refusal once a refresh has moved the draft off the basis this reply started on."""
+        if state["agent_draft"].get("parent") != self._parent:
+            return refused(Refusal.REFUSED, "Stale: the draft's basis changed after this message was sent.")
+        return None
 
     async def _state(self) -> dict[str, Any]:
         return self._snapshot()  # on the event loop, so a read and its write see one consistent draft
@@ -317,6 +325,8 @@ class StudioOperations:
     async def _read_artifact(self, wanted: ReadArtifactArguments) -> OperationResult:
         state = await self._state()
         if wanted.id is None:
+            if moved := self._moved(state):
+                return moved
             draft = state["agent_draft"]
             if draft["source"].get("kind") in ("import", "candidate"):
                 return await self._read_capture(draft, wanted.offset)
@@ -365,11 +375,16 @@ class StudioOperations:
         return _done({"kind": "text", "path": wanted.path, "media_type": media_type, **page})
 
     async def _read_draft(self, wanted: ReadDraftArguments) -> OperationResult:
-        self._seen = self._snapshot()["agent_draft"]
+        state = self._snapshot()
+        if moved := self._moved(state):
+            return moved
+        self._seen = state["agent_draft"]
         return _done({"draft": self._visible()})
 
     async def _edit(self, wanted: Arguments) -> OperationResult:
         state = self._snapshot()
+        if moved := self._moved(state):
+            return moved
         if self._seen != state["agent_draft"]:
             return refused(Refusal.REFUSED, "Stale: the draft changed.")
         try:

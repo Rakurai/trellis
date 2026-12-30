@@ -5807,6 +5807,17 @@
             "const": "send",
             "title": "Action"
           },
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
           "pictures": {
             "items": {
               "type": "string"
@@ -5833,6 +5844,7 @@
           "project",
           "tab",
           "action",
+          "basis",
           "text"
         ],
         "title": "Send"

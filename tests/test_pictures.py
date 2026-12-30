@@ -88,7 +88,7 @@ def test_a_sent_picture_persists_reaches_the_agent_and_is_read_on_demand(tmp_pat
     async def scenario() -> None:
         first = thread()
         picked = resolve(state(), ["out/a.png"])
-        await first.send("Which is warmer?", [], pictures=picked)
+        await first.send("Which is warmer?", [], basis=None, pictures=picked)
         await asyncio.wait_for(asked.wait(), 3)
         await first.close()
         reopened = await thread().view()

@@ -1970,6 +1970,8 @@ export interface components {
              * @enum {string}
              */
             action: "send";
+            /** Basis */
+            basis: string | null;
             /** Pictures */
             pictures?: string[];
             /** Text */

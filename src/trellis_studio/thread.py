@@ -38,7 +38,7 @@ from trellis_studio.agent.runtime import (
     safe_detail,
 )
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
-from trellis_studio.errors import ErrorKind, StudioError
+from trellis_studio.errors import ErrorKind, InvalidAction, StudioError
 
 logger = logging.getLogger("trellis_studio")
 
@@ -447,11 +447,15 @@ class Thread:
         text: str,
         attachments: list[str],
         *,
+        basis: str | None,
         pictures: Sequence[Picture] = (),
         labels: dict[str, str] | None = None,
         equipment: tuple[dict[str, Any], ...] = (),
     ) -> MessageAccepted:
-        """Record the message and the start of its reply, then run the reply. Refused while a reply is running."""
+        """Record the message and the start of its reply, then run the reply. Refused while a reply is running.
+
+        `basis` is the draft parent the operator saw. The draft is captured after every await that could let a
+        refresh move it and before the first write, so a reply never starts on a different basis."""
         await self._loaded()
         async with self._lock:
             if self._live:
@@ -460,6 +464,11 @@ class Thread:
                 )
             session = await self._session()
             history = () if session.session_established else self._history()
+            operations = self._operations() if self._operations else NoOperations()
+            briefing = operations.briefing(labels or {}, pictures)
+            if briefing.get("draft", {}).get("parent") != basis:
+                await operations.close()
+                raise InvalidAction("The draft's basis changed since you wrote this. Review it and send again.")
             message_id, reply_id = uuid.uuid4().hex, uuid.uuid4().hex
             now = datetime.now(UTC)
             await self._write(
@@ -469,10 +478,9 @@ class Thread:
                 durable=True,
             )
             await self._write(ReplyStarted(reply_id=reply_id, message_id=message_id, started_at=now), durable=True)
-            operations = self._operations() if self._operations else NoOperations()
             request = ReplyRequest(
                 text=text,
-                briefing=operations.briefing(labels or {}, pictures),
+                briefing=briefing,
                 equipment=equipment,
                 session_id=session.session_id,
                 resume=session.session_established,

@@ -163,8 +163,9 @@ def test_send_defaults_to_no_attachments(browser: TestClient, monkeypatch: pytes
     monkeypatch.setattr(Thread, "send", send)
     state = browser.get("/api/state").json()
     payload = {"action": "send", "project": state["project"]["path"], "tab": state["active"], "text": "Hello"}
-    assert browser.post("/api/action", json=payload).is_success
-    send.assert_awaited_once_with("Hello", [], pictures=[], labels={}, equipment=())
+    assert browser.post("/api/action", json=payload).status_code == 422
+    assert browser.post("/api/action", json={**payload, "basis": None}).is_success
+    send.assert_awaited_once_with("Hello", [], basis=None, pictures=[], labels={}, equipment=())
 
 
 def test_message_attachment_label_reads_uploaded_bytes_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,6 +206,7 @@ def test_message_attachment_label_reads_uploaded_bytes_only(tmp_path: Path, monk
             "/api/action",
             json={
                 "action": "send",
+                "basis": None,
                 "project": state["project"]["path"],
                 "tab": state["active"],
                 "text": "Start from this",
@@ -408,7 +410,7 @@ def test_agent_edit_is_labeled_after_undo_and_never_submits(tmp_path: Path, monk
     with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 14567)) as client:
         state = client.get("/api/state").json()
         context = {"project": state["project"]["path"], "tab": state["active"]}
-        payload = {**context, "action": "send", "text": "Try four samples"}
+        payload = {**context, "action": "send", "text": "Try four samples", "basis": None}
         assert not client.post("/api/action", json={**payload, "pictures": ["project.json"]}).is_success
         assert client.post("/api/action", json=payload).is_success
         assert finished.wait(3)

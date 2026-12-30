@@ -9,27 +9,69 @@ type Selected = { path: string; label: string };
 const drawer = vi.hoisted(() => ({ selected: [] as Selected[] }));
 vi.mock("./Pictures", () => ({ usePictures: () => ({ selected: drawer.selected }) }));
 
-const STATE: StudioState = {agent:true, service:false, project:null, active:"t1", changes:[], activity:[], errors:[],
-  tabs:[], workspaces:[], suggested_directory:"", limits:{}, adapters:[], description:{}};
-const tab:Tab = { id:"t1", title:"T", tip:null, pending:null, draft:null, replying:false, external:false };
+const STATE: StudioState = {
+  agent: true,
+  service: false,
+  project: null,
+  active: "t1",
+  changes: [],
+  activity: [],
+  errors: [],
+  tabs: [],
+  workspaces: [],
+  suggested_directory: "",
+  limits: {},
+  adapters: [],
+  description: {},
+};
+const tab: Tab = { id: "t1", title: "T", tip: null, pending: null, draft: null, replying: false, external: false };
 const picture = (name: string): Selected => ({ path: "/p/" + name + ".png", label: name });
-const operator: Entry = { kind: "operator", id: "o1", text: "make it warmer", attachments: [], sent_at: "2026-01-01T00:00:00Z" };
-const reply = (id: string, state: "streaming" | "completed"): Entry =>
-  ({ kind: "agent", id, message_id: "m" + id, text: "ok", state, failure: null });
-const withEntries = (entries: Entry[], more: Partial<Tab> = {}): Tab =>
-  ({ ...tab, ...more, thread: { id: "th", branch: "t1", parent: null, shared: 0, revision: 0, entries } });
+const operator: Entry = {
+  kind: "operator",
+  id: "o1",
+  text: "make it warmer",
+  attachments: [],
+  sent_at: "2026-01-01T00:00:00Z",
+};
+const reply = (id: string, state: "streaming" | "completed"): Entry => ({
+  kind: "agent",
+  id,
+  message_id: "m" + id,
+  text: "ok",
+  state,
+  failure: null,
+});
+const withEntries = (entries: Entry[], more: Partial<Tab> = {}): Tab => ({
+  ...tab,
+  ...more,
+  thread: { id: "th", branch: "t1", parent: null, shared: 0, revision: 0, entries },
+});
 const box = () => screen.getByRole("textbox", { name: "Message Studio" });
 const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
 const send = () => flush(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
-const view = (act: Act, current = tab, project = "/a") =>
-  <Conversation state={{ ...STATE, project: { path: project, name: project, adapter: "test", defaults: {}, settings: {} } }}
-    act={act} busy={false} saveDraft={vi.fn()} tab={current} />;
+const view = (act: Act, current = tab, project = "/a") => (
+  <Conversation
+    state={{ ...STATE, project: { path: project, name: project, adapter: "test", defaults: {}, settings: {} } }}
+    act={act}
+    busy={false}
+    saveDraft={vi.fn()}
+    tab={current}
+  />
+);
 
-beforeEach(() => { sessionStorage.clear(); drawer.selected = []; });
+beforeEach(() => {
+  sessionStorage.clear();
+  drawer.selected = [];
+});
 
 it("keeps text typed while a send is in flight and clears only what was sent", async () => {
   let accept: () => void = () => {};
-  const act = vi.fn(() => new Promise<void>((resolve) => { accept = resolve; }));
+  const act = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        accept = resolve;
+      }),
+  );
   render(<Conversation state={STATE} act={act} busy={false} saveDraft={vi.fn()} tab={tab} />);
   type("first");
   await send();
@@ -48,23 +90,31 @@ it("clears the message once its send is accepted", async () => {
 
 it("restores only the originating branch and project, including attachments that arrive after a switch", async () => {
   let resolve!: (response: Response) => void;
-  vi.stubGlobal("fetch", () => new Promise<Response>(finish => { resolve = finish; }));
+  vi.stubGlobal(
+    "fetch",
+    () =>
+      new Promise<Response>((finish) => {
+        resolve = finish;
+      }),
+  );
   const at = (path: string, id: string) => view(vi.fn(), { ...tab, id }, path);
-  const {rerender, container} = render(at("/a","one"));
+  const { rerender, container } = render(at("/a", "one"));
   try {
     type("saved here");
-    fireEvent.change(container.querySelector('input[type=file]')!, {target:{files:[new File(["a"],"reference.png")]}});
-    rerender(at("/a","two"));
+    fireEvent.change(container.querySelector("input[type=file]")!, {
+      target: { files: [new File(["a"], "reference.png")] },
+    });
+    rerender(at("/a", "two"));
     expect(box()).toHaveValue("");
-    rerender(at("/b","one"));
+    rerender(at("/b", "one"));
     expect(box()).toHaveValue("");
     type("other project");
-    await flush(async()=>resolve(Response.json({name:"reference.png",id:"a1"})));
+    await flush(async () => resolve(Response.json({ name: "reference.png", id: "a1" })));
     expect(screen.queryByText("reference.png")).toBeNull();
-    rerender(at("/a","one"));
+    rerender(at("/a", "one"));
     expect(box()).toHaveValue("saved here");
     expect(screen.getByText("reference.png")).toBeInTheDocument();
-    rerender(at("/b","one"));
+    rerender(at("/b", "one"));
     expect(box()).toHaveValue("other project");
   } finally {
     vi.unstubAllGlobals();
@@ -72,7 +122,9 @@ it("restores only the originating branch and project, including attachments that
 });
 
 it("returns a refused message to an untouched composer", async () => {
-  const act = vi.fn(async () => { throw new Error("Not accepted."); });
+  const act = vi.fn(async () => {
+    throw new Error("Not accepted.");
+  });
   render(view(act));
   type("try this");
   await send();
@@ -83,21 +135,33 @@ it("returns a refused message to an untouched composer", async () => {
 
 it("keeps newer typing after a refusal and recovers the failed message on request", async () => {
   let refuse: (error: Error) => void = () => {};
-  const act = vi.fn(() => new Promise<void>((_, reject) => { refuse = reject; }));
+  const act = vi.fn(
+    () =>
+      new Promise<void>((_, reject) => {
+        refuse = reject;
+      }),
+  );
   render(view(act));
   type("failed idea");
   await send();
   type("newer idea");
   await flush(async () => refuse(new Error("Not accepted.")));
   expect(box()).toHaveValue("newer idea");
-  fireEvent.click(screen.getByRole("button", { name: "Restore unsent message" }));
-  expect(box()).toHaveValue("failed idea\n\nnewer idea");
-  expect(screen.queryByRole("button", { name: "Restore unsent message" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Swap with unsent message" }));
+  expect(box()).toHaveValue("failed idea");
+  expect(screen.getByText(/newer idea/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 });
 
 it("lets a refusal land in the original branch after the operator switched away and typed again", async () => {
   let refuse: (error: Error) => void = () => {};
-  const act = vi.fn(() => new Promise<void>((_, reject) => { refuse = reject; }));
+  const act = vi.fn(
+    () =>
+      new Promise<void>((_, reject) => {
+        refuse = reject;
+      }),
+  );
   const at = (id: string) => view(act, { ...tab, id });
   const { rerender } = render(at("one"));
   type("sent from one");
@@ -111,8 +175,76 @@ it("lets a refusal land in the original branch after the operator switched away 
   expect(box()).toHaveValue("");
   expect(screen.queryByRole("button", { name: "Restore unsent message" })).toBeNull();
   rerender(at("one"));
-  fireEvent.click(screen.getByRole("button", { name: "Restore unsent message" }));
-  expect(box()).toHaveValue("sent from one\n\ntyped after return");
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Swap with unsent message" }));
+  expect(box()).toHaveValue("sent from one");
+  fireEvent.click(screen.getByRole("button", { name: "Swap with unsent message" }));
+  expect(box()).toHaveValue("typed after return");
+});
+
+it("keeps uploads and picture exclusions with their own message across a swap and sends the chosen one alone", async () => {
+  let refuse: (error: Error) => void = () => {};
+  const act = vi.fn(
+    () =>
+      new Promise<void>((_, reject) => {
+        refuse = reject;
+      }),
+  );
+  drawer.selected = [picture("a"), picture("b")];
+  vi.stubGlobal("fetch", async () => Response.json({ name: "first.png", id: "u1" }));
+  try {
+    const { container } = render(view(act));
+    await flush(async () =>
+      fireEvent.change(container.querySelector("input[type=file]")!, {
+        target: { files: [new File(["a"], "first.png")] },
+      }),
+    );
+    fireEvent.click(screen.getByLabelText("Remove b from message"));
+    type("first");
+    await send();
+    type("second");
+    await flush(async () => refuse(new Error("Refused")));
+    fireEvent.click(screen.getByRole("button", { name: "Swap with unsent message" }));
+    expect(box()).toHaveValue("first");
+    expect(screen.getByText("first.png")).toBeInTheDocument();
+    expect(screen.queryByText("b")).toBeNull();
+    act.mockImplementation(async () => {});
+    await send();
+    expect(act).toHaveBeenLastCalledWith("send", {
+      tab: "t1",
+      text: "first",
+      attachments: ["u1"],
+      pictures: ["/p/a.png"],
+      basis: null,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Restore unsent message" }));
+    expect(box()).toHaveValue("second");
+    expect(screen.queryByText("first.png")).toBeNull();
+    expect(screen.getByText("b")).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the parked message when the chosen draft is refused again", async () => {
+  let refuse!: (error: Error) => void;
+  const act = vi.fn(
+    () =>
+      new Promise<void>((_, reject) => {
+        refuse = reject;
+      }),
+  );
+  sessionStorage.setItem(
+    'unsent:["/a","t1"]',
+    JSON.stringify({ text: "chosen", files: [], failed: { text: "parked", files: [] } }),
+  );
+  render(view(act));
+  await send();
+  expect(box()).toBeDisabled();
+  await flush(async () => refuse(new Error("Refused")));
+  expect(box()).toHaveValue("chosen");
+  fireEvent.click(screen.getByRole("button", { name: "Swap with unsent message" }));
+  expect(box()).toHaveValue("parked");
 });
 
 it("sends the included pictures in order, honors a removal, and includes them again for the next message", async () => {
@@ -124,12 +256,20 @@ it("sends the included pictures in order, honors a removal, and includes them ag
   expect(screen.queryByText("b")).toBeNull();
   type("compare");
   await send();
-  expect(act).toHaveBeenLastCalledWith("send", { tab: "t1", text: "compare", attachments: [],
-    pictures: ["/p/a.png", "/p/c.png", "/p/d.png"] });
+  expect(act).toHaveBeenLastCalledWith("send", {
+    tab: "t1",
+    text: "compare",
+    attachments: [],
+    pictures: ["/p/a.png", "/p/c.png", "/p/d.png"],
+    basis: null,
+  });
   expect(screen.getByText("b")).toBeInTheDocument();
   type("again");
   await send();
-  expect(act).toHaveBeenLastCalledWith("send", expect.objectContaining({ pictures: drawer.selected.map(p => p.path) }));
+  expect(act).toHaveBeenLastCalledWith(
+    "send",
+    expect.objectContaining({ pictures: drawer.selected.map((p) => p.path) }),
+  );
 });
 
 it("forgets an exclusion when the picture leaves the drawer", () => {
@@ -157,13 +297,16 @@ it("stops the reply that is actually streaming, not just the last entry", async 
   expect(act).toHaveBeenCalledWith("stop_reply", { tab: "t1", id: "r1" });
 });
 
-const edited = (summary: string) => withEntries([operator, reply("r1", "completed")], {
-  draft: { draft_id:"d1", revision:3, source:{kind:"instruction"}, context:"" },
-  undo: { draft_id: "d1", revision: 3, summary, reply_id: "r1" },
-});
+const edited = (summary: string) =>
+  withEntries([operator, reply("r1", "completed")], {
+    draft: { draft_id: "d1", revision: 3, source: { kind: "instruction" }, context: "" },
+    undo: { draft_id: "d1", revision: 3, summary, reply_id: "r1" },
+  });
 
 it("offers Undo for the agent's current revision and reports a refused undo", async () => {
-  const act = vi.fn(async () => { throw new Error("The draft changed."); });
+  const act = vi.fn(async () => {
+    throw new Error("The draft changed.");
+  });
   render(view(act, edited("Raised steps")));
   expect(screen.getByText(/Raised steps/)).toBeInTheDocument();
   await flush(async () => fireEvent.click(screen.getByRole("button", { name: "Undo" })));
@@ -172,44 +315,137 @@ it("offers Undo for the agent's current revision and reports a refused undo", as
 });
 
 it("shows the edit but withdraws Undo once the draft moved on", () => {
-  const moved = { ...edited("Raised steps"), draft: { draft_id:"d1", revision:4, source:{kind:"instruction"}, context:"" } };
+  const moved = {
+    ...edited("Raised steps"),
+    draft: { draft_id: "d1", revision: 4, source: { kind: "instruction" }, context: "" },
+  };
   render(view(vi.fn(), moved));
   expect(screen.getByText(/Raised steps/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 });
 
-it("keeps each refused picture set across a drawer change and a second refusal", async () => {
+it("refuses a second send while a failure awaits recovery and never sends two messages as one", async () => {
   let refuse!: (error: Error) => void;
-  const act=vi.fn(()=>new Promise<void>((_,reject)=>{refuse=reject;}));
-  drawer.selected=[picture("a"),picture("b")];
-  const {rerender}=render(view(act));
+  const act = vi.fn(
+    () =>
+      new Promise<void>((_, reject) => {
+        refuse = reject;
+      }),
+  );
+  drawer.selected = [picture("a"), picture("b")];
+  const { rerender } = render(view(act));
   fireEvent.click(screen.getByLabelText("Remove b from message"));
   type("first");
   await send();
-  drawer.selected=[picture("c")];
+  drawer.selected = [picture("c")];
   rerender(view(act));
   type("second");
-  await flush(async()=>refuse(new Error("Refused")));
+  await flush(async () => refuse(new Error("Refused")));
   await send();
-  type("third");
-  await flush(async()=>refuse(new Error("Refused")));
-  fireEvent.click(screen.getByRole("button",{name:"Restore unsent message"}));
-  expect(box()).toHaveValue("first\n\nsecond\n\nthird");
+  expect(act).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Swap with unsent message" }));
+  act.mockImplementation(async () => {});
   await send();
-  expect(act).toHaveBeenLastCalledWith("send",expect.objectContaining({pictures:["/p/a.png","/p/c.png"]}));
+  expect(act).toHaveBeenLastCalledWith("send", {
+    tab: "t1",
+    text: "first",
+    attachments: [],
+    pictures: ["/p/a.png"],
+    basis: null,
+  });
 });
 
-it("offers a previous page's pending message without replaying it", async()=>{
-  const act=vi.fn(async()=>{});
-  sessionStorage.setItem('unsent:["/a","t1"]',JSON.stringify({
-    text:"later", files:[], pending:{text:"pending",files:[{id:"uploaded",name:"sky.png"}],pictures:[picture("a")]},
-  }));
+it("offers a previous page's pending message without replaying it", async () => {
+  const act = vi.fn(async () => {});
+  sessionStorage.setItem(
+    'unsent:["/a","t1"]',
+    JSON.stringify({
+      text: "later",
+      files: [],
+      pending: { text: "pending", files: [{ id: "uploaded", name: "sky.png" }], pictures: [picture("a")] },
+    }),
+  );
   render(view(act));
   expect(box()).toHaveValue("later");
-  fireEvent.click(screen.getByRole("button",{name:"Restore unsent message"}));
-  expect(box()).toHaveValue("pending\n\nlater");
+  fireEvent.click(screen.getByRole("button", { name: "Swap with unsent message" }));
+  expect(box()).toHaveValue("pending");
   expect(screen.getByText("sky.png")).toBeInTheDocument();
   expect(act).not.toHaveBeenCalled();
   await send();
-  expect(act).toHaveBeenCalledWith("send",expect.objectContaining({attachments:["uploaded"],pictures:["/p/a.png"]}));
+  expect(act).toHaveBeenCalledWith(
+    "send",
+    expect.objectContaining({ text: "pending", attachments: ["uploaded"], pictures: ["/p/a.png"] }),
+  );
+});
+
+it("sends the displayed draft basis rather than the branch tip", async () => {
+  const act = vi.fn(async () => {});
+  render(
+    view(act, {
+      ...tab,
+      tip: "new",
+      draft: { draft_id: "d", revision: 1, source: { kind: "instruction" }, context: "", parent: "base" },
+    }),
+  );
+  expect(screen.getByText("T / base")).toBeVisible();
+  type("Look again");
+  await send();
+  expect(act).toHaveBeenCalledWith("send", expect.objectContaining({ basis: "base" }));
+});
+
+it("keeps an upload with its chosen message across a switch and a refusal", async () => {
+  let upload!: (response: Response) => void;
+  let refuse!: (error: Error) => void;
+  vi.stubGlobal(
+    "fetch",
+    () =>
+      new Promise<Response>((resolve) => {
+        upload = resolve;
+      }),
+  );
+  const act = vi.fn(
+    () =>
+      new Promise<void>((_, reject) => {
+        refuse = reject;
+      }),
+  );
+  try {
+    const { rerender, container } = render(view(act));
+    type("first");
+    await send();
+    type("second");
+    fireEvent.change(container.querySelector("input[type=file]")!, {
+      target: { files: [new File(["x"], "second.png")] },
+    });
+    rerender(view(act, { ...tab, id: "other" }));
+    await flush(async () => refuse(new Error("Refused")));
+    rerender(view(act));
+    const swap = () => screen.getByRole("button", { name: "Swap with unsent message" });
+    expect(swap()).toBeDisabled();
+    await flush(async () => upload(Response.json({ id: "u", name: "second.png" })));
+    expect(screen.getByText("second.png")).toBeVisible();
+    fireEvent.click(swap());
+    expect(box()).toHaveValue("first");
+    expect(screen.queryByText("second.png")).toBeNull();
+    fireEvent.click(swap());
+    expect(box()).toHaveValue("second");
+    expect(screen.getByText("second.png")).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("does not replay a pending message on a fresh page or enable Send before a check", async () => {
+  sessionStorage.setItem(
+    'unsent:["/a","t1"]',
+    JSON.stringify({ text: "", files: [], pending: { text: "check", files: [] } }),
+  );
+  const act = vi.fn(async () => {});
+  render(view(act));
+  expect(screen.getByText(/Check the thread/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  expect(act).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Keep current" }));
+  await send();
+  expect(act).toHaveBeenCalledWith("send", expect.objectContaining({ text: "check", basis: null }));
 });

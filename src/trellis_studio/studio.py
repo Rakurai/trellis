@@ -277,6 +277,7 @@ class Studio:
                     attachments,
                     pictures=pictures,
                     labels=labels,
+                    basis=args["basis"],
                     equipment=tuple(r for r in resources if r["effect"] == "read"),
                 )
             case "stop_reply":
