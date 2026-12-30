@@ -234,3 +234,16 @@ def test_only_read_equipment_and_current_draft_reach_a_resumed_reply() -> None:
     assert "compare seeds" in options.system_prompt and "private edit note" not in options.system_prompt
     assert "width (per output)" in options.system_prompt and "increment" in options.system_prompt
     assert "a fresh request" in render_query(reply) and "a1" in render_query(reply)
+
+
+def test_studio_reasoning_settings_are_optional_and_passed_through(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TRELLIS_AGENT_THINKING", raising=False)
+    monkeypatch.delenv("TRELLIS_AGENT_EFFORT", raising=False)
+    default = build_options(request(resume=False), lambda _: None)
+    assert default.thinking is None and default.effort is None
+
+    monkeypatch.setenv("TRELLIS_AGENT_THINKING", '{"type":"enabled","budget_tokens":2048}')
+    monkeypatch.setenv("TRELLIS_AGENT_EFFORT", "medium")
+    options = build_options(request(resume=True), lambda _: None)
+    assert options.thinking == {"type": "enabled", "budget_tokens": 2048}
+    assert options.effort == "medium"

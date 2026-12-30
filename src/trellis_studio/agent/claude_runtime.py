@@ -10,12 +10,13 @@ from collections import deque
 from collections.abc import AsyncIterator, Callable
 from contextvars import ContextVar
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
     ClaudeSDKClient,
     CLIConnectionError,
+    EffortLevel,
     ResultMessage,
     StreamEvent,
     SystemMessage,
@@ -91,8 +92,11 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: s
         if entry["effect"] == "read" and entry["name"] == "comfyui" and "server" in entry:
             servers["comfyui"] = entry["server"]
             allowed.extend(["mcp__comfyui__node_info", "mcp__comfyui__list_local_models"])
+    thinking = os.getenv("TRELLIS_AGENT_THINKING")
     return ClaudeAgentOptions(
         model=model,
+        thinking=json.loads(thinking) if thinking else None,
+        effort=cast(EffortLevel | None, os.getenv("TRELLIS_AGENT_EFFORT") or None),
         max_turns=int(os.environ["TRELLIS_AGENT_MAX_TURNS"]) if os.getenv("TRELLIS_AGENT_MAX_TURNS") else None,
         tools=[],
         allowed_tools=allowed,
