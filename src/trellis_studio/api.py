@@ -552,6 +552,7 @@ class Combined(BaseModel):
 
 
 class FirstExecution(Strict):
+    request_id: str | None = None
     count: int
     rubric: DraftRubric
     run: str | None = None
@@ -840,6 +841,15 @@ class Restore(TabCommand):
     action: Literal["restore"]
 
 
+class DiscardEvaluations(TabCommand):
+    """Forget only the displayed unsuccessful first execution. Older requests have no request ID."""
+
+    action: Literal["discard_evaluations"]
+    change: str
+    request_id: str | None
+    run: str | None
+
+
 class AddEvaluations(TabCommand):
     action: Literal["add_evaluations"]
     change: str
@@ -964,6 +974,7 @@ Action = Annotated[
     | Archive
     | Restore
     | AddEvaluations
+    | DiscardEvaluations
     | LockSample
     | ForkDraft
     | Execute
@@ -998,6 +1009,7 @@ ACTIONS = (
     "archive",
     "restore",
     "add_evaluations",
+    "discard_evaluations",
     "lock_sample",
     "fork_draft",
     "execute",

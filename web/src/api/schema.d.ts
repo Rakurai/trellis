@@ -684,6 +684,27 @@ export interface components {
             /** Project */
             project: boolean;
         };
+        /**
+         * DiscardEvaluations
+         * @description Forget only the displayed unsuccessful first execution. Older requests have no request ID.
+         */
+        DiscardEvaluations: {
+            /** Project */
+            project: string;
+            /** Tab */
+            tab: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "discard_evaluations";
+            /** Change */
+            change: string;
+            /** Request Id */
+            request_id: string | null;
+            /** Run */
+            run: string | null;
+        };
         /** Dismiss */
         Dismiss: {
             /** Project */
@@ -1081,6 +1102,8 @@ export interface components {
         };
         /** FirstExecution */
         FirstExecution: {
+            /** Request Id */
+            request_id?: string | null;
             /** Count */
             count: number;
             rubric: components["schemas"]["DraftRubric"];
@@ -2797,7 +2820,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["ProjectDefaults"] | components["schemas"]["ForgetRecent"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["AddEvaluations"] | components["schemas"]["LockSample"] | components["schemas"]["ForkDraft"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["UndoEdit"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
+                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["ProjectDefaults"] | components["schemas"]["ForgetRecent"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["AddEvaluations"] | components["schemas"]["DiscardEvaluations"] | components["schemas"]["LockSample"] | components["schemas"]["ForkDraft"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["UndoEdit"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
             };
         };
         responses: {

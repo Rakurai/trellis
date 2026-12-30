@@ -339,6 +339,9 @@
                     "$ref": "#/components/schemas/AddEvaluations"
                   },
                   {
+                    "$ref": "#/components/schemas/DiscardEvaluations"
+                  },
+                  {
                     "$ref": "#/components/schemas/LockSample"
                   },
                   {
@@ -403,6 +406,7 @@
                     "archive": "#/components/schemas/Archive",
                     "restore": "#/components/schemas/Restore",
                     "add_evaluations": "#/components/schemas/AddEvaluations",
+                    "discard_evaluations": "#/components/schemas/DiscardEvaluations",
                     "lock_sample": "#/components/schemas/LockSample",
                     "fork_draft": "#/components/schemas/ForkDraft",
                     "execute": "#/components/schemas/Execute",
@@ -2335,6 +2339,61 @@
         ],
         "title": "DirectoryEntry"
       },
+      "DiscardEvaluations": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "discard_evaluations",
+            "title": "Action"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "change",
+          "request_id",
+          "run"
+        ],
+        "title": "DiscardEvaluations",
+        "description": "Forget only the displayed unsuccessful first execution. Older requests have no request ID."
+      },
       "Dismiss": {
         "properties": {
           "project": {
@@ -3526,6 +3585,17 @@
       },
       "FirstExecution": {
         "properties": {
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
           "count": {
             "type": "integer",
             "title": "Count"
