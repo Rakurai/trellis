@@ -61,6 +61,13 @@ The Studio agent can inspect and draft but never submits. Check the branch and b
 If a send fails, recover that message separately from newer typing. Check the conversation before
 resending anything unconfirmed.
 
+A builder instruction and exact edits need separate changes. To keep pending exact edits
+and also delegate work, approve the edits first and give the builder its instruction in the next
+change. To switch within this draft, tell Studio explicitly what to replace.
+You can ask Studio to withdraw one exact edit if the others still apply.
+After the last withdrawal, add an instruction or edit before approving. Studio preserves a title
+you enter yourself.
+
 Use **Retry** to revise a failed construction request against its original parent. To build on a usable
 failed artifact instead, choose **Fix this**. If only execution failed, render the existing workflow.
 For an unsuccessful first render with added evaluations, retry the request or explicitly discard it to
