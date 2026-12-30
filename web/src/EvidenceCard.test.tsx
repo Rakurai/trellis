@@ -69,6 +69,46 @@ it("expands a pending result through completion then yields to the next result u
   expect(details()).toBeNull();
 });
 
+it("keeps a retired copy's file and previews reachable from the published change and continues from a fresh copy", () => {
+  const act = vi.fn(async () => {});
+  const retired = {
+    id: "w1",
+    path: "/wf/Trellis/w1.json",
+    parent: "B",
+    tab: "a",
+    published: "C",
+    previews: ["/out/one.png"],
+    available: true,
+  };
+  render(
+    <EvidenceCard
+      state={{ ...state, workspaces: [retired] }}
+      tab={tab}
+      change={change}
+      busy={false}
+      saveDraft={vi.fn()}
+      act={act}
+    />,
+  );
+  expect(screen.getByText(/Workspace retired/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  expect(screen.getByRole("link", { name: "Download retired workflow" })).toHaveAttribute(
+    "href",
+    "/api/file?path=%2Fwf%2FTrellis%2Fw1.json",
+  );
+  expect(screen.getByText(/Later saves in the retired copy have no effect/)).toBeVisible();
+  expect(screen.getByRole("button", { name: /Select one.png/ })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Continue editing published workflow" }));
+  expect(act).toHaveBeenCalledWith("workspace", { tab: "a", change: "C" });
+});
+
+it("names the branch when opening an editable copy", () => {
+  const act = vi.fn(async () => {});
+  render(<EvidenceCard state={state} tab={tab} change={change} busy={false} saveDraft={vi.fn()} act={act} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit in ComfyUI" }));
+  expect(act).toHaveBeenCalledWith("workspace", { tab: "a", change: "C" });
+});
+
 it("keeps the record being inspected open as new work arrives", () => {
   const { rerender } = render(view());
   fireEvent.click(screen.getByRole("button", { name: "Details" }));

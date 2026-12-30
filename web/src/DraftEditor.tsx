@@ -297,6 +297,9 @@ function Editor({
     return true;
   });
   const warnings = review?.warnings ?? [];
+  const companions = asList(review?.companions).map(asRecord);
+  const references = companions.filter((item) => item.role === "reference_image");
+  const reviewedPath = str(asRecord(draft.reviewed_source).path);
   const sourceChanged = Boolean(
     review &&
     draft.reviewed_source &&
@@ -501,6 +504,11 @@ function Editor({
           {SAVE_LABEL[saveState]}
         </Typography>
       </Box>
+      {typeof draft.workspace === "string" && tab.parent_tab && (
+        <Alert severity="info">
+          {`This review is on branch ${tab.title}, a separate branch based on ${basis}, the workspace's original basis. Approving publishes here and leaves the other branch unchanged.`}
+        </Alert>
+      )}
       {parent && (
         <Typography sx={quiet}>
           The parent is fixed for this draft. Start another draft to build on a different change.
@@ -561,7 +569,7 @@ function Editor({
               size="small"
               label="Source path"
               value={sourcePath}
-              disabled={locked}
+              disabled={locked || !!draft.workspace}
               {...problem(shown, "source")}
               onChange={(event) => {
                 sourceUpload.current++;
@@ -570,9 +578,11 @@ function Editor({
               sx={{ flex: 1, minWidth: 260 }}
               slotProps={{ htmlInput: { style: { ...mono } } }}
             />
-            <Button variant="outlined" color="inherit" disabled={locked} onClick={() => picker.current?.click()}>
-              Upload file
-            </Button>
+            {!draft.workspace && (
+              <Button variant="outlined" color="inherit" disabled={locked} onClick={() => picker.current?.click()}>
+                Upload file
+              </Button>
+            )}
             <Button
               variant="outlined"
               color="inherit"
@@ -622,8 +632,29 @@ function Editor({
               </Box>
             </Typography>
           )}
+          <Typography sx={quiet}>
+            {`Capture ${review.handle ?? "unavailable"} · source ${reviewedPath || sourcePath || "unknown"} · parent ${parent ? `${basis} · ${parent}` : "none"}`}
+          </Typography>
+          {references.map((item) => (
+            <Box key={str(item.path)} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+              <Box component="a" href={fileUrl(str(item.path))} target="_blank" rel="noreferrer">
+                <Box
+                  component="img"
+                  src={fileUrl(str(item.path))}
+                  alt="Reference preview"
+                  sx={{ display: "block", maxWidth: 160, maxHeight: 96, objectFit: "contain", borderRadius: 1 }}
+                />
+              </Box>
+              <Typography sx={quiet}>
+                The preview you chose. It stays unchanged beside the fresh results and is never scored.
+              </Typography>
+            </Box>
+          ))}
           {!handled && (
-            <Alert severity="warning">This review has no usable capture. Fix the problems below and refresh.</Alert>
+            <Alert severity="warning">
+              This review has no usable capture. Fix the problems below and refresh.{" "}
+              {draft.workspace && "Or cancel this review and choose the saved workflow or another preview."}
+            </Alert>
           )}
           {unresolved.map((each) => (
             <Alert key={`${each.field}${each.message}`} severity="warning">{`${each.field}: ${each.message}`}</Alert>
@@ -633,6 +664,12 @@ function Editor({
               {warning}
             </Alert>
           ))}
+          {diff.length > 0 && (
+            <Typography sx={quiet}>
+              Differences that only change how images are saved, previewed or routed are operational, not creative
+              edits. The rest is the actual change from the parent.
+            </Typography>
+          )}
           {diff.length === 0 ? (
             <Typography sx={quiet}>No file differences from the parent.</Typography>
           ) : (
@@ -659,9 +696,10 @@ function Editor({
               </Box>
             ))
           )}
-          {asList(review.companions).length > 0 && (
-            <Typography sx={quiet}>{`Companions: ${asList(review.companions)
-              .map((c) => `${str(asRecord(c).role)} ${str(asRecord(c).path)}`)
+          {companions.length > references.length && (
+            <Typography sx={quiet}>{`Companions: ${companions
+              .filter((item) => item.role !== "reference_image")
+              .map((item) => `${str(item.role)} ${str(item.path)}`)
               .join(", ")}`}</Typography>
           )}
           {Object.keys(asRecord(review.limitations)).length > 0 || asList(review.limitations).length > 0 ? (

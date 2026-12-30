@@ -41,25 +41,43 @@ function pendingSaves() {
   return { calls, saveDraft };
 }
 
-const setup = (draft: Json, saveDraft = vi.fn(async (_tab: string, saved: Json): Promise<Ack> => ({ draft_id: String(saved.draft_id), revision: Number(saved.revision) + 1 })), options: { state?: StudioState; register?: (settle: (() => Promise<boolean>) | null) => void } = {}) => {
+const setup = (
+  draft: Json,
+  saveDraft = vi.fn(async (_tab: string, saved: Json): Promise<Ack> => ({
+    draft_id: String(saved.draft_id),
+    revision: Number(saved.revision) + 1,
+  })),
+  options: { state?: StudioState; register?: (settle: (() => Promise<boolean>) | null) => void } = {},
+) => {
   const act = vi.fn(async () => {});
   const client = new QueryClient();
   const view = (next: Json, state = options.state ?? STATE) => (
     <QueryClientProvider client={client}>
-      <DraftEditor state={state} act={act} busy={false} saveDraft={saveDraft} tab={tabOf(next)} register={options.register} />
+      <DraftEditor
+        state={state}
+        act={act}
+        busy={false}
+        saveDraft={saveDraft}
+        tab={tabOf(next)}
+        register={options.register}
+      />
     </QueryClientProvider>
   );
   const rendered = render(view(draft));
-  return { act, saveDraft, unmount: rendered.unmount, rerender: (next: Json, state?: StudioState) => rendered.rerender(view(next, state)) };
+  return {
+    act,
+    saveDraft,
+    unmount: rendered.unmount,
+    rerender: (next: Json, state?: StudioState) => rendered.rerender(view(next, state)),
+  };
 };
-
 
 const settleTimers = () => flush(async () => void (await vi.advanceTimersByTimeAsync(SAVE_DELAY)));
 const tick = () => flush(async () => void (await vi.advanceTimersByTimeAsync(0)));
 const approve = () => screen.getByRole("button", { name: /Approve/ });
 const summary = () => screen.getByRole("textbox", { name: "Summary" });
 
-beforeEach(() => vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]}));
+beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -69,8 +87,8 @@ afterEach(() => {
 it("keeps typing unsaved when a save is refused and does not approve it", async () => {
   const refusal = new StudioFailure([{ field: "summary", message: "Too long" }]);
   const saveDraft = vi.fn(async (): Promise<Ack> => Promise.reject(refusal));
-  const { act } = setup(draftOf({source:{kind:"instruction",instruction:"Add a kite"}}), saveDraft);
-  fireEvent.change(summary(),{target:{value:"x"}});
+  const { act } = setup(draftOf({ source: { kind: "instruction", instruction: "Add a kite" } }), saveDraft);
+  fireEvent.change(summary(), { target: { value: "x" } });
   await settleTimers();
   expect(screen.getByRole("status")).toHaveTextContent("Not saved");
   expect(summary()).toHaveValue("x");
@@ -83,10 +101,10 @@ it("keeps typing unsaved when a save is refused and does not approve it", async 
 
 it("approves the complete visible draft only after every delayed save is acknowledged", async () => {
   const { calls, saveDraft } = pendingSaves();
-  const { act } = setup(draftOf({source:{kind:"instruction",instruction:"Add a kite"}}), saveDraft);
-  fireEvent.change(summary(),{target:{value:"a"}});
+  const { act } = setup(draftOf({ source: { kind: "instruction", instruction: "Add a kite" } }), saveDraft);
+  fireEvent.change(summary(), { target: { value: "a" } });
   await settleTimers();
-  fireEvent.change(summary(),{target:{value:"ab"}});
+  fireEvent.change(summary(), { target: { value: "ab" } });
   await settleTimers();
   expect(saveDraft).toHaveBeenCalledTimes(1);
   fireEvent.click(approve());
@@ -101,12 +119,15 @@ it("approves the complete visible draft only after every delayed save is acknowl
 
   await flush(async () => calls[1]?.settle({ draft_id: "d1", revision: 3 }));
   await tick();
-  expect(act).toHaveBeenCalledWith("submit", { tab: "t1", draft: expect.objectContaining({ draft_id: "d1", revision: 3, summary: "ab" }) });
+  expect(act).toHaveBeenCalledWith("submit", {
+    tab: "t1",
+    draft: expect.objectContaining({ draft_id: "d1", revision: 3, summary: "ab" }),
+  });
 });
 
 it("ignores an older refresh, adopts a newer one and starts over on a replacement draft", async () => {
   const { rerender } = setup(draftOf({ summary: "mine" }));
-  fireEvent.change(summary(),{target:{value:"mine!"}});
+  fireEvent.change(summary(), { target: { value: "mine!" } });
   await settleTimers();
   expect(summary()).toHaveValue("mine!");
 
@@ -127,26 +148,35 @@ it("sends a seed above the safe integer range digit for digit and refuses one ab
   const randomness = [{ path: "/seed", policy: "fixed", start: "1" }];
   const { saveDraft } = setup(draftOf({ controls: { randomness, frozen: [] } }));
   const start = screen.getByRole("textbox", { name: "Start" });
-  fireEvent.change(start, {target:{value:"9007199254740993"}});
+  fireEvent.change(start, { target: { value: "9007199254740993" } });
   await settleTimers();
   expect(saveDraft).toHaveBeenCalledTimes(1);
-  expect(saveDraft.mock.calls[0]?.[1]).toMatchObject({ controls: { randomness: [{ path: "/seed", start: "9007199254740993" }] } });
+  expect(saveDraft.mock.calls[0]?.[1]).toMatchObject({
+    controls: { randomness: [{ path: "/seed", start: "9007199254740993" }] },
+  });
 
-  fireEvent.change(start, {target:{value:"18446744073709551616"}});
+  fireEvent.change(start, { target: { value: "18446744073709551616" } });
   expect(start).toHaveValue("9007199254740993");
   expect(screen.getByText(/from 0 to 18446744073709551615/)).toBeInTheDocument();
 });
 
 it("keeps large integers in a typed patch exact", async () => {
   const { saveDraft } = setup(draftOf({ source: { kind: "edits", edits: [] } }));
-  fireEvent.change(screen.getByRole("textbox", { name: "JSON Patch" }),{target:{value:'[{"op":"replace","path":"/1/seed","value":9007199254740993}]'}});
+  fireEvent.change(screen.getByRole("textbox", { name: "JSON Patch" }), {
+    target: { value: '[{"op":"replace","path":"/1/seed","value":9007199254740993}]' },
+  });
   await settleTimers();
   const edits = (saveDraft.mock.calls[0]?.[1].source as Json).edits;
   expect(stringifyExact(edits)).toContain("9007199254740993");
 });
 
 const imported = (review: Json, extra: Json = {}) =>
-  draftOf({ source: { kind: "import", handle: "h" }, prepare_source: { path: "/w.json" }, review: { handle: "h", unresolved: [], controls: {}, ...review }, ...extra });
+  draftOf({
+    source: { kind: "import", handle: "h" },
+    prepare_source: { path: "/w.json" },
+    review: { handle: "h", unresolved: [], controls: {}, ...review },
+    ...extra,
+  });
 
 it("blocks approval while a review blocker stands and allows it once none remain", () => {
   setup(imported({ unresolved: [{ field: "inputs.image", message: "Needs a file." }] }));
@@ -169,13 +199,77 @@ it("lets the workspace settle a debounced save before leaving, and reports failu
   let settle: (() => Promise<boolean>) | null = null;
   const saveDraft = vi.fn(async (): Promise<Ack> => Promise.reject(new Error("offline")));
   const act = vi.fn(async () => {});
-  render(<DraftEditor state={STATE} act={act} busy={false} saveDraft={saveDraft} tab={tabOf(draftOf())} register={(next) => { settle = next; }} />);
+  render(
+    <DraftEditor
+      state={STATE}
+      act={act}
+      busy={false}
+      saveDraft={saveDraft}
+      tab={tabOf(draftOf())}
+      register={(next) => {
+        settle = next;
+      }}
+    />,
+  );
   fireEvent.change(summary(), { target: { value: "typed" } });
   let left = true;
-  await flush(async () => { left = (await settle?.()) ?? true; });
+  await flush(async () => {
+    left = (await settle?.()) ?? true;
+  });
   expect(saveDraft).toHaveBeenCalledTimes(1);
   expect(left).toBe(false);
   expect(summary()).toHaveValue("typed");
+});
+
+it("shows the chosen preview as an unscored reference with its capture, and explains operational routing", () => {
+  setup(
+    imported(
+      {
+        artifact: "/cap/wf.json",
+        companions: [
+          { role: "reference_image", path: "/out/p.png" },
+          { role: "layout", path: "/cap/layout.json" },
+        ],
+        diff: [{ action: "modify", path: "wf.json", patch: "-a\n+b" }],
+      },
+      {
+        source: { kind: "candidate", handle: "h" },
+        reviewed_source: { path: "/ws/w1.json" },
+        workspace: "w1",
+        execution: { count: 1, inputs: {}, scoring: "original" },
+      },
+    ),
+  );
+  expect(screen.getByRole("img", { name: "Reference preview" })).toHaveAttribute(
+    "src",
+    "/api/file?path=%2Fout%2Fp.png",
+  );
+  expect(screen.getByText(/never scored/)).toBeVisible();
+  expect(screen.getByText("Companions: layout /cap/layout.json")).toBeVisible();
+  expect(screen.getByText(/Capture h · source \/ws\/w1.json/)).toBeVisible();
+  expect(screen.getByText(/operational, not creative edits/)).toBeVisible();
+});
+
+it("states the separate branch a workspace review was opened on", () => {
+  const draft = imported(
+    {},
+    {
+      source: { kind: "candidate", handle: "h" },
+      workspace: "w1",
+      parent: "B",
+      execution: { count: 1, inputs: {}, scoring: "original" },
+    },
+  );
+  render(
+    <DraftEditor
+      state={withParent}
+      act={vi.fn()}
+      busy={false}
+      saveDraft={vi.fn()}
+      tab={{ ...tabOf(draft), parent_tab: "a" }}
+    />,
+  );
+  expect(screen.getByText(/a separate branch based on B, the workspace's original basis/)).toBeVisible();
 });
 
 it("allows approval of a review with no blockers", () => {
@@ -186,7 +280,15 @@ it("allows approval of a review with no blockers", () => {
 it("holds approval until the operator picks a policy, even the one proposed", async () => {
   const proposed = [{ path: "/seed", policy: "fixed" }];
   const chosen = [{ path: "/seed", policy: "fixed", start: "0" }];
-  setup(imported({ controls: { randomness: proposed }, unresolved: [{ field: "controls.randomness.0.policy", message: "Choose a policy." }] }, { controls: { randomness: chosen, frozen: [] } }));
+  setup(
+    imported(
+      {
+        controls: { randomness: proposed },
+        unresolved: [{ field: "controls.randomness.0.policy", message: "Choose a policy." }],
+      },
+      { controls: { randomness: chosen, frozen: [] } },
+    ),
+  );
   expect(approve()).toBeDisabled();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Policy" }));
   fireEvent.click(screen.getByRole("option", { name: "fixed" }));
@@ -205,7 +307,10 @@ const openParent = () => {
 };
 
 it("reads the parent workflow only once opened and retries a failed read only on request", async () => {
-  const fetchMock = vi.fn().mockResolvedValueOnce(new Response("", { status: 500 })).mockResolvedValueOnce(new Response("workflow text", { status: 200 }));
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(new Response("", { status: 500 }))
+    .mockResolvedValueOnce(new Response("workflow text", { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
   setup(editsDraft(), undefined, { state: withParent });
   await tick();
@@ -224,10 +329,13 @@ it("reads the parent workflow only once opened and retries a failed read only on
 
 it("cancels an unfinished parent read when the editor goes away", async () => {
   let signal: AbortSignal | null | undefined;
-  vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
-    signal = init?.signal;
-    return new Promise<Response>(() => {});
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((_url: string, init?: RequestInit) => {
+      signal = init?.signal;
+      return new Promise<Response>(() => {});
+    }),
+  );
   const { unmount } = setup(editsDraft(), undefined, { state: withParent });
   openParent();
   await tick();
@@ -239,19 +347,27 @@ it("cancels an unfinished parent read when the editor goes away", async () => {
 
 it("keeps an invalid JSON Patch and its error, and holds the source and navigation until it is corrected", async () => {
   let settle: (() => Promise<boolean>) | null = null;
-  const { saveDraft } = setup(editsDraft(), undefined, { register: (next) => { settle = next; } });
+  const { saveDraft } = setup(editsDraft(), undefined, {
+    register: (next) => {
+      settle = next;
+    },
+  });
   fireEvent.change(patch(), { target: { value: "[{" } });
   expect(patch()).toHaveValue("[{");
   expect(screen.getByText(/Correct the patch or discard it/)).toBeInTheDocument();
   expect(sourceSelect()).toHaveAttribute("aria-disabled", "true");
   expect(approve()).toBeDisabled();
   let left = true;
-  await flush(async () => { left = (await settle?.()) ?? true; });
+  await flush(async () => {
+    left = (await settle?.()) ?? true;
+  });
   expect(left).toBe(false);
 
   fireEvent.change(patch(), { target: { value: "[]" } });
   expect(sourceSelect()).not.toHaveAttribute("aria-disabled", "true");
-  await flush(async () => { left = (await settle?.()) ?? false; });
+  await flush(async () => {
+    left = (await settle?.()) ?? false;
+  });
   expect(left).toBe(true);
   fireEvent.mouseDown(sourceSelect());
   fireEvent.click(screen.getByRole("option", { name: "Instruction" }));
@@ -274,11 +390,19 @@ const uploadDraft = () =>
     inputs: { a: [{ location: "external", path: "/x" }] },
     execution: { count: 1, inputs: { b: [{ location: "external", path: "/y" }] }, scoring: "original" },
   });
-const stored = (name: string): Upload => ({ name, path: `.trellis/attachments/1/${name}`, id: "1", media_type: "image/png", size: 1 });
+const stored = (name: string): Upload => ({
+  name,
+  path: `.trellis/attachments/1/${name}`,
+  id: "1",
+  media_type: "image/png",
+  size: 1,
+});
 /** An upload the test completes by hand. */
 const deferred = () => {
   let finish: (value: Upload) => void = () => {};
-  const promise = new Promise<Upload>((resolve) => { finish = resolve; });
+  const promise = new Promise<Upload>((resolve) => {
+    finish = resolve;
+  });
   vi.mocked(upload).mockImplementationOnce(() => promise);
   return finish;
 };
@@ -295,7 +419,9 @@ const lastSaved = (saveDraft: ReturnType<typeof setup>["saveDraft"]) => saveDraf
 it("keeps two independent uploads that finish in reverse order, with unrelated edits between them", async () => {
   const finishA = deferred();
   const finishB = deferred();
-  const { saveDraft } = setup(draftOf({inputs:{ image:{path:"/x"}, mask:{path:"/y"} }}), undefined, { state: inUse });
+  const { saveDraft } = setup(draftOf({ inputs: { image: { path: "/x" }, mask: { path: "/y" } } }), undefined, {
+    state: inUse,
+  });
   const section = choose("Inputs");
   choose("Inputs", 1);
   fireEvent.change(within(section).getByDisplayValue("/x"), { target: { value: "/typed" } });
@@ -306,11 +432,11 @@ it("keeps two independent uploads that finish in reverse order, with unrelated e
   });
   await settleTimers();
   expect(lastSaved(saveDraft)).toMatchObject({
-    inputs:{
+    inputs: {
       image: [{ path: "/typed" }, { path: ".trellis/attachments/1/one.png" }],
       mask: [{ path: "/y" }, { path: ".trellis/attachments/1/two.png" }],
     },
-    summary:"typed meanwhile",
+    summary: "typed meanwhile",
   });
   expect(vi.mocked(upload).mock.calls.map((call) => call[1])).toEqual(["p1", "p1"]);
 });

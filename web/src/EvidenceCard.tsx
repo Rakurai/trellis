@@ -5,9 +5,21 @@ import { useState, type ReactNode } from "react";
 import { belongs, reading, stale, useFeed } from "./activity";
 import { AddEvaluations } from "./AddEvaluations";
 import { Comparison } from "./Comparison";
-import { changePictures } from "./pictureData";
-import { Diagnostics, RunEvidence, Summaries, PictureRow, Usage, outcomeColor, outcomeLabel, show, stable, summaryRows, when } from "./RunEvidence";
-import { fieldsOf, fileUrl, type Change, type Schema,type Act,type Json, type StudioProps, type Tab } from "./studio";
+import { changePictures, workspacePictures } from "./pictureData";
+import {
+  Diagnostics,
+  RunEvidence,
+  Summaries,
+  PictureRow,
+  Usage,
+  outcomeColor,
+  outcomeLabel,
+  show,
+  stable,
+  summaryRows,
+  when,
+} from "./RunEvidence";
+import { fieldsOf, fileUrl, type Change, type Schema, type Act, type Json, type StudioProps, type Tab } from "./studio";
 import { mono, panel, quiet } from "./theme";
 
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
@@ -22,18 +34,40 @@ export const cardTitle = (change: Change): string => {
     firstLine(change.summary) ||
     firstLine(source.instruction) ||
     firstLine(submission.summary) ||
-    (submission.kind === "import" ? "Imported workflow" : submission.kind === "edits" ? "Exact edit" : submission.kind === "candidate" ? "Published candidate" : `Change ${change.id}`)
+    (submission.kind === "import"
+      ? "Imported workflow"
+      : submission.kind === "edits"
+        ? "Exact edit"
+        : submission.kind === "candidate"
+          ? "Published candidate"
+          : `Change ${change.id}`)
   );
 };
 
-function Section({ title, children, folded = false, count }: { title: string; children: ReactNode; folded?: boolean; count?: number }) {
+function Section({
+  title,
+  children,
+  folded = false,
+  count,
+}: {
+  title: string;
+  children: ReactNode;
+  folded?: boolean;
+  count?: number;
+}) {
   const [open, setOpen] = useState(!folded);
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-      <Button size="small" color="inherit" sx={{ alignSelf: "start" }}
-        onClick={() => setOpen(!open)} aria-expanded={open}
-        startIcon={open ? <ExpandLess/> : <ExpandMore/>}>
-        {title}{count === undefined ? "" : ' (' + count + ')'}
+      <Button
+        size="small"
+        color="inherit"
+        sx={{ alignSelf: "start" }}
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        startIcon={open ? <ExpandLess /> : <ExpandMore />}
+      >
+        {title}
+        {count === undefined ? "" : " (" + count + ")"}
       </Button>
       {open && children}
     </Box>
@@ -41,7 +75,9 @@ function Section({ title, children, folded = false, count }: { title: string; ch
 }
 
 const Mono = ({ children }: { children: ReactNode }) => (
-  <Typography sx={{ ...mono, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "text.secondary" }}>{children}</Typography>
+  <Typography sx={{ ...mono, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "text.secondary" }}>
+    {children}
+  </Typography>
 );
 
 function Patch({ delta }: { delta: Schema["FileDelta"] }) {
@@ -53,7 +89,7 @@ function Patch({ delta }: { delta: Schema["FileDelta"] }) {
   );
 }
 
-function Request({ change, parent, open }: { change: Change; parent: Change | undefined; open:(id:string)=>void }) {
+function Request({ change, parent, open }: { change: Change; parent: Change | undefined; open: (id: string) => void }) {
   const submission = change.submission;
   const source = submission.source ?? {};
   const inputs = submission.inputs ?? {};
@@ -64,18 +100,35 @@ function Request({ change, parent, open }: { change: Change; parent: Change | un
       <Typography sx={line}>
         {change.parent ? `Basis: ${change.parent}${parent ? ` · ${cardTitle(parent)}` : ""}` : "Basis: none (a root)"}
       </Typography>
-      {references.length > 0 && <Box>References {references.map(id=><Button key={id} size="small" onClick={()=>open(id)}>{id}</Button>)}</Box>}
-      {source.instruction !== undefined && <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Instruction: ${source.instruction}`}</Typography>}
+      {references.length > 0 && (
+        <Box>
+          References{" "}
+          {references.map((id) => (
+            <Button key={id} size="small" onClick={() => open(id)}>
+              {id}
+            </Button>
+          ))}
+        </Box>
+      )}
+      {source.instruction !== undefined && (
+        <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Instruction: ${source.instruction}`}</Typography>
+      )}
       {source.edits !== undefined && <Mono>{`Edits:\n${JSON.stringify(source.edits, null, 2)}`}</Mono>}
       {source.path !== undefined && <Typography sx={line}>{`Source: ${source.path}`}</Typography>}
-      {submission.context && <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Context: ${submission.context}`}</Typography>}
+      {submission.context && (
+        <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Context: ${submission.context}`}</Typography>
+      )}
       {Object.keys(inputs).length > 0 && <Mono>{`Inputs: ${stable(inputs)}`}</Mono>}
       <Mono>{`Requested controls: ${stable(submission.controls ?? {})}`}</Mono>
       <Mono>{`Effective controls: ${stable(change.effective_controls ?? {})}`}</Mono>
       {submission.execution && (
-        <Typography sx={line}>{`Execution: ${submission.execution.count} sample${submission.execution.count === 1 ? "" : "s"}, scoring ${typeof submission.execution.scoring === "string" ? submission.execution.scoring : "custom rubric"}`}</Typography>
+        <Typography
+          sx={line}
+        >{`Execution: ${submission.execution.count} sample${submission.execution.count === 1 ? "" : "s"}, scoring ${typeof submission.execution.scoring === "string" ? submission.execution.scoring : "custom rubric"}`}</Typography>
       )}
-      {submission.limits && Object.keys(submission.limits).length > 0 && <Mono>{`Limits: ${stable(submission.limits)}`}</Mono>}
+      {submission.limits && Object.keys(submission.limits).length > 0 && (
+        <Mono>{`Limits: ${stable(submission.limits)}`}</Mono>
+      )}
     </Box>
   );
 }
@@ -83,7 +136,8 @@ function Request({ change, parent, open }: { change: Change; parent: Change | un
 function Rubric({ rubric }: { rubric: Schema["DraftRubric"] | undefined }) {
   const questions = rubric?.questions ?? [];
   const summaries = rubric?.summaries ?? [];
-  if (questions.length === 0 && summaries.length === 0) return <Typography sx={quiet}>No questions were asked.</Typography>;
+  if (questions.length === 0 && summaries.length === 0)
+    return <Typography sx={quiet}>No questions were asked.</Typography>;
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
       {questions.map((question) => (
@@ -92,7 +146,10 @@ function Rubric({ rubric }: { rubric: Schema["DraftRubric"] | undefined }) {
         </Typography>
       ))}
       {summaries.map((summary) => (
-        <Typography key={summary.id} sx={quiet}>{`Summary ${summary.id}: ${summary.operation} of ${summary.question}${summary.predicate ? ` where ${summary.predicate.op} ${show(summary.predicate.value)}` : ""}`}</Typography>
+        <Typography
+          key={summary.id}
+          sx={quiet}
+        >{`Summary ${summary.id}: ${summary.operation} of ${summary.question}${summary.predicate ? ` where ${summary.predicate.op} ${show(summary.predicate.value)}` : ""}`}</Typography>
       ))}
     </Box>
   );
@@ -103,39 +160,55 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
   const [detailed, setDetailed] = useState(false);
   const [expanded, setExpanded] = useState<boolean>();
   const pictures = changePictures(change);
-  const images = new Set(pictures.map(p => p.path));
-  const others = change.runs.flatMap(r => r.outputs ?? []).filter(output => !images.has(output.path));
+  const images = new Set(pictures.map((p) => p.path));
+  const others = change.runs.flatMap((r) => r.outputs ?? []).filter((output) => !images.has(output.path));
   const defaults: Json = state.project?.defaults ?? {};
-  const [count, setCount] = useState(String(change.submission?.execution?.count ?? defaults.count ?? defaults.samples ?? 1));
+  const [count, setCount] = useState(
+    String(change.submission?.execution?.count ?? defaults.count ?? defaults.samples ?? 1),
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const parent = change.parent ? state.changes.find((item) => item.id === change.parent) : undefined;
   const feed = useFeed(state.project?.activity_scope);
-  const active = feed.items.filter(item => belongs(item,change));
-  const unavailable = feed.disconnected || feed.loam!=="live";
-  const fallback = unavailable ? state.activity.filter(item =>
-    !active.some(live=>live.id===item.id) && (item.id===change.id || change.runs.some(r=>r.id===item.id) ||
-    change.observations.some(o=>o.id===item.id))) : [];
+  const active = feed.items.filter((item) => belongs(item, change));
+  const unavailable = feed.disconnected || feed.loam !== "live";
+  const fallback = unavailable
+    ? state.activity.filter(
+        (item) =>
+          !active.some((live) => live.id === item.id) &&
+          (item.id === change.id ||
+            change.runs.some((r) => r.id === item.id) ||
+            change.observations.some((o) => o.id === item.id)),
+      )
+    : [];
   const failed = change.outcome === "failed";
   const completed = change.outcome === "completed";
   const hasArtifact = Boolean(change.artifact);
   const waiting = busy || tab.replying || Boolean(tab.pending);
-  const workspaces = state.workspaces.filter((item) => item.parent === change.id);
+  const workspaces = state.workspaces.filter((item) => item.parent === change.id && !item.published);
+  // Editable copies retired when this change was published stay reachable here, apart from the immutable capture.
+  const retired = state.workspaces.filter((item) => item.published === change.id);
   const parsed = Number(count);
   const validCount = Number.isInteger(parsed) && parsed > 0;
 
-  const perform:Act = async (...command) => {
+  const perform: Act = async (...command) => {
     setProblem(null);
     try {
       await act(...command);
     } catch (error) {
       const fields = fieldsOf(error);
-      setProblem(fields.length > 0 ? fields.map((item) => `${item.field}: ${item.message}`).join("; ") : error instanceof Error ? error.message : String(error));
+      setProblem(
+        fields.length > 0
+          ? fields.map((item) => `${item.field}: ${item.message}`).join("; ")
+          : error instanceof Error
+            ? error.message
+            : String(error),
+      );
     }
   };
   // At the tab's own tip a new change continues the branch; from any earlier card it forks. Retry and Fix name their card.
   const atTip = change.id === tab.tip;
-  const draft = (kind: "instruction"|"edits"|"retry"|"fix") =>
-    perform("draft", { tab:tab.id, kind, change:change.id });
+  const draft = (kind: "instruction" | "edits" | "retry" | "fix") =>
+    perform("draft", { tab: tab.id, kind, change: change.id });
   const last = tab.entries?.at(-1);
   const exploring = last && "search" in last && !last.adopted && !last.dismissed;
   const continuing = busy || (atTip && Boolean(tab.draft || waiting || exploring));
@@ -185,7 +258,17 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
   const corrections = change.corrections ?? [];
 
   const actions = (
-    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", pt: 0.5, borderTop: 1, borderColor: "divider" }}>
+    <Box
+      sx={{
+        display: "flex",
+        gap: 1,
+        flexWrap: "wrap",
+        alignItems: "center",
+        pt: 0.5,
+        borderTop: 1,
+        borderColor: "divider",
+      }}
+    >
       {failed && tab.tip === change.id && (
         <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("retry")}>
           Retry
@@ -204,13 +287,22 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("instruction")}>
             {atTip ? "Edit from here" : "Branch from here"}
           </Button>
-          <Button size="small" variant="outlined" disabled={busy} onClick={() => perform("workspace", { change: change.id })}>
-            {workspaces.length > 0 ? "New workspace" : "Edit in ComfyUI"}
+          <Button
+            size="small"
+            variant="outlined"
+            disabled={busy}
+            onClick={() => perform("workspace", { tab: tab.id, change: change.id })}
+          >
+            {retired.length
+              ? "Continue editing published workflow"
+              : workspaces.length > 0
+                ? "New workspace"
+                : "Edit in ComfyUI"}
           </Button>
         </>
       )}
       {completed && change.eligible && (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, ml: "auto", flexWrap:"wrap" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, ml: "auto", flexWrap: "wrap" }}>
           <TextField
             size="small"
             type="number"
@@ -226,10 +318,17 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
               {`Scores ${change.evaluation.effective.questions?.length ?? 0} questions · ${change.evaluation.effective.summaries?.length ?? 0} summaries`}
             </Typography>
           )}
-          {typeof defaults.trellis_request_seconds === "number" && <Typography sx={quiet}>{defaults.trellis_request_seconds} s timeout</Typography>}
+          {typeof defaults.trellis_request_seconds === "number" && (
+            <Typography sx={quiet}>{defaults.trellis_request_seconds} s timeout</Typography>
+          )}
           {change.evaluation?.warning && <Alert severity="warning">{change.evaluation.warning}</Alert>}
           {change.evaluation?.pending && <Typography>Review the first render under Add evaluations.</Typography>}
-          <Button size="small" variant="contained" disabled={busy || !validCount || Boolean(change.evaluation?.warning || change.evaluation?.pending)} onClick={() => perform("execute", { change: change.id, count: parsed })}>
+          <Button
+            size="small"
+            variant="contained"
+            disabled={busy || !validCount || Boolean(change.evaluation?.warning || change.evaluation?.pending)}
+            onClick={() => perform("execute", { change: change.id, count: parsed })}
+          >
             {runs.length ? "Render again" : "Render"}
           </Button>
         </Box>
@@ -317,6 +416,11 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
         >{`Unfinished record${change.phase ? ` — last reported: ${change.phase}` : ""}. Studio is not reporting it as running.`}</Typography>
       )}
       <PictureRow pictures={pictures} others={others} compact={!visible} />
+      {visible && retired.length > 0 && (
+        <Typography sx={quiet}>
+          Workspace retired · later saves have no effect. Supporting files are in Details.
+        </Typography>
+      )}
       {visible && actions}
       {problem && (
         <Alert severity="error" onClose={() => setProblem(null)}>
@@ -335,9 +439,22 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
             </Section>
           )}
           {completed && change.evaluation && (
-            <Section key={stable([change.evaluation.effective,change.evaluation.observations,change.evaluation.pending])} title="Add evaluations" folded={!change.evaluation.pending}>
-              <AddEvaluations state={state} act={act} busy={busy} saveDraft={saveDraft} change={change} tab={tab} parent={parent}
-                idle={!tab.pending && !exploring && !activity && !change.queued} branch={() => void perform("open",{tip:change.id, from:tab.id})} />
+            <Section
+              key={stable([change.evaluation.effective, change.evaluation.observations, change.evaluation.pending])}
+              title="Add evaluations"
+              folded={!change.evaluation.pending}
+            >
+              <AddEvaluations
+                state={state}
+                act={act}
+                busy={busy}
+                saveDraft={saveDraft}
+                change={change}
+                tab={tab}
+                parent={parent}
+                idle={!tab.pending && !exploring && !activity && !change.queued}
+                branch={() => void perform("open", { tip: change.id, from: tab.id })}
+              />
             </Section>
           )}
           <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "start" }}>
@@ -361,6 +478,36 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
             <Button size="small" component="a" href={fileUrl(String(change.artifact))} download>
               Download workflow
             </Button>
+          )}
+          {retired.length > 0 && (
+            <Section title="Supporting material" count={retired.length}>
+              <Typography sx={quiet}>
+                The editable workflow and previews used to publish this change are kept here, separate from the
+                immutable capture. Later saves in the retired copy have no effect, and material that differs from the
+                capture stays on its original basis.
+              </Typography>
+              {retired.map((copy) => (
+                <Box key={copy.id} sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
+                  <Typography sx={{ ...line, ...mono }}>{copy.path}</Typography>
+                  {copy.available ? (
+                    <Button size="small" sx={{ alignSelf: "start" }} component="a" href={fileUrl(copy.path)} download>
+                      Download retired workflow
+                    </Button>
+                  ) : (
+                    <Typography sx={quiet}>The retired workflow file is no longer available.</Typography>
+                  )}
+                  {(copy.previews ?? []).length === 0 ? (
+                    <Typography sx={quiet}>No previews were saved.</Typography>
+                  ) : (
+                    <PictureRow
+                      pictures={workspacePictures(copy)}
+                      label={`Retired previews of ${copy.id}`}
+                      compact={false}
+                    />
+                  )}
+                </Box>
+              ))}
+            </Section>
           )}
           <Section title="Request">
             <Request change={change} parent={parent} open={(id) => void perform("open", { tip: id })} />
@@ -386,10 +533,12 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           <Section title="Rubric" folded>
             <Typography sx={quiet}>At construction</Typography>
             <Rubric rubric={change.rubric} />
-            {change.evaluation && stable(change.evaluation.effective)!==stable(change.rubric) && <>
-              <Typography sx={quiet}>For future work</Typography>
-              <Rubric rubric={change.evaluation.effective}/>
-            </>}
+            {change.evaluation && stable(change.evaluation.effective) !== stable(change.rubric) && (
+              <>
+                <Typography sx={quiet}>For future work</Typography>
+                <Rubric rubric={change.evaluation.effective} />
+              </>
+            )}
           </Section>
           {(change.diff ?? []).length > 0 && (
             <Section title="Actual edit" folded count={change.diff?.length}>
