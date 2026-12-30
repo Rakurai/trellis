@@ -40,6 +40,14 @@ Present grouped tries in order with reasons, actual changes, lessons, progress, 
 
 **T7 · Follow work and stop precisely.** Reflect concurrent and externally initiated work without duplicating cards or losing selection, drafts or reading position. Show what can be stopped and where. Send becomes Stop only for a reply. Stop operations and explorations from their respective cards. Closing Studio leaves accepted work running. Reopening restores what is available. Show available partial results and reported causes.
 
+Provide one persistent project activity bar across the workspace. Replace the sidebar Activity list. Show Studio replies and all Loam work for this project, including operations submitted elsewhere. Prefer the selected operation, then work in the current tab. Show both operation elapsed time and time in the current stage. Make live status available on opening a project, even while its evidence is loading.
+
+Count each independently accepted operation once. Group construction, its attached execution and scoring together. Show concurrent children and their waits. Count a later Execute or independent Observe separately. Count an active Studio reply separately. Distinguish active, waiting and stopping work. Keep stale work visible outside confirmed counts. A quiet but connected agent can be awaiting a response. Show the last outcome when idle.
+
+Expand into a resizable panel with current operations and bounded chronological history, newest at the bottom. Start in Detailed view. Include a Summary view, filters by source and focus on a tab or operation. Retain observed node starts, including nodes without progress counts. Update step counts in place. Preserve reading position while inspecting history, indicate unseen entries and offer a return to live updates. Support navigation to existing evidence. Keep controls on the existing cards and reply surface.
+
+Cards and the bar share live status. Label unavailable sources and their last known readings separately. Continue displaying other sources. On reconnect, refresh current work and available recent history. Closing or losing the display leaves accepted work running. Scope the bar to monitored work. Leave the separate exploration view in T6 unchanged.
+
 ## Acceptance examples
 
 - Import a workflow with two seed controls. Set one to fixed and the other to increment alongside the rubric. Confirm that subsequent executions use the submitted settings.
@@ -47,6 +55,8 @@ Present grouped tries in order with reasons, actual changes, lessons, progress, 
 - From A → B → C request D from B. The original tab still shows A → B → C. The new tab shows A → B → D on success. Its draft started from B, and its conversation excludes messages after the split.
 - D fails after validation. Cancel Retry and confirm D remains. Retry again, edit the request and approve E. The same tab now shows A → B → C → E. Project history shows D and E as siblings with distinct requests and outcomes. Opening D for repair still uses D's artifact.
 - Adopt an earlier try after a later try introduced a question. The next draft omits that later question. The chosen card retains its original rubric and judgments.
+- Open mid-render with another request waiting. See one active and one waiting operation. Inspect earlier events while new entries arrive, then return to live. Neither a tab switch nor a panel resize loses a draft.
+- Lose Loam during a Studio reply. The reply stays active and Loam becomes stale. Reconnecting restores current work without duplicating entries. Switching projects drops the prior project’s updates.
 
 ## Revision priorities
 
