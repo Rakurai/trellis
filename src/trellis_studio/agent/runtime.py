@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from trellis_studio.agent.operations import AgentOperations
 
@@ -111,7 +111,15 @@ class Failed:
     """The runtime's actual error text, already passed through `safe_detail`."""
 
 
-ReplyEvent = SessionStarted | TextDelta | Completed | Interrupted | Failed
+@dataclass(frozen=True)
+class ReplyProgress:
+    """Mechanical SDK facts only. Never include text deltas, raw tool names or data."""
+
+    kind: Literal["request", "response", "tool", "tool_result", "usage"]
+    label: str
+
+
+ReplyEvent = SessionStarted | TextDelta | Completed | Interrupted | Failed | ReplyProgress
 
 
 class AgentReply(Protocol):

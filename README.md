@@ -22,4 +22,11 @@ Optional `TRELLIS_AGENT_THINKING` accepts an SDK JSON object such as `{"type":"d
 The model server determines whether these settings take effect.
 Keep credentials in the process environment. Use fresh Loam projects. MVP projects are unsupported.
 
+Expand the bottom activity bar to follow Studio replies and all Loam operations, including work
+started elsewhere. Detailed history includes observed tools, node starts and available usage.
+Choose Summary for major transitions. Scroll back to pause following, then choose Jump to live.
+Select an operation to focus history or View card to inspect evidence and use Stop.
+Stale readings show the last known state. Check the connection and saved records before retrying.
+Recent history is held only in memory.
+
 After changing the Studio API, run `npm --prefix web run openapi` then `npm --prefix web run generate:api`. Commit both generated files. `make check-fast` checks drift.

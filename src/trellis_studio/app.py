@@ -19,7 +19,11 @@ from fastapi.staticfiles import StaticFiles
 from filelock import Timeout
 from loam.client import Client, Refused
 from loam.reader import ReaderError
+from sse_starlette import EventSourceResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import Receive, Scope, Send
 
+from trellis_studio.activity import Feed, Message
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.api import Ack, Action, ApiFailure, StudioState, Upload, field_path
 from trellis_studio.drafts import wire_controls
@@ -63,6 +67,20 @@ def seed_integers(args: Json) -> None:
                 owner["controls"] = wire_controls(owner["controls"])
 
 
+class RequestFaults(BaseHTTPMiddleware):
+    """Pass SSE directly to the socket so its write timeout covers slow browsers."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"] == "/api/activity":
+            await self.app(scope, receive, send)
+        else:
+            await super().__call__(scope, receive, send)
+
+
+class ActivityStream(EventSourceResponse):
+    media_type = "text/event-stream"
+
+
 def create_app(
     web_root: Path = BUILT_WEB_APP,
     *,
@@ -77,13 +95,17 @@ def create_app(
     mutations = asyncio.Lock()
     studio: Studio | None = None
     problem = ""
+    feed = Feed(empty=True)
 
     async def switch(path: Path) -> None:
-        nonlocal studio, problem
+        nonlocal studio, problem, feed
         if studio and studio.root == path:
             return
         new = await asyncio.to_thread(Studio, path, client, None if config.missing else agent, config.clo)
         old, studio = studio, new
+        feed.disconnect_all()
+        feed = new.feed
+        feed.start(client, new.project)
         problem = ""
         if old:
             await old.close()
@@ -99,12 +121,12 @@ def create_app(
             except (ReaderError, IndexProblem, OSError, Timeout) as exc:
                 problem = f"Could not reopen {initial}. {exc}"
         yield
+        feed.disconnect_all()
         if studio:
             await studio.close()
 
     app = FastAPI(lifespan=lifespan, responses=FAILURES)
 
-    @app.middleware("http")
     async def faults(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         try:
             return await call_next(request)
@@ -112,6 +134,7 @@ def create_app(
             ref = report(exc, request.method)
             return failure(500, f"Unexpected Studio error [{ref}]. Refresh project history before retrying.", ref)
 
+    app.add_middleware(RequestFaults, dispatch=faults)
     app.add_middleware(LoopbackOnlyMiddleware)
 
     @app.exception_handler(RequestValidationError)
@@ -164,6 +187,15 @@ def create_app(
             raise InvalidAction("The selected project changed. Refresh the Studio.")
         return current
 
+    @app.get(
+        "/api/activity",
+        response_class=ActivityStream,
+        responses={200: {"model": Message, "content": {"text/event-stream": {"schema": {"type": "object"}}}}},
+    )
+    async def activity() -> ActivityStream:
+        """One named SSE message per JSON value, starting with a complete snapshot."""
+        return ActivityStream(feed.stream(), send_timeout=3, ping=10)
+
     @app.get("/api/state", response_model_exclude_unset=True)
     async def state() -> StudioState:
         selected = studio
@@ -202,7 +234,7 @@ def create_app(
         return StudioState.model_validate(data)
 
     async def mutate(action: str, args: Json) -> Ack:
-        nonlocal studio
+        nonlocal studio, feed
         revision = None
         draft_id = None
         identifier = None
@@ -216,6 +248,7 @@ def create_app(
         elif action == "close_project":
             previous = opened(args["project"])
             studio = None
+            feed = Feed(empty=True)
             await previous.close()
         else:
             current = opened(args["project"])

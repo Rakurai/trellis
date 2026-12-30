@@ -10,9 +10,33 @@ Loam owns [project evidence](../../loam/docs/contracts/loam-project-and-inspecti
 [commissioned work](../../loam/docs/contracts/loam-service.md).
 Read through its Python reader even offline. Use the service client for live operations.
 [Optimus](../../optimus/docs/contracts/optimus-caller.md) provides optional exploration via clo.
-The open project and tab are independent of Loam or Optimus activity. The browser polls /api/state.
+The open project and tab are independent of Loam or Optimus activity. The browser reads /api/state for evidence and independent integration refreshes.
 An unavailable clo hides delegation. Search reports refresh asynchronously, including externally started work.
 Closing Studio leaves accepted work running. Trellis applies a choice by opening its lineage.
+
+## Live activity
+
+Each open project has one Loam subscription through [Contract 3](../../loam/docs/contracts/loam-service.md).
+The event loop combines that stream with Studio reply lifecycle, SDK request, tool and timing facts.
+An opaque scope per opening links the project view to the feed without disclosing a path.
+The browser opens one EventSource at `GET /api/activity` alongside its first state request.
+The first snapshot and later updates bypass evidence projection. Closing a project closes its streams.
+A browser leaving has no effect on commissioned work.
+
+Named SSE messages carry JSON. A `snapshot` replaces items, health and recent history.
+An `activity` replaces just items and health. An `event` adds one transition.
+A Loam reconnect replaces only Loam data before Studio issues a fresh merged snapshot.
+Loam loss preserves its last readings as stale while Studio continues. Browser disconnection
+marks the entire view stale. The service and browser each retain up to 2,000 chronological
+events, dropping older detail first. Gaps are possible after loss or eviction. The stream
+has no durable cursor. A 128-message queue per reader and three-second send deadline bound
+slow consumers. Heartbeats never enter history.
+
+The panel groups children by producer and accepted root, independently of the tab showing
+their evidence. Stop targets an individual record on its existing card. The card uses the
+same live data, retaining inspection as a fallback. Only reconnects, retained samples and
+outcomes schedule extra evidence refreshes. Node readings update in place and elapsed time
+uses the browser clock. Optimus reports retain their separate refresh and presentation.
 
 ## Local records
 

@@ -557,6 +557,7 @@ class Workspace(BaseModel):
 
 
 class Project(BaseModel):
+    activity_scope: str | None = None
     name: str
     adapter: str
     settings: JsonObject = Field(default_factory=dict)

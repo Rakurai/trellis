@@ -5,6 +5,96 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/activity": {
+      "get": {
+        "summary": "Activity",
+        "description": "One named SSE message per JSON value, starting with a complete snapshot.",
+        "operationId": "activity_api_activity_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/state": {
       "get": {
         "summary": "State",
@@ -2163,6 +2253,65 @@
         "type": "object",
         "title": "DraftSummary"
       },
+      "Event": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "root": {
+            "type": "string",
+            "title": "Root"
+          },
+          "change_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Id"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source",
+            "default": "Loam"
+          },
+          "type": {
+            "type": "string",
+            "const": "event",
+            "title": "Type",
+            "default": "event"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "level": {
+            "$ref": "#/components/schemas/loam__activity__Level"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "root",
+          "change_id",
+          "at",
+          "level",
+          "kind",
+          "label"
+        ],
+        "title": "Event"
+      },
       "Evidence": {
         "properties": {
           "question": {
@@ -2430,6 +2579,121 @@
         "title": "FailureKind",
         "description": "Why a reply failed. Redacted runtime details travel with the failure."
       },
+      "FeedActivity": {
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "loam": {
+            "$ref": "#/components/schemas/Health"
+          },
+          "gap": {
+            "type": "boolean",
+            "title": "Gap"
+          },
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LiveItem"
+                },
+                {
+                  "$ref": "#/components/schemas/ReplyItem"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "type": {
+            "type": "string",
+            "const": "activity",
+            "title": "Type",
+            "default": "activity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "loam",
+          "gap",
+          "items"
+        ],
+        "title": "FeedActivity"
+      },
+      "FeedSnapshot": {
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "loam": {
+            "$ref": "#/components/schemas/Health"
+          },
+          "gap": {
+            "type": "boolean",
+            "title": "Gap"
+          },
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LiveItem"
+                },
+                {
+                  "$ref": "#/components/schemas/ReplyItem"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "type": {
+            "type": "string",
+            "const": "snapshot",
+            "title": "Type",
+            "default": "snapshot"
+          },
+          "history": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Event"
+                },
+                {
+                  "$ref": "#/components/schemas/ReplyEvent"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "loam",
+          "gap",
+          "items",
+          "history"
+        ],
+        "title": "FeedSnapshot"
+      },
       "FieldError": {
         "properties": {
           "field": {
@@ -2483,6 +2747,14 @@
         ],
         "title": "FileDelta"
       },
+      "Health": {
+        "type": "string",
+        "enum": [
+          "connecting",
+          "live",
+          "stale"
+        ]
+      },
       "InterpretiveCondition": {
         "properties": {
           "type": {
@@ -2515,6 +2787,14 @@
         "title": "InterpretiveCondition"
       },
       "JsonValue": {},
+      "Kind": {
+        "type": "string",
+        "enum": [
+          "change",
+          "run",
+          "observation"
+        ]
+      },
       "Listing": {
         "properties": {
           "id": {
@@ -2572,6 +2852,116 @@
         ],
         "title": "Listing",
         "description": "A row of `clo list`. Only the identity is required: progress is Optimus's to describe."
+      },
+      "LiveItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "root": {
+            "type": "string",
+            "title": "Root"
+          },
+          "change_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Id"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source",
+            "default": "Loam"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "active",
+              "stopping"
+            ],
+            "title": "State"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase"
+          },
+          "accepted_at": {
+            "type": "string",
+            "title": "Accepted At"
+          },
+          "phase_at": {
+            "type": "string",
+            "title": "Phase At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "wait": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Wait"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
+          "draw": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draw"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "root",
+          "change_id",
+          "kind",
+          "state",
+          "phase",
+          "accepted_at",
+          "phase_at",
+          "updated_at"
+        ],
+        "title": "LiveItem"
       },
       "Mandate": {
         "properties": {
@@ -2793,6 +3183,22 @@
           "threshold"
         ],
         "title": "MechanicalCondition"
+      },
+      "Message": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FeedSnapshot"
+          },
+          {
+            "$ref": "#/components/schemas/FeedActivity"
+          },
+          {
+            "$ref": "#/components/schemas/Event"
+          },
+          {
+            "$ref": "#/components/schemas/ReplyEvent"
+          }
+        ]
       },
       "Method": {
         "properties": {
@@ -3522,8 +3928,42 @@
         "title": "Prepare",
         "description": "Capture a candidate. `draft_id` and `revision` together name the existing draft whose review is refreshed."
       },
+      "Progress": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "integer",
+            "title": "Value"
+          },
+          "maximum": {
+            "type": "integer",
+            "title": "Maximum"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value",
+          "maximum"
+        ],
+        "title": "Progress"
+      },
       "Project": {
         "properties": {
+          "activity_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Scope"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -3779,6 +4219,124 @@
           "workspace"
         ],
         "title": "RemoveWorkspace"
+      },
+      "ReplyEvent": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "event",
+            "title": "Type",
+            "default": "event"
+          },
+          "source": {
+            "type": "string",
+            "const": "Studio",
+            "title": "Source",
+            "default": "Studio"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "root": {
+            "type": "string",
+            "title": "Root"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "level": {
+            "$ref": "#/components/schemas/trellis_studio__activity__Level"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tab",
+          "id",
+          "root",
+          "at",
+          "level",
+          "kind",
+          "label"
+        ],
+        "title": "ReplyEvent"
+      },
+      "ReplyItem": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "const": "Studio",
+            "title": "Source",
+            "default": "Studio"
+          },
+          "kind": {
+            "type": "string",
+            "const": "reply",
+            "title": "Kind",
+            "default": "reply"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "root": {
+            "type": "string",
+            "title": "Root"
+          },
+          "accepted_at": {
+            "type": "string",
+            "title": "Accepted At"
+          },
+          "phase_at": {
+            "type": "string",
+            "title": "Phase At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "stopping"
+            ],
+            "title": "State"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tab",
+          "id",
+          "root",
+          "accepted_at",
+          "phase_at",
+          "updated_at",
+          "state",
+          "phase"
+        ],
+        "title": "ReplyItem"
       },
       "ReplyState": {
         "type": "string",
@@ -4465,6 +5023,15 @@
           "text"
         ],
         "title": "Send"
+      },
+      "Source": {
+        "type": "string",
+        "enum": [
+          "Loam",
+          "Agents",
+          "comfy-opt",
+          "ComfyUI"
+        ]
       },
       "Stop": {
         "properties": {
@@ -5408,6 +5975,15 @@
         "type": "object",
         "title": "Usage"
       },
+      "Wait": {
+        "type": "string",
+        "enum": [
+          "model",
+          "execution",
+          "target",
+          "samples"
+        ]
+      },
       "Workspace": {
         "properties": {
           "id": {
@@ -5458,6 +6034,20 @@
           "available"
         ],
         "title": "Workspace"
+      },
+      "loam__activity__Level": {
+        "type": "string",
+        "enum": [
+          "summary",
+          "detail"
+        ]
+      },
+      "trellis_studio__activity__Level": {
+        "type": "string",
+        "enum": [
+          "detail",
+          "summary"
+        ]
       }
     }
   }

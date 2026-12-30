@@ -13,6 +13,7 @@ from dataclasses import replace
 from typing import Any, cast
 
 from claude_agent_sdk import (
+    AssistantMessage,
     ClaudeAgentOptions,
     ClaudeSDKClient,
     CLIConnectionError,
@@ -20,6 +21,9 @@ from claude_agent_sdk import (
     ResultMessage,
     StreamEvent,
     SystemMessage,
+    ToolResultBlock,
+    ToolUseBlock,
+    UserMessage,
 )
 
 from trellis_studio.agent.prompt import render as render_prompt
@@ -32,6 +36,7 @@ from trellis_studio.agent.runtime import (
     FailureKind,
     Interrupted,
     ReplyEvent,
+    ReplyProgress,
     ReplyRequest,
     SessionStarted,
     TextDelta,
@@ -123,6 +128,35 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: s
     )
 
 
+def activity(message: object) -> list[ReplyProgress]:
+    """Use the SDK's observed boundaries, including non-streaming tool calls."""
+    updates: list[ReplyProgress] = []
+    if isinstance(message, StreamEvent) and message.event.get("type") == "message_start":
+        updates.append(ReplyProgress("response", "Model response started"))
+    elif isinstance(message, AssistantMessage):
+        for block in message.content:
+            if isinstance(block, ToolUseBlock):
+                allowed = block.name in ALLOWED_TOOLS or block.name in {
+                    "mcp__comfyui__node_info",
+                    "mcp__comfyui__list_local_models",
+                }
+                name = block.name.rsplit("__", 1)[-1] if allowed else "unavailable tool"
+                updates.append(ReplyProgress("tool", f"Studio requested {name}"))
+    elif isinstance(message, UserMessage) and isinstance(message.content, list):
+        for result in message.content:
+            if isinstance(result, ToolResultBlock):
+                label = "Tool reported an error" if result.is_error else "Tool returned"
+                updates.append(ReplyProgress("tool_result", label))
+    elif isinstance(message, ResultMessage):
+        parts = [f"Studio SDK · {message.duration_ms} ms"]
+        for key in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+            count = (message.usage or {}).get(key)
+            if type(count) is int:
+                parts.append(f"{count} {key.replace('_', ' ')}")
+        updates.append(ReplyProgress("usage", " · ".join(parts)))
+    return updates
+
+
 def map_message(message: object) -> ReplyEvent | None:
     """Translate one SDK stream message into a reply event, or None when it carries nothing Trellis needs."""
     if isinstance(message, StreamEvent):
@@ -202,9 +236,17 @@ class ClaudeReply:
             await client.connect()
             self._client = client
             await client.query(render_query(self._request))
+            yield ReplyProgress("request", "Studio request sent · awaiting response")
             if self._interrupt_requested:
                 await client.interrupt()
             async for message in client.receive_response():
+                try:
+                    updates = activity(message)
+                except Exception as exc:
+                    logger.warning("Unavailable SDK activity (%s)", type(exc).__name__)
+                else:
+                    for update in updates:
+                        yield update
                 event = map_message(message)
                 if event is None:
                     continue

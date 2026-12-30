@@ -10,6 +10,7 @@ from filelock import FileLock
 from loam.client import Client, Refused
 from loam.reader import Reader
 
+from trellis_studio.activity import Feed
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments
@@ -33,6 +34,7 @@ class Studio:
         private.mkdir(exist_ok=True)
         self.lock = FileLock(private / "studio.lock", thread_local=False)
         self.lock.acquire(timeout=0)
+        self.feed = Feed()
         self.client = client
         self.agent = agent
         self.searches = Searches(self.root, command)
@@ -89,11 +91,13 @@ class Studio:
                 self.agent,
                 lambda: StudioOperations(tab, state, save, self.read),
                 branch=tab,
+                feed=self.feed,
             )
         return self.threads[tab]
 
     async def close(self) -> None:
         self.closed = True
+        await self.feed.close()
         await self.searches.close()
         for thread in self.threads.values():
             await thread.close()
@@ -146,7 +150,7 @@ class Studio:
             if tab["id"] == self.tabs.active:
                 tab["thread"] = thread
         state.update(
-            project=dict(project, path=self.project),
+            project=dict(project, path=self.project, activity_scope=self.feed.scope),
             workspaces=workspaces,
             changes=changes,
             tabs=tabs,

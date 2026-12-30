@@ -18,6 +18,7 @@ from typing import Annotated, Any, BinaryIO, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, TypeAdapter, ValidationError
 
+from trellis_studio.activity import Feed
 from trellis_studio.agent.operations import NoOperations, ReplyOperations
 from trellis_studio.agent.runtime import (
     AgentReply,
@@ -29,6 +30,7 @@ from trellis_studio.agent.runtime import (
     PriorAgentReply,
     PriorOperatorMessage,
     PriorTurn,
+    ReplyProgress,
     ReplyRequest,
     SessionStarted,
     TextDelta,
@@ -381,7 +383,9 @@ class Thread:
         operations: Callable[[], ReplyOperations] | None = None,
         *,
         branch: str,
+        feed: Feed | None = None,
     ) -> None:
+        self._feed = feed
         self._thread_id = directory.name
         self._branch = branch
         self._directory = directory
@@ -451,6 +455,8 @@ class Thread:
             live.task = asyncio.create_task(self._run(reply_id, request, live))
             live.task.add_done_callback(lambda task: self._released(reply_id, task))
             self._live[reply_id] = live
+            if self._feed:
+                self._feed.reply(self._branch, reply_id, "accepted", "Studio reply started")
         logger.info("Message accepted: thread %s, message %s, reply %s", self._thread_id, message_id, reply_id)
         return MessageAccepted(message_id=message_id, reply_id=reply_id)
 
@@ -467,6 +473,8 @@ class Thread:
             if not requested:
                 await self._write(StopRequested(reply_id=reply_id))
                 live.stop_requested = True
+                if self._feed:
+                    self._feed.reply(self._branch, reply_id, "stopping", "Stopping Studio reply")
             reply = live.reply
         if not requested:
             logger.info("Stop requested: reply %s", reply_id)
@@ -602,6 +610,9 @@ class Thread:
         async with self._lock:
             await self._write(end, durable=True)
             self._live.pop(end.reply_id, None)
+            if self._feed:
+                outcome = "stopped" if isinstance(end, ReplyInterrupted) else end.kind.removeprefix("reply_")
+                self._feed.reply(self._branch, end.reply_id, outcome, f"Studio reply {outcome}")
 
     async def _run(self, reply_id: str, request: ReplyRequest, live: _LiveReply) -> None:
         started = time.monotonic()
@@ -634,6 +645,9 @@ class Thread:
             except Exception as error:
                 return self._runtime_failed(reply_id, error)
             match event:
+                case ReplyProgress(kind=activity, label=label):
+                    if self._feed:
+                        self._feed.reply(self._branch, reply_id, activity, label, "detail")
                 case SessionStarted():
                     await self._establish_session()
                 case TextDelta(text=text):
@@ -670,7 +684,8 @@ class Thread:
 
     def _released(self, reply_id: str, task: asyncio.Task[None]) -> None:
         """Observe how a reply task ended. Only a failure to record can fail it, and the reply is then partial."""
-        self._live.pop(reply_id, None)
+        if self._live.pop(reply_id, None) and self._feed:
+            self._feed.reply(self._branch, reply_id, "interrupted", "Studio reply interrupted")
         if task.cancelled():
             logger.info("Reply %s was cancelled without an end record", reply_id)
         elif (error := task.exception()) is not None:
