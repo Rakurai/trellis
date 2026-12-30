@@ -15,15 +15,23 @@ export function messagesFor(errors: FieldError[], prefix: string): string[] {
 /** TextField props showing the errors under a field prefix. */
 export function problem(errors: FieldError[], prefix: string) {
   const found = messagesFor(errors, prefix);
-  return { error: found.length > 0, helperText: found.length > 0 ? found.join(" ") : undefined };
+  return { "data-field":prefix, error: found.length > 0, helperText: found.length > 0 ? found.join(" ") : undefined };
 }
 
-export function Section({ title, children, note }: { title: string; children: React.ReactNode; note?: string }) {
+export function Section({ title, children, note, field, summary }: { field?:string; summary?:string; title: string; children: React.ReactNode; note?: string }) {
   return (
-    <Box component="section" aria-label={title} sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
-      <Typography sx={sectionLabel}>{title}</Typography>
-      {note && <Typography sx={quiet}>{note}</Typography>}
-      {children}
+    <Box component="section" data-field={field} aria-label={title} sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
+      {summary ? <Box component="details" open>
+        <Box component="summary" sx={{...sectionLabel,cursor:"pointer"}}>{title} · {summary}</Box>
+        <Box sx={{display:"flex",flexDirection:"column",gap:1.25,mt:1}}>
+          {note && <Typography sx={quiet}>{note}</Typography>}
+          {children}
+        </Box>
+      </Box> : <>
+        <Typography sx={sectionLabel}>{title}</Typography>
+        {note && <Typography sx={quiet}>{note}</Typography>}
+        {children}
+      </>}
     </Box>
   );
 }
@@ -96,7 +104,7 @@ export function PatchEditor({ edits, artifact, project, disabled, errors, onChan
     onInvalid(false);
   };
   return (
-    <Section title="Edits" note="An ordered RFC 6902 JSON Patch applied to the parent workflow (API JSON).">
+    <Section field="source.edits" title="Edits" note="An ordered RFC 6902 JSON Patch applied to the parent workflow (API JSON).">
       <TextField
         label="JSON Patch"
         multiline
@@ -214,7 +222,7 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
   };
   const orphans = messagesFor(errors, prefix).filter((message) => !names.some((key) => messagesFor(errors, `${prefix}.${key}`).includes(message)));
   return (
-    <Section title={title} note={note}>
+    <Section field={prefix} title={title} note={note} summary={names.length ? names.join(", ") : "None"}>
       <input
         ref={picker}
         type="file"
@@ -229,7 +237,7 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
       {names.map((key) => {
         const paths = refPaths(inputs[key]);
         return (
-          <Box key={key} sx={{ display: "flex", flexDirection: "column", gap: 0.75, p: 1, border: 1, borderColor: "divider", borderRadius: 1 }}>
+          <Box key={key} data-field={prefix+"."+key} sx={{ display: "flex", flexDirection: "column", gap: 0.75, p: 1, border: 1, borderColor: "divider", borderRadius: 1 }}>
             <Typography sx={{ fontWeight: 600 }}>{key}</Typography>
             {paths.map((path, at) => (
               <Box key={at} sx={{ display: "flex", gap: 1, alignItems: "center" }}>

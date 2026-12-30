@@ -69,7 +69,7 @@ afterEach(() => {
 it("keeps typing unsaved when a save is refused and does not approve it", async () => {
   const refusal = new StudioFailure([{ field: "summary", message: "Too long" }]);
   const saveDraft = vi.fn(async (): Promise<Ack> => Promise.reject(refusal));
-  const { act } = setup(draftOf(), saveDraft);
+  const { act } = setup(draftOf({source:{kind:"instruction",instruction:"Add a kite"}}), saveDraft);
   fireEvent.change(summary(),{target:{value:"x"}});
   await settleTimers();
   expect(screen.getByRole("status")).toHaveTextContent("Not saved");
@@ -83,7 +83,7 @@ it("keeps typing unsaved when a save is refused and does not approve it", async 
 
 it("approves the complete visible draft only after every delayed save is acknowledged", async () => {
   const { calls, saveDraft } = pendingSaves();
-  const { act } = setup(draftOf(), saveDraft);
+  const { act } = setup(draftOf({source:{kind:"instruction",instruction:"Add a kite"}}), saveDraft);
   fireEvent.change(summary(),{target:{value:"a"}});
   await settleTimers();
   fireEvent.change(summary(),{target:{value:"ab"}});

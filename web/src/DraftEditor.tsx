@@ -2,10 +2,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Chip, FormControlLabel, MenuItem, Switch, TextField, Typography } from "@mui/material";
 import type { Draft, FieldError, Schema, StudioProps, Tab } from "./studio";
 import { fieldsOf, fileUrl, upload } from "./studio";
-import { InputsEditor, PatchEditor, Section, asList, asRecord, blankInputs, messagesFor, problem, str } from "./EditFields";
+import {
+  InputsEditor,
+  PatchEditor,
+  Section,
+  asList,
+  asRecord,
+  blankInputs,
+  messagesFor,
+  problem,
+  str,
+} from "./EditFields";
 import { RubricEditor } from "./RubricEditor";
 import { changeLabel } from "./TabSidebar";
 import { SeedEditor } from "./SeedEditor";
+import { stable } from "./RunEvidence";
+import { stringifyExact } from "./numbers";
+import { ScalarEditor } from "./ScalarEditor";
+import { ApprovalReview, LockPanel, fixedRandomness, type Summary } from "./DraftReview";
 import { mono, panel, quiet } from "./theme";
 
 /** Quiet time after the last keystroke before a draft is saved. */
@@ -32,13 +46,34 @@ const SAVE_LABEL: Record<SaveState, string> = { saved: "Saved", saving: "Saving�
 type Settle = () => Promise<boolean>;
 type Registry = { register?: (settle: Settle | null) => void };
 export function DraftEditor({ state, act, busy, tab, saveDraft, register }: StudioProps & Registry & { tab: Tab }) {
-  if(!tab.draft)return null;
-  return <Editor key={tab.draft.draft_id} initial={tab.draft} state={state} act={act} busy={busy} tab={tab} saveDraft={saveDraft} register={register}/>;
+  if (!tab.draft) return null;
+  return (
+    <Editor
+      key={tab.draft.draft_id}
+      initial={tab.draft}
+      state={state}
+      act={act}
+      busy={busy}
+      tab={tab}
+      saveDraft={saveDraft}
+      register={register}
+    />
+  );
 }
-function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Registry & {tab:Tab;initial:Draft}){
+function Editor({
+  state,
+  act,
+  busy,
+  tab,
+  saveDraft,
+  initial,
+  register,
+}: StudioProps & Registry & { tab: Tab; initial: Draft }) {
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<FieldError[]>([]);
-  const [patchInvalid, setPatchInvalid] = useState(false);
+  const [invalidScalar, setInvalidScalar] = useState<string | null>(null);
+  const [invalidJson, setPatchInvalid] = useState(false);
+  const patchInvalid = invalidJson || !!invalidScalar;
   const [working, setWorking] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [uploadFailure, setUploadFailure] = useState<string | null>(null);
@@ -50,9 +85,16 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const sourceUpload = useRef(0);
-  useEffect(() => () => { sourceUpload.current++; }, [state.project?.path]);
+  useEffect(
+    () => () => {
+      sourceUpload.current++;
+    },
+    [state.project?.path],
+  );
   const save = useRef(saveDraft);
-  useEffect(()=>{save.current=saveDraft;},[saveDraft]);
+  useEffect(() => {
+    save.current = saveDraft;
+  }, [saveDraft]);
   const tabId = tab.id;
 
   /** Saves until nothing typed is unsaved. Saves run one at a time, each carrying the revision the last one earned. */
@@ -87,7 +129,9 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
     return run;
   }, [tabId]);
   const settleRef = useRef(settle);
-  useEffect(()=>{settleRef.current=settle;},[settle]);
+  useEffect(() => {
+    settleRef.current = settle;
+  }, [settle]);
 
   // Adopt a draft changed elsewhere (refresh, review, agent) only when it is newer than what is shown.
   useEffect(() => {
@@ -105,12 +149,13 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
     draftRef.current = incoming;
     setDraft(incoming);
     setPatchInvalid(false);
+    setInvalidScalar(null);
     setSaveState("saved");
   }, [tab.draft, saveState]);
 
   // Let the workspace settle this draft before it navigates away.
   useEffect(() => {
-    register?.(() => patchInvalid ? Promise.resolve(false) : settleRef.current());
+    register?.(() => (patchInvalid ? Promise.resolve(false) : settleRef.current()));
     return () => register?.(null);
   }, [patchInvalid, register]);
 
@@ -140,6 +185,9 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
 
   const update = (patch: Partial<Draft>) => {
     const next: Draft = { ...draftRef.current, ...patch };
+    // Fully fixed randomness is one draw; a locked draft shows and sends that.
+    if (next.execution && fixedRandomness(next.controls) && Number(next.execution.count) !== 1)
+      next.execution = { ...next.execution, count: 1 };
     draftRef.current = next;
     dirty.current = true;
     setDraft(next);
@@ -153,11 +201,51 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
     if (next === "instruction") base.instruction = str(source.instruction);
     if (next === "edits") base.edits = Array.isArray(source.edits) ? source.edits : [];
     if (next === "import" || next === "candidate") base.handle = review?.handle ?? source.handle ?? null;
-    const patch: Partial<Draft> = { source: base, ...(next === "import" ? { parent: null, references: [], execution: null } : {}) };
+    const patch: Partial<Draft> = {
+      source: base,
+      ...(next === "import" ? { parent: null, references: [], execution: null } : {}),
+    };
     if (next === "candidate" && !draftRef.current.execution) patch.execution = { ...DEFAULT_EXECUTION };
     update(patch);
   };
-  const setExecution = (patch: Partial<Execution>) => update({ execution: { ...DEFAULT_EXECUTION, ...draftRef.current.execution, ...patch } });
+  const setExecution = (patch: Partial<Execution>) =>
+    update({ execution: { ...DEFAULT_EXECUTION, ...draftRef.current.execution, ...patch } });
+  const lock = draft.lock ?? null;
+  // The lock is a record: restoring changes the draft's inputs, overrides, randomness and draws, never the lock.
+  const restoreInputs = () => {
+    if (!lock) return;
+    const holdsExecution = draftRef.current.execution;
+    update({
+      inputs: { ...lock.prior_inputs },
+      ...(holdsExecution
+        ? { execution: { ...DEFAULT_EXECUTION, ...draftRef.current.execution, inputs: { ...lock.prior_overrides } } }
+        : {}),
+    });
+  };
+  const restoreRandomness = () => {
+    if (lock)
+      update({
+        controls: lock.prior_controls,
+        execution: draftRef.current.execution ? { ...draftRef.current.execution, count: lock.prior_count } : null,
+      });
+  };
+  // Ordinary continuations protect what the parent was judged by, unless this restores a request or splits from here with nothing to inherit.
+  const emptySplit = tab.basis === parent && !tab.external && !tab.entries?.length;
+  const effective = parentChange?.evaluation?.effective ?? parentChange?.rubric;
+  const retried = draft.retry_of ? state.changes.find((change) => change.id === draft.retry_of)?.rubric : undefined;
+  const inherited = emptySplit
+    ? undefined
+    : !draft.retry_of
+      ? effective
+      : retried && {
+          questions: effective?.questions?.filter((q) => retried.questions?.some((old) => stable(old) === stable(q))),
+          summaries: effective?.summaries?.filter((s) => retried.summaries?.some((old) => stable(old) === stable(s))),
+        };
+  const missingQuestions =
+    inherited?.questions?.filter((q) => !draft.rubric?.questions?.some((item) => item.id === q.id)) ?? [];
+  const missingSummaries =
+    inherited?.summaries?.filter((s) => !draft.rubric?.summaries?.some((item) => item.id === s.id)) ?? [];
+  const missingCriteria = missingQuestions.length + missingSummaries.length > 0;
 
   const run = async (work: () => Promise<void>) => {
     setWorking(true);
@@ -179,11 +267,15 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
       await act("prepare", {
         tab: tabId,
         path,
-        ...(refresh ? { draft_id: saved.draft_id, revision: saved.revision } : typeof saved.workspace === "string" ? { workspace: saved.workspace } : {}),
+        ...(refresh
+          ? { draft_id: saved.draft_id, revision: saved.revision }
+          : typeof saved.workspace === "string"
+            ? { workspace: saved.workspace }
+            : {}),
       });
     });
 
-  const proposed = review?.controls ?? {};
+  const proposed = review?.controls ?? parentChange?.effective_controls ?? {};
   const diff = asList(review?.diff).map(asRecord);
   const issues = review?.unresolved ?? [];
   const handled = review !== null && typeof review.handle === "string" && review.handle !== "";
@@ -193,8 +285,8 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
   const pendingPolicies = new Set<string>();
   const unresolved = issues.filter((issue) => {
     const index = /^controls\.randomness\.(\d+)\.policy$/.exec(issue.field)?.[1];
-    if(issue.field.startsWith("inputs.")){
-      const value=draft.inputs?.[issue.field.slice(7)];
+    if (issue.field.startsWith("inputs.")) {
+      const value = draft.inputs?.[issue.field.slice(7)];
       return !str(asRecord(value).path).trim();
     }
     if (index === undefined) return true;
@@ -205,13 +297,90 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
     return true;
   });
   const warnings = review?.warnings ?? [];
-  const sourceChanged = Boolean(review && draft.reviewed_source && asRecord(draft.reviewed_source).path !== sourcePath && (asRecord(draft.reviewed_source).path || sourcePath));
-  const missing = [...blankInputs(draft.inputs ?? {}, "inputs"), ...(execution !== null && kind !== "import" ? blankInputs(execution.inputs ?? {}, "execution.inputs") : [])];
+  const sourceChanged = Boolean(
+    review &&
+    draft.reviewed_source &&
+    asRecord(draft.reviewed_source).path !== sourcePath &&
+    (asRecord(draft.reviewed_source).path || sourcePath),
+  );
+  const missing = [
+    ...blankInputs(draft.inputs ?? {}, "inputs"),
+    ...(execution !== null && kind !== "import" ? blankInputs(execution.inputs ?? {}, "execution.inputs") : []),
+  ];
   const shown = [...errors, ...missing];
   // A published candidate always runs fresh against the reviewed rubric.
   const candidate = kind === "candidate";
   const candidateReady = !candidate || (execution !== null && execution.scoring === "original");
-  const canApprove = candidateReady && !sourceChanged && !locked && !patchInvalid && missing.length === 0 && (!handleNeeded || handled) && unresolved.length === 0;
+  const evaluationWarning = draft.retry_of ? null : parentChange?.evaluation?.warning;
+  const needsSource = kind === "edits" ? !source.edits?.length : kind === "instruction" && !source.instruction?.trim();
+  const canApprove =
+    !missingCriteria &&
+    !needsSource &&
+    !evaluationWarning &&
+    candidateReady &&
+    !sourceChanged &&
+    !locked &&
+    !patchInvalid &&
+    missing.length === 0 &&
+    (!handleNeeded || handled) &&
+    unresolved.length === 0;
+
+  const draws = execution !== null && kind !== "import" ? Math.max(1, Number(execution.count) || 1) : 0;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const scoring =
+    draws === 0
+      ? "Nothing is run or scored"
+      : execution?.scoring === "original"
+        ? "Original rubric"
+        : execution?.scoring === "none"
+          ? "No scoring"
+          : `Custom rubric, ${plural(asList(asRecord(execution?.scoring).questions).length, "question")}`;
+  const invalid: FieldError[] = [...unresolved, ...shown];
+  const addProblem = (field: string, message: string) => invalid.push({ field, message });
+  if (missingCriteria) addProblem("rubric", "Include the newly approved criteria or open a new branch.");
+  if (invalidScalar) addProblem("scalar", "Correct or revert the exact value at " + invalidScalar);
+  if (invalidJson) addProblem("source.edits", "The JSON Patch is not valid JSON yet.");
+  if (needsSource) {
+    if (kind === "edits") addProblem("source.edits", "Make an exact edit.");
+    else addProblem("source.instruction", "Describe your change.");
+  }
+  if (sourceChanged) addProblem("source", "Refresh to review the new source before approval.");
+  if (handleNeeded && !handled) addProblem("source", "The source has no usable capture.");
+  if (!candidateReady) addProblem("execution", "A candidate must be scored with the reviewed rubric.");
+
+  const summary: Summary = {
+    basis: parent ? `${basis} · ${parent}` : "No parent",
+    source: KINDS.find(([id]) => id === kind)?.[1] ?? kind,
+    locked: lock ? [lock.sample, lock.run, lock.output].join(" · ") : "",
+    settings: stringifyExact({
+      inputs: { ...draft.inputs, ...execution?.inputs },
+      randomness: draft.controls?.randomness,
+    }),
+    changes:
+      kind === "edits"
+        ? stringifyExact(source.edits)
+        : handleNeeded
+          ? plural(diff.length, "file difference")
+          : str(source.instruction).trim() || "No instruction yet",
+    samples: draws === 0 ? "None" : `${plural(draws, "draw")}${fixedRandomness(draft.controls) ? ", fixed" : ""}`,
+    scoring: `${scoring}; rubric of ${plural(asList(draft.rubric?.questions).length, "question")}`,
+    consequence:
+      kind === "import"
+        ? "Approval captures the import without running it"
+        : draws > 0
+          ? `Approval builds from ${basis} and runs ${plural(draws, "draw")}`
+          : `Approval builds from ${basis} without running`,
+    invalid,
+    warnings: [...new Set([...warnings, ...(evaluationWarning ? [evaluationWarning] : [])])],
+  };
+  const approveLabel =
+    kind === "import"
+      ? "Approve import"
+      : candidate
+        ? "Approve & publish"
+        : draws > 0
+          ? `Approve & run ${draws}`
+          : "Approve & build";
 
   const submit = () =>
     run(async () => {
@@ -221,6 +390,16 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
       }
       if (!(await settle())) return;
       await act("submit", { tab: tabId, draft: draftRef.current });
+    });
+  const fork = () =>
+    run(async () => {
+      if (patchInvalid) {
+        setErrors([{ field: "source.edits", message: "The JSON Patch is not valid JSON yet." }]);
+        return;
+      }
+      if (!(await settle())) return;
+      const saved = draftRef.current;
+      await act("fork_draft", { tab: tabId, draft_id: saved.draft_id, revision: saved.revision });
     });
   const cancel = () =>
     run(async () => {
@@ -242,8 +421,22 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
 
   // Field errors appear beside their field; only the rest get a banner.
   const inline = (field: string): boolean => {
-    const under = (prefix: string) => field === prefix || field.startsWith(`${prefix}.`) || field.startsWith(`${prefix}[`);
-    if (["parent", "context", "summary", "controls", "rubric", "inputs", "execution.count", "execution.scoring", "execution.inputs"].some(under)) return true;
+    const under = (prefix: string) =>
+      field === prefix || field.startsWith(`${prefix}.`) || field.startsWith(`${prefix}[`);
+    if (
+      [
+        "parent",
+        "context",
+        "summary",
+        "controls",
+        "rubric",
+        "inputs",
+        "execution.count",
+        "execution.scoring",
+        "execution.inputs",
+      ].some(under)
+    )
+      return true;
     if (kind !== "import" && under("references")) return true;
     if (kind === "instruction") return under("source.instruction");
     if (kind === "edits") return under("source.edits");
@@ -253,7 +446,12 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
   const banner = shown.filter((each) => !inline(each.field));
 
   return (
-    <Box component="form" aria-label="Draft" onSubmit={(event) => event.preventDefault()} sx={{ ...panel, display: "flex", flexDirection: "column", gap: 2.5 }}>
+    <Box
+      component="form"
+      aria-label="Draft"
+      onSubmit={(event) => event.preventDefault()}
+      sx={{ ...panel, display: "flex", flexDirection: "column", gap: 2.5 }}
+    >
       <input
         ref={picker}
         type="file"
@@ -268,13 +466,22 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
             const uploaded = await upload(file, project);
             if (request === sourceUpload.current) await prepare(uploaded.path);
           } catch (error) {
-            if (request === sourceUpload.current) setUploadFailure(error instanceof Error ? error.message : "Upload failed.");
+            if (request === sourceUpload.current)
+              setUploadFailure(error instanceof Error ? error.message : "Upload failed.");
           }
         }}
       />
 
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-        <TextField select size="small" label="Source" value={kind} disabled={locked || handleNeeded || patchInvalid} onChange={(event) => setKind(event.target.value)} sx={{ width: 190 }}>
+        <TextField
+          select
+          size="small"
+          label="Source"
+          value={kind}
+          disabled={locked || handleNeeded || patchInvalid}
+          onChange={(event) => setKind(event.target.value)}
+          sx={{ width: 190 }}
+        >
           {KINDS.filter(([id]) => id === kind || id === "instruction" || id === "edits").map(([value, label]) => (
             <MenuItem key={value} value={value}>
               {label}
@@ -282,15 +489,23 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
           ))}
         </TextField>
         <Chip size="small" variant="outlined" label={parent ? `Based on ${basis} · ${parent}` : "No parent"} />
-        {typeof draft.retry_of === "string" && <Chip size="small" variant="outlined" label={`Retry of ${draft.retry_of}`} />}
-        {typeof draft.workspace === "string" && <Chip size="small" variant="outlined" label={`Workspace ${draft.workspace}`} />}
-        {typeof draft.limits?.seconds==="number" && <Chip size="small" label={`${draft.limits.seconds} s timeout`}/>}
+        {typeof draft.retry_of === "string" && (
+          <Chip size="small" variant="outlined" label={`Retry of ${draft.retry_of}`} />
+        )}
+        {typeof draft.workspace === "string" && (
+          <Chip size="small" variant="outlined" label={`Workspace ${draft.workspace}`} />
+        )}
+        {typeof draft.limits?.seconds === "number" && <Chip size="small" label={`${draft.limits.seconds} s timeout`} />}
         {tab.pending && <Typography sx={quiet}>{tab.pending}</Typography>}
         <Typography role="status" sx={quiet}>
           {SAVE_LABEL[saveState]}
         </Typography>
       </Box>
-      {parent && <Typography sx={quiet}>The parent is fixed for this draft. Start another draft to build on a different change.</Typography>}
+      {parent && (
+        <Typography sx={quiet}>
+          The parent is fixed for this draft. Start another draft to build on a different change.
+        </Typography>
+      )}
       {messagesFor(shown, "parent").map((message) => (
         <Typography key={message} color="error" variant="caption">
           {message}
@@ -309,10 +524,38 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
         />
       )}
 
-      {kind === "edits" && <PatchEditor edits={source.edits} artifact={parentArtifact} project={project} disabled={locked} errors={shown} onChange={(edits) => updateSource({ edits })} onInvalid={setPatchInvalid} />}
+      {kind === "edits" && (
+        <ScalarEditor
+          project={project}
+          change={parent}
+          edits={source.edits}
+          invalid={invalidScalar}
+          onInvalid={setInvalidScalar}
+          disabled={locked || invalidJson}
+          onChange={(edits) => updateSource({ edits })}
+        />
+      )}
+      {kind === "edits" && (
+        <PatchEditor
+          edits={source.edits}
+          artifact={parentArtifact}
+          project={project}
+          disabled={locked || !!invalidScalar}
+          errors={shown}
+          onChange={(edits) => updateSource({ edits })}
+          onInvalid={setPatchInvalid}
+        />
+      )}
 
       {handleNeeded && (
-        <Section title={kind === "import" ? "Import" : "Candidate"} note={kind === "import" ? "A saved workflow captured for review. An import never executes." : "A reviewed workflow published with a fresh execution."}>
+        <Section
+          title={kind === "import" ? "Import" : "Candidate"}
+          note={
+            kind === "import"
+              ? "A saved workflow captured for review. An import never executes."
+              : "A reviewed workflow published with a fresh execution."
+          }
+        >
           <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
             <TextField
               size="small"
@@ -320,39 +563,68 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
               value={sourcePath}
               disabled={locked}
               {...problem(shown, "source")}
-              onChange={(event) => { sourceUpload.current++; update({ prepare_source: { path: event.target.value } }); }}
+              onChange={(event) => {
+                sourceUpload.current++;
+                update({ prepare_source: { path: event.target.value } });
+              }}
               sx={{ flex: 1, minWidth: 260 }}
               slotProps={{ htmlInput: { style: { ...mono } } }}
             />
             <Button variant="outlined" color="inherit" disabled={locked} onClick={() => picker.current?.click()}>
               Upload file
             </Button>
-            <Button variant="outlined" color="inherit" disabled={locked || (sourcePath === "" && typeof prepareSource.submission_of !== "string")} onClick={() => { sourceUpload.current++; void prepare(sourcePath); }}>
+            <Button
+              variant="outlined"
+              color="inherit"
+              disabled={locked || (sourcePath === "" && typeof prepareSource.submission_of !== "string")}
+              onClick={() => {
+                sourceUpload.current++;
+                void prepare(sourcePath);
+              }}
+            >
               {review ? "Refresh review" : "Review"}
             </Button>
           </Box>
-          {typeof prepareSource.submission_of === "string" && <Typography sx={quiet}>{`From submission ${prepareSource.submission_of}`}</Typography>}
+          {typeof prepareSource.submission_of === "string" && (
+            <Typography sx={quiet}>{`From submission ${prepareSource.submission_of}`}</Typography>
+          )}
           {uploadFailure && (
             <Typography color="error" variant="caption">
               {uploadFailure}
             </Typography>
           )}
           {sourceChanged && <Alert severity="info">Refresh to review the new source before approval.</Alert>}
-          {!review && <Typography sx={quiet}>Nothing reviewed yet. Review captures the source; later edits to the file do not change it until you refresh.</Typography>}
+          {!review && (
+            <Typography sx={quiet}>
+              Nothing reviewed yet. Review captures the source; later edits to the file do not change it until you
+              refresh.
+            </Typography>
+          )}
         </Section>
       )}
 
       {review && (
-        <Section title="Review" note="What approval will publish, against the fixed parent. Refresh deliberately to capture the source again.">
+        <Section
+          title="Review"
+          note="What approval will publish, against the fixed parent. Refresh deliberately to capture the source again."
+        >
           {typeof review.artifact === "string" && (
             <Typography sx={quiet}>
               {"Captured "}
-              <Box component="a" href={fileUrl(review.artifact)} target="_blank" rel="noreferrer" sx={{ color: "primary.main", ...mono }}>
+              <Box
+                component="a"
+                href={fileUrl(review.artifact)}
+                target="_blank"
+                rel="noreferrer"
+                sx={{ color: "primary.main", ...mono }}
+              >
                 {review.artifact}
               </Box>
             </Typography>
           )}
-          {!handled && <Alert severity="warning">This review has no usable capture. Fix the problems below and refresh.</Alert>}
+          {!handled && (
+            <Alert severity="warning">This review has no usable capture. Fix the problems below and refresh.</Alert>
+          )}
           {unresolved.map((each) => (
             <Alert key={`${each.field}${each.message}`} severity="warning">{`${each.field}: ${each.message}`}</Alert>
           ))}
@@ -368,15 +640,33 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
               <Box key={index}>
                 <Typography sx={{ ...mono }}>{`${str(delta.action)} ${str(delta.path)}`}</Typography>
                 {typeof delta.patch === "string" && (
-                  <Box component="pre" sx={{ ...mono, m: 0, mt: 0.5, p: 1, maxHeight: 240, overflow: "auto", bgcolor: "background.default", borderRadius: 1 }}>
+                  <Box
+                    component="pre"
+                    sx={{
+                      ...mono,
+                      m: 0,
+                      mt: 0.5,
+                      p: 1,
+                      maxHeight: 240,
+                      overflow: "auto",
+                      bgcolor: "background.default",
+                      borderRadius: 1,
+                    }}
+                  >
                     {delta.patch}
                   </Box>
                 )}
               </Box>
             ))
           )}
-          {asList(review.companions).length > 0 && <Typography sx={quiet}>{`Companions: ${asList(review.companions).map((c) => `${str(asRecord(c).role)} ${str(asRecord(c).path)}`).join(", ")}`}</Typography>}
-          {Object.keys(asRecord(review.limitations)).length > 0 || asList(review.limitations).length > 0 ? <Typography sx={quiet}>{`Limitations: ${JSON.stringify(review.limitations)}`}</Typography> : null}
+          {asList(review.companions).length > 0 && (
+            <Typography sx={quiet}>{`Companions: ${asList(review.companions)
+              .map((c) => `${str(asRecord(c).role)} ${str(asRecord(c).path)}`)
+              .join(", ")}`}</Typography>
+          )}
+          {Object.keys(asRecord(review.limitations)).length > 0 || asList(review.limitations).length > 0 ? (
+            <Typography sx={quiet}>{`Limitations: ${JSON.stringify(review.limitations)}`}</Typography>
+          ) : null}
         </Section>
       )}
 
@@ -388,7 +678,11 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
           disabled={locked}
           value={asList(draft.references).map(String)}
           slotProps={{ select: { multiple: true } }}
-          onChange={(event) => update({ references: typeof event.target.value === "string" ? event.target.value.split(",") : event.target.value })}
+          onChange={(event) =>
+            update({
+              references: typeof event.target.value === "string" ? event.target.value.split(",") : event.target.value,
+            })
+          }
           {...problem(shown, "references")}
         >
           {state.changes
@@ -400,10 +694,53 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
             ))}
         </TextField>
       )}
-      <TextField label="Context" multiline minRows={2} value={str(draft.context)} disabled={locked} {...problem(shown, "context")} onChange={(event) => update({ context: event.target.value })} />
-      <TextField label="Summary" multiline value={str(draft.summary)} disabled={locked} {...problem(shown, "summary")} onChange={(event) => update({ summary: event.target.value })} />
+      <TextField
+        label="Context"
+        multiline
+        minRows={2}
+        value={str(draft.context)}
+        disabled={locked}
+        {...problem(shown, "context")}
+        onChange={(event) => update({ context: event.target.value })}
+      />
+      <TextField
+        label="Summary"
+        multiline
+        value={str(draft.summary)}
+        disabled={locked}
+        {...problem(shown, "summary")}
+        onChange={(event) => update({ summary: event.target.value })}
+      />
 
-      <InputsEditor title="Inputs" note="Material for construction." inputs={draft.inputs ?? {}} project={project} disabled={locked} errors={shown} prefix="inputs" onChange={(inputs) => update({ inputs })} />
+      {needsSource && (
+        <Typography sx={quiet}>
+          {kind === "instruction"
+            ? "Enter an instruction or choose Exact edits before approving."
+            : "Make at least one edit before approving."}
+        </Typography>
+      )}
+      {lock && (
+        <LockPanel
+          lock={lock}
+          inputs={draft.inputs ?? {}}
+          overrides={execution?.inputs ?? {}}
+          controls={draft.controls ?? {}}
+          disabled={locked}
+          onRestoreInputs={restoreInputs}
+          onRestoreRandomness={restoreRandomness}
+        />
+      )}
+
+      <InputsEditor
+        title="Inputs"
+        note="Material for construction."
+        inputs={draft.inputs ?? {}}
+        project={project}
+        disabled={locked}
+        errors={shown}
+        prefix="inputs"
+        onChange={(inputs) => update({ inputs })}
+      />
 
       <SeedEditor
         captured={handleNeeded}
@@ -412,18 +749,53 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
         proposed={proposed}
         disabled={locked}
         errors={shown}
-        onChange={(controls, path) => update({ controls, ...(path !== undefined ? { confirmed: { ...draftRef.current.confirmed, [path]: review?.handle ?? null } } : {}) })}
+        onChange={(controls, path) =>
+          update({
+            controls,
+            ...(path !== undefined
+              ? { confirmed: { ...draftRef.current.confirmed, [path]: review?.handle ?? null } }
+              : {}),
+          })
+        }
       />
 
       {candidate && execution === null && (
-        <Alert severity="warning" action={<Button color="inherit" size="small" disabled={locked} onClick={() => update({ execution: { ...DEFAULT_EXECUTION } })}>Execute fresh</Button>}>
+        <Alert
+          severity="warning"
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              disabled={locked}
+              onClick={() => update({ execution: { ...DEFAULT_EXECUTION } })}
+            >
+              Execute fresh
+            </Button>
+          }
+        >
           Publishing a candidate requires a fresh execution.
         </Alert>
       )}
-      <Section title="Execution" note={kind === "import" ? "An import never executes." : kind === "candidate" ? "Publication runs the candidate fresh." : undefined}>
+      <Section
+        field="execution"
+        title="Execution"
+        note={
+          kind === "import"
+            ? "An import never executes."
+            : kind === "candidate"
+              ? "Publication runs the candidate fresh."
+              : undefined
+        }
+      >
         <FormControlLabel
           label="Execute after construction"
-          control={<Switch checked={execution !== null && kind !== "import"} disabled={locked || kind === "import" || candidate} onChange={(event) => update({ execution: event.target.checked ? { ...DEFAULT_EXECUTION } : null })} />}
+          control={
+            <Switch
+              checked={execution !== null && kind !== "import"}
+              disabled={locked || kind === "import" || candidate}
+              onChange={(event) => update({ execution: event.target.checked ? { ...DEFAULT_EXECUTION } : null })}
+            />
+          }
         />
         {execution !== null && kind !== "import" && (
           <>
@@ -433,7 +805,7 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
                 type="number"
                 label="Draws"
                 value={typeof execution.count === "number" ? String(execution.count) : ""}
-                disabled={locked}
+                disabled={locked || Boolean(fixedRandomness(draft.controls))}
                 {...problem(shown, "execution.count")}
                 onChange={(event) => setExecution({ count: Math.max(1, Math.floor(Number(event.target.value) || 1)) })}
                 slotProps={{ htmlInput: { min: 1, step: 1 } }}
@@ -446,7 +818,9 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
                 value={typeof execution.scoring === "string" ? execution.scoring : "custom"}
                 disabled={locked || candidate}
                 {...(typeof execution.scoring === "string" ? problem(shown, "execution.scoring") : {})}
-                onChange={(event) => setExecution({ scoring: event.target.value === "custom" ? { ...EMPTY_RUBRIC } : event.target.value })}
+                onChange={(event) =>
+                  setExecution({ scoring: event.target.value === "custom" ? { ...EMPTY_RUBRIC } : event.target.value })
+                }
                 sx={{ width: 170 }}
               >
                 <MenuItem value="original">Original rubric</MenuItem>
@@ -455,26 +829,120 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
               </TextField>
             </Box>
             {candidate && execution.scoring !== "original" && (
-              <Alert severity="warning" action={<Button color="inherit" size="small" disabled={locked} onClick={() => setExecution({ scoring: "original" })}>Use reviewed rubric</Button>}>
+              <Alert
+                severity="warning"
+                action={
+                  <Button
+                    color="inherit"
+                    size="small"
+                    disabled={locked}
+                    onClick={() => setExecution({ scoring: "original" })}
+                  >
+                    Use reviewed rubric
+                  </Button>
+                }
+              >
                 A candidate must be scored with the reviewed rubric.
               </Alert>
             )}
             {typeof execution.scoring === "object" && (
-              <RubricEditor methods={state.description.methods} changes={state.changes} rubric={execution.scoring} prefix="execution.scoring" project={project} disabled={locked} errors={shown} onChange={(scoring) => setExecution({ scoring })} />
+              <RubricEditor
+                methods={state.description.methods}
+                changes={state.changes}
+                rubric={execution.scoring}
+                prefix="execution.scoring"
+                project={project}
+                disabled={locked}
+                errors={shown}
+                onChange={(scoring) => setExecution({ scoring })}
+              />
             )}
-            <InputsEditor title="Execution inputs" note="Data bound for each draw." inputs={execution.inputs ?? {}} project={project} disabled={locked} errors={shown} prefix="execution.inputs" onChange={(inputs) => setExecution({ inputs })} />
+            <InputsEditor
+              title="Execution inputs"
+              note="Data bound for each draw."
+              inputs={execution.inputs ?? {}}
+              project={project}
+              disabled={locked}
+              errors={shown}
+              prefix="execution.inputs"
+              onChange={(inputs) => setExecution({ inputs })}
+            />
           </>
         )}
       </Section>
 
-      <Section title="Rubric" note="Questions asked of the results and the summaries that reduce their answers.">
-        <RubricEditor methods={state.description.methods} changes={state.changes} rubric={draft.rubric ?? EMPTY_RUBRIC} project={project} disabled={locked} errors={shown} onChange={(rubric) => update({ rubric })} />
+      <Section
+        field="rubric"
+        summary={
+          plural(draft.rubric?.questions?.length ?? 0, "question") +
+          " · " +
+          (draft.rubric?.summaries?.length ?? 0) +
+          " summaries"
+        }
+        title="Rubric"
+        note="Questions asked of the results and the summaries that reduce their answers."
+      >
+        {missingCriteria && (
+          <Alert
+            severity="warning"
+            action={
+              <Button
+                disabled={locked}
+                onClick={() =>
+                  update({
+                    rubric: {
+                      questions: [...(draft.rubric?.questions ?? []), ...missingQuestions],
+                      summaries: [...(draft.rubric?.summaries ?? []), ...missingSummaries],
+                    },
+                  })
+                }
+              >
+                Include additions
+              </Button>
+            }
+          >
+            New evaluations were approved for this workflow. Include them or branch before approval.
+          </Alert>
+        )}
+        <RubricEditor
+          methods={state.description.methods}
+          changes={state.changes}
+          rubric={draft.rubric ?? EMPTY_RUBRIC}
+          inherited={inherited}
+          project={project}
+          disabled={locked}
+          errors={shown}
+          onChange={(rubric) => update({ rubric })}
+        />
+        {inherited && (
+          <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              disabled={locked || patchInvalid}
+              onClick={() => void fork()}
+            >
+              New branch from here
+            </Button>
+            <Typography sx={{ ...quiet, flex: 1, minWidth: 220 }}>
+              Questions and summaries inherited from {basis} are protected here.{" "}
+              {handled
+                ? "Move this captured draft to a new branch to edit inherited criteria."
+                : "Copy this draft to a new branch to edit inherited criteria."}
+            </Typography>
+          </Box>
+        )}
       </Section>
 
       <details>
         <summary>Review complete request, defaults and limits</summary>
         <Box component="pre" sx={{ ...mono, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-          {JSON.stringify({ request: draft, defaults: state.project?.defaults, limits: state.limits, adapter: state.description }, null, 2)}
+          {JSON.stringify(
+            { request: draft, defaults: state.project?.defaults, limits: state.limits, adapter: state.description },
+            null,
+            2,
+          )}
         </Box>
       </details>
       {banner.map((each) => (
@@ -483,16 +951,30 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
         </Alert>
       ))}
 
-      <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap", position: "sticky", bottom: 0,
-        bgcolor: "background.paper", borderTop: 1, borderColor: "divider", py: 1, zIndex: 2 }}>
-        <Typography variant="body2" sx={{flex:1, minWidth:120, overflowWrap:"anywhere"}}>
+      <Box
+        sx={{
+          display: "flex",
+          gap: 1,
+          alignItems: "center",
+          flexWrap: "wrap",
+          position: "sticky",
+          bottom: 0,
+          bgcolor: "background.paper",
+          borderTop: 1,
+          borderColor: "divider",
+          py: 1,
+          zIndex: 2,
+        }}
+      >
+        <ApprovalReview summary={summary} canApprove={canApprove} />
+        <Typography variant="body2" sx={{ flex: 1, minWidth: 120, overflowWrap: "anywhere" }}>
           {tab.title} · {parent ? `Based on ${basis}` : "No parent"} · {SAVE_LABEL[saveState]}
         </Typography>
         <Button color="inherit" disabled={busy || working} onClick={() => void cancel()}>
           Cancel
         </Button>
         <Button variant="contained" disabled={!canApprove} onClick={() => void submit()}>
-          Approve &amp; Go
+          {approveLabel}
         </Button>
       </Box>
     </Box>

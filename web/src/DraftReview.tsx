@@ -1,0 +1,209 @@
+import { useState } from "react";
+import { Alert, Box, Button, Chip, Typography } from "@mui/material";
+import { type FieldError, type Json, type Schema, fileUrl } from "./studio";
+import { Section, asList, asRecord, str } from "./EditFields";
+import { stable } from "./RunEvidence";
+import { mono, quiet } from "./theme";
+
+type Lock = Schema["SampleLock"];
+
+const names = (inputs: Json): string =>
+  Object.keys(inputs).length === 0
+    ? "none"
+    : Object.entries(inputs)
+        .map(
+          ([key, value]) =>
+            `${key}: ${(Array.isArray(value) ? value : [value]).map((each) => str(asRecord(each).path) || String(each)).join(", ")}`,
+        )
+        .join("; ");
+const seeds = (controls: Json): string =>
+  asList(controls.randomness)
+    .map(asRecord)
+    .map((row) => `${str(row.path)} ${str(row.policy)} from ${String(row.start)}`)
+    .join("; ") || "no randomness sources";
+
+/** True when every random source is fixed, which comfy-opt runs as one draw. */
+export const fixedRandomness = (controls: Json | undefined): boolean => {
+  const rows = asList(controls?.randomness).map(asRecord);
+  return rows.length > 0 && rows.every((row) => row.policy === "fixed");
+};
+
+/** The sample a draft was locked from. The lock itself never changes; each half of the draft can return to what it held before. */
+export function LockPanel({
+  lock,
+  inputs,
+  overrides,
+  controls,
+  disabled,
+  onRestoreInputs,
+  onRestoreRandomness,
+}: {
+  lock: Lock;
+  inputs: Json;
+  overrides: Json;
+  controls: Json;
+  disabled: boolean;
+  onRestoreInputs: () => void;
+  onRestoreRandomness: () => void;
+}) {
+  const inputsChanged = stable({ ...inputs, ...overrides }) !== stable(lock.inputs);
+  const controlsChanged = stable(controls) !== stable(lock.controls);
+  const state = (changed: boolean) => (
+    <Chip
+      size="small"
+      variant="outlined"
+      color={changed ? "warning" : "default"}
+      label={changed ? "Changed since lock" : "As locked"}
+    />
+  );
+  return (
+    <Section
+      title="Locked sample"
+      note="The inputs and randomness of one managed sample. Change either before approval; the lock stays recorded."
+    >
+      <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
+        <Box component="a" href={fileUrl(lock.path)} target="_blank" rel="noreferrer">
+          <Box
+            component="img"
+            src={fileUrl(lock.path)}
+            alt={`Locked sample ${lock.sample}`}
+            sx={{ maxWidth: 160, maxHeight: 160, objectFit: "contain", display: "block", borderRadius: 1 }}
+          />
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 220, display: "flex", flexDirection: "column", gap: 0.75 }}>
+          <Typography
+            sx={{ ...quiet, ...mono }}
+          >{`Sample ${lock.sample} · run ${lock.run} · ${lock.output}`}</Typography>
+          <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+            {state(inputsChanged)}
+            <Typography variant="body2">{`Inputs: ${names(lock.inputs)}`}</Typography>
+          </Box>
+          <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+            {state(controlsChanged)}
+            <Typography variant="body2">{`Randomness: ${seeds(lock.controls)}`}</Typography>
+          </Box>
+          {asList(lock.controls.frozen).length > 0 && (
+            <Typography sx={quiet}>{`Frozen values: ${JSON.stringify(lock.controls.frozen)}`}</Typography>
+          )}
+        </Box>
+      </Box>
+      <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+        <Button size="small" variant="outlined" color="inherit" disabled={disabled} onClick={onRestoreInputs}>
+          Restore earlier inputs
+        </Button>
+        <Button size="small" variant="outlined" color="inherit" disabled={disabled} onClick={onRestoreRandomness}>
+          Restore earlier randomness and draws
+        </Button>
+      </Box>
+      <Typography
+        sx={quiet}
+      >{`Earlier inputs: ${names({ ...lock.prior_inputs, ...lock.prior_overrides })}. Earlier randomness: ${seeds(lock.prior_controls)}, ${lock.prior_count} draw${lock.prior_count === 1 ? "" : "s"}.`}</Typography>
+      {fixedRandomness(controls) && (
+        <Typography sx={quiet}>
+          With every source fixed there is one draw. Set a source to random or increment to vary the results, and raise
+          the draws.
+        </Typography>
+      )}
+    </Section>
+  );
+}
+
+export type Summary = {
+  locked: string;
+  settings: string;
+  basis: string;
+  source: string;
+  changes: string;
+  samples: string;
+  scoring: string;
+  consequence: string;
+  invalid: FieldError[];
+  warnings: string[];
+};
+
+/** Focus the most specific visible editor for a dotted service objection. */
+function jump(button: HTMLElement, field: string) {
+  const form = button.closest("form");
+  if (!form) return;
+  const matches = Array.from(form.querySelectorAll<HTMLElement>("[data-field]")).filter((element) => {
+    const name = element.dataset.field;
+    return name && (name === field || field.startsWith(name + "."));
+  });
+  const target = matches.sort((a, b) => (b.dataset.field?.length ?? 0) - (a.dataset.field?.length ?? 0))[0];
+  if (!target) return;
+  for (const panel of form.querySelectorAll("details")) {
+    if (panel.contains(button)) panel.open = false;
+    else if (panel.contains(target) || target.contains(panel)) panel.open = true;
+  }
+  const control =
+    target.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)') ??
+    target.querySelector<HTMLElement>(
+      "textarea:enabled,input:enabled:not([type=hidden]),[role=combobox],button:enabled",
+    );
+  control?.focus();
+  (control ?? target).scrollIntoView?.({ block: "center" });
+}
+
+/** What approval will do, in one place that stays within reach beside the approval button. */
+export function ApprovalReview({ summary, canApprove }: { summary: Summary; canApprove: boolean }) {
+  const rows: [string, string][] = [
+    ["Basis", summary.basis],
+    ["Source", summary.source],
+    ["Changes", summary.changes],
+    ["Sample lock", summary.locked || "None"],
+    ["Settings", summary.settings],
+    ["Samples", summary.samples],
+    ["Scoring", summary.scoring],
+  ];
+  const [open, setOpen] = useState(false);
+  return (
+    <Box
+      component="details"
+      aria-label="Review before approval"
+      onToggle={(event: React.SyntheticEvent<HTMLDetailsElement>) => setOpen(event.currentTarget.open)}
+      sx={{ width: "100%", maxHeight: "40vh", overflow: "auto" }}
+    >
+      <Box component="summary" sx={{ cursor: "pointer" }}>
+        {canApprove && !summary.invalid.length
+          ? "Ready"
+          : !summary.invalid.length
+            ? "Not ready"
+            : `Not ready · ${summary.invalid.length} to fix`}
+        {summary.warnings.length > 0
+          ? ` · ${summary.warnings.length} warning${summary.warnings.length === 1 ? "" : "s"}`
+          : ""}{" "}
+        · {summary.consequence}
+      </Box>
+      {open && (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, mt: 0.5 }}>
+          {rows.map(([label, value]) => (
+            <Typography key={label} variant="body2" sx={{ overflowWrap: "anywhere" }}>
+              <strong>{label}</strong> {value}
+            </Typography>
+          ))}
+          {summary.invalid.map(({ field, message }) => (
+            <Alert
+              key={field + message}
+              severity="error"
+              sx={{ py: 0 }}
+              action={
+                /^(source|inputs|summary|context|references|controls|execution|scalar|rubric)(\.|$)/.test(field) && (
+                  <Button size="small" onClick={(event) => jump(event.currentTarget, field)}>
+                    Go to field
+                  </Button>
+                )
+              }
+            >
+              {field} · {message}
+            </Alert>
+          ))}
+          {summary.warnings.map((message) => (
+            <Alert key={message} severity="warning" sx={{ py: 0 }}>
+              {message}
+            </Alert>
+          ))}
+        </Box>
+      )}
+    </Box>
+  );
+}

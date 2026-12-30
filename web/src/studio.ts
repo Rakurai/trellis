@@ -81,6 +81,11 @@ function done<T>(result: { data?: string; error?: unknown; response: Response })
 export async function getState(signal: AbortSignal) {
   return done<StudioState>(await api.GET("/api/state", { signal, parseAs: "text" }));
 }
+export async function getScalars(project: string, change: string, signal?: AbortSignal) {
+  return done<Schema["ScalarFields"]>(
+    await api.GET("/api/scalars", { params: { query: { project, change } }, signal, parseAs: "text" }),
+  );
+}
 export async function send(project: string | undefined, ...[action, args]: Command) {
   const target = action === "create" || action === "open_project" || action === "forget_recent" ? {} : { project };
   // Spreading the command tuple loses its correlation with the action discriminator.
