@@ -3,7 +3,7 @@
 from typing import Any, Literal
 
 from loam.catalog import author_question, identify
-from loam.models import ExecutionSpec, PathRef, Predicate, Question, Submission, Summary
+from loam.models import ExecutionSpec, PathRef, Predicate, Question, Summary
 from loam.reader import Reader
 from loam.validation import validate_rubric
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,6 +19,10 @@ class Instruction(Arguments):
     """Replace the draft source with an instruction for the builder. Attached photos become construction inputs."""
 
     text: str = Field(min_length=1, pattern=r"\S")
+    replace_source: Literal["edits"] | None = Field(
+        default=None, description="Only if the operator explicitly chose to discard the pending exact edits."
+    )
+    summary: str | None = Field(default=None, pattern=r"\S", description="Short title for the complete instruction.")
 
 
 class Patch(Arguments):
@@ -36,7 +40,23 @@ class Edits(Arguments):
     """Append RFC 6902 operations to the current workflow. Send only new operations and summarize the full change."""
 
     ops: list[Patch] = Field(min_length=1)
-    summary: str = Field(pattern=r"\S", description="One short sentence saying what changes, for the change history.")
+    summary: str = Field(
+        pattern=r"\S", description="One short title covering all pending edits, including earlier turns."
+    )
+    replace_source: Literal["instruction"] | None = Field(
+        default=None, description="Only if the operator explicitly chose to discard the pending builder instruction."
+    )
+
+
+class WithdrawEdit(Arguments):
+    """Withdraw one pending exact operation by zero-based index in the current draft's edits array."""
+
+    index: int = Field(ge=0)
+    summary: str | None = Field(
+        default=None,
+        pattern=r"\S",
+        description="Short title covering all remaining edits. Omit for the last withdrawal.",
+    )
 
 
 class Context(Arguments):
@@ -90,6 +110,7 @@ class Reference(Arguments):
 TOOLS: dict[str, type[Arguments]] = {
     "draft_instruction": Instruction,
     "draft_edits": Edits,
+    "withdraw_edit": WithdrawEdit,
     "draft_context": Context,
     "draft_samples": Samples,
     "draft_seed": Seed,
@@ -178,31 +199,47 @@ def _protected(draft: Json, path: str) -> bool:
 
 def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> Json:
     description = state.get("description", {})
-    if isinstance(args, (Instruction, Edits)):
-        if draft.get("review") or draft["source"]["kind"] not in ("instruction", "edits"):
+    if isinstance(args, (Instruction, Edits, WithdrawEdit)):
+        source = draft["source"]
+        if draft.get("review") or source["kind"] not in ("instruction", "edits"):
             raise ValueError("Ask: Start a separate draft instead of replacing the reviewed capture?")
+        prior = source.get("edits") or []
         if isinstance(args, Instruction):
-            submission = Submission(kind="instruction", source={"instruction": args.text})
-        else:
-            if not draft.get("parent"):
-                raise ValueError("Ask: Which recorded workflow do you want to edit?")
-            for i, op in enumerate(args.ops):
-                if op.op in ("add", "replace", "test") and "value" not in op.model_fields_set:
-                    raise ValueError(f"Fix: ops.{i}.value is required for {op.op}.")
-                if op.op in ("copy", "move") and op.origin is None:
-                    raise ValueError(f"Fix: ops.{i}.from is required for {op.op}.")
-                if op.op != "test" and (
-                    _protected(draft, op.path)
-                    or (op.op == "move" and op.origin is not None and _protected(draft, op.origin))
-                ):
-                    raise ValueError(f"Ask: ops.{i} would change a frozen input. Choose another input?")
-            prior = draft["source"].get("edits", [])
-            additions = [op.model_dump(by_alias=True, exclude_unset=True) for op in args.ops]
-            submission = Submission(kind="edits", source={"edits": [*prior, *additions]})
-        patch: Json = {"source": {"kind": submission.kind, **submission.source}}
-        if isinstance(args, Edits):
-            patch["summary"] = args.summary
-        return patch
+            if prior and not args.replace_source:
+                raise ValueError(
+                    "Ask: A builder request removes the pending exact edits even if it mentions them. "
+                    "Keep them for approval first or replace them with the builder request?"
+                )
+            return {
+                "source": {"kind": "instruction", "instruction": args.text},
+                "summary": args.summary or args.text[:100],
+            }
+        if not draft.get("parent"):
+            raise ValueError("Ask: Which recorded workflow do you want to edit?")
+        if isinstance(args, WithdrawEdit):
+            if args.index >= len(prior):
+                raise ValueError("Fix: Choose a pending operation by zero-based index from read_draft.")
+            remaining = prior[: args.index] + prior[args.index + 1 :]
+            if remaining and not args.summary:
+                raise ValueError("Fix: Supply a summary covering all remaining edits.")
+            return {"source": {"kind": "edits", "edits": remaining}, "summary": args.summary if remaining else None}
+        if (source.get("instruction") or "").strip() and not args.replace_source:
+            raise ValueError(
+                "Ask: Exact edits remove the pending builder instruction. "
+                "Keep the instruction for approval first or replace it with exact edits?"
+            )
+        for i, op in enumerate(args.ops):
+            if op.op in ("add", "replace", "test") and "value" not in op.model_fields_set:
+                raise ValueError(f"Fix: ops.{i}.value is required for {op.op}.")
+            if op.op in ("copy", "move") and op.origin is None:
+                raise ValueError(f"Fix: ops.{i}.from is required for {op.op}.")
+            if op.op != "test" and (
+                _protected(draft, op.path)
+                or (op.op == "move" and op.origin is not None and _protected(draft, op.origin))
+            ):
+                raise ValueError(f"Ask: ops.{i} would change a frozen input. Choose another input?")
+        additions = [op.model_dump(by_alias=True, exclude_unset=True) for op in args.ops]
+        return {"source": {"kind": "edits", "edits": [*prior, *additions]}, "summary": args.summary}
     if isinstance(args, Context):
         return {"context": "\n".join(filter(None, [draft.get("context"), args.add]))}
     if isinstance(args, Samples):

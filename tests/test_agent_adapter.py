@@ -72,6 +72,7 @@ def test_the_agent_can_only_inspect_and_draft_through_trellis_tools_under_the_sd
         "read_draft",
         "draft_context",
         "draft_edits",
+        "withdraw_edit",
         "draft_instruction",
         "draft_seed",
         "draft_samples",
@@ -315,5 +316,44 @@ def test_sdk_publishes_argument_types_and_preserves_semantic_refusals() -> None:
             draft = {**draft, "revision": 2}
             await refusal("draft_samples", {"count": 2}, "Stale:")
             assert len(edits) == 1
+
+    asyncio.run(scenario())
+
+
+def test_artifact_wire_preserves_exact_json_and_raw_pages() -> None:
+    import json
+    from typing import Any
+
+    from mcp.client.client import Client
+
+    from trellis_studio.agent.studio_operations import PAGE_CHARACTERS, StudioOperations
+    from trellis_studio.agent.tools import tool_server
+
+    async def scenario() -> None:
+        graph = '{"seed":9007199254740993}'
+        large = graph + " " * PAGE_CHARACTERS
+        draft = {"source": {"kind": "candidate"}, "review": {"artifact": "capture", "diff": ["seed"]}}
+        operations = StudioOperations(
+            "tab",
+            lambda: {"agent_draft": draft, "changes": [{"id": "base", "artifact": "large"}]},
+            lambda *args: None,
+            lambda path: ((graph if path == "capture" else large).encode(), "application/json"),
+        )
+        operations.briefing({})
+        async with Client(tool_server(operations)["instance"]) as client:
+
+            async def read(**args: Any) -> dict[str, Any]:
+                block = (await client.call_tool("read_artifact", args)).content[0]
+                assert block.type == "text"
+                value = json.loads(block.text)
+                assert isinstance(value, dict)
+                return value
+
+            capture = await read()
+            assert capture["workflow"] == {"seed": 9007199254740993} and capture["diff"] == ["seed"]
+            assert "text" not in capture and capture["next_offset"] is None
+            first = await read(id="base")
+            second = await read(id="base", offset=first["next_offset"])
+            assert first["text"] + second["text"] == large and second["next_offset"] is None
 
     asyncio.run(scenario())

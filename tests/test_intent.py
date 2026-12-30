@@ -157,6 +157,8 @@ def test_a_publication_must_run_fresh_with_its_original_rubric_and_shows_its_dif
         operations.briefing({})
         shown = (await operations.read_artifact({})).content
         assert (shown["text"], shown["diff"]) == ("captured", [{"path": "n"}])
+        replacement = await operations.edit("draft_instruction", {"text": "new", "replace_source": "edits"})
+        assert replacement.refused and str(replacement.content["message"]).startswith("Ask:")
         for refused in (None, {**draft["execution"], "scoring": "none"}, {**draft["execution"], "scoring": {}}):
             await drafts.edit("save", tab, {"draft": {**stored(drafts, tab), "execution": refused}})
             with pytest.raises(Refused) as caught:
@@ -478,8 +480,8 @@ def test_retry_accumulates_only_applicable_edits_against_the_original_parent(tmp
         assert bad.refused and "source.edits.3" in str(bad.content["message"])
         assert stored(drafts, tab) == before
         assert not (await ops.edit("draft_edits", {"ops": [rename], "summary": "Resize and rename."})).refused
-        assert json.loads(str((await ops.read_artifact({})).content["text"])) == {"nodes": {"renamed": {"size": 2}}}
-        assert (await ops.read_artifact({"id": "base"})).content["text"] == files["base.json"].decode()
+        assert (await ops.read_artifact({})).content["workflow"] == {"nodes": {"renamed": {"size": 2}}}
+        assert (await ops.read_artifact({"id": "base"})).content["workflow"] == {"nodes": {}}
         with pytest.raises(InvalidAction):
             await drafts.edit("submit", tab, {"draft": before})
         assert not client.submitted
@@ -715,5 +717,106 @@ def test_workspace_review_splits_from_original_basis_after_other_work(tmp_path: 
         drafts.tabs.close(split)
         with pytest.raises(InvalidAction):
             await drafts.prepare(own, args)
+
+    asyncio.run(scenario())
+
+
+def test_source_switch_requires_explicit_displacement_and_reports_the_actual_title(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, client, _ = make(tmp_path)
+        tab = drafts.tabs.open("base")
+        drafts.changes = {"base": {"id": "base", "artifact": "base.json"}}
+        await open_draft(drafts, tab)
+
+        def reply(identifier: str) -> StudioOperations:
+            ops = StudioOperations(
+                tab,
+                lambda: {"agent_draft": stored(drafts, tab), "changes": list(drafts.changes.values())},
+                lambda patch, key, revision: drafts.agent_save(tab, patch, key, revision, identifier),
+                lambda path: (b'{"sampler":"a","scheduler":"b","prompt":"c"}', "application/json"),
+            )
+            ops.briefing({})
+            return ops
+
+        sampler = {"op": "replace", "path": "/sampler", "value": "dpmpp_2m"}
+        first = {"ops": [sampler], "summary": "Switch sampler"}
+        assert not (await reply("one").edit("draft_edits", first)).refused
+        shown = stored(drafts, tab)
+        await drafts.edit("save", tab, {"draft": {**shown, "execution": execution(3)}})
+        drafts, client, tab = make(tmp_path)
+        drafts.changes = {"base": {"id": "base", "artifact": "base.json"}}
+        scheduler = {"op": "replace", "path": "/scheduler", "value": "karras"}
+        prompt = {"op": "replace", "path": "/prompt", "value": "a" * 120}
+        second = reply("two")
+        await second.edit("draft_edits", {"ops": [scheduler], "summary": "Sampler and scheduler"})
+        title = "Sampler, scheduler and prompt"
+        saved = await second.edit("draft_edits", {"ops": [prompt], "summary": title})
+        assert saved.content["summary"] == title and saved.content["operations"] == 3
+        before = stored(drafts, tab)
+        assert before["execution"]["count"] == 3
+        assert before["source"]["edits"] == [sampler, scheduler, prompt]
+        undo = undo_of(drafts, tab)
+        third = reply("three")
+        instruction = {"text": "Adjust lighting", "summary": "Lighting"}
+        refused = await third.edit("draft_instruction", instruction)
+        assert refused.refused and str(refused.content["message"]).startswith("Ask:")
+        assert stored(drafts, tab) == before and undo_of(drafts, tab) == undo
+        receipt = await third.edit("draft_instruction", {**instruction, "replace_source": "edits"})
+        loss = str(receipt.content["removed"])
+        assert "dpmpp_2m" in loss and "/prompt" in loss and prompt["value"] not in loss
+        assert receipt.content["summary"] == "Lighting" and receipt.content["operations"] == 0
+        assert stored(drafts, tab)["source"] == {"kind": "instruction", "instruction": instruction["text"]}
+        await drafts.edit("undo_edit", tab, undo_args(drafts, tab))
+        assert stored(drafts, tab)["source"] == before["source"]
+        again = await reply("four").edit("draft_instruction", {**instruction, "replace_source": "edits"})
+        assert again.content["summary"] == "Lighting"
+        await drafts.edit("save", tab, {"draft": {**stored(drafts, tab), "summary": "Mine"}})
+        fifth = reply("five")
+        refused = await fifth.edit("draft_edits", first)
+        assert refused.refused and str(refused.content["message"]).startswith("Ask:")
+        converted = await fifth.edit("draft_edits", {**first, "replace_source": "instruction"})
+        assert instruction["text"] in str(converted.content["removed"]) and converted.content["summary"] == "Mine"
+        await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
+        assert client.submitted[0]["summary"] == "Mine" and client.submitted[0]["source"]["edits"] == [sampler]
+
+    asyncio.run(scenario())
+
+
+def test_withdrawal_replays_remaining_patch_without_binding_photos_or_submitting_empty_edits(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, client, _ = make(tmp_path)
+        tab = drafts.tabs.open("base")
+        drafts.changes = {"base": {"id": "base", "artifact": "base.json"}}
+        await drafts.new(tab, "edits", None)
+        ops = StudioOperations(
+            tab,
+            lambda: {"agent_draft": stored(drafts, tab), "changes": list(drafts.changes.values())},
+            lambda patch, key, revision: drafts.agent_save(tab, patch, key, revision),
+            lambda path: (b'{}', "application/json"),
+        )
+        ops.briefing({})
+        add = {"op": "add", "path": "/item", "value": {"size": 1}}
+        resize = {"op": "replace", "path": "/item/size", "value": 2}
+        edits = [add, resize, {**resize, "value": 3}]
+        assert not (await ops.edit("draft_edits", {"ops": edits, "summary": "Add and resize"})).refused
+        ops.briefing({"a1": "inputs/photo.jpg"})
+        before = stored(drafts, tab)
+        for index in (0, 3):
+            refused = await ops.edit("withdraw_edit", {"index": index, "summary": "Resize"})
+            assert refused.refused and str(refused.content["message"]).startswith("Fix:")
+            assert stored(drafts, tab) == before
+        removed = await ops.edit("withdraw_edit", {"index": 1, "summary": "Add and set size to 3"})
+        assert removed.content["operations"] == 2
+        assert stored(drafts, tab)["source"]["edits"] == [add, edits[2]]
+        await ops.edit("withdraw_edit", {"index": 1, "summary": "Add item"})
+        await ops.edit("withdraw_edit", {"index": 0})
+        empty = stored(drafts, tab)
+        assert empty["source"] == {"kind": "edits", "edits": []}
+        assert empty["summary"] is None and empty["inputs"] == before["inputs"]
+        with pytest.raises(Refused):
+            await drafts.edit("submit", tab, {"draft": empty})
+        assert not client.submitted
+        await drafts.edit("undo_edit", tab, undo_args(drafts, tab))
+        assert stored(drafts, tab)["summary"] == "Add item"
 
     asyncio.run(scenario())

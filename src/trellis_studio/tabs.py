@@ -58,6 +58,7 @@ class _Undo(BaseModel):
     reply_id: str
     summary: str
     before: dict[str, Any] | None
+    before_agent_summary: bool = False
 
 
 class _Record(BaseModel):
@@ -71,6 +72,7 @@ class _Record(BaseModel):
     pending: str | None
     draft: dict[str, Any] | None
     undo: _Undo | None = None
+    agent_summary: bool = False
     parent_tab: str | None
     parent: str | None
     attempt: dict[str, Any] | None
@@ -247,16 +249,34 @@ class Tabs:
         self._active = record["id"]
         self._save()
 
-    def draft(self, tab: str, value: dict[str, Any] | None, undo: dict[str, Any] | None = None) -> None:
-        """Store the draft. Any write retires the held Undo unless it is the agent edit `undo` describes.
+    def agent_summary(self, tab: str) -> bool:
+        """Whether Studio owns this draft's current history title. Unattributed titles belong to the operator."""
+        return self._find(tab).get("agent_summary") is True
 
-        `undo` holds `reply_id`, `summary` and `before`, the draft as it stood before the agent's first edit in that
-        reply (None when it created the draft). It is kept with the tab so reopening the project keeps it."""
+    def draft(
+        self,
+        tab: str,
+        value: dict[str, Any] | None,
+        undo: dict[str, Any] | None = None,
+        agent_summary: bool | None = None,
+    ) -> None:
+        """Store the draft and any new Undo snapshot together. Other writes retire Undo.
+
+        Keep title ownership on unrelated saves to the same draft. An operator title change
+        relinquishes agent ownership even if the operator later reuses a previous title.
+        """
         record = self._find(tab)
+        previous = record["draft"] or {}
+        if value is None:
+            record.pop("agent_summary", None)
+        else:
+            if agent_summary is not None:
+                record["agent_summary"] = agent_summary
+            elif value.get("draft_id") != previous.get("draft_id") or value.get("summary") != previous.get("summary"):
+                record.pop("agent_summary", None)
+            record["external"] = False
         record["draft"] = value
         record["undo"] = undo
-        if value is not None:
-            record["external"] = False
         self._save()
 
     def claim_branch(self, tab: str) -> None:
@@ -276,8 +296,11 @@ class Tabs:
         source = self._find(tab)
         new = self._find(self._create(draft["parent"], tab))
         new["draft"], new["external"] = draft, False
+        if "agent_summary" in source:
+            new["agent_summary"] = source["agent_summary"]
         if move:
             source["draft"] = source["undo"] = None
+            source.pop("agent_summary", None)
         self._save()
         return str(new["id"])
 
@@ -348,6 +371,7 @@ class Tabs:
             entries.append(_entry(change))
         record["pending"] = change
         record["draft"] = record["undo"] = None
+        record.pop("agent_summary", None)
         count = self._count(record["id"])
         if count is not None:
             record["offsets"][change] = count

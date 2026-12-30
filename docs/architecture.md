@@ -150,8 +150,14 @@ good copy or repair its contents and reopen the project. Removing an index loses
 Every operator message includes the current draft, even after a session resumes.
 One reply owns a snapshot of the draft it last saw. A successful tool edit advances that
 snapshot. If another writer changes the draft, the agent must call `read_draft` again.
-The eight draft tools change only the source, appended context, sample count, one seed,
+The draft tools change only the source, appended context, sample count, one seed,
 questions and their linked summaries, or references. They cannot submit work.
+Switching a populated source requires the displaced kind in `replace_source`.
+A successful write reports the saved source, title, operation count and displaced work.
+Title ownership stays private to the branch. Withdrawals replay the remaining operations
+in order on the same parent without adding new attachments. Withdrawing the last one
+returns to an empty edit draft. Complete JSON artifacts appear as a workflow value
+in tool responses. Partial or non-JSON reads use text pages.
 
 The prompt includes seed policies and read-only adapter guidance. The `set_question` tool
 uses Loam's catalog description, typed choices and question authoring function. For revisions

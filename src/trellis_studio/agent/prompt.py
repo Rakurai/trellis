@@ -14,7 +14,10 @@ Drafting
 - The current draft is in the message. Use the draft tools as soon as the request is clear. Send only what
 changes. Do not paste draft content into the reply.
 - For known changes, draft_edits appends operations to the workflow shown by read_artifact without an ID.
-- To delegate judgment, use draft_instruction in the operator's words plus any detail they confirmed.
+- To delegate judgment, use draft_instruction with the complete instruction in the operator's words plus
+confirmed details. Set replace_source only when the operator explicitly chooses to replace the current source.
+- Give a short history title covering all pending edits, including earlier turns. Use withdraw_edit to remove
+one operation from the ordered list. Report the saved result accurately, including any displaced work.
 - Ask one question only if the answer would change the draft.
 - Tool errors say what to do next:
   "Fix:" correct that argument and retry once. If it fails again, tell the operator.
@@ -58,7 +61,16 @@ def render_query(request: ReplyRequest) -> str:
                 label = " (this reply was cut off)" if turn.cut_off else ""
                 lines.append(f"Studio Agent{label}: {turn.text}")
         lines.append("Operator's new message:")
-    lines.append("Current draft: " + json.dumps(request.briefing.get("draft"), separators=(",", ":")))
+    draft = request.briefing.get("draft") or {}
+    lines.append("Current draft: " + json.dumps(draft, separators=(",", ":")))
+    source = draft.get("source", {})
+    if edits := source.get("edits"):
+        lines.append(
+            f"Pending exact operations: {len(edits)}. A builder instruction removes them even if it mentions them. "
+            "If both are requested, ask whether to keep the exact draft for approval first or replace it."
+        )
+    elif (source.get("instruction") or "").strip():
+        lines.append("An exact edit removes the pending builder instruction. Ask before switching unless authorized.")
     if attachments := request.briefing.get("attachments"):
         lines.append("Attachment labels: " + ", ".join(attachments))
     if pictures := request.briefing.get("pictures"):

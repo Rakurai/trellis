@@ -188,6 +188,10 @@ def _repair_context(change: Json) -> str:
     return "\n".join(details)
 
 
+def _blank(summary: object) -> bool:
+    return summary is None or (isinstance(summary, str) and not summary.strip())
+
+
 class Drafts:
     def __init__(self, project: Path, tabs: Tabs, workspaces: Workspaces, client: Client) -> None:
         self.project = str(project)
@@ -490,6 +494,8 @@ class Drafts:
                     "This branch moved on since the review. Use New branch from here to publish on a separate branch."
                 )
         self._guard(tab, current)
+        if current["source"]["kind"] == "edits" and not current["source"].get("edits"):
+            raise Refused([{"field": "source.edits", "message": "Make an exact edit."}])
         if found := objections(current):
             raise Refused(found)
         warning = ((self.changes.get(current.get("parent") or "") or {}).get("evaluation") or {}).get("warning")
@@ -525,6 +531,13 @@ class Drafts:
         if view["pending"]:
             raise InvalidAction("A submitted change is pending.")
         current = view["draft"]
+        owns_title = self.tabs.agent_summary(tab)
+        shown = (current or {}).get("summary")
+        if "summary" in edit and not (_blank(shown) or owns_title):
+            # The operator's title, or one of unknown origin, outlasts any agent title.
+            edit = {k: v for k, v in edit.items() if k != "summary"}
+        elif "summary" in edit:
+            owns_title = not _blank(edit["summary"])
         if current is None:
             if draft_id is not None or revision is not None:
                 raise InvalidAction(SUPERSEDED)
@@ -540,11 +553,18 @@ class Drafts:
         held = self.tabs.held_undo(tab)
         if reply_id and held and held["reply_id"] == reply_id:
             before = held["before"]
+            before_given = held.get("before_agent_summary", False)
             base = before if before is not None else self.fresh(view["tip"])
         else:
             before = current
-        undo = {"reply_id": reply_id, "summary": describe(base, saved), "before": before}
-        self.tabs.draft(tab, saved, undo)
+            before_given = self.tabs.agent_summary(tab)
+        undo = {
+            "reply_id": reply_id,
+            "summary": describe(base, saved),
+            "before": before,
+            "before_agent_summary": before_given,
+        }
+        self.tabs.draft(tab, saved, undo, owns_title)
 
     def _undo_edit(self, tab: str, current: Json, args: Json) -> None:
         """Restore the draft as it stood before the agent's latest reply, as a new revision of the same draft."""
@@ -556,4 +576,8 @@ class Drafts:
             raise InvalidAction("The operator is approving this draft.")
         before = held["before"]
         revision = current["revision"] + 1
-        self.tabs.draft(tab, None if before is None else self._stamp(before, before["draft_id"], revision))
+        self.tabs.draft(
+            tab,
+            None if before is None else self._stamp(before, before["draft_id"], revision),
+            agent_summary=held.get("before_agent_summary", False),
+        )

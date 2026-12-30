@@ -11,6 +11,7 @@ import logging
 import mimetypes
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import suppress
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -29,7 +30,7 @@ from trellis_studio.agent.arguments import (
     ReadDraftArguments,
     describe_problems,
 )
-from trellis_studio.agent.draft_tools import TOOLS, Arguments, Edits, edit
+from trellis_studio.agent.draft_tools import TOOLS, Arguments, Edits, WithdrawEdit, edit
 from trellis_studio.agent.operations import (
     ENDED,
     LIST_CHANGES,
@@ -44,6 +45,7 @@ from trellis_studio.agent.operations import (
     refused,
 )
 from trellis_studio.agent.pictures import Picture
+from trellis_studio.drafts import describe
 from trellis_studio.errors import InvalidAction, StudioError
 
 logger = logging.getLogger("trellis_studio")
@@ -69,6 +71,55 @@ def _page(text: str, offset: int | None) -> dict[str, object] | None:
         "next_offset": end if end < len(text) else None,
         "total_characters": len(text),
     }
+
+
+def _artifact_page(text: str, offset: int | None, **metadata: object) -> OperationResult:
+    page = _page(text, offset)
+    if page is None:
+        return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
+    if not offset and page["next_offset"] is None:
+        with suppress(json.JSONDecodeError):
+            page["workflow"] = json.loads(text)
+            del page["text"]
+    return _done({**metadata, **page})
+
+
+def _operation_label(operation: object) -> str:
+    # A manual draft may contain incomplete JSON Patch rows.
+    if not isinstance(operation, dict):
+        return "incomplete operation"
+    label = f"{operation.get('op', '?')} {operation.get('path', '?')}"
+    if "from" in operation:
+        label += f" from {operation['from']}"
+    if "value" in operation:
+        value = json.dumps(operation["value"], ensure_ascii=False)
+        if len(value) <= 48:
+            label += f" → {value}"
+    return label
+
+
+def _receipt(before: dict[str, Any], after: dict[str, Any], wanted: Arguments) -> OperationResult:
+    previous, current = before["source"], after["source"]
+    result: dict[str, object] = {
+        "saved": describe(before, after),
+        "source": current["kind"],
+        "operations": len(current.get("edits") or []),
+        "summary": after.get("summary"),
+    }
+    prior = previous.get("edits") or []
+    if isinstance(wanted, WithdrawEdit):
+        result["removed"] = f"Removed exact edit {wanted.index}: {_operation_label(prior[wanted.index])}"
+    elif current["kind"] != previous["kind"]:
+        if prior:
+            labels = [_operation_label(op) for op in prior[:3]]
+            if len(prior) > len(labels):
+                labels.append(f"{len(prior) - len(labels)} more")
+            noun = "edit" if len(prior) == 1 else "edits"
+            result["removed"] = f"Removed {len(prior)} exact {noun}: " + "; ".join(labels)
+        elif instruction := (previous.get("instruction") or "").strip():
+            excerpt = instruction if len(instruction) <= 100 else instruction[:100] + "…"
+            result["removed"] = f"Removed builder instruction: {excerpt}"
+    return _done(result)
 
 
 def _outputs(change: dict[str, Any]) -> dict[str, str]:
@@ -300,7 +351,7 @@ class StudioOperations:
         except (OSError, ValueError, StudioError) as exc:
             raise ValueError("The draft parent's workflow is unavailable.") from exc
         # A later operation can modify a value inserted by an earlier one. Keep the saved operations intact.
-        for i, operation in enumerate(deepcopy(source.get("edits", []))):
+        for i, operation in enumerate(deepcopy(source.get("edits") or [])):
             try:
                 workflow = jsonpatch.apply_patch(workflow, [operation], in_place=True)
             except (jsonpatch.JsonPatchException, JsonPointerException) as exc:
@@ -316,11 +367,8 @@ class StudioOperations:
             content, _ = await asyncio.to_thread(self._read, review["artifact"])
         except (KeyError, OSError, ValueError, StudioError):
             return refused(Refusal.NOT_FOUND, "The reviewed capture is unavailable.")
-        page = _page(content.decode(errors="replace"), offset)
-        if page is None:
-            return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
         diff = {"diff": review.get("diff", [])} if draft["source"]["kind"] == "candidate" and not offset else {}
-        return _done({"kind": "draft_artifact", **page, **diff})
+        return _artifact_page(content.decode(errors="replace"), offset, kind="draft_artifact", **diff)
 
     async def _read_artifact(self, wanted: ReadArtifactArguments) -> OperationResult:
         state = await self._state()
@@ -334,10 +382,7 @@ class StudioOperations:
                 text = await asyncio.to_thread(self._workflow, state, state["agent_draft"]["source"])
             except ValueError as exc:
                 return refused(Refusal.INVALID_INPUT, str(exc))
-            page = _page(text, wanted.offset)
-            if page is None:
-                return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
-            return _done({"kind": "draft_artifact", **page})
+            return _artifact_page(text, wanted.offset, kind="draft_artifact")
         change = self._find(state, wanted.id)
         if change is None:
             return refused(Refusal.NOT_FOUND, f"There is no change {wanted.id}. Ask list_changes for the ids.")
@@ -348,10 +393,7 @@ class StudioOperations:
             content, _ = await asyncio.to_thread(self._read, path)
         except (OSError, ValueError):
             return refused(Refusal.NOT_FOUND, "The reported artifact is unavailable.")
-        page = _page(content.decode(errors="replace"), wanted.offset)
-        if page is None:
-            return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
-        return _done({"kind": "artifact", "id": wanted.id, **page})
+        return _artifact_page(content.decode(errors="replace"), wanted.offset, kind="artifact", id=wanted.id)
 
     async def _read_attachment(self, wanted: ReadAttachmentArguments) -> OperationResult:
         try:
@@ -390,11 +432,11 @@ class StudioOperations:
         try:
             draft = state["agent_draft"]
             patch = edit(wanted, draft, state, self._images)
-            if isinstance(wanted, Edits):
+            if isinstance(wanted, (Edits, WithdrawEdit)):
                 await asyncio.to_thread(self._workflow, state, patch["source"])
                 if draft != self._snapshot()["agent_draft"]:
                     return refused(Refusal.REFUSED, "Stale: the draft changed.")
-            if "source" in patch and self._attachments:
+            if "source" in patch and self._attachments and not isinstance(wanted, WithdrawEdit):
                 patch["inputs"] = self._photo_inputs()
             self._save(patch, draft.get("draft_id"), draft.get("revision"))
         except InvalidAction as exc:
@@ -404,4 +446,4 @@ class StudioOperations:
         except ValueError as exc:
             return refused(Refusal.INVALID_INPUT, str(exc))
         self._seen = self._snapshot()["agent_draft"]
-        return _done({"ok": True})
+        return _receipt(draft, self._seen, wanted)

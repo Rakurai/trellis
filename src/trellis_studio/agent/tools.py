@@ -43,7 +43,7 @@ _CHANGE_DESCRIPTION = (
 )
 _ARTIFACT_DESCRIPTION = (
     "Read the reviewed capture and publication diff, current workflow with edits, or recorded workflow by ID. "
-    "Follow next_offset."
+    "Complete JSON is in workflow. Otherwise follow next_offset for text."
 )
 _ATTACHMENT_DESCRIPTION = (
     "Read an image or text by label (a1, c1/2) or path, including a picture the operator included. "
@@ -66,11 +66,7 @@ def _schema(model: type[Any], catalog: dict[str, Any] | None = None) -> dict[str
 
 
 def _wire(result: OperationResult) -> dict[str, Any]:
-    text = (
-        str(result.content["message"])
-        if result.refused
-        else ("ok" if result.content == {"ok": True} else json.dumps(result.content))
-    )
+    text = str(result.content["message"]) if result.refused else json.dumps(result.content, separators=(",", ":"))
     content: list[dict[str, Any]] = [{"type": "text", "text": text}]
     if result.image is not None:
         content.append(
