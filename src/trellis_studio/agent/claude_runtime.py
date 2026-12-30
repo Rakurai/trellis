@@ -17,6 +17,7 @@ from claude_agent_sdk import (
     ClaudeAgentOptions,
     ClaudeSDKClient,
     CLIConnectionError,
+    CLIJSONDecodeError,
     EffortLevel,
     ResultMessage,
     StreamEvent,
@@ -103,6 +104,7 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: s
         thinking=json.loads(thinking) if thinking else None,
         effort=cast(EffortLevel | None, os.getenv("TRELLIS_AGENT_EFFORT") or None),
         max_turns=int(os.environ["TRELLIS_AGENT_MAX_TURNS"]) if os.getenv("TRELLIS_AGENT_MAX_TURNS") else None,
+        max_buffer_size=8 * 1024 * 1024,  # A tool result can include the same base64 image twice.
         tools=[],
         allowed_tools=allowed,
         mcp_servers=servers,
@@ -190,6 +192,10 @@ def classify_exception(error: BaseException) -> FailureKind:
 
 def exception_detail(error: BaseException) -> str | None:
     """The exception's own text with its class, passed through `safe_detail`."""
+    if isinstance(error, CLIJSONDecodeError):
+        if error.line.startswith("JSON message exceeded maximum buffer size"):
+            return "A Studio message exceeded the 8 MiB limit. Try a smaller attachment or tool result."
+        return "Studio received an unreadable message from the agent runtime."
     text = str(error).strip()
     return safe_detail(f"{type(error).__name__}: {text}" if text else type(error).__name__)
 

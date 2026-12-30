@@ -40,7 +40,7 @@ _CHANGES_DESCRIPTION = "Ten changes per page, newest first. IDs, titles, status 
 _CHANGE_DESCRIPTION = (
     "Read a change by ID. Choose summary, answers, diagnostics, files or diff. Follow next_offset for more."
 )
-_ARTIFACT_DESCRIPTION = "Read a recorded workflow by change ID, 6000 characters at a time. Follow next_offset."
+_ARTIFACT_DESCRIPTION = "Read the draft workflow including edits, or a recorded workflow by ID. Follow next_offset."
 _ATTACHMENT_DESCRIPTION = "Read an image or text by label (a1, c1/2) or path. Follow next_offset for more text."
 _READ_DRAFT_DESCRIPTION = "Read this tab's draft again after Stale: or to find question IDs."
 

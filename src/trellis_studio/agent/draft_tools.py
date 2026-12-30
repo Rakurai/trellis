@@ -14,7 +14,7 @@ class Arguments(BaseModel):
 
 
 class Instruction(Arguments):
-    """Set an instruction for changes requiring judgment or new nodes. Attached photos become construction inputs."""
+    """Replace the draft source with an instruction for the builder. Attached photos become construction inputs."""
 
     text: str = Field(min_length=1, pattern=r"\S")
 
@@ -31,7 +31,7 @@ class PassCondition(Predicate):
 
 
 class Edits(Arguments):
-    """Set exact RFC 6902 JSON Patch operations against the parent workflow."""
+    """Append RFC 6902 operations to the current workflow. Send only new operations and summarize the full change."""
 
     ops: list[Patch] = Field(min_length=1)
     summary: str = Field(
@@ -186,9 +186,9 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
                     or (op.op == "move" and op.origin is not None and _protected(draft, op.origin))
                 ):
                     raise ValueError(f"Ask: ops.{i} would change a frozen input. Choose another input?")
-            submission = Submission(
-                kind="edits", source={"edits": [op.model_dump(by_alias=True, exclude_unset=True) for op in args.ops]}
-            )
+            prior = draft["source"].get("edits", [])
+            additions = [op.model_dump(by_alias=True, exclude_unset=True) for op in args.ops]
+            submission = Submission(kind="edits", source={"edits": [*prior, *additions]})
         patch: Json = {"source": {"kind": submission.kind, **submission.source}}
         if isinstance(args, Edits):
             patch["summary"] = args.summary

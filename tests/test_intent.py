@@ -4,6 +4,7 @@ The Loam client is replaced at the service boundary; drafts, tabs and agent oper
 """
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -358,5 +359,50 @@ def test_attached_photo_and_named_reference_persist_through_approval(tmp_path: P
             "sky.jpg": b"first photo",
             "sky-2.jpg": b"second photo",
         }
+
+    asyncio.run(scenario())
+
+
+def test_retry_accumulates_only_applicable_edits_against_the_original_parent(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, client, _ = make(tmp_path)
+        tab = drafts.tabs.open("failed")
+        first = {"op": "add", "path": "/nodes/new", "value": {"size": 1}}
+        drafts.changes = {
+            "base": {"id": "base", "artifact": "base.json"},
+            "failed": {
+                "id": "failed",
+                "artifact": "failed.json",
+                "outcome": "failed",
+                "parent": "base",
+                "references": [],
+                "rubric": {},
+                "submission": {"kind": "edits", "source": {"edits": [first]}},
+            },
+        }
+        await drafts.new(tab, "retry", None)
+        files = {"base.json": b'{"nodes":{}}', "failed.json": b'{}'}
+        ops = StudioOperations(
+            tab,
+            lambda: {"agent_draft": stored(drafts, tab), "changes": list(drafts.changes.values())},
+            lambda patch, identifier, revision: drafts.agent_save(tab, patch, identifier, revision),
+            lambda path: (files[path], "application/json"),
+        )
+        ops.briefing({})
+        resize = {"op": "replace", "path": "/nodes/new/size", "value": 2}
+        rename = {"op": "move", "from": "/nodes/new", "path": "/nodes/renamed"}
+        assert not (await ops.edit("draft_edits", {"ops": [resize], "summary": "Resize."})).refused
+        before = stored(drafts, tab)
+        bad = await ops.edit("draft_edits", {"ops": [rename, resize], "summary": "Rename then resize."})
+        assert bad.refused and "source.edits.3" in str(bad.content["message"])
+        assert stored(drafts, tab) == before
+        assert not (await ops.edit("draft_edits", {"ops": [rename], "summary": "Resize and rename."})).refused
+        assert json.loads(str((await ops.read_artifact({})).content["text"])) == {"nodes": {"renamed": {"size": 2}}}
+        assert (await ops.read_artifact({"id": "base"})).content["text"] == files["base.json"].decode()
+        with pytest.raises(InvalidAction):
+            await drafts.edit("submit", tab, {"draft": before})
+        assert not client.submitted
+        await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
+        assert client.submitted[0]["source"] == {"kind": "edits", "edits": [first, resize, rename]}
 
     asyncio.run(scenario())

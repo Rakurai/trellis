@@ -64,7 +64,7 @@ class AgentOperations(Protocol):
         """One change with its runs, observations and combined results, one page from the offset given."""
 
     async def read_artifact(self, arguments: object) -> OperationResult:
-        """A change's recorded artifact text, one page from the offset given."""
+        """The draft workflow or a recorded artifact, one page from the offset given."""
 
     async def read_attachment(self, arguments: object) -> OperationResult:
         """An attachment, input or reported output file by path: an image, or one page of text."""

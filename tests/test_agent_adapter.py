@@ -268,9 +268,9 @@ def test_sdk_publishes_argument_types_and_preserves_semantic_refusals() -> None:
         edits: list[dict[str, Any]] = []
         operations = StudioOperations(
             "tab",
-            lambda: {"agent_draft": draft, "description": catalog},
+            lambda: {"agent_draft": draft, "description": catalog, "changes": [{"id": "c1", "artifact": "original"}]},
             lambda patch, identifier, revision: edits.append(patch),
-            lambda path: (b"", "text/plain"),
+            lambda path: (b'{"seed": 1, "item": "old"}', "application/json"),
         )
         operations.briefing({})
         async with Client(tool_server(operations, catalog)["instance"]) as client:

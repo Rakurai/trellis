@@ -4,6 +4,10 @@ FastAPI serves the local React workspace from web/dist and accepts only loopback
 Trellis holds one project lock and keeps tab state, threads, drafts, attachments and workspace metadata in .trellis.
 Each tab follows a single parent path. References link to context outside that lineage.
 The Studio agent has inspection and drafting tools only. Approval is always an operator action.
+The agent reads the draft workflow on demand with `read_artifact` without an ID. Supplying a change ID reads
+that recorded artifact unchanged. Studio appends agent edits in order and checks the complete JSON Patch
+against the draft parent before saving. Loam and the adapter retain responsibility for workflow validity.
+The SDK accepts messages up to 8 MiB to accommodate encoded image results. Original attachments stay intact.
 
 Loam owns [project evidence](../../loam/docs/contracts/loam-project-and-inspection.md),
 [adapter operations](../../loam/docs/contracts/loam-adapter.md) and

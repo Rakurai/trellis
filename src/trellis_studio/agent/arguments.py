@@ -34,7 +34,7 @@ class ReadChangeArguments(_Arguments):
 
 
 class ReadArtifactArguments(_Arguments):
-    id: str = Field(description="The change's id, as list_changes gives it.")
+    id: str | None = Field(default=None, description="Recorded change ID. Omit for the draft workflow.")
     offset: int | None = Field(
         default=None, ge=0, description="The character to start from: null for the start, else a next_offset."
     )

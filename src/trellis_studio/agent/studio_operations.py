@@ -11,9 +11,12 @@ import logging
 import mimetypes
 import time
 from collections.abc import Awaitable, Callable
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+import jsonpatch
+from jsonpointer import JsonPointerException
 from loam.models import PathRef
 from pydantic import ValidationError
 
@@ -26,7 +29,7 @@ from trellis_studio.agent.arguments import (
     ReadDraftArguments,
     describe_problems,
 )
-from trellis_studio.agent.draft_tools import TOOLS, Arguments, edit
+from trellis_studio.agent.draft_tools import TOOLS, Arguments, Edits, edit
 from trellis_studio.agent.operations import (
     ENDED,
     LIST_CHANGES,
@@ -276,8 +279,38 @@ class StudioOperations:
             return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
         return _done({"kind": "change", "id": wanted.id, "has_artifact": change.get("artifact_present", False), **page})
 
+    def _workflow(self, state: dict[str, Any], source: dict[str, Any]) -> str:
+        """Replay on a disposable copy of the draft parent, which can differ from the tab tip on retry."""
+        parent = self._find(state, state["agent_draft"].get("parent") or "")
+        if not parent or not parent.get("artifact"):
+            raise ValueError("Ask: Which recorded workflow do you want to edit?")
+        try:
+            content, _ = self._read(parent["artifact"])
+            workflow = json.loads(content)
+        except (OSError, ValueError, StudioError) as exc:
+            raise ValueError("The draft parent's workflow is unavailable.") from exc
+        # A later operation can modify a value inserted by an earlier one. Keep the saved operations intact.
+        for i, operation in enumerate(deepcopy(source.get("edits", []))):
+            try:
+                workflow = jsonpatch.apply_patch(workflow, [operation], in_place=True)
+            except (jsonpatch.JsonPatchException, JsonPointerException) as exc:
+                raise ValueError(
+                    f"Fix: source.edits.{i} cannot apply. Check the workflow with read_artifact without an ID."
+                ) from exc
+        return json.dumps(workflow, separators=(",", ":"), ensure_ascii=False)
+
     async def _read_artifact(self, wanted: ReadArtifactArguments) -> OperationResult:
-        change = self._find(await self._state(), wanted.id)
+        state = await self._state()
+        if wanted.id is None:
+            try:
+                text = await asyncio.to_thread(self._workflow, state, state["agent_draft"]["source"])
+            except ValueError as exc:
+                return refused(Refusal.INVALID_INPUT, str(exc))
+            page = _page(text, wanted.offset)
+            if page is None:
+                return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
+            return _done({"kind": "draft_artifact", **page})
+        change = self._find(state, wanted.id)
         if change is None:
             return refused(Refusal.NOT_FOUND, f"There is no change {wanted.id}. Ask list_changes for the ids.")
         path = change.get("artifact")
@@ -322,10 +355,15 @@ class StudioOperations:
         if self._seen != state["agent_draft"]:
             return refused(Refusal.REFUSED, "Stale: the draft changed.")
         try:
-            patch = edit(wanted, self._seen, state, self._images)
+            draft = state["agent_draft"]
+            patch = edit(wanted, draft, state, self._images)
+            if isinstance(wanted, Edits):
+                await asyncio.to_thread(self._workflow, state, patch["source"])
+                if draft != self._snapshot()["agent_draft"]:
+                    return refused(Refusal.REFUSED, "Stale: the draft changed.")
             if "source" in patch and self._attachments:
                 patch["inputs"] = self._photo_inputs()
-            self._save(patch, self._seen.get("draft_id"), self._seen.get("revision"))
+            self._save(patch, draft.get("draft_id"), draft.get("revision"))
         except InvalidAction as exc:
             return refused(Refusal.REFUSED, f"Stale: {exc}")
         except ValidationError:
