@@ -13,7 +13,8 @@ const MAX_HISTORY = 2000;
 
 export function useFeed(scope?:string|null) {
   const feed = useContext(ActivityContext);
-  return scope === undefined || scope === feed.scope ? feed : empty;
+  if (scope === undefined || scope === feed.scope) return feed;
+  return feed.disconnected ? {...empty,disconnected:true} : empty;
 }
 
 /** A fresh snapshot replaces even the history. Complete live readings carry no history. */
