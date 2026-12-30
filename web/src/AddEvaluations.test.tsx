@@ -77,3 +77,52 @@ it("lists approved extensions apart from independent observations", () => {
   expect(screen.queryByText(/Independent observations.*o8/)).toBeNull();
   expect(screen.getByText(/Parent comparison unavailable/)).toBeVisible();
 });
+
+const discardPayload = (request_id: string | null, run: string | null) => ({
+  tab: "a",
+  change: "C",
+  request_id,
+  run,
+});
+const withRun = (interrupted: boolean): Change => ({
+  ...withEvaluation({ pending: { count: 1, rubric: proposed, run: "r1" }, subjects: [] }),
+  runs: [
+    {
+      id: "r1",
+      interrupted,
+      adapter: base.adapter,
+      accepted_at: base.accepted_at,
+      phase: "rendering",
+      origin: "execute",
+      change: base.id,
+      requested: 1,
+      samples: [],
+      outputs: [],
+      queued: false,
+      counts: { requested: 1, completed: 0, failed: 0, unfinished: 1, outputs: 0, missing_outputs: 0 },
+    },
+  ],
+});
+
+it("discards a refused first execution on a stale workflow and shows a server refusal", async () => {
+  const refuse = vi.fn().mockRejectedValue(new Error("Evidence changed."));
+  view(withEvaluation({ subjects: [], pending: { request_id: "q1", count: 2, rubric: proposed } }), refuse, {
+    ...tab,
+    tip: "D",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Discard evaluation request" }));
+  expect(refuse).toHaveBeenCalledWith("discard_evaluations", discardPayload("q1", null));
+  expect(await screen.findByText("Evidence changed.")).toBeVisible();
+});
+
+it("restores ordinary rendering from an interrupted run", () => {
+  const act = view(withRun(true), undefined, tab, false);
+  expect(screen.getByText(/interrupted.*ordinary rendering/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Discard evaluation request" }));
+  expect(act).toHaveBeenCalledWith("discard_evaluations", discardPayload(null, "r1"));
+});
+
+it("offers no discard while the pending run is not confirmed interrupted", () => {
+  view(withRun(false));
+  expect(screen.queryByRole("button", { name: "Discard evaluation request" })).toBeNull();
+});

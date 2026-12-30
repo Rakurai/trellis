@@ -167,7 +167,7 @@ def test_first_execute_survives_refusal_and_adopts_only_its_own_observation(proj
     assert (execution["count"], execution["inputs"]) == (2, {"photo": PHOTO})
     assert [q["id"] for q in execution["scoring"]["questions"]] == ["q1", "q2"]
     assert view(project, evaluations)["pending"]["run"] == "r9"
-    with pytest.raises(InvalidAction, match="still running"):
+    with pytest.raises(InvalidAction, match="no confirmed outcome"):
         approve(evaluations, service, subjects=[], count=2)
 
     add_observation(project, "o7", FULL)  # someone else's observation of the same subjects

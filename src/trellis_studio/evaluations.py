@@ -7,11 +7,12 @@ snapshot when the operator approves: only a completed change with no child anywh
 
 A change with retained subjects gets an ordinary Observe of the additions alone. An unrendered change instead keeps
 its reviewed first Execute (full scoring, count) as `pending`, even when the service refuses it, until a run attached
-to that Execute has an observation to adopt.
+to that Execute has an observation to adopt or the operator discards an unsuccessful request.
 """
 
 import asyncio
 import threading
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -160,9 +161,9 @@ class Evaluations:
         elif children:
             blocked = f"{children[0].id} continues this workflow. Start a new branch from here for further evaluations."
         elif pending and pending.run:
-            blocked = "The first render with these evaluations is still running."
+            blocked = "The first render with these evaluations has no confirmed outcome."
         elif any(r.unfinished for r in runs):
-            blocked = "Wait for the render to finish before adding evaluations."
+            blocked = "A render on this workflow has no recorded outcome."
 
         view: Json = {
             "effective": effective,
@@ -197,7 +198,7 @@ class Evaluations:
             count = args.get("count")
             if not count:
                 raise InvalidAction("Review the sample count for the first render.")
-            request = FirstExecution.model_validate(dict(count=count, rubric=rubric))
+            request = FirstExecution.model_validate(dict(request_id=str(uuid.uuid4()), count=count, rubric=rubric))
             self._edit(change.id, lambda entry: setattr(entry, "pending", request))
             initial = change.submission.execution
             inputs = initial.model_dump(mode="json")["inputs"] if initial else {}
@@ -236,6 +237,27 @@ class Evaluations:
 
         self._edit(change.id, save)
         return observation or change.id
+
+    async def discard(self, client: Client, args: Json) -> None:
+        """Drop an unsuccessful request even if the basis has since acquired children."""
+        change, run = args["change"], args["run"]
+        if run and any(item["id"] == run for item in await client.activity(str(self.root))):
+            raise InvalidAction("The first render is active. Wait until it finishes.")
+
+        def clear(entry: _Entry) -> None:
+            pending = entry.pending
+            if not pending or pending.request_id != args["request_id"] or pending.run != run:
+                raise InvalidAction("The evaluation request changed. Refresh before discarding it.")
+            if run:
+                # Confirm interruption after the ownership check, while serialized with observation settlement.
+                reader = Reader(self.root, snapshot=True)
+                if not any(r.id == run and r.unfinished for r in reader.runs(change)) or any(
+                    o.source_run == run for o in reader.observations()
+                ):
+                    raise InvalidAction("The first render changed. Refresh before discarding the request.")
+            entry.pending = None
+
+        await asyncio.to_thread(self._edit, change, clear)
 
     def current(self, identifier: str) -> tuple[Change, Json]:
         """Revalidate against a fresh snapshot: the change, its evaluation view and the protected rubric."""

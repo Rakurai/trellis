@@ -573,3 +573,189 @@ def test_exploration_preserves_the_decided_basis_and_single_followup_offline(
     assert split["tip"] == basis and not split["entries"]
     _, group, followup = original["entries"]
     assert group["follow_up"] == followup["change"] == "F"
+
+
+def test_switching_during_readiness_rejects_the_other_branches_conversation(
+    browser: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from trellis_studio.comfyui import ComfyUI
+
+    state = browser.get("/api/state").json()
+    project = state["project"]["path"]
+    first = state["active"]
+    assert browser.post("/api/action", json={"project": project, "action": "open", "tip": None}).is_success
+    entered, release = threading.Event(), threading.Event()
+
+    async def readiness(self: ComfyUI) -> None:
+        entered.set()
+        assert await asyncio.to_thread(release.wait, 5)
+
+    monkeypatch.setattr(ComfyUI, "view", readiness)
+    with ThreadPoolExecutor() as pool:
+        loading = pool.submit(browser.get, "/api/state")
+        try:
+            assert entered.wait(2)
+            assert browser.post("/api/action", json={"project": project, "action": "select", "tab": first}).is_success
+        finally:
+            release.set()
+        stale = loading.result()
+        assert stale.status_code == 422 and "changed during refresh" in stale.text
+    refreshed = browser.get("/api/state").json()
+    assert refreshed["active"] == first
+    assert [t["id"] for t in refreshed["tabs"] if t.get("thread")] == [first]
+
+
+@pytest.mark.parametrize("operation", ["ordinary", "manual", "explore", "execute", "split", "retry"])
+def test_approval_rechecks_inherited_evaluations_after_the_displayed_snapshot(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    from project_support import ADAPTER, AT, QUESTION, write
+    from trellis_studio.searches import Searches
+
+    workflow(tmp_path, "c1")
+    if operation == "retry":
+        workflow(tmp_path, "failed", "c1")
+        file = tmp_path / "changes" / "failed" / "change.json"
+        record = json.loads(file.read_text())
+        record.update(outcome="failed", submission={"kind": "instruction", "source": {"instruction": "try again"}})
+        write(file, record)
+    state = browser.get("/api/state").json()
+    project = state["project"]["path"]
+    tab = state["active"]
+    service = AsyncMock(return_value={"id": "next"})
+    monkeypatch.setattr(Client, "execute", service)
+    monkeypatch.setattr(Client, "change", service)
+    search = AsyncMock(return_value="new")
+    monkeypatch.setattr(Searches, "act", search)
+
+    def send(action: str, **args: Any) -> Any:
+        return browser.post("/api/action", json={"action": action, "project": project, "tab": tab, **args})
+
+    if operation == "split":
+        assert send("open", tip="c1", **{"from": tab}).is_success
+        tab = browser.get("/api/state").json()["active"]
+    if operation == "manual":
+        canvas = tmp_path / "wf" / "Trellis" / "w.json"
+        write(canvas, {})
+        write(tmp_path / "project.json", dict(name="trial", adapter="synthetic", settings={"workflows_dir": "wf"}))
+        write(tmp_path / ".trellis" / "workspaces.json", {"workspaces": [dict(id="w", parent="c1", tab=tab)]})
+        browser.get("/api/state").raise_for_status()
+        monkeypatch.setattr(Client, "prepare", AsyncMock(return_value={"handle": "held", "controls": {}, "inputs": {}}))
+        assert send("prepare", workspace="w", path=str(canvas)).is_success
+    elif operation not in ("explore", "execute"):
+        assert send("draft", kind="retry" if operation == "retry" else "instruction").is_success
+    draft = next(t for t in browser.get("/api/state").json()["tabs"] if t["id"] == tab)["draft"]
+    if draft and operation != "retry":
+        draft["context"] = "keep these edits"
+        assert send("save", draft=draft).is_success
+        draft["revision"] += 1
+
+    # An accepted observation lands before Studio's next refresh.
+    write(
+        tmp_path / "observations" / "o9.json",
+        dict(
+            id="o9",
+            adapter=ADAPTER,
+            accepted_at=AT,
+            started_at=AT,
+            ended_at=AT,
+            outcome="completed",
+            subjects=[],
+            rubric={"questions": [{**QUESTION, "id": "q2", "text": "Height"}]},
+        ),
+    )
+    write(tmp_path / ".trellis" / "evaluations.json", {"changes": {"c1": {"observations": ["o9"]}}})
+    if operation == "explore":
+        result = send(
+            "explore",
+            mandate={
+                "start": "c1",
+                "goal": "bright",
+                "scope": "colour",
+                "max_tries": 1,
+                "rubric": state["changes"][0]["rubric"],
+            },
+        )
+    elif operation == "execute":
+        result = send("execute", change="c1", count=1)
+    else:
+        result = send("submit", draft=draft)
+    if operation in ("retry", "split"):
+        assert result.is_success, result.text
+        assert service.await_args and [q["id"] for q in service.await_args.args[1]["rubric"]["questions"]] == ["q1"]
+    else:
+        assert result.status_code == 422 and "criteria changed" in result.text, result.text
+        service.assert_not_awaited()
+        search.assert_not_awaited()
+        if draft:
+            assert browser.get("/api/state").json()["tabs"][0]["draft"] == draft
+
+
+@pytest.mark.parametrize("outcome", ["refused", "interrupted", "settled"])
+def test_discard_checks_the_specific_unsuccessful_execution_even_after_a_child(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str
+) -> None:
+    from loam.client import Refused
+
+    from project_support import ADAPTER, AT, QUESTION, write
+
+    workflow(tmp_path, "c1")
+    monkeypatch.setattr(Client, "status", AsyncMock(return_value={"ready": True, "adapters": []}))
+    activity = AsyncMock(return_value=[])
+    monkeypatch.setattr(Client, "activity", activity)
+    execute = AsyncMock(return_value={"id": "r1"})
+    monkeypatch.setattr(Client, "execute", execute)
+    state = browser.get("/api/state").json()
+    context = {"project": state["project"]["path"], "tab": state["active"], "change": "c1"}
+
+    def send(action: str, **args: Any) -> Any:
+        return browser.post("/api/action", json={**context, "action": action, **args})
+
+    def current() -> Json:
+        changes = browser.get("/api/state").json()["changes"]
+        return next(c for c in changes if c["id"] == "c1")
+
+    full = state["changes"][0]["evaluation"]["effective"]
+    full["questions"].append({**QUESTION, "id": "q2", "text": "Height"})
+    request = {"count": 1, "rubric": full, "subjects": []}
+    execute.side_effect = Refused([{"field": "execution", "message": "Refused."}])
+    assert send("add_evaluations", **request).status_code == 422
+    stale = current()["evaluation"]["pending"]["request_id"]
+    if outcome == "refused":
+        assert send("add_evaluations", **request).status_code == 422
+    else:
+        execute.side_effect = None
+        assert send("add_evaluations", **request).is_success
+        write(
+            tmp_path / "changes" / "c1" / "runs" / "r1" / "run.json",
+            dict(id="r1", adapter=ADAPTER, accepted_at=AT, started_at=AT, origin="execute", change="c1", requested=1),
+        )
+    workflow(tmp_path, "c2", "c1")
+    response = current()
+    pending = response["evaluation"]["pending"]
+    target = {"request_id": pending["request_id"], "run": pending.get("run")}
+    assert send("discard_evaluations", request_id=stale, run=None).status_code == 422
+    if outcome != "refused":
+        assert response["runs"][0]["interrupted"]
+        activity.return_value = [dict(id="r1", kind="run", state="active")]
+        assert send("discard_evaluations", **target).status_code == 422
+        activity.return_value = []
+    if outcome == "settled":
+        write(
+            tmp_path / "observations" / "o1.json",
+            dict(id="o1", adapter=ADAPTER, accepted_at=AT, source_run="r1", rubric=full, subjects=[]),
+        )
+        assert send("discard_evaluations", **target).status_code == 422
+        assert current()["evaluation"]["observations"] == ["o1"]
+        return
+    assert send("discard_evaluations", **target).is_success
+    reopen(browser, context["project"])
+    after = current()["evaluation"]
+    assert not after["pending"] and "c2 continues" in after["blocked"]
+    assert send("add_evaluations", **request).status_code == 422
+    execute.side_effect = None
+    execute.return_value = {"id": "r2"}
+    assert send("execute", count=1).json()["id"] == "r2"
+    assert execute.await_args and execute.await_args.args[1]["execution"]["scoring"] == "original"

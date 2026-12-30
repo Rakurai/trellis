@@ -83,3 +83,18 @@ it("issues Stop while an ordered save is still outstanding offline",async()=>{
   expect(await fetcher.mock.calls[2]?.[0].json()).toMatchObject({action:"stop",project:"a",id:"job"});
   saved(reply({action:"save",draft_id:"d",revision:2}));
 });
+
+it("clears a refused stale refresh on the next branch snapshot",async()=>{
+  const selected={...state("a"),active:"other",tabs:[{id:"other",pending:"next"}]};
+  vi.stubGlobal("fetch",vi.fn()
+    .mockResolvedValueOnce(reply(state("a")))
+    .mockResolvedValueOnce(reply({detail:"Active branch changed."},422))
+    .mockResolvedValueOnce(reply(selected)));
+  const client=open();
+  await screen.findByText("Approve");
+  await client.invalidateQueries({queryKey:["state"]});
+  expect(await screen.findByRole("alert")).toHaveTextContent("Active branch changed.");
+  await client.invalidateQueries({queryKey:["state"]});
+  await screen.findByText("next");
+  expect(screen.queryByRole("alert")).toBeNull();
+});

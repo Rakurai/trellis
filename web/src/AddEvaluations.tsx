@@ -29,7 +29,47 @@ export function AddEvaluations({ state, act, busy, change, tab, parent, idle, br
   const [count, setCount] = useState(String(pending?.count ?? 1));
   const [accepted, setAccepted] = useState(false);
   const [problem, setProblem] = useState("");
+  const [discarded, setDiscarded] = useState(false);
+  const [refusal, setRefusal] = useState("");
   if (!evaluation || change.outcome !== "completed") return null;
+
+  const unsuccessful =
+    pending && (!pending.run || change.runs.some((run) => run.id === pending.run && run.interrupted));
+  const discardRequest = async () => {
+    setRefusal("");
+    try {
+      await act("discard_evaluations", {
+        tab: tab.id,
+        change: change.id,
+        request_id: pending?.request_id ?? null,
+        run: pending?.run ?? null,
+      });
+      setDiscarded(true);
+    } catch (error) {
+      setRefusal(
+        fieldsOf(error)
+          .map((item) => item.message)
+          .join(" "),
+      );
+    }
+  };
+  const discard = unsuccessful && (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, alignItems: "start" }}>
+      <Typography sx={line}>
+        {pending.run && "The first render was interrupted. "}Discarding this request restores ordinary rendering with
+        the established checks. Existing evidence stays available.
+      </Typography>
+      <Button size="small" color="warning" disabled={busy || discarded} onClick={() => void discardRequest()}>
+        Discard evaluation request
+      </Button>
+      {discarded && <Typography sx={quiet}>Discarded. Waiting for the updated evidence.</Typography>}
+      {refusal && (
+        <Alert severity="error" onClose={() => setRefusal("")}>
+          {refusal}
+        </Alert>
+      )}
+    </Box>
+  );
 
   const leaf = tab.tip === change.id;
   const reason = evaluation.blocked ?? (leaf ? null : "A newer workflow follows this one on the branch.");
@@ -46,6 +86,7 @@ export function AddEvaluations({ state, act, busy, change, tab, parent, idle, br
             New branch from here
           </Button>
         )}
+        {discard}
       </Box>
     );
   }
@@ -168,6 +209,7 @@ export function AddEvaluations({ state, act, busy, change, tab, parent, idle, br
           {problem}
         </Alert>
       )}
+      {discard}
     </Box>
   );
 }

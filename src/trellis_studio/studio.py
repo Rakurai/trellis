@@ -155,8 +155,6 @@ class Studio:
                 state["errors"].append(self.tabs.problem)
             active = self.tabs.active
             thread = (await self.thread(active).view()).model_dump(mode="json")
-            if self.closed or active != self.tabs.active:
-                raise InvalidAction("The active tab changed during refresh.")
             state["comfyui"] = comfyui = await self.comfyui.view()
             workflows = workspaces.workflows
             if state["service"] and workflows and comfyui and comfyui["status"] == "ready":
@@ -167,6 +165,8 @@ class Studio:
                         f"{self.library.failed} workflow(s) could not be added to ComfyUI's list. "
                         "Check that their nodes are installed. Studio will retry."
                     )
+            if self.closed or active != self.tabs.active:
+                raise InvalidAction("The active tab changed during refresh.")
             self.publish(state, project, changes, copies, thread)
 
     def publish(self, state: Json, project: Json, changes: list[Json], workspaces: list[Json], thread: Json) -> None:
@@ -243,12 +243,31 @@ class Studio:
                 raise Refused([{"field": "branch", "message": message}])
         self.tabs.draft(tab, self.drafts._stamp(prepared))
 
+    async def _reviewed(self, identifier: str) -> Json:
+        """An ordinary approval must still have the effective rubric last shown for its basis."""
+        _, current = await asyncio.to_thread(self.evaluations.current, identifier)
+        shown = self.drafts.changes.get(identifier)
+        if shown is None:
+            raise InvalidAction("Refresh to load the workflow before approval.")
+        if not same(current["effective"], effective(shown)):
+            raise InvalidAction(
+                "The evaluation criteria changed. Refresh and review the inherited checks before approval."
+            )
+        return current
+
     async def act(self, action: str, args: Json) -> str | None:
         tab = args.get("tab") or self.tabs.active
         if self.tabs.damaged and action not in {"select", "open", "stop", "stop_search", "stop_reply"}:
             raise InvalidAction(self.tabs.problem or "Restore the branch index before editing.")
         branch = self.tabs.get(tab)
         match action:
+            case "submit":
+                draft = branch["draft"] or {}
+                parent = draft.get("parent")
+                if parent and not draft.get("retry_of") and not self.tabs.is_split(tab, parent):
+                    await self._reviewed(parent)
+                # Drafts checks the displayed revision again after the read.
+                return await self.drafts.edit(action, tab, args)
             case "explore":
                 start = args["mandate"].get("start")
                 split = start != branch["tip"]
@@ -261,7 +280,10 @@ class Studio:
                     if warning := (recipient.get("evaluation") or {}).get("warning"):
                         raise InvalidAction(warning)
                     if not split and not self.tabs.is_split(tab, start):
-                        protect(effective(recipient), args["mandate"].get("rubric", {}))
+                        reviewed = await self._reviewed(start)
+                        protect(reviewed["effective"], args["mandate"].get("rubric", {}))
+                        if self.tabs.get(tab)["draft"]:
+                            raise InvalidAction("Finish the current work or open a new branch first.")
                 search_id = await self.searches.act(action, args)
                 if not search_id:
                     raise InvalidAction("No exploration ID returned. Check activity before retrying.")
@@ -305,20 +327,20 @@ class Studio:
                 if reason := self._draft_blockers().get(args["change"]):
                     raise InvalidAction(reason)
                 return await self.evaluations.add(self.client, args, self.drafts.limits())
+            case "discard_evaluations":
+                await self.evaluations.discard(self.client, args)
             case "execute":
                 change = self.drafts.changes.get(args["change"])
                 if change is None:
                     raise InvalidAction("Refresh to load the change before executing it.")
                 # Loam overlays these overrides on the immutable construction inputs.
-                _, evaluation = await asyncio.to_thread(self.evaluations.current, args["change"])
-                if not same(evaluation["effective"], effective(change)):
-                    raise InvalidAction("The evaluation criteria changed. Refresh before rendering again.")
+                evaluation = await self._reviewed(args["change"])
                 if evaluation.get("pending"):
                     raise InvalidAction("Review the retained first execution under Add evaluations.")
                 initial = change["submission"].get("execution") or {}
                 repeat = {**execution(args["count"]), "inputs": initial.get("inputs", {})}
-                if not same(effective(change), change.get("rubric")):
-                    repeat["scoring"] = effective(change)
+                if not same(evaluation["effective"], change.get("rubric")):
+                    repeat["scoring"] = evaluation["effective"]
                 accepted = await self.client.execute(
                     self.project, dict(change=args["change"], execution=repeat, limits=self.drafts.limits())
                 )
