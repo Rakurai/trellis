@@ -8,15 +8,15 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
-LIST_CARDS = "list_cards"
-READ_CARD = "read_card"
-READ_WORKFLOW = "read_workflow"
-READ_IMAGE = "read_image"
+LIST_TABS = "list_tabs"
+LIST_CHANGES = "list_changes"
+READ_CHANGE = "read_change"
+READ_ARTIFACT = "read_artifact"
 READ_ATTACHMENT = "read_attachment"
-WRITE_CARD = "write_card"
-READ_FORM = "read_form"
+READ_DRAFT = "read_draft"
+WRITE_DRAFT = "write_draft"
 
-OPERATION_NAMES = (LIST_CARDS, READ_CARD, READ_WORKFLOW, READ_IMAGE, READ_ATTACHMENT, READ_FORM, WRITE_CARD)
+OPERATION_NAMES = (LIST_TABS, LIST_CHANGES, READ_CHANGE, READ_ARTIFACT, READ_ATTACHMENT, READ_DRAFT, WRITE_DRAFT)
 """Every operation the agent can call. Each name is also the `AgentOperations` method that runs it."""
 
 
@@ -52,26 +52,26 @@ class OperationResult:
 class AgentOperations(Protocol):
     """One reply's operations. They are valid while the reply runs and refuse afterwards."""
 
-    async def list_cards(self, arguments: object) -> OperationResult:
-        """The latest 20 cards of a branch, newest first."""
+    async def list_tabs(self, arguments: object) -> OperationResult:
+        """The open tabs, which one this conversation belongs to, and the active tab."""
 
-    async def read_card(self, arguments: object) -> OperationResult:
-        """One card by id, or this branch's open card."""
+    async def list_changes(self, arguments: object) -> OperationResult:
+        """Project changes newest first, one page of summaries."""
 
-    async def read_workflow(self, arguments: object) -> OperationResult:
-        """A card's workflow, or this branch's current one, one page from the offset given."""
+    async def read_change(self, arguments: object) -> OperationResult:
+        """One change with its runs, observations and combined results, one page from the offset given."""
 
-    async def read_image(self, arguments: object) -> OperationResult:
-        """One output image of a card."""
+    async def read_artifact(self, arguments: object) -> OperationResult:
+        """A change's recorded artifact text, one page from the offset given."""
 
     async def read_attachment(self, arguments: object) -> OperationResult:
-        """An uploaded file: an image, or one page of text from the offset given."""
+        """An attachment, input or reported output file by path: an image, or one page of text."""
 
-    async def read_form(self, arguments: object) -> OperationResult:
-        """Action form for this branch: defaults, limits, inputs and rubric row kinds."""
+    async def read_draft(self, arguments: object) -> OperationResult:
+        """This tab's draft as the operator sees it, or a fresh instruction basis."""
 
-    async def write_card(self, arguments: object) -> OperationResult:
-        """The only write: the whole open card of this branch."""
+    async def write_draft(self, arguments: object) -> OperationResult:
+        """The only write: edit fields of this tab's draft. Never submits."""
 
 
 class ReplyOperations(AgentOperations, Protocol):
@@ -92,12 +92,12 @@ def refused(reason: Refusal, message: str) -> OperationResult:
 
 
 class NoOperations:
-    """For a thread composed without a project's stores: every call is refused."""
+    """For a thread composed without a project: every call is refused."""
 
     async def _refuse(self, arguments: object = None) -> OperationResult:
         return refused(Refusal.UNAVAILABLE, ENDED)
 
-    list_cards = read_card = read_workflow = read_image = read_attachment = read_form = write_card = _refuse
+    list_tabs = list_changes = read_change = read_artifact = read_attachment = read_draft = write_draft = _refuse
 
     def end(self) -> None:
         return None

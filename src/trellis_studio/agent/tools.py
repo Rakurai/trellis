@@ -9,23 +9,23 @@ from typing import Any
 from claude_agent_sdk import McpSdkServerConfig, SdkMcpTool, create_sdk_mcp_server, tool
 
 from trellis_studio.agent.arguments import (
-    ListCardsArguments,
+    ListChangesArguments,
+    ListTabsArguments,
+    ReadArtifactArguments,
     ReadAttachmentArguments,
-    ReadCardArguments,
-    ReadFormArguments,
-    ReadImageArguments,
-    ReadWorkflowArguments,
-    WriteCardArguments,
+    ReadChangeArguments,
+    ReadDraftArguments,
+    WriteDraftArguments,
 )
 from trellis_studio.agent.operations import (
-    LIST_CARDS,
+    LIST_CHANGES,
+    LIST_TABS,
     OPERATION_NAMES,
+    READ_ARTIFACT,
     READ_ATTACHMENT,
-    READ_CARD,
-    READ_FORM,
-    READ_IMAGE,
-    READ_WORKFLOW,
-    WRITE_CARD,
+    READ_CHANGE,
+    READ_DRAFT,
+    WRITE_DRAFT,
     AgentOperations,
     OperationResult,
 )
@@ -35,38 +35,35 @@ logger = logging.getLogger("trellis_studio")
 SERVER = "trellis"
 ALLOWED_TOOLS = [f"mcp__{SERVER}__{name}" for name in OPERATION_NAMES]
 
-_LIST_DESCRIPTION = (
-    "List project branches with current workflows and actions, plus latest cards newest first. "
-    "Returns {branches, cards: [{id, kind, "
-    "state, title}], has_older, next_page}. A card is an iteration or an exploration. Follow next_page for older work."
+_TABS_DESCRIPTION = (
+    "List the operator's open tabs and which is this conversation's. Returns {tabs: [{id, title, tip, pending, "
+    "has_draft, this_conversation}], active, this_tab}."
 )
-_READ_DESCRIPTION = "Read the recorded iteration or exploration by ID. Null returns the branch draft or kind none."
-_WORKFLOW_DESCRIPTION = (
-    "Read a card's workflow as Optimus recorded it, by the card's id, or this branch's current workflow when id is "
-    "null. Returns {kind: 'workflow', id, text, offset, next_offset, total_characters}. When next_offset is not null "
-    "the text goes on: call again with offset set to next_offset until it is null. A card or branch with no "
-    "workflow yet is refused in words. The starting workflow has a null id."
+_CHANGES_DESCRIPTION = (
+    "List the project's changes newest first, as summaries with run and observation counts. Returns {changes, "
+    "has_older, next_page}. Follow next_page for older work."
 )
-_IMAGE_DESCRIPTION = (
-    "Look at one file of an iteration or exploration, exactly as stored, counting from 0 across its runs and their "
-    "samples in document order (an exploration lists its baseline run first, then each try's runs). Returns "
-    "{kind: 'image', id, n, path, media_type, size_bytes} beside the image."
+_CHANGE_DESCRIPTION = (
+    "Read one change with its settings, runs and their files, observations, combined results and diagnostics. "
+    "Returns {kind: 'change', id, has_artifact, text, offset, next_offset, total_characters}; when next_offset is "
+    "not null, call again with it."
 )
-_FORM_DESCRIPTION = (
-    "Read Optimus's change, explore or integrate form for this branch: defaults, limits, declared inputs and the "
-    "rubric row kinds that questions and summaries may use. The integrate form also needs the source iteration's id "
-    "and offers the merged questions and summaries. Read it before drafting a rubric, targets or an exploration."
+_ARTIFACT_DESCRIPTION = (
+    "Read a change's recorded artifact text, for example its workflow. Paged like read_change. A change with no "
+    "artifact is refused in words."
 )
 _ATTACHMENT_DESCRIPTION = (
-    "Read an uploaded file by id. An image returns {kind: 'image', ...} beside the picture. Text returns {kind: "
-    "'text', name, text, offset, next_offset, total_characters}, paged like read_workflow."
+    "Read a file by its absolute path: an attachment, an input or a file a run reported. An image returns {kind: "
+    "'image', ...} beside the picture. Text returns {kind: 'text', text, offset, next_offset, total_characters}. "
+    "Other paths are refused."
 )
-_WRITE_DESCRIPTION = (
-    "Prepare this branch's unsent draft: kind 'change' with an instruction, or kind 'explore' with goal, scope and "
-    "max_tries (change left empty), or kind 'integrate' with the source iteration's id, goal, scope and max_tries. "
-    "Targets go in conditions. Read the draft first and preserve operator edits, including source and conditions. "
-    "Include every attachment with attachment_id and input. An omitted rubric preserves the form defaults. "
-    "Only the operator can start the work."
+_READ_DRAFT_DESCRIPTION = (
+    "Read this tab's draft exactly as the operator sees it, or the fresh instruction basis when there is none."
+)
+_WRITE_DRAFT_DESCRIPTION = (
+    "Edit this tab's unsent draft. Give the fields to replace, each whole; omitted fields keep their values. "
+    "Read the draft first and preserve the operator's instruction, context, references, inputs and attachments. "
+    "Returns the saved draft. Only the operator can submit it."
 )
 
 
@@ -105,14 +102,14 @@ def _handler(
 def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
     """One server exposing exactly the reply's operations."""
     tools: list[SdkMcpTool[Any]] = [
-        tool(LIST_CARDS, _LIST_DESCRIPTION, _schema(ListCardsArguments))(_handler(operations.list_cards)),
-        tool(READ_CARD, _READ_DESCRIPTION, _schema(ReadCardArguments))(_handler(operations.read_card)),
-        tool(READ_WORKFLOW, _WORKFLOW_DESCRIPTION, _schema(ReadWorkflowArguments))(_handler(operations.read_workflow)),
-        tool(READ_IMAGE, _IMAGE_DESCRIPTION, _schema(ReadImageArguments))(_handler(operations.read_image)),
+        tool(LIST_TABS, _TABS_DESCRIPTION, _schema(ListTabsArguments))(_handler(operations.list_tabs)),
+        tool(LIST_CHANGES, _CHANGES_DESCRIPTION, _schema(ListChangesArguments))(_handler(operations.list_changes)),
+        tool(READ_CHANGE, _CHANGE_DESCRIPTION, _schema(ReadChangeArguments))(_handler(operations.read_change)),
+        tool(READ_ARTIFACT, _ARTIFACT_DESCRIPTION, _schema(ReadArtifactArguments))(_handler(operations.read_artifact)),
         tool(READ_ATTACHMENT, _ATTACHMENT_DESCRIPTION, _schema(ReadAttachmentArguments))(
             _handler(operations.read_attachment)
         ),
-        tool(READ_FORM, _FORM_DESCRIPTION, _schema(ReadFormArguments))(_handler(operations.read_form)),
-        tool(WRITE_CARD, _WRITE_DESCRIPTION, _schema(WriteCardArguments))(_handler(operations.write_card)),
+        tool(READ_DRAFT, _READ_DRAFT_DESCRIPTION, _schema(ReadDraftArguments))(_handler(operations.read_draft)),
+        tool(WRITE_DRAFT, _WRITE_DRAFT_DESCRIPTION, _schema(WriteDraftArguments))(_handler(operations.write_draft)),
     ]
     return create_sdk_mcp_server(SERVER, tools=tools)

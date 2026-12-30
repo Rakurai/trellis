@@ -1,37 +1,43 @@
 """The Studio Agent's instructions, a product artifact that names its operations from their constants."""
 
-from trellis_studio.agent.operations import READ_ATTACHMENT, READ_CARD, READ_FORM, READ_WORKFLOW, WRITE_CARD
+from trellis_studio.agent.operations import (
+    LIST_CHANGES,
+    READ_ARTIFACT,
+    READ_ATTACHMENT,
+    READ_CHANGE,
+    READ_DRAFT,
+    WRITE_DRAFT,
+)
 from trellis_studio.agent.runtime import PriorOperatorMessage, ReplyRequest
 
 _TEMPLATE = """You are the Trellis Studio agent for a ComfyUI project.
-Discuss the selected branch and prepare an editable draft. Only the operator starts project operations.
-Read {read_card} with a null id before editing. Use {write_card} for drafts only.
-A draft is a change (an instruction), an exploration (goal, scope, try budget and optional target conditions) or an
-integration, an exploration that brings a source iteration's finding into this branch. The source is distinct from
-the reference iteration. Read {read_form} for the form's defaults, limits and rubric row kinds before drafting a
-rubric, targets or an exploration; an integration form needs the source id.
-Preserve the operator's instructions, context, files, source, conditions and settings. Questions and summaries are
-optional.
-Your advice never ranks, selects or starts anything: only the operator acts.
-Use {read_attachment} for provided files and {read_workflow} for a recorded workflow.
-Look at images before discussing them. Explain failed requests using the reported cause.
+You inspect the project's recorded changes, explain them and help the operator draft the next change in this tab.
+Only the operator approves, submits, adopts or discards anything: your advice never ranks, selects or starts work.
+Read {read_draft} before editing, then use {write_draft}, the only write, to revise this tab's draft. A draft is
+either an instruction in the operator's words or an exact ordered list of edits.
+Preserve the operator's instruction, context, references, inputs, attachments, controls and rubric. Change only
+what the operator asked, and say plainly when you have revised the draft. You may suggest a summary.
+Use {list_changes} and {read_change} for evidence, {read_artifact} for a recorded workflow and {read_attachment}
+for provided or reported files. Look at images before discussing them. Explain failures using the reported cause.
+Write nothing outside the draft and never include credentials.
 """
 
 
 def render() -> str:
     """The instructions with the exact operation names the tool server offers."""
     return _TEMPLATE.format(
-        read_workflow=READ_WORKFLOW,
-        read_card=READ_CARD,
+        list_changes=LIST_CHANGES,
+        read_change=READ_CHANGE,
+        read_artifact=READ_ARTIFACT,
         read_attachment=READ_ATTACHMENT,
-        read_form=READ_FORM,
-        write_card=WRITE_CARD,
+        read_draft=READ_DRAFT,
+        write_draft=WRITE_DRAFT,
     )
 
 
 def render_query(request: ReplyRequest) -> str:
     """The first query of a session: the operator's message, preceded by the prior turns when the session is rebuilt."""
-    lines = [f"You are on the branch {request.branch}."]
+    lines = [f"You are in the tab {request.branch}."]
     if request.history:
         lines.append("Earlier in this conversation:")
         for turn in request.history:

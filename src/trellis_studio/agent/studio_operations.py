@@ -1,100 +1,113 @@
-"""The Studio Agent's operations over the open project: the one place the agent reads or writes anything.
+"""The Studio Agent's operations over one tab: the one place the agent reads or writes anything.
 
-An instance serves one reply on one branch. It runs each call to completion even if the caller is cancelled, so a
-stopped reply ends with one whole card write, and it refuses every call once the reply has ended.
+An instance serves one reply on one tab. State comes from a full Studio snapshot, so evidence is whatever the
+operator sees. The only write edits this tab's draft, and every call runs to completion even if the caller is
+cancelled, so a stopped reply ends with one whole draft write. Every call is refused once the reply has ended.
 """
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
 
 from trellis_studio.agent.arguments import (
-    ListCardsArguments,
+    ListChangesArguments,
+    ListTabsArguments,
+    ReadArtifactArguments,
     ReadAttachmentArguments,
-    ReadCardArguments,
-    ReadFormArguments,
-    ReadImageArguments,
-    ReadWorkflowArguments,
-    WriteCardArguments,
+    ReadChangeArguments,
+    ReadDraftArguments,
+    WriteDraftArguments,
     describe_problems,
 )
 from trellis_studio.agent.operations import (
     ENDED,
-    LIST_CARDS,
+    LIST_CHANGES,
+    LIST_TABS,
+    READ_ARTIFACT,
     READ_ATTACHMENT,
-    READ_CARD,
-    READ_FORM,
-    READ_IMAGE,
-    READ_WORKFLOW,
-    WRITE_CARD,
+    READ_CHANGE,
+    READ_DRAFT,
+    WRITE_DRAFT,
     ImageBlock,
     OperationResult,
     Refusal,
     refused,
 )
-from trellis_studio.attachments import Attachments
-from trellis_studio.branches import Branches
-from trellis_studio.errors import StudioError
-from trellis_studio.iteration_documents import Exploration, Iteration
-from trellis_studio.iteration_files import read_artifact, read_item_file
-from trellis_studio.iterations import Iterations
-from trellis_studio.open_card import CardRefused, FileRef, OpenCards
 
 logger = logging.getLogger("trellis_studio")
 
 PAGE_CHARACTERS = 50_000
 """The most characters one page of text holds. The next page is one call away."""
+LIST_LIMIT = 20
 _FAILED = "Trellis could not complete this operation because of an internal error. Tell the operator and go on."
+_HEAVY = ("runs", "observations", "combined", "artifact_text", "effective_controls")
+_WRITABLE = (
+    "source",
+    "parent",
+    "references",
+    "context",
+    "inputs",
+    "controls",
+    "rubric",
+    "summary",
+    "execution",
+    "limits",
+)
+_AGENT_SOURCES = ("instruction", "edits")
 
 
 def _done(content: dict[str, object], image: ImageBlock | None = None) -> OperationResult:
     return OperationResult(refused=False, content=content, image=image)
 
 
-def _listed(item: Iteration | Exploration) -> dict[str, object]:
-    if isinstance(item, Exploration):
-        title = f"Exploration {item.id}"
-    else:
-        first = (item.request or "").strip().splitlines()
-        title = first[0] if first else f"Iteration {item.id}"
-    return {"id": item.id, "kind": item.kind, "state": item.state, "title": title}
-
-
-def _page(name: str, text: str, offset: int | None) -> OperationResult:
+def _page(text: str, offset: int | None) -> dict[str, object] | None:
     start = offset or 0
     if start > len(text):
-        return refused(Refusal.INVALID_INPUT, "The offset is past the end of the text. Ask again with a next_offset.")
+        return None
     end = start + PAGE_CHARACTERS
-    return _done(
-        {
-            "text": text[start:end],
-            "offset": start,
-            "next_offset": end if end < len(text) else None,
-            "total_characters": len(text),
-            **({"name": name} if name else {}),
-        }
-    )
+    return {
+        "text": text[start:end],
+        "offset": start,
+        "next_offset": end if end < len(text) else None,
+        "total_characters": len(text),
+    }
+
+
+def _summary(change: dict[str, Any]) -> dict[str, Any]:
+    brief = {key: value for key, value in change.items() if key not in _HEAVY}
+    brief["run_count"] = len(change.get("runs") or [])
+    brief["observation_count"] = len(change.get("observations") or [])
+    return brief
+
+
+def _dropped(current: Any, new: Any) -> bool:
+    """True when `new` discards something deliberate that `current` holds."""
+    if not current:
+        return False
+    if isinstance(current, list):
+        return not isinstance(new, list) or any(item not in new for item in current)
+    if isinstance(current, dict):
+        return not isinstance(new, dict) or any(key not in new for key in current)
+    return not new
 
 
 class StudioOperations:
     def __init__(
         self,
-        branch: str,
-        branches: Branches,
-        iterations: Iterations,
-        open_cards: OpenCards,
-        attachments: Attachments,
+        tab: str,
+        snapshot: Callable[[], dict[str, Any]],
+        save: Callable[[dict[str, Any]], None],
+        read: Callable[[str], tuple[bytes, str]],
     ) -> None:
-        self._branch = branch
-        self._branches = branches
-        self._iterations = iterations
-        self._open_cards = open_cards
-        self._attachments = attachments
+        self._tab = tab
+        self._snapshot = snapshot
+        self._save = save
+        self._read = read
         self._ended = False
         self._running: set[asyncio.Task[OperationResult]] = set()
 
@@ -106,26 +119,26 @@ class StudioOperations:
         if self._running:
             await asyncio.wait(set(self._running))
 
-    async def list_cards(self, arguments: object) -> OperationResult:
-        return await self._run(LIST_CARDS, arguments, ListCardsArguments, self._list)
+    async def list_tabs(self, arguments: object) -> OperationResult:
+        return await self._run(LIST_TABS, arguments, ListTabsArguments, self._list_tabs)
 
-    async def read_card(self, arguments: object) -> OperationResult:
-        return await self._run(READ_CARD, arguments, ReadCardArguments, self._read_card)
+    async def list_changes(self, arguments: object) -> OperationResult:
+        return await self._run(LIST_CHANGES, arguments, ListChangesArguments, self._list_changes)
 
-    async def read_workflow(self, arguments: object) -> OperationResult:
-        return await self._run(READ_WORKFLOW, arguments, ReadWorkflowArguments, self._read_workflow)
+    async def read_change(self, arguments: object) -> OperationResult:
+        return await self._run(READ_CHANGE, arguments, ReadChangeArguments, self._read_change)
 
-    async def read_image(self, arguments: object) -> OperationResult:
-        return await self._run(READ_IMAGE, arguments, ReadImageArguments, self._read_image)
+    async def read_artifact(self, arguments: object) -> OperationResult:
+        return await self._run(READ_ARTIFACT, arguments, ReadArtifactArguments, self._read_artifact)
 
     async def read_attachment(self, arguments: object) -> OperationResult:
         return await self._run(READ_ATTACHMENT, arguments, ReadAttachmentArguments, self._read_attachment)
 
-    async def read_form(self, arguments: object) -> OperationResult:
-        return await self._run(READ_FORM, arguments, ReadFormArguments, self._read_form)
+    async def read_draft(self, arguments: object) -> OperationResult:
+        return await self._run(READ_DRAFT, arguments, ReadDraftArguments, self._read_draft)
 
-    async def write_card(self, arguments: object) -> OperationResult:
-        return await self._run(WRITE_CARD, arguments, WriteCardArguments, self._write_card)
+    async def write_draft(self, arguments: object) -> OperationResult:
+        return await self._run(WRITE_DRAFT, arguments, WriteDraftArguments, self._write_draft)
 
     async def _run[A](
         self, name: str, arguments: object, model: type[A], body: Callable[[A], Awaitable[OperationResult]]
@@ -147,10 +160,6 @@ class StudioOperations:
             result = await body(parsed)
         except ValidationError as error:
             result = refused(Refusal.INVALID_INPUT, describe_problems(error))
-        except CardRefused as error:
-            result = refused(Refusal.REFUSED, str(error))
-        except StudioError as error:
-            result = refused(Refusal.NOT_FOUND, error.message)
         except Exception as error:
             logger.error("Agent operation %s failed unexpectedly: %s", name, type(error).__name__)
             result = refused(Refusal.UNAVAILABLE, _FAILED)
@@ -158,113 +167,118 @@ class StudioOperations:
         logger.info("Agent operation %s: %s after %.3fs", name, outcome, time.monotonic() - started)
         return result
 
-    async def _list(self, wanted: ListCardsArguments) -> OperationResult:
-        branch = wanted.branch or self._branch
-        await asyncio.to_thread(self._branches.require, branch)
-        page = await asyncio.to_thread(self._iterations.page, branch, wanted.page)
-        listing = [_listed(item) for item in page.items]
-        return _done({
-            "kind": "cards",
-            "branch": branch,
-            "cards": listing,
-            "has_older": page.next_page is not None,
-            "next_page": page.next_page,
-            "branches": [item.model_dump(by_alias=True) for item in self._branches.answer.branches],
-        })
+    async def _state(self) -> dict[str, Any]:
+        return await asyncio.to_thread(self._snapshot)
 
-    async def _read_card(self, wanted: ReadCardArguments) -> OperationResult:
-        if wanted.id is None:
-            card = await asyncio.to_thread(self._open_cards.view, self._branch)
-            if card is None:
-                return _done({"kind": "none"})
-            return _done({"kind": "open_card", "card": card.model_dump(mode="json")})
-        item = await asyncio.to_thread(self._iterations.item, wanted.id)
-        return _done({"kind": "card", "card": item.model_dump(mode="json")})
+    def _find(self, state: dict[str, Any], identifier: str) -> dict[str, Any] | None:
+        return next((c for c in state.get("changes") or [] if c.get("id") == identifier), None)
 
-    async def _read_workflow(self, wanted: ReadWorkflowArguments) -> OperationResult:
-        identifier = wanted.id
-        if identifier is None:
-            await asyncio.to_thread(self._branches.require, self._branch)
-            identifier = next(b.current for b in self._branches.answer.branches if b.name == self._branch)
-        if identifier is None:
-            initial = self._branches.answer.initial_artifact
-            if initial is None:
-                return refused(Refusal.NOT_FOUND, f"{self._branch} has no workflow yet: it has no card.")
-            content, _ = await asyncio.to_thread(read_artifact, Path(initial))
-        else:
-            item = await asyncio.to_thread(self._iterations.item, identifier)
-            if isinstance(item, Exploration):
-                return refused(Refusal.INVALID_INPUT, f"{identifier} is an exploration. Ask for a try by id.")
-            if item.artifact is None:
-                return refused(Refusal.NOT_FOUND, f"{identifier} has no workflow yet: Optimus records none for it.")
-            content, _ = await asyncio.to_thread(read_item_file, item, item.artifact)
-        page = _page("", content.decode(errors="replace"), wanted.offset)
-        return page if page.refused else _done({"kind": "workflow", "id": identifier, **page.content})
+    async def _list_tabs(self, wanted: ListTabsArguments) -> OperationResult:
+        state = await self._state()
+        tabs = [
+            {
+                "id": tab.get("id"),
+                "title": tab.get("title"),
+                "tip": tab.get("tip"),
+                "pending": tab.get("pending"),
+                "has_draft": tab.get("draft") is not None,
+                "this_conversation": tab.get("id") == self._tab,
+            }
+            for tab in state.get("tabs") or []
+        ]
+        return _done({"kind": "tabs", "tabs": tabs, "active": state.get("active"), "this_tab": self._tab})
 
-    async def _read_image(self, wanted: ReadImageArguments) -> OperationResult:
-        item = await asyncio.to_thread(self._iterations.item, wanted.id)
-        if isinstance(item, Exploration):
-            runs = ([item.baseline] if item.baseline is not None else []) + [r for t in item.tries for r in t.runs]
-        else:
-            runs = item.runs
-        files = [str(Path(run.output_dir) / name) for run in runs for sample in run.samples for name in sample.files]
-        if not 0 <= wanted.n < len(files):
-            return refused(Refusal.NOT_FOUND, f"{wanted.id} has no file number {wanted.n}.")
-        path = files[wanted.n]
-        content, media_type = await asyncio.to_thread(self._iterations.file, wanted.id, path)
-        description: dict[str, object] = {
-            "kind": "image",
-            "id": wanted.id,
-            "n": wanted.n,
-            "path": path,
-            "media_type": media_type,
-            "size_bytes": len(content),
-        }
-        return _done(description, ImageBlock(content, media_type))
+    async def _list_changes(self, wanted: ListChangesArguments) -> OperationResult:
+        state = await self._state()
+        changes = state.get("changes") or []
+        start = (wanted.page - 1) * LIST_LIMIT
+        end = start + LIST_LIMIT
+        return _done(
+            {
+                "kind": "changes",
+                "changes": [_summary(c) for c in changes[start:end]],
+                "has_older": end < len(changes),
+                "next_page": wanted.page + 1 if end < len(changes) else None,
+            }
+        )
+
+    async def _read_change(self, wanted: ReadChangeArguments) -> OperationResult:
+        change = self._find(await self._state(), wanted.id)
+        if change is None:
+            return refused(Refusal.NOT_FOUND, f"There is no change {wanted.id}. Ask list_changes for the ids.")
+        text = json.dumps({key: value for key, value in change.items() if key != "artifact_text"}, indent=1)
+        page = _page(text, wanted.offset)
+        if page is None:
+            return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
+        return _done(
+            {"kind": "change", "id": wanted.id, "has_artifact": change.get("artifact_text") is not None, **page}
+        )
+
+    async def _read_artifact(self, wanted: ReadArtifactArguments) -> OperationResult:
+        change = self._find(await self._state(), wanted.id)
+        if change is None:
+            return refused(Refusal.NOT_FOUND, f"There is no change {wanted.id}. Ask list_changes for the ids.")
+        text = change.get("artifact_text")
+        if text is None:
+            return refused(Refusal.NOT_FOUND, f"{wanted.id} has no artifact text to read.")
+        page = _page(str(text), wanted.offset)
+        if page is None:
+            return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
+        return _done({"kind": "artifact", "id": wanted.id, **page})
 
     async def _read_attachment(self, wanted: ReadAttachmentArguments) -> OperationResult:
-        view = await asyncio.to_thread(self._attachments.view, wanted.id)
-        content = await asyncio.to_thread(self._attachments.file(wanted.id).read_bytes)
-        if view.media_type.startswith("image/"):
-            description: dict[str, object] = {"kind": "image", **view.model_dump(mode="json")}
-            return _done(description, ImageBlock(content, view.media_type))
-        page = _page(view.name, content.decode(errors="replace"), wanted.offset)
-        return page if page.refused else _done({"kind": "text", **page.content})
-
-    async def _read_form(self, wanted: ReadFormArguments) -> OperationResult:
-        await asyncio.to_thread(self._branches.require, self._branch)
-        if wanted.action == "integrate" and wanted.source is None:
-            return refused(Refusal.INVALID_INPUT, "The integrate form needs the source iteration's id.")
-        form = await asyncio.to_thread(self._open_cards.form, self._branch, wanted.action, wanted.source)
-        return _done({"kind": "form", "action": wanted.action, "source": wanted.source, "form": form})
-
-    async def _write_card(self, wanted: WriteCardArguments) -> OperationResult:
-        files = [FileRef(attachment=f.attachment_id, input=f.input) for f in wanted.files]
-        explore: dict[str, Any] = {
-            name: value
-            for name, value in (
-                ("source", wanted.source),
-                ("conditions", wanted.conditions),
-                ("goal", wanted.goal),
-                ("scope", wanted.scope),
-                ("max_tries", wanted.max_tries),
-                ("first_idea", wanted.first_idea),
-                ("objective", wanted.objective),
+        try:
+            content, media_type = await asyncio.to_thread(self._read, wanted.path)
+        except (OSError, ValueError, KeyError, PermissionError) as error:
+            logger.info("Agent read refused: %s", type(error).__name__)
+            return refused(
+                Refusal.NOT_FOUND, "That path is not a file the operator has provided or the project reported."
             )
-            if value is not None
-        }
-        card = await asyncio.to_thread(
-            self._open_cards.write,
-            self._branch,
-            wanted.change,
-            files if "files" in wanted.model_fields_set else None,
-            wanted.context,
-            wanted.sample_count,
-            wanted.questions,
-            wanted.summaries,
-            wanted.controls,
-            wanted.reference,
-            kind=wanted.kind,
-            **explore,
-        )
-        return _done({"kind": "written", "card": card.model_dump(mode="json")})
+        if media_type.startswith("image/"):
+            description: dict[str, object] = {
+                "kind": "image",
+                "path": wanted.path,
+                "media_type": media_type,
+                "size_bytes": len(content),
+            }
+            return _done(description, ImageBlock(content, media_type))
+        page = _page(content.decode(errors="replace"), wanted.offset)
+        if page is None:
+            return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
+        return _done({"kind": "text", "path": wanted.path, "media_type": media_type, **page})
+
+    async def _read_draft(self, wanted: ReadDraftArguments) -> OperationResult:
+        state = await self._state()
+        return _done({"kind": "draft", "tab": self._tab, "draft": state.get("agent_draft")})
+
+    async def _write_draft(self, wanted: WriteDraftArguments) -> OperationResult:
+        edit = wanted.draft
+        unknown = sorted(set(edit) - set(_WRITABLE))
+        if unknown:
+            return refused(
+                Refusal.INVALID_INPUT,
+                f"These fields are not yours to write: {', '.join(unknown)}. Write only {', '.join(_WRITABLE)}.",
+            )
+        if not edit:
+            return refused(Refusal.INVALID_INPUT, "The draft has no fields to write.")
+        state = await self._state()
+        current = state.get("agent_draft")
+        if not isinstance(current, dict):
+            return refused(Refusal.UNAVAILABLE, "This tab has no draft the agent can edit. Tell the operator.")
+        if "source" in edit:
+            old, new = current.get("source") or {}, edit["source"]
+            kind = new.get("kind") if isinstance(new, dict) else None
+            if kind not in _AGENT_SOURCES:
+                return refused(Refusal.INVALID_INPUT, "The source must be an instruction or an edits source.")
+            if old.get("kind") not in (None, *_AGENT_SOURCES):
+                return refused(Refusal.REFUSED, "The operator chose this source; the agent cannot replace it.")
+        for field in ("context", "references", "inputs"):
+            if field in edit and _dropped(current.get(field), edit[field]):
+                return refused(
+                    Refusal.REFUSED,
+                    f"The operator's {field} would be lost. Write {field} with everything read_draft shows, plus "
+                    "any additions.",
+                )
+        await asyncio.to_thread(self._save, edit)
+        saved = (await self._state()).get("agent_draft")
+        return _done({"kind": "written", "tab": self._tab, "draft": saved})
