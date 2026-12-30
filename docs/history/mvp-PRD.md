@@ -1,3 +1,5 @@
+> Historical requirements. Superseded by the [current Studio PRD](../PRD.md).
+
 # Trellis product requirements
 
 **Essential · Trellis is a view.** Every requirement below follows this rule. Trellis asks Optimus for the project state it shows. Each branch, iteration, exploration and run on screen corresponds to one in Optimus. Trellis trusts those answers, knows nothing about their storage and reads workflows and images directly from the paths Optimus supplies. When that state changes, whoever changed it, Trellis shows the change. Each project action the operator takes becomes one Optimus operation. The Studio agent can inspect and discuss results and prepare requests. Only the operator starts an operation. Trellis owns presentation, conversations, unsent drafts and attachments.
