@@ -5,22 +5,18 @@ import type { StudioProps } from "./studio";
 const preview = (path: string) => `/api/file?path=${encodeURIComponent(path)}`;
 
 /** Saved editable workspaces: where to open them in ComfyUI, their previews, and how to prepare or forget them. */
-export function Workspaces({ state, act }: StudioProps) {
+export function Workspaces({ state, act, busy }: StudioProps) {
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
   const workspaces = state.workspaces ?? [];
   const url= typeof state.project?.settings?.comfyui_url==="string"?state.project.settings.comfyui_url: "http://127.0.0.1:8188";
 
-  const run = async (key: string, action: "prepare"|"remove_workspace", args: {workspace:string;tab?:string|null;path?:string}) => {
-    setBusy(key);
+  const run = async (action: "prepare"|"remove_workspace", args: {workspace:string;tab?:string|null;path?:string}) => {
     setError(null);
     try {
       if(action==="remove_workspace") await act(action,{workspace:args.workspace});
       else if(args.tab&&args.path) await act(action,{tab:args.tab,path:args.path,workspace:args.workspace});
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setBusy(null);
     }
   };
 
@@ -67,8 +63,8 @@ export function Workspaces({ state, act }: StudioProps) {
                     <Box component="img" src={preview(file)} alt={String(file).split("/").pop()} loading="lazy" sx={{ height: 96, borderRadius: 0.5, display: "block" }} />
                     <Button
                       size="small"
-                      disabled={busy !== null || !state.active}
-                      onClick={() => run(`${id}:${file}`, "prepare", { tab: state.active, workspace: id, path: file })}
+                      disabled={busy || !state.active}
+                      onClick={() => run("prepare", { tab: state.active, workspace: id, path: file })}
                     >
                       Prepare
                     </Button>
@@ -80,12 +76,12 @@ export function Workspaces({ state, act }: StudioProps) {
               <Button
                 variant="outlined"
                 size="small"
-                disabled={busy !== null || !available || !state.active}
-                onClick={() => run(`${id}:workflow`, "prepare", { tab: state.active, workspace: id, path })}
+                disabled={busy || !available || !state.active}
+                onClick={() => run("prepare", { tab: state.active, workspace: id, path })}
               >
                 Prepare workflow
               </Button>
-              <Button size="small" color="inherit" disabled={busy !== null} onClick={() => run(`${id}:remove`, "remove_workspace", { workspace: id })}>
+              <Button size="small" color="inherit" disabled={busy} onClick={() => run("remove_workspace", { workspace: id })}>
                 Forget
               </Button>
             </Stack>

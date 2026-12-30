@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import createClient from "openapi-fetch";
 import type {components,paths} from "./api/schema";
 import {parseExact,stringifyExact} from "./numbers";
@@ -25,8 +26,10 @@ export class StudioFailure extends Error {
     super(fields.map(f=>f.field==="studio"?f.message:f.field+" · "+f.message).join("\n"));
   }
 }
-/** The field objections to show beside inputs: a structured failure's own, none for an unexpected fault. */
-export const fieldsOf=(error:unknown):FieldError[]=>error instanceof StudioFailure?error.fields:[];
+/** Keep unexpected failures visible in the form's request banner. */
+export const fieldsOf=(error:unknown):FieldError[]=>error instanceof StudioFailure?error.fields:[
+  {field:"request",message:error instanceof Error?error.message:"The request was refused."},
+];
 
 const isFieldError=(value:unknown):value is FieldError=>
   typeof value==="object"&&value!==null&&"field" in value&&typeof value.field==="string"&&"message" in value&&typeof value.message==="string";
@@ -73,3 +76,11 @@ export async function upload(file:File,project:string|undefined){
   if(!response.ok)return fail(errorBody(text),response.status);
   return decode<Upload>(text);
 }
+
+/** Loopback remains available without internet connectivity. Never replay a command. */
+export const studioQueries = () => new QueryClient({
+  defaultOptions: {
+    queries: { networkMode: "always", retry: false },
+    mutations: { networkMode: "always", retry: false },
+  },
+});

@@ -5,7 +5,7 @@ const BEYOND_SAFE = "9007199254740993";
 
 const reply = (body: string, status = 200) => new Response(body, { status, headers: { "Content-Type": "application/json" } });
 const stubFetch = (response: Response | (() => Response)) => {
-  const fetchStub = vi.fn((_input: Request | string, _init?: RequestInit) => Promise.resolve(typeof response === "function" ? response() : response));
+  const fetchStub = vi.fn<typeof fetch>(() => Promise.resolve(typeof response === "function" ? response() : response));
   vi.stubGlobal("fetch", fetchStub);
   return fetchStub;
 };
@@ -86,7 +86,7 @@ describe("action", () => {
     expect(fieldsOf(failure)).toEqual([{ field: "defaults.count", message: "Too many." }]);
   });
 
-  it("reports a non-JSON failure as an unexpected fault with no field objections", async () => {
+  it("reports a non-JSON failure without losing the status in the request banner", async () => {
     stubFetch(new Response("<html>Bad Gateway</html>", { status: 502 }));
 
     const failure = await send("p1", "execute", { change: "c1", count: 2 }).catch((error: unknown) => error);
@@ -94,7 +94,7 @@ describe("action", () => {
     expect(failure).toBeInstanceOf(Error);
     expect(failure).not.toBeInstanceOf(StudioFailure);
     expect(failure).toMatchObject({message:expect.stringContaining("502")});
-    expect(fieldsOf(failure)).toEqual([]);
+    expect(fieldsOf(failure)).toMatchObject([{field:"request",message:expect.stringContaining("502")}]);
   });
 });
 

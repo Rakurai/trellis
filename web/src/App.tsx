@@ -1,7 +1,7 @@
 import { Alert, Box } from "@mui/material";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { memo, useCallback, useState } from "react";
-import { getState,send,type Act,type Ack,type StudioProps,type StudioState } from "./studio";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { memo, useCallback, useRef } from "react";
+import { getState,send,type Act,type Ack,type Draft,type StudioProps,type StudioState } from "./studio";
 import { Workspace } from "./Workspace";
 import { ActivityContext, empty, useActivity } from "./activity";
 import { viewportHeight } from "./theme";
@@ -9,54 +9,88 @@ import { viewportHeight } from "./theme";
 const Project = memo(Workspace);
 
 const key=["state"];
-function acknowledged(state:StudioState|undefined,tab:string|undefined,ack:Ack){
-  if(!state||ack.action!=="submit"||!ack.id)return state;
-  return {...state,tabs:state.tabs.map(t=>t.id===tab?{...t,draft:null,pending:ack.id}:t)};
+type Receipt = { project?: string; scope?: string | null; tab: string; ack: Ack };
+class RefreshFailure extends Error {
+  constructor(cause: unknown, readonly receipt: Receipt) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
 }
 
 export function App() {
   const client=useQueryClient();
   const feed = useActivity();
-  const [pending,setPending]=useState<Record<string,number>>({});
-  const [ack,setAck]=useState<Ack|null>(null);
+  const accepted=useRef<Receipt | null>(null);
   const query=useQuery({
-    queryKey:key,queryFn:({signal})=>getState(signal),
+    queryKey:key,
+    queryFn:async({signal})=>{
+      // A receipt belongs only to the read following acceptance, never a later poll.
+      const receipt=accepted.current;
+      try {
+        return await getState(signal);
+      } catch(error) {
+        if(receipt)throw new RefreshFailure(error,receipt);
+        throw error;
+      } finally {
+        if(!signal.aborted && accepted.current===receipt)accepted.current=null;
+      }
+    },
     refetchInterval:({state:{data}})=>data?.tabs.some(t=>t.replying)||data?.optimus?.activity?.length?1200:4000,
   });
   const path=query.data?.project?.path;
   const active=query.data?.active??"";
+  const scope=query.data?.project?.activity_scope;
+  const projectKey=["command",path,scope];
+  const {mutateAsync:command}=useMutation({
+    mutationKey:projectKey,
+    mutationFn:({request}:{tab:string;request:()=>Promise<Ack>})=>request(),
+  });
+  const busy=useIsMutating({mutationKey:projectKey,predicate:({state:{variables}})=>
+    !!variables&&typeof variables==="object"&&"tab" in variables&&variables.tab===active})>0;
+  const {mutateAsync:save}=useMutation({
+    mutationKey:["save",path,scope],
+    mutationFn:({project,tab,draft}:{project?:string;tab:string;draft:Draft})=>send(project,"save",{tab,draft}),
+  });
   const saveDraft=useCallback<StudioProps["saveDraft"]>(async(tab,draft)=>{
-    const result=await send(path,"save",{tab,draft});
+    const result=await save({project:path,tab,draft});
     if(!result.draft_id||result.revision==null)throw new Error("Save was not acknowledged.");
-    await client.cancelQueries({queryKey:key});
     const revision=result.revision;
+    const current=client.getQueryData<StudioState>(key)?.project;
+    if(current?.path!==path||current?.activity_scope!==scope)return {draft_id:result.draft_id,revision};
+    await client.cancelQueries({queryKey:key});
     client.setQueryData<StudioState>(key,state=>{
-      if(!state||state.project?.path!==path)return state;
+      if(!state||state.project?.path!==path||state.project?.activity_scope!==scope)return state;
       return {...state,tabs:state.tabs.map(t=>t.id===tab&&t.draft?.draft_id===draft.draft_id&&t.draft.revision===draft.revision?
         {...t,draft:{...draft,revision}}:t)};
     });
     return {draft_id:result.draft_id,revision};
-  },[client,path]);
+  },[client,path,scope,save]);
   const act=useCallback<Act>(async(action,args)=>{
     const tab=args&&"tab" in args&&typeof args.tab==="string"?args.tab:active;
-    const update=(n:number)=>setPending(old=>({...old,[tab]:(old[tab]??0)+n}));
-    update(1);
-    try {
-      const result=await send(path,action,args);
-      // The POST acknowledges the mutation. A later projection failure cannot undo acceptance.
-      if(result.id)setAck(result);
-      await client.cancelQueries({queryKey:key});
-      client.setQueryData<StudioState>(key,data=>data?.project?.path===path?acknowledged(data,tab,result):data);
-      void client.invalidateQueries({queryKey:key});
-    } finally {
-      update(-1);
+    const draft=action==="submit" ? client.getQueryData<StudioState>(key)?.tabs.find(t=>t.id===tab)?.draft : null;
+    const ack=await command({tab,request:()=>send(path,action,args)});
+    const current=client.getQueryData<StudioState>(key)?.project;
+    if(current?.path!==path||current?.activity_scope!==scope)return;
+    await client.cancelQueries({queryKey:key});
+    accepted.current=ack.id ? {project:path,scope,tab,ack} : null;
+    if(ack.action==="submit"&&ack.id&&draft){
+      client.setQueryData<StudioState>(key,state=>{
+        if(!state||state.project?.path!==path||state.project?.activity_scope!==scope)return state;
+        return {...state,tabs:state.tabs.map(t=>t.id===tab&&t.draft?.draft_id===draft.draft_id&&t.draft.revision===draft.revision?
+          {...t,draft:null,pending:ack.id}:t)};
+      });
     }
-  },[client,path,active]);
+    void client.invalidateQueries({queryKey:key});
+  },[client,path,scope,active,command]);
+
+  const liveScope=feed===empty || (feed.disconnected&&query.data) ? undefined : feed.scope;
+  const receipt=query.error instanceof RefreshFailure ? query.error.receipt : null;
+  const ack=receipt&&receipt.project===path&&receipt.scope===scope&&receipt.tab===active&&
+    (liveScope===undefined||liveScope===scope) ? receipt.ack : null;
 
   return <ActivityContext.Provider value={feed}>
     <Box sx={{height:viewportHeight, display:"flex", flexDirection:"column", overflow:"hidden"}}>
       {query.error&&<Alert severity="warning">{ack?.id&&`Accepted ${ack.id}. `}{query.data&&"Showing previous results. "}Refresh failed. {query.error.message}</Alert>}
-      <Project state={query.data} scope={feed===empty || (feed.disconnected&&query.data) ? undefined : feed.scope} act={act} saveDraft={saveDraft} busy={(pending[active]??0)>0}/>
+      <Project state={query.data} scope={liveScope} act={act} saveDraft={saveDraft} busy={busy}/>
     </Box>
   </ActivityContext.Provider>;
 }

@@ -1,0 +1,85 @@
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { App } from "./App";
+import { studioQueries, type StudioProps } from "./studio";
+
+vi.mock("./Workspace",()=>({
+  Workspace:({state,act,saveDraft,busy}:StudioProps)=>{
+    const tab=state?.tabs[0];
+    if(!tab)return null;
+    const draft=tab.draft;
+    return <>
+      <button disabled={busy} onClick={()=>draft&&act("submit",{tab:tab.id,draft})}>{draft?"Approve":"Accepted"}</button>
+      <button onClick={()=>draft&&saveDraft(tab.id,draft)}>Save</button>
+      <button onClick={()=>act("stop",{id:"job"})}>Stop</button>
+      <output>{tab.pending}</output>
+    </>;
+  }
+}));
+
+const state=(path:string)=>({project:{path,activity_scope:path},active:"tab",tabs:[{id:"tab",draft:{draft_id:"d",revision:1}}]});
+const reply=(data:unknown,status=200)=>Response.json(data,{status});
+
+function open(){
+  const client=studioQueries();
+  vi.stubGlobal("EventSource",class {addEventListener(){} removeEventListener(){} close(){}});
+  onlineManager.setOnline(false);
+  render(<QueryClientProvider client={client}><App/></QueryClientProvider>);
+  return client;
+}
+
+afterEach(()=>{
+  onlineManager.setOnline(true);
+  vi.unstubAllGlobals();
+});
+
+it("keeps a submit accepted offline, and associates its ID only with its own failed refresh",async()=>{
+  vi.stubGlobal("fetch",vi.fn()
+    .mockResolvedValueOnce(reply(state("a")))
+    .mockResolvedValueOnce(reply({action:"submit",id:"c1"}))
+    .mockResolvedValueOnce(reply({detail:"unavailable"},503))
+    .mockResolvedValueOnce(reply({action:"stop",id:null}))
+    .mockResolvedValueOnce(reply({detail:"later failure"},503)));
+  open();
+  fireEvent.click(await screen.findByText("Approve"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Accepted c1.");
+  expect(screen.queryByText("Approve")).toBeNull();
+  fireEvent.click(screen.getByText("Stop"));
+  await waitFor(()=>expect(screen.getByRole("alert")).toHaveTextContent("later failure"));
+  expect(screen.getByRole("alert")).not.toHaveTextContent("c1");
+  expect(screen.getByRole("status")).toHaveTextContent("c1");
+});
+
+it("hides the previous ID after a switch between acceptance and failed refresh",async()=>{
+  let finish!: (r: Response)=>void;
+  const refresh=new Promise<Response>(resolve=>{finish=resolve;});
+  vi.stubGlobal("fetch",vi.fn()
+    .mockResolvedValueOnce(reply(state("a")))
+    .mockResolvedValueOnce(reply({action:"submit",id:"c1"}))
+    .mockReturnValueOnce(refresh));
+  const client=open();
+  fireEvent.click(await screen.findByText("Approve"));
+  await screen.findByText("c1");
+  client.setQueryData(["state"],state("b"));
+  finish(reply({detail:"unavailable"},503));
+  expect(await screen.findByRole("alert")).not.toHaveTextContent("c1");
+  expect(screen.getByText("Approve")).toBeEnabled();
+});
+
+it("issues Stop while an ordered save is still outstanding offline",async()=>{
+  let saved!: (r: Response)=>void;
+  const saving=new Promise<Response>(resolve=>{saved=resolve;});
+  const fetcher=vi.fn()
+    .mockResolvedValueOnce(reply(state("a")))
+    .mockReturnValueOnce(saving)
+    .mockResolvedValueOnce(reply({action:"stop",id:null}))
+    .mockResolvedValueOnce(reply(state("a")));
+  vi.stubGlobal("fetch",fetcher);
+  open();
+  fireEvent.click(await screen.findByText("Save"));
+  fireEvent.click(screen.getByText("Stop"));
+  await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(4));
+  expect(await fetcher.mock.calls[2]?.[0].json()).toMatchObject({action:"stop",project:"a",id:"job"});
+  saved(reply({action:"save",draft_id:"d",revision:2}));
+});

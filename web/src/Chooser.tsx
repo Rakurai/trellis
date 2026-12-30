@@ -20,18 +20,15 @@ export function Chooser({ state, act, busy }: StudioProps) {
   const [adapter, setAdapter] = useState<string | null>(null);
   const [defaults, setDefaults] = useState<string | null>(null);
   const [failure, setFailure] = useState<ReturnType<typeof message> | null>(null);
-  const [pending, setPending] = useState(false);
 
   const name = typedName ?? lastSegment(directory);
   const chosenAdapter = adapter ?? state.adapters[0] ?? "";
   const defaultsText = defaults ?? JSON.stringify(state.description?.defaults ?? {}, null, 2);
-  const working = pending || busy;
   const fieldError = (field: string) => failure?.fields.find((entry) => entry.field === field || entry.field.endsWith(`.${field}`))?.message;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setFailure(null);
-    setPending(true);
     try {
       if (choice === "open") {
         await act("open_project", { path: directory });
@@ -51,8 +48,6 @@ export function Chooser({ state, act, busy }: StudioProps) {
       }
     } catch (error) {
       setFailure(message(error));
-    } finally {
-      setPending(false);
     }
   };
 
@@ -84,7 +79,7 @@ export function Chooser({ state, act, busy }: StudioProps) {
           label="Project directory"
           value={directory}
           onChange={(event) => setDirectory(event.target.value)}
-          disabled={working}
+          disabled={busy}
           size="small"
           fullWidth
           error={fieldError("path") !== undefined}
@@ -93,13 +88,13 @@ export function Chooser({ state, act, busy }: StudioProps) {
         />
         {choice === "create" && (
           <>
-            <TextField label="Project name" value={name} onChange={(event) => setTypedName(event.target.value)} disabled={working} size="small" fullWidth error={fieldError("name") !== undefined} helperText={fieldError("name")} />
+            <TextField label="Project name" value={name} onChange={(event) => setTypedName(event.target.value)} disabled={busy} size="small" fullWidth error={fieldError("name") !== undefined} helperText={fieldError("name")} />
             <TextField
               select
               label="Adapter"
               value={chosenAdapter}
               onChange={(event) => setAdapter(event.target.value)}
-              disabled={working || state.adapters.length === 0}
+              disabled={busy || state.adapters.length === 0}
               size="small"
               fullWidth
               error={fieldError("adapter") !== undefined}
@@ -116,7 +111,7 @@ export function Chooser({ state, act, busy }: StudioProps) {
               label="Defaults (JSON)"
               value={defaultsText}
               onChange={(event) => setDefaults(event.target.value)}
-              disabled={working}
+              disabled={busy}
               size="small"
               fullWidth
               multiline
@@ -148,8 +143,8 @@ export function Chooser({ state, act, busy }: StudioProps) {
         <Button
           type="submit"
           variant="contained"
-          disabled={working || directory.trim() === "" || (choice === "create" && (name.trim() === "" || chosenAdapter === ""))}
-          startIcon={working ? <CircularProgress size={14} color="inherit" /> : undefined}
+          disabled={busy || directory.trim() === "" || (choice === "create" && (name.trim() === "" || chosenAdapter === ""))}
+          startIcon={busy ? <CircularProgress size={14} color="inherit" /> : undefined}
           sx={{ alignSelf: "flex-start" }}
         >
           {choice === "create" ? "Create project" : "Open project"}
