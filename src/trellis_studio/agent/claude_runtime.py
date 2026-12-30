@@ -86,7 +86,7 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: s
     refuses any other tool as unknown. CLAUDE_CODE_SIMPLE leaves out the CLI's note about a working directory and
     shell the agent does not have, which it sends as a later system message that local models' templates refuse. It
     also turns SDK hooks off, so none is set here."""
-    servers: dict[str, Any] = {SERVER: tool_server(request.operations)}
+    servers: dict[str, Any] = {SERVER: tool_server(request.operations, request.briefing.get("description"))}
     allowed = list(ALLOWED_TOOLS)
     for entry in request.equipment:
         if entry["effect"] == "read" and entry["name"] == "comfyui" and "server" in entry:

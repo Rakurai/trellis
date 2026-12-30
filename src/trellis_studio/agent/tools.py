@@ -2,7 +2,6 @@
 
 import base64
 import json
-import logging
 from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Any
@@ -17,7 +16,7 @@ from trellis_studio.agent.arguments import (
     ReadChangeArguments,
     ReadDraftArguments,
 )
-from trellis_studio.agent.draft_tools import TOOLS
+from trellis_studio.agent.draft_tools import TOOLS, AddQuestion, Seed
 from trellis_studio.agent.operations import (
     LIST_CHANGES,
     LIST_TABS,
@@ -29,8 +28,6 @@ from trellis_studio.agent.operations import (
     AgentOperations,
     OperationResult,
 )
-
-logger = logging.getLogger("trellis_studio")
 
 SERVER = "trellis"
 ALLOWED_TOOLS = [f"mcp__{SERVER}__{name}" for name in OPERATION_NAMES]
@@ -48,24 +45,18 @@ _ATTACHMENT_DESCRIPTION = "Read an image or text by label (a1, c1/2) or path. Fo
 _READ_DRAFT_DESCRIPTION = "Read this tab's draft again after Stale: or to find question IDs."
 
 
-def _schema(model: type[Any]) -> dict[str, Any]:
-    """Publish argument hints. SDK schema rejections bypass the field-specific Fix: responses.
-
-    The Pydantic model enforces all constraints in the handler, even on missing and unknown keys.
-    """
-    schema = model.model_json_schema()
-    properties = {}
-    for name, field in schema["properties"].items():
-        choices = field.get("anyOf", [field])
-        types = " or ".join(
-            " | ".join(item["enum"]) if "enum" in item else item["type"]
-            for item in choices
-            if item.get("type") != "null"
-        )
-        required = "required" if name in schema.get("required", []) else "optional"
-        hint = field.get("description", "")
-        properties[name] = {"description": f"{required} {types}. {hint}".strip()}
-    return {"type": "object", "properties": properties}
+def _schema(model: type[Any], catalog: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Publish the same types that handlers validate, including project-specific choices."""
+    schema: dict[str, Any] = model.model_json_schema()
+    schema.pop("description", None)
+    schema.pop("title", None)
+    if catalog:
+        if model is Seed and catalog.get("policies"):
+            schema["properties"]["policy"]["enum"] = catalog["policies"]
+        if model is AddQuestion and catalog.get("measurements"):
+            names = [m["measurement"] for m in catalog["measurements"]]
+            schema["properties"]["measurement"]["enum"] = [*names, None]
+    return schema
 
 
 def _wire(result: OperationResult) -> dict[str, Any]:
@@ -97,7 +88,7 @@ def _handler(
     return handle
 
 
-def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
+def tool_server(operations: AgentOperations, catalog: dict[str, Any] | None = None) -> McpSdkServerConfig:
     """One server exposing exactly the reply's operations."""
     tools: list[SdkMcpTool[Any]] = [
         tool(LIST_TABS, _TABS_DESCRIPTION, _schema(ListTabsArguments))(_handler(operations.list_tabs)),
@@ -109,7 +100,7 @@ def tool_server(operations: AgentOperations) -> McpSdkServerConfig:
         ),
         tool(READ_DRAFT, _READ_DRAFT_DESCRIPTION, _schema(ReadDraftArguments))(_handler(operations.read_draft)),
         *(
-            tool(name, model.__doc__ or name, _schema(model))(_handler(partial(operations.edit, name)))
+            tool(name, model.__doc__ or name, _schema(model, catalog))(_handler(partial(operations.edit, name)))
             for name, model in TOOLS.items()
         ),
     ]

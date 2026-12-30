@@ -247,3 +247,60 @@ def test_studio_reasoning_settings_are_optional_and_passed_through(monkeypatch: 
     options = build_options(request(resume=True), lambda _: None)
     assert options.thinking == {"type": "enabled", "budget_tokens": 2048}
     assert options.effort == "medium"
+
+
+def test_sdk_publishes_argument_types_and_preserves_semantic_refusals() -> None:
+    from typing import Any
+
+    from mcp.client.client import Client
+
+    from trellis_studio.agent.studio_operations import StudioOperations
+    from trellis_studio.agent.tools import tool_server
+
+    async def scenario() -> None:
+        catalog = {"policies": ["fixed", "increment"], "measurements": [{"measurement": "width"}]}
+        draft: dict[str, Any] = {
+            "parent": "c1",
+            "source": {"kind": "instruction"},
+            "revision": 1,
+            "controls": {"frozen": ["/seed"], "randomness": [{"path": "/seed", "policy": "fixed", "start": 1}]},
+        }
+        edits: list[dict[str, Any]] = []
+        operations = StudioOperations(
+            "tab",
+            lambda: {"agent_draft": draft, "description": catalog},
+            lambda patch, identifier, revision: edits.append(patch),
+            lambda path: (b"", "text/plain"),
+        )
+        operations.briefing({})
+        async with Client(tool_server(operations, catalog)["instance"]) as client:
+            schemas = {tool.name: tool.input_schema for tool in (await client.list_tools()).tools}
+            samples = schemas["draft_samples"]
+            assert samples["properties"]["count"]["type"] == "integer"
+            assert samples["required"] == ["count"]
+            assert schemas["draft_seed"]["properties"]["policy"]["enum"] == catalog["policies"]
+            assert "width" in schemas["add_question"]["properties"]["measurement"]["enum"]
+            assert "diagnostics" in schemas["read_change"]["properties"]["part"]["enum"]
+            assert (await client.call_tool("draft_samples", {"count": "two"})).is_error
+            assert (await client.call_tool("draft_seed", {"policy": "random", "path": "/seed"})).is_error
+
+            async def refusal(tool: str, args: dict[str, Any], prefix: str) -> None:
+                result = await client.call_tool(tool, args)
+                assert result.is_error
+                message = result.content[0]
+                assert message.type == "text" and message.text.startswith(prefix)
+
+            await refusal("draft_edits", {"ops": [{"op": "add", "path": "/item"}]}, "Fix:")
+            await refusal("draft_seed", {"path": "/seed", "policy": "increment"}, "Ask:")
+            assert not edits
+            patch = [
+                {"op": "copy", "from": "/seed", "path": "/number"},
+                {"op": "replace", "path": "/item", "value": None},
+            ]
+            assert not (await client.call_tool("draft_edits", {"ops": patch})).is_error
+            assert edits == [{"source": {"kind": "edits", "edits": patch}}]
+            draft = {**draft, "revision": 2}
+            await refusal("draft_samples", {"count": 2}, "Stale:")
+            assert len(edits) == 1
+
+    asyncio.run(scenario())

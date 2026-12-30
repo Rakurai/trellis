@@ -2,7 +2,7 @@
 
 from typing import Any, Literal
 
-from loam.models import ExecutionSpec, PathRef, Question, Submission
+from loam.models import ExecutionSpec, PathRef, Predicate, Question, Submission
 from loam.validation import validate_rubric
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -19,10 +19,21 @@ class Instruction(Arguments):
     text: str = Field(min_length=1, pattern=r"\S")
 
 
+class Patch(Arguments):
+    op: Literal["add", "remove", "replace", "move", "copy", "test"]
+    path: str = Field(pattern=r"^(?:/([^~]|~[01])*)?$")
+    origin: str | None = Field(default=None, alias="from", pattern=r"^(?:/([^~]|~[01])*)?$")
+    value: Any = None
+
+
+class PassCondition(Predicate):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
 class Edits(Arguments):
     """Set exact RFC 6902 JSON Patch operations against the parent workflow."""
 
-    ops: list[Json] = Field(min_length=1)
+    ops: list[Patch] = Field(min_length=1)
 
 
 class Context(Arguments):
@@ -58,7 +69,7 @@ class AddQuestion(Arguments):
     choices: list[str | bool | int | float] = Field(default_factory=list)
     reference: str | None = None
     summarize: Literal["range", "median", "fraction", "count"] | None = None
-    passes: Json | None = None
+    passes: PassCondition | None = None
 
 
 class RemoveQuestion(Arguments):
@@ -130,7 +141,7 @@ def _rubric(args: AddQuestion | RemoveQuestion, draft: Json, description: Json, 
         if args.passes is not None and args.summarize != "fraction":
             raise ValueError("Fix: passes only applies to a fraction.")
         if args.summarize:
-            predicate = args.passes
+            predicate = args.passes.model_dump() if args.passes is not None else None
             if args.summarize == "fraction" and predicate is None:
                 if question.type != "boolean":
                     raise ValueError("Fix: supply passes for a nonboolean fraction.")
@@ -163,20 +174,18 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
             if not draft.get("parent"):
                 raise ValueError("Ask: Which recorded workflow do you want to edit?")
             for i, op in enumerate(args.ops):
-                kind = op.get("op")
-                if (
-                    kind not in ("add", "remove", "replace", "move", "copy", "test")
-                    or not isinstance(op.get("path"), str)
-                    or (op["path"] and not op["path"].startswith("/"))
-                    or (kind in ("add", "replace", "test") and "value" not in op)
-                    or (kind in ("move", "copy") and not isinstance(op.get("from"), str))
-                ):
-                    raise ValueError(f"Fix: ops.{i} must be a valid JSON Patch operation.")
-                if kind != "test" and (
-                    _protected(draft, op["path"]) or (kind == "move" and _protected(draft, op["from"]))
+                if op.op in ("add", "replace", "test") and "value" not in op.model_fields_set:
+                    raise ValueError(f"Fix: ops.{i}.value is required for {op.op}.")
+                if op.op in ("copy", "move") and op.origin is None:
+                    raise ValueError(f"Fix: ops.{i}.from is required for {op.op}.")
+                if op.op != "test" and (
+                    _protected(draft, op.path)
+                    or (op.op == "move" and op.origin is not None and _protected(draft, op.origin))
                 ):
                     raise ValueError(f"Ask: ops.{i} would change a frozen input. Choose another input?")
-            submission = Submission(kind="edits", source={"edits": args.ops})
+            submission = Submission(
+                kind="edits", source={"edits": [op.model_dump(by_alias=True, exclude_unset=True) for op in args.ops]}
+            )
         return {"source": {"kind": submission.kind, **submission.source}}
     if isinstance(args, Context):
         return {"context": "\n".join(filter(None, [draft.get("context"), args.add]))}
