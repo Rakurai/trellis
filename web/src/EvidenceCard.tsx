@@ -1,5 +1,6 @@
 import { Alert, Box, Button, Chip, TextField, Typography } from "@mui/material";
 import { useState, type ReactNode } from "react";
+import { belongs, reading, stale, stateOf, useFeed } from "./activity";
 import { Comparison } from "./Comparison";
 import { Diagnostics, RunEvidence, Summaries, Thumbnails, OutputFile, Usage, outcomeColor, outcomeLabel, show, stable, when } from "./RunEvidence";
 import { fileUrl, type Change, type Schema,type Act,type Json, type StudioProps, type Tab } from "./studio";
@@ -7,7 +8,6 @@ import { mono, panel, quiet, sectionLabel } from "./theme";
 
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
 
-/** What an active record is called in state.activity: the ids it can be matched on. */
 const firstLine = (text: unknown) => (typeof text === "string" ? (text.split("\n", 1)[0] ?? "").trim() : "");
 
 /** The card's name: the operator's own words when there are any, else the recorded summary, else what kind of change it was. */
@@ -106,8 +106,12 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
   const [count, setCount] = useState(String(change.submission?.execution?.count ?? defaults.count ?? 1));
   const [problem, setProblem] = useState<string | null>(null);
   const parent = change.parent ? state.changes.find((item) => item.id === change.parent) : undefined;
-  const ids = [change.id, ...change.runs.map((run) => String(run.id)), ...change.observations.map((item) => String(item.id))];
-  const active = state.activity.filter((entry) => ids.includes(entry.id));
+  const feed = useFeed(state.project?.activity_scope);
+  const active = feed.items.filter(item => belongs(item,change));
+  const unavailable = feed.disconnected || feed.loam!=="live";
+  const fallback = unavailable ? state.activity.filter(item =>
+    !active.some(live=>live.id===item.id) && (item.id===change.id || change.runs.some(r=>r.id===item.id) ||
+    change.observations.some(o=>o.id===item.id))) : [];
   const failed = change.outcome === "failed";
   const completed = change.outcome === "completed";
   const hasArtifact = Boolean(change.artifact);
@@ -127,7 +131,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
   };
   const draft = (kind: "instruction"|"edits"|"retry"|"fix") => perform("draft", { tab: tab.id, kind, change: change.id });
 
-  const status = active.length > 0 ? "active" : outcomeLabel(change);
+  const status = active.length || fallback.length ? unavailable ? "last known" : stateOf(active) : outcomeLabel(change);
   const runs = change.runs;
   const latest = runs[0];
   const earlier = runs.slice(1);
@@ -148,16 +152,17 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
         </Button>
       </Box>
 
-      {active.map((entry, position) => (
+      {[...active, ...fallback].map((entry, position) => (
         <Box key={`${entry.id}-${position}`} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <Typography sx={{ ...line, flex: 1 }}>{`${[entry.kind,entry.state,entry.phase].filter(Boolean).join(" · ") || "working"}${entry.id ? ` · ${entry.id}` : ""}`}</Typography>
+          <Typography sx={{ ...line, flex: 1 }}>{["source" in entry ? stale(feed,entry) && "Stale" : "Last inspection",entry.kind,entry.state,
+            "source" in entry ? reading(entry) : entry.phase,entry.id].filter(Boolean).join(" · ")}</Typography>
           <Button size="small" color="warning" disabled={!entry.id} onClick={() => perform("stop", { id: entry.id })}>
             {`Stop ${entry.id ?? ""}`}
           </Button>
         </Box>
       ))}
-      {active.length === 0 && change.queued && <Typography sx={quiet}>Queued: accepted but not yet started.</Typography>}
-      {active.length === 0 && !change.outcome && !change.queued && (
+      {active.length === 0 && !fallback.length && change.queued && <Typography sx={quiet}>Queued: accepted but not yet started.</Typography>}
+      {active.length === 0 && !fallback.length && !change.outcome && !change.queued && (
         <Typography sx={quiet}>{`Unfinished record${change.phase ? ` — last reported: ${change.phase}` : ""}. Studio is not reporting it as running.`}</Typography>
       )}
       <Diagnostics items={diagnostics} />
