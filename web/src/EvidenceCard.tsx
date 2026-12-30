@@ -1,10 +1,13 @@
+import ExpandMore from "@mui/icons-material/ExpandMore";
+import ExpandLess from "@mui/icons-material/ExpandLess";
 import { Alert, Box, Button, Chip, TextField, Typography } from "@mui/material";
 import { useState, type ReactNode } from "react";
-import { belongs, reading, stale, stateOf, useFeed } from "./activity";
+import { belongs, reading, stale, useFeed } from "./activity";
 import { Comparison } from "./Comparison";
-import { Diagnostics, RunEvidence, Summaries, Thumbnails, OutputFile, Usage, outcomeColor, outcomeLabel, show, stable, when } from "./RunEvidence";
+import { changePictures } from "./pictureData";
+import { Diagnostics, RunEvidence, Summaries, PictureRow, Usage, outcomeColor, outcomeLabel, show, stable, summaryRows, when } from "./RunEvidence";
 import { fieldsOf, fileUrl, type Change, type Schema,type Act,type Json, type StudioProps, type Tab } from "./studio";
-import { mono, panel, quiet, sectionLabel } from "./theme";
+import { mono, panel, quiet } from "./theme";
 
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
 
@@ -15,8 +18,8 @@ export const cardTitle = (change: Change): string => {
   const submission = change.submission;
   const source = submission.source ?? {};
   return (
-    firstLine(source.instruction) ||
     firstLine(change.summary) ||
+    firstLine(source.instruction) ||
     firstLine(submission.summary) ||
     (submission.kind === "import" ? "Imported workflow" : submission.kind === "edits" ? "Exact edit" : submission.kind === "candidate" ? "Published candidate" : `Change ${change.id}`)
   );
@@ -26,15 +29,11 @@ function Section({ title, children, folded = false, count }: { title: string; ch
   const [open, setOpen] = useState(!folded);
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-      <Box
-        component="button"
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        sx={{ ...sectionLabel, background: "none", border: 0, p: 0, cursor: "pointer", textAlign: "left", font: "inherit", fontSize: 11, fontWeight: 600, letterSpacing: ".07em", textTransform: "uppercase" }}
-      >
-        {`${open ? "▾" : "▸"} ${title}${count === undefined ? "" : ` (${count})`}`}
-      </Box>
+      <Button size="small" color="inherit" sx={{ alignSelf: "start" }}
+        onClick={() => setOpen(!open)} aria-expanded={open}
+        startIcon={open ? <ExpandLess/> : <ExpandMore/>}>
+        {title}{count === undefined ? "" : ' (' + count + ')'}
+      </Button>
       {open && children}
     </Box>
   );
@@ -100,8 +99,11 @@ function Rubric({ rubric }: { rubric: Schema["Rubric"] | undefined }) {
 
 /** One change as an identifiable card. Compact shows what a reader scans for; detailed shows the whole record. */
 export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { change: Change; tab: Tab }) {
-  const [detailed, setDetailed] = useState(change.id === (tab.pending??tab.tip));
-  const reference = (change.companions??[]).find((file:Json)=>file.role==="reference_image");
+  const [detailed, setDetailed] = useState(false);
+  const [expanded, setExpanded] = useState(change.id === tab.tip);
+  const pictures = changePictures(change);
+  const images = new Set(pictures.map(p => p.path));
+  const others = change.runs.flatMap(r => r.outputs ?? []).filter(output => !images.has(output.path));
   const defaults: Json = state.project?.defaults ?? {};
   const [count, setCount] = useState(String(change.submission?.execution?.count ?? defaults.count ?? defaults.samples ?? 1));
   const [problem, setProblem] = useState<string | null>(null);
@@ -137,27 +139,98 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
   const exploring = last && "search" in last && !last.adopted && !last.dismissed;
   const continuing = busy || (atTip && Boolean(tab.draft || waiting || exploring));
 
-  const status = active.length || fallback.length ? unavailable ? "last known" : stateOf(active) : outcomeLabel(change);
   const runs = change.runs;
   const latest = runs[0];
   const earlier = runs.slice(1);
   const title = cardTitle(change);
   const diagnostics = change.diagnostics ?? [];
+  const rows = summaryRows(change.combined);
+  const observation = change.observations[0];
+  const scoring = observation && observation.outcome !== "completed" ? "Scoring " + outcomeLabel(observation)
+    : change.combined.some(entry => entry.coverage.missing > 0) ? "Scoring incomplete"
+    : change.combined.some(entry => entry.coverage.available > 0) ? "Scored" : "Not scored";
+  const samples = runs.flatMap(run => run.samples ?? []);
+  const completedSamples = samples.filter(sample => sample.outcome === "completed").length;
+  const failedSamples = samples.filter(sample => sample.outcome === "failed").length;
+  const requested = runs.reduce((sum,run)=>sum+run.requested,0);
+  const delta = change.diff?.map(item => {
+    if (item.action !== "modify" || !item.patch) return item.action + " " + item.path;
+    const lines = item.patch.split("\n", 40);
+    const removed = lines.find(line => /^-[^-]/.test(line))?.slice(1).trim();
+    const added = lines.find(line => /^\+[^+]/.test(line))?.slice(1).trim();
+    return removed && added ? item.path + " · − " + removed + "   + " + added : "Modified " + item.path;
+  }).join(", ") ||
+    (change.summary !== title ? change.summary : null);
+  const activity = active.length > 0 || fallback.length > 0;
+  const visible = expanded || activity;
+  const readingStatus = latest ? "Render " + outcomeLabel(latest) : "No render";
   const corrections = change.corrections ?? [];
 
+  const actions = (
+    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", pt: 0.5, borderTop: 1, borderColor: "divider" }}>
+      {failed && tab.tip === change.id && (
+        <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("retry")}>
+          Retry
+        </Button>
+      )}
+      {failed && change.eligible && (
+        <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("fix")}>
+          Fix this
+        </Button>
+      )}
+      {change.eligible && !failed && (
+        <>
+          <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("edits")}>
+            {atTip ? "Exact edit" : "Branch with exact edit"}
+          </Button>
+          <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("instruction")}>
+            {atTip ? "Edit from here" : "Branch from here"}
+          </Button>
+          <Button size="small" variant="outlined" disabled={busy} onClick={() => perform("workspace", { change: change.id })}>
+            {workspaces.length > 0 ? "New workspace" : "Edit in ComfyUI"}
+          </Button>
+        </>
+      )}
+      {completed && change.eligible && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, ml: "auto" }}>
+          <TextField
+            size="small"
+            type="number"
+            label="Samples"
+            value={count}
+            onChange={(event) => setCount(event.target.value)}
+            error={!validCount}
+            slotProps={{ htmlInput: { min: 1, step: 1, "aria-label": "Execute count" } }}
+            sx={{ width: 84 }}
+          />
+          {typeof defaults.trellis_request_seconds === "number" && <Typography sx={quiet}>{defaults.trellis_request_seconds} s timeout</Typography>}
+          <Button size="small" variant="contained" disabled={busy || !validCount} onClick={() => perform("execute", { change: change.id, count: parsed })}>
+            Render again
+          </Button>
+        </Box>
+      )}
+    </Box>
+  );
+
   return (
-    <Box component="article" aria-label={`Change ${change.id}`} sx={{ ...panel, display: "flex", flexDirection: "column", gap: 1.25, ...(change.id === tab.tip && { borderColor: "#3A4A6B" }) }}>
-      <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, flexWrap: "wrap" }}>
-        <Typography component="h2" sx={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>
+    <Box component="article" aria-label={`Change ${change.id}`} sx={{ ...panel, py:1, px:1.5, display:"flex", flexDirection:"column", gap:0.5 }}>
+      <Box sx={{ display:"flex", alignItems:"center", gap:1 }}>
+        <Typography component="h2" noWrap title={title} sx={{flex:1, minWidth:0, typography: visible ? "h6" : "subtitle1", fontWeight:600}}>
           {title}
         </Typography>
-        <Chip size="small" variant="outlined" color={active.length > 0 ? "primary" : outcomeColor(change.outcome)} label={status} />
-        <Typography sx={{ ...mono, color: "text.secondary" }}>{change.id}</Typography>
-        <Button size="small" onClick={() => setDetailed(!detailed)} aria-expanded={detailed}>
-          {detailed ? "Compact" : "Details"}
-        </Button>
+        {!activity && <Button size="small" onClick={()=>setExpanded(!expanded)} aria-expanded={expanded}
+          startIcon={expanded ? <ExpandLess/> : <ExpandMore/>}>{expanded ? "Collapse" : "Expand"}</Button>}
       </Box>
-
+      {delta && <Typography noWrap title={delta} sx={quiet}>{delta}</Typography>}
+      <Box sx={{ display:"flex", gap:1, alignItems:"center", flexWrap:"wrap" }}>
+        <Chip size="small" variant="outlined" color={outcomeColor(change.outcome)}
+          label={change.eligible ? "Workflow ready" : "Build " + outcomeLabel(change)} />
+        <Typography variant="caption">{readingStatus}</Typography>
+        <Typography variant="caption">{scoring}</Typography>
+        {latest && <Typography sx={quiet}>
+          {runs.length} {runs.length===1?"run":"runs"} · {completedSamples}/{requested} samples completed{failedSamples ? " · " + failedSamples + " failed" : ""} · {runs.reduce((sum,run)=>sum+run.outputs.length,0)} files
+        </Typography>}
+      </Box>
       {[...active, ...fallback].map((entry, position) => (
         <Box key={`${entry.id}-${position}`} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <Typography sx={{ ...line, flex: 1 }}>{["source" in entry ? stale(feed,entry) && "Stale" : "Last inspection",entry.kind,entry.state,
@@ -171,23 +244,34 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
       {active.length === 0 && !fallback.length && !change.outcome && !change.queued && !change.interrupted && (
         <Typography sx={quiet}>{`Unfinished record${change.phase ? ` — last reported: ${change.phase}` : ""}. Studio is not reporting it as running.`}</Typography>
       )}
-      <Diagnostics items={diagnostics} />
-      {reference&&<Box sx={{display:"flex",alignItems:"center",gap:1.5}}>
-        <OutputFile output={{path:reference.path,media_type:"image/*"}} size={120} />
-        <Typography sx={quiet}>Chosen preview · reference only · excluded from scoring</Typography>
-      </Box>}
-
-      {!detailed && (
-        <>
-          {change.summary && <Typography sx={{ ...line, color: "text.secondary" }}>{change.summary}</Typography>}
-          <Thumbnails change={change} />
-          <Summaries results={change.combined} />
-          {latest && <Typography sx={quiet}>{`${runs.length} run${runs.length === 1 ? "" : "s"} · latest ${outcomeLabel(latest)}${(latest.late_files ?? []).length ? ` · ${latest.late_files?.length} unrecorded file(s)` : ""}`}</Typography>}
-        </>
+      <PictureRow pictures={pictures} others={others} compact={!visible}/>
+      {visible && actions}
+      {problem && (
+        <Alert severity="error" onClose={() => setProblem(null)}>
+          {problem}
+        </Alert>
       )}
 
-      {detailed && (
+      {visible && <>
+        {pictures.some(p => p.reference) && <Typography sx={quiet}>Reference preview excluded from scoring</Typography>}
+        {diagnostics.length > 0 && <Section title="Diagnostics" folded={!failed}><Diagnostics items={diagnostics}/></Section>}
+        <Box sx={{ display:"flex", gap:1, flexWrap:"wrap", alignItems:"start" }}>
+          {(rows.length > 0 || parent) && <Box sx={{flex:1, minWidth:0}}>
+            <Section title="Measurements" folded count={rows.length}>
+              {parent ? <Comparison parent={parent} change={change}/> : <Summaries results={change.combined}/>}
+            </Section>
+          </Box>}
+          <Button size="small" onClick={() => setDetailed(!detailed)} aria-expanded={detailed}>Details</Button>
+        </Box>
+      </>}
+      {visible && detailed && (
         <>
+          <Typography sx={mono}>{change.id}</Typography>
+      {hasArtifact && (
+        <Button size="small" component="a" href={fileUrl(String(change.artifact))} download>
+          Download workflow
+        </Button>
+      )}
           <Section title="Request">
             <Request change={change} parent={parent} open={id=>void perform("open",{tip:id})} />
           </Section>
@@ -208,18 +292,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
                 </Box>
               </Section>
             )}
-            {(change.combined ?? []).length > 0 && (
-              <Box>
-                <Typography sx={sectionLabel}>Combined across runs</Typography>
-                <Summaries results={change.combined} />
-              </Box>
-            )}
           </Section>
-          {parent && (
-            <Section title={`Compared with parent ${parent.id}`}>
-              <Comparison parent={parent} change={change} />
-            </Section>
-          )}
           <Section title="Rubric" folded>
             <Rubric rubric={change.rubric} />
           </Section>
@@ -269,60 +342,6 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
         </>
       )}
 
-      {problem && (
-        <Alert severity="error" onClose={() => setProblem(null)}>
-          {problem}
-        </Alert>
-      )}
-
-      <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", pt: 0.5, borderTop: "1px solid #2A2E35" }}>
-        {failed && tab.tip === change.id && (
-          <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("retry")}>
-            Retry
-          </Button>
-        )}
-        {failed && change.eligible && (
-          <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("fix")}>
-            Fix this
-          </Button>
-        )}
-        {change.eligible && !failed && (
-          <>
-            <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("edits")}>
-              {atTip ? "Exact edit" : "Branch with exact edit"}
-            </Button>
-            <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("instruction")}>
-              {atTip ? "Instruct" : "Branch from here"}
-            </Button>
-            <Button size="small" variant="outlined" disabled={busy} onClick={() => perform("workspace", { change: change.id })}>
-              {workspaces.length > 0 ? "New workspace" : "Workspace"}
-            </Button>
-          </>
-        )}
-        {hasArtifact && (
-          <Button size="small" component="a" href={fileUrl(String(change.artifact))} download>
-            Download workflow
-          </Button>
-        )}
-        {completed && change.eligible && (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, ml: "auto" }}>
-            <TextField
-              size="small"
-              type="number"
-              label="Count"
-              value={count}
-              onChange={(event) => setCount(event.target.value)}
-              error={!validCount}
-              slotProps={{ htmlInput: { min: 1, step: 1, "aria-label": "Execute count" } }}
-              sx={{ width: 84 }}
-            />
-            {typeof defaults.trellis_request_seconds === "number" && <Typography sx={quiet}>{defaults.trellis_request_seconds} s timeout</Typography>}
-            <Button size="small" variant="contained" disabled={busy || !validCount} onClick={() => perform("execute", { change: change.id, count: parsed })}>
-              Execute
-            </Button>
-          </Box>
-        )}
-      </Box>
     </Box>
   );
 }

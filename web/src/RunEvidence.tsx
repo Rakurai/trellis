@@ -1,5 +1,9 @@
-import { Box, Chip, Link, Typography } from "@mui/material";
-import { useState } from "react";
+import ChevronLeft from "@mui/icons-material/ChevronLeft";
+import ChevronRight from "@mui/icons-material/ChevronRight";
+import { Box, Chip, IconButton, Link, Typography } from "@mui/material";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { changePictures, type Picture } from "./pictureData";
+import { PictureTile } from "./Pictures";
 import { fileUrl, type Change, type Json,type Schema } from "./studio";
 import { mono, quiet, sectionLabel } from "./theme";
 
@@ -85,48 +89,54 @@ export function Diagnostics({ items, subject }: { items: Json[] | undefined; sub
   );
 }
 
-/** One recorded output: an image when it is one, else a link. A file that cannot be loaded is reported as missing, not dropped. */
-export function OutputFile({ output, size = 96 }: { output: {path:string;media_type?:string}; size?: number }) {
-  const [missing, setMissing] = useState(false);
-  const path = String(output.path ?? "");
-  const name = path.split("/").pop() || path;
-  const image = String(output.media_type ?? "").startsWith("image/");
-  if (missing)
-    return (
-      <Typography sx={{ ...quiet, ...mono, width: size, overflowWrap: "anywhere" }} title={path}>{`${name} · file missing`}</Typography>
-    );
-  if (!image)
-    return (
-      <Link href={fileUrl(path)} target="_blank" rel="noreferrer" sx={{ ...line, ...mono }}>
-        {name}
-      </Link>
-    );
+function FileLink({ path }: {path:string}) {
+  return <Link href={fileUrl(path)} target="_blank" rel="noreferrer" title={path} sx={{ ...line, ...mono }}>
+    {path.split("/").pop() || path}
+  </Link>;
+}
+
+/** One row of picture tiles that scrolls sideways, with buttons for readers who cannot drag or swipe. */
+export function PictureRow({ pictures, label = "Pictures", after, compact = true, others = [] }: { pictures: Picture[]; compact?: boolean; label?: string; after?: (picture: Picture) => ReactNode; others?: { path: string; media_type?: string }[] }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const length = pictures.length + others.length;
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const measure = () => setMore(el.scrollWidth > el.clientWidth + (more ? 68 : 0));
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  }, [length, compact, more]);
+  const scroll = (direction: number) => row.current?.scrollBy?.({ left: direction * 240, behavior: "smooth" });
+  if (!length) return null;
   return (
-    <Link href={fileUrl(path)} target="_blank" rel="noreferrer" title={path}>
-      <Box
-        component="img"
-        src={fileUrl(path)}
-        alt={name}
-        loading="lazy"
-        onError={() => setMissing(true)}
-        sx={{ width: size, height: size, objectFit: "cover", borderRadius: 1, border: "1px solid #2A2E35", display: "block", bgcolor: "#101114" }}
-      />
-    </Link>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+      {more && <IconButton size="small" aria-label={`Scroll ${label.toLowerCase()} left`} onClick={() => scroll(-1)}><ChevronLeft/></IconButton>}
+      <Box ref={row} role="group" aria-label={label} tabIndex={0} sx={{ display: "flex", gap: 0.75, alignItems: "center", overflowX: "auto", flex: 1, minWidth: 0, py: 0.5 }}>
+        {pictures.map((picture) => (
+          <Box key={picture.path} sx={{ flex: "none", textAlign: "center" }}>
+            <PictureTile picture={picture} gallery={pictures} compact={compact} />
+            {after?.(picture)}
+          </Box>
+        ))}
+        {others.map((output) => (
+          <Box key={output.path} sx={{ flex: "none" }}>
+            <FileLink path={output.path}/>
+          </Box>
+        ))}
+      </Box>
+      {more && <IconButton size="small" aria-label={`Scroll ${label.toLowerCase()} right`} onClick={() => scroll(1)}><ChevronRight/></IconButton>}
+    </Box>
   );
 }
 
-/** The recorded outputs of every run on a change, as thumbnails, for the compact card. */
-export function Thumbnails({ change, max = 6 }: { change: Change; max?: number }) {
-  const outputs = change.runs.flatMap((run) => run.outputs ?? []);
-  if (outputs.length === 0) return null;
-  return (
-    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, alignItems: "center" }}>
-      {outputs.slice(0, max).map((output) => (
-        <OutputFile key={output.id} output={output} size={72} />
-      ))}
-      {outputs.length > max && <Typography sx={quiet}>{`+${outputs.length - max} more`}</Typography>}
-    </Box>
-  );
+/** A recorded file: a tile for an image, else the link or missing notice. */
+function Output({ change, output }: { change: Change; output: { path: string; media_type?: string } }) {
+  const all = changePictures(change);
+  const picture = all.find((item) => item.path === output.path);
+  return picture ? <PictureTile picture={picture} gallery={all} compact /> : <FileLink path={output.path}/>;
 }
 
 const judge = (answer: Schema["AnswerView"]) => {
@@ -235,8 +245,8 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
         <Chip size="small" color={outcomeColor(run.outcome)} label={outcomeLabel(run)} variant="outlined" />
         <Typography sx={quiet}>{`requested ${run.requested ?? "?"} · ${completed} sample${completed === 1 ? "" : "s"} completed · ${outputs.length} file${outputs.length === 1 ? "" : "s"}`}</Typography>
       </Box>
-      <Typography sx={{ ...quiet, overflowWrap: "anywhere" }}>Inputs · {inputsText(run.effective_inputs)}</Typography>
-      <details><summary>Run request and settings</summary>
+      <details><summary>Inputs and run settings</summary>
+        <Typography sx={{ ...quiet, overflowWrap: "anywhere" }}>Inputs · {inputsText(run.effective_inputs)}</Typography>
         <Box component="pre" sx={{...mono,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify({requested:run.requested,accepted_at:run.accepted_at,inputs:run.inputs,settings:run.settings},null,2)}</Box>
       </details>
       {run.phase && !run.outcome && <Typography sx={quiet}>{`Phase: ${run.phase}`}</Typography>}
@@ -249,7 +259,7 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
         const files = outputs.filter((output) => output.sample === sample.id);
         const failures = <Diagnostics items={run.diagnostics} subject={sample.id} />;
         return (
-          <Box key={sample.id} sx={{ pl: 1.5, borderLeft: "2px solid #2A2E35", display: "flex", flexDirection: "column", gap: 0.5 }}>
+          <Box key={sample.id} sx={{ pl: 1.5, borderLeft: 2, borderColor: "divider", display: "flex", flexDirection: "column", gap: 0.5 }}>
             <Typography sx={line}>
               {`Sample ${sample.number} · ${sample.outcome ?? "unfinished"}`}
               {sample.outcome === "failed" && files.length === 0 ? " · failed, no file" : ""}
@@ -261,7 +271,7 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
                 {files.map((output) => (
                   <Box key={output.id} sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
-                    <OutputFile output={output} size={detailed ? 140 : 80} />
+                    <Output change={change} output={output} />
                     <Answers change={change} kind="output" id={output.id} detailed={detailed} />
                   </Box>
                 ))}
@@ -276,7 +286,7 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
           {outputs
             .filter((output) => !samples.some((sample) => sample.id === output.sample))
             .map((output) => (
-              <OutputFile key={output.id} output={output} size={96} />
+              <Output key={output.id} change={change} output={output} />
             ))}
         </Box>
       )}
@@ -286,7 +296,7 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
           <Typography sx={quiet}>These appeared in the run's output folder. They belong to no sample and have no answers.</Typography>
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 0.5 }}>
             {late.map((path) => (
-              <OutputFile key={path} output={{ path, media_type: /\.(png|jpe?g|webp|gif)$/i.test(path) ? "image/*" : "" }} size={96} />
+              <Output key={path} change={change} output={{ path, media_type: /\.(png|jpe?g|webp|gif)$/i.test(path) ? "image/*" : "" }} />
             ))}
           </Box>
         </Box>

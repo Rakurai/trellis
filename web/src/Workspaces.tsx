@@ -1,8 +1,8 @@
-import { Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Link, Stack, Typography } from "@mui/material";
 import { useState } from "react";
+import { workspacePictures } from "./pictureData";
+import { PictureRow } from "./RunEvidence";
 import type { StudioProps } from "./studio";
-
-const preview = (path: string) => `/api/file?path=${encodeURIComponent(path)}`;
 
 /** Saved editable workspaces: where to open them in ComfyUI, their previews, and how to prepare or forget them. */
 export function Workspaces({ state, act, busy }: StudioProps) {
@@ -42,9 +42,9 @@ export function Workspaces({ state, act, busy }: StudioProps) {
               {url ? (
                 <>
                   Open{" "}
-                  <a href={url} target="_blank" rel="noreferrer">
+                  <Link href={url} target="_blank" rel="noreferrer">
                     ComfyUI
-                  </a>
+                  </Link>
                   , then Workflows → Trellis → {name}. Save images with its Save node to see previews here.
                 </>
               ) : (
@@ -57,20 +57,21 @@ export function Workspaces({ state, act, busy }: StudioProps) {
               </Alert>
             ))}
             {previews.length > 0 && (
-              <Stack direction="row" spacing={1} sx={{ mt: 1, overflowX: "auto" }}>
-                {previews.map((file) => (
-                  <Box key={file} sx={{ flex: "none", textAlign: "center" }}>
-                    <Box component="img" src={preview(file)} alt={String(file).split("/").pop()} loading="lazy" sx={{ height: 96, borderRadius: 0.5, display: "block" }} />
+              <Box sx={{ mt: 1 }}>
+                <PictureRow
+                  pictures={workspacePictures(workspace)}
+                  label={`Previews of ${id}`}
+                  after={(picture) => (
                     <Button
                       size="small"
                       disabled={busy || !state.active}
-                      onClick={() => run("prepare", { tab: state.active, workspace: id, path: file })}
+                      onClick={() => run("prepare", { tab: state.active, workspace: id, path: picture.path })}
                     >
                       Prepare
                     </Button>
-                  </Box>
-                ))}
-              </Stack>
+                  )}
+                />
+              </Box>
             )}
             <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
               <Button

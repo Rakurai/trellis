@@ -1,5 +1,7 @@
 import { Box, Typography } from "@mui/material";
-import { OutputFile, coverage, inputsText, show, stable, summaryRows, summaryText } from "./RunEvidence";
+import { changePictures } from "./pictureData";
+import { PictureTile } from "./Pictures";
+import { PictureRow, coverage, inputsText, show, stable, summaryRows, summaryText } from "./RunEvidence";
 import type { Change, Json } from "./studio";
 import { mono, quiet, sectionLabel } from "./theme";
 
@@ -33,8 +35,6 @@ function Bindings({change}: {change: Change}) {
   </Box>;
 }
 
-const firstOutputs = (change: Change, max: number) => change.runs.flatMap((run) => run.outputs ?? []).slice(0, max);
-
 const reference = (change: Change) => (change.companions ?? []).find((item: Json) => item.role === "reference_image");
 
 /** A parent and its child side by side: definitions, inputs, methods, coverage and files. It states no verdict about comparability. */
@@ -50,8 +50,9 @@ export function Comparison({ parent, change }: { parent: Change; change: Change 
     }
     return map;
   });
-  const grid = { display: "grid", gridTemplateColumns: "minmax(140px, 1.2fr) 1fr 1fr", gap: 1.25, alignItems: "start" } as const;
+  const grid = { display: "grid", gridTemplateColumns: "minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)", gap: 1.25, alignItems: "start" } as const;
   const shownReference = reference(change);
+  const referencePicture = shownReference ? changePictures(change).find((item) => item.path === shownReference.path) : undefined;
   return (
     <Box aria-label={`Compare ${change.id} with ${parent.id}`} sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Box sx={grid}>
@@ -81,12 +82,10 @@ export function Comparison({ parent, change }: { parent: Change; change: Change 
         })}
         <Typography sx={quiet}>Files</Typography>
         {[parent, change].map((item) => {
-          const outputs = firstOutputs(item, 4);
+          const pictures = changePictures(item).filter((picture) => picture.path !== reference(item)?.path);
           return (
-            <Box key={item.id}>
-              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
-                {outputs.length === 0 ? <Typography sx={quiet}>no files</Typography> : outputs.map((output) => <OutputFile key={output.id} output={output} size={88} />)}
-              </Box>
+            <Box key={item.id} sx={{ minWidth: 0 }}>
+              {pictures.length === 0 ? <Typography sx={quiet}>no files</Typography> : <PictureRow pictures={pictures} label={`Pictures of ${item.id}`} />}
             </Box>
           );
         })}
@@ -95,7 +94,7 @@ export function Comparison({ parent, change }: { parent: Change; change: Change 
         <Box>
           <Typography sx={sectionLabel}>Reference image</Typography>
           <Typography sx={quiet}>Chosen preview kept with this change. It carries no score.</Typography>
-          <OutputFile output={{ path: shownReference.path, media_type: "image/*" }} size={120} />
+          {referencePicture && <PictureTile picture={referencePicture} gallery={changePictures(change)} compact />}
         </Box>
       )}
     </Box>
