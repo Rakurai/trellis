@@ -4,6 +4,7 @@ import type { Draft, FieldError, Schema, StudioProps, Tab } from "./studio";
 import { fieldsOf, fileUrl, upload } from "./studio";
 import { InputsEditor, PatchEditor, Section, asList, asRecord, blankInputs, messagesFor, problem, str } from "./EditFields";
 import { RubricEditor } from "./RubricEditor";
+import { changeLabel } from "./TabSidebar";
 import { SeedEditor } from "./SeedEditor";
 import { mono, panel, quiet } from "./theme";
 
@@ -130,6 +131,7 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
   const review = draft.review ?? null;
   const parent = typeof draft.parent === "string" ? draft.parent : null;
   const parentChange = parent ? state.changes.find((each) => each.id === parent) : undefined;
+  const basis = parentChange ? changeLabel(parentChange) : parent || "No parent";
   const parentArtifact = typeof parentChange?.artifact === "string" ? parentChange.artifact : null;
   const execution = draft.execution ?? null;
   const handleNeeded = kind === "import" || kind === "candidate";
@@ -279,9 +281,10 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
             </MenuItem>
           ))}
         </TextField>
-        <Chip size="small" variant="outlined" label={parent ? `Parent ${parent}` : "No parent"} />
+        <Chip size="small" variant="outlined" label={parent ? `Based on ${basis} · ${parent}` : "No parent"} />
         {typeof draft.retry_of === "string" && <Chip size="small" variant="outlined" label={`Retry of ${draft.retry_of}`} />}
         {typeof draft.workspace === "string" && <Chip size="small" variant="outlined" label={`Workspace ${draft.workspace}`} />}
+        {typeof draft.limits?.seconds==="number" && <Chip size="small" label={`${draft.limits.seconds} s timeout`}/>}
         {tab.pending && <Typography sx={quiet}>{tab.pending}</Typography>}
         <Typography role="status" sx={quiet}>
           {SAVE_LABEL[saveState]}
@@ -480,7 +483,11 @@ function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Re
         </Alert>
       ))}
 
-      <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
+      <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap", position: "sticky", bottom: 0,
+        bgcolor: "background.paper", borderTop: 1, borderColor: "divider", py: 1, zIndex: 2 }}>
+        <Typography variant="body2" sx={{flex:1, minWidth:120, overflowWrap:"anywhere"}}>
+          {tab.title} · {parent ? `Based on ${basis}` : "No parent"} · {SAVE_LABEL[saveState]}
+        </Typography>
         <Button color="inherit" disabled={busy || working} onClick={() => void cancel()}>
           Cancel
         </Button>

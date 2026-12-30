@@ -2,48 +2,23 @@ import { Alert, Box, Button, Chip, Stack, TextField, Typography } from "@mui/mat
 import { useState } from "react";
 import { type StudioProps, type Tab, upload, fileUrl } from "./studio";
 
-/** What the operator has typed or attached for one tab and not yet sent. The two always travel together. */
-type Attachment = { id: string; name: string };
-type Unsent = { text: string; files: Attachment[] };
-const slot = (tab: string) => `unsent:${tab}`;
-
-function load(tab: string): Unsent {
-  try {
-    const kept: unknown = JSON.parse(sessionStorage.getItem(slot(tab)) ?? "null");
-    if (kept && typeof kept === "object" && "text" in kept && "files" in kept && typeof kept.text === "string" && Array.isArray(kept.files)) {
-      const files = kept.files.filter((item: unknown): item is Attachment =>
-        !!item && typeof item === "object" && "name" in item && typeof item.name === "string" &&
-        "id" in item && typeof item.id === "string");
-      return { text: kept.text, files };
-    }
-  } catch {
-    // Unreadable kept text is treated as none.
-  }
-  return { text: sessionStorage.getItem(tab) ?? "", files: [] };
-}
-function keep(tab: string, unsent: Unsent) {
-  sessionStorage.removeItem(tab);
-  if (unsent.text === "" && unsent.files.length === 0) sessionStorage.removeItem(slot(tab));
-  else sessionStorage.setItem(slot(tab), JSON.stringify(unsent));
-}
-/** True when closing the tab would discard a message or attachment that was never sent. */
-export function hasUnsent(tab: string): boolean {
-  const unsent = load(tab);
-  return unsent.text.trim() !== "" || unsent.files.length > 0;
-}
+import { useUnsent } from "./unsent";
+import { changeLabel, draftBasis } from "./TabSidebar";
 
 export function Conversation({state,act,busy,tab}:StudioProps & {tab:Tab}) {
-  const [unsent,setUnsent]=useState(()=>load(tab.id));
+  const {text,files,change}=useUnsent(state.project?.path ?? "", tab.id);
+  const tip=state.changes?.find(item=>item.id===tab.tip);
+  const basis=draftBasis(tab,tip);
+  const parent=state.changes?.find(item=>item.id===basis);
+  const last=tab.entries?.at(-1);
+  const reserved=last&&"search" in last&&!last.adopted&&!last.dismissed;
   const [error,setError]=useState("");
   const entries=tab.thread?.entries??[];
-  // The stored copy is the truth: a send or upload that finishes later edits what is there now, not what was shown when it began.
-  const change=(edit:(now:Unsent)=>Unsent)=>{ const next=edit(load(tab.id)); keep(tab.id,next); setUnsent(next); };
-  const {text,files}=unsent;
   const send=async()=>{
     try {
       const reply=entries.at(-1); if(tab.replying&&reply) await act("stop_reply",{tab:tab.id,id:reply.id});
       else {
-        const sent=load(tab.id);
+        const sent={text,files};
         await act("send",{tab:tab.id,text:sent.text,attachments:sent.files.map(file=>file.id)});
         change(now=>({text:now.text===sent.text?"":now.text,files:now.files.filter(file=>!sent.files.some(s=>s.id===file.id))}));
       }
@@ -51,7 +26,13 @@ export function Conversation({state,act,busy,tab}:StudioProps & {tab:Tab}) {
     }catch(e){setError((e as Error).message);}
   };
   return <Stack spacing={1} sx={{p:1.5,flex:1,minHeight:0}}>
-    <Typography variant="caption" sx={{opacity:.8}}>Chat target · {tab.title||"Untitled tab"}</Typography>
+    <Typography variant="subtitle2" color="primary">
+      {tab.title || "Untitled branch"} / {parent ? changeLabel(parent) : basis || "No parent"}
+    </Typography>
+    <Typography variant="caption" color="text.secondary">
+      {reserved || tab.pending ? "Studio can inspect while work is pending." :
+        tab.draft ? "Studio can edit this draft. Only you can approve it." : "Studio can draft a change here. Only you can approve it."}
+    </Typography>
     {!state.agent&&<Alert severity="info">Configure the Studio model and ANTHROPIC_API_KEY to chat. Direct changes are available.</Alert>}
     <Stack spacing={1} sx={{flex:1,overflow:"auto"}}>
       {entries.map(entry=><Box key={entry.id} sx={{p:1,borderRadius:1,bgcolor:entry.kind==="operator"?"#21304b":"#1c1d23"}}>
