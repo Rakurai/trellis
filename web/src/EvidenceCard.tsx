@@ -1,7 +1,7 @@
 import { Alert, Box, Button, Chip, TextField, Typography } from "@mui/material";
 import { useState, type ReactNode } from "react";
 import { Comparison } from "./Comparison";
-import { Diagnostics, RunEvidence, Summaries, Thumbnails, OutputFile, outcomeColor, outcomeLabel, show, stable, when } from "./RunEvidence";
+import { Diagnostics, RunEvidence, Summaries, Thumbnails, OutputFile, Usage, outcomeColor, outcomeLabel, show, stable, when } from "./RunEvidence";
 import { fileUrl, type Change, type Json, type StudioProps, type Tab } from "./studio";
 import { mono, panel, quiet, sectionLabel } from "./theme";
 
@@ -154,12 +154,13 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
       {active.map((entry, position) => (
         <Box key={`${entry.id}-${position}`} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <Typography sx={{ ...line, flex: 1 }}>{`${[entry.kind,entry.state,entry.phase].filter(Boolean).join(" · ") || "working"}${entry.id ? ` · ${entry.id}` : ""}`}</Typography>
-          <Button size="small" color="warning" disabled={busy || !entry.id} onClick={() => perform("stop", { id: entry.id })}>
+          <Button size="small" color="warning" disabled={!entry.id} onClick={() => perform("stop", { id: entry.id })}>
             {`Stop ${entry.id ?? ""}`}
           </Button>
         </Box>
       ))}
-      {active.length === 0 && !change.outcome && (
+      {active.length === 0 && change.queued && <Typography sx={quiet}>Queued: accepted but not yet started.</Typography>}
+      {active.length === 0 && !change.outcome && !change.queued && (
         <Typography sx={quiet}>{`Unfinished record${change.phase ? ` — last reported: ${change.phase}` : ""}. Studio is not reporting it as running.`}</Typography>
       )}
       <Diagnostics items={diagnostics} />
@@ -172,7 +173,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
         <>
           {change.summary && <Typography sx={{ ...line, color: "text.secondary" }}>{change.summary}</Typography>}
           <Thumbnails change={change} />
-          <Summaries results={change.combined} rubric={change.rubric} />
+          <Summaries results={change.combined} />
           {latest && <Typography sx={quiet}>{`${runs.length} run${runs.length === 1 ? "" : "s"} · latest ${outcomeLabel(latest)}${(latest.late_files ?? []).length ? ` · ${latest.late_files.length} unrecorded file(s)` : ""}`}</Typography>}
         </>
       )}
@@ -202,7 +203,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
             {(change.combined ?? []).length > 0 && (
               <Box>
                 <Typography sx={sectionLabel}>Combined across runs</Typography>
-                <Summaries results={change.combined} rubric={change.rubric} />
+                <Summaries results={change.combined} />
               </Box>
             )}
           </Section>
@@ -221,11 +222,6 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
                   <Patch key={delta.path} delta={delta} />
                 ))}
               </Box>
-            </Section>
-          )}
-          {typeof change.artifact_text === "string" && (
-            <Section title="Workflow" folded>
-              <Mono>{change.artifact_text}</Mono>
             </Section>
           )}
           {corrections.length > 0 && (
@@ -250,16 +246,18 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
                   <Typography key={observation.id} component="div" sx={line}>
                     {`${observation.id} · ${outcomeLabel(observation)} · ${(observation.answers ?? []).length} answer(s) for ${(observation.subjects ?? []).length} subject(s)${observation.source_run ? ` · from run ${observation.source_run}` : " · requested separately"} · ${when(observation.accepted_at)}`}
                     <Diagnostics items={observation.diagnostics} />
+                    <Usage items={observation.usage} />
                   </Typography>
                 ))}
               </Box>
             </Section>
           )}
           <Typography sx={quiet}>
-            {[`Adapter ${change.adapter?.name ?? "?"} ${change.adapter?.revision ?? ""}`, change.accepted_at && `accepted ${when(change.accepted_at)}`, change.ended_at && `ended ${when(change.ended_at)}`, change.usage?.length ? `${change.usage.length} usage entr${change.usage.length === 1 ? "y" : "ies"}` : ""]
+            {[`Adapter ${change.adapter?.name ?? "?"} ${change.adapter?.revision ?? ""}`, change.accepted_at && `accepted ${when(change.accepted_at)}`, change.ended_at && `ended ${when(change.ended_at)}`]
               .filter(Boolean)
               .join(" · ")}
           </Typography>
+          <Usage items={change.usage} />
         </>
       )}
 

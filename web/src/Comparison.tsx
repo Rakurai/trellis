@@ -15,7 +15,8 @@ const method = (question: Json | undefined) =>
 /** What a side reports for one summary: value, coverage and how the question is answered. */
 function Side({ row }: { row: ReturnType<typeof summaryRows>[number] | undefined }) {
   if (!row) return <Typography sx={{ ...cell, color: "text.secondary" }}>not defined here</Typography>;
-  const { result, question } = row;
+  const { result, question, error } = row;
+  if (error) return <Typography sx={{ ...cell, color: "error.main" }}>{`not computed: ${error}`}</Typography>;
   const value = result.value === null || result.value === undefined ? "n/a" : `${show(result.value)}${question?.unit ? ` ${question.unit}` : ""}`;
   return (
     <Box>
@@ -39,7 +40,7 @@ const reference = (change: Change): Json | undefined => (change.companions ?? []
 
 /** A parent and its child side by side: definitions, inputs, methods, coverage and files. It states no verdict about comparability. */
 export function Comparison({ parent, change }: { parent: Change; change: Change }) {
-  const sides = [parent, change].map((item) => summaryRows(item.combined, item.rubric));
+  const sides = [parent, change].map((item) => summaryRows(item.combined));
   const order: string[] = [];
   const maps = sides.map((rows) => {
     const map = new Map<string, (typeof rows)[number]>();
