@@ -163,3 +163,11 @@ ComfyUI server supplies node and model lookups. No editing equipment or skills a
 included. The agent can name this message's attachments as `a1`, `a2` and so on, or
 a recorded image as `<change ID>/<image number>`. Studio resolves those labels to
 project file references for judged questions. Loam handles scoring and unavailable files.
+
+## Pictures and conversation
+
+Keep an ordered selection of up to four distinct output files in the open project. A workflow gallery spans runs in evidence order. A workspace gallery covers that workspace's previews. The viewer follows its gallery independently of selection. Compare uses selection order. Preserve transforms for equal dimensions and fit on a dimension change.
+
+The branch conversation uses assistant-ui's external store runtime over the persisted thread. Retain unsent text, upload identities and drawer exclusions outside the runtime by project and branch. Capture each send before dispatch. Resolve acknowledgements and rejected content against that originating draft, including after navigation. Send file identifiers only. The server validates against known outputs or previews and records compact provenance with the operator message. Tools resolve content on demand.
+
+Keep a single before-image for the latest Studio draft edit response on each branch. Undo requires the same saved identity and revision. A newer operator edit takes precedence. Neither the conversation nor its tools can approve work.

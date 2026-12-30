@@ -64,6 +64,14 @@ Cards and the bar share live status. Label unavailable sources and their last kn
 
 List each ended change that has a workflow in ComfyUI's own workflow browser as an inspection copy, including results from explorations and failed changes. Never overwrite or read back a copy. Editing one leaves the recorded change intact. Publish edits through a workspace (T4).
 
+## Inspecting pictures and discussing changes
+
+Lead each card with its title, actual change, independent statuses and proportional pictures. Keep actions ahead of expandable measurements. Older cards keep an interactive thumbnail row. Provide delayed hover and keyboard previews, selection separate from View, and access to full provenance and original files. Support keyboard navigation, zoom, pan, Fit and actual size. Keep the current picture and actions visible at 1280 × 720 with both panels and a populated drawer.
+
+Select up to four files across branches, attempts and previews until the project closes. Compare two to four side by side with dimensions, seeds and known input differences. Allow linked zoom and pan for equal sizes. Selection never changes the workflow or scoring. Keep missing files identifiable without blocking other pictures.
+
+Include selections in Studio messages by default. Allow exclusion without changing selection. Sent references stay identifiable after clearing the drawer. Preserve unsent text and attachments on branch changes and offer recovery on refusal without replacing newer typing. Show the target branch, draft and edits. Stop the actual reply. Offer one-step Undo only for the matching saved draft revision.
+
 ## Acceptance examples
 
 - Import a workflow with two seed controls. Set one to fixed and the other to increment alongside the rubric. Confirm that subsequent executions use the submitted settings.
