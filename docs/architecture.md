@@ -66,7 +66,11 @@ and new copies. Studio shows the effective bindings for each run and highlights 
 
 ## Local records
 
-The per-user recent project list supports removal without touching project contents. The last-project pointer lives in `$TRELLIS_HOME/.trellis/last-loam-project.json`. TRELLIS_HOME defaults to the home directory.
+The per-user list in `$TRELLIS_HOME/.trellis/recent-loam-projects.json` keeps the ten most recent project paths. Removing one clears its matching last-project pointer without touching project contents. The loopback `/api/directories` picker lists folders and identifies project roots.
+
+Studio saves samples as `defaults.count` (falling back to `samples` when reading) and an optional per-request timeout as `defaults.trellis_request_seconds`. Send the timeout as `limits.seconds` on fresh changes and repeat execution. Leave machine limits and existing drafts alone, preserve other project keys through Loam update and restore the original request on Retry.
+
+The last-project pointer lives in `$TRELLIS_HOME/.trellis/last-loam-project.json`. TRELLIS_HOME defaults to the home directory.
 Per-project `.trellis/tabs.json` retains branch identity, name, archive, split and thread offsets, draft, accepted work and ordered entries. A change entry can retain prior attempts. A search entry keeps its starting basis and ordered try identities, adoption or dismissal and exact follow-up. Loam owns actual lineage. Optimus owns assessment and lesson detail. Back up and relocate the entire project including `.trellis`.
 
 Preserve existing tabs and threads. On refresh reserve known assignments, reconcile reported try membership first, then place remaining work by graph. Extend only external tips along unambiguous paths. Split ambiguous siblings and protect operator branches, including their first children. Sort ties by stable identity. Record assignment and any replacement on acceptance, independent of later evidence. Retain group placement when reports disappear. Never guess unseen tries or infer intent from timestamps.
