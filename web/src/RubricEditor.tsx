@@ -41,7 +41,7 @@ export function normalize(questions: Json[], summaries: Json[]): Json {
     .map((summary) => {
       const type = questions.find((q) => q.id === summary.question)?.type;
       if (operationsFor(type).includes(str(summary.operation))) return summary;
-      const { predicate: _dropped, ...rest } = summary;
+      const rest = {...summary}; delete rest.predicate;
       return { ...rest, operation: "count" };
     });
   return { questions, summaries: kept };
@@ -80,7 +80,7 @@ export function RubricEditor({ rubric, disabled, onChange, errors, prefix = "rub
   };
   const setOperation = (index: number, operation: string) => {
     const current = summaries[index] ?? {};
-    const { predicate: _dropped, ...rest } = current;
+    const rest = {...current}; delete rest.predicate;
     const type = questions.find((q) => q.id === current.question)?.type;
     const predicate = operation === "fraction" ? { op: "ge", value: type === "boolean" ? true : isNumeric(type) ? 0 : "" } : undefined;
     emit(questions, summaries.map((s, at) => (at === index ? { ...rest, operation, ...(predicate ? { predicate } : {}) } : s)));

@@ -5,6 +5,7 @@ state directory (thread id and branch are both the tab id). A tab opened from an
 records through a `ParentLink`, so closing a tab never deletes its thread files: a child may still read them.
 """
 
+import contextlib
 import json
 import logging
 import uuid
@@ -76,7 +77,7 @@ class Tabs:
 
     def directory(self, tab: str) -> Path:
         """The tab's thread directory, `<state>/threads/<tab>`."""
-        return self._root / self._find(tab)["id"]
+        return self._root / str(self._find(tab)["id"])
 
     def views(self) -> list[dict[str, Any]]:
         return [self._view(t) for t in self._open]
@@ -264,10 +265,8 @@ class Tabs:
             return
         except (OSError, ValueError, KeyError, TypeError):
             logger.warning("The tab file %s is unreadable; starting with no tabs", path)
-            try:
+            with contextlib.suppress(OSError):
                 path.replace(path.with_name(_FILE + ".bad"))
-            except OSError:
-                pass
             self._open, self._closed, self._active = [], [], ""
 
     def _save(self) -> None:

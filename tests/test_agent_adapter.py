@@ -60,9 +60,9 @@ def test_the_agent_can_only_inspect_and_draft_through_trellis_tools_under_the_sd
 
     assert options.tools == []
     assert options.allowed_tools
-    assert "mcp__trellis__write_card" in options.allowed_tools
+    assert "mcp__trellis__write_draft" in options.allowed_tools
     assert all(
-        tool.startswith(("mcp__trellis__read_", "mcp__trellis__list_")) or tool == "mcp__trellis__write_card"
+        tool.startswith(("mcp__trellis__read_", "mcp__trellis__list_")) or tool == "mcp__trellis__write_draft"
         for tool in options.allowed_tools
     )
     assert options.strict_mcp_config is True
@@ -114,10 +114,18 @@ async def final_event(reply_after_stop: bool) -> object:
 @pytest.mark.parametrize(
     ("messages", "after_stop", "unstopped"),
     [
-        ([result(error=True, terminal_reason="aborted_tools")], Interrupted(), Failed(FailureKind.REPLY_FAILED)),
+        (
+            [result(error=True, terminal_reason="aborted_tools")],
+            Interrupted(),
+            Failed(FailureKind.REPLY_FAILED, "RAW-RUNNER-TEXT"),
+        ),
         ([], Interrupted(), Failed(FailureKind.REPLY_FAILED)),
         ([result(error=True, terminal_reason="aborted_streaming")], Interrupted(), Interrupted()),
-        ([result(error=True, terminal_reason="model_error")], Interrupted(), Failed(FailureKind.REPLY_FAILED)),
+        (
+            [result(error=True, terminal_reason="model_error")],
+            Interrupted(),
+            Failed(FailureKind.REPLY_FAILED, "RAW-RUNNER-TEXT"),
+        ),
     ],
 )
 def test_a_reply_stopped_during_a_tool_call_ends_as_stopped_whatever_the_runner_reports(

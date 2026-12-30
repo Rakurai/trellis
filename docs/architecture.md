@@ -14,9 +14,9 @@ Closing Studio leaves accepted work running. Trellis applies a choice by opening
 
 ## Reviewing Studio sessions
 
-Within a project's `.trellis/agent/`, look up a branch in `index/<session_id>.json`.
-This records the thread ID, branch and parent split point beside the SDK data, separate from
-`.trellis/threads/<thread_id>/turns.jsonl`, the operator-facing thread. A reused branch name
+Within a project's `.trellis/agent/`, look up a tab in `index/<session_id>.json`.
+This records the thread ID, tab and parent split point beside the SDK data, separate from
+`.trellis/threads/<thread_id>/turns.jsonl`, the operator-facing thread. A reused tab name
 can have several sessions. Follow the session ID to `config/projects/*/<session_id>.jsonl`.
 The index is written before contact with the SDK, so an attempt that never connected can lack a transcript.
 

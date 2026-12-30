@@ -1,0 +1,146 @@
+"""An open Studio, its private state and its independent Loam reader."""
+
+import asyncio
+import mimetypes
+from pathlib import Path
+from typing import Any
+
+import httpx
+from filelock import FileLock
+from loam.client import Client, Refused
+from loam.reader import Reader
+
+from trellis_studio.agent.runtime import AgentRuntime
+from trellis_studio.agent.studio_operations import StudioOperations
+from trellis_studio.attachments import Attachments
+from trellis_studio.drafts import Drafts, execution
+from trellis_studio.evidence import evidence, file_paths
+from trellis_studio.tabs import Tabs
+from trellis_studio.thread import Thread
+from trellis_studio.workspaces import Workspaces
+
+Json = dict[str, Any]
+
+
+class Studio:
+    def __init__(self, path: Path, client: Client, agent: AgentRuntime | None) -> None:
+        reader = Reader(path)
+        self.root: Path = reader.root
+        self.project = str(self.root)
+        private = self.root / ".trellis"
+        private.mkdir(exist_ok=True)
+        self.lock = FileLock(private / "studio.lock", thread_local=False)
+        self.lock.acquire(timeout=0)
+        self.client = client
+        self.agent = agent
+        self.tabs = Tabs(private)
+        self.workspaces = Workspaces(self.root, reader.project.settings)
+        self.attachments = Attachments(private / "attachments")
+        self.drafts = Drafts(self.root, self.tabs, self.workspaces, client)
+        self.threads: dict[str, Thread] = {}
+        self.snapshot: Json = {}
+        self.allowed: set[str] = set()
+
+    def file(self, path: str) -> Path:
+        if path in self.allowed:
+            return self.root / path
+        if path.isalnum():
+            return self.attachments.file(path)
+        raise ValueError("No such file in this project.")
+
+    def read(self, path: str) -> tuple[bytes, str]:
+        file = self.file(path)
+        return file.read_bytes(), mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+
+    def thread(self, tab: str) -> Thread:
+        if tab not in self.threads:
+
+            def state() -> Json:
+                view = self.tabs.get(tab)
+                draft = view["draft"] or self.drafts.fresh(view["tip"])
+                return dict(self.snapshot, active=tab, agent_draft=draft)
+
+            def save(edit: Json) -> None:
+                if self.tabs.get(tab)["pending"]:
+                    raise ValueError("A submitted change is pending.")
+                self.tabs.draft(tab, {**state()["agent_draft"], **edit})
+
+            self.threads[tab] = Thread(
+                self.tabs.directory(tab),
+                self.root / ".trellis" / "agent",
+                self.agent,
+                lambda: StudioOperations(tab, state, save, self.read),
+                branch=tab,
+            )
+        return self.threads[tab]
+
+    async def close(self) -> None:
+        for thread in self.threads.values():
+            await thread.close()
+        self.lock.release()
+
+    async def update(self, state: Json) -> None:
+        project = Reader(self.root).project.model_dump(mode="json")
+        self.workspaces = Workspaces(self.root, project["settings"])
+        self.drafts.workspaces = self.workspaces
+        workspaces = self.workspaces.views()
+        changes = await asyncio.to_thread(evidence, self.root)
+        self.drafts.changes = {change["id"]: change for change in changes}
+        self.tabs.refresh(changes)
+        tabs = self.tabs.views()
+        self.allowed = file_paths(changes)
+        for workspace in workspaces:
+            self.allowed.update(workspace["previews"])
+        for tab in tabs:
+            review = (tab["draft"] or {}).get("review") or {}
+            if review.get("artifact"):
+                self.allowed.add(review["artifact"])
+            self.allowed.update(c["path"] for c in review.get("companions", []))
+            tab["replying"] = tab["id"] in self.threads and self.threads[tab["id"]].replying
+            if tab["id"] == self.tabs.active:
+                tab["thread"] = (await self.thread(tab["id"]).view()).model_dump(mode="json")
+        state.update(
+            project=dict(project, path=self.project),
+            workspaces=workspaces,
+            changes=changes,
+            tabs=tabs,
+            active=self.tabs.active,
+        )
+        self.snapshot = state
+        if state["service"]:
+            try:
+                state["activity"] = await self.client.activity(self.project)
+            except (Refused, httpx.HTTPError) as exc:
+                state["errors"].append(str(exc))
+
+    async def act(self, action: str, args: Json) -> None:
+        tab = args.get("tab") or self.tabs.active
+        self.tabs.get(tab)
+        match action:
+            case "select":
+                self.tabs.select(tab)
+            case "open":
+                self.tabs.open(args.get("tip"), args.get("from"))
+            case "close":
+                if tab in self.threads:
+                    await self.threads.pop(tab).close()
+                current = self.tabs.get(tab)["draft"]
+                if current:
+                    await self.drafts.release(current)
+                self.tabs.close(tab)
+            case "execute":
+                await self.client.execute(
+                    self.project, dict(change=args["change"], execution=execution(args["count"]), limits={})
+                )
+            case "stop":
+                await self.client.stop(self.project, args["id"])
+            case "workspace":
+                await self.workspaces.create(args["change"], self.drafts.changes[args["change"]]["rubric"])
+            case "remove_workspace":
+                self.workspaces.remove(args["workspace"])
+            case "send":
+                await self.thread(tab).send(args["text"], args["attachments"])
+            case "stop_reply":
+                await self.thread(tab).stop(args["id"])
+            case _:
+                await self.drafts.edit(action, tab, args)

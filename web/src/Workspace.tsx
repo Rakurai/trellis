@@ -38,7 +38,7 @@ function chain(from: string | null | undefined, byId: Map<string, Change>): Chan
 
 /** The Round 2 laptop layout: tabs and project browsing on the left, the active lineage in the middle, its conversation on the right. */
 export function Workspace(props: StudioProps) {
-  const { state, act, busy } = props;
+  const { state } = props;
   if (!state.project) return <Chooser {...props} />;
   return <Open {...props} />;
 }
@@ -135,6 +135,7 @@ function Open({ state, act, busy }: StudioProps) {
 
       <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, display: "flex", flexDirection: "column", bgcolor: "#16181C" }}>
         <Box sx={{ flex: "none", minHeight: 56, px: 3, py: "10px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", borderBottom: "1px solid #23262C" }}>
+          <Button size="small" onClick={()=>void act("close_project")}>Projects</Button>
           <Arrow label="Back" disabled={browse.at === 0} onClick={back} path="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
           <Arrow label="Forward" disabled={browse.at >= browse.stack.length - 1} onClick={forward} path="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z" />
           <Typography component="h1" noWrap sx={{ fontSize: 19, fontWeight: 650, letterSpacing: "-.01em", flex: 1, minWidth: 120 }}>

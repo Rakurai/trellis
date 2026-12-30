@@ -8,11 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run",
-    "openapi": "cd .. && uv run python -m trellis_studio.openapi",
-    "generate:api": "openapi-typescript openapi.json -o src/api/schema.d.ts",
-    "check:api": "node scripts/check-api.mjs",
-    "test:e2e": "npm run build && playwright test"
+    "test": "vitest run"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

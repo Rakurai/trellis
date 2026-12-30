@@ -176,13 +176,7 @@ class ReplyFailed(BaseModel):
 
 ReplyEnd = ReplyCompleted | ReplyInterrupted | ReplyFailed
 Record = Annotated[
-    OperatorMessage
-    | ReplyStarted
-    | TextRecorded
-    | StopRequested
-    | ReplyCompleted
-    | ReplyInterrupted
-    | ReplyFailed,
+    OperatorMessage | ReplyStarted | TextRecorded | StopRequested | ReplyCompleted | ReplyInterrupted | ReplyFailed,
     Field(discriminator="kind"),
 ]
 _RECORD: TypeAdapter[Record] = TypeAdapter(Record)
@@ -321,9 +315,7 @@ def read_prefix(directory: Path, count: int) -> PrefixHeld:
     return PrefixHeld(lines, records)
 
 
-def new_record(
-    thread_id: str, branch: str, parent: ParentLink | None = None
-) -> ThreadRecord:
+def new_record(thread_id: str, branch: str, parent: ParentLink | None = None) -> ThreadRecord:
     return ThreadRecord(
         thread_id=thread_id,
         branch=branch,
@@ -574,7 +566,9 @@ class Thread:
         path = self._agent_directory / "index" / f"{record.session_id}.json"
         try:
             if not path.exists():
-                data = record.model_dump_json(include={"session_id", "thread_id", "branch", "parent"})
+                data = record.model_dump_json(include={"session_id", "thread_id", "branch", "parent"}).replace(
+                    '"branch":', '"tab":'
+                )
                 write_bytes_atomically(path, (data + "\n").encode())
         except OSError:
             logger.warning("Could not index Studio session %s", record.session_id)

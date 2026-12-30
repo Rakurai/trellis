@@ -59,9 +59,7 @@ def _sdk_loggers() -> list[logging.Logger]:
     return [logging.getLogger(SDK_LOGGER), *below]
 
 
-def build_options(
-    request: ReplyRequest, stderr: Callable[[str], None], model: str | None = None
-) -> ClaudeAgentOptions:
+def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: str | None = None) -> ClaudeAgentOptions:
     """The locked-down options for one reply. `tools=[]` is what keeps the agent to the Trellis operations: the CLI
     refuses any other tool as unknown. CLAUDE_CODE_SIMPLE leaves out the CLI's note about a working directory and
     shell the agent does not have, which it sends as a later system message that local models' templates refuse. It

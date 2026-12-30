@@ -1,3 +1,5 @@
+// Adapter-owned JSON has arbitrary fields.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Json = Record<string, any>;
 export interface Tab extends Json {
   id:string; title:string; tip:string|null; pending:string|null; draft:Json|null; replying:boolean;

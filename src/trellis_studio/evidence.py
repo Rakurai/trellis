@@ -131,16 +131,13 @@ def _run(reader: Reader, run: Run) -> Json:
 
 def _observation(reader: Reader, item: Json) -> Json:
     """Add what the record alone leaves implicit: unfinished state and unanswered pairs."""
-    answered = {
-        (a["subject"]["kind"], a["subject"]["id"], a["question"]) for a in item["answers"]
-    }
+    answered = {(a["subject"]["kind"], a["subject"]["id"], a["question"]) for a in item["answers"]}
     item["unfinished"] = item["ended_at"] is None and item["outcome"] is None
     item["unanswered"] = [
         {"subject": subject, "question": question["id"]}
         for question in item["rubric"]["questions"]
         for subject in item["subjects"]
-        if subject["kind"] == question["scope"]
-        and (subject["kind"], subject["id"], question["id"]) not in answered
+        if subject["kind"] == question["scope"] and (subject["kind"], subject["id"], question["id"]) not in answered
     ]
     return item
 
@@ -200,11 +197,7 @@ def _combined(reader: Reader, change: Change, runs: list[Run], observations: lis
             rows.append(
                 {
                     "subject": subject.model_dump(mode="json"),
-                    "state": "value"
-                    if answer is not None
-                    else "unavailable"
-                    if unavailable
-                    else "unanswered",
+                    "state": "value" if answer is not None else "unavailable" if unavailable else "unanswered",
                     "answer": _answer(answer, owner) if answer is not None else None,
                     "newer_unavailable": [_answer(a, owner) for a in unavailable],
                 }
@@ -230,9 +223,7 @@ def _combined(reader: Reader, change: Change, runs: list[Run], observations: lis
             local = next((q for q in rubric.questions if q.id == summary.question), None)
             if local is None:
                 continue
-            slot = next(
-                (i for i, (q, _) in enumerate(entries) if reader.match(q, local)), None
-            )
+            slot = next((i for i, (q, _) in enumerate(entries) if reader.match(q, local)), None)
             if slot is None:
                 continue
             key = json.dumps(
@@ -254,9 +245,7 @@ def _answer(answer: Any, owner: dict[str, str | None]) -> Json:
     return item
 
 
-def _summarize(
-    reader: Reader, rubric: Rubric, summary_id: str, subjects: list[Subject], entry: Json
-) -> Json:
+def _summarize(reader: Reader, rubric: Rubric, summary_id: str, subjects: list[Subject], entry: Json) -> Json:
     chosen = [row["answer"]["id"] for row in entry["subjects"] if row["answer"] is not None]
     definition = next(s for s in rubric.summaries if s.id == summary_id)
     item: Json = {"definition": definition.model_dump(mode="json")}

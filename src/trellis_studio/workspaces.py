@@ -45,7 +45,11 @@ class Workspaces:
         except (OSError, ValueError):
             return []
         items = data.get("workspaces") if isinstance(data, dict) else None
-        return [item for item in items if isinstance(item, dict) and isinstance(item.get("id"), str)] if isinstance(items, list) else []
+        return (
+            [item for item in items if isinstance(item, dict) and isinstance(item.get("id"), str)]
+            if isinstance(items, list)
+            else []
+        )
 
     def _save(self, items: list[dict[str, Any]]) -> None:
         write_bytes_atomically(self.record, (json.dumps({"workspaces": items}, indent=2) + "\n").encode())
@@ -54,7 +58,9 @@ class Workspaces:
         directory = self._previews_directory(identifier)
         if directory is None or not directory.is_dir():
             return []
-        found = [p for p in directory.rglob("*") if p.is_file() and not p.is_symlink() and p.suffix.lower() in IMAGE_SUFFIXES]
+        found = [
+            p for p in directory.rglob("*") if p.is_file() and not p.is_symlink() and p.suffix.lower() in IMAGE_SUFFIXES
+        ]
         found.sort(key=lambda p: (p.stat().st_mtime, str(p)), reverse=True)
         return [str(p) for p in found]
 
