@@ -1,0 +1,199 @@
+import { useRef, useState } from "react";
+import { Box, Button, IconButton, TextField, Typography } from "@mui/material";
+import { type Json, fileUrl } from "./studio";
+import { mono, quiet, sectionLabel } from "./theme";
+
+export type FieldError = { field: string; message: string };
+
+/** Messages whose field is the prefix or lies under it. */
+export function messagesFor(errors: FieldError[], prefix: string): string[] {
+  return errors.filter((each) => each.field === prefix || each.field.startsWith(`${prefix}.`) || each.field.startsWith(`${prefix}[`)).map((each) => each.message);
+}
+
+/** TextField props showing the errors under a field prefix. */
+export function problem(errors: FieldError[], prefix: string) {
+  const found = messagesFor(errors, prefix);
+  return { error: found.length > 0, helperText: found.length > 0 ? found.join(" ") : undefined };
+}
+
+export function Section({ title, children, note }: { title: string; children: React.ReactNode; note?: string }) {
+  return (
+    <Box component="section" aria-label={title} sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
+      <Typography sx={sectionLabel}>{title}</Typography>
+      {note && <Typography sx={quiet}>{note}</Typography>}
+      {children}
+    </Box>
+  );
+}
+
+export const asRecord = (value: unknown): Json => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {});
+
+const PATCH_EXAMPLE = '[\n  {"op": "replace", "path": "/3/inputs/steps", "value": 30}\n]';
+
+/** Ordered JSON Patch array against the workflow artifact, with the parent's artifact text for reference. */
+export function PatchEditor({ edits, artifactText, disabled, errors, onChange, onInvalid }: { edits: unknown; artifactText: string | null; disabled: boolean; errors: FieldError[]; onChange: (edits: Json[]) => void; onInvalid: (invalid: boolean) => void }) {
+  const [text, setText] = useState(() => (Array.isArray(edits) && edits.length > 0 ? JSON.stringify(edits, null, 2) : ""));
+  const [parseError, setParseError] = useState<string | null>(null);
+  const change = (next: string) => {
+    setText(next);
+    if (next.trim() === "") {
+      setParseError(null);
+      onInvalid(false);
+      onChange([]);
+      return;
+    }
+    try {
+      const parsed: unknown = JSON.parse(next);
+      if (!Array.isArray(parsed)) throw new Error("A JSON Patch is an array of operations.");
+      setParseError(null);
+      onInvalid(false);
+      onChange(parsed as Json[]);
+    } catch (error) {
+      setParseError(error instanceof Error ? error.message : "Not valid JSON.");
+      onInvalid(true);
+    }
+  };
+  return (
+    <Section title="Edits" note="An ordered RFC 6902 JSON Patch applied to the parent workflow (API JSON).">
+      <TextField
+        label="JSON Patch"
+        multiline
+        minRows={6}
+        value={text}
+        disabled={disabled}
+        placeholder={PATCH_EXAMPLE}
+        onChange={(event) => change(event.target.value)}
+        error={parseError !== null || messagesFor(errors, "source.edits").length > 0}
+        helperText={parseError ?? (messagesFor(errors, "source.edits").join(" ") || "Example: replace one widget value.")}
+        slotProps={{ htmlInput: { style: { ...mono } } }}
+      />
+      <Typography sx={{ ...quiet, ...mono, whiteSpace: "pre" }}>{PATCH_EXAMPLE}</Typography>
+      {artifactText !== null ? (
+        <Box component="details">
+          <Box component="summary" sx={{ cursor: "pointer", ...quiet }}>
+            Parent workflow
+          </Box>
+          <Box component="pre" sx={{ ...mono, m: 0, mt: 1, p: 1, maxHeight: 320, overflow: "auto", bgcolor: "background.default", borderRadius: 1 }}>
+            {artifactText}
+          </Box>
+        </Box>
+      ) : (
+        <Typography sx={quiet}>The parent's workflow text is not available.</Typography>
+      )}
+    </Section>
+  );
+}
+
+async function upload(file: File): Promise<string> {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch("/api/upload", { method: "POST", body });
+  if (!response.ok) throw new Error(`Upload failed (${response.status}).`);
+  const result = (await response.json()) as { path: string };
+  return result.path;
+}
+
+const refPaths = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]).map((each) => String(asRecord(each).path ?? "")).filter((path) => path !== "");
+
+/** Named inputs, each an ordered list of path references; files can be uploaded or typed as absolute paths. */
+export function InputsEditor({ title, note, inputs, disabled, errors, prefix, onChange }: { title: string; note?: string; inputs: Json; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
+  const [name, setName] = useState("");
+  const [failure, setFailure] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const target = useRef<string>("");
+  const names = Object.keys(inputs);
+  const setPaths = (key: string, paths: string[]) => {
+    const next = { ...inputs };
+    if (paths.length === 0) delete next[key];
+    else next[key] = paths.map((path) => ({ location: "external", path }));
+    onChange(next);
+  };
+  const choose = (key: string) => {
+    target.current = key;
+    picker.current?.click();
+  };
+  return (
+    <Section title={title} note={note}>
+      <input
+        ref={picker}
+        type="file"
+        hidden
+        onChange={async (event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          try {
+            setFailure(null);
+            const path = await upload(file);
+            setPaths(target.current, [...refPaths(inputs[target.current]), path]);
+          } catch (error) {
+            setFailure(error instanceof Error ? error.message : "Upload failed.");
+          }
+        }}
+      />
+      {names.length === 0 && <Typography sx={quiet}>None.</Typography>}
+      {names.map((key) => {
+        const paths = refPaths(inputs[key]);
+        return (
+          <Box key={key} sx={{ display: "flex", flexDirection: "column", gap: 0.75, p: 1, border: 1, borderColor: "divider", borderRadius: 1 }}>
+            <Typography sx={{ fontWeight: 600 }}>{key}</Typography>
+            {paths.map((path, at) => (
+              <Box key={at} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+                <TextField size="small" fullWidth value={path} disabled={disabled} onChange={(event) => setPaths(key, paths.map((p, i) => (i === at ? event.target.value : p)))} />
+                {path.startsWith("/") && (
+                  <Button size="small" color="inherit" href={fileUrl(path)} target="_blank">
+                    Preview
+                  </Button>
+                )}
+                <IconButton size="small" aria-label={`Remove ${path}`} disabled={disabled} onClick={() => setPaths(key, paths.filter((_, i) => i !== at))}>
+                  ×
+                </IconButton>
+              </Box>
+            ))}
+            {messagesFor(errors, `${prefix}.${key}`).map((message) => (
+              <Typography key={message} color="error" variant="caption">
+                {message}
+              </Typography>
+            ))}
+            <Box sx={{ display: "flex", gap: 1 }}>
+              <Button size="small" color="inherit" variant="outlined" disabled={disabled} onClick={() => setPaths(key, [...paths, ""])}>
+                Add path
+              </Button>
+              <Button size="small" color="inherit" variant="outlined" disabled={disabled} onClick={() => choose(key)}>
+                Upload file
+              </Button>
+              <Button size="small" color="inherit" disabled={disabled} onClick={() => setPaths(key, [])}>
+                Remove input
+              </Button>
+            </Box>
+          </Box>
+        );
+      })}
+      <Box sx={{ display: "flex", gap: 1 }}>
+        <TextField size="small" label="Input name" value={name} disabled={disabled} onChange={(event) => setName(event.target.value)} />
+        <Button
+          variant="outlined"
+          color="inherit"
+          disabled={disabled || name.trim() === "" || names.includes(name.trim())}
+          onClick={() => {
+            onChange({ ...inputs, [name.trim()]: [] });
+            setName("");
+          }}
+        >
+          Add input
+        </Button>
+      </Box>
+      {failure && (
+        <Typography color="error" variant="caption">
+          {failure}
+        </Typography>
+      )}
+      {messagesFor(errors, prefix).length > 0 && names.length === 0 && (
+        <Typography color="error" variant="caption">
+          {messagesFor(errors, prefix).join(" ")}
+        </Typography>
+      )}
+    </Section>
+  );
+}
