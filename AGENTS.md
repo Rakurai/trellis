@@ -12,3 +12,11 @@ Use isolated worktrees for substantial delegated coding. Check lint and types be
 Use the shared editable environment. See README.md for standalone development setup.
 For standalone development use make setup and make check-fast. Use the venv directly so uv does not prune the editable Loam install.
 Build with npm --prefix web run build. Prefer focused checks and a single integrated exercise.
+
+## Shared engineering standards
+
+Read the program's [code](../trellis-program/docs/CODE_STANDARDS.md),
+[documentation](../trellis-program/docs/DOC_STANDARDS.md) and
+[test standards](../trellis-program/docs/TEST_STANDARDS.md) before editing.
+Keep these rules in force across process changes. In an isolated worktree use
+the program docs directory supplied with the assignment.
