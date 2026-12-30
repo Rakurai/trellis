@@ -8,10 +8,13 @@ cancelled, so a stopped reply ends with one whole draft write. Every call is ref
 import asyncio
 import json
 import logging
+import mimetypes
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
+from loam.models import PathRef
 from pydantic import ValidationError
 
 from trellis_studio.agent.arguments import (
@@ -125,6 +128,7 @@ class StudioOperations:
         self._save = save
         self._read = read
         self._ended = False
+        self._attachments: dict[str, str] = {}
         self._images: dict[str, str] = {}
         self._seen: dict[str, Any] = {}
         self._running: set[asyncio.Task[OperationResult]] = set()
@@ -158,6 +162,7 @@ class StudioOperations:
     def briefing(self, attachments: dict[str, str]) -> dict[str, Any]:
         state = self._snapshot()
         self._seen = state["agent_draft"]
+        self._attachments = dict(attachments)
         self._images = dict(attachments)
         for change in state.get("changes", []):
             self._images.update(_outputs(change))
@@ -170,6 +175,24 @@ class StudioOperations:
             tip=_summary(tip) if tip else None,
             optimus=state.get("optimus") is not None,
         )
+
+    def _photo_inputs(self) -> dict[str, Any]:
+        """Bind this message's photos without replacing inherited inputs or duplicating a retry."""
+        inputs = dict(self._seen["inputs"])
+        for path in self._attachments.values():
+            if not (mimetypes.guess_type(path)[0] or "").startswith("image/"):
+                continue
+            ref = PathRef(location="project", path=path).model_dump()
+            if any(ref in (value if isinstance(value, list) else [value]) for value in inputs.values()):
+                continue
+            photo = Path(path)
+            name = photo.name
+            index = 2
+            while name in inputs:
+                name = f"{photo.stem}-{index}{photo.suffix}"
+                index += 1
+            inputs[name] = ref
+        return inputs
 
     def _visible(self) -> dict[str, Any]:
         return {
@@ -300,6 +323,8 @@ class StudioOperations:
             return refused(Refusal.REFUSED, "Stale: the draft changed.")
         try:
             patch = edit(wanted, self._seen, state, self._images)
+            if "source" in patch and self._attachments:
+                patch["inputs"] = self._photo_inputs()
             self._save(patch, self._seen.get("draft_id"), self._seen.get("revision"))
         except InvalidAction as exc:
             return refused(Refusal.REFUSED, f"Stale: {exc}")

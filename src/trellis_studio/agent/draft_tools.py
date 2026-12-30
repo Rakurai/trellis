@@ -14,7 +14,7 @@ class Arguments(BaseModel):
 
 
 class Instruction(Arguments):
-    """Set a builder instruction for changes requiring judgment or new nodes."""
+    """Set an instruction for changes requiring judgment or new nodes. Attached photos become construction inputs."""
 
     text: str = Field(min_length=1, pattern=r"\S")
 

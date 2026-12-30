@@ -324,3 +324,39 @@ def test_rubric_tools_use_catalog_labels_and_predicates(tmp_path: Path) -> None:
             assert stored(drafts, tab)["rubric"] == initial
 
     asyncio.run(scenario())
+
+
+def test_attached_photo_and_named_reference_persist_through_approval(tmp_path: Path) -> None:
+    from loam.validation import validate_inputs
+
+    from trellis_studio.attachments import Attachments
+
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path)
+        await open_draft(drafts, tab)
+        store = Attachments(tmp_path / ".trellis" / "attachments")
+        photos = [store.save("sky.jpg", data) for data in (b"first photo", b"second photo")]
+        labels = {f"a{i}": str(store.file(photo.id).relative_to(tmp_path)) for i, photo in enumerate(photos, 1)}
+        operations = StudioOperations(
+            tab,
+            lambda: {"agent_draft": stored(drafts, tab), "changes": [{"id": "donor", "eligible": True}]},
+            lambda patch, identifier, revision: drafts.agent_save(tab, patch, identifier, revision),
+            lambda path: (b"", "text/plain"),
+        )
+        operations.briefing(labels)
+        assert not (await operations.edit("add_reference", {"change": "donor"})).refused
+        for text in ("Keep the colors", "Keep the colors and the clouds"):
+            assert not (await operations.edit("draft_instruction", {"text": text})).refused
+        shown = Tabs(tmp_path).get(tab)["draft"]
+        assert await drafts.edit("submit", tab, {"draft": shown}) == "c1"
+        request = client.submitted[0]
+        assert request["references"] == ["donor"]
+        errors: list[dict[str, str]] = []
+        bindings = validate_inputs(request["inputs"], "inputs", tmp_path, errors)
+        assert not errors
+        assert {name: (tmp_path / item["path"]).read_bytes() for name, item in bindings.items()} == {
+            "sky.jpg": b"first photo",
+            "sky-2.jpg": b"second photo",
+        }
+
+    asyncio.run(scenario())
