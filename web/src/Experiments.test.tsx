@@ -1,8 +1,10 @@
 import { expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act as flush, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Experiments } from "./Experiments";
-import type { Schema, Change, Json, StudioState, Tab } from "./studio";
+import { type Schema, type Change, type Json, type StudioState, type Tab, type Upload, upload } from "./studio";
+
+vi.mock("./studio", async (original) => ({ ...(await original<typeof import("./studio")>()), upload: vi.fn() }));
 
 const change = (id: string, question: string): Change => ({
   id, parent: null, runs: [], observations: [], combined: [], eligible: true,
@@ -91,4 +93,40 @@ it("lets Stop work while another action is busy and shows stale data with its er
   await user.keyboard("{Enter}");
   await user.click(screen.getByRole("button", { name: "Stop" }));
   expect(act).toHaveBeenCalledWith("stop_search", { id: "r9" });
+});
+
+const stored: Upload = { name: "n.png", path: ".trellis/attachments/1/n.png", id: "1", media_type: "image/png", size: 1 };
+
+/** Adds an input named img to the construction inputs and starts an upload that the returned function completes. */
+async function startUpload(user: ReturnType<typeof userEvent.setup>) {
+  let finish: (value: Upload) => void = () => {};
+  vi.mocked(upload).mockImplementationOnce(() => new Promise<Upload>((resolve) => { finish = resolve; }));
+  const section = screen.getByRole("region", { name: "Construction inputs" });
+  await user.type(within(section).getByRole("textbox", { name: "Input name" }), "img");
+  await user.click(within(section).getByRole("button", { name: "Add input" }));
+  await user.click(within(section).getByRole("button", { name: "Upload file" }));
+  const input = section.querySelector('input[type="file"]');
+  if (!input) throw new Error("The file input is missing.");
+  fireEvent.change(input, { target: { files: [new File(["x"], "n.png")] } });
+  return () => flush(async () => finish(stored));
+}
+
+it("ignores an upload that finishes after the mandate basis changed", async () => {
+  const { act, user } = setup([]);
+  await openForm(user);
+  const finish = await startUpload(user);
+  await choose(user, "Donor", "c2");
+  await user.click(screen.getByRole("button", { name: "Use donor" }));
+  await finish();
+  await user.click(screen.getByRole("button", { name: "Start exploration" }));
+  expect(act.mock.calls[0]?.[1].mandate.inputs).toEqual({});
+});
+
+it("keeps an upload that finishes while the basis is unchanged", async () => {
+  const { act, user } = setup([]);
+  await openForm(user);
+  const finish = await startUpload(user);
+  await finish();
+  await user.click(screen.getByRole("button", { name: "Start exploration" }));
+  expect(act.mock.calls[0]?.[1].mandate.inputs).toEqual({ img: { location: "project", path: stored.path } });
 });

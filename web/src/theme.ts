@@ -14,10 +14,13 @@ export const theme = createTheme({
     divider: "#2A2E35",
   },
   shape: { borderRadius: 8 },
-  typography: { fontFamily: "Inter, system-ui, -apple-system, sans-serif", fontSize: 13, button: { textTransform: "none" },
+  typography: {
+    fontFamily: "Inter, system-ui, -apple-system, sans-serif",
+    fontSize: 13,
+    button: { textTransform: "none" },
     caption: { fontSize: 12.5 },
     overline: { fontSize: 11, fontWeight: 600, letterSpacing: ".07em" },
- },
+  },
   components: {
     MuiButton: { defaultProps: { disableElevation: true } },
     MuiTextField: { defaultProps: { size: "small" } },

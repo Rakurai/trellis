@@ -1,8 +1,8 @@
 import type {Schema} from "./studio";
 import { useState } from "react";
 import { Box, Button, Chip, MenuItem, TextField, Typography } from "@mui/material";
-import { type Change, type Json, type StudioProps, type Tab } from "./studio";
-import { type FieldError, InputsEditor, Section, asRecord, messagesFor, problem } from "./EditFields";
+import { type Change, type FieldError, type Json, type StudioProps, type Tab, fieldsOf } from "./studio";
+import { InputsEditor, Section, asRecord, messagesFor, problem } from "./EditFields";
 import { RubricEditor } from "./RubricEditor";
 import { SeedEditor } from "./SeedEditor";
 import { mono, panel, quiet } from "./theme";
@@ -14,11 +14,6 @@ const RELATIVES: [string, string][] = [["", "Absolute"], ["difference", "Differe
 const list = (value: unknown): Json[] => (Array.isArray(value) ? (value as unknown[]).map(asRecord) : []);
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
 const shown = (value: unknown): string => (value === undefined || value === null ? "unknown" : typeof value === "object" ? JSON.stringify(value) : String(value));
-const fieldsOf = (error: unknown): FieldError[] => {
-  const fields = asRecord(error).fields;
-  if (Array.isArray(fields) && fields.length > 0) return fields as FieldError[];
-  return [{ field: "", message: error instanceof Error ? error.message : "Refused." }];
-};
 
 function Select({ label, value, onChange, options, disabled, width = 200 }: { label: string; value: string; onChange: (value: string) => void; options: [string, string][]; disabled?: boolean; width?: number }) {
   return (
@@ -75,12 +70,13 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
   const [conditions, setConditions] = useState<Json[]>([]);
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [resolvedFor, setResolvedFor] = useState<string | null>(null);
+  const project = state.project?.path;
   const donorChange = candidates.find((c) => c.id === donor);
   const startChange = candidates.find((change) => change.id === start);
   const summaries = list(asRecord(basis.rubric).summaries).map((summary) => str(summary.id));
   const summaryOptions: [string, string][] = summaries.map((id) => [id, id]);
   const changeOptions: [string, string][] = candidates.map((change) => [change.id, describe(change)]);
-  const set = (patch: Json) => setBasis({ ...basis, ...patch });
+  const set = (patch: Json) => setBasis((current) => ({ ...current, ...patch }));
   const setCondition = (index: number, patch: Json) => setConditions(conditions.map((each, at) => (at === index ? (patch.type ? patch : { ...each, ...patch }) : each)));
 
   const records = list(state.optimus?.records);
@@ -183,7 +179,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
         />
       )}
       <Section title="Rubric" note="Questions and summaries the exploration scores each try with. Copied from the start.">
-        <RubricEditor methods={state.description.methods} changes={state.changes} rubric={asRecord(basis.rubric)} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
+        <RubricEditor key={pairKey} methods={state.description.methods} changes={state.changes} rubric={asRecord(basis.rubric)} project={project} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
       </Section>
 
       <Section title="Objective and conditions" note="Conditions must all hold on the same completed try. No conditions means no verdict.">
@@ -228,8 +224,8 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
         </Box>
       </Section>
 
-      <InputsEditor title="Construction inputs" inputs={asRecord(basis.inputs)} disabled={busy} errors={errors} prefix="inputs" onChange={(inputs) => set({ inputs })} />
-      <InputsEditor title="Execution inputs" note="Bound to the workflow's declared data inputs for every execution." inputs={asRecord(basis.execution_inputs)} disabled={busy} errors={errors} prefix="execution_inputs" onChange={(execution_inputs) => set({ execution_inputs })} />
+      <InputsEditor key={`inputs${pairKey}`} title="Construction inputs" inputs={asRecord(basis.inputs)} project={project} disabled={busy} errors={errors} prefix="inputs" onChange={(inputs) => set({ inputs })} />
+      <InputsEditor key={`execution${pairKey}`} title="Execution inputs" note="Bound to the workflow's declared data inputs for every execution." inputs={asRecord(basis.execution_inputs)} project={project} disabled={busy} errors={errors} prefix="execution_inputs" onChange={(execution_inputs) => set({ execution_inputs })} />
       <SeedEditor controls={asRecord(basis.controls)} proposed={asRecord(startChange?.effective_controls)} disabled={busy} errors={errors} onChange={(controls) => set({ controls })} />
 
       {errors.some((each) => !ownedField(each.field)) && (

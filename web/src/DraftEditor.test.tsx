@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act as flush, fireEvent, render, screen } from "@testing-library/react";
+import { act as flush, fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { DraftEditor, SAVE_DELAY } from "./DraftEditor";
 import { stringifyExact } from "./numbers";
-import type { Json, StudioState, Tab } from "./studio";
+import { type Json, type StudioState, type Tab, type Upload, StudioFailure, upload } from "./studio";
+
+vi.mock("./studio", async (original) => ({ ...(await original<typeof import("./studio")>()), upload: vi.fn() }));
 
 type Ack = { draft_id: string; revision: number };
 
@@ -38,11 +41,16 @@ function pendingSaves() {
   return { calls, saveDraft };
 }
 
-const setup = (draft: Json, saveDraft = vi.fn(async (_tab: string, saved: Json): Promise<Ack> => ({ draft_id: String(saved.draft_id), revision: Number(saved.revision) + 1 }))) => {
+const setup = (draft: Json, saveDraft = vi.fn(async (_tab: string, saved: Json): Promise<Ack> => ({ draft_id: String(saved.draft_id), revision: Number(saved.revision) + 1 })), options: { state?: StudioState; register?: (settle: (() => Promise<boolean>) | null) => void } = {}) => {
   const act = vi.fn(async () => {});
-  const view = (next: Json) => <DraftEditor state={STATE} act={act} busy={false} saveDraft={saveDraft} tab={tabOf(next)} />;
+  const client = new QueryClient();
+  const view = (next: Json, state = options.state ?? STATE) => (
+    <QueryClientProvider client={client}>
+      <DraftEditor state={state} act={act} busy={false} saveDraft={saveDraft} tab={tabOf(next)} register={options.register} />
+    </QueryClientProvider>
+  );
   const rendered = render(view(draft));
-  return { act, saveDraft, unmount: rendered.unmount, rerender: (next: Json) => rendered.rerender(view(next)) };
+  return { act, saveDraft, unmount: rendered.unmount, rerender: (next: Json, state?: StudioState) => rendered.rerender(view(next, state)) };
 };
 
 
@@ -52,10 +60,14 @@ const approve = () => screen.getByRole("button", { name: /Approve/ });
 const summary = () => screen.getByRole("textbox", { name: "Summary" });
 
 beforeEach(() => vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]}));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.mocked(upload).mockReset();
+});
 
 it("keeps typing unsaved when a save is refused and does not approve it", async () => {
-  const refusal = Object.assign(new Error("refused"), { fields: [{ field: "summary", message: "Too long" }] });
+  const refusal = new StudioFailure([{ field: "summary", message: "Too long" }]);
   const saveDraft = vi.fn(async (): Promise<Ack> => Promise.reject(refusal));
   const { act } = setup(draftOf(), saveDraft);
   fireEvent.change(summary(),{target:{value:"x"}});
@@ -179,4 +191,158 @@ it("holds approval until the operator picks a policy, even the one proposed", as
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Policy" }));
   fireEvent.click(screen.getByRole("option", { name: "fixed" }));
   expect(approve()).toBeEnabled();
+});
+
+const withParent = { ...STATE, changes: [{ id: "c1", artifact: "wf.json" }] } as unknown as StudioState;
+const editsDraft = () => draftOf({ source: { kind: "edits", edits: [] }, parent: "c1" });
+const patch = () => screen.getByRole("textbox", { name: "JSON Patch" });
+const sourceSelect = () => screen.getByRole("combobox", { name: "Source" });
+const openParent = () => {
+  const details = screen.getByText("Parent workflow").closest("details");
+  if (!details) throw new Error("The parent panel is missing.");
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+};
+
+it("reads the parent workflow only once opened and retries a failed read only on request", async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(new Response("", { status: 500 })).mockResolvedValueOnce(new Response("workflow text", { status: 200 }));
+  vi.stubGlobal("fetch", fetchMock);
+  setup(editsDraft(), undefined, { state: withParent });
+  await tick();
+  expect(fetchMock).not.toHaveBeenCalled();
+  openParent();
+  await tick();
+  await tick();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0]?.[0]).toContain("wf.json");
+  expect(screen.getByText(/Not available \(500\)/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await tick();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("workflow text")).toBeInTheDocument();
+});
+
+it("cancels an unfinished parent read when the editor goes away", async () => {
+  let signal: AbortSignal | null | undefined;
+  vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+    signal = init?.signal;
+    return new Promise<Response>(() => {});
+  }));
+  const { unmount } = setup(editsDraft(), undefined, { state: withParent });
+  openParent();
+  await tick();
+  expect(signal?.aborted).toBe(false);
+  unmount();
+  await tick();
+  expect(signal?.aborted).toBe(true);
+});
+
+it("keeps an invalid JSON Patch and its error, and holds the source and navigation until it is corrected", async () => {
+  let settle: (() => Promise<boolean>) | null = null;
+  const { saveDraft } = setup(editsDraft(), undefined, { register: (next) => { settle = next; } });
+  fireEvent.change(patch(), { target: { value: "[{" } });
+  expect(patch()).toHaveValue("[{");
+  expect(screen.getByText(/Correct the patch or discard it/)).toBeInTheDocument();
+  expect(sourceSelect()).toHaveAttribute("aria-disabled", "true");
+  expect(approve()).toBeDisabled();
+  let left = true;
+  await flush(async () => { left = (await settle?.()) ?? true; });
+  expect(left).toBe(false);
+
+  fireEvent.change(patch(), { target: { value: "[]" } });
+  expect(sourceSelect()).not.toHaveAttribute("aria-disabled", "true");
+  await flush(async () => { left = (await settle?.()) ?? false; });
+  expect(left).toBe(true);
+  fireEvent.mouseDown(sourceSelect());
+  fireEvent.click(screen.getByRole("option", { name: "Instruction" }));
+  await settleTimers();
+  expect(saveDraft.mock.calls.at(-1)?.[1].source).toMatchObject({ kind: "instruction" });
+});
+
+it("lets the operator discard an invalid JSON Patch to return to the last valid edits", () => {
+  setup(draftOf({ source: { kind: "edits", edits: [{ op: "remove", path: "/1" }] }, parent: "c1" }));
+  const valid = (patch() as HTMLTextAreaElement).value;
+  fireEvent.change(patch(), { target: { value: "[{" } });
+  fireEvent.click(screen.getByRole("button", { name: "Discard invalid patch" }));
+  expect(patch()).toHaveValue(valid);
+  expect(sourceSelect()).not.toHaveAttribute("aria-disabled", "true");
+});
+
+const inUse = { ...STATE, project: { path: "p1" } } as unknown as StudioState;
+const uploadDraft = () =>
+  draftOf({
+    inputs: { a: [{ location: "external", path: "/x" }] },
+    execution: { count: 1, inputs: { b: [{ location: "external", path: "/y" }] }, scoring: "original" },
+  });
+const stored = (name: string): Upload => ({ name, path: `.trellis/attachments/1/${name}`, id: "1", media_type: "image/png", size: 1 });
+/** An upload the test completes by hand. */
+const deferred = () => {
+  let finish: (value: Upload) => void = () => {};
+  const promise = new Promise<Upload>((resolve) => { finish = resolve; });
+  vi.mocked(upload).mockImplementationOnce(() => promise);
+  return finish;
+};
+const choose = (title: string, index = 0) => {
+  const section = screen.getByRole("region", { name: title });
+  fireEvent.click(within(section).getAllByRole("button", { name: "Upload file" })[index]!);
+  const input = section.querySelector('input[type="file"]');
+  if (!input) throw new Error("The file input is missing.");
+  fireEvent.change(input, { target: { files: [new File(["x"], "n.png")] } });
+  return section;
+};
+const lastSaved = (saveDraft: ReturnType<typeof setup>["saveDraft"]) => saveDraft.mock.calls.at(-1)?.[1];
+
+it("keeps two independent uploads that finish in reverse order, with unrelated edits between them", async () => {
+  const finishA = deferred();
+  const finishB = deferred();
+  const { saveDraft } = setup(draftOf({inputs:{ image:{path:"/x"}, mask:{path:"/y"} }}), undefined, { state: inUse });
+  const section = choose("Inputs");
+  choose("Inputs", 1);
+  fireEvent.change(within(section).getByDisplayValue("/x"), { target: { value: "/typed" } });
+  fireEvent.change(summary(), { target: { value: "typed meanwhile" } });
+  await flush(async () => {
+    finishB(stored("two.png"));
+    finishA(stored("one.png"));
+  });
+  await settleTimers();
+  expect(lastSaved(saveDraft)).toMatchObject({
+    inputs:{
+      image: [{ path: "/typed" }, { path: ".trellis/attachments/1/one.png" }],
+      mask: [{ path: "/y" }, { path: ".trellis/attachments/1/two.png" }],
+    },
+    summary:"typed meanwhile",
+  });
+  expect(vi.mocked(upload).mock.calls.map((call) => call[1])).toEqual(["p1", "p1"]);
+});
+
+it("drops an upload whose input was removed and re-added under the same name", async () => {
+  const finish = deferred();
+  const { saveDraft } = setup(uploadDraft(), undefined, { state: inUse });
+  const section = choose("Inputs");
+  fireEvent.click(within(section).getByRole("button", { name: "Remove input" }));
+  fireEvent.change(within(section).getByRole("textbox", { name: "Input name" }), { target: { value: "a" } });
+  fireEvent.click(within(section).getByRole("button", { name: "Add input" }));
+  await flush(async () => finish(stored("late.png")));
+  await tick();
+  await settleTimers();
+  expect(lastSaved(saveDraft)?.inputs).toEqual({ a: [{ location: "external", path: "" }] });
+});
+
+it("drops an upload when the project changes or the editor goes away", async () => {
+  const first = deferred();
+  const { saveDraft, rerender, unmount } = setup(uploadDraft(), undefined, { state: inUse });
+  choose("Inputs");
+  rerender(uploadDraft(), { ...STATE, project: { path: "p2" } } as unknown as StudioState);
+  await flush(async () => first(stored("moved.png")));
+  await tick();
+  await settleTimers();
+  expect(saveDraft).not.toHaveBeenCalled();
+
+  const second = deferred();
+  choose("Inputs");
+  unmount();
+  await flush(async () => second(stored("gone.png")));
+  await tick();
+  await settleTimers();
+  expect(saveDraft).not.toHaveBeenCalled();
 });

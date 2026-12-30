@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Box, Button, IconButton, TextField, Typography } from "@mui/material";
-import { type Json, fileUrl, upload } from "./studio";
+import { type FieldError, type Json, fileUrl, upload } from "./studio";
 import { parseExact, stringifyExact } from "./numbers";
 import { mono, quiet, sectionLabel } from "./theme";
 
-export type FieldError = { field: string; message: string };
+export type { FieldError };
 
 /** Messages whose field is the prefix or lies under it. */
 export function messagesFor(errors: FieldError[], prefix: string): string[] {
@@ -34,12 +35,28 @@ export const str = (value: unknown): string => (typeof value === "string" ? valu
 const PATCH_EXAMPLE = '[\n  {"op": "replace", "path": "/3/inputs/steps", "value": 30}\n]';
 const patchText = (edits: unknown): string => (Array.isArray(edits) && edits.length > 0 ? stringifyExact(edits, 2) : "");
 
-/** Ordered JSON Patch array against the workflow artifact. The parent's artifact is fetched only when its panel is opened. */
-export function PatchEditor({ edits, artifact, disabled, errors, onChange, onInvalid }: { edits: unknown; artifact: string | null; disabled: boolean; errors: FieldError[]; onChange: (edits: unknown[]) => void; onInvalid: (invalid: boolean) => void }) {
+async function readArtifact(artifact: string, signal: AbortSignal): Promise<string> {
+  const response = await fetch(fileUrl(artifact), { signal });
+  if (!response.ok) throw new Error(`Not available (${response.status}).`);
+  return response.text();
+}
+
+/** Ordered JSON Patch array against the workflow artifact. The parent's artifact is read only once its panel is opened, and a failed read is retried on request. */
+export function PatchEditor({ edits, artifact, project, disabled, errors, onChange, onInvalid }: { edits: unknown; artifact: string | null; project: string | undefined; disabled: boolean; errors: FieldError[]; onChange: (edits: unknown[]) => void; onInvalid: (invalid: boolean) => void }) {
   const [text, setText] = useState(() => patchText(edits));
   const [parseError, setParseError] = useState<string | null>(null);
-  const [parent, setParent] = useState<{ artifact: string; text: string | null } | null>(null);
+  const [opened, setOpened] = useState(false);
   const shown = useRef(text);
+  const parent = useQuery({
+    queryKey: ["parent-artifact", project ?? null, artifact],
+    queryFn: ({ signal }) => readArtifact(artifact ?? "", signal),
+    enabled: opened && artifact !== null,
+    retry: false,
+    retryOnMount: false,
+    networkMode: "always",
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
   // Adopt edits that changed elsewhere; text typed here that the draft already holds is left alone.
   useEffect(() => {
     const incoming = patchText(edits);
@@ -71,17 +88,13 @@ export function PatchEditor({ edits, artifact, disabled, errors, onChange, onInv
       onInvalid(true);
     }
   };
-  const load = () => {
-    if (artifact === null || parent?.artifact === artifact) return;
-    void fetch(fileUrl(artifact))
-      .then((response) => {
-        if (!response.ok) throw new Error(`Not available (${response.status}).`);
-        return response.text();
-      })
-      .then((body) => setParent({ artifact, text: body }))
-      .catch(() => setParent({ artifact, text: null }));
+  const discard = () => {
+    const kept = patchText(edits);
+    shown.current = kept;
+    setText(kept);
+    setParseError(null);
+    onInvalid(false);
   };
-  const loaded = parent !== null && parent.artifact === artifact ? parent : null;
   return (
     <Section title="Edits" note="An ordered RFC 6902 JSON Patch applied to the parent workflow (API JSON).">
       <TextField
@@ -96,19 +109,32 @@ export function PatchEditor({ edits, artifact, disabled, errors, onChange, onInv
         helperText={parseError ?? (messagesFor(errors, "source.edits").join(" ") || "Example: replace one widget value.")}
         slotProps={{ htmlInput: { style: { ...mono } } }}
       />
+      {parseError !== null && (
+        <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+          <Typography sx={quiet}>Correct the patch or discard it before changing the source.</Typography>
+          <Button size="small" color="inherit" disabled={disabled} onClick={discard}>
+            Discard invalid patch
+          </Button>
+        </Box>
+      )}
       <Typography sx={{ ...quiet, ...mono, whiteSpace: "pre" }}>{PATCH_EXAMPLE}</Typography>
       {artifact !== null ? (
-        <Box component="details" onToggle={(event: React.SyntheticEvent<HTMLDetailsElement>) => event.currentTarget.open && load()}>
+        <Box component="details" onToggle={(event: React.SyntheticEvent<HTMLDetailsElement>) => setOpened(event.currentTarget.open)}>
           <Box component="summary" sx={{ cursor: "pointer", ...quiet }}>
             Parent workflow
           </Box>
-          {loaded === null ? (
+          {parent.isError ? (
+            <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+              <Typography sx={quiet}>{`The parent's workflow text is not available. ${parent.error.message}`}</Typography>
+              <Button size="small" color="inherit" disabled={parent.isFetching} onClick={() => void parent.refetch()}>
+                Retry
+              </Button>
+            </Box>
+          ) : parent.data === undefined ? (
             <Typography sx={quiet}>Loading…</Typography>
-          ) : loaded.text === null ? (
-            <Typography sx={quiet}>The parent's workflow text is not available.</Typography>
           ) : (
             <Box component="pre" sx={{ ...mono, m: 0, mt: 1, p: 1, maxHeight: 320, overflow: "auto", bgcolor: "background.default", borderRadius: 1 }}>
-              {loaded.text}
+              {parent.data}
             </Box>
           )}
         </Box>
@@ -130,25 +156,61 @@ export function blankInputs(inputs: Json, prefix: string): FieldError[] {
     .map((key) => ({ field: `${prefix}.${key}`, message: BLANK_PATH }));
 }
 
-/** Named inputs, each an ordered list of path references; files can be uploaded or typed as absolute paths. */
-export function InputsEditor({ title, note, inputs, disabled, errors, prefix, onChange }: { title: string; note?: string; inputs: Json; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
+/** The map with one input's paths replaced; no paths removes it. */
+function withPaths(inputs: Json, key: string, paths: string[]): Json {
+  const next = { ...inputs };
+  if (paths.length === 0) delete next[key];
+  else {
+    const refs = paths.map((path) => ({ location: path.startsWith("/") ? "external" : "project", path }));
+    next[key] = refs.length === 1 ? refs[0] : refs;
+  }
+  return next;
+}
+
+/** Named inputs, each an ordered list of path references; files can be uploaded or typed as absolute paths. An upload lands on the latest map when it finishes, unless its input, editor or project has gone. */
+export function InputsEditor({ title, note, inputs, project, disabled, errors, prefix, onChange }: { title: string; note?: string; inputs: Json; project: string | undefined; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
   const [name, setName] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const target = useRef<string>("");
+  const latest = useRef({ inputs, project, onChange });
+  const mounted = useRef(false);
+  // Each present input has an identity that ends when it is removed, so a re-added name is a different target.
+  const live = useRef(new Map<string, symbol>());
+  useLayoutEffect(() => {
+    latest.current = { inputs, project, onChange };
+    for (const key of live.current.keys()) if (!(key in inputs)) live.current.delete(key);
+    for (const key of Object.keys(inputs)) if (!live.current.has(key)) live.current.set(key, Symbol(key));
+  }, [inputs, project, onChange]);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const names = Object.keys(inputs);
-  const setPaths = (key: string, paths: string[]) => {
-    const next = { ...inputs };
-    if (paths.length === 0) delete next[key];
-    else {
-      const refs = paths.map((path) => ({ location: path.startsWith("/") ? "external" : "project", path }));
-      next[key] = refs.length === 1 ? refs[0] : refs;
-    }
-    onChange(next);
+  const commit = (next: Json) => {
+    latest.current = { ...latest.current, inputs: next };
+    latest.current.onChange(next);
   };
+  const setPaths = (key: string, paths: string[]) => commit(withPaths(inputs, key, paths));
   const choose = (key: string) => {
     target.current = key;
     picker.current?.click();
+  };
+  const receive = async (file: File) => {
+    const key = target.current;
+    const identity = live.current.get(key);
+    const selected = latest.current.project;
+    setFailure(null);
+    try {
+      const uploaded = await upload(file, selected);
+      const now = latest.current;
+      if (!mounted.current || now.project !== selected || identity === undefined || live.current.get(key) !== identity || !(key in now.inputs)) return;
+      commit(withPaths(now.inputs, key, [...refPaths(now.inputs[key]).filter(Boolean), uploaded.path]));
+    } catch (error) {
+      if (mounted.current && latest.current.project === selected && live.current.get(key) === identity) setFailure(error instanceof Error ? error.message : "Upload failed.");
+    }
   };
   const orphans = messagesFor(errors, prefix).filter((message) => !names.some((key) => messagesFor(errors, `${prefix}.${key}`).includes(message)));
   return (
@@ -157,17 +219,10 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
         ref={picker}
         type="file"
         hidden
-        onChange={async (event) => {
+        onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
-          if (!file) return;
-          try {
-            setFailure(null);
-            const uploaded = await upload(file);
-            setPaths(target.current, [...refPaths(inputs[target.current]).filter(Boolean), uploaded.path]);
-          } catch (error) {
-            setFailure(error instanceof Error ? error.message : "Upload failed.");
-          }
+          if (file) void receive(file);
         }}
       />
       {names.length === 0 && <Typography sx={quiet}>None.</Typography>}
@@ -215,7 +270,7 @@ export function InputsEditor({ title, note, inputs, disabled, errors, prefix, on
           color="inherit"
           disabled={disabled || name.trim() === "" || names.includes(name.trim())}
           onClick={() => {
-            onChange({ ...inputs, [name.trim()]: [{ location: "external", path: "" }] });
+            commit({ ...inputs, [name.trim()]: [{ location: "external", path: "" }] });
             setName("");
           }}
         >
