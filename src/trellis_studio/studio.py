@@ -16,7 +16,7 @@ from trellis_studio.attachments import Attachments
 from trellis_studio.comfyui import STUDIO_LOCK_SECONDS, ComfyUI, studio_lock
 from trellis_studio.drafts import Drafts, execution
 from trellis_studio.errors import InvalidAction
-from trellis_studio.evidence import evidence, file_paths
+from trellis_studio.evidence import evidence, file_paths, mark_interruptions
 from trellis_studio.library import Library
 from trellis_studio.searches import Searches
 from trellis_studio.settings import Settings
@@ -128,6 +128,10 @@ class Studio:
             if state["service"]:
                 try:
                     state["activity"] = await self.client.activity(self.project)
+                    if any(
+                        c["unfinished"] or any(r["unfinished"] for r in c["runs"] + c["observations"]) for c in changes
+                    ):
+                        await asyncio.to_thread(mark_interruptions, self.root, changes, state["activity"])
                 except (Refused, httpx.HTTPError) as exc:
                     state["errors"].append(f"Live activity unavailable ({type(exc).__name__}).")
             if self.closed:
@@ -144,6 +148,7 @@ class Studio:
             workflows = workspaces.workflows
             if state["service"] and workflows and comfyui and comfyui["status"] == "ready":
                 self.library.refresh(workflows, changes)
+                state["errors"].extend(self.library.limitations.values())
                 if self.library.failed:
                     state["errors"].append(
                         f"{self.library.failed} workflow(s) could not be added to ComfyUI's list. "
@@ -187,12 +192,20 @@ class Studio:
             case "open":
                 self.tabs.open(args.get("tip"), args.get("from"))
             case "close":
+                if self.tabs.get(tab)["draft"] or tab in self.drafts.approving:
+                    raise InvalidAction("Finish or cancel this tab's draft before closing it.")
                 if tab in self.threads:
                     await self.threads.pop(tab).close()
                 self.tabs.close(tab)
             case "execute":
+                change = self.drafts.changes.get(args["change"])
+                if change is None:
+                    raise InvalidAction("Refresh to load the change before executing it.")
+                # Loam overlays these overrides on the immutable construction inputs.
+                initial = change["submission"].get("execution") or {}
+                repeat = {**execution(args["count"]), "inputs": initial.get("inputs", {})}
                 accepted = await self.client.execute(
-                    self.project, dict(change=args["change"], execution=execution(args["count"]), limits={})
+                    self.project, dict(change=args["change"], execution=repeat, limits={})
                 )
                 return accepted["id"]
             case "stop":

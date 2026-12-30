@@ -1,5 +1,5 @@
 import { Box, Typography } from "@mui/material";
-import { OutputFile, coverage, show, stable, summaryRows, summaryText } from "./RunEvidence";
+import { OutputFile, coverage, inputsText, show, stable, summaryRows, summaryText } from "./RunEvidence";
 import type { Change, Json } from "./studio";
 import { mono, quiet, sectionLabel } from "./theme";
 
@@ -24,11 +24,14 @@ function Side({ row }: { row: ReturnType<typeof summaryRows>[number] | undefined
   );
 }
 
-const inputsText = (change: Change): string => {
-  const inputs = change.submission?.execution?.inputs ?? change.submission?.inputs ?? {};
-  const names = Object.keys(inputs);
-  return names.length === 0 ? "none" : names.map((name) => `${name}: ${[inputs[name]].flat().map(ref => ref?.path ?? show(ref)).join(", ")}`).join("; ");
-};
+function Bindings({change}: {change: Change}) {
+  const initial = change.repeat_inputs ?? {};
+  return <Box>
+    <Typography sx={cell}>{inputsText(initial)}</Typography>
+    {change.runs.filter(run => stable(run.effective_inputs ?? {}) !== stable(initial)).map(run =>
+      <Typography key={run.id} sx={cell}>Run {run.id} differs · {inputsText(run.effective_inputs)}</Typography>)}
+  </Box>;
+}
 
 const firstOutputs = (change: Change, max: number) => change.runs.flatMap((run) => run.outputs ?? []).slice(0, max);
 
@@ -56,8 +59,8 @@ export function Comparison({ parent, change }: { parent: Change; change: Change 
         <Typography sx={{ ...sectionLabel, ...mono }}>{`Parent ${parent.id}`}</Typography>
         <Typography sx={{ ...sectionLabel, ...mono }}>{`This ${change.id}`}</Typography>
         <Typography sx={quiet}>Inputs</Typography>
-        <Typography sx={cell}>{inputsText(parent)}</Typography>
-        <Typography sx={cell}>{inputsText(change)}</Typography>
+        <Bindings change={parent} />
+        <Bindings change={change} />
         <Typography sx={quiet}>Sampling</Typography>
         <Typography sx={cell}>{stable(parent.effective_controls ?? {})}</Typography>
         <Typography sx={cell}>{stable(change.effective_controls ?? {})}</Typography>

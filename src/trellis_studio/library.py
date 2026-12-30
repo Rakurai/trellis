@@ -46,6 +46,7 @@ class Library:
         self.client = client
         self.task: asyncio.Task[None] | None = None
         self.failed = 0
+        self.limitations: dict[str, str] = {}
         self.retry_at = 0.0
         self.tried: set[str] = set()
 
@@ -62,9 +63,14 @@ class Library:
     async def _copy(self, wanted: list[tuple[str, Path]]) -> None:
         for change, destination in wanted:
             try:
-                await self.client.editable_copy(self.project, change, str(destination))
+                result = await self.client.editable_copy(self.project, change, str(destination))
+                self.limitations.pop(change, None)
+                if warnings := result.get("limitations"):
+                    self.limitations[change] = f"ComfyUI copy {change} · " + " · ".join(warnings)
             except (Refused, httpx.HTTPError) as error:
                 logger.warning("No ComfyUI copy of change %s: %s", change, type(error).__name__)
+                if isinstance(error, Refused):
+                    self.limitations[change] = f"ComfyUI copy {change} · {error}"
                 self.tried.add(change)
                 self.retry_at = time.monotonic() + RETRY_SECONDS
         self.failed = len(self.tried)

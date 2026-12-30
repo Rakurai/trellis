@@ -43,6 +43,25 @@ def evidence(project: Path | Reader, errors: list[str] | None = None) -> list[Js
     return items
 
 
+def mark_interruptions(root: Path, changes: list[Json], activity: list[Json]) -> None:
+    """Only mark previously observed work still unfinished *after* a live ownership check."""
+    active = {item["id"] for item in activity}
+    reader = Reader(root, snapshot=True)
+    for change in changes:
+        for records, lookup in (
+            ([change], reader.change),
+            (change["runs"], reader.run),
+            (change["observations"], reader.observation),
+        ):
+            for record in records:
+                if record["unfinished"] and record["id"] not in active:
+                    try:
+                        if lookup(record["id"]).unfinished:
+                            record.update(interrupted=True, queued=False)
+                    except ReaderError:
+                        continue
+
+
 def file_paths(changes: list[Json]) -> set[str]:
     """Paths named by `changes`: project-relative and absolute forms of each, safe ones only."""
     found: set[str] = set()
@@ -74,11 +93,15 @@ def _change(reader: Reader, change: Change, errors: list[str], comparisons: list
     item["artifact_present"] = reader.has_artifact(change.id)
     item["eligible"] = reader.eligible_basis(change.id)
     item["effective_controls"] = _controls(reader, change, errors)
+    initial = change.submission.execution
+    base = item["submission"]["inputs"]
+    item["repeat_inputs"] = base | (item["submission"]["execution"]["inputs"] if initial else {})
     item["runs"] = [_run(reader, run) for run in runs]
     item["observations"] = [_observation(o) for o in observations]
     item["combined"] = _combined(reader, change, runs, observations, comparisons)
     item["paths"] = _paths(reader, item)
     for run in item["runs"]:
+        run["effective_inputs"] = base | run["inputs"]
         for sample in run["samples"]:
             # The full submitted graph is large and rarely read; only its seeds stay.
             sample["submitted_seeds"] = _seeds(sample.pop("submitted"))

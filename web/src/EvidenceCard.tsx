@@ -162,7 +162,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
         </Box>
       ))}
       {active.length === 0 && !fallback.length && change.queued && <Typography sx={quiet}>Queued: accepted but not yet started.</Typography>}
-      {active.length === 0 && !fallback.length && !change.outcome && !change.queued && (
+      {active.length === 0 && !fallback.length && !change.outcome && !change.queued && !change.interrupted && (
         <Typography sx={quiet}>{`Unfinished record${change.phase ? ` — last reported: ${change.phase}` : ""}. Studio is not reporting it as running.`}</Typography>
       )}
       <Diagnostics items={diagnostics} />

@@ -3,12 +3,12 @@ import { Experiments } from "./Experiments";
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, SvgIcon, TextField, Typography } from "@mui/material";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Chooser } from "./Chooser";
-import { Conversation } from "./Conversation";
+import { Conversation, hasUnsent } from "./Conversation";
 import { DraftEditor } from "./DraftEditor";
 import { EvidenceCard } from "./EvidenceCard";
 import type { Change, StudioProps, Tab } from "./studio";
 import { ActivityPanel } from "./ActivityPanel";
-import { TabSidebar } from "./TabSidebar";
+import { TabSidebar, changeLabel } from "./TabSidebar";
 import { quiet } from "./theme";
 import { Workspaces } from "./Workspaces";
 
@@ -100,30 +100,61 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
     if (scroller.current) scroller.current.scrollTop = scrolls.current.get(scrollKey) ?? 0;
   }, [scrollKey]);
 
+  // Leaving a tab, the project or the draft must never lose typing, and must never strand unsent work.
+  const settleDraft = useRef<(() => Promise<boolean>) | null>(null);
+  const register = useCallback((settle: (() => Promise<boolean>) | null) => { settleDraft.current = settle; }, []);
+  const tabs = state?.tabs;
+  const guarded = useCallback<Act>(
+    async (action,args) => {
+      if (["select","open","apply","close","close_project","draft","prepare","send"].includes(action) && !(await (settleDraft.current?.() ?? true))) {
+        throw new Error("The draft could not be saved. Your edits are still here. Check the draft and try again.");
+      }
+      if (action === "close") {
+        const closing = tabs?.find((listed) => args && "tab" in args && listed.id === args.tab);
+        if (closing && (closing.draft || hasUnsent(closing.id))) {
+          throw new Error(`${closing.title || "This tab"} has an unsent draft or message. Send, approve or cancel it before closing the tab.`);
+        }
+      }
+      await act(action,args);
+    },
+    [act,tabs],
+  );
   const attempt = useCallback<Act>(
     async (action,args) => {
       setProblem(null);
       try {
-        await act(action, args);
+        await guarded(action, args);
       } catch (error) {
         setProblem(errorText(error));
       }
     },
-    [act],
+    [guarded],
   );
 
   const tool = useCallback<Act>(async (action,args)=>{
-    await act(action,args);
+    await guarded(action,args);
     if (action==="workspace") setShowWorkspaces(true);
     if (action==="prepare") setShowWorkspaces(false);
     if (["workspace","prepare","draft","submit"].includes(action)) scroller.current?.scrollTo({top:0});
-  },[act]);
+  },[guarded]);
   if (!state) return <>
     <Box sx={{flex:1}}><LinearProgress/></Box>
     {scope && <ActivityPanel/>}
   </>;
   const draftOpen = !!tab?.draft;
-  const canDraft = !!tab && !tab.pending && !draftOpen && !tab.replying && !busy;
+  // A change browsed from elsewhere is drafted in a new tab with it as the parent; the current tab and its draft stay untouched.
+  const fork = !!focused && focused.id !== tab?.tip;
+  const forkable = fork && focused?.eligible;
+  const canDraft = !!tab && !busy && (!focus || !!focused) && (fork ? forkable : !tab.pending && !draftOpen && !tab.replying);
+  const startDraft = (kind: "instruction" | "edits") => {
+    if (tab) void attempt("draft", fork && focused ? { tab: tab.id, kind, change: focused.id } : { tab: tab.id, kind });
+  };
+  const destination = !fork
+    ? null
+    : forkable
+      ? `New change and Exact edit start from “${changeLabel(focused)}” (${focused.id}) in a new tab. Chat and any open draft stay with “${tab?.title || "Untitled tab"}”.`
+      : `${focused?.id} is unavailable as a basis. Go back to the tab lineage or browse a completed change.`;
+
 
   return (
     <>
@@ -142,7 +173,7 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
           </Typography>
         }
       >
-        <TabSidebar state={state} act={act} busy={busy} saveDraft={saveDraft} tab={tab} focus={focus} inTab={inTab} onBrowse={open} />
+        <TabSidebar state={state} act={attempt} busy={busy} saveDraft={saveDraft} tab={tab} focus={focus} inTab={inTab} onBrowse={open} />
       </Side>
 
       <Box component="main" sx={{ flex: "1 1 560px", minWidth: 0, display: "flex", flexDirection: "column", bgcolor: "#16181C" }}>
@@ -161,10 +192,10 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
           <Button size="small" variant="outlined" disabled={!tab || draftOpen || busy} onClick={() => setImporting(true)} sx={{ textTransform: "none" }}>
             Import
           </Button>
-          <Button size="small" variant="contained" disabled={!canDraft} onClick={() => tab && void attempt("draft", { tab: tab.id, kind: "instruction" })} sx={{ textTransform: "none" }}>
+          <Button size="small" variant="contained" disabled={!canDraft} onClick={() => startDraft("instruction")} sx={{ textTransform: "none" }}>
             New change
           </Button>
-          <Button size="small" variant="outlined" disabled={!canDraft} onClick={() => tab && void attempt("draft", { tab: tab.id, kind: "edits" })} sx={{ textTransform: "none" }}>
+          <Button size="small" variant="outlined" disabled={!canDraft} onClick={() => startDraft("edits")} sx={{ textTransform: "none" }}>
             Exact edit
           </Button>
           <Button size="small" aria-pressed={showWorkspaces} onClick={() => setShowWorkspaces(!showWorkspaces)} sx={{ textTransform: "none" }}>
@@ -172,6 +203,11 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
           </Button>
         </Box>
 
+        {destination && (
+          <Alert severity={forkable ? "info" : "warning"} sx={{ m: 2, mb: 0 }}>
+            {destination}
+          </Alert>
+        )}
         {problem && (
           <Alert severity="error" onClose={() => setProblem(null)} sx={{ m: 2, mb: 0 }}>
             {problem}
@@ -196,8 +232,8 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
           sx={{ flex: 1, minHeight: 0, overflow: "auto", p: 2, display: "flex", flexDirection: "column", gap: 2 }}
         >
           {showWorkspaces && <Workspaces state={state} act={tool} busy={busy} saveDraft={saveDraft} />}
-          {tab && <Experiments key={tab.id+"-search"} state={state} act={act} busy={busy} saveDraft={saveDraft} tab={tab} />}
-          {tab && draftOpen && <DraftEditor key={tab.draft?.draft_id} state={state} act={tool} busy={busy} saveDraft={saveDraft} tab={tab} />}
+          {tab && <Experiments key={tab.id+"-search"} state={state} act={guarded} busy={busy} saveDraft={saveDraft} tab={tab} />}
+          {tab && draftOpen && <DraftEditor key={tab.draft?.draft_id} state={state} act={tool} busy={busy} saveDraft={saveDraft} tab={tab} register={register} />}
           {focus && !focused && <Alert severity="info">That change is no longer listed.</Alert>}
           {focused && (
             <Typography sx={quiet}>Browsing from {focused.id}. This view is separate from the tab's own lineage.</Typography>
@@ -231,10 +267,10 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
           </Typography>
         }
       >
-        {tab ? <Conversation key={tab.id} state={state} act={act} busy={busy} saveDraft={saveDraft} tab={tab} /> : null}
+        {tab ? <Conversation key={tab.id} state={state} act={guarded} busy={busy} saveDraft={saveDraft} tab={tab} /> : null}
       </Side>
 
-      {importing && tab && <ImportDialog tab={tab} act={act} onClose={() => setImporting(false)} />}
+      {importing && tab && <ImportDialog tab={tab} act={guarded} onClose={() => setImporting(false)} />}
     </Box>
     <ActivityPanel state={state} inTab={inTab} focus={focus} onBrowse={open}
       onTab={id=>void attempt("select",{tab:id})} />

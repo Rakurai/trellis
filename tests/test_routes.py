@@ -1,5 +1,6 @@
 """Studio HTTP behavior with Loam replaced at the client boundary."""
 
+import json
 import threading
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -29,7 +30,7 @@ def browser(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestCli
 
 
 def test_approval_is_exact_and_survives_a_failed_refresh(
-    browser: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     seed = 9007199254740993
     path = "/5/inputs/seed"
@@ -69,6 +70,8 @@ def test_approval_is_exact_and_survives_a_failed_refresh(
     assert approved.json()["id"] == "c1", approved.text
     assert change.await_args is not None
     assert change.await_args.args[1]["controls"]["randomness"][0]["start"] == seed
+    stored_tab = json.loads((tmp_path / ".trellis" / "tabs.json").read_text())["tabs"][0]
+    assert (stored_tab["pending"], stored_tab["draft"]) == ("c1", None)
     failure = browser.get("/api/state")
     assert failure.status_code == 500
     assert failure.json()["correlation_id"] in caplog.text
@@ -207,3 +210,81 @@ def test_message_attachment_label_reads_uploaded_bytes_only(tmp_path: Path, monk
         assert all(result.refused for result in results[1:])
         for key in ("path", "id"):
             assert client.get("/api/file", params={"path": uploaded[key]}).content == png
+
+
+def test_repeat_uses_reviewed_overrides_after_a_different_external_run(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from project_support import change, run_with_sample
+
+    change(tmp_path, "c")
+    run_with_sample(tmp_path, "c")
+    path = tmp_path / "changes/c/change.json"
+    record = json.loads(path.read_text())
+    first = {"location": "project", "path": "first/photo.png"}
+    second = {"location": "project", "path": "second/photo.png"}
+    record["submission"].update(inputs={"image": first, "other": first}, execution={"inputs": {"image": second}})
+    path.write_text(json.dumps(record))
+    external = path.parent / "runs/r1/run.json"
+    external.write_text(json.dumps(dict(json.loads(external.read_text()), origin="execute")))
+    state = browser.get("/api/state").json()
+    row = state["changes"][0]
+    assert row["runs"][0]["effective_inputs"] == {"image": first, "other": first}
+    assert row["repeat_inputs"] == {"image": second, "other": first}
+    execute = AsyncMock(return_value={"id": "r2"})
+    monkeypatch.setattr(Client, "execute", execute)
+    response = browser.post(
+        "/api/action", json=dict(action="execute", project=state["project"]["path"], change="c", count=2)
+    )
+    assert response.json()["id"] == "r2"
+    assert execute.await_args is not None
+    assert execute.await_args.args[1]["execution"]["inputs"] == {"image": second}
+
+
+def test_only_confirmed_interruption_releases_tab_without_replay(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    from project_support import change
+
+    change(tmp_path, "c")
+    state = browser.get("/api/state").json()
+    project = state["project"]["path"]
+
+    def send(action: str, **args: Any) -> Any:
+        return browser.post("/api/action", json=dict(action=action, project=project, **args))
+
+    assert send("open", tip="c").is_success
+    tab = browser.get("/api/state").json()["active"]
+    assert send("draft", tab=tab, kind="instruction").is_success
+    assert send("close", tab=tab).status_code == 422
+    draft = next(t["draft"] for t in browser.get("/api/state").json()["tabs"] if t["id"] == tab)
+    submit = AsyncMock(return_value={"id": "abandoned"})
+    monkeypatch.setattr(Client, "change", submit)
+    assert send("submit", tab=tab, draft=draft).is_success
+    change(tmp_path, "abandoned")
+    path = tmp_path / "changes/abandoned/change.json"
+    path.write_text(json.dumps(dict(json.loads(path.read_text()), parent="c", outcome=None, ended_at=None)))
+    original = path.read_bytes()
+    monkeypatch.setattr(Client, "status", AsyncMock(return_value={"ready": True, "adapters": []}))
+    monkeypatch.setattr(
+        Client,
+        "activity",
+        AsyncMock(
+            side_effect=[
+                httpx.ConnectError("offline"),
+                [{"id": "abandoned", "state": "active", "kind": "change"}],
+                [],
+                [],
+            ]
+        ),
+    )
+    for expected in ("abandoned", "abandoned", None):
+        state = browser.get("/api/state").json()
+        assert next(t["pending"] for t in state["tabs"] if t["id"] == tab) == expected
+    assert next(c for c in state["changes"] if c["id"] == "abandoned")["interrupted"]
+    assert send("draft", tab=tab, kind="instruction").is_success
+    assert next(t["draft"]["parent"] for t in browser.get("/api/state").json()["tabs"] if t["id"] == tab) == "c"
+    assert path.read_bytes() == original
+    submit.assert_awaited_once()

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from loam.client import Refused
 
+from trellis_studio.api import Optimus
 from trellis_studio.errors import InvalidAction
 from trellis_studio.searches import Searches
 
@@ -26,10 +27,14 @@ if mode == "fail":
     sys.exit(2)
 if action == "describe":
     print(json.dumps({{"defaults": {{"max_tries": 5}}}}))
+elif action == "list" and mode == "damaged":
+    print(json.dumps([{{"id": "e1", "error": "Unreadable report"}}, {{"id": "e2"}}]))
 elif action == "list":
     print(json.dumps([{{"id": "e1"}}, {{"id": "e2"}}]))
 elif action == "activity":
     print(json.dumps([]))
+elif action == "read" and mode == "broken" and request["id"] == "e1":
+    print(json.dumps({{"id": "e1", "tries": "invalid"}}))
 elif action == "read":
     print(json.dumps({{"id": request["id"], "ended_at": "t", "accepted_at":"t",
                       "mandate": {{"scope":"prompt","max_tries":1,"goal": "goal " + request["id"]}}}}))
@@ -146,5 +151,29 @@ def test_first_refresh_failure_reports_error_without_records(tmp_path: Path) -> 
         await s.refresh()
         assert s.view is not None
         assert s.view["records"] == [] and "refused" in s.view["error"]
+        assert Optimus.model_validate(s.view).description is None
+
+    asyncio.run(scenario())
+
+
+def test_bad_report_leaves_its_sibling_readable_on_cold_open(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        s = searches(tmp_path)
+        (tmp_path / "mode").write_text("broken")
+        await s.refresh()
+        view = Optimus.model_validate(s.view)
+        assert [r.id for r in view.records] == ["e2"]
+        assert view.error and "e1" in view.error
+        (tmp_path / "mode").write_text("ok")
+        await s.refresh()
+        assert [r.id for r in Optimus.model_validate(s.view).records] == ["e1", "e2"]
+        (tmp_path / "mode").write_text("damaged")
+        await s.refresh()
+        retained = Optimus.model_validate(s.view)
+        assert retained.stale and retained.error and "e1" in retained.error
+        assert [r.id for r in retained.records] == ["e1", "e2"]
+        await asyncio.to_thread(Path(s.command).unlink)
+        lost = Optimus.model_validate(s.poll())
+        assert lost.stale and len(lost.records) == 2
 
     asyncio.run(scenario())

@@ -41,7 +41,12 @@ def execution(count: int = 1) -> Json:
 
 
 def same(left: object, right: object) -> bool:
-    """Equality that also compares types, so 1, 1.0 and True differ."""
+    """Equality that compares types, so 1, True and "1" differ.
+
+    An integral float equals its integer, since the browser's JSON drops the trailing `.0`. The comparison stays
+    exact, so a large seed never matches its rounded float."""
+    if type(left) in (int, float) and type(right) in (int, float):
+        return bool(left == right)
     if type(left) is not type(right):
         return False
     if isinstance(left, dict) and isinstance(right, dict):
@@ -111,7 +116,7 @@ class Drafts:
 
     def fresh(self, tip: str | None, kind: str = "instruction") -> Json:
         base = self.changes.get(tip or "", {})
-        if base.get("outcome") in ("stopped", "failed") and kind != "fix":
+        if (base.get("interrupted") or base.get("outcome") in ("stopped", "failed")) and kind != "fix":
             base = self.changes.get(base.get("parent") or "", {})
         return dict(
             parent=base.get("id"),
@@ -248,6 +253,10 @@ class Drafts:
             raise InvalidAction(SUPERSEDED)
         if found := objections(current):
             raise Refused(found)
+        scoring = (current.get("execution") or {}).get("scoring")
+        if current["source"].get("kind") == "candidate" and scoring != "original":
+            message = "A publication runs fresh, scored by its original rubric."
+            raise Refused([{"field": "execution", "message": message}])
         request = {key: current[key] for key in REQUEST}
         if isinstance(request["controls"], dict):
             request["controls"] = wire_controls(request["controls"])

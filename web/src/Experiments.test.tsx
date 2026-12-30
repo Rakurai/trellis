@@ -7,7 +7,7 @@ import type { Schema, Change, Json, StudioState, Tab } from "./studio";
 const change = (id: string, question: string): Change => ({
   id, parent: null, runs: [], observations: [], combined: [], eligible: true,
   rubric: { questions: [{ id: question, text: question, type: "boolean", scope:"sample", method:"judge" }], summaries: [] },
-  submission: {kind:"instruction",context:""},artifact_present:true,queued:false,references:[],adapter:{name:"example",revision:"1"},phase:"ready",accepted_at:"t", effective_controls: {},
+  submission: {kind:"instruction",context:""},artifact_present:true,queued:false,interrupted:false,references:[],adapter:{name:"example",revision:"1"},phase:"ready",accepted_at:"t", effective_controls: {},
 });
 const report = (id: string, changeId: string, conditions: Schema["Mandate"]["conditions"]): Schema["Report"] => ({
   id,phase:"ready",accepted_at:"t", ended_at: "t", mandate: { context:"",samples:1,scope:"example",max_tries:1,goal: `goal ${id}`, conditions }, tries: [{ number: 1,prescription:"",reason:"", started_at:"t",change: changeId, outcome: "completed" }],

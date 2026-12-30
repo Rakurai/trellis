@@ -36,6 +36,7 @@ export const outcomeColor = (outcome: unknown): "success" | "error" | "warning" 
   outcome === "completed" ? "success" : outcome === "failed" ? "error" : outcome === "stopped" ? "warning" : "default";
 
 export const outcomeLabel = (record: Json): string => {
+  if (record.interrupted) return "interrupted";
   if (record.outcome) return String(record.outcome);
   return record.ended_at ? "ended" : record.queued ? "queued" : record.started_at ? "unfinished" : "accepted";
 };
@@ -213,6 +214,10 @@ export function Summaries({ results }: { results: Schema["Combined"][] | undefin
   );
 }
 
+export const inputsText = (inputs: Schema["RunView"]["effective_inputs"]) =>
+  Object.entries(inputs ?? {}).map(([name, value]) =>
+    `${name} · ${[value].flat().map(ref => ref.path).join(", ")}`).join(" · ") || "none";
+
 const seeds = (submitted: Record<string, string> | undefined): string[] =>
   Object.entries(submitted ?? {}).map(([path, value]) => `${path} ${value}`);
 
@@ -230,6 +235,7 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
         <Chip size="small" color={outcomeColor(run.outcome)} label={outcomeLabel(run)} variant="outlined" />
         <Typography sx={quiet}>{`requested ${run.requested ?? "?"} · ${completed} sample${completed === 1 ? "" : "s"} completed · ${outputs.length} file${outputs.length === 1 ? "" : "s"}`}</Typography>
       </Box>
+      <Typography sx={{ ...quiet, overflowWrap: "anywhere" }}>Inputs · {inputsText(run.effective_inputs)}</Typography>
       <details><summary>Run request and settings</summary>
         <Box component="pre" sx={{...mono,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify({requested:run.requested,accepted_at:run.accepted_at,inputs:run.inputs,settings:run.settings},null,2)}</Box>
       </details>

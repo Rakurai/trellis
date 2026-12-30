@@ -254,13 +254,17 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
   );
 }
 
-function Evidence({ evidence }: { evidence: Json }) {
-  const e = asRecord(evidence);
+function Evidence({ evidence: e }: { evidence: Schema["Evidence"] }) {
+  const label = e.summary?.id || e.question?.text || e.question?.id || "File citation";
   return (
-    <Typography sx={{ ...quiet, ...mono }}>
-      {`${str(asRecord(e.summary).id) || str(e.summary_id) || str(asRecord(e.question).text) || str(asRecord(e.question).id)}: ${shown(e.value)}${e.baseline_value !== undefined && e.baseline_value !== null ? ` (baseline ${shown(e.baseline_value)})` : ""} · ${shown(e.available)}/${shown(e.total)} answers`}
-      {Array.isArray(e.answer_ids)&&e.answer_ids.length>0&&<Box component="span" sx={{display:"block",overflowWrap:"anywhere"}}>Selected answers · {e.answer_ids.join(", ")}</Box>}
-      {e.comparison !== undefined && e.comparison !== null ? ` · ${shown(e.comparison)}` : ""}
+    <Typography sx={{ ...quiet, ...mono, overflowWrap: "anywhere" }}>
+      {label}
+      {e.question && ` · ${e.value == null ? "unavailable" : shown(e.value)} · ${e.available}/${e.total} answers · ${e.missing} missing`}
+      {e.files?.length ? ` · ${e.files.join(", ")}` : ""}
+      {e.reference && ` · reference ${e.reference}`}
+      {e.baseline_value != null && ` · baseline ${shown(e.baseline_value)}`}
+      {e.answer_ids?.length ? ` · Selected answers · ${e.answer_ids.join(", ")}` : ""}
+      {e.comparison != null && ` · ${shown(e.comparison)}`}
     </Typography>
   );
 }
@@ -305,7 +309,7 @@ function Report({ record, live, props }: { record: Schema["Report"]; live: Schem
       {record.baseline && (
         <Box>
           <Typography variant="subtitle2">{`Baseline · run ${str(asRecord(record.baseline).run)}`}</Typography>
-          {list(asRecord(record.baseline).evidence).map((each, index) => (
+          {record.baseline.evidence?.map((each, index) => (
             <Evidence key={index} evidence={each} />
           ))}
         </Box>
@@ -334,7 +338,9 @@ function Report({ record, live, props }: { record: Schema["Report"]; live: Schem
           {each.change && <details><summary>Actual changes and evidence</summary><Box component="pre" sx={{...mono,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify({diff:props.state.changes.find(c=>c.id===each.change)?.diff,runs:each.runs,observations:each.observations,assessments:each.assessments},null,2)}</Box></details>}
           {each.reason && <Typography sx={quiet}>{`Why: ${str(each.reason)}`}</Typography>}
           {each.lesson && <Typography sx={quiet}>{`Lesson: ${str(each.lesson)}`}</Typography>}
-          {list(each.assessments).slice(-1).flatMap((a) => list(a.evidence)).map((evidence, index) => (
+          {each.assessments?.at(-1)?.lesson && each.assessments.at(-1)?.lesson !== each.lesson &&
+            <Typography sx={quiet}>Latest lesson · {each.assessments.at(-1)?.lesson}</Typography>}
+          {each.assessments?.at(-1)?.evidence?.map((evidence, index) => (
             <Evidence key={index} evidence={evidence} />
           ))}
           {list(each.diagnostics).map((diagnostic, index) => (
@@ -344,11 +350,15 @@ function Report({ record, live, props }: { record: Schema["Report"]; live: Schem
           ))}
         </Box>
       ))}
+      {record.attainment && <Typography variant="subtitle2">Target met on try {record.attainment.try_number} · {record.attainment.assessment.at}</Typography>}
       {assessment?.at && (
         <Box>
           <Typography variant="subtitle2">{`Latest assessment · ${str(assessment.verdict) || "no verdict"}`}</Typography>
-          {list(assessment.conditions).map((each, index) => (
-            <Typography key={index} sx={quiet}>{`Condition ${Number(each.condition) + 1}: ${str(each.result)} — ${str(each.rationale)}`}</Typography>
+          {assessment.conditions?.map((each, index) => (
+            <Box key={index}>
+              <Typography sx={quiet}>{`Condition ${each.condition + 1} · ${each.result} — ${each.rationale}`}</Typography>
+              {each.evidence && <Evidence evidence={each.evidence} />}
+            </Box>
           ))}
           {assessment.rationale && <Typography sx={quiet}>{str(assessment.rationale)}</Typography>}
         </Box>
@@ -427,7 +437,7 @@ export function Experiments(props: Props) {
         </Button>
         <Typography sx={quiet}>{rows.length === 0 ? "None yet" : `${rows.length} shown${liveKnown ? `, ${running} running` : ", live status unknown"}`}</Typography>
         <Box sx={{ flex: 1 }} />
-        {!creating && (
+        {!creating && optimus.description && (
           <Button size="small" variant="outlined" color="inherit" disabled={props.busy} onClick={() => { setOpen(true); setCreating(true); }}>
             New exploration
           </Button>

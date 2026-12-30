@@ -261,7 +261,9 @@ class Mandate(Strict):
 
 
 class Evidence(Open):
-    question: Question
+    question: Question | None
+    files: list[str] = Field(default_factory=list)
+    reference: str | None = None
     summary: Summary | None = None
     subjects: list[Subject] = Field(default_factory=list)
     answer_ids: list[str] = Field(default_factory=list)
@@ -269,7 +271,7 @@ class Evidence(Open):
     total: int = 0
     available: int = 0
     missing: int = 0
-    value: Value | None = None
+    value: Value | list[Value] | None = None
     baseline_value: Value | None = None
     comparison: JsonValue = None
 
@@ -283,6 +285,7 @@ class ConditionResult(Open):
 
 class Assessment(Open):
     at: str
+    lesson: str | None = None
     reason: str = ""
     objective: JsonValue = None
     conditions: list[ConditionResult] = Field(default_factory=list)
@@ -333,6 +336,11 @@ class Try(Open):
     usage: dict[str, list[Usage]] = Field(default_factory=dict)
 
 
+class Attainment(Strict):
+    try_number: int
+    assessment: Assessment
+
+
 class Report(Open):
     """An exploration report, including partial results and dismissed explorations."""
 
@@ -345,6 +353,7 @@ class Report(Open):
     baseline: Baseline | None = None
     tries: list[Try] = Field(default_factory=list)
     last_assessment: Assessment | None = None
+    attainment: Attainment | None = None
     verdict: Literal["met", "unmet", "inconclusive"] | None = None
     alternatives: list[str] = Field(default_factory=list)
     usage: ReportUsage = Field(default_factory=ReportUsage)
@@ -359,6 +368,7 @@ class Listing(Open):
 
     id: str
     goal: str = ""
+    error: str | None = None
     start: str | None = None
     donor: str | None = None
     progress: JsonValue = None
@@ -384,7 +394,7 @@ class Optimus(Strict):
 
     model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
-    description: OptimusDescription
+    description: OptimusDescription | None
     rows: list[Listing] = Field(alias="list")
     activity: list[OptimusActivity] | None
     records: list[Report]
@@ -434,11 +444,13 @@ class RunView(Record):
     origin: Literal["construction", "execute"]
     requested: int = 0
     inputs: Inputs = Field(default_factory=dict)
+    effective_inputs: Inputs = Field(default_factory=dict)
     settings: JsonObject = Field(default_factory=dict)
     samples: list[SampleView]
     outputs: list[OutputView]
     limitation: str | None = None
     queued: bool
+    interrupted: bool = False
     late_files: list[str] = Field(default_factory=list)
     missing_outputs: list[str] = Field(default_factory=list)
     counts: RunCounts
@@ -455,6 +467,7 @@ class ObservationView(Record):
     subjects: list[Subject] = Field(default_factory=list)
     answers: list[Answer] = Field(default_factory=list)
     queued: bool
+    interrupted: bool = False
     unanswered: list[Unanswered] = Field(default_factory=list)
 
 
@@ -511,8 +524,10 @@ class ChangeView(Record):
     summary: str | None = None
     corrections: list[Correction] = Field(default_factory=list)
     queued: bool
+    interrupted: bool = False
     artifact_present: bool
     eligible: bool
+    repeat_inputs: Inputs = Field(default_factory=dict)
     effective_controls: Controls = Field(default_factory=Controls)
     runs: list[RunView]
     observations: list[ObservationView]

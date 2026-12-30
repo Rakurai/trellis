@@ -16,6 +16,7 @@ export function changeLabel(change: Change): string {
 
 /** What the change is doing or how it ended, without interpreting its phase. */
 export function changeStatus(change: Change): { label: string; color: "success" | "error" | "warning" | "default" } {
+  if (change.interrupted) return { label: "interrupted", color: "warning" };
   if (change.outcome === "completed") return { label: "done", color: "success" };
   if (change.outcome === "failed") return { label: "failed", color: "error" };
   if (change.outcome === "stopped") return { label: "stopped", color: "warning" };

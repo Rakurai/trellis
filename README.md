@@ -13,6 +13,7 @@ npm --prefix web run build
 .venv/bin/trellis-studio --port 8770
 ```
 
+Use a current Chromium with JSON reviver source and `JSON.rawJSON` support for exact 64-bit seeds.
 Start the Loam service for live work. Studio runs a ComfyUI instance for each project from the installation
 named by TRELLIS_COMFYUI_DIR. Open http://127.0.0.1:8770.
 LOAM_URL defaults to http://127.0.0.1:8771. Set TRELLIS_CLO to choose the optional Optimus executable.

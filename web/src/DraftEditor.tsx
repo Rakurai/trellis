@@ -34,11 +34,13 @@ const issuesOf = (value: unknown): FieldError[] =>
   asList(value).map((each) => ({ field: str(asRecord(each).field), message: str(asRecord(each).message) }));
 
 /** The draft of one tab as a form: construction source, execution, controls and rubric, saved as typed and approved on submit. */
-export function DraftEditor({ state, act, busy, tab, saveDraft }: StudioProps & { tab: Tab }) {
+type Settle = () => Promise<boolean>;
+type Registry = { register?: (settle: Settle | null) => void };
+export function DraftEditor({ state, act, busy, tab, saveDraft, register }: StudioProps & Registry & { tab: Tab }) {
   if(!tab.draft)return null;
-  return <Editor key={tab.draft.draft_id} initial={tab.draft} state={state} act={act} busy={busy} tab={tab} saveDraft={saveDraft}/>;
+  return <Editor key={tab.draft.draft_id} initial={tab.draft} state={state} act={act} busy={busy} tab={tab} saveDraft={saveDraft} register={register}/>;
 }
-function Editor({state,act,busy,tab,saveDraft,initial}:StudioProps & {tab:Tab;initial:Draft}){
+function Editor({state,act,busy,tab,saveDraft,initial,register}:StudioProps & Registry & {tab:Tab;initial:Draft}){
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [patchInvalid, setPatchInvalid] = useState(false);
@@ -108,6 +110,12 @@ function Editor({state,act,busy,tab,saveDraft,initial}:StudioProps & {tab:Tab;in
     setPatchInvalid(false);
     setSaveState("saved");
   }, [tab.draft, saveState]);
+
+  // Let the workspace settle this draft before it navigates away.
+  useEffect(() => {
+    register?.(() => patchInvalid ? Promise.resolve(false) : settleRef.current());
+    return () => register?.(null);
+  }, [patchInvalid, register]);
 
   // Settle pending edits when the form goes away.
   useEffect(
@@ -202,7 +210,10 @@ function Editor({state,act,busy,tab,saveDraft,initial}:StudioProps & {tab:Tab;in
   const sourceChanged = Boolean(review && draft.reviewed_source && asRecord(draft.reviewed_source).path !== sourcePath && (asRecord(draft.reviewed_source).path || sourcePath));
   const missing = [...blankInputs(asRecord(draft.inputs), "inputs"), ...(execution !== null && kind !== "import" ? blankInputs(asRecord(execution.inputs), "execution.inputs") : [])];
   const shown = [...errors, ...missing];
-  const canApprove = !sourceChanged && !locked && !patchInvalid && missing.length === 0 && (!handleNeeded || handled) && unresolved.length === 0;
+  // A published candidate always runs fresh against the reviewed rubric.
+  const candidate = kind === "candidate";
+  const candidateReady = !candidate || (execution !== null && execution.scoring === "original");
+  const canApprove = candidateReady && !sourceChanged && !locked && !patchInvalid && missing.length === 0 && (!handleNeeded || handled) && unresolved.length === 0;
 
   const submit = () =>
     run(async () => {
@@ -404,10 +415,15 @@ function Editor({state,act,busy,tab,saveDraft,initial}:StudioProps & {tab:Tab;in
         onChange={(controls, path) => update({ controls, ...(path !== undefined ? { confirmed: { ...asRecord(draftRef.current.confirmed), [path]: review?.handle } } : {}) })}
       />
 
+      {candidate && execution === null && (
+        <Alert severity="warning" action={<Button color="inherit" size="small" disabled={locked} onClick={() => update({ execution: { ...DEFAULT_EXECUTION } })}>Execute fresh</Button>}>
+          Publishing a candidate requires a fresh execution.
+        </Alert>
+      )}
       <Section title="Execution" note={kind === "import" ? "An import never executes." : kind === "candidate" ? "Publication runs the candidate fresh." : undefined}>
         <FormControlLabel
           label="Execute after construction"
-          control={<Switch checked={execution !== null && kind !== "import"} disabled={locked || kind === "import"} onChange={(event) => update({ execution: event.target.checked ? { ...DEFAULT_EXECUTION } : null })} />}
+          control={<Switch checked={execution !== null && kind !== "import"} disabled={locked || kind === "import" || candidate} onChange={(event) => update({ execution: event.target.checked ? { ...DEFAULT_EXECUTION } : null })} />}
         />
         {execution !== null && kind !== "import" && (
           <>
@@ -428,7 +444,7 @@ function Editor({state,act,busy,tab,saveDraft,initial}:StudioProps & {tab:Tab;in
                 size="small"
                 label="Scoring"
                 value={typeof execution.scoring === "string" ? execution.scoring : "custom"}
-                disabled={locked}
+                disabled={locked || candidate}
                 {...(typeof execution.scoring === "string" ? problem(shown, "execution.scoring") : {})}
                 onChange={(event) => setExecution({ scoring: event.target.value === "custom" ? { ...EMPTY_RUBRIC } : event.target.value })}
                 sx={{ width: 170 }}
@@ -438,6 +454,11 @@ function Editor({state,act,busy,tab,saveDraft,initial}:StudioProps & {tab:Tab;in
                 <MenuItem value="custom">Custom rubric</MenuItem>
               </TextField>
             </Box>
+            {candidate && execution.scoring !== "original" && (
+              <Alert severity="warning" action={<Button color="inherit" size="small" disabled={locked} onClick={() => setExecution({ scoring: "original" })}>Use reviewed rubric</Button>}>
+                A candidate must be scored with the reviewed rubric.
+              </Alert>
+            )}
             {typeof execution.scoring === "object" && execution.scoring !== null && (
               <RubricEditor methods={state.description.methods} changes={state.changes} rubric={asRecord(execution.scoring)} prefix="execution.scoring" disabled={locked} errors={shown} onChange={(scoring) => setExecution({ scoring })} />
             )}

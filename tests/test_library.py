@@ -31,7 +31,7 @@ class Loam(Client):
         if change == self.broken:
             raise httpx.ConnectError("offline")
         await asyncio.to_thread(write_copy, Path(destination))
-        return {}
+        return {"limitations": ["A reference was missing."]}
 
 
 def test_each_ended_change_gets_one_copy_and_an_edited_copy_survives(tmp_path: Path) -> None:
@@ -66,5 +66,6 @@ def test_a_failed_copy_is_reported_and_waits_without_blocking_others(tmp_path: P
             await library.task
         assert loam.calls == ["a" * 32, "b" * 32]
         assert library.failed == 1
+        assert "A reference was missing." in library.limitations["b" * 32]
 
     asyncio.run(scenario())

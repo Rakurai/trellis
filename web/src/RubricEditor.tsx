@@ -97,7 +97,12 @@ function groupsOf(methods: Method[], questions: Json[]) {
         const value = (fields.has(p.name) ? q[p.name] : values[p.name]) ?? p.default;
         if (value != null) values[p.name] = value;
       }
-      const key = stable([method.name, values]);
+      // During typing two predicates may temporarily be identical. A method instance
+      // only offers each output once, so a second copy stays independently editable.
+      const definition = stable([method.name, values]);
+      let key = definition;
+      let copy = 0;
+      while (groups.get(key)?.selected.has(output.id)) key = definition + ++copy;
       const group = groups.get(key) ?? { method, values, selected: new Map<string, Json[]>() };
       group.selected.set(output.id, [...(group.selected.get(output.id) ?? []), q]);
       groups.set(key, group);

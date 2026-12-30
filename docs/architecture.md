@@ -4,7 +4,8 @@ FastAPI serves the local React workspace from web/dist and accepts only loopback
 Trellis holds one project lock and keeps tab state, threads, drafts, attachments and workspace metadata in .trellis.
 Each tab follows a single parent path. References link to context outside that lineage.
 The Studio agent has inspection and drafting tools only. Approval is always an operator action.
-The agent reads the draft workflow on demand with `read_artifact` without an ID. Supplying a change ID reads
+With no ID, `read_artifact` returns the reviewed capture for an import or publication.
+The first page includes the actual publication diff. Ordinary edits replay the draft patch on its parent. Supplying a change ID reads
 that recorded artifact unchanged. Studio appends agent edits in order and checks the complete JSON Patch
 against the draft parent before saving. Loam and the adapter retain responsibility for workflow validity.
 The SDK accepts messages up to 8 MiB to accommodate encoded image results. Original attachments stay intact.
@@ -15,7 +16,10 @@ Loam owns [project evidence](../../loam/docs/contracts/loam-project-and-inspecti
 Read through its Python reader even offline. Use the service client for live operations.
 [Optimus](../../optimus/docs/contracts/optimus-caller.md) provides optional exploration via clo.
 The open project and tab are independent of Loam or Optimus activity. The browser reads /api/state for evidence and independent integration refreshes.
-An unavailable clo hides delegation. Search reports refresh asynchronously, including externally started work.
+With no clo on startup Studio omits delegation. Search reports refresh asynchronously, including external work.
+Studio validates each report independently against [Contract 4](../../optimus/docs/contracts/optimus-caller.md).
+It displays individual answers, scalar summaries and file citations. An unreadable report is named
+and any retained reading is marked stale. Readable siblings stay available.
 Closing Studio leaves accepted work running. Trellis applies a choice by opening its lineage.
 
 ## Live activity
@@ -56,7 +60,9 @@ move the installation's shared database into the first project.
 
 `library.py` asks Loam for an editable copy of each ended change that has none yet, once ComfyUI is ready. Copies go to
 `<workflows_dir>/Changes/<number>-<summary>-<id>.json`. Failed conversions are retried every five minutes.
-Changes finished while Studio is closed appear at the next open.
+Changes finished while Studio is closed appear at the next open. Conversion limitations are shown in Studio.
+A repeat sends the initial execution overrides. Loam combines them with construction inputs for rendering
+and new copies. Studio shows the effective bindings for each run and highlights differences in comparison.
 
 ## Local records
 
@@ -84,12 +90,18 @@ Treat these local files as private project data. They can contain prompts, repli
 ## Drafts and approval
 
 Each draft has a stable UUID and increasing revision. Browser saves run in order.
+Navigating away waits for pending saves. A failed save leaves the draft open. Closing a tab
+requires clearing its draft and unsent chat, including attached files. Unsent chat stays in the
+browser session per tab. When browsing another completed workflow, the toolbar opens a new
+draft from that workflow. Chat continues to target the current tab until the switch.
 Studio checks the saved identity and revision for both browser and agent edits.
 Approval waits for outstanding saves, then sends the entire displayed draft.
 The server compares the saved content and revision before commissioning work.
 A refusal leaves the operator's edits in place. A superseded draft cannot be approved.
 Integer seeds retain their decimal digits across capture, editing and submission.
-JSON Patch values retain the distinction between a quoted string and a numeric literal.
+The comparison treats 7.0 and 7 as equal. It distinguishes strings, numbers and Booleans.
+The service receives the saved request, including exact seeds. Publication requires fresh
+execution with the reviewed rubric, even when that rubric contains no questions.
 
 A mutation acknowledges accepted work with its ID independently of the next refresh.
 If a refresh fails, check project history before resubmitting. Studio never automatically
@@ -101,7 +113,9 @@ The public request and response models in `api.py` generate `web/openapi.json` a
 
 Each refresh uses one fresh Loam reader snapshot on a worker thread. Studio reads the
 artifact itself on demand. Evidence includes correction history, observations and reported
-usage. A failed change can still have a usable artifact. Its tab shows the failure in either case.
+usage. An unfinished record is marked interrupted only after live activity omits it and a fresh reader
+confirms it is still unfinished. A pending tab then returns to its previous basis. Studio preserves
+the original record without replay. A failed change can still have a usable artifact. Its tab shows the failure in either case.
 Apply shares the conversation through the nearest adopted ancestor of the selected change.
 Optimus refreshes independently. Dismissing a report leaves its criteria available for integration.
 An Optimus failure marks the last available reports as stale.

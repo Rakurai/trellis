@@ -12,7 +12,7 @@ from typing import Any
 from loam.client import Refused
 from pydantic import ValidationError
 
-from trellis_studio.api import Optimus
+from trellis_studio.api import Optimus, Report
 from trellis_studio.atomic_file import write_bytes_atomically
 from trellis_studio.errors import InvalidAction
 
@@ -79,14 +79,24 @@ class Searches:
             raise OptimusFailure(f"Optimus failed (exit {code}, ref {correlation}). See the Studio log.")
         return value
 
-    async def read_all(self, listed: list[Any]) -> None:
+    async def read_all(self, listed: list[Json]) -> list[str]:
+        problems = []
         for row in listed:
             key = row["id"]
-            if not self.cache.get(key, {}).get("ended_at"):
+            if row.get("error"):
+                problems.append(f"Exploration {key} · unreadable report")
+                continue
+            if self.cache.get(key, {}).get("ended_at"):
+                continue
+            try:
                 record = await self.call("read", id=key)
-                if not isinstance(record, dict):
-                    raise OptimusFailure("Optimus returned an unusable report.")
+                if Report.model_validate(record).id != key:
+                    raise OptimusFailure("Report identifier mismatch.")
                 self.cache[key] = record
+            except (Refused, OptimusFailure, ValidationError) as error:
+                reason = str(error) if isinstance(error, OptimusFailure) else "unreadable report"
+                problems.append(f"Exploration {key} · {reason}")
+        return problems
 
     async def refresh(self) -> None:
         try:
@@ -96,13 +106,15 @@ class Searches:
                     raise OptimusFailure("Optimus returned an unusable description.")
                 self.description = described
             listed = await self.call("list")
-            if not isinstance(listed, list) or not all(isinstance(row, dict) and "id" in row for row in listed):
+            if not isinstance(listed, list) or not all(
+                isinstance(row, dict) and isinstance(row.get("id"), str) for row in listed
+            ):
                 raise OptimusFailure("Optimus returned an unusable list.")
             try:
                 activity: Any = await self.call("activity")
             except (OptimusFailure, Refused):
                 activity = None
-            await self.read_all(listed)
+            problems = await self.read_all(listed)
         except Refused as error:
             self.fail(f"Optimus refused: {error}")
             return
@@ -117,19 +129,18 @@ class Searches:
             description=self.description,
             list=listed,
             activity=activity if isinstance(activity, list) else None,
-            records=[self.cache[row["id"]] for row in listed],
+            records=[self.cache[row["id"]] for row in listed if row["id"] in self.cache],
             dismissed=sorted(self.dismissed),
-            stale=False,
-            error=None,
+            stale=bool(problems),
+            error=" · ".join(problems) or None,
         )
 
         try:
             Optimus.model_validate(candidate)
         except ValidationError:
-            # An unusable terminal report must not poison the cache or block ordinary Studio work.
-            self.cache.clear()
+            # The envelope is unusable. Individually validated reports are still safe to keep.
             self.description = None
-            self.fail("Optimus returned an unusable report.")
+            self.fail("Optimus returned an unusable response.")
             return
         self.view = candidate
 
@@ -158,7 +169,9 @@ class Searches:
     def poll(self) -> Json | None:
         """Return the last view. Optimus is optional: with no installation there is nothing to show."""
         if not shutil.which(self.command):
-            return None
+            if self.view is not None:
+                self.fail("Optimus is no longer available.")
+            return self.view
         if (self.task is None or self.task.done()) and self.due():
             self.task = asyncio.create_task(self.refresh())
         if self.view is not None:

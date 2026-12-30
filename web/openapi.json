@@ -954,6 +954,17 @@
             "type": "string",
             "title": "At"
           },
+          "lesson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson"
+          },
           "reason": {
             "type": "string",
             "title": "Reason",
@@ -1006,6 +1017,24 @@
           "at"
         ],
         "title": "Assessment"
+      },
+      "Attainment": {
+        "properties": {
+          "try_number": {
+            "type": "integer",
+            "title": "Try Number"
+          },
+          "assessment": {
+            "$ref": "#/components/schemas/Assessment"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "try_number",
+          "assessment"
+        ],
+        "title": "Attainment"
       },
       "Attempt": {
         "properties": {
@@ -1347,6 +1376,11 @@
             "type": "boolean",
             "title": "Queued"
           },
+          "interrupted": {
+            "type": "boolean",
+            "title": "Interrupted",
+            "default": false
+          },
           "artifact_present": {
             "type": "boolean",
             "title": "Artifact Present"
@@ -1354,6 +1388,23 @@
           "eligible": {
             "type": "boolean",
             "title": "Eligible"
+          },
+          "repeat_inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PathRef"
+                },
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/PathRef"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Repeat Inputs"
           },
           "effective_controls": {
             "$ref": "#/components/schemas/Controls"
@@ -2412,7 +2463,32 @@
       "Evidence": {
         "properties": {
           "question": {
-            "$ref": "#/components/schemas/Question"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Question"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
           },
           "summary": {
             "anyOf": [
@@ -2473,6 +2549,25 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "type": "array"
               },
               {
                 "type": "null"
@@ -2907,6 +3002,17 @@
             "type": "string",
             "title": "Goal",
             "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
           },
           "start": {
             "anyOf": [
@@ -3551,6 +3657,11 @@
             "type": "boolean",
             "title": "Queued"
           },
+          "interrupted": {
+            "type": "boolean",
+            "title": "Interrupted",
+            "default": false
+          },
           "unanswered": {
             "items": {
               "$ref": "#/components/schemas/Unanswered"
@@ -3683,7 +3794,14 @@
       "Optimus": {
         "properties": {
           "description": {
-            "$ref": "#/components/schemas/OptimusDescription"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptimusDescription"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "list": {
             "items": {
@@ -4556,6 +4674,16 @@
               }
             ]
           },
+          "attainment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attainment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verdict": {
             "anyOf": [
               {
@@ -4949,6 +5077,23 @@
             "type": "object",
             "title": "Inputs"
           },
+          "effective_inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PathRef"
+                },
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/PathRef"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Effective Inputs"
+          },
           "settings": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
@@ -4984,6 +5129,11 @@
           "queued": {
             "type": "boolean",
             "title": "Queued"
+          },
+          "interrupted": {
+            "type": "boolean",
+            "title": "Interrupted",
+            "default": false
           },
           "late_files": {
             "items": {

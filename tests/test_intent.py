@@ -13,7 +13,7 @@ from loam.client import Refused
 
 from trellis_studio.agent.operations import OperationResult
 from trellis_studio.agent.studio_operations import StudioOperations
-from trellis_studio.drafts import Drafts
+from trellis_studio.drafts import Drafts, execution
 from trellis_studio.errors import InvalidAction
 from trellis_studio.tabs import Tabs
 
@@ -56,10 +56,12 @@ class FakeClient:
         self.discarded.append(handle)
 
 
-def make(tmp_path: Path, client: FakeClient | None = None) -> tuple[Drafts, FakeClient, str]:
+def make(
+    tmp_path: Path, client: FakeClient | None = None, workspaces: Workspaces | None = None
+) -> tuple[Drafts, FakeClient, str]:
     fake = client or FakeClient()
     tabs = Tabs(tmp_path)
-    drafts = Drafts(tmp_path, tabs, Workspaces(), fake)  # type: ignore[arg-type]
+    drafts = Drafts(tmp_path, tabs, workspaces or Workspaces(), fake)  # type: ignore[arg-type]
     return drafts, fake, tabs.active
 
 
@@ -102,17 +104,66 @@ def test_a_delayed_browser_save_cannot_overwrite_an_agent_edit(tmp_path: Path) -
     asyncio.run(scenario())
 
 
-def test_approval_submits_the_saved_content_with_exact_seeds_and_returns_the_change(tmp_path: Path) -> None:
+def test_approval_accepts_a_browser_number_but_not_another_type_or_a_rounded_seed(tmp_path: Path) -> None:
     async def scenario() -> None:
         drafts, client, tab = make(tmp_path)
         shown = await open_draft(drafts, tab)
-        edited = {**shown, "controls": {"randomness": [{"path": "/1/seed", "policy": "fixed", "start": SEED}]}}
-        await drafts.edit("save", tab, {"draft": edited})
-        accepted = await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
-        assert accepted == "c1"
-        assert client.submitted[0]["controls"]["randomness"][0]["start"] == int(SEED)
-        assert drafts.tabs.get(tab)["pending"] == "c1"
-        assert drafts.tabs.get(tab)["draft"] is None
+        await drafts.edit("save", tab, {"draft": {**shown, "limits": {"n": 7.0, "seed": 9007199254740993}}})
+        saved = stored(drafts, tab)
+        for limits in ({"n": True, "seed": 9007199254740993}, {"n": "7", "seed": 9007199254740993}):
+            with pytest.raises(InvalidAction):
+                await drafts.edit("submit", tab, {"draft": {**saved, "limits": limits}})
+        with pytest.raises(InvalidAction):
+            await drafts.edit("submit", tab, {"draft": {**saved, "limits": {"n": 7, "seed": 9007199254740992.0}}})
+        assert client.submitted == []
+        browser_view = {**saved, "limits": json.loads(json.dumps({"n": 7, "seed": 9007199254740993}))}
+        assert await drafts.edit("submit", tab, {"draft": browser_view}) == "c1"
+        assert [r["limits"] for r in client.submitted] == [saved["limits"]]
+        assert type(client.submitted[0]["limits"]["n"]) is float
+
+    asyncio.run(scenario())
+
+
+def test_a_publication_must_run_fresh_with_its_original_rubric_and_shows_its_diff(tmp_path: Path) -> None:
+    review = {"handle": "h1", "artifact": "cap.json", "diff": [{"path": "n"}], "controls": {}, "inputs": {}}
+
+    class Published(Workspaces):
+        def views(self) -> list[Json]:
+            return [{"id": "w", "parent": "p", "rubric": {}}]
+
+        def rubric(self, workspace: str, rubric: Json) -> None:
+            pass
+
+    async def scenario() -> None:
+        drafts, client, initial = make(tmp_path, FakeClient(review), Published())
+        await drafts.edit("prepare", initial, {"path": "a.json"})
+        tab = drafts.tabs.active
+        operations = StudioOperations(
+            tab,
+            lambda: {"agent_draft": stored(drafts, tab)},
+            lambda *args: None,
+            lambda path: ((tmp_path / path).read_bytes(), "application/json"),
+        )
+        operations.briefing({})
+        (tmp_path / "cap.json").write_text("captured")
+        (tmp_path / "a.json").write_text("later canvas")
+        root = (await operations.read_artifact({})).content
+        assert root["text"] == "captured" and "diff" not in root
+        await drafts.edit("prepare", initial, {"path": "a.json", "workspace": "w"})
+        tab = drafts.tabs.active
+        draft = stored(drafts, tab)
+        assert draft["source"]["kind"] == "candidate" and draft["rubric"] == {}
+        shown = (await operations.read_artifact({})).content
+        assert (shown["text"], shown["diff"]) == ("captured", [{"path": "n"}])
+        for refused in (None, {**draft["execution"], "scoring": "none"}, {**draft["execution"], "scoring": {}}):
+            await drafts.edit("save", tab, {"draft": {**stored(drafts, tab), "execution": refused}})
+            with pytest.raises(Refused) as caught:
+                await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
+            assert [e["field"] for e in caught.value.errors] == ["execution"]
+        assert client.submitted == []
+        await drafts.edit("save", tab, {"draft": {**stored(drafts, tab), "execution": execution()}})
+        assert await drafts.edit("submit", tab, {"draft": stored(drafts, tab)}) == "c1"
+        assert client.submitted[0]["execution"]["scoring"] == "original"
 
     asyncio.run(scenario())
 

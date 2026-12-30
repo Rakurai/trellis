@@ -229,6 +229,8 @@ export interface components {
         Assessment: {
             /** At */
             at: string;
+            /** Lesson */
+            lesson?: string | null;
             /**
              * Reason
              * @default
@@ -248,6 +250,12 @@ export interface components {
             rationale: string;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** Attainment */
+        Attainment: {
+            /** Try Number */
+            try_number: number;
+            assessment: components["schemas"]["Assessment"];
         };
         /**
          * Attempt
@@ -365,10 +373,19 @@ export interface components {
             corrections?: components["schemas"]["Correction"][];
             /** Queued */
             queued: boolean;
+            /**
+             * Interrupted
+             * @default false
+             */
+            interrupted: boolean;
             /** Artifact Present */
             artifact_present: boolean;
             /** Eligible */
             eligible: boolean;
+            /** Repeat Inputs */
+            repeat_inputs?: {
+                [key: string]: components["schemas"]["PathRef"] | components["schemas"]["PathRef"][];
+            };
             effective_controls?: components["schemas"]["Controls"];
             /** Runs */
             runs: components["schemas"]["RunView"][];
@@ -769,7 +786,11 @@ export interface components {
         };
         /** Evidence */
         Evidence: {
-            question: components["schemas"]["Question"];
+            question: components["schemas"]["Question"] | null;
+            /** Files */
+            files?: string[];
+            /** Reference */
+            reference?: string | null;
             summary?: components["schemas"]["Summary"] | null;
             /** Subjects */
             subjects?: components["schemas"]["Subject"][];
@@ -793,7 +814,7 @@ export interface components {
              */
             missing: number;
             /** Value */
-            value?: boolean | number | string | null;
+            value?: boolean | number | string | (boolean | number | string)[] | null;
             /** Baseline Value */
             baseline_value?: boolean | number | string | null;
             comparison?: components["schemas"]["JsonValue"];
@@ -949,6 +970,8 @@ export interface components {
              * @default
              */
             goal: string;
+            /** Error */
+            error?: string | null;
             /** Start */
             start?: string | null;
             /** Donor */
@@ -1148,6 +1171,11 @@ export interface components {
             answers?: components["schemas"]["Answer"][];
             /** Queued */
             queued: boolean;
+            /**
+             * Interrupted
+             * @default false
+             */
+            interrupted: boolean;
             /** Unanswered */
             unanswered?: components["schemas"]["Unanswered"][];
         };
@@ -1207,7 +1235,7 @@ export interface components {
          *     and `error` the sanitized reason the last refresh failed.
          */
         Optimus: {
-            description: components["schemas"]["OptimusDescription"];
+            description: components["schemas"]["OptimusDescription"] | null;
             /** List */
             list: components["schemas"]["Listing"][];
             /** Activity */
@@ -1557,6 +1585,7 @@ export interface components {
             /** Tries */
             tries?: components["schemas"]["Try"][];
             last_assessment?: components["schemas"]["Assessment"] | null;
+            attainment?: components["schemas"]["Attainment"] | null;
             /** Verdict */
             verdict?: ("met" | "unmet" | "inconclusive") | null;
             /** Alternatives */
@@ -1683,6 +1712,10 @@ export interface components {
             inputs?: {
                 [key: string]: components["schemas"]["PathRef"] | components["schemas"]["PathRef"][];
             };
+            /** Effective Inputs */
+            effective_inputs?: {
+                [key: string]: components["schemas"]["PathRef"] | components["schemas"]["PathRef"][];
+            };
             /** Settings */
             settings?: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -1695,6 +1728,11 @@ export interface components {
             limitation?: string | null;
             /** Queued */
             queued: boolean;
+            /**
+             * Interrupted
+             * @default false
+             */
+            interrupted: boolean;
             /** Late Files */
             late_files?: string[];
             /** Missing Outputs */

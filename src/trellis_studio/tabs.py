@@ -193,7 +193,9 @@ class Tabs:
         self._parents.update({c["id"]: c.get("parent") for c in changes})
         for record in self._open:
             pending = by_id.get(record["pending"])
-            if pending is not None and (pending.get("artifact") or pending.get("outcome") is not None):
+            if pending is not None and pending.get("interrupted"):
+                record["pending"] = None
+            elif pending is not None and (pending.get("artifact") or pending.get("outcome") is not None):
                 record["tip"], record["pending"] = pending["id"], None
             tip = by_id.get(record["tip"]) if record["tip"] is not None else None
             if tip is None:

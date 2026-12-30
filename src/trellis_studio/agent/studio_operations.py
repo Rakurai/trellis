@@ -299,9 +299,25 @@ class StudioOperations:
                 ) from exc
         return json.dumps(workflow, separators=(",", ":"), ensure_ascii=False)
 
+    async def _read_capture(self, draft: dict[str, Any], offset: int | None) -> OperationResult:
+        """The reviewed capture of an import or publication, with the actual diff of a publication."""
+        review = draft.get("review") or {}
+        try:
+            content, _ = await asyncio.to_thread(self._read, review["artifact"])
+        except (KeyError, OSError, ValueError, StudioError):
+            return refused(Refusal.NOT_FOUND, "The reviewed capture is unavailable.")
+        page = _page(content.decode(errors="replace"), offset)
+        if page is None:
+            return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
+        diff = {"diff": review.get("diff", [])} if draft["source"]["kind"] == "candidate" and not offset else {}
+        return _done({"kind": "draft_artifact", **page, **diff})
+
     async def _read_artifact(self, wanted: ReadArtifactArguments) -> OperationResult:
         state = await self._state()
         if wanted.id is None:
+            draft = state["agent_draft"]
+            if draft["source"].get("kind") in ("import", "candidate"):
+                return await self._read_capture(draft, wanted.offset)
             try:
                 text = await asyncio.to_thread(self._workflow, state, state["agent_draft"]["source"])
             except ValueError as exc:

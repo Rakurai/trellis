@@ -42,7 +42,7 @@ const setup = (draft: Json, saveDraft = vi.fn(async (_tab: string, saved: Json):
   const act = vi.fn(async () => {});
   const view = (next: Json) => <DraftEditor state={STATE} act={act} busy={false} saveDraft={saveDraft} tab={tabOf(next)} />;
   const rendered = render(view(draft));
-  return { act, saveDraft, rerender: (next: Json) => rendered.rerender(view(next)) };
+  return { act, saveDraft, unmount: rendered.unmount, rerender: (next: Json) => rendered.rerender(view(next)) };
 };
 
 
@@ -139,6 +139,31 @@ const imported = (review: Json, extra: Json = {}) =>
 it("blocks approval while a review blocker stands and allows it once none remain", () => {
   setup(imported({ unresolved: [{ field: "inputs.image", message: "Needs a file." }] }));
   expect(approve()).toBeDisabled();
+});
+
+it("refuses to publish a candidate without a fresh execution scored by the reviewed rubric", () => {
+  const candidate = (execution: Json | null) => imported({}, { source: { kind: "candidate", handle: "h" }, execution });
+  const first = setup(candidate({ count: 1, inputs: {}, scoring: "none" }));
+  expect(approve()).toBeDisabled();
+  first.unmount();
+  const second = setup(candidate(null));
+  expect(approve()).toBeDisabled();
+  second.unmount();
+  setup(candidate({ count: 1, inputs: {}, scoring: "original" }));
+  expect(approve()).toBeEnabled();
+});
+
+it("lets the workspace settle a debounced save before leaving, and reports failure while keeping the edit", async () => {
+  let settle: (() => Promise<boolean>) | null = null;
+  const saveDraft = vi.fn(async (): Promise<Ack> => Promise.reject(new Error("offline")));
+  const act = vi.fn(async () => {});
+  render(<DraftEditor state={STATE} act={act} busy={false} saveDraft={saveDraft} tab={tabOf(draftOf())} register={(next) => { settle = next; }} />);
+  fireEvent.change(summary(), { target: { value: "typed" } });
+  let left = true;
+  await flush(async () => { left = (await settle?.()) ?? true; });
+  expect(saveDraft).toHaveBeenCalledTimes(1);
+  expect(left).toBe(false);
+  expect(summary()).toHaveValue("typed");
 });
 
 it("allows approval of a review with no blockers", () => {
