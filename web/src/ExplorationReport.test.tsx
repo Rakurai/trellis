@@ -164,10 +164,10 @@ it("keeps the original lesson beside reassessments in date order with named metr
     "Reassessment 2026-02-01",
   ]);
   expect(
-    within(sections[0]!).getByText(/Sky is warm \(warmth\) · 0\.5 · 3\/4 answers · 1 missing/),
+    within(sections[0]!).getByText(/Median of Sky is warm \(warmth\) · 0\.5 · 3\/4 answers · 1 missing/),
   ).toBeInTheDocument();
   expect(screen.getByText("Actual change: modify workflow.json")).toBeInTheDocument();
-  expect(screen.getByText("Objective: maximize Sky is warm (warmth)")).toBeInTheDocument();
+  expect(screen.getByText("Objective: maximize Median of Sky is warm (warmth)")).toBeInTheDocument();
 });
 
 it("does not call an unfinished try underway unless the live search says so", () => {

@@ -108,6 +108,15 @@ it("submits the same donor criteria whether or not the donor report was dismisse
   expect(after).toEqual(before);
 });
 
+it("shows each side's criteria as readable definitions rather than raw JSON", async () => {
+  const { user } = setup([]);
+  await openForm(user);
+  await choose(user, "Donor", "c2");
+  expect(screen.getAllByText("Questions")).toHaveLength(2);
+  expect(screen.getAllByText("Reductions")).toHaveLength(2);
+  expect(screen.getByText("donor condition")).toBeVisible();
+});
+
 it("requires a fresh choice when the donor changes", async () => {
   const { act, user } = setup([]);
   await openForm(user);
