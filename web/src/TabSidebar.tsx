@@ -23,6 +23,9 @@ export function changeStatus(change: Change): { label: string; color: "success" 
   return { label: "open", color: "default" };
 }
 
+/** all:unset removes the browser outline; keep keyboard focus visible whether or not the row is selected. */
+const focusRing = { "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: "-2px", borderRadius: "8px" } } as const;
+
 function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
     <Box component="section" aria-label={title} sx={{ display: "flex", flexDirection: "column", gap: "4px", py: 1 }}>
@@ -65,7 +68,7 @@ export function TabSidebar({
                 type="button"
                 aria-current={active ? "true" : undefined}
                 onClick={() => attempt("select", { tab: listed.id })}
-                sx={{ all: "unset", cursor: "pointer", flex: 1, minWidth: 0, px: "8px", py: "7px", display: "flex", flexDirection: "column", gap: "2px" }}
+                sx={{ all: "unset", cursor: "pointer", flex: 1, minWidth: 0, px: "8px", py: "7px", display: "flex", flexDirection: "column", gap: "2px", ...focusRing }}
               >
                 <Typography noWrap sx={{ fontSize: 13, fontWeight: active ? 650 : 500 }}>
                   {listed.title || "Untitled tab"}
@@ -85,7 +88,7 @@ export function TabSidebar({
             </Box>
           );
         })}
-        <Button size="small" disabled={busy} onClick={() => attempt("open", { tip: null })} sx={{ alignSelf: "flex-start", mx: "10px", textTransform: "none" }}>
+        <Button size="small" disabled={busy} onClick={() => attempt("open", { tip: null })} sx={{ alignSelf: "flex-start", mx: "10px" }}>
           + New tab
         </Button>
       </Section>
@@ -103,7 +106,7 @@ export function TabSidebar({
                 title={change.id}
                 aria-label={`Browse ${changeLabel(change)}`}
                 onClick={() => onBrowse(change.id)}
-                sx={{ all: "unset", cursor: "pointer", flex: 1, minWidth: 0, px: "8px", py: "5px", display: "flex", alignItems: "center", gap: "6px" }}
+                sx={{ all: "unset", cursor: "pointer", flex: 1, minWidth: 0, px: "8px", py: "5px", display: "flex", alignItems: "center", gap: "6px", ...focusRing }}
               >
                 <Box component="span" sx={{ width: 6, height: 6, borderRadius: "50%", flex: "none", bgcolor: inTab.has(change.id) ? "primary.main" : "transparent", border: "1px solid #3A3F48" }} />
                 <Typography noWrap sx={{ fontSize: 12.5, flex: 1, minWidth: 0 }}>

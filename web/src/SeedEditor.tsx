@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, MenuItem, TextField, Typography } from "@mui/material";
+import { Box, Button, MenuItem, TextField, Typography } from "@mui/material";
 import type { Json } from "./studio";
 import { type FieldError, Section, asList, asRecord, messagesFor, str } from "./EditFields";
 import { mono, quiet } from "./theme";
@@ -72,9 +72,9 @@ export function SeedEditor({ captured, pending, controls, proposed, disabled, er
               sx={{ width: 220 }}
               slotProps={{ htmlInput: { inputMode: "numeric", style: { ...mono } } }}
             />
-            <Box component="button" type="button" disabled={disabled || captured} onClick={() => set(rows.filter((_, at) => at !== index))} sx={{ alignSelf: "center", color: "text.secondary", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1, py: 0.5, cursor: "pointer" }}>
+            <Button size="small" variant="outlined" color="inherit" disabled={disabled || captured} onClick={() => set(rows.filter((_, at) => at !== index))} sx={{ alignSelf: "center" }}>
               Remove
-            </Box>
+            </Button>
           </Box>
         );
       })}
@@ -82,22 +82,22 @@ export function SeedEditor({ captured, pending, controls, proposed, disabled, er
         <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
           <Typography sx={quiet}>Proposed, not yet approved:</Typography>
           {unlisted.map((source) => (
-            <Box
+            <Button
               key={str(source.path)}
-              component="button"
-              type="button"
+              size="small"
+              variant="outlined"
               disabled={disabled}
               onClick={() => set([...rows, { path: source.path, policy: optionsFor(source.path, "")[0] ?? "fixed", start: startText(source.start) }])}
-              sx={{ ...mono, color: "primary.main", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1, py: 0.5, cursor: "pointer" }}
+              sx={mono}
             >
               {`Approve ${str(source.path)}`}
-            </Box>
+            </Button>
           ))}
         </Box>
       )}
-      <Box component="button" type="button" disabled={disabled || captured} onClick={() => set([...rows, { path: "", policy: "random", start: "0" }])} sx={{ alignSelf: "flex-start", color: "text.primary", bgcolor: "transparent", border: 1, borderColor: "divider", borderRadius: 1, px: 1.5, py: 0.5, cursor: "pointer" }}>
+      <Button size="small" variant="outlined" color="inherit" disabled={disabled || captured} onClick={() => set([...rows, { path: "", policy: "random", start: "0" }])} sx={{ alignSelf: "flex-start" }}>
         Add source
-      </Box>
+      </Button>
       <Typography sx={quiet}>{frozen.length > 0 ? `Frozen values kept as proposed: ${JSON.stringify(frozen)}` : "No frozen values."}</Typography>
       {errorLines.map((message) => (
         <Typography key={message} color="error" variant="caption">

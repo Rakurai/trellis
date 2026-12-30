@@ -1,3 +1,4 @@
+import { Button, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Entry, type Item, headline, operation, reading, stale, stateOf, useFeed } from "./activity";
 import { changeLabel } from "./TabSidebar";
@@ -104,9 +105,9 @@ export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
     return <div key={entry.key} className="history-line">
       <time dateTime={entry.at}>{new Date(entry.at).toTimeString().slice(0,8)}</time>
       <span data-source={entry.source}>{entry.source}</span>
-      <button disabled={!target} onClick={target??undefined} title={info.title}>{info.title}</button>
+      <Button size="small" color="inherit" disabled={!target} onClick={target??undefined} title={info.title}>{info.title}</Button>
       <span data-kind={entry.kind}>{entry.label}</span>
-      <button title={"Focus on "+entry.root} onClick={()=>select(operation(entry))}>{short(entry.root)}</button>
+      <Button size="small" color="inherit" title={"Focus on "+entry.root} onClick={()=>select(operation(entry))}>{short(entry.root)}</Button>
     </div>;
   }),[open,visible,lookup,onBrowse,onTab]);
 
@@ -120,12 +121,12 @@ export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
   const unread=held===null?0:visible.filter(e=>e.key>held).length;
   const resize=(next:number)=>setHeight(Math.min(window.innerHeight*.72,Math.max(180,next)));
   return <section className="project-activity" aria-label="Project activity">
-    <button className="activity-bar" aria-expanded={open} onClick={()=>setOpen(!open)}>
+    <Button className="activity-bar" color="inherit" aria-expanded={open} onClick={()=>setOpen(!open)}>
       <strong data-health={health?"stale":head?"busy":"idle"}>● {[...counts,health].filter(Boolean).join(" · ")||"Idle"}</strong>
-      <span title={title}>{title}</span>
+      <span className="activity-title" title={title}>{title}</span>
       {head && <time>{clock(now,head.item,head.status==="stale")}</time>}
       <span>{open?"⌄":"⌃"}</span>
-    </button>
+    </Button>
     <div hidden={!open}>
       <div className="activity-body" style={{height}}>
         <div className="activity-resize" role="separator" tabIndex={0} aria-label="Resize activity" aria-orientation="horizontal"
@@ -134,23 +135,26 @@ export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
           onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);drag.current=e.clientY+height;}}
           onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(drag.current-e.clientY);}}/>
         <div className="activity-tools">
-          <select aria-label="History detail" value={summary?"Summary":"Detailed"} onChange={e=>setSummary(e.target.value==="Summary")}>
-            <option>Detailed</option><option>Summary</option>
-          </select>
-          <button aria-pressed={tabOnly} onClick={()=>setTabOnly(!tabOnly)}>This tab</button>
-          {selected&&<button onClick={()=>select("")}>All operations ×</button>}
-          {sources.map(name=><button key={name} aria-pressed={source===name} onClick={()=>setSource(name)}>{name}</button>)}
-          {feed.gap&&<span>History may be incomplete</span>}
-          {held!==null&&<button className="activity-jump" onClick={()=>hold(null)}>Jump to live · {unread} new</button>}
+          <ToggleButtonGroup exclusive aria-label="History detail" value={summary?"Summary":"Detailed"} onChange={(_,value:string|null)=>{if(value)setSummary(value==="Summary");}}>
+            <ToggleButton value="Detailed">Detailed</ToggleButton>
+            <ToggleButton value="Summary">Summary</ToggleButton>
+          </ToggleButtonGroup>
+          <ToggleButton value="tab" selected={tabOnly} onChange={()=>setTabOnly(!tabOnly)}>This tab</ToggleButton>
+          {selected&&<Button size="small" color="inherit" onClick={()=>select("")}>All operations ×</Button>}
+          <ToggleButtonGroup sx={{maxWidth:"100%",overflowX:"auto"}} exclusive aria-label="Activity source" value={source} onChange={(_,value:string|null)=>{if(value)setSource(value);}}>
+            {sources.map(name=><ToggleButton key={name} value={name}>{name}</ToggleButton>)}
+          </ToggleButtonGroup>
+          {feed.gap&&<span className="activity-gap">History may be incomplete</span>}
+          {held!==null&&<Button className="activity-jump" size="small" variant="contained" onClick={()=>hold(null)}>Jump to live · {unread} new</Button>}
         </div>
         {roots.length>0&&<div className="operations">
           {roots.map(({group,item,info,status})=><div key={operation(item)}>
-            <button title={item.root} aria-pressed={selected===operation(item)} onClick={()=>select(selected===operation(item)?"":operation(item))}>
+            <ToggleButton className="activity-operation" value={operation(item)} title={item.root} selected={selected===operation(item)} onChange={()=>select(selected===operation(item)?"":operation(item))}>
               {info.title} · {status} · {short(item.root)}
-            </button>
-            {info.change&&<button onClick={()=>onBrowse?.(info.change!)}>View card ↗</button>}
-            {info.tab&&<button onClick={()=>onTab?.(info.tab!)}>View tab ↗</button>}
-            {group.map(child=><div key={child.id}>
+            </ToggleButton>
+            {info.change&&<Button size="small" onClick={()=>onBrowse?.(info.change!)}>View card ↗</Button>}
+            {info.tab&&<Button size="small" onClick={()=>onTab?.(info.tab!)}>View tab ↗</Button>}
+            {group.map(child=><div className="activity-child" key={child.id}>
               <span title={child.id}>{child.kind} {short(child.id)} · {status==="stale"?"last known ":null}{child.state} · {child.source} · {reading(child)}</span>
               <time>{clock(now,child,status==="stale")}</time>
             </div>)}

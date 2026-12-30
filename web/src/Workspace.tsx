@@ -185,20 +185,20 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
             {tab?.title || state.project?.name}
           </Typography>
           {focus && (
-            <Button size="small" onClick={home} sx={{ textTransform: "none" }}>
+            <Button size="small" onClick={home}>
               Back to tab lineage
             </Button>
           )}
-          <Button size="small" variant="outlined" disabled={!tab || draftOpen || busy} onClick={() => setImporting(true)} sx={{ textTransform: "none" }}>
+          <Button size="small" variant="outlined" disabled={!tab || draftOpen || busy} onClick={() => setImporting(true)}>
             Import
           </Button>
-          <Button size="small" variant="contained" disabled={!canDraft} onClick={() => startDraft("instruction")} sx={{ textTransform: "none" }}>
+          <Button size="small" variant="contained" disabled={!canDraft} onClick={() => startDraft("instruction")}>
             New change
           </Button>
-          <Button size="small" variant="outlined" disabled={!canDraft} onClick={() => startDraft("edits")} sx={{ textTransform: "none" }}>
+          <Button size="small" variant="outlined" disabled={!canDraft} onClick={() => startDraft("edits")}>
             Exact edit
           </Button>
-          <Button size="small" aria-pressed={showWorkspaces} onClick={() => setShowWorkspaces(!showWorkspaces)} sx={{ textTransform: "none" }}>
+          <Button size="small" aria-pressed={showWorkspaces} onClick={() => setShowWorkspaces(!showWorkspaces)}>
             {`Workspaces · ${state.workspaces.length}`}
           </Button>
         </Box>
@@ -325,7 +325,7 @@ function ImportDialog({ project, tab, act, onClose }: Pick<StudioProps, "act"> &
       <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: "8px !important" }}>
         <Typography sx={quiet}>Prepares a draft for review. Nothing runs until you approve it.</Typography>
         <TextField label="Workflow path" value={path} onChange={(event) => setPath(event.target.value)} disabled={working} size="small" fullWidth slotProps={{ htmlInput: { spellCheck: false } }} />
-        <Button component="label" variant="outlined" disabled={working} sx={{ alignSelf: "flex-start", textTransform: "none" }}>
+        <Button component="label" variant="outlined" disabled={working} sx={{ alignSelf: "flex-start" }}>
           Upload a file instead
           <input
             hidden
