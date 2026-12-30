@@ -1,14 +1,15 @@
 import {upload as storeFile, type Act} from "./studio";
 import { Experiments } from "./Experiments";
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, SvgIcon, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, SvgIcon, TextField, Typography } from "@mui/material";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Chooser } from "./Chooser";
 import { Conversation } from "./Conversation";
 import { DraftEditor } from "./DraftEditor";
 import { EvidenceCard } from "./EvidenceCard";
 import type { Change, StudioProps, Tab } from "./studio";
+import { ActivityPanel } from "./ActivityPanel";
 import { TabSidebar } from "./TabSidebar";
-import { quiet, viewportHeight } from "./theme";
+import { quiet } from "./theme";
 import { Workspaces } from "./Workspaces";
 
 const COLLAPSED = 48;
@@ -35,14 +36,15 @@ function chain(from: string | null | undefined, byId: Map<string, Change>): Chan
 }
 
 /** The Round 2 laptop layout: tabs and project browsing on the left, the active lineage in the middle, its conversation on the right. */
-export function Workspace(props: StudioProps) {
-  const { state } = props;
-  if (!state.project) return <Chooser {...props} />;
-  return <Open {...props} />;
+type LoadingProps = Omit<StudioProps,"state"> & {state?:StudioProps["state"]; scope:string|null};
+export function Workspace({state,scope,...props}: LoadingProps) {
+  if (state && !state.project && !scope) return <Chooser {...props} state={state}/>;
+  const project = state?.project?.activity_scope ?? scope;
+  return <Open key={project} {...props} state={state?.project?state:undefined} scope={project}/>;
 }
 
-function Open({ state, act, busy,saveDraft }: StudioProps) {
-  const tab: Tab | null = state.tabs.find((listed) => listed.id === state.active) ?? state.tabs[0] ?? null;
+function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
+  const tab: Tab | null = state?.tabs.find((listed) => listed.id === state.active) ?? state?.tabs[0] ?? null;
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversationOpen, setConversationOpen] = useState(true);
   const [showWorkspaces, setShowWorkspaces] = useState(false);
@@ -53,19 +55,19 @@ function Open({ state, act, busy,saveDraft }: StudioProps) {
   const scroller = useRef<HTMLDivElement | null>(null);
   const opened = useRef<string | null>(null);
 
-  const byId = useMemo(() => new Map(state.changes.map((change) => [change.id, change])), [state.changes]);
+  const byId = useMemo(() => new Map(state?.changes.map((change) => [change.id, change])), [state?.changes]);
   const browse = (tab && browsing[tab.id]) || START;
   const focus = browse.stack[browse.at] ?? null;
   const focused = focus ? byId.get(focus) : undefined;
 
   // An empty project needs somewhere to import into. Opening a tab commissions nothing.
-  const projectPath: string = state.project?.path ?? "";
+  const projectPath: string = state?.project?.path ?? "";
   useEffect(() => {
-    if (state.tabs.length === 0 && opened.current !== projectPath) {
+    if (state?.tabs.length === 0 && opened.current !== projectPath) {
       opened.current = projectPath;
       void act("open", { tip: null }).catch((error: unknown) => setProblem(errorText(error)));
     }
-  }, [state.tabs.length, projectPath, act]);
+  }, [state?.tabs.length, projectPath, act]);
 
   const lineage = useMemo(() => {
     if (focused) return chain(focused.id, byId);
@@ -108,11 +110,16 @@ function Open({ state, act, busy,saveDraft }: StudioProps) {
     if (action==="prepare") setShowWorkspaces(false);
     if (["workspace","prepare","draft","submit"].includes(action)) scroller.current?.scrollTo({top:0});
   },[act]);
+  if (!state) return <>
+    <Box sx={{flex:1}}><LinearProgress/></Box>
+    {scope && <ActivityPanel/>}
+  </>;
   const draftOpen = !!tab?.draft;
   const canDraft = !!tab && !tab.pending && !draftOpen && !tab.replying && !busy;
 
   return (
-    <Box sx={{ height: viewportHeight, display: "flex", overflow: "hidden", bgcolor: "#101114" }}>
+    <>
+    <Box sx={{ flex:1,minHeight:0, display: "flex", overflow: "hidden", bgcolor: "#101114" }}>
       <Side
         label="Project sidebar"
         component="nav"
@@ -214,6 +221,9 @@ function Open({ state, act, busy,saveDraft }: StudioProps) {
 
       {importing && tab && <ImportDialog tab={tab} act={act} onClose={() => setImporting(false)} />}
     </Box>
+    <ActivityPanel state={state} inTab={inTab} focus={focus} onBrowse={open}
+      onTab={id=>void attempt("select",{tab:id})} />
+    </>
   );
 }
 

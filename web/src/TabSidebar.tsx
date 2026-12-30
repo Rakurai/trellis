@@ -31,7 +31,7 @@ function Section({ title, count, children }: { title: string; count?: number; ch
   );
 }
 
-/** The left column: this studio's tabs, the whole project's changes to browse from the active tab, and what is happening now. */
+/** The left column: this studio's tabs, the whole project's changes to browse from the active tab. */
 export function TabSidebar({
   state,
   act,
@@ -121,29 +121,6 @@ export function TabSidebar({
                   <path d={ICON_BRANCH} />
                 </SvgIcon>
               </IconButton>
-            </Box>
-          );
-        })}
-      </Section>
-
-      <Section title="Activity" count={state.activity.length}>
-        {state.activity.length === 0 && <Typography sx={{ ...quiet, px: "14px" }}>No work in progress.</Typography>}
-        {state.activity.map((item, index) => {
-          const change = state.changes.find(c=>c.id===item.id||c.runs.some(r=>r.id===item.id)||c.observations.some(o=>o.id===item.id))?.id;
-          const label = item.kind;
-          const phase = [item.state,item.phase,item.id].filter(Boolean).join(" · ");
-          return (
-            <Box
-              key={item.id??index}
-              component={change ? "button" : "div"}
-              type={change ? "button" : undefined}
-              onClick={change ? () => onBrowse(change) : undefined}
-              sx={{ all: "unset", cursor: change ? "pointer" : "default", mx: "6px", px: "8px", py: "5px", borderRadius: "8px", display: "flex", flexDirection: "column", gap: "1px", "&:hover": change ? { bgcolor: "#1C1F24" } : undefined }}
-            >
-              <Typography noWrap sx={{ fontSize: 12.5 }}>
-                {label}
-              </Typography>
-              {phase ? <Typography noWrap sx={{ ...quiet, fontSize: 11.5 }}>{String(phase)}</Typography> : null}
             </Box>
           );
         })}

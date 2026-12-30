@@ -1,8 +1,12 @@
-import { Alert, LinearProgress } from "@mui/material";
+import { Alert, Box } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { getState,send,type Act,type Ack,type StudioProps,type StudioState } from "./studio";
 import { Workspace } from "./Workspace";
+import { ActivityContext, useActivity } from "./activity";
+import { viewportHeight } from "./theme";
+
+const Project = memo(Workspace);
 
 const key=["state"];
 function acknowledged(state:StudioState|undefined,tab:string|undefined,ack:Ack){
@@ -12,11 +16,12 @@ function acknowledged(state:StudioState|undefined,tab:string|undefined,ack:Ack){
 
 export function App() {
   const client=useQueryClient();
+  const feed = useActivity();
   const [pending,setPending]=useState<Record<string,number>>({});
   const [ack,setAck]=useState<Ack|null>(null);
   const query=useQuery({
     queryKey:key,queryFn:({signal})=>getState(signal),
-    refetchInterval:({state:{data}})=>data?.activity.length||data?.tabs.some(t=>t.replying||t.pending)||data?.optimus?.activity?.length?1200:4000,
+    refetchInterval:({state:{data}})=>data?.tabs.some(t=>t.replying)||data?.optimus?.activity?.length?1200:4000,
   });
   const path=query.data?.project?.path;
   const active=query.data?.active??"";
@@ -48,9 +53,10 @@ export function App() {
     }
   },[client,path,active]);
 
-  if(!query.data)return query.error?<Alert severity="error">{query.error.message}</Alert>:<LinearProgress/>;
-  return <>
-    {query.error&&<Alert severity="warning">{ack?.id&&`Accepted ${ack.id}. `}Showing previous results. Refresh failed. {query.error.message}</Alert>}
-    <Workspace state={query.data} act={act} saveDraft={saveDraft} busy={(pending[active]??0)>0}/>
-  </>;
+  return <ActivityContext.Provider value={feed}>
+    <Box sx={{height:viewportHeight, display:"flex", flexDirection:"column", overflow:"hidden"}}>
+      {query.error&&<Alert severity="warning">{ack?.id&&`Accepted ${ack.id}. `}{query.data&&"Showing previous results. "}Refresh failed. {query.error.message}</Alert>}
+      <Project state={query.data} scope={feed.disconnected&&!query.data?.project?null:feed.scope} act={act} saveDraft={saveDraft} busy={(pending[active]??0)>0}/>
+    </Box>
+  </ActivityContext.Provider>;
 }

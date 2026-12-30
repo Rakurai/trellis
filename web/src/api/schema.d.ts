@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Activity
+         * @description One named SSE message per JSON value, starting with a complete snapshot.
+         */
+        get: operations["activity_api_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/state": {
         parameters: {
             query?: never;
@@ -685,6 +705,30 @@ export interface components {
             operation: string;
             predicate?: components["schemas"]["DraftPredicate"] | null;
         };
+        /** Event */
+        Event: {
+            /** Id */
+            id: string;
+            /** Root */
+            root: string;
+            /** Change Id */
+            change_id: string | null;
+            /** @default Loam */
+            source: components["schemas"]["Source"];
+            /**
+             * Type
+             * @default event
+             * @constant
+             */
+            type: "event";
+            /** At */
+            at: string;
+            level: components["schemas"]["loam__activity__Level"];
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+        };
         /** Evidence */
         Evidence: {
             question: components["schemas"]["Question"];
@@ -783,6 +827,40 @@ export interface components {
          * @enum {string}
          */
         FailureKind: "runtime_unavailable" | "reply_failed";
+        /** FeedActivity */
+        FeedActivity: {
+            /** Scope */
+            scope: string | null;
+            loam: components["schemas"]["Health"];
+            /** Gap */
+            gap: boolean;
+            /** Items */
+            items: (components["schemas"]["LiveItem"] | components["schemas"]["ReplyItem"])[];
+            /**
+             * Type
+             * @default activity
+             * @constant
+             */
+            type: "activity";
+        };
+        /** FeedSnapshot */
+        FeedSnapshot: {
+            /** Scope */
+            scope: string | null;
+            loam: components["schemas"]["Health"];
+            /** Gap */
+            gap: boolean;
+            /** Items */
+            items: (components["schemas"]["LiveItem"] | components["schemas"]["ReplyItem"])[];
+            /**
+             * Type
+             * @default snapshot
+             * @constant
+             */
+            type: "snapshot";
+            /** History */
+            history: (components["schemas"]["Event"] | components["schemas"]["ReplyEvent"])[];
+        };
         /** FieldError */
         FieldError: {
             /** Field */
@@ -802,6 +880,8 @@ export interface components {
             /** Patch */
             patch?: string | null;
         };
+        /** @enum {string} */
+        Health: "connecting" | "live" | "stale";
         /** InterpretiveCondition */
         InterpretiveCondition: {
             /**
@@ -815,6 +895,8 @@ export interface components {
             reference?: string | null;
         };
         JsonValue: unknown;
+        /** @enum {string} */
+        Kind: "change" | "run" | "observation";
         /**
          * Listing
          * @description A row of `clo list`. Only the identity is required: progress is Optimus's to describe.
@@ -836,6 +918,37 @@ export interface components {
             stop_reason?: string | null;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** LiveItem */
+        LiveItem: {
+            /** Id */
+            id: string;
+            /** Root */
+            root: string;
+            /** Change Id */
+            change_id: string | null;
+            /** @default Loam */
+            source: components["schemas"]["Source"];
+            kind: components["schemas"]["Kind"];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "active" | "stopping";
+            /** Phase */
+            phase: string;
+            /** Accepted At */
+            accepted_at: string;
+            /** Phase At */
+            phase_at: string;
+            /** Updated At */
+            updated_at: string;
+            wait?: components["schemas"]["Wait"] | null;
+            /** Attempt */
+            attempt?: number | null;
+            /** Draw */
+            draw?: number | null;
+            progress?: components["schemas"]["Progress"] | null;
         };
         /**
          * Mandate
@@ -905,6 +1018,7 @@ export interface components {
             /** Relative */
             relative?: ("difference" | "fractional_reduction" | "fractional_increase") | null;
         };
+        Message: components["schemas"]["FeedSnapshot"] | components["schemas"]["FeedActivity"] | components["schemas"]["Event"] | components["schemas"]["ReplyEvent"];
         /** Method */
         Method: {
             /** Model */
@@ -1172,8 +1286,19 @@ export interface components {
             /** Revision */
             revision?: number | null;
         };
+        /** Progress */
+        Progress: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: number;
+            /** Maximum */
+            maximum: number;
+        };
         /** Project */
         Project: {
+            /** Activity Scope */
+            activity_scope?: string | null;
             /** Name */
             name: string;
             /** Adapter */
@@ -1283,6 +1408,68 @@ export interface components {
             action: "remove_workspace";
             /** Workspace */
             workspace: string;
+        };
+        /** ReplyEvent */
+        ReplyEvent: {
+            /**
+             * Type
+             * @default event
+             * @constant
+             */
+            type: "event";
+            /**
+             * Source
+             * @default Studio
+             * @constant
+             */
+            source: "Studio";
+            /** Tab */
+            tab: string;
+            /** Id */
+            id: string;
+            /** Root */
+            root: string;
+            /** At */
+            at: string;
+            level: components["schemas"]["trellis_studio__activity__Level"];
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+        };
+        /** ReplyItem */
+        ReplyItem: {
+            /**
+             * Source
+             * @default Studio
+             * @constant
+             */
+            source: "Studio";
+            /**
+             * Kind
+             * @default reply
+             * @constant
+             */
+            kind: "reply";
+            /** Tab */
+            tab: string;
+            /** Id */
+            id: string;
+            /** Root */
+            root: string;
+            /** Accepted At */
+            accepted_at: string;
+            /** Phase At */
+            phase_at: string;
+            /** Updated At */
+            updated_at: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "stopping";
+            /** Phase */
+            phase: string;
         };
         /**
          * ReplyState
@@ -1519,6 +1706,8 @@ export interface components {
             /** Attachments */
             attachments?: string[];
         };
+        /** @enum {string} */
+        Source: "Loam" | "Agents" | "comfy-opt" | "ComfyUI";
         /** Stop */
         Stop: {
             /** Project */
@@ -1829,6 +2018,8 @@ export interface components {
             /** Cost Usd */
             cost_usd?: number | null;
         };
+        /** @enum {string} */
+        Wait: "model" | "execution" | "target" | "samples";
         /** Workspace */
         Workspace: {
             /** Id */
@@ -1845,6 +2036,10 @@ export interface components {
             /** Available */
             available: boolean;
         };
+        /** @enum {string} */
+        loam__activity__Level: "summary" | "detail";
+        /** @enum {string} */
+        trellis_studio__activity__Level: "detail" | "summary";
     };
     responses: never;
     parameters: never;
@@ -1854,6 +2049,89 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    activity_api_activity_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["Message"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiFailure"];
+                };
+            };
+        };
+    };
     state_api_state_get: {
         parameters: {
             query?: never;
