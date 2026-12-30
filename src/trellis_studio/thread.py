@@ -4,6 +4,7 @@ A branch made from a card reads its parent's first records and then its own, so 
 the write-free read of the first records of a log, which is how the shared prefix is read."""
 
 import asyncio
+import json
 import logging
 import os
 import time
@@ -566,10 +567,9 @@ class Thread:
         path = self._agent_directory / "index" / f"{record.session_id}.json"
         try:
             if not path.exists():
-                data = record.model_dump_json(include={"session_id", "thread_id", "branch", "parent"}).replace(
-                    '"branch":', '"tab":'
-                )
-                write_bytes_atomically(path, (data + "\n").encode())
+                data = record.model_dump(mode="json", include={"session_id", "thread_id", "parent"})
+                data["tab"] = record.branch
+                write_bytes_atomically(path, (json.dumps(data) + "\n").encode())
         except OSError:
             logger.warning("Could not index Studio session %s", record.session_id)
 

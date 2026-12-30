@@ -1,66 +1,21 @@
-"""The studio's declared failure vocabulary and its wire shape."""
+"""Studio thread and attachment failures."""
 
 from enum import StrEnum
 
-from pydantic import BaseModel
-
 
 class ErrorKind(StrEnum):
-    DIRECTORY_NOT_EMPTY = "directory_not_empty"
-    INVALID_DIRECTORY = "invalid_directory"
-    PROJECT_ALREADY_OPEN = "project_already_open"
-    NO_PROJECT_OPEN = "no_project_open"
-    DIRECTORY_MISSING = "directory_missing"
-    DIRECTORY_UNREADABLE = "directory_unreadable"
-    NOT_A_PROJECT = "not_a_project"
-    PROJECT_OPEN_ELSEWHERE = "project_open_elsewhere"
-    START_REFUSED = "start_refused"
-    OPTIMUS_UNAVAILABLE = "optimus_unavailable"
-    OUTPUT_NOT_FOUND = "output_not_found"
-    OUTPUT_UNREADABLE = "output_unreadable"
     REPLY_IN_PROGRESS = "reply_in_progress"
     REPLY_NOT_FOUND = "reply_not_found"
     REPLY_NOT_ACTIVE = "reply_not_active"
     THREAD_UNREADABLE = "thread_unreadable"
     BRANCH_NOT_FOUND = "branch_not_found"
-    NO_OPEN_CARD = "no_open_card"
-    RUN_ACTIVE = "run_active"
-    CARD_RUNNING = "card_running"
-    NOT_RUNNING = "not_running"
     ATTACHMENT_INVALID = "attachment_invalid"
     ATTACHMENT_NOT_FOUND = "attachment_not_found"
-    RECORD_REFUSED = "record_refused"
     REPLY_RUNNING = "reply_running"
-    DRAFT_INVALID = "draft_invalid"
-    OPERATION_NOT_OFFERED = "operation_not_offered"
-
-
-class OptimusFailure(BaseModel):
-    """What Optimus's own error said besides its message, which stays the error's message: the caller contract's Error
-    code, the corrections it lists for an invalid request and the item and run it names."""
-
-    code: str
-    fields: list[dict[str, str]] = []
-    iteration: str | None = None
-    exploration: str | None = None
-    run: str | None = None
-
-
-class ErrorBody(BaseModel):
-    kind: ErrorKind
-    message: str
-    optimus: OptimusFailure | None = None
-
-
-class ErrorResponse(BaseModel):
-    error: ErrorBody
 
 
 class StudioError(Exception):
-    """A declared failure; the route boundary maps its kind to a status."""
-
-    def __init__(self, kind: ErrorKind, message: str, optimus: OptimusFailure | None = None) -> None:
+    def __init__(self, kind: ErrorKind, message: str) -> None:
         super().__init__(message)
         self.kind = kind
         self.message = message
-        self.optimus = optimus

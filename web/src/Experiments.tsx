@@ -72,6 +72,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
 
   const choose = (id: string) => {
     setStart(id);
+    if(!id||id===donor)setDonor("");
     setBasis(basisOf(candidates.find((change) => change.id === id)));
   };
   const submit = async () => {
@@ -105,7 +106,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
       <Section title="Basis" note="Start from scratch or from an ended change with an artifact. A donor asks Optimus to integrate its idea into the start.">
         <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
           <Select label="Start" value={start} onChange={choose} options={[["", "From scratch"], ...changeOptions]} disabled={busy} width={260} />
-          <Select label="Donor" value={donor} onChange={setDonor} options={[["", "None"], ...changeOptions]} disabled={busy} width={260} />
+          <Select label="Donor" value={donor} onChange={setDonor} options={[["", "None"], ...changeOptions.filter(([id])=>id!==start)]} disabled={busy||!start} width={260} />
           <TextField select size="small" label="References" value={references} disabled={busy} onChange={(event) => setReferences(typeof event.target.value === "string" ? event.target.value.split(",") : event.target.value)} slotProps={{ select: { multiple: true } }} sx={{ minWidth: 260 }} {...problem(errors, "references")}>
             {changeOptions.map(([id, text]) => (
               <MenuItem key={id} value={id}>
@@ -194,7 +195,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
         </Box>
       )}
       <Box sx={{ display: "flex", gap: 1 }}>
-        <Button variant="contained" disabled={busy || goal.trim() === "" || scope.trim() === ""} onClick={submit}>
+        <Button variant="contained" disabled={busy || goal.trim() === "" || scope.trim() === "" || Boolean(donor&&(!start||donor===start))} onClick={submit}>
           Start exploration
         </Button>
         <Button color="inherit" disabled={busy} onClick={onDone}>
@@ -209,7 +210,8 @@ function Evidence({ evidence }: { evidence: Json }) {
   const e = asRecord(evidence);
   return (
     <Typography sx={{ ...quiet, ...mono }}>
-      {`${str(e.summary) || str(e.question)}: ${shown(e.value)}${e.baseline_value !== undefined && e.baseline_value !== null ? ` (baseline ${shown(e.baseline_value)})` : ""} · ${shown(e.available)}/${shown(e.total)} answers`}
+      {`${str(asRecord(e.summary).id) || str(e.summary_id) || str(asRecord(e.question).text) || str(asRecord(e.question).id)}: ${shown(e.value)}${e.baseline_value !== undefined && e.baseline_value !== null ? ` (baseline ${shown(e.baseline_value)})` : ""} · ${shown(e.available)}/${shown(e.total)} answers`}
+      {Array.isArray(e.answer_ids)&&e.answer_ids.length>0&&<Box component="span" sx={{display:"block",overflowWrap:"anywhere"}}>Selected answers · {e.answer_ids.join(", ")}</Box>}
       {e.comparison !== undefined && e.comparison !== null ? ` · ${shown(e.comparison)}` : ""}
     </Typography>
   );
@@ -232,6 +234,10 @@ function Report({ record, live, props }: { record: Json; live: Json | undefined;
   const id = str(record.id);
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, pt: 1 }}>
+      <details>
+        <summary>Accepted mandate and recorded evidence</summary>
+        <Box component="pre" sx={{...mono,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(record,null,2)}</Box>
+      </details>
       {record.stop_reason && (
         <Typography>
           {`Ended: ${str(record.stop_reason)}`}
@@ -355,7 +361,7 @@ export function Experiments(props: Props) {
           const id = str(row.id);
           const mandate = asRecord(row.mandate);
           const live = liveFor(id);
-          const status = live ? `${str(live.state)}${live.phase ? ` · ${str(live.phase)}` : ""}${live.try ? ` · try ${shown(live.try)}` : ""}` : row.stop_reason ? str(row.stop_reason) : liveKnown ? (row.ended_at ? "ended" : "not running") : "unknown";
+          const status = live ? `${str(live.state)}${live.phase ? ` · ${str(live.phase)}` : ""}${live.try_number ? ` · try ${shown(live.try_number)}` : ""}` : row.stop_reason ? str(row.stop_reason) : liveKnown ? (row.ended_at ? "ended" : "not running") : "unknown";
           const tries = list(row.tries).length || Number(asRecord(row.progress).tries ?? 0);
           const expanded = shownId === id;
           return (

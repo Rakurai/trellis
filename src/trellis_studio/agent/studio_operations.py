@@ -265,6 +265,10 @@ class StudioOperations:
         current = state.get("agent_draft")
         if not isinstance(current, dict):
             return refused(Refusal.UNAVAILABLE, "This tab has no draft the agent can edit. Tell the operator.")
+        if "parent" in edit and edit["parent"] != current.get("parent"):
+            return refused(Refusal.REFUSED, "The operator chooses the basis. Keep this tab's parent unchanged.")
+        if "source" in edit and current.get("review"):
+            return refused(Refusal.REFUSED, "Do not replace a reviewed capture. Suggest a separate change instead.")
         if "source" in edit:
             old, new = current.get("source") or {}, edit["source"]
             kind = new.get("kind") if isinstance(new, dict) else None

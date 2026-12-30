@@ -73,14 +73,7 @@ function Open({ state, act, busy }: StudioProps) {
   const lineage = useMemo(() => {
     if (focused) return chain(focused.id, byId);
     if (!tab) return [];
-    const tip = chain(tab.tip, byId);
-    const inTip = new Set(tip.map((change) => change.id));
-    const extras: Change[] = [];
-    for (const id of [tab.pending, tab.failed]) {
-      const change = typeof id === "string" ? byId.get(id) : undefined;
-      if (change && !inTip.has(change.id) && !extras.includes(change)) extras.push(change);
-    }
-    return [...extras, ...tip];
+    return chain(tab.pending && byId.has(tab.pending) ? tab.pending : tab.tip, byId);
   }, [focused, tab, byId]);
   const inTab = useMemo(() => new Set(lineage.map((change) => change.id)), [lineage]);
   const waiting = !focused && typeof tab?.pending === "string" && !byId.has(tab.pending);

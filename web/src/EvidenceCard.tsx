@@ -1,7 +1,7 @@
 import { Alert, Box, Button, Chip, TextField, Typography } from "@mui/material";
 import { useState, type ReactNode } from "react";
 import { Comparison } from "./Comparison";
-import { Diagnostics, RunEvidence, Summaries, Thumbnails, outcomeColor, outcomeLabel, show, stable, when } from "./RunEvidence";
+import { Diagnostics, RunEvidence, Summaries, Thumbnails, OutputFile, outcomeColor, outcomeLabel, show, stable, when } from "./RunEvidence";
 import { fileUrl, type Change, type Json, type StudioProps, type Tab } from "./studio";
 import { mono, panel, quiet, sectionLabel } from "./theme";
 
@@ -56,7 +56,7 @@ function Patch({ delta }: { delta: Json }) {
   );
 }
 
-function Request({ change, parent }: { change: Change; parent: Change | undefined }) {
+function Request({ change, parent, open }: { change: Change; parent: Change | undefined; open:(id:string)=>void }) {
   const submission: Json = change.submission ?? {};
   const source: Json = submission.source ?? {};
   const inputs: Json = submission.inputs ?? {};
@@ -67,7 +67,7 @@ function Request({ change, parent }: { change: Change; parent: Change | undefine
       <Typography sx={line}>
         {change.parent ? `Basis: ${change.parent}${parent ? ` · ${cardTitle(parent)}` : ""}` : "Basis: none (a root)"}
       </Typography>
-      {references.length > 0 && <Typography sx={line}>{`References (links, not ancestors): ${references.join(", ")}`}</Typography>}
+      {references.length > 0 && <Box>References {references.map(id=><Button key={id} size="small" onClick={()=>open(id)}>{id}</Button>)}</Box>}
       {source.instruction !== undefined && <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{`Instruction: ${source.instruction}`}</Typography>}
       {source.edits !== undefined && <Mono>{`Edits:\n${JSON.stringify(source.edits, null, 2)}`}</Mono>}
       {source.path !== undefined && <Typography sx={line}>{`Source: ${source.path}`}</Typography>}
@@ -103,7 +103,8 @@ function Rubric({ rubric }: { rubric: Json | undefined }) {
 
 /** One change as an identifiable card. Compact shows what a reader scans for; detailed shows the whole record. */
 export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { change: Change; tab: Tab }) {
-  const [detailed, setDetailed] = useState(change.id === tab.tip);
+  const [detailed, setDetailed] = useState(change.id === (tab.pending??tab.tip));
+  const reference = (change.companions??[]).find((file:Json)=>file.role==="reference_image");
   const defaults: Json = state.project?.defaults ?? {};
   const [count, setCount] = useState(String(change.submission?.execution?.count ?? defaults.count ?? 1));
   const [problem, setProblem] = useState<string | null>(null);
@@ -152,7 +153,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
 
       {active.map((entry, position) => (
         <Box key={`${entry.id}-${position}`} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <Typography sx={{ ...line, flex: 1 }}>{`${entry.phase ?? entry.kind ?? "working"}${entry.id ? ` · ${entry.id}` : ""}`}</Typography>
+          <Typography sx={{ ...line, flex: 1 }}>{`${[entry.kind,entry.state,entry.phase].filter(Boolean).join(" · ") || "working"}${entry.id ? ` · ${entry.id}` : ""}`}</Typography>
           <Button size="small" color="warning" disabled={busy || !entry.id} onClick={() => perform("stop", { id: entry.id })}>
             {`Stop ${entry.id ?? ""}`}
           </Button>
@@ -162,6 +163,10 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
         <Typography sx={quiet}>{`Unfinished record${change.phase ? ` — last reported: ${change.phase}` : ""}. Studio is not reporting it as running.`}</Typography>
       )}
       <Diagnostics items={diagnostics} />
+      {reference&&<Box sx={{display:"flex",alignItems:"center",gap:1.5}}>
+        <OutputFile output={{path:reference.path,media_type:"image/*"}} size={120} />
+        <Typography sx={quiet}>Chosen preview · reference only · excluded from scoring</Typography>
+      </Box>}
 
       {!detailed && (
         <>
@@ -175,7 +180,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
       {detailed && (
         <>
           <Section title="Request">
-            <Request change={change} parent={parent} />
+            <Request change={change} parent={parent} open={id=>void perform("open",{tip:id})} />
           </Section>
           {change.summary && (
             <Section title="Summary">

@@ -138,9 +138,6 @@ class Studio:
             case "close":
                 if tab in self.threads:
                     await self.threads.pop(tab).close()
-                current = self.tabs.get(tab)["draft"]
-                if current:
-                    await self.drafts.release(current)
                 self.tabs.close(tab)
             case "execute":
                 await self.client.execute(

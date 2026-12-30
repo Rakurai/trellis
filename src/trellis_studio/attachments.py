@@ -1,4 +1,4 @@
-"""Uploaded files, kept by id under the project's state directory. An id is global: a branch's messages and cards
+"""Uploaded files, kept by id under the project's state directory. An id is global: a tab's messages and cards
 name attachments, and nothing is copied.
 
 The bytes are stored exactly as uploaded and never change, so a retained card can always read them again.

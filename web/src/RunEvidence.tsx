@@ -255,6 +255,9 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
         <Chip size="small" color={outcomeColor(run.outcome)} label={outcomeLabel(run)} variant="outlined" />
         <Typography sx={quiet}>{`requested ${run.requested ?? "?"} · ${completed} sample${completed === 1 ? "" : "s"} completed · ${outputs.length} file${outputs.length === 1 ? "" : "s"}`}</Typography>
       </Box>
+      <details><summary>Run request and settings</summary>
+        <Box component="pre" sx={{...mono,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify({requested:run.requested,accepted_at:run.accepted_at,inputs:run.inputs,settings:run.settings},null,2)}</Box>
+      </details>
       {run.phase && !run.outcome && <Typography sx={quiet}>{`Phase: ${run.phase}`}</Typography>}
       {run.limitation && <Typography sx={quiet}>{`Limitation: ${run.limitation}`}</Typography>}
       <Diagnostics items={(run.diagnostics ?? []).filter((item: Json) => !item.subject)} />

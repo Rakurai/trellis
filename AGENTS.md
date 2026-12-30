@@ -10,5 +10,5 @@ Trust sibling applications. Avoid migrations and format versions. Preserve priva
 Keep private inputs, identity and local notes outside this repository. Work on local main, no pushes.
 Use isolated worktrees for substantial delegated coding. Check lint and types before merging.
 Use the shared editable environment. See README.md for standalone development setup.
-Check with uv run ruff check and uv run mypy, npm --prefix web run lint and npm --prefix web run typecheck.
+For standalone development use make setup and make check-fast. Use the venv directly so uv does not prune the editable Loam install.
 Build with npm --prefix web run build. Prefer focused checks and a single integrated exercise.

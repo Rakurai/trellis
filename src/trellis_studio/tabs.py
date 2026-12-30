@@ -225,6 +225,9 @@ class Tabs:
             else:
                 count = parent["offsets"].get(tip, 0)
             if count:
+                record["offsets"] = {key: n for key, n in parent["offsets"].items() if n <= count}
+                if tip:
+                    record["offsets"][tip] = count
                 link = ParentLink(thread_id=parent["id"], count=count)
             record["parent"] = tip if tip is not None else parent["parent"]
             record["title"] = "New change" if tip is None else tip

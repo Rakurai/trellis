@@ -129,12 +129,12 @@ export function TabSidebar({
       <Section title="Activity" count={state.activity.length}>
         {state.activity.length === 0 && <Typography sx={{ ...quiet, px: "14px" }}>No work in progress.</Typography>}
         {state.activity.map((item, index) => {
-          const change = typeof item.change === "string" ? item.change : typeof item.id === "string" ? item.id : null;
+          const change = item.change ?? state.changes.find(c=>c.id===item.id||c.runs.some(r=>r.id===item.id)||c.observations.some(o=>o.id===item.id))?.id;
           const label = String(item.label ?? item.title ?? item.message ?? item.kind ?? "Work");
-          const phase = item.phase ?? item.status;
+          const phase = [item.state,item.phase,item.id].filter(Boolean).join(" · ");
           return (
             <Box
-              key={`${change ?? "activity"}-${index}`}
+              key={item.id??index}
               component={change ? "button" : "div"}
               type={change ? "button" : undefined}
               onClick={change ? () => onBrowse(change) : undefined}
