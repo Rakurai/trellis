@@ -129,8 +129,8 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <Mirror text={text} />
-      <Stack spacing={1} sx={{ p: 1.5, flex: 1, minHeight: 0 }}>
-        <Typography variant="subtitle2" noWrap color="primary">
+      <Stack spacing={1} sx={{ p: 1.5, flex: 1, minHeight: 320 }}>
+        <Typography variant="subtitle2" noWrap color="primary" sx={{ flexShrink: 0 }}>
           {tab.title || "Untitled branch"} / {parent ? changeLabel(parent) : basis || "No parent"}
         </Typography>
         <Typography variant="caption" color="text.secondary">
@@ -140,13 +140,12 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
               ? "Studio can edit this draft. Only you can approve it."
               : "Studio can draft a change here. Only you can approve it."}
         </Typography>
-        {!state.agent && (
-          <Alert severity="info">
-            Configure the Studio model and ANTHROPIC_API_KEY to chat. Direct changes are available.
-          </Alert>
-        )}
-        <ThreadPrimitive.Root render={<Stack sx={{ flex: 1, minHeight: 0 }} />}>
-          <ThreadPrimitive.Viewport render={<Stack spacing={1} sx={{ flex: 1, overflow: "auto" }} />}>
+        <ThreadPrimitive.Root render={<Stack sx={{ flex: 1, minHeight: 96 }} />}>
+          <ThreadPrimitive.Viewport
+            render={
+              <Stack spacing={1} tabIndex={0} aria-label="Conversation history" sx={{ flex: 1, overflow: "auto" }} />
+            }
+          >
             <ThreadPrimitive.Messages>
               {({ message }) => {
                 const entry = byId.get(message.id);
@@ -222,119 +221,133 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
             </ThreadPrimitive.Messages>
           </ThreadPrimitive.Viewport>
         </ThreadPrimitive.Root>
-        {error && <Alert severity="error">{error}</Alert>}
-        {(failed || blocked) && (
-          <Alert severity="warning" sx={{ overflowWrap: "anywhere" }}>
-            {blocked && "Check the thread before resending an unconfirmed message."}
-            {failed && (
-              <Typography variant="body2">
-                Other message
-                {failed.text ? " “" + failed.text.slice(0, 80) + (failed.text.length > 80 ? "…" : "") + "”" : ""}
-              </Typography>
+        <Box
+          component="section"
+          tabIndex={0}
+          aria-label="Message controls"
+          sx={{ maxHeight: "58%", minHeight: 112, overflowY: "auto", py: 0.5 }}
+        >
+          <Stack spacing={1}>
+            {!state.agent && (
+              <Alert severity="info">
+                Configure the Studio model and ANTHROPIC_API_KEY to chat. Direct changes are available.
+              </Alert>
             )}
-            {blocked && (
-              <Button size="small" onClick={() => change((now) => ({ ...now, blocked: false }))}>
-                Keep current
-              </Button>
+            {error && <Alert severity="error">{error}</Alert>}
+            {(failed || blocked) && (
+              <Alert severity="warning" sx={{ overflowWrap: "anywhere" }}>
+                {blocked && "Check the thread before resending an unconfirmed message."}
+                {failed && (
+                  <Typography variant="body2">
+                    Other message
+                    {failed.text ? " “" + failed.text.slice(0, 80) + (failed.text.length > 80 ? "…" : "") + "”" : ""}
+                  </Typography>
+                )}
+                {blocked && (
+                  <Button size="small" onClick={() => change((now) => ({ ...now, blocked: false }))}>
+                    Keep current
+                  </Button>
+                )}
+                {failed && (
+                  <Button size="small" disabled={!!pending || uploading} onClick={() => change(swapped)}>
+                    {text || files.length || pictures ? "Swap with unsent message" : "Restore unsent message"}
+                  </Button>
+                )}
+              </Alert>
             )}
-            {failed && (
-              <Button size="small" disabled={!!pending || uploading} onClick={() => change(swapped)}>
-                {text || files.length || pictures ? "Swap with unsent message" : "Restore unsent message"}
-              </Button>
-            )}
-          </Alert>
-        )}
-        {tab.replying && <Typography variant="caption">Studio is replying and may revise this draft.</Typography>}
-        <ComposerPrimitive.Root render={<Stack component="form" spacing={1} />}>
-          {(files.length > 0 || included.length > 0) && (
-            <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
-              {files.map((file) => (
-                <Chip
-                  key={file.id}
-                  label={file.name}
-                  onDelete={
-                    locked
-                      ? undefined
-                      : () => change((now) => ({ ...now, files: now.files.filter((f) => f.id !== file.id) }))
-                  }
-                />
-              ))}
-              {included.map((picture) => (
-                <Chip
-                  key={picture.path}
-                  label={picture.label}
-                  avatar={<Avatar alt="" src={fileUrl(picture.path)} />}
-                  deleteIcon={
-                    <span aria-label={"Remove " + picture.label + " from message"} title="Remove from this message">
-                      ×
-                    </span>
-                  }
-                  onDelete={
-                    locked
-                      ? undefined
-                      : () =>
-                          change((now) =>
-                            now.pictures
-                              ? { ...now, pictures: now.pictures.filter((item) => item.path !== picture.path) }
-                              : { ...now, excluded: [...now.excluded, picture.path] },
-                          )
-                  }
-                />
-              ))}
-            </Stack>
-          )}
-          {included.length > 4 && <Alert severity="warning">Remove pictures to send up to four.</Alert>}
-          {pictures && (
-            <Button
-              size="small"
-              disabled={locked}
-              onClick={() => change((now) => ({ ...now, pictures: undefined, excluded: [] }))}
-            >
-              Use current selection
-            </Button>
-          )}
-          <ComposerPrimitive.Input
-            disabled={locked}
-            autoFocus={false}
-            onChange={(event) => {
-              const next = event.target.value;
-              change((now) => ({ ...now, text: next }));
-            }}
-            render={<TextField label="Message Studio" multiline minRows={2} maxRows={5} />}
-          />
-          <Stack direction="row" sx={{ justifyContent: "space-between" }}>
-            <Button component="label" disabled={!state.agent || busy || locked || uploading}>
-              {uploading ? "Attaching…" : "Attach"}
-              <input
-                type="file"
-                hidden
-                disabled={locked || uploading}
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  e.target.value = "";
-                  change((now) => ({ ...now, uploading: true }));
-                  try {
-                    const uploaded = await upload(file, state.project?.path);
-                    change((now) => ({
-                      ...now,
-                      uploading: false,
-                      files: [...now.files, { id: uploaded.id, name: uploaded.name }],
-                    }));
-                  } catch (error) {
-                    change((now) => ({ ...now, uploading: false }));
-                    setError(error instanceof Error ? error.message : "The upload failed.");
-                  }
+            {tab.replying && <Typography variant="caption">Studio is replying and may revise this draft.</Typography>}
+            <ComposerPrimitive.Root render={<Stack component="form" spacing={1} />}>
+              {(files.length > 0 || included.length > 0) && (
+                <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+                  {files.map((file) => (
+                    <Chip
+                      key={file.id}
+                      label={file.name}
+                      onDelete={
+                        locked
+                          ? undefined
+                          : () => change((now) => ({ ...now, files: now.files.filter((f) => f.id !== file.id) }))
+                      }
+                    />
+                  ))}
+                  {included.map((picture) => (
+                    <Chip
+                      key={picture.path}
+                      label={picture.label}
+                      avatar={<Avatar alt="" src={fileUrl(picture.path)} />}
+                      deleteIcon={
+                        <span aria-label={"Remove " + picture.label + " from message"} title="Remove from this message">
+                          ×
+                        </span>
+                      }
+                      onDelete={
+                        locked
+                          ? undefined
+                          : () =>
+                              change((now) =>
+                                now.pictures
+                                  ? { ...now, pictures: now.pictures.filter((item) => item.path !== picture.path) }
+                                  : { ...now, excluded: [...now.excluded, picture.path] },
+                              )
+                      }
+                    />
+                  ))}
+                </Stack>
+              )}
+              {included.length > 4 && <Alert severity="warning">Remove pictures to send up to four.</Alert>}
+              {pictures && (
+                <Button
+                  size="small"
+                  disabled={locked}
+                  onClick={() => change((now) => ({ ...now, pictures: undefined, excluded: [] }))}
+                >
+                  Use current selection
+                </Button>
+              )}
+              <ComposerPrimitive.Input
+                disabled={locked}
+                autoFocus={false}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  change((now) => ({ ...now, text: next }));
                 }}
+                render={<TextField label="Message Studio" multiline minRows={2} maxRows={5} />}
               />
-            </Button>
-            {tab.replying ? (
-              <ComposerPrimitive.Cancel render={<Button variant="contained" />}>Stop</ComposerPrimitive.Cancel>
-            ) : (
-              <ComposerPrimitive.Send render={<Button variant="contained" />}>Send</ComposerPrimitive.Send>
-            )}
+              <Stack direction="row" sx={{ justifyContent: "space-between" }}>
+                <Button component="label" disabled={!state.agent || busy || locked || uploading}>
+                  {uploading ? "Attaching…" : "Attach"}
+                  <input
+                    type="file"
+                    hidden
+                    disabled={locked || uploading}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      e.target.value = "";
+                      change((now) => ({ ...now, uploading: true }));
+                      try {
+                        const uploaded = await upload(file, state.project?.path);
+                        change((now) => ({
+                          ...now,
+                          uploading: false,
+                          files: [...now.files, { id: uploaded.id, name: uploaded.name }],
+                        }));
+                      } catch (error) {
+                        change((now) => ({ ...now, uploading: false }));
+                        setError(error instanceof Error ? error.message : "The upload failed.");
+                      }
+                    }}
+                  />
+                </Button>
+                {tab.replying ? (
+                  <ComposerPrimitive.Cancel render={<Button variant="contained" />}>Stop</ComposerPrimitive.Cancel>
+                ) : (
+                  <ComposerPrimitive.Send render={<Button variant="contained" />}>Send</ComposerPrimitive.Send>
+                )}
+              </Stack>
+            </ComposerPrimitive.Root>
           </Stack>
-        </ComposerPrimitive.Root>
+        </Box>
       </Stack>
     </AssistantRuntimeProvider>
   );
