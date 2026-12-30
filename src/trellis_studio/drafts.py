@@ -1,5 +1,12 @@
-"""Operator drafts. Preserve the actual reviewed capture through approval."""
+"""Operator drafts. Preserve the actual reviewed capture through approval.
 
+Every stored draft carries a `draft_id` and a positive `revision`. A replacement draft gets a fresh id; each save,
+including the agent's, increments the revision by one. Saves, refreshes, cancels and approvals must name the
+revision they were made against, so a superseded view can never overwrite or approve newer work.
+"""
+
+import re
+import uuid
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
@@ -7,6 +14,7 @@ from typing import Any
 import httpx
 from loam.client import Client, Refused
 
+from trellis_studio.errors import InvalidAction
 from trellis_studio.tabs import Tabs
 from trellis_studio.workspaces import Workspaces
 
@@ -23,10 +31,70 @@ REQUEST = (
     "execution",
     "limits",
 )
+SUPERSEDED = "This draft changed since you opened it. Reload it and try again."
+_INTEGER = re.compile(r"-?\d+")
+_RANDOMNESS = re.compile(r"controls\.randomness\.(\d+)\.policy")
 
 
 def execution(count: int = 1) -> Json:
     return {"count": count, "inputs": {}, "scoring": "original"}
+
+
+def same(left: object, right: object) -> bool:
+    """Equality that also compares types, so 1, 1.0 and True differ."""
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(same(left[key], right[key]) for key in left)
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(same(a, b) for a, b in zip(left, right, strict=True))
+    return left == right
+
+
+def wire_controls(controls: Json) -> Json:
+    """Controls for the service: decimal-string seed starts become integers the browser cannot hold exactly."""
+    rows = controls.get("randomness")
+    if not isinstance(rows, list):
+        return controls
+    converted = [
+        {**row, "start": int(row["start"])}
+        if isinstance(row, dict) and isinstance(row.get("start"), str) and _INTEGER.fullmatch(row["start"])
+        else row
+        for row in rows
+    ]
+    return {**controls, "randomness": converted}
+
+
+def objections(draft: Json) -> list[dict[str, str]]:
+    """Reviewed fields that still await an operator decision, as dotted field objections.
+
+    An input binding is resolved by a non-empty path. A randomness policy is resolved when the operator chose a policy
+    that differs from the suggestion, confirmed it against this capture, or is retrying an accepted submission."""
+    review = draft.get("review") or {}
+    suggestions = (review.get("controls") or {}).get("randomness") or []
+    rows = (draft.get("controls") or {}).get("randomness") or []
+    found: list[dict[str, str]] = []
+    for issue in review.get("unresolved") or []:
+        field = str(issue.get("field", ""))
+        if field.startswith("inputs."):
+            value = (draft.get("inputs") or {}).get(field.removeprefix("inputs."))
+            if isinstance(value, str) and value.strip():
+                continue
+        elif match := _RANDOMNESS.fullmatch(field):
+            index = int(match.group(1))
+            suggestion = suggestions[index] if index < len(suggestions) else {}
+            path = suggestion.get("path")
+            row = next((r for r in rows if r.get("path") == path), {})
+            confirmed = (draft.get("confirmed") or {}).get(path) == review.get("handle")
+            if row.get("policy") and (row["policy"] != suggestion.get("policy") or confirmed or draft.get("retry_of")):
+                continue
+        found.append({"field": field, "message": str(issue.get("message") or "Resolve this before approving.")})
+    return found
+
+
+def _check(current: Json, draft_id: object, revision: object) -> None:
+    if draft_id != current.get("draft_id") or type(revision) is not int or revision != current.get("revision"):
+        raise InvalidAction(SUPERSEDED)
 
 
 class Drafts:
@@ -36,6 +104,10 @@ class Drafts:
         self.workspaces = workspaces
         self.client = client
         self.changes: dict[str, Json] = {}
+        self.defaults: Json = {}
+        """Project sample defaults for new drafts (`count`). Studio sets them."""
+        self.approving: set[str] = set()
+        """Tabs whose approval awaits the service. The agent cannot write these."""
 
     def fresh(self, tip: str | None, kind: str = "instruction") -> Json:
         base = self.changes.get(tip or "", {})
@@ -50,16 +122,23 @@ class Drafts:
             inputs=base.get("submission", {}).get("inputs", {}),
             controls=base.get("effective_controls", {}),
             rubric=base.get("rubric", {"questions": [], "summaries": []}),
-            execution={**execution(), "inputs": (base.get("submission", {}).get("execution") or {}).get("inputs", {})},
+            execution={
+                **execution(self.defaults.get("count", 1)),
+                "inputs": (base.get("submission", {}).get("execution") or {}).get("inputs", {}),
+            },
             source={"kind": "edits", "edits": []} if kind == "edits" else {"kind": "instruction", "instruction": ""},
         )
+
+    @staticmethod
+    def _stamp(draft: Json, draft_id: str | None = None, revision: int = 1) -> Json:
+        return {**draft, "draft_id": draft_id or str(uuid.uuid4()), "revision": revision}
 
     async def new(self, tab: str, kind: str, change: str | None) -> None:
         view = self.tabs.get(tab)
         tip = change or view["tip"]
         fork = tip != view["tip"]
         if not fork and (view["pending"] or view["draft"]):
-            raise ValueError("Finish or cancel the current change first.")
+            raise InvalidAction("Finish or cancel the current change first.")
         draft = self.fresh(tip, kind)
         if kind == "retry" and tip:
             old = self.changes[tip]
@@ -73,7 +152,7 @@ class Drafts:
                 await self.review(draft, {"submission_of": tip}, mode, preserve=True)
         if fork:
             tab = self.tabs.open(tip, tab)
-        self.tabs.draft(tab, draft)
+        self.tabs.draft(tab, self._stamp(draft))
 
     async def release(self, draft: Json) -> None:
         handle = draft.get("review", {}).get("handle")
@@ -97,20 +176,32 @@ class Drafts:
             source={"kind": kind, "handle": review.get("handle")},
         )
 
+    async def refresh(self, tab: str, args: Json) -> None:
+        """Re-capture the open reviewed draft, keeping its identity and advancing its revision."""
+        prior = self.tabs.get(tab)["draft"]
+        if not prior or prior.get("source", {}).get("kind") not in ("import", "candidate"):
+            raise InvalidAction("This draft has no reviewed capture to refresh.")
+        _check(prior, args.get("draft_id"), args.get("revision"))
+        draft = dict(prior)
+        source = {"path": args["path"]} if args.get("path") else draft["prepare_source"]
+        await self.review(draft, source, draft["source"]["kind"])
+        # The service call awaited: a save or replacement may have landed meanwhile.
+        current = self.tabs.get(tab)["draft"]
+        if not current or current.get("draft_id") != prior["draft_id"] or current.get("revision") != prior["revision"]:
+            await self.release(draft)
+            raise InvalidAction(SUPERSEDED)
+        self.tabs.draft(tab, {**draft, "revision": prior["revision"] + 1})
+        await self.release(prior)
+
     async def prepare(self, tab: str, args: Json) -> None:
+        if args.get("draft_id") is not None or args.get("revision") is not None:
+            return await self.refresh(tab, args)
         view = self.tabs.get(tab)
         prior = view["draft"] or {}
         workspace = args.get("workspace")
-        if not workspace and prior and prior.get("source", {}).get("kind") in ("import", "candidate"):
-            draft = dict(prior)
-            source = {"path": args["path"]} if args.get("path") else draft["prepare_source"]
-            await self.review(draft, source, draft["source"]["kind"])
-            self.tabs.draft(tab, draft)
-            await self.release(prior)
-            return
         item = next((w for w in self.workspaces.views() if w["id"] == workspace), None)
         if workspace and not item:
-            raise ValueError("Workspace is unavailable.")
+            raise InvalidAction("Workspace is unavailable.")
         tip = item["parent"] if item else None
         draft = self.fresh(tip, "fix")
         if item:
@@ -120,28 +211,66 @@ class Drafts:
         await self.review(draft, {"path": args["path"]}, "candidate" if item else "import")
         if tip != view["tip"] or prior or view["pending"]:
             tab = self.tabs.open(tip, tab if tip else None)
-        self.tabs.draft(tab, draft)
+        self.tabs.draft(tab, self._stamp(draft))
 
-    async def edit(self, action: str, tab: str, args: Json) -> None:
+    async def edit(self, action: str, tab: str, args: Json) -> str | None:
+        """Apply a draft action. Returns the accepted change id for a submission, else None."""
         if action == "draft":
-            return await self.new(tab, args["kind"], args.get("change"))
+            await self.new(tab, args["kind"], args.get("change"))
+            return None
         if action in ("prepare", "refresh"):
-            return await self.prepare(tab, args)
+            await self.prepare(tab, args)
+            return None
         current = self.tabs.get(tab)["draft"]
         if not current:
-            raise ValueError("This draft is no longer open.")
+            raise InvalidAction("This draft is no longer open.")
         if action == "cancel":
+            _check(current, args.get("draft_id"), args.get("revision"))
             self.tabs.draft(tab, None)
             await self.release(current)
         elif action == "save":
             draft = args["draft"]
+            _check(current, draft.get("draft_id"), draft.get("revision"))
             if draft.get("review") != current.get("review"):
-                raise ValueError("The reviewed capture changed. Reopen this draft before editing.")
-            self.tabs.draft(tab, draft)
+                raise InvalidAction("The reviewed capture changed. Reopen this draft before editing.")
+            self.tabs.draft(tab, self._stamp(draft, current["draft_id"], current["revision"] + 1))
             if draft.get("workspace") and any(w["id"] == draft["workspace"] for w in self.workspaces.views()):
                 self.workspaces.rubric(draft["workspace"], draft["rubric"])
         elif action == "submit":
-            result = await self.client.change(self.project, {key: current[key] for key in REQUEST})
-            self.tabs.accepted(tab, result["id"])
+            return await self.submit(tab, current, args["draft"])
         else:
-            raise ValueError("Unknown action")
+            raise InvalidAction("Unknown action")
+        return None
+
+    async def submit(self, tab: str, current: Json, shown: Json) -> str:
+        """Approve exactly the stored draft the operator saw: same identity, revision and saved content."""
+        if not same(shown, current):
+            raise InvalidAction(SUPERSEDED)
+        if found := objections(current):
+            raise Refused(found)
+        request = {key: current[key] for key in REQUEST}
+        if isinstance(request["controls"], dict):
+            request["controls"] = wire_controls(request["controls"])
+        self.approving.add(tab)
+        try:
+            result = await self.client.change(self.project, request)
+            self.tabs.accepted(tab, result["id"])
+        finally:
+            self.approving.discard(tab)
+        return str(result["id"])
+
+    def agent_save(self, tab: str, edit: Json, draft_id: str | None, revision: int | None) -> None:
+        """Merge the agent's fields into the draft it was shown (`draft_id`/`revision` None: no stored draft)."""
+        if tab in self.approving:
+            raise InvalidAction("The operator is approving this draft. Do not change it.")
+        view = self.tabs.get(tab)
+        if view["pending"]:
+            raise InvalidAction("A submitted change is pending.")
+        current = view["draft"]
+        if current is None:
+            if draft_id is not None or revision is not None:
+                raise InvalidAction(SUPERSEDED)
+            self.tabs.draft(tab, self._stamp({**self.fresh(view["tip"]), **edit}))
+            return
+        _check(current, draft_id, revision)
+        self.tabs.draft(tab, self._stamp({**current, **edit}, current["draft_id"], current["revision"] + 1))
