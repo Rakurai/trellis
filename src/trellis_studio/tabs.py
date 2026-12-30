@@ -5,13 +5,13 @@ state directory (thread id and branch are both the tab id). A tab opened from an
 records through a `ParentLink`, so closing a tab never deletes its thread files: a child may still read them.
 """
 
-import contextlib
 import json
 import logging
 import uuid
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from pydantic import BaseModel, ConfigDict, StrictInt
 
 from trellis_studio.atomic_file import write_bytes_atomically, write_json_atomically
 from trellis_studio.errors import ErrorKind, StudioError
@@ -19,15 +19,53 @@ from trellis_studio.thread import (
     ParentLink,
     PrefixUnreadable,
     new_record,
+    conversation_count,
     record_in,
-    shared_count,
 )
 
 logger = logging.getLogger("trellis_studio")
 
 _FILE = "tabs.json"
-_FOREVER = datetime.max.replace(tzinfo=UTC)
 _TITLE = 60
+
+
+class IndexProblem(ValueError):
+    """A stored index (tabs or workspaces) exists but cannot be read as valid. It is never replaced or rewritten.
+
+    The message names the file and says how to recover; it carries no parser text."""
+
+    def __init__(self, path: Path, what: str) -> None:
+        super().__init__(
+            f"The {what} file {path} cannot be read or is not valid, so Studio will not change it. "
+            "Correct it, or move it aside to start with none; its contents are untouched."
+        )
+        self.path = path
+
+
+class _Record(BaseModel):
+    """What a stored tab record must hold. Unknown keys are allowed and kept: the raw dicts are what is saved."""
+
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    id: str
+    title: str
+    tip: str | None
+    pending: str | None
+    draft: dict[str, Any] | None
+    parent_tab: str | None
+    parent: str | None
+    attempt: dict[str, Any] | None
+    offsets: dict[str, StrictInt]
+    outcome: str | None = None
+
+
+class _Index(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    active: str
+    tabs: list[_Record]
+    closed: list[_Record]
+    parents: dict[str, str | None] = {}
 
 
 def _blank(tab: str, tip: str | None, parent_tab: str | None) -> dict[str, Any]:
@@ -40,6 +78,7 @@ def _blank(tab: str, tip: str | None, parent_tab: str | None) -> dict[str, Any]:
         "parent_tab": parent_tab,
         "parent": tip,
         "attempt": None,
+        "outcome": None,
         "offsets": {},
     }
 
@@ -65,6 +104,7 @@ class Tabs:
         self._open: list[dict[str, Any]] = []
         self._closed: list[dict[str, Any]] = []
         self._active = ""
+        self._parents: dict[str, str | None] = {}
         self._load()
         if not self._open:
             self._active = self._create(None, None)
@@ -94,7 +134,8 @@ class Tabs:
 
         Without `parent_tab`, a tab already open on `tip` is selected, else a closed one is restored. With it, a new
         tab is made whose conversation starts as the parent's up to where the parent adopted `tip` (all of it when
-        `tip` is None or is the parent's current tip), so an earlier card splits earlier."""
+        `tip` is None or is the parent's current tip), so an earlier card splits earlier. When the parent never adopted
+        `tip` itself (Apply of an ancestor), the nearest known ancestor of `tip` that it did adopt sets the split."""
         if parent_tab is None and tip is not None:
             for tab in self._open:
                 if tab["tip"] == tip or tab["pending"] == tip:
@@ -148,7 +189,8 @@ class Tabs:
         A pending change is adopted once it has an artifact or has ended, including a failure with no artifact.
         A tip the reader no longer shows stays, with its last usable parent, so it can still be inspected."""
         by_id = {c["id"]: c for c in changes}
-        before = json.dumps([self._open, self._closed], sort_keys=True)
+        before = self._dump()
+        self._parents.update({c["id"]: c.get("parent") for c in changes})
         for record in self._open:
             pending = by_id.get(record["pending"])
             if pending is not None and (pending.get("artifact") or pending.get("outcome") is not None):
@@ -163,7 +205,9 @@ class Tabs:
                         "missing": True,
                         "parent": record["parent"],
                     }
+                record["outcome"] = None
                 continue
+            record["outcome"] = tip.get("outcome")
             record["title"] = _title(tip)
             usable = self._usable(tip, by_id)
             if usable is not None or tip.get("eligible"):
@@ -179,7 +223,7 @@ class Tabs:
                     "parent": record["parent"],
                 }
             )
-        if json.dumps([self._open, self._closed], sort_keys=True) != before:
+        if self._dump() != before:
             self._save()
 
     @staticmethod
@@ -206,6 +250,7 @@ class Tabs:
             "parent_tab": record["parent_tab"],
             "parent": record["parent"],
             "attempt": record["attempt"],
+            "outcome": record.get("outcome"),
         }
 
     def _find(self, tab: str) -> dict[str, Any]:
@@ -220,10 +265,7 @@ class Tabs:
         parent = next((t for t in self._open if t["id"] == parent_tab), None)
         link: ParentLink | None = None
         if parent is not None:
-            if tip is None or tip == parent["tip"] or tip == parent["pending"]:
-                count = self._count(parent["id"])
-            else:
-                count = parent["offsets"].get(tip, 0)
+            count = self._shared(parent, tip)
             if count:
                 record["offsets"] = {key: n for key, n in parent["offsets"].items() if n <= count}
                 if tip:
@@ -243,10 +285,29 @@ class Tabs:
         self._save()
         return tab
 
+    def _shared(self, parent: dict[str, Any], tip: str | None) -> int | None:
+        """How many records of `parent`'s conversation a tab on `tip` shares: all of it for the parent's own tip or
+        no tip, else as many as the parent had when it adopted the nearest known ancestor of `tip`, or none."""
+        if tip is None:
+            return self._count(parent["id"])
+        seen: set[str] = set()
+        current: str | None = tip
+        while current is not None and current not in seen:
+            if current in (parent["tip"], parent["pending"]):
+                return self._count(parent["id"])
+            if current in parent["offsets"]:
+                return int(parent["offsets"][current])
+            seen.add(current)
+            current = self._parents.get(current)
+        return 0
+
+    def _dump(self) -> str:
+        return json.dumps([self._open, self._closed, self._parents], sort_keys=True)
+
     def _count(self, tab: str) -> int | None:
         """How many records the tab's conversation has now, or None if it cannot be read."""
         try:
-            return shared_count(self._root, tab, _FOREVER)
+            return conversation_count(self._root, tab)
         except PrefixUnreadable:
             return None
 
@@ -260,18 +321,26 @@ class Tabs:
             logger.warning("Could not update the thread record of tab %s", tab)
 
     def _load(self) -> None:
+        """Read the index. A missing file means no tabs yet; an unreadable or invalid one is never touched and
+        refuses to open with `IndexProblem`."""
         path = self._state / _FILE
         try:
-            data = json.loads(path.read_bytes())
-            self._open, self._closed, self._active = list(data["tabs"]), list(data["closed"]), str(data["active"])
+            raw = path.read_bytes()
         except FileNotFoundError:
             return
-        except (OSError, ValueError, KeyError, TypeError):
-            logger.warning("The tab file %s is unreadable; starting with no tabs", path)
-            with contextlib.suppress(OSError):
-                path.replace(path.with_name(_FILE + ".bad"))
-            self._open, self._closed, self._active = [], [], ""
+        except OSError:
+            raise IndexProblem(path, "tab index") from None
+        try:
+            index = _Index.model_validate_json(raw)
+            data = json.loads(raw)
+        except ValueError:  # pydantic's ValidationError is one
+            raise IndexProblem(path, "tab index") from None
+        ids = [t.id for t in index.tabs + index.closed]
+        if len(ids) != len(set(ids)):
+            raise IndexProblem(path, "tab index")
+        self._open, self._closed = list(data["tabs"]), list(data["closed"])
+        self._active, self._parents = index.active, dict(index.parents)
 
     def _save(self) -> None:
-        data = {"active": self._active, "tabs": self._open, "closed": self._closed}
+        data = {"active": self._active, "tabs": self._open, "closed": self._closed, "parents": self._parents}
         write_bytes_atomically(self._state / _FILE, (json.dumps(data) + "\n").encode())
