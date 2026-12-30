@@ -7,24 +7,73 @@ import { type Schema, type Change, type Json, type StudioState, type Tab, type U
 vi.mock("./studio", async (original) => ({ ...(await original<typeof import("./studio")>()), upload: vi.fn() }));
 
 const change = (id: string, question: string): Change => ({
-  id, parent: null, runs: [], observations: [], combined: [], eligible: true,
-  rubric: { questions: [{ id: question, text: question, type: "boolean", scope:"sample", method:"judge" }], summaries: [] },
-  submission: {kind:"instruction",context:""},artifact_present:true,queued:false,interrupted:false,references:[],adapter:{name:"example",revision:"1"},phase:"ready",accepted_at:"t", effective_controls: {},
+  id,
+  parent: null,
+  runs: [],
+  observations: [],
+  combined: [],
+  eligible: true,
+  rubric: {
+    questions: [{ id: question, text: question, type: "boolean", scope: "sample", method: "judge" }],
+    summaries: [],
+  },
+  submission: { kind: "instruction", context: "" },
+  artifact_present: true,
+  queued: false,
+  interrupted: false,
+  references: [],
+  adapter: { name: "example", revision: "1" },
+  phase: "ready",
+  accepted_at: "t",
+  effective_controls: {},
 });
 const report = (id: string, changeId: string, conditions: Schema["Mandate"]["conditions"]): Schema["Report"] => ({
-  id,phase:"ready",accepted_at:"t", ended_at: "t", mandate: { context:"",samples:1,scope:"example",max_tries:1,goal: `goal ${id}`, conditions }, tries: [{ number: 1,prescription:"",reason:"", started_at:"t",change: changeId, outcome: "completed" }],
+  id,
+  phase: "ready",
+  accepted_at: "t",
+  ended_at: "t",
+  mandate: { context: "", samples: 1, scope: "example", max_tries: 1, goal: `goal ${id}`, conditions },
+  tries: [{ number: 1, prescription: "", reason: "", started_at: "t", change: changeId, outcome: "completed" }],
 });
 const donorCondition = { type: "interpretive", text: "donor condition", reference: null } as const;
 
 function setup(dismissed: string[], optimus: Json = {}) {
   const act = vi.fn().mockResolvedValue(undefined);
-  const tab: Tab = { external: false, id: "t1", title: "T", tip: "c1", basis:"c1", pending: null, draft: null, replying: false };
+  const tab: Tab = {
+    external: false,
+    id: "t1",
+    title: "T",
+    tip: "c1",
+    basis: "c1",
+    pending: null,
+    draft: null,
+    replying: false,
+  };
   const records = [report("r1", "c1", []), report("r2", "c2", [donorCondition]), report("r3", "c3", [])];
   const state: StudioState = {
-    project: null, suggested_directory: "", adapters: [], description: { measurements: [] }, limits: {}, service: true, agent: true,
-    errors: [], tabs: [tab], active: "t1", activity: [], workspaces: [],
+    project: null,
+    suggested_directory: "",
+    adapters: [],
+    description: { measurements: [] },
+    limits: {},
+    service: true,
+    agent: true,
+    errors: [],
+    tabs: [tab],
+    active: "t1",
+    activity: [],
+    workspaces: [],
     changes: [change("c1", "a"), change("c2", "b"), change("c3", "c")],
-    optimus: { description: { defaults: {} }, list: records.map(({ id }) => ({ id,goal:id })), records, activity: [], dismissed, stale: false, error: null, ...optimus },
+    optimus: {
+      description: { defaults: {} },
+      list: records.map(({ id }) => ({ id, goal: id })),
+      records,
+      activity: [],
+      dismissed,
+      stale: false,
+      error: null,
+      ...optimus,
+    },
   };
   render(<Experiments saveDraft={vi.fn()} state={state} act={act} busy={false} tab={tab} />);
   return { act, user: userEvent.setup() };
@@ -94,23 +143,43 @@ function card(g: Schema["ExplorationGroup"], optimus: StudioState["optimus"] = n
   const onJump = vi.fn();
   const tab: Tab = { external: false, id: "t1", title: "T", tip: "c1", pending: null, draft: null, replying: false };
   const state: StudioState = {
-    project: null, suggested_directory: "", adapters: [], description: { measurements: [] }, limits: {}, service: true, agent: true,
-    errors: [], tabs: [tab], active: "t1", activity: [], workspaces: [],
-    changes: [change("c1", "a"), { ...change("c2", "b"), outcome: "completed" }, { ...change("c3", "c"), outcome: "completed" }], optimus,
+    project: null,
+    suggested_directory: "",
+    adapters: [],
+    description: { measurements: [] },
+    limits: {},
+    service: true,
+    agent: true,
+    errors: [],
+    tabs: [tab],
+    active: "t1",
+    activity: [],
+    workspaces: [],
+    changes: [
+      change("c1", "a"),
+      { ...change("c2", "b"), outcome: "completed" },
+      { ...change("c3", "c"), outcome: "completed" },
+    ],
+    optimus,
   };
-  render(<ExplorationCard saveDraft={vi.fn()} state={state} act={act} busy={busy} tab={tab} group={g} onJump={onJump} />);
+  render(
+    <ExplorationCard saveDraft={vi.fn()} state={state} act={act} busy={busy} tab={tab} group={g} onJump={onJump} />,
+  );
   return { act, onJump, user: userEvent.setup() };
 }
 
 it("lists persisted tries oldest first and adopts under the group's search id without Optimus", async () => {
   const { act, user } = card(group());
-  expect(Array.from(document.querySelectorAll('[id^="change-"]')).map((each) => each.id)).toEqual(["change-c2", "change-c3"]);
+  expect(Array.from(document.querySelectorAll('[id^="change-"]')).map((each) => each.id)).toEqual([
+    "change-c2",
+    "change-c3",
+  ]);
   await user.click(screen.getByRole("button", { name: "Adopt try 1" }));
   expect(act).toHaveBeenCalledWith("adopt", { id: "r1", tab: "t1", change: "c2" });
 });
 
 it("locates an adopted linked result without duplicating its card on the exploration branch", async () => {
-  const { user, onJump } = card(group({ adopted: "c2", tries: [{ number: 1, change: "c2", linked:true }] }));
+  const { user, onJump } = card(group({ adopted: "c2", tries: [{ number: 1, change: "c2", linked: true }] }));
   expect(document.getElementById("change-c2")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Locate try 1" }));
   expect(onJump).toHaveBeenCalledWith("c2");
@@ -144,7 +213,15 @@ it("dismisses an undecided ended search under the group's search id", async () =
 });
 
 it("lets Stop work while another action is busy", async () => {
-  const optimus = { description: {}, list: [], records: [], activity: [{ id: "r1", phase: "waiting", state: "running" }], dismissed: [], stale: false, error: null } as StudioState["optimus"];
+  const optimus = {
+    description: {},
+    list: [],
+    records: [],
+    activity: [{ id: "r1", phase: "waiting", state: "running" }],
+    dismissed: [],
+    stale: false,
+    error: null,
+  } as StudioState["optimus"];
   const { act, user } = card(group(), optimus, true);
   await user.click(screen.getByRole("button", { name: "Stop" }));
   expect(act).toHaveBeenCalledWith("stop_search", { id: "r1" });
@@ -157,11 +234,38 @@ it("shows stale Optimus data with its error beside the launcher", () => {
 
 it("blocks continuing a branch that has a draft but allows branching from scratch", async () => {
   const act = vi.fn().mockResolvedValue(undefined);
-  const tab: Tab = { external: false, id: "t1", title: "T", tip: "c1", pending: null, draft: { draft_id: "d", revision: 1 } as Tab["draft"], replying: false };
+  const tab: Tab = {
+    external: false,
+    id: "t1",
+    title: "T",
+    tip: "c1",
+    pending: null,
+    draft: { draft_id: "d", revision: 1 } as Tab["draft"],
+    replying: false,
+  };
   const state: StudioState = {
-    project: null, suggested_directory: "", adapters: [], description: { measurements: [] }, limits: {}, service: true, agent: true,
-    errors: [], tabs: [tab], active: "t1", activity: [], workspaces: [], changes: [change("c1", "a")],
-    optimus: { description: { defaults: {} }, list: [], records: [], activity: [], dismissed: [], stale: false, error: null },
+    project: null,
+    suggested_directory: "",
+    adapters: [],
+    description: { measurements: [] },
+    limits: {},
+    service: true,
+    agent: true,
+    errors: [],
+    tabs: [tab],
+    active: "t1",
+    activity: [],
+    workspaces: [],
+    changes: [change("c1", "a")],
+    optimus: {
+      description: { defaults: {} },
+      list: [],
+      records: [],
+      activity: [],
+      dismissed: [],
+      stale: false,
+      error: null,
+    },
   };
   render(<Experiments saveDraft={vi.fn()} state={state} act={act} busy={false} tab={tab} />);
   const user = userEvent.setup();
@@ -169,15 +273,29 @@ it("blocks continuing a branch that has a draft but allows branching from scratc
   expect(screen.getByRole("button", { name: "Start exploration" })).toBeDisabled();
   await choose(user, "Start", "From scratch");
   await user.click(screen.getByRole("button", { name: "Start exploration" }));
-  expect(act).toHaveBeenCalledWith("explore", expect.objectContaining({ tab: "t1", mandate: expect.objectContaining({ start: null }) }));
+  expect(act).toHaveBeenCalledWith(
+    "explore",
+    expect.objectContaining({ tab: "t1", mandate: expect.objectContaining({ start: null }) }),
+  );
 });
 
-const stored: Upload = { name: "n.png", path: ".trellis/attachments/1/n.png", id: "1", media_type: "image/png", size: 1 };
+const stored: Upload = {
+  name: "n.png",
+  path: ".trellis/attachments/1/n.png",
+  id: "1",
+  media_type: "image/png",
+  size: 1,
+};
 
 /** Adds an input named img to the construction inputs and starts an upload that the returned function completes. */
 async function startUpload(user: ReturnType<typeof userEvent.setup>) {
   let finish: (value: Upload) => void = () => {};
-  vi.mocked(upload).mockImplementationOnce(() => new Promise<Upload>((resolve) => { finish = resolve; }));
+  vi.mocked(upload).mockImplementationOnce(
+    () =>
+      new Promise<Upload>((resolve) => {
+        finish = resolve;
+      }),
+  );
   const section = screen.getByRole("region", { name: "Construction inputs" });
   await user.type(within(section).getByRole("textbox", { name: "Input name" }), "img");
   await user.click(within(section).getByRole("button", { name: "Add input" }));
@@ -192,8 +310,7 @@ it("ignores an upload that finishes after the mandate basis changed", async () =
   const { act, user } = setup([]);
   await openForm(user);
   const finish = await startUpload(user);
-  await choose(user, "Donor", "c2");
-  await user.click(screen.getByRole("button", { name: "Use donor" }));
+  await choose(user, "Start", "c2");
   await finish();
   await user.click(screen.getByRole("button", { name: "Start exploration" }));
   expect(act.mock.calls[0]?.[1].mandate.inputs).toEqual({});
@@ -208,26 +325,60 @@ it("keeps an upload that finishes while the basis is unchanged", async () => {
   expect(act.mock.calls[0]?.[1].mandate.inputs).toEqual({ img: { location: "project", path: stored.path } });
 });
 
-it("keeps a just accepted group read-only when no activity snapshot has arrived",()=>{
-  card(group({finished:false}));
-  expect(screen.queryByRole("button",{name:"Dismiss"})).toBeNull();
-  expect(screen.queryByRole("button",{name:/Adopt try/})).toBeNull();
+it("keeps a just accepted group read-only when no activity snapshot has arrived", () => {
+  card(group({ finished: false }));
+  expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Adopt try/ })).toBeNull();
   expect(screen.getByText("Awaiting completion")).toBeInTheDocument();
 });
 
 function protectedSetup(tab: Partial<Tab>, effective?: Change["rubric"], warning?: string) {
   const act = vi.fn().mockResolvedValue(undefined);
-  const full: Tab = { external: false, id: "t1", title: "T", tip: "c1", pending: null, draft: null, replying: false, ...tab };
-  const c1 = { ...change("c1", "a"), evaluation: effective ? { effective, observations: [], subjects: [], warning } : null };
+  const full: Tab = {
+    external: false,
+    id: "t1",
+    title: "T",
+    tip: "c1",
+    pending: null,
+    draft: null,
+    replying: false,
+    ...tab,
+  };
+  const c1 = {
+    ...change("c1", "a"),
+    evaluation: effective ? { effective, observations: [], subjects: [], warning } : null,
+  };
   const state: StudioState = {
-    project: null, suggested_directory: "", adapters: [], description: { measurements: [] }, limits: {}, service: true, agent: true,
-    errors: [], tabs: [full], active: "t1", activity: [], workspaces: [], changes: [c1],
-    optimus: { description: { defaults: {} }, list: [], records: [], activity: [], dismissed: [], stale: false, error: null },
+    project: null,
+    suggested_directory: "",
+    adapters: [],
+    description: { measurements: [] },
+    limits: {},
+    service: true,
+    agent: true,
+    errors: [],
+    tabs: [full],
+    active: "t1",
+    activity: [],
+    workspaces: [],
+    changes: [c1],
+    optimus: {
+      description: { defaults: {} },
+      list: [],
+      records: [],
+      activity: [],
+      dismissed: [],
+      stale: false,
+      error: null,
+    },
   };
   render(<Experiments saveDraft={vi.fn()} state={state} act={act} busy={false} tab={full} />);
   return { act, user: userEvent.setup() };
 }
-const extended:Schema["Rubric"] = { questions: [{ id: "x", text: "x", type: "boolean", scope: "sample", method: "judge" }], summaries: [] };
+const extended: Schema["Rubric"] = {
+  questions: [{ id: "x", text: "x", type: "boolean", scope: "sample", method: "judge" }],
+  summaries: [],
+};
 
 it("protects the effective criteria when continuing a branch and offers a new branch from the start", async () => {
   const { act, user } = protectedSetup({}, extended);
@@ -250,4 +401,65 @@ it("blocks exploring from a change whose evaluation carries a warning", async ()
   await openForm(user);
   expect(screen.getByText(/Extension record missing/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Start exploration" })).toBeDisabled();
+});
+
+it("copies a closed mandate into an independent request and keeps exact settings when editing a budget", async () => {
+  const saved = report("r1", "c2", [donorCondition]);
+  const initial: Schema["Mandate"] = {
+    ...saved.mandate,
+    start: "c3",
+    donor: "c1",
+    references: ["c2"],
+    first_idea: "Try sky",
+    seconds: 90,
+    work_limits: { seconds: 17 },
+    controls: { randomness: [{ path: "/seed", policy: "fixed", start: "9223372036854776526" }] },
+    inputs: { photo: { location: "external", path: "/original.png" } },
+    execution_inputs: {},
+    rubric: { questions: [], summaries: [] },
+    objective: null,
+  };
+  saved.mandate = initial;
+  const { act, user } = card(group(), {
+    description: { defaults: { work_limits: { seconds: 60 } } },
+    list: [],
+    records: [saved],
+    activity: [],
+    dismissed: [],
+    stale: false,
+    error: null,
+  });
+  await user.click(screen.getByRole("button", { name: "New exploration from these settings" }));
+  expect(screen.getByLabelText("Goal")).toHaveValue(initial.goal);
+  fireEvent.change(screen.getByLabelText("Tries"), { target: { value: "9" } });
+  await user.click(screen.getByRole("button", { name: "Start exploration" }));
+  expect(act).toHaveBeenCalledWith("explore", { tab: "t1", mandate: { ...initial, max_tries: 9 } });
+  expect(saved.mandate.max_tries).toBe(1);
+});
+
+it("requires an explicit choice when reusing an interrupted search with a changed inherited definition", async () => {
+  const saved = report("r1", "c2", []);
+  saved.phase = "interrupted";
+  saved.ended_at = null;
+  saved.active = ["stale-operation"];
+  saved.mandate.start = "c1";
+  const prior = { id: "a", text: "Older text", type: "boolean", scope: "sample", method: "judge" } as const;
+  saved.mandate.rubric = { questions: [prior], summaries: [] };
+  const { act, user } = card(group(), {
+    description: { defaults: {} },
+    list: [],
+    records: [saved],
+    activity: [],
+    dismissed: [],
+    stale: false,
+    error: null,
+  });
+  expect(screen.queryByText("Pending work: stale-operation")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "New exploration from these settings" }));
+  const submit = screen.getByRole("button", { name: "Start exploration" });
+  expect(submit).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Use current inherited checks" }));
+  await user.click(submit);
+  expect(act.mock.calls[0]?.[1].mandate.rubric.questions).toEqual([{ ...prior, text: "a" }]);
+  expect(saved.mandate.rubric.questions).toEqual([prior]);
 });
