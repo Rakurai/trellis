@@ -18,7 +18,7 @@ const donorCondition = { type: "interpretive", text: "donor condition", referenc
 
 function setup(dismissed: string[], optimus: Json = {}) {
   const act = vi.fn().mockResolvedValue(undefined);
-  const tab: Tab = { external: false, id: "t1", title: "T", tip: "c1", pending: null, draft: null, replying: false };
+  const tab: Tab = { external: false, id: "t1", title: "T", tip: "c1", basis:"c1", pending: null, draft: null, replying: false };
   const records = [report("r1", "c1", []), report("r2", "c2", [donorCondition]), report("r3", "c3", [])];
   const state: StudioState = {
     project: null, suggested_directory: "", adapters: [], description: { measurements: [] }, limits: {}, service: true, agent: true,
@@ -213,4 +213,41 @@ it("keeps a just accepted group read-only when no activity snapshot has arrived"
   expect(screen.queryByRole("button",{name:"Dismiss"})).toBeNull();
   expect(screen.queryByRole("button",{name:/Adopt try/})).toBeNull();
   expect(screen.getByText("Awaiting completion")).toBeInTheDocument();
+});
+
+function protectedSetup(tab: Partial<Tab>, effective?: Change["rubric"], warning?: string) {
+  const act = vi.fn().mockResolvedValue(undefined);
+  const full: Tab = { external: false, id: "t1", title: "T", tip: "c1", pending: null, draft: null, replying: false, ...tab };
+  const c1 = { ...change("c1", "a"), evaluation: effective ? { effective, observations: [], subjects: [], warning } : null };
+  const state: StudioState = {
+    project: null, suggested_directory: "", adapters: [], description: { measurements: [] }, limits: {}, service: true, agent: true,
+    errors: [], tabs: [full], active: "t1", activity: [], workspaces: [], changes: [c1],
+    optimus: { description: { defaults: {} }, list: [], records: [], activity: [], dismissed: [], stale: false, error: null },
+  };
+  render(<Experiments saveDraft={vi.fn()} state={state} act={act} busy={false} tab={full} />);
+  return { act, user: userEvent.setup() };
+}
+const extended:Schema["Rubric"] = { questions: [{ id: "x", text: "x", type: "boolean", scope: "sample", method: "judge" }], summaries: [] };
+
+it("protects the effective criteria when continuing a branch and offers a new branch from the start", async () => {
+  const { act, user } = protectedSetup({}, extended);
+  await openForm(user);
+  expect(screen.getByText("Inherited · protected")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Remove question x" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "New branch from here" }));
+  expect(act).toHaveBeenCalledWith("open", { tip: "c1", from: "t1" });
+});
+
+it("leaves the criteria editable on an explicit empty split", async () => {
+  const { user } = protectedSetup({ basis: "c1" }, extended);
+  await openForm(user);
+  expect(screen.queryByText("Inherited · protected")).toBeNull();
+  expect(screen.queryByRole("button", { name: "New branch from here" })).toBeNull();
+});
+
+it("blocks exploring from a change whose evaluation carries a warning", async () => {
+  const { user } = protectedSetup({}, extended, "Extension record missing.");
+  await openForm(user);
+  expect(screen.getByText(/Extension record missing/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Start exploration" })).toBeDisabled();
 });

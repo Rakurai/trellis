@@ -3,6 +3,7 @@ import ExpandLess from "@mui/icons-material/ExpandLess";
 import { Alert, Box, Button, Chip, TextField, Typography } from "@mui/material";
 import { useState, type ReactNode } from "react";
 import { belongs, reading, stale, useFeed } from "./activity";
+import { AddEvaluations } from "./AddEvaluations";
 import { Comparison } from "./Comparison";
 import { changePictures } from "./pictureData";
 import { Diagnostics, RunEvidence, Summaries, PictureRow, Usage, outcomeColor, outcomeLabel, show, stable, summaryRows, when } from "./RunEvidence";
@@ -79,7 +80,7 @@ function Request({ change, parent, open }: { change: Change; parent: Change | un
   );
 }
 
-function Rubric({ rubric }: { rubric: Schema["Rubric"] | undefined }) {
+function Rubric({ rubric }: { rubric: Schema["DraftRubric"] | undefined }) {
   const questions = rubric?.questions ?? [];
   const summaries = rubric?.summaries ?? [];
   if (questions.length === 0 && summaries.length === 0) return <Typography sx={quiet}>No questions were asked.</Typography>;
@@ -98,7 +99,7 @@ function Rubric({ rubric }: { rubric: Schema["Rubric"] | undefined }) {
 }
 
 /** One change as an identifiable card. Compact shows what a reader scans for; detailed shows the whole record. */
-export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { change: Change; tab: Tab }) {
+export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: StudioProps & { change: Change; tab: Tab }) {
   const [detailed, setDetailed] = useState(false);
   const [expanded, setExpanded] = useState<boolean>();
   const pictures = changePictures(change);
@@ -209,7 +210,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
         </>
       )}
       {completed && change.eligible && (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, ml: "auto" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, ml: "auto", flexWrap:"wrap" }}>
           <TextField
             size="small"
             type="number"
@@ -220,9 +221,16 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
             slotProps={{ htmlInput: { min: 1, step: 1, "aria-label": "Execute count" } }}
             sx={{ width: 84 }}
           />
+          {change.evaluation && (
+            <Typography sx={quiet}>
+              {`Scores ${change.evaluation.effective.questions?.length ?? 0} questions · ${change.evaluation.effective.summaries?.length ?? 0} summaries`}
+            </Typography>
+          )}
           {typeof defaults.trellis_request_seconds === "number" && <Typography sx={quiet}>{defaults.trellis_request_seconds} s timeout</Typography>}
-          <Button size="small" variant="contained" disabled={busy || !validCount} onClick={() => perform("execute", { change: change.id, count: parsed })}>
-            Render again
+          {change.evaluation?.warning && <Alert severity="warning">{change.evaluation.warning}</Alert>}
+          {change.evaluation?.pending && <Typography>Review the first render under Add evaluations.</Typography>}
+          <Button size="small" variant="contained" disabled={busy || !validCount || Boolean(change.evaluation?.warning || change.evaluation?.pending)} onClick={() => perform("execute", { change: change.id, count: parsed })}>
+            {runs.length ? "Render again" : "Render"}
           </Button>
         </Box>
       )}
@@ -326,6 +334,12 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
               <Diagnostics items={diagnostics} />
             </Section>
           )}
+          {completed && change.evaluation && (
+            <Section key={stable([change.evaluation.effective,change.evaluation.observations,change.evaluation.pending])} title="Add evaluations" folded={!change.evaluation.pending}>
+              <AddEvaluations state={state} act={act} busy={busy} saveDraft={saveDraft} change={change} tab={tab} parent={parent}
+                idle={!tab.pending && !exploring && !activity && !change.queued} branch={() => void perform("open",{tip:change.id, from:tab.id})} />
+            </Section>
+          )}
           <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "start" }}>
             {(rows.length > 0 || parent) && (
               <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -370,7 +384,12 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
             )}
           </Section>
           <Section title="Rubric" folded>
+            <Typography sx={quiet}>At construction</Typography>
             <Rubric rubric={change.rubric} />
+            {change.evaluation && stable(change.evaluation.effective)!==stable(change.rubric) && <>
+              <Typography sx={quiet}>For future work</Typography>
+              <Rubric rubric={change.evaluation.effective}/>
+            </>}
           </Section>
           {(change.diff ?? []).length > 0 && (
             <Section title="Actual edit" folded count={change.diff?.length}>
@@ -403,7 +422,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
               <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                 {change.observations.map((observation) => (
                   <Typography key={observation.id} component="div" sx={line}>
-                    {`${observation.id} · ${outcomeLabel(observation)} · ${(observation.answers ?? []).length} answer(s) for ${(observation.subjects ?? []).length} subject(s)${observation.source_run ? ` · from run ${observation.source_run}` : " · requested separately"} · ${when(observation.accepted_at)}`}
+                    {`${observation.id} · ${outcomeLabel(observation)} · ${(observation.answers ?? []).length} answer(s) for ${(observation.subjects ?? []).length} subject(s)${observation.source_run ? ` · from run ${observation.source_run}` : change.evaluation?.observations.includes(observation.id) ? " · approved extension" : " · independent observation"} · ${when(observation.accepted_at)}`}
                     <Diagnostics items={observation.diagnostics} />
                     <Usage items={observation.usage} />
                   </Typography>

@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { Schema } from "./studio";
 import { RubricEditor, normalize } from "./RubricEditor";
 
-const questions = [{ id: "q", type: "boolean", scope: "output", method: "judge" }];
+const questions = [{ id: "q", text:"", type: "boolean", scope: "output", method: "judge" }];
 const summary = { id: "s", question: "q", operation: "fraction" };
 
 it("saves equals true immediately when a Boolean fraction is selected", () => {
@@ -53,4 +53,19 @@ it("removing a sibling statistic keeps the unscored output, reference and both p
   expect(screen.getByRole("img",{name:"Reference"})).toHaveAttribute("src","/api/file?path=ref.png");
   fireEvent.click(screen.getByRole("checkbox",{name:"Spread"}));
   expect(onChange).toHaveBeenCalledWith({questions:[statistics[0],judged],summaries:kept});
+});
+
+it("protects inherited questions and summaries, including unknown methods, yet allows additions", () => {
+  const unknown = { id: "u", text:"", type: "number", scope: "output", method: "mystery", measurement: "m" };
+  const inherited = { questions: [questions[0]!, unknown], summaries: [{ ...summary, operation: "count" }] };
+  const added = { id: "q2", type: "boolean", scope: "output", method: "judge" };
+  const onChange = vi.fn();
+  render(<RubricEditor rubric={{ questions: [...inherited.questions, added], summaries: inherited.summaries }} inherited={inherited}
+    disabled={false} errors={[]} onChange={onChange} />);
+  expect(screen.queryByRole("button", { name: "Remove question q" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove question u" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Remove summary s" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Remove question q2" })).toBeEnabled();
+  fireEvent.click(screen.getAllByRole("button", { name: "Add summary" })[0]!);
+  expect(onChange.mock.calls[0]?.[0].summaries.map((s: { id: string }) => s.id)).toEqual(["s", "s2"]);
 });

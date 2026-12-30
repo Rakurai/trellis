@@ -29,11 +29,15 @@ function Select({ label, value, onChange, options, disabled, width = 200 }: { la
 
 const describe = (change: Change): string => `${change.id}${str(asRecord(change.submission).summary) ? " · " + str(asRecord(change.submission).summary) : ""}`;
 
+/** The criteria later work inherits: the approved extensions when present, else the original rubric. */
+const rubricOf = (change: Change | undefined): Schema["DraftRubric"] =>
+  change?.evaluation?.effective ?? change?.rubric ?? { questions: [], summaries: [] };
+
 /** The basis fields a mandate copies from its starting change. */
 function basisOf(change: Change | undefined): Json {
   const submission = asRecord(change?.submission);
   return {
-    rubric: change?.rubric ?? { questions: [], summaries: [] },
+    rubric: rubricOf(change),
     inputs: submission.inputs ?? {},
     execution_inputs: asRecord(submission.execution).inputs ?? {},
     controls: asRecord(change?.effective_controls),
@@ -47,7 +51,7 @@ const ownedField = (field: string): boolean => OWNED.some((name) => field === na
 /** The criteria a change was explored under, from durable reports whether or not they are dismissed. */
 function criteria(change: Change, reports: Json[]): { rubric: Json; conditions: Json[] } {
   const report = reports.find((r) => list(r.tries).some((t) => t.change === change.id));
-  return { rubric: asRecord(change.rubric), conditions: list(asRecord(report?.mandate).conditions) };
+  return { rubric: asRecord(rubricOf(change)), conditions: list(asRecord(report?.mandate).conditions) };
 }
 const differ = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
 
@@ -88,6 +92,10 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
   const occupied = Boolean(tab.draft || tab.pending || tab.replying || (last && "search" in last && !last.adopted && !last.dismissed));
   const continuing = (start || null) === tab.tip;
   const blocked = continuing && occupied;
+  // A donor never relaxes protection on an ordinary continuation.
+  const emptySplit = tab.basis === start && !tab.external && !tab.entries?.length;
+  const protectedStart = Boolean(start) && continuing && !emptySplit && Boolean(rubricOf(startChange).questions?.length);
+  const warnings = [startChange, donorChange].flatMap((change) => (change?.evaluation?.warning ? [change.evaluation.warning] : []));
   const restart = (id: string, clearConditions: boolean) => {
     setBasis(basisOf(candidates.find((change) => change.id === id)));
     setResolvedFor(null);
@@ -172,6 +180,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
       {donorChange && startChange && conflict && (
         <Resolve
           key={pairKey}
+          protectRecipient={protectedStart}
           recipient={startChange}
           donor={donorChange}
           reports={records}
@@ -184,8 +193,16 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
           }}
         />
       )}
+      {warnings.map((warning) => <Alert key={warning} severity="warning">{warning} Correct this before exploring.</Alert>)}
       <Section title="Rubric" note="Questions and summaries the exploration scores each try with. Copied from the start.">
-        <RubricEditor key={pairKey} methods={state.description.methods} changes={state.changes} rubric={asRecord(basis.rubric)} project={project} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
+        {protectedStart && (
+          <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+            <Typography sx={quiet}>Inherited questions and summaries are protected here. You can add new ones.</Typography>
+            <Button size="small" color="inherit" variant="outlined" disabled={busy}
+              onClick={() => void act("open", { tip: start, from: tab.id }).then(onDone).catch(error=>setErrors(fieldsOf(error)))}>New branch from here</Button>
+          </Box>
+        )}
+        <RubricEditor key={pairKey} inherited={protectedStart ? rubricOf(startChange) : undefined} methods={state.description.methods} changes={state.changes} rubric={asRecord(basis.rubric)} project={project} disabled={busy} errors={errors} onChange={(rubric) => set({ rubric })} />
       </Section>
 
       <Section title="Objective and conditions" note="Conditions must all hold on the same completed try. No conditions means no verdict.">
@@ -244,7 +261,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
         </Box>
       )}
       <Box sx={{ display: "flex", gap: 1 }}>
-        <Button variant="contained" disabled={busy || blocked || unresolved || goal.trim() === "" || scope.trim() === "" || Boolean(donor && (!start || donor === start))} onClick={submit}>
+        <Button variant="contained" disabled={busy || blocked || unresolved || warnings.length > 0 || goal.trim() === "" || scope.trim() === "" || Boolean(donor && (!start || donor === start))} onClick={submit}>
           Start exploration
         </Button>
         {unresolved && <Typography sx={quiet}>Resolve the differing criteria first.</Typography>}
@@ -591,7 +608,7 @@ export function Experiments(props: Props) {
   );
 }
 
-function Resolve({ recipient, donor, reports, resolved, onResolve }: { recipient: Change; donor: Change; reports: Json[]; resolved: boolean; onResolve: (rubric: Json, conditions: Json[]) => void }) {
+function Resolve({ recipient, donor, reports, resolved, onResolve, protectRecipient }: { protectRecipient:boolean; recipient: Change; donor: Change; reports: Json[]; resolved: boolean; onResolve: (rubric: Json, conditions: Json[]) => void }) {
   const a = criteria(recipient, reports);
   const b = criteria(donor, reports);
   const keepBoth = () => {
@@ -613,17 +630,17 @@ function Resolve({ recipient, donor, reports, resolved, onResolve }: { recipient
     );
   };
   return (
-    <Section title="Resolve criteria" note="The recipient and donor were explored under different criteria. Choose which definitions to copy; the choice applies to this pair only. Edit or remove individual items below.">
+    <Section title="Resolve criteria" note="The recipient and donor were explored under different criteria. Choose which definitions to copy; the choice applies to this pair only. Open a new branch to replace protected recipient criteria.">
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 1 }}>
         {[a, b].map((entry, i) => (
           <Box key={i}>
-            <Button onClick={() => onResolve(entry.rubric, entry.conditions)}>Use {i ? "donor" : "recipient"}</Button>
+            <Button disabled={i === 1 && protectRecipient} onClick={() => onResolve(entry.rubric, entry.conditions)}>Use {i ? "donor" : "recipient"}</Button>
             <Box component="pre" sx={{ ...mono, maxHeight: 240, overflow: "auto" }}>{JSON.stringify(entry, null, 2)}</Box>
           </Box>
         ))}
       </Box>
       <Button onClick={keepBoth}>Keep both with distinct names</Button>
-      <Button onClick={() => onResolve({ questions: [], summaries: [] }, [])}>Drop both</Button>
+      <Button disabled={protectRecipient} onClick={() => onResolve({ questions: [], summaries: [] }, [])}>Drop both</Button>
       {resolved && <Typography sx={quiet}>Criteria resolved for this pair.</Typography>}
     </Section>
   );

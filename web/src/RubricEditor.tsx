@@ -8,6 +8,8 @@ import { quiet } from "./theme";
 type Props = {
   project?: string;
   rubric: Json; methods?: Method[]; changes?: Change[];
+  /** Questions and summaries that may be added to but never changed or removed. */
+  inherited?: Schema["DraftRubric"];
   disabled: boolean;
   onChange: (rubric: Json) => void;
   errors: FieldError[];
@@ -175,7 +177,10 @@ function ParameterField({ project, spec, value, changes, disabled, onChange }: {
 }
 
 /** Groups are derived anew on each render. The draft only ever contains flat questions and summaries. */
-export function RubricEditor({ project, methods = [], changes = [], rubric, disabled, onChange, errors, prefix = "rubric" }: Props) {
+export function RubricEditor({ project, methods = [], changes = [], rubric, inherited, disabled, onChange, errors, prefix = "rubric" }: Props) {
+  const ids = (items: unknown) => new Set(asList(items).map((item) => str(asRecord(item).id)));
+  const lockedQuestions = ids(inherited?.questions);
+  const lockedSummaries = ids(inherited?.summaries);
   const questions = asList(rubric.questions).map(asRecord);
   const summaries = asList(rubric.summaries).map(asRecord);
   const { groups, unknown } = groupsOf(methods, questions);
@@ -200,17 +205,19 @@ export function RubricEditor({ project, methods = [], changes = [], rubric, disa
     <Box key={str(q.id)} sx={{ ...column, pl: 2 }}>
       <Box sx={row}>
         <Typography sx={quiet}>{[q.id, q.scope, q.type, q.unit].filter(Boolean).join(" · ")}</Typography>
+        {lockedQuestions.has(str(q.id)) && <Typography sx={quiet}>Inherited · protected</Typography>}
         <Button size="small" disabled={disabled} onClick={() => emit(questions, [...summaries, {
           id: freshId("s", summaries.map(s => str(s.id))), question: q.id, operation: "count",
         }])}>Add summary</Button>
-        {removable && <Button disabled={disabled} onClick={() => remove(q)}>Remove question {str(q.id)}</Button>}
+        {removable && !lockedQuestions.has(str(q.id)) && <Button disabled={disabled} onClick={() => remove(q)}>Remove question {str(q.id)}</Button>}
       </Box>
       {summaries.filter(s => s.question === q.id).map(s => {
         const predicate = asRecord(s.predicate);
         const patch = (update: Json) => emit(questions, summaries.map(item => item === s ? { ...s, ...update } : item));
+        const fixed = disabled || lockedSummaries.has(str(s.id));
         return <Box key={str(s.id)} aria-label={`Summary ${str(s.id)}`} component="section" sx={row}>
-          <Typography sx={quiet}>{str(s.id)}</Typography>
-          <TextField select size="small" label="Operation" disabled={disabled} sx={{ width: 130 }} value={str(s.operation)}
+          <Typography sx={quiet}>{str(s.id)}{lockedSummaries.has(str(s.id)) && " · Inherited · protected"}</Typography>
+          <TextField select size="small" label="Operation" disabled={fixed} sx={{ width: 130 }} value={str(s.operation)}
             onChange={e => {
               const next: Json = { ...s, operation: e.target.value };
               delete next.predicate;
@@ -219,14 +226,14 @@ export function RubricEditor({ project, methods = [], changes = [], rubric, disa
             {operationsFor(q.type).map(op => <MenuItem key={op} value={op}>{op}</MenuItem>)}
           </TextField>
           {s.operation === "fraction" && <>
-            <TextField select size="small" label="Comparator" disabled={disabled} sx={{ width: 125 }}
+            <TextField select size="small" label="Comparator" disabled={fixed} sx={{ width: 125 }}
               value={str(predicate.op) || fractionDefault(q.type).op} onChange={e => patch({ predicate: { ...predicate, op: e.target.value } })}>
               {OPS.filter(([op]) => isNumeric(q.type) || op === "eq" || op === "ne").map(([value, label]) =>
                 <MenuItem key={value} value={value}>{label}</MenuItem>)}
             </TextField>
-            <Value type={q.type} value={predicate.value ?? fractionDefault(q.type).value} disabled={disabled} onChange={value => patch({ predicate: { ...predicate, value } })} />
+            <Value type={q.type} value={predicate.value ?? fractionDefault(q.type).value} disabled={fixed} onChange={value => patch({ predicate: { ...predicate, value } })} />
           </>}
-          <Button disabled={disabled} onClick={() => emit(questions, summaries.filter(item => item !== s))}>Remove summary {str(s.id)}</Button>
+          <Button disabled={fixed} onClick={() => emit(questions, summaries.filter(item => item !== s))}>Remove summary {str(s.id)}</Button>
         </Box>;
       })}
     </Box>
@@ -234,16 +241,18 @@ export function RubricEditor({ project, methods = [], changes = [], rubric, disa
   return <Box sx={{ ...column, gap: 2 }}>
     {groups.map(({ method, values, selected }) => {
       const members = [...selected.values()].flat();
+      const fixed = members.some((q) => lockedQuestions.has(str(q.id)));
       return <Box component="section" aria-label={title(method.name)} key={str(members[0]?.id)}
         sx={{ ...column, border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
         <Typography variant="subtitle2">{title(method.name)} · per {method.scope}</Typography>
         <Typography sx={quiet}>{method.description} · {method.evidence}</Typography>
-        {method.parameters.map(p => <ParameterField project={project} key={p.name} spec={p} value={values[p.name]} changes={changes} disabled={disabled}
+        {fixed && <Typography sx={quiet}>Inherited criteria are protected. Parameters stay fixed; outputs can be added.</Typography>}
+        {method.parameters.map(p => <ParameterField project={project} key={p.name} spec={p} value={values[p.name]} changes={changes} disabled={disabled || fixed}
           onChange={value => emit(questions.map(q => members.includes(q) ? applyParameters(q, { ...values, [p.name]: value }) : q), summaries)} />)}
         {method.outputs.map(output => {
           const matches = selected.get(output.id) ?? [];
           return <Box key={output.id}>
-            <FormControlLabel label={title(output.id)} control={<Checkbox disabled={disabled} checked={matches.length > 0}
+            <FormControlLabel label={title(output.id)} control={<Checkbox disabled={disabled || matches.some((q) => lockedQuestions.has(str(q.id)))} checked={matches.length > 0}
               onChange={() => matches.length ? emit(questions.filter(q => !matches.includes(q)), summaries) : add(method, output, values)} />} />
             {matches.map(q => renderQuestion(q, matches.length > 1))}
           </Box>;
