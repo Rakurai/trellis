@@ -34,6 +34,9 @@ class Edits(Arguments):
     """Set exact RFC 6902 JSON Patch operations against the parent workflow."""
 
     ops: list[Patch] = Field(min_length=1)
+    summary: str = Field(
+        pattern=r"\S", description="One short sentence saying what changes, for the change history."
+    )
 
 
 class Context(Arguments):
@@ -186,7 +189,10 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
             submission = Submission(
                 kind="edits", source={"edits": [op.model_dump(by_alias=True, exclude_unset=True) for op in args.ops]}
             )
-        return {"source": {"kind": submission.kind, **submission.source}}
+        patch: Json = {"source": {"kind": submission.kind, **submission.source}}
+        if isinstance(args, Edits):
+            patch["summary"] = args.summary
+        return patch
     if isinstance(args, Context):
         return {"context": "\n".join(filter(None, [draft.get("context"), args.add]))}
     if isinstance(args, Samples):

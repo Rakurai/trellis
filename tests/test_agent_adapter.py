@@ -290,15 +290,17 @@ def test_sdk_publishes_argument_types_and_preserves_semantic_refusals() -> None:
                 message = result.content[0]
                 assert message.type == "text" and message.text.startswith(prefix)
 
-            await refusal("draft_edits", {"ops": [{"op": "add", "path": "/item"}]}, "Fix:")
+            summary = "Copy the seed and clear the item."
+            await refusal("draft_edits", {"ops": [{"op": "add", "path": "/item"}], "summary": summary}, "Fix:")
             await refusal("draft_seed", {"path": "/seed", "policy": "increment"}, "Ask:")
             assert not edits
             patch = [
                 {"op": "copy", "from": "/seed", "path": "/number"},
                 {"op": "replace", "path": "/item", "value": None},
             ]
-            assert not (await client.call_tool("draft_edits", {"ops": patch})).is_error
-            assert edits == [{"source": {"kind": "edits", "edits": patch}}]
+            assert (await client.call_tool("draft_edits", {"ops": patch})).is_error
+            assert not (await client.call_tool("draft_edits", {"ops": patch, "summary": summary})).is_error
+            assert edits == [{"source": {"kind": "edits", "edits": patch}, "summary": summary}]
             draft = {**draft, "revision": 2}
             await refusal("draft_samples", {"count": 2}, "Stale:")
             assert len(edits) == 1
