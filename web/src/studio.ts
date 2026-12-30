@@ -34,7 +34,8 @@ const isApiFailure=(value:unknown):value is Schema["ApiFailure"]=>
   typeof value==="object"&&value!==null&&"errors" in value&&Array.isArray(value.errors)&&value.errors.every(isFieldError);
 /** The server's JSON on an error status; a proxy's or crash's non-JSON body is an unexpected fault. */
 function fail(body:unknown,status:number):never{
-  if(isApiFailure(body))throw new StudioFailure(body.errors);
+  if(isApiFailure(body)&&body.errors.length)throw new StudioFailure(body.errors);
+  if(body&&typeof body==="object"&&"detail" in body&&typeof body.detail==="string")throw new Error(body.detail);
   throw new Error(`The studio could not do that (HTTP ${status}).`);
 }
 function errorBody(text:string):unknown{
@@ -42,8 +43,7 @@ function errorBody(text:string):unknown{
 }
 /** The one typed decode boundary: exact-number text from the server, which the generated schema describes. */
 const decode=<T>(text:string):T=>parseExact(text,{largeIntegers:"state"}) as T;
-// Created per call so the origin and `fetch` in force at that moment are used.
-const api=()=>createClient<paths>({
+const api=createClient<paths>({
   baseUrl:globalThis.location.origin,
   fetch:request=>globalThis.fetch(request),
   bodySerializer:body=>stringifyExact(body),
@@ -54,13 +54,13 @@ function done<T>(result:{data?:string;error?:unknown;response:Response}):T{
   return decode<T>(result.data);
 }
 export async function getState(signal:AbortSignal){
-  return done<StudioState>(await api().GET("/api/state",{signal,parseAs:"text"}));
+  return done<StudioState>(await api.GET("/api/state",{signal,parseAs:"text"}));
 }
 export async function send<A extends ActionName>(project:string|undefined,action:A,args?:Args<A>){
   const target=action==="create"||action==="open_project"?{}:{project};
   // Spreading generic Args loses its correlation with the action discriminator.
   const body={...args,action,...target} as Action;
-  return done<Ack>(await api().POST("/api/action",{body,parseAs:"text"}));
+  return done<Ack>(await api.POST("/api/action",{body,parseAs:"text"}));
 }
 /** Upload a file into a project. The generated body type calls the file a string, so this posts the form natively. */
 export async function upload(file:File,project:string|undefined){
