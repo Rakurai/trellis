@@ -1121,11 +1121,16 @@
             "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
+          },
+          "project": {
+            "type": "string",
+            "title": "Project"
           }
         },
         "type": "object",
         "required": [
-          "file"
+          "file",
+          "project"
         ],
         "title": "Body_upload_api_upload_post"
       },

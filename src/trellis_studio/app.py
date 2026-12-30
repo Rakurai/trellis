@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, Form, HTTPException, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -271,10 +271,16 @@ def create_app(
             return await mutate(body.action, args)
 
     @app.post("/api/upload")
-    async def upload(file: UploadFile) -> Upload:
-        store = opened().attachments
-        item = await asyncio.to_thread(store.save, file.filename or "", await file.read())
-        return Upload.model_validate(dict(item.model_dump(), path=str(store.file(item.id))))
+    async def upload(file: UploadFile, project: str = Form()) -> Upload:
+        owner = opened(project)
+        content = await file.read()
+        async with mutations:
+            # A project can close and reopen while the multipart body is being read.
+            if opened(project) is not owner:
+                raise InvalidAction("The selected project changed. Choose the file again.")
+            item = await asyncio.to_thread(owner.attachments.save, file.filename or "", content)
+            path = owner.attachments.file(item.id)
+        return Upload.model_validate(dict(item.model_dump(), path=str(path)))
 
     @app.get("/api/file")
     def document(path: str) -> FileResponse:

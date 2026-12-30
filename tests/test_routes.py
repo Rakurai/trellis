@@ -193,7 +193,9 @@ def test_message_attachment_label_reads_uploaded_bytes_only(tmp_path: Path, monk
     app = create_app(home=tmp_path, project_path=tmp_path, agent=Agent(), settings=Settings(clo=""))
     with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 14567)) as client:
         state = client.get("/api/state").json()
-        uploaded = client.post("/api/upload", files={"file": ("sky.png", png, "image/png")}).json()
+        uploaded = client.post(
+            "/api/upload", data={"project": state["project"]["path"]}, files={"file": ("sky.png", png, "image/png")}
+        ).json()
         assert client.post(
             "/api/action",
             json={
@@ -288,3 +290,38 @@ def test_only_confirmed_interruption_releases_tab_without_replay(
     assert next(t["draft"]["parent"] for t in browser.get("/api/state").json()["tabs"] if t["id"] == tab) == "c"
     assert path.read_bytes() == original
     submit.assert_awaited_once()
+
+
+def test_switching_while_reading_an_upload_stores_no_bytes_in_either_project(
+    browser: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import asyncio
+
+    from starlette.datastructures import UploadFile
+
+    source = browser.get("/api/state").json()["project"]["path"]
+    destination = tmp_path / "another"
+    destination.mkdir()
+    (destination / "project.json").write_text('{"name":"another","adapter":"synthetic"}')
+    reading, resume = threading.Event(), threading.Event()
+    original = UploadFile.read
+
+    async def paused(file: UploadFile, size: int = -1) -> bytes:
+        reading.set()
+        assert await asyncio.to_thread(resume.wait, 5)
+        return await original(file, size)
+
+    monkeypatch.setattr(UploadFile, "read", paused)
+    files = {"file": ("input.png", b"\x00\xff\x01", "image/png")}
+    with ThreadPoolExecutor() as pool:
+        uploading = pool.submit(browser.post, "/api/upload", files=files, data={"project": source})
+        try:
+            assert reading.wait(3)
+            assert browser.post("/api/action", json={"action": "open_project", "path": str(destination)}).is_success
+        finally:
+            resume.set()
+        assert uploading.result().status_code == 422
+    assert browser.post("/api/upload", files=files, data={"project": source}).status_code == 422
+    assert browser.post("/api/upload", files=files).status_code == 422
+    for root in (tmp_path, destination):
+        assert not list((root / ".trellis" / "attachments").glob("*/*"))

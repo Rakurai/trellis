@@ -291,6 +291,8 @@ export interface components {
              * Format: binary
              */
             file: string;
+            /** Project */
+            project: string;
         };
         /** Cancel */
         Cancel: {
