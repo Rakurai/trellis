@@ -1,16 +1,9 @@
 import { Alert, Box, Button, Chip, CircularProgress, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { type FormEvent, useState } from "react";
 import type { StudioProps } from "./studio";
-import { mono, quiet, sectionLabel, viewportHeight } from "./theme";
+import { mono, quiet, viewportHeight } from "./theme";
 
 type Choice = "create" | "open";
-
-const SETTINGS = [
-  { key: "comfyui_url", label: "ComfyUI URL", placeholder: "http://127.0.0.1:8188" },
-  { key: "workflows_dir", label: "Workflows directory", placeholder: "Where ComfyUI saves workflows" },
-  { key: "input_dir", label: "Input directory", placeholder: "ComfyUI input folder" },
-  { key: "output_dir", label: "Output directory", placeholder: "ComfyUI output folder" },
-] as const;
 
 /** The last segment of a directory path: the name a new project starts with. */
 const lastSegment = (directory: string) => directory.split("/").filter(Boolean).at(-1) ?? "";
@@ -26,7 +19,6 @@ export function Chooser({ state, act, busy }: StudioProps) {
   const [directory, setDirectory] = useState(state.suggested_directory);
   const [typedName, setTypedName] = useState<string | null>(null);
   const [adapter, setAdapter] = useState<string | null>(null);
-  const [settings, setSettings] = useState<Record<string, string>>({});
   const [defaults, setDefaults] = useState<string | null>(null);
   const [failure, setFailure] = useState<ReturnType<typeof message> | null>(null);
   const [pending, setPending] = useState(false);
@@ -56,8 +48,7 @@ export function Chooser({ state, act, busy }: StudioProps) {
           setFailure({text:"Defaults must be a JSON object.",fields:[]});
           return;
         }
-        const given = Object.fromEntries(Object.entries(settings).filter(([, value]) => value.trim() !== ""));
-        await act("create", { path: directory, name, adapter: chosenAdapter, settings: given, defaults: {...parsed} });
+        await act("create", { path: directory, name, adapter: chosenAdapter, defaults: {...parsed} });
       }
     } catch (error) {
       setFailure(message(error));
@@ -122,22 +113,6 @@ export function Chooser({ state, act, busy }: StudioProps) {
                 </option>
               ))}
             </TextField>
-            <Typography sx={sectionLabel}>Settings</Typography>
-            {SETTINGS.map(({ key, label, placeholder }) => (
-              <TextField
-                key={key}
-                label={label}
-                placeholder={placeholder}
-                value={settings[key] ?? ""}
-                onChange={(event) => setSettings({ ...settings, [key]: event.target.value })}
-                disabled={working}
-                size="small"
-                fullWidth
-                error={fieldError(key) !== undefined}
-                helperText={fieldError(key)}
-                slotProps={{ htmlInput: { spellCheck: false } }}
-              />
-            ))}
             <TextField
               label="Defaults (JSON)"
               value={defaultsText}
@@ -156,7 +131,7 @@ export function Chooser({ state, act, busy }: StudioProps) {
                 Limits: {limits.map(([key, value]) => `${key} ${typeof value === "object" ? JSON.stringify(value) : String(value)}`).join(" · ")}
               </Typography>
             )}
-            <Typography sx={quiet}>The project starts empty. Import an existing workflow from the workspace afterwards.</Typography>
+            <Typography sx={quiet}>The project starts empty and gets its own ComfyUI, with its folders in the project. Import an existing workflow from the workspace afterwards.</Typography>
           </>
         )}
         {failure && (

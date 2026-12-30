@@ -1472,6 +1472,42 @@
         ],
         "title": "CombinedRow"
       },
+      "ComfyUIStatus": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "starting",
+              "ready",
+              "stopped"
+            ],
+            "title": "Status"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "url",
+          "message"
+        ],
+        "title": "ComfyUIStatus",
+        "description": "The project's own ComfyUI instance. `message` says how to recover a stopped one."
+      },
       "Companion": {
         "properties": {
           "role": {
@@ -1639,13 +1675,6 @@
           "adapter": {
             "type": "string",
             "title": "Adapter"
-          },
-          "settings": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "type": "object",
-            "title": "Settings"
           },
           "defaults": {
             "additionalProperties": {
@@ -5235,6 +5264,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Optimus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comfyui": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComfyUIStatus"
               },
               {
                 "type": "null"

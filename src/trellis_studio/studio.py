@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from filelock import FileLock
 from loam.client import Client, Refused
 from loam.reader import Reader
 
@@ -14,10 +13,13 @@ from trellis_studio.activity import Feed
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.attachments import Attachments
+from trellis_studio.comfyui import STUDIO_LOCK_SECONDS, ComfyUI, studio_lock
 from trellis_studio.drafts import Drafts, execution
 from trellis_studio.errors import InvalidAction
 from trellis_studio.evidence import evidence, file_paths
+from trellis_studio.library import Library
 from trellis_studio.searches import Searches
+from trellis_studio.settings import Settings
 from trellis_studio.tabs import IndexProblem, Tabs
 from trellis_studio.thread import Thread
 from trellis_studio.workspaces import Workspaces
@@ -26,18 +28,18 @@ Json = dict[str, Any]
 
 
 class Studio:
-    def __init__(self, path: Path, client: Client, agent: AgentRuntime | None, command: str = "clo") -> None:
+    def __init__(self, path: Path, client: Client, agent: AgentRuntime | None, settings: Settings) -> None:
         reader = Reader(path)
         self.root: Path = reader.root
         self.project = str(self.root)
         private = self.root / ".trellis"
         private.mkdir(exist_ok=True)
-        self.lock = FileLock(private / "studio.lock", thread_local=False)
-        self.lock.acquire(timeout=0)
+        self.lock = studio_lock(self.root)
+        self.lock.acquire(timeout=STUDIO_LOCK_SECONDS)
         self.feed = Feed()
         self.client = client
         self.agent = agent
-        self.searches = Searches(self.root, command)
+        self.searches = Searches(self.root, settings.clo)
         self.adapter = reader.project.adapter
         self.closed = False
         self.refresh_lock = asyncio.Lock()
@@ -49,6 +51,8 @@ class Studio:
         self.workspaces = Workspaces(self.root, reader.project.settings)
         self.attachments = Attachments(private / "attachments")
         self.drafts = Drafts(self.root, self.tabs, self.workspaces, client)
+        self.comfyui = ComfyUI(self.root, client, settings.comfyui)
+        self.library = Library(self.project, client)
         self.threads: dict[str, Thread] = {}
         self.snapshot: Json = {}
         self.allowed: set[str] = set()
@@ -99,6 +103,8 @@ class Studio:
         self.closed = True
         await self.feed.close()
         await self.searches.close()
+        await self.library.close()
+        await self.comfyui.close()
         for thread in self.threads.values():
             await thread.close()
         self.lock.release()
@@ -134,6 +140,15 @@ class Studio:
             thread = (await self.thread(active).view()).model_dump(mode="json")
             if self.closed or active != self.tabs.active:
                 raise InvalidAction("The active tab changed during refresh.")
+            state["comfyui"] = comfyui = await self.comfyui.view()
+            workflows = workspaces.workflows
+            if state["service"] and workflows and comfyui and comfyui["status"] == "ready":
+                self.library.refresh(workflows, changes)
+                if self.library.failed:
+                    state["errors"].append(
+                        f"{self.library.failed} workflow(s) could not be added to ComfyUI's list. "
+                        "Check that their nodes are installed. Studio will retry."
+                    )
             self.publish(state, project, changes, copies, thread)
 
     def publish(self, state: Json, project: Json, changes: list[Json], workspaces: list[Json], thread: Json) -> None:

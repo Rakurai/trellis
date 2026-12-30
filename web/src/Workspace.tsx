@@ -177,6 +177,13 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
             {problem}
           </Alert>
         )}
+        {state.comfyui && state.comfyui.status !== "ready" && (
+          <Alert severity={state.comfyui.status === "starting" ? "info" : "warning"} sx={{ m: 2, mb: 0 }}>
+            {state.comfyui.status === "starting"
+              ? "ComfyUI is starting. History and images are available. Wait before rendering or opening a workflow."
+              : `ComfyUI is not running. ${state.comfyui.message ?? ""}`}
+          </Alert>
+        )}
         {state.errors.map((error) => (
           <Alert key={error} severity="warning" sx={{ m: 2, mb: 0 }}>
             {error}

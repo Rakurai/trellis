@@ -41,14 +41,23 @@ class Workspaces:
         self.settings = settings
         self.record = self.project / ".trellis" / "workspaces.json"
 
-    def _directory(self, key: str, base: str | None = None) -> Path | None:
+    def _setting(self, key: str) -> Path | None:
         value = self.settings.get(key)
         if not isinstance(value, str) or not value:
             return None
         path = Path(value).expanduser()
-        if not path.is_absolute():
-            path = self.project / path
+        return path if path.is_absolute() else self.project / path
+
+    def _directory(self, key: str, base: str | None = None) -> Path | None:
+        path = self._setting(key)
+        if path is None:
+            return None
         return path / SUBDIRECTORY if base is None else path / SUBDIRECTORY / base
+
+    @property
+    def workflows(self) -> Path | None:
+        """The directory ComfyUI lists workflows from, when the project names one."""
+        return self._setting("workflows_dir")
 
     def _workflow(self, identifier: str) -> Path | None:
         directory = self._directory("workflows_dir")

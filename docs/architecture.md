@@ -39,6 +39,21 @@ same live data, retaining inspection as a fallback. Only reconnects, retained sa
 outcomes schedule extra evidence refreshes. Node readings update in place and elapsed time
 uses the browser clock. Optimus reports retain their separate refresh and presentation.
 
+## ComfyUI instances
+
+`comfyui.py` owns the lifecycle in [T8](PRD.md). On open, Studio points the project settings at `<project>/comfy` and
+a port between 8200 and 8699, then starts a detached keeper process. The keeper runs ComfyUI from the installation in
+TRELLIS_COMFYUI_DIR. It stops ComfyUI and exits when no Studio holds `.trellis/studio.lock`, the ComfyUI queue is empty,
+and neither Loam nor `clo` reports activity. An unclear answer counts as busy. `comfy/instance.lock` allows one keeper.
+
+Studio recognizes the instance by the user directory in `/system_stats`. ComfyUI creates a database only
+when its asset system is on, which is off by default. The path is passed explicitly, because ComfyUI would otherwise
+move the installation's shared database into the first project.
+
+`library.py` asks Loam for an editable copy of each ended change that has none yet, once ComfyUI is ready. Copies go to
+`<workflows_dir>/Changes/<number>-<summary>-<id>.json`. Failed conversions are retried every five minutes.
+Changes finished while Studio is closed appear at the next open.
+
 ## Local records
 
 The last-project pointer lives in `$TRELLIS_HOME/.trellis/last-loam-project.json`. TRELLIS_HOME defaults to the home directory.

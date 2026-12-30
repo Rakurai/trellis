@@ -407,6 +407,21 @@ export interface components {
             /** Newer Unavailable */
             newer_unavailable?: components["schemas"]["AnswerView"][];
         };
+        /**
+         * ComfyUIStatus
+         * @description The project's own ComfyUI instance. `message` says how to recover a stopped one.
+         */
+        ComfyUIStatus: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "starting" | "ready" | "stopped";
+            /** Url */
+            url: string;
+            /** Message */
+            message: string | null;
+        };
         /** Companion */
         Companion: {
             /** Role */
@@ -477,10 +492,6 @@ export interface components {
             name: string;
             /** Adapter */
             adapter: string;
-            /** Settings */
-            settings?: {
-                [key: string]: components["schemas"]["JsonValue"];
-            };
             /** Defaults */
             defaults?: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -1784,6 +1795,7 @@ export interface components {
             /** Errors */
             errors: string[];
             optimus?: components["schemas"]["Optimus"] | null;
+            comfyui?: components["schemas"]["ComfyUIStatus"] | null;
         };
         /** Subject */
         Subject: {

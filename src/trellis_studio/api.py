@@ -565,6 +565,14 @@ class Project(BaseModel):
     path: str
 
 
+class ComfyUIStatus(BaseModel):
+    """The project's own ComfyUI instance. `message` says how to recover a stopped one."""
+
+    status: Literal["starting", "ready", "stopped"]
+    url: str
+    message: str | None
+
+
 class StudioState(BaseModel):
     project: Project | None
     adapters: list[str]
@@ -580,6 +588,7 @@ class StudioState(BaseModel):
     service: bool
     errors: list[str]
     optimus: Optimus | None = None
+    comfyui: ComfyUIStatus | None = None
 
 
 # ---- actions ------------------------------------------------------------------------------------------------
@@ -604,7 +613,6 @@ class Create(Strict):
     path: str
     name: str
     adapter: str
-    settings: JsonObject = Field(default_factory=dict)
     defaults: JsonObject = Field(default_factory=dict)
 
 

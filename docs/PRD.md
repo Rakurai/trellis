@@ -48,6 +48,10 @@ Expand into a resizable panel with current operations and bounded chronological 
 
 Cards and the bar share live status. Label unavailable sources and their last known readings separately. Continue displaying other sources. On reconnect, refresh current work and available recent history. Closing or losing the display leaves accepted work running. Scope the bar to monitored work. Leave the separate exploration view in T6 unchanged.
 
+**T8 · Run the project's ComfyUI.** Every project has its own ComfyUI instance and port. Its user, input and output directories and its database are inside the project. Models and custom nodes stay shared. Creating a project sets this up without asking for an address or paths. Opening a project starts its instance or reuses the running one, and shows when it is starting, ready or stopped. History and images stay available meanwhile. After switching projects or closing Studio, the previous instance stops once its renders, Loam work and explorations have finished. The database is a ComfyUI cache. Trellis and Loam never read it.
+
+List each ended change that has a workflow in ComfyUI's own workflow browser as an inspection copy, including results from explorations and failed changes. Never overwrite or read back a copy. Editing one leaves the recorded change intact. Publish edits through a workspace (T4).
+
 ## Acceptance examples
 
 - Import a workflow with two seed controls. Set one to fixed and the other to increment alongside the rubric. Confirm that subsequent executions use the submitted settings.

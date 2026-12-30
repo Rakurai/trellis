@@ -26,6 +26,7 @@ from starlette.types import Receive, Scope, Send
 from trellis_studio.activity import Feed, Message
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.api import Ack, Action, ApiFailure, StudioState, Upload, field_path
+from trellis_studio.comfyui import project_settings
 from trellis_studio.drafts import wire_controls
 from trellis_studio.errors import InvalidAction, StudioError
 from trellis_studio.last_project import read_last_project, write_last_project
@@ -101,11 +102,12 @@ def create_app(
         nonlocal studio, problem, feed
         if studio and studio.root == path:
             return
-        new = await asyncio.to_thread(Studio, path, client, None if config.missing else agent, config.clo)
+        new = await asyncio.to_thread(Studio, path, client, None if config.missing else agent, config)
         old, studio = studio, new
         feed.disconnect_all()
         feed = new.feed
         feed.start(client, new.project)
+        new.comfyui.open()
         problem = ""
         if old:
             await old.close()
@@ -241,9 +243,10 @@ def create_app(
         if action in ("open_project", "create"):
             path = await asyncio.to_thread(lambda: Path(args["path"]).expanduser().resolve())
             if action == "create":
-                await client.create(
-                    str(path), args["name"], args["adapter"], args.get("settings", {}), args.get("defaults", {})
-                )
+                described = await client.describe(args["adapter"])
+                uses_comfyui = "comfyui_url" in described.get("settings", {})
+                own = await asyncio.to_thread(project_settings, path, {}) if uses_comfyui else {}
+                await client.create(str(path), args["name"], args["adapter"], own, args.get("defaults", {}))
             await switch(path)
         elif action == "close_project":
             previous = opened(args["project"])
