@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { belongs, reading, stale, stateOf, useFeed } from "./activity";
 import { Comparison } from "./Comparison";
 import { Diagnostics, RunEvidence, Summaries, Thumbnails, OutputFile, Usage, outcomeColor, outcomeLabel, show, stable, when } from "./RunEvidence";
-import { fileUrl, type Change, type Schema,type Act,type Json, type StudioProps, type Tab } from "./studio";
+import { fieldsOf, fileUrl, type Change, type Schema,type Act,type Json, type StudioProps, type Tab } from "./studio";
 import { mono, panel, quiet, sectionLabel } from "./theme";
 
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
@@ -125,7 +125,7 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
     try {
       await act(action, args);
     } catch (error) {
-      const fields: { field: string; message: string }[] = (error as { fields?: { field: string; message: string }[] }).fields ?? [];
+      const fields = fieldsOf(error);
       setProblem(fields.length > 0 ? fields.map((item) => `${item.field}: ${item.message}`).join("; ") : error instanceof Error ? error.message : String(error));
     }
   };

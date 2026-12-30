@@ -270,7 +270,7 @@ function Open({ state, act, busy,saveDraft,scope }: LoadingProps) {
         {tab ? <Conversation key={tab.id} state={state} act={guarded} busy={busy} saveDraft={saveDraft} tab={tab} /> : null}
       </Side>
 
-      {importing && tab && <ImportDialog tab={tab} act={guarded} onClose={() => setImporting(false)} />}
+      {importing && tab && <ImportDialog project={state.project?.path} tab={tab} act={guarded} onClose={() => setImporting(false)} />}
     </Box>
     <ActivityPanel state={state} inTab={inTab} focus={focus} onBrowse={open}
       onTab={id=>void attempt("select",{tab:id})} />
@@ -289,7 +289,7 @@ function Arrow({ label, disabled, onClick, path }: { label: string; disabled: bo
 }
 
 /** Import an existing workflow by its path or by uploading it. Nothing starts until the draft is approved. */
-function ImportDialog({ tab, act, onClose }: Pick<StudioProps, "act"> & { tab: Tab; onClose: () => void }) {
+function ImportDialog({ project, tab, act, onClose }: Pick<StudioProps, "act"> & { project: string | undefined; tab: Tab; onClose: () => void }) {
   const [path, setPath] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -311,7 +311,7 @@ function ImportDialog({ tab, act, onClose }: Pick<StudioProps, "act"> & { tab: T
     setWorking(true);
     setError(null);
     try {
-      const stored=await storeFile(file);
+      const stored=await storeFile(file,project);
       await prepare(stored.path);
     } catch (failure) {
       setError(errorText(failure));

@@ -1,6 +1,6 @@
 import { Alert, Box, Button, Chip, CircularProgress, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { type FormEvent, useState } from "react";
-import type { StudioProps } from "./studio";
+import { fieldsOf, type FieldError, type StudioProps } from "./studio";
 import { mono, quiet, viewportHeight } from "./theme";
 
 type Choice = "create" | "open";
@@ -8,9 +8,8 @@ type Choice = "create" | "open";
 /** The last segment of a directory path: the name a new project starts with. */
 const lastSegment = (directory: string) => directory.split("/").filter(Boolean).at(-1) ?? "";
 
-function message(error: unknown): { text: string; fields: { field: string; message: string }[] } {
-  const fields: { field: string; message: string }[] = (error as { fields?: { field: string; message: string }[] } | null)?.fields ?? [];
-  return { text: error instanceof Error ? error.message : "The studio could not do that.", fields };
+function message(error: unknown): { text: string; fields: FieldError[] } {
+  return { text: error instanceof Error ? error.message : "The studio could not do that.", fields: fieldsOf(error) };
 }
 
 /** The first screen with no project open: create an empty project or reopen one. Importing a workflow follows in the workspace. */

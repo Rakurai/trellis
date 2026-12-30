@@ -69,7 +69,7 @@ export function Conversation({state,act,busy,tab}:StudioProps & {tab:Tab}) {
       <Button component="label" disabled={!state.agent||busy}>Attach<input type="file" hidden onChange={async e=>{
         const file=e.target.files?.[0]; if(!file)return;
 
-        try{const uploaded=await upload(file);change(now=>({...now,files:[...now.files,{ id: uploaded.id, name: uploaded.name }]}));}catch(e){setError((e as Error).message);}
+        try{const uploaded=await upload(file,state.project?.path);change(now=>({...now,files:[...now.files,{ id: uploaded.id, name: uploaded.name }]}));}catch(e){setError((e as Error).message);}
       }}/></Button>
       <Button variant="contained" disabled={!tab.replying&&(!state.agent||busy||!text.trim())} onClick={send}>{tab.replying?"Stop":"Send"}</Button>
     </Stack>

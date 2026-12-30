@@ -1,3 +1,4 @@
+import createClient from "openapi-fetch";
 import type {components,paths} from "./api/schema";
 import {parseExact,stringifyExact} from "./numbers";
 
@@ -18,32 +19,57 @@ export type StudioProps = {
   saveDraft:(tab:string,draft:Draft)=>Promise<{draft_id:string;revision:number}>;
 };
 export const fileUrl=(path:string)=>"/api/file?"+new URLSearchParams({path});
+export type FieldError=Schema["FieldError"];
 export class StudioFailure extends Error {
-  constructor(public readonly fields:Schema["ApiFailure"]["errors"]){
+  constructor(public readonly fields:FieldError[]){
     super(fields.map(f=>f.field==="studio"?f.message:f.field+" · "+f.message).join("\n"));
   }
 }
-async function request<T>(path:string,init:RequestInit):Promise<T>{
-  const response=await fetch("/api/"+path,init);
-  if(!response.ok){
-    const failure:Schema["ApiFailure"]=await response.json();
-    throw new StudioFailure(failure.errors);
-  }
-  // HTTP responses must match the server's generated schema.
-  return parseExact(await response.text(),{largeIntegers:'state'}) as T;
+/** The field objections to show beside inputs: a structured failure's own, none for an unexpected fault. */
+export const fieldsOf=(error:unknown):FieldError[]=>error instanceof StudioFailure?error.fields:[];
+
+const isFieldError=(value:unknown):value is FieldError=>
+  typeof value==="object"&&value!==null&&"field" in value&&typeof value.field==="string"&&"message" in value&&typeof value.message==="string";
+const isApiFailure=(value:unknown):value is Schema["ApiFailure"]=>
+  typeof value==="object"&&value!==null&&"errors" in value&&Array.isArray(value.errors)&&value.errors.every(isFieldError);
+/** The server's JSON on an error status; a proxy's or crash's non-JSON body is an unexpected fault. */
+function fail(body:unknown,status:number):never{
+  if(isApiFailure(body))throw new StudioFailure(body.errors);
+  throw new Error(`The studio could not do that (HTTP ${status}).`);
 }
-export function getState(signal:AbortSignal){
-  return request<StudioState>("state",{signal});
+function errorBody(text:string):unknown{
+  try{return JSON.parse(text)}catch{return undefined}
 }
-export function send<A extends ActionName>(project:string|undefined,action:A,args?:Args<A>){
+/** The one typed decode boundary: exact-number text from the server, which the generated schema describes. */
+const decode=<T>(text:string):T=>parseExact(text,{largeIntegers:"state"}) as T;
+// Created per call so the origin and `fetch` in force at that moment are used.
+const api=()=>createClient<paths>({
+  baseUrl:globalThis.location.origin,
+  fetch:request=>globalThis.fetch(request),
+  bodySerializer:body=>stringifyExact(body),
+});
+function done<T>(result:{data?:string;error?:unknown;response:Response}):T{
+  if(result.error!==undefined)return fail(result.error,result.response.status);
+  if(result.data===undefined)throw new Error("The studio sent an empty reply.");
+  return decode<T>(result.data);
+}
+export async function getState(signal:AbortSignal){
+  return done<StudioState>(await api().GET("/api/state",{signal,parseAs:"text"}));
+}
+export async function send<A extends ActionName>(project:string|undefined,action:A,args?:Args<A>){
   const target=action==="create"||action==="open_project"?{}:{project};
-  return request<Ack>("action",{
-    method:"POST",headers:{"Content-Type":"application/json"},
-    body:stringifyExact({...args,action,...target})
-  });
+  // Spreading generic Args loses its correlation with the action discriminator.
+  const body={...args,action,...target} as Action;
+  return done<Ack>(await api().POST("/api/action",{body,parseAs:"text"}));
 }
-export function upload(file:File){
+/** Upload a file into a project. The generated body type calls the file a string, so this posts the form natively. */
+export async function upload(file:File,project:string|undefined){
+  if(project===undefined)throw new StudioFailure([{field:"project",message:"Open a project before uploading a file."}]);
   const body=new FormData();
   body.append("file",file);
-  return request<Upload>("upload",{method:"POST",body});
+  body.append("project",project);
+  const response=await fetch("/api/upload",{method:"POST",body});
+  const text=await response.text();
+  if(!response.ok)return fail(errorBody(text),response.status);
+  return decode<Upload>(text);
 }

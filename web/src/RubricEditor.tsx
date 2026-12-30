@@ -1,11 +1,12 @@
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, TextField, Typography } from "@mui/material";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { stable } from "./RunEvidence";
 import { type Json, type Schema, type Change, fileUrl, upload } from "./studio";
 import { type FieldError, asList, asRecord, messagesFor, str } from "./EditFields";
 import { quiet } from "./theme";
 
 type Props = {
+  project?: string;
   rubric: Json; methods?: Method[]; changes?: Change[];
   disabled: boolean;
   onChange: (rubric: Json) => void;
@@ -124,10 +125,11 @@ function applyParameters(q: Json, values: Json) {
   return next;
 }
 
-function Reference({ value, changes, disabled, onChange }: {
-  value: unknown; changes: Change[]; disabled: boolean; onChange: (value: unknown) => void;
+function Reference({ project, value, changes, disabled, onChange }: {
+  project?: string; value: unknown; changes: Change[]; disabled: boolean; onChange: (value: unknown) => void;
 }) {
   const path = str(asRecord(value).path) || str(value);
+  const latest = useRef(0);
   const [uploaded, setUploaded] = useState("");
   const [error, setError] = useState("");
   const outputs = changes.flatMap(c => c.runs.flatMap(r => r.outputs ?? []).filter(o => o.media_type?.startsWith("image/")));
@@ -146,11 +148,13 @@ function Reference({ value, changes, disabled, onChange }: {
           const file = e.target.files?.[0];
           e.target.value = "";
           if (!file) return;
+          const attempt = ++latest.current;
           setError("");
           try {
-            const result = await upload(file);
+            const result = await upload(file, project);
+            if (attempt !== latest.current) return;
             setUploaded(`.trellis/attachments/${result.id}/${result.name}`);
-          } catch (err) { setError(String(err)); }
+          } catch (err) { if (attempt === latest.current) setError(String(err)); }
         }} />
       </Button>
     </Box>
@@ -159,11 +163,11 @@ function Reference({ value, changes, disabled, onChange }: {
   </Box>;
 }
 
-function ParameterField({ spec, value, changes, disabled, onChange }: {
-  spec: Parameter; value: unknown; changes: Change[]; disabled: boolean; onChange: (value: unknown) => void;
+function ParameterField({ project, spec, value, changes, disabled, onChange }: {
+  project?: string; spec: Parameter; value: unknown; changes: Change[]; disabled: boolean; onChange: (value: unknown) => void;
 }) {
   const common = { label: title(spec.name), required: spec.required, size: "small" as const, disabled };
-  if (spec.type === "reference") return <Reference {...{ value, changes, disabled, onChange }} />;
+  if (spec.type === "reference") return <Reference key={project} {...{ project, value, changes, disabled, onChange }} />;
   if (spec.type === "boolean") return <FormControlLabel label={common.label} control={<Checkbox disabled={disabled} checked={value === true} onChange={e => onChange(e.target.checked)} />} />;
   if (spec.type === "choices") return <TextField {...common} multiline helperText="One choice per line" value={asList(value).join("\n")} onChange={e => onChange(e.target.value.split("\n"))} />;
   if (isNumeric(spec.type)) return <TextField {...common} type="number" value={num(value)} onChange={e => onChange(parse(e.target.value) ?? spec.default)} />;
@@ -171,7 +175,7 @@ function ParameterField({ spec, value, changes, disabled, onChange }: {
 }
 
 /** Groups are derived anew on each render. The draft only ever contains flat questions and summaries. */
-export function RubricEditor({ methods = [], changes = [], rubric, disabled, onChange, errors, prefix = "rubric" }: Props) {
+export function RubricEditor({ project, methods = [], changes = [], rubric, disabled, onChange, errors, prefix = "rubric" }: Props) {
   const questions = asList(rubric.questions).map(asRecord);
   const summaries = asList(rubric.summaries).map(asRecord);
   const { groups, unknown } = groupsOf(methods, questions);
@@ -234,7 +238,7 @@ export function RubricEditor({ methods = [], changes = [], rubric, disabled, onC
         sx={{ ...column, border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
         <Typography variant="subtitle2">{title(method.name)} · per {method.scope}</Typography>
         <Typography sx={quiet}>{method.description} · {method.evidence}</Typography>
-        {method.parameters.map(p => <ParameterField key={p.name} spec={p} value={values[p.name]} changes={changes} disabled={disabled}
+        {method.parameters.map(p => <ParameterField project={project} key={p.name} spec={p} value={values[p.name]} changes={changes} disabled={disabled}
           onChange={value => emit(questions.map(q => members.includes(q) ? applyParameters(q, { ...values, [p.name]: value }) : q), summaries)} />)}
         {method.outputs.map(output => {
           const matches = selected.get(output.id) ?? [];
