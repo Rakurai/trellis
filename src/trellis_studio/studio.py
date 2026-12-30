@@ -54,7 +54,7 @@ class Studio:
     def file(self, path: str) -> Path:
         if path in self.allowed:
             return self.root / path
-        candidate = Path(path)
+        candidate = self.root / path
         if (
             candidate.parent.parent == self.root / ".trellis" / "attachments"
             and self.attachments.file(candidate.parent.name) == candidate

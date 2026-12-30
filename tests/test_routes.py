@@ -157,3 +157,53 @@ def test_send_defaults_to_no_attachments(browser: TestClient, monkeypatch: pytes
     payload = {"action": "send", "project": state["project"]["path"], "tab": state["active"], "text": "Hello"}
     assert browser.post("/api/action", json=payload).is_success
     send.assert_awaited_once_with("Hello", [], labels={}, equipment=())
+
+
+def test_message_attachment_label_reads_uploaded_bytes_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from base64 import b64decode
+    from collections.abc import AsyncIterator
+
+    from trellis_studio.agent.operations import OperationResult
+    from trellis_studio.agent.runtime import AgentReply, Completed, ReplyEvent, ReplyRequest
+
+    png = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+    results: list[OperationResult] = []
+    ready = threading.Event()
+
+    class Agent:
+        async def start_reply(self, request: ReplyRequest) -> AgentReply:
+            for path in ("a1", "project.json", ".trellis/tabs.json", ".trellis/attachments/../tabs.json"):
+                results.append(await request.operations.read_attachment({"path": path}))
+            ready.set()
+            return self
+
+        async def events(self) -> AsyncIterator[ReplyEvent]:
+            yield Completed()
+
+        async def interrupt(self) -> None:
+            pass
+
+    (tmp_path / "project.json").write_text('{"name":"trial","adapter":"synthetic"}')
+    monkeypatch.setattr(Client, "status", AsyncMock(return_value={"ready": False, "adapters": []}))
+    monkeypatch.setattr(Client, "limits", AsyncMock(return_value={}))
+    monkeypatch.setattr(Client, "equipment", AsyncMock(return_value=[]))
+    app = create_app(home=tmp_path, project_path=tmp_path, agent=Agent(), settings=Settings(clo=""))
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 14567)) as client:
+        state = client.get("/api/state").json()
+        uploaded = client.post("/api/upload", files={"file": ("sky.png", png, "image/png")}).json()
+        assert client.post(
+            "/api/action",
+            json={
+                "action": "send",
+                "project": state["project"]["path"],
+                "tab": state["active"],
+                "text": "Start from this",
+                "attachments": [uploaded["id"]],
+            },
+        ).is_success
+        assert ready.wait(3)
+        image = results[0].image
+        assert image is not None and image.media_type == "image/png" and image.data == png
+        assert all(result.refused for result in results[1:])
+        for key in ("path", "id"):
+            assert client.get("/api/file", params={"path": uploaded[key]}).content == png
