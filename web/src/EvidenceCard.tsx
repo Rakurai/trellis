@@ -100,7 +100,7 @@ function Rubric({ rubric }: { rubric: Schema["Rubric"] | undefined }) {
 /** One change as an identifiable card. Compact shows what a reader scans for; detailed shows the whole record. */
 export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { change: Change; tab: Tab }) {
   const [detailed, setDetailed] = useState(false);
-  const [expanded, setExpanded] = useState(change.id === tab.tip);
+  const [expanded, setExpanded] = useState<boolean>();
   const pictures = changePictures(change);
   const images = new Set(pictures.map(p => p.path));
   const others = change.runs.flatMap(r => r.outputs ?? []).filter(output => !images.has(output.path));
@@ -146,23 +146,40 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
   const diagnostics = change.diagnostics ?? [];
   const rows = summaryRows(change.combined);
   const observation = change.observations[0];
-  const scoring = observation && observation.outcome !== "completed" ? "Scoring " + outcomeLabel(observation)
-    : change.combined.some(entry => entry.coverage.missing > 0) ? "Scoring incomplete"
-    : change.combined.some(entry => entry.coverage.available > 0) ? "Scored" : "Not scored";
-  const samples = runs.flatMap(run => run.samples ?? []);
-  const completedSamples = samples.filter(sample => sample.outcome === "completed").length;
-  const failedSamples = samples.filter(sample => sample.outcome === "failed").length;
-  const requested = runs.reduce((sum,run)=>sum+run.requested,0);
-  const delta = change.diff?.map(item => {
-    if (item.action !== "modify" || !item.patch) return item.action + " " + item.path;
-    const lines = item.patch.split("\n", 40);
-    const removed = lines.find(line => /^-[^-]/.test(line))?.slice(1).trim();
-    const added = lines.find(line => /^\+[^+]/.test(line))?.slice(1).trim();
-    return removed && added ? item.path + " · − " + removed + "   + " + added : "Modified " + item.path;
-  }).join(", ") ||
-    (change.summary !== title ? change.summary : null);
+  const scoring =
+    observation && observation.outcome !== "completed"
+      ? "Scoring " + outcomeLabel(observation)
+      : change.combined.some((entry) => entry.coverage.missing > 0)
+        ? "Scoring incomplete"
+        : change.combined.some((entry) => entry.coverage.available > 0)
+          ? "Scored"
+          : "Not scored";
+  const samples = runs.flatMap((run) => run.samples ?? []);
+  const completedSamples = samples.filter((sample) => sample.outcome === "completed").length;
+  const failedSamples = samples.filter((sample) => sample.outcome === "failed").length;
+  const requested = runs.reduce((sum, run) => sum + run.requested, 0);
+  const delta =
+    change.diff
+      ?.map((item) => {
+        if (item.action !== "modify" || !item.patch) return item.action + " " + item.path;
+        const lines = item.patch.split("\n", 40);
+        const removed = lines
+          .find((line) => /^-[^-]/.test(line))
+          ?.slice(1)
+          .trim();
+        const added = lines
+          .find((line) => /^\+[^+]/.test(line))
+          ?.slice(1)
+          .trim();
+        return removed && added ? item.path + " · − " + removed + "   + " + added : "Modified " + item.path;
+      })
+      .join(", ") || (change.summary !== title ? change.summary : null);
   const activity = active.length > 0 || fallback.length > 0;
-  const visible = expanded || activity;
+  // A newly accepted change may arrive before it is the tip. Explicit choices override both defaults.
+  const visible = expanded ?? (activity || change.id === (tab.pending ?? tab.tip));
+  const keepInspected = () => {
+    if (visible && expanded === undefined) setExpanded(true);
+  };
   const readingStatus = latest ? "Render " + outcomeLabel(latest) : "No render";
   const corrections = change.corrections ?? [];
 
@@ -213,38 +230,85 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
   );
 
   return (
-    <Box component="article" aria-label={`Change ${change.id}`} sx={{ ...panel, py:1, px:1.5, display:"flex", flexDirection:"column", gap:0.5 }}>
-      <Box sx={{ display:"flex", alignItems:"center", gap:1 }}>
-        <Typography component="h2" noWrap title={title} sx={{flex:1, minWidth:0, typography: visible ? "h6" : "subtitle1", fontWeight:600}}>
+    <Box
+      component="article"
+      onFocusCapture={keepInspected}
+      onClickCapture={keepInspected}
+      aria-label={`Change ${change.id}`}
+      sx={{ ...panel, py: 1, px: 1.5, display: "flex", flexDirection: "column", gap: 0.5 }}
+    >
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <Typography
+          component="h2"
+          noWrap
+          title={title}
+          sx={{ flex: 1, minWidth: 0, typography: visible ? "h6" : "subtitle1", fontWeight: 600 }}
+        >
           {title}
         </Typography>
-        {!activity && <Button size="small" onClick={()=>setExpanded(!expanded)} aria-expanded={expanded}
-          startIcon={expanded ? <ExpandLess/> : <ExpandMore/>}>{expanded ? "Collapse" : "Expand"}</Button>}
+        <Button
+          size="small"
+          onClick={() => setExpanded(!visible)}
+          aria-expanded={visible}
+          startIcon={visible ? <ExpandLess /> : <ExpandMore />}
+        >
+          {visible ? "Collapse" : "Expand"}
+        </Button>
       </Box>
-      {delta && <Typography noWrap title={delta} sx={quiet}>{delta}</Typography>}
-      <Box sx={{ display:"flex", gap:1, alignItems:"center", flexWrap:"wrap" }}>
-        <Chip size="small" variant="outlined" color={outcomeColor(change.outcome)}
-          label={change.eligible ? "Workflow ready" : "Build " + outcomeLabel(change)} />
+      {delta && (
+        <Typography noWrap title={delta} sx={quiet}>
+          {delta}
+        </Typography>
+      )}
+      <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+        <Chip
+          size="small"
+          variant="outlined"
+          color={outcomeColor(change.outcome)}
+          label={completed && change.eligible ? "Workflow ready" : "Build " + outcomeLabel(change)}
+        />
+        {!completed && change.artifact && (
+          <Typography variant="caption">
+            {change.artifact_present ? "Artifact retained" : "Artifact missing"}
+          </Typography>
+        )}
         <Typography variant="caption">{readingStatus}</Typography>
         <Typography variant="caption">{scoring}</Typography>
-        {latest && <Typography sx={quiet}>
-          {runs.length} {runs.length===1?"run":"runs"} · {completedSamples}/{requested} samples completed{failedSamples ? " · " + failedSamples + " failed" : ""} · {runs.reduce((sum,run)=>sum+run.outputs.length,0)} files
-        </Typography>}
+        {latest && (
+          <Typography sx={quiet}>
+            {runs.length} {runs.length === 1 ? "run" : "runs"} · {completedSamples}/{requested} samples completed
+            {failedSamples ? " · " + failedSamples + " failed" : ""} ·{" "}
+            {runs.reduce((sum, run) => sum + run.outputs.length, 0)} files
+          </Typography>
+        )}
       </Box>
       {[...active, ...fallback].map((entry, position) => (
         <Box key={`${entry.id}-${position}`} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <Typography sx={{ ...line, flex: 1 }}>{["source" in entry ? stale(feed,entry) && "Stale" : "Last inspection",entry.kind,entry.state,
-            "source" in entry ? reading(entry) : entry.phase,entry.id].filter(Boolean).join(" · ")}</Typography>
+          <Typography sx={{ ...line, flex: 1 }}>
+            {[
+              "source" in entry ? stale(feed, entry) && "Stale" : "Last inspection",
+              entry.kind,
+              entry.state,
+              "source" in entry ? reading(entry) : entry.phase,
+              entry.id,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Typography>
           <Button size="small" color="warning" disabled={!entry.id} onClick={() => perform("stop", { id: entry.id })}>
             {`Stop ${entry.id ?? ""}`}
           </Button>
         </Box>
       ))}
-      {active.length === 0 && !fallback.length && change.queued && <Typography sx={quiet}>Queued: accepted but not yet started.</Typography>}
-      {active.length === 0 && !fallback.length && !change.outcome && !change.queued && !change.interrupted && (
-        <Typography sx={quiet}>{`Unfinished record${change.phase ? ` — last reported: ${change.phase}` : ""}. Studio is not reporting it as running.`}</Typography>
+      {active.length === 0 && !fallback.length && change.queued && (
+        <Typography sx={quiet}>Queued: accepted but not yet started.</Typography>
       )}
-      <PictureRow pictures={pictures} others={others} compact={!visible}/>
+      {active.length === 0 && !fallback.length && !change.outcome && !change.queued && !change.interrupted && (
+        <Typography
+          sx={quiet}
+        >{`Unfinished record${change.phase ? ` — last reported: ${change.phase}` : ""}. Studio is not reporting it as running.`}</Typography>
+      )}
+      <PictureRow pictures={pictures} others={others} compact={!visible} />
       {visible && actions}
       {problem && (
         <Alert severity="error" onClose={() => setProblem(null)}>
@@ -252,28 +316,40 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
         </Alert>
       )}
 
-      {visible && <>
-        {pictures.some(p => p.reference) && <Typography sx={quiet}>Reference preview excluded from scoring</Typography>}
-        {diagnostics.length > 0 && <Section title="Diagnostics" folded={!failed}><Diagnostics items={diagnostics}/></Section>}
-        <Box sx={{ display:"flex", gap:1, flexWrap:"wrap", alignItems:"start" }}>
-          {(rows.length > 0 || parent) && <Box sx={{flex:1, minWidth:0}}>
-            <Section title="Measurements" folded count={rows.length}>
-              {parent ? <Comparison parent={parent} change={change}/> : <Summaries results={change.combined}/>}
+      {visible && (
+        <>
+          {pictures.some((p) => p.reference) && (
+            <Typography sx={quiet}>Reference preview excluded from scoring</Typography>
+          )}
+          {diagnostics.length > 0 && (
+            <Section title="Diagnostics" folded={!failed}>
+              <Diagnostics items={diagnostics} />
             </Section>
-          </Box>}
-          <Button size="small" onClick={() => setDetailed(!detailed)} aria-expanded={detailed}>Details</Button>
-        </Box>
-      </>}
+          )}
+          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "start" }}>
+            {(rows.length > 0 || parent) && (
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Section title="Measurements" folded count={rows.length}>
+                  {parent ? <Comparison parent={parent} change={change} /> : <Summaries results={change.combined} />}
+                </Section>
+              </Box>
+            )}
+            <Button size="small" onClick={() => setDetailed(!detailed)} aria-expanded={detailed}>
+              Details
+            </Button>
+          </Box>
+        </>
+      )}
       {visible && detailed && (
         <>
           <Typography sx={mono}>{change.id}</Typography>
-      {hasArtifact && (
-        <Button size="small" component="a" href={fileUrl(String(change.artifact))} download>
-          Download workflow
-        </Button>
-      )}
+          {hasArtifact && (
+            <Button size="small" component="a" href={fileUrl(String(change.artifact))} download>
+              Download workflow
+            </Button>
+          )}
           <Section title="Request">
-            <Request change={change} parent={parent} open={id=>void perform("open",{tip:id})} />
+            <Request change={change} parent={parent} open={(id) => void perform("open", { tip: id })} />
           </Section>
           {change.summary && (
             <Section title="Summary">
@@ -310,7 +386,9 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
               <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
                 {corrections.map((correction) => (
                   <Box key={correction.number}>
-                    <Typography sx={line}>{`Correction ${correction.number} · ${correction.cause?.category ?? "other"}: ${correction.cause?.message ?? ""}`}</Typography>
+                    <Typography
+                      sx={line}
+                    >{`Correction ${correction.number} · ${correction.cause?.category ?? "other"}: ${correction.cause?.message ?? ""}`}</Typography>
                     {(correction.diff ?? []).length === 0 && <Typography sx={quiet}>No edit.</Typography>}
                     {(correction.diff ?? []).map((delta: Schema["FileDelta"]) => (
                       <Patch key={delta.path} delta={delta} />
@@ -334,14 +412,17 @@ export function EvidenceCard({ state, act, busy, change, tab }: StudioProps & { 
             </Section>
           )}
           <Typography sx={quiet}>
-            {[`Adapter ${change.adapter?.name ?? "?"} ${change.adapter?.revision ?? ""}`, change.accepted_at && `accepted ${when(change.accepted_at)}`, change.ended_at && `ended ${when(change.ended_at)}`]
+            {[
+              `Adapter ${change.adapter?.name ?? "?"} ${change.adapter?.revision ?? ""}`,
+              change.accepted_at && `accepted ${when(change.accepted_at)}`,
+              change.ended_at && `ended ${when(change.ended_at)}`,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </Typography>
           <Usage items={change.usage} />
         </>
       )}
-
     </Box>
   );
 }
