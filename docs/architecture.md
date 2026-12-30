@@ -10,7 +10,18 @@ Loam owns [project evidence](../../loam/docs/contracts/loam-project-and-inspecti
 [commissioned work](../../loam/docs/contracts/loam-service.md).
 Read through its Python reader even offline. Use the service client for live operations.
 [Optimus](../../optimus/docs/contracts/optimus-caller.md) provides optional exploration via clo.
+The open project and tab are independent of Loam or Optimus activity. The browser polls /api/state.
+An unavailable clo hides delegation. Search reports refresh asynchronously, including externally started work.
 Closing Studio leaves accepted work running. Trellis applies a choice by opening its lineage.
+
+## Local records
+
+The last-project pointer lives in `$TRELLIS_HOME/.trellis/last-loam-project.json`. TRELLIS_HOME defaults to the home directory.
+Per-project `.trellis/tabs.json` tracks tips, drafts, submitted changes awaiting evidence and conversation splits.
+`.trellis/workspaces.json` tracks each workspace parent and editable rubric. A workspace is a saved workflow under
+`<workflows_dir>/Trellis/<id>.json`. Open it from the native ComfyUI Workflows browser to save in place.
+Trellis lists previews under `<output_dir>/Trellis/<id>/`. Removing a workspace only forgets its entry.
+Loam retains a published preview as an unscored reference alongside the accepted change.
 
 ## Reviewing Studio sessions
 

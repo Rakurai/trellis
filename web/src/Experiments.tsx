@@ -68,7 +68,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
   const summaryOptions: [string, string][] = summaries.map((id) => [id, id]);
   const changeOptions: [string, string][] = candidates.map((change) => [change.id, describe(change)]);
   const set = (patch: Json) => setBasis({ ...basis, ...patch });
-  const setCondition = (index: number, patch: Json) => setConditions(conditions.map((each, at) => (at === index ? { ...each, ...patch } : each)));
+  const setCondition = (index: number, patch: Json) => setConditions(conditions.map((each, at) => (at === index ? (patch.type ? patch : { ...each, ...patch }) : each)));
 
   const choose = (id: string) => {
     setStart(id);
@@ -149,7 +149,7 @@ function MandateForm({ state, act, busy, tab, onDone }: Props & { onDone: () => 
           const mechanical = condition.type === "mechanical";
           return (
             <Box key={index} sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "flex-start" }}>
-              <Select label="Kind" value={str(condition.type)} onChange={(type) => setCondition(index, type === "mechanical" ? { type, summary_id: "", comparator: "ge", threshold: 0, relative: "" } : { type, text: "", reference: "" })} options={[["mechanical", "Measured"], ["interpretive", "Interpretive"]]} disabled={busy} width={140} />
+              <Select label="Kind" value={str(condition.type)} onChange={(type) => setCondition(index, type === "mechanical" ? { type, summary_id: summaries[0]??"", comparator: "ge", threshold: 0, relative: "" } : { type, text: "", reference: "" })} options={[["mechanical", "Measured"], ["interpretive", "Interpretive"]]} disabled={busy} width={140} />
               {mechanical ? (
                 <>
                   <Select label="Summary" value={str(condition.summary_id)} onChange={(summary_id) => setCondition(index, { summary_id })} options={summaryOptions} disabled={busy} width={150} />

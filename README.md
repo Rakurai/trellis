@@ -17,4 +17,5 @@ npm --prefix web run build
 Start the Loam service and the configured ComfyUI instance for live work. Open http://127.0.0.1:8770.
 LOAM_URL defaults to http://127.0.0.1:8771. Set TRELLIS_CLO to choose the optional Optimus executable.
 Set TRELLIS_AGENT_MODEL, ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY for the Studio model.
+Set TRELLIS_AGENT_MAX_TURNS to a positive integer to cap each Studio reply. Leave it unset to use the SDK default.
 Keep credentials in the process environment. Use fresh Loam projects. MVP projects are unsupported.

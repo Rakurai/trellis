@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import os
 import time
 from collections.abc import AsyncIterator, Callable
 
@@ -66,6 +67,7 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: s
     also turns SDK hooks off, so none is set here."""
     return ClaudeAgentOptions(
         model=model,
+        max_turns=int(os.environ["TRELLIS_AGENT_MAX_TURNS"]) if os.getenv("TRELLIS_AGENT_MAX_TURNS") else None,
         tools=[],
         allowed_tools=ALLOWED_TOOLS,
         mcp_servers={SERVER: tool_server(request.operations)},
