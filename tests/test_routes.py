@@ -333,3 +333,42 @@ def test_switching_while_reading_an_upload_stores_no_bytes_in_either_project(
     assert browser.post("/api/upload", files=files).status_code == 422
     for root in (tmp_path, destination):
         assert not list((root / ".trellis" / "attachments").glob("*/*"))
+
+
+def test_defaults_keep_unrelated_keys_and_existing_draft_under_the_service_ceiling(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "project.json"
+    path.write_text(json.dumps({"name": "trial", "adapter": "synthetic", "defaults": {"samples": 4, "other": 7}}))
+    monkeypatch.setattr(Client, "limits", AsyncMock(return_value={"ceilings": {"seconds": 30}}))
+    update = AsyncMock()
+    monkeypatch.setattr(Client, "update", update)
+    initial = browser.get("/api/state").json()
+    context = {"project": initial["project"]["path"]}
+    assert browser.post(
+        "/api/action", json={**context, "tab": initial["active"], "action": "draft", "kind": "instruction"}
+    ).is_success
+    draft = browser.get("/api/state").json()["tabs"][0]["draft"]
+    assert draft["execution"]["count"] == 4 and draft["limits"] == {}
+    request = {**context, "action": "project_defaults", "count": 3}
+    assert browser.post("/api/action", json={**request, "seconds": 31}).status_code == 422
+    update.assert_not_called()
+    assert browser.post("/api/action", json={**request, "seconds": 15}).is_success
+    update.assert_awaited_once_with(
+        context["project"], defaults={"samples": 3, "other": 7, "trellis_request_seconds": 15}
+    )
+    assert browser.get("/api/state").json()["tabs"][0]["draft"] == draft
+
+
+def test_search_decisions_wait_for_a_terminal_report(browser: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from trellis_studio.searches import Searches
+
+    monkeypatch.setattr(Searches, "act", AsyncMock(return_value="search"))
+    initial = browser.get("/api/state").json()
+    context = {"project": initial["project"]["path"], "tab": initial["active"]}
+    mandate = {"goal": "kite", "scope": "colour", "max_tries": 1, "start": None}
+    assert browser.post("/api/action", json={**context, "action": "explore", "mandate": mandate}).is_success
+    for decision in ({"action": "adopt", "change": "C"}, {"action": "dismiss"}):
+        refused = browser.post("/api/action", json={**context, **decision, "id": "search"})
+        assert refused.status_code == 422 and "finish" in refused.text
+    assert browser.post("/api/action", json={**context, "action": "draft", "kind": "instruction"}).status_code == 422
