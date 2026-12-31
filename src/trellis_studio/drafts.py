@@ -280,7 +280,7 @@ class Drafts:
         draft = {k: v for k, v in copy.deepcopy(current).items() if k != "retry_of"}
         self.tabs.fork(tab, self._stamp(draft), move=bool((current.get("review") or {}).get("handle")))
 
-    async def new(self, tab: str, kind: str, change: str | None) -> None:
+    async def new(self, tab: str, kind: str, change: str | None, instruction: str | None = None) -> None:
         view = self.tabs.get(tab)
         tip = change or view["tip"]
         fork = tip != view["tip"]
@@ -293,6 +293,10 @@ class Drafts:
         if not fork and (view["pending"] or view["draft"] or unresolved_search(view)):
             raise InvalidAction("Finish or cancel the current change first.")
         draft = self.fresh(tip, kind)
+        if instruction is not None:
+            if kind != "instruction":
+                raise InvalidAction("Only an instruction draft can start with a description.")
+            draft["source"]["instruction"] = instruction
         if kind == "fix" and tip:
             draft["context"] = _repair_context(self.changes[tip])
         if kind == "retry" and tip:
@@ -435,7 +439,7 @@ class Drafts:
     async def edit(self, action: str, tab: str, args: Json) -> str | None:
         """Apply a draft action. Returns the accepted change id for a submission, else None."""
         if action == "draft":
-            await self.new(tab, args["kind"], args.get("change"))
+            await self.new(tab, args["kind"], args.get("change"), args.get("instruction"))
             return None
         if action in ("prepare", "refresh"):
             await self.prepare(tab, args)

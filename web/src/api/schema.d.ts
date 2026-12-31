@@ -1355,6 +1355,8 @@ export interface components {
              * @enum {string}
              */
             action: "draft";
+            /** Instruction */
+            instruction?: string | null;
             /**
              * Kind
              * @enum {string}

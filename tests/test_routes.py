@@ -266,10 +266,10 @@ def test_only_confirmed_interruption_releases_tab_without_replay(
 
     assert send("open", tip="c").is_success
     tab = browser.get("/api/state").json()["active"]
-    assert send("draft", tab=tab, kind="instruction").is_success
+    assert send("draft", tab=tab, kind="instruction", instruction="Sunrise").is_success
     assert send("archive", tab=tab).is_success
     archived = browser.get("/api/state").json()["archived"]
-    assert next(item for item in archived if item["id"] == tab)["draft"]
+    assert next(item for item in archived if item["id"] == tab)["draft"]["source"]["instruction"] == "Sunrise"
     assert send("restore", tab=tab).is_success
     draft = next(t["draft"] for t in browser.get("/api/state").json()["tabs"] if t["id"] == tab)
     submit = AsyncMock(return_value={"id": "abandoned"})

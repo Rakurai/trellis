@@ -269,7 +269,7 @@ export function ExplorationCard({
 }
 
 /** T6: a compact Explore launcher. Searches themselves appear inline in their branch as exploration cards. */
-export function Experiments(props: Props) {
+export function Experiments(props: Props & { open?: boolean; onClose?: () => void }) {
   const optimus = props.state.optimus;
   const [creating, setCreating] = useState(false);
   if (!optimus) return null;
@@ -281,12 +281,12 @@ export function Experiments(props: Props) {
           {optimus.stale ? `Showing the last known explorations; they may be out of date. ${problemText}` : problemText}
         </Alert>
       )}
-      {creating ? (
+      {(props.open ?? creating) ? (
         <Box sx={{ ...panel, py: 1.25 }}>
-          <MandateForm {...props} onDone={() => setCreating(false)} />
+          <MandateForm {...props} onDone={props.onClose ?? (() => setCreating(false))} />
         </Box>
       ) : (
-        optimus.description && (
+        props.open === undefined && optimus.description && (
           <Box>
             <Button
               size="small"

@@ -914,6 +914,7 @@ class StopReply(TabCommand):
 
 class NewDraft(TabCommand):
     action: Literal["draft"]
+    instruction: str | None = None
     kind: Literal["instruction", "edits", "retry", "fix"]
     change: str | None = None
 

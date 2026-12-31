@@ -4298,6 +4298,17 @@
             "const": "draft",
             "title": "Action"
           },
+          "instruction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
           "kind": {
             "type": "string",
             "enum": [
