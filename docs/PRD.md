@@ -107,7 +107,7 @@ Expand the activity bar into a resizable panel with current operations and bound
 
 ## T8 · Run the project's ComfyUI
 
-Manage a dedicated ComfyUI instance and port for each project without requiring manual path or address entry during project creation. Isolate user files, inputs, outputs and the ComfyUI database. Share models and custom nodes. Show readiness and how to open the instance while keeping recorded history and images accessible. After switching or closing, stop the previous instance only when its queue and associated Loam and Optimus work have finished.
+Manage a dedicated ComfyUI instance and port for each project without requiring manual path or address entry during project creation. Isolate user files, inputs, outputs and the ComfyUI database. Share models and custom nodes. Show readiness and how to open the instance while keeping recorded history and images accessible. During startup, let the operator draft, import and approve builds without rendering. Explain why render approval must wait. Once ready, require explicit approval as usual. After switching or closing, stop the previous instance only when its queue and associated Loam and Optimus work have finished.
 
 List ended changes with retained workflows in ComfyUI's workflow browser, including exploration results and failed changes. Preserve inspection copies without reading edits back or overwriting them. Publish through an editable workspace (T4).
 

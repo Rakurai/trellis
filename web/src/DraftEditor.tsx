@@ -351,7 +351,10 @@ function Editor({
   const candidateReady = !candidate || (execution !== null && execution.scoring === "original");
   const evaluationWarning = draft.retry_of ? null : parentChange?.evaluation?.warning;
   const needsSource = kind === "edits" ? !source.edits?.length : kind === "instruction" && !source.instruction?.trim();
+  const draws = execution !== null && kind !== "import" ? Math.max(1, Number(execution.count) || 1) : 0;
+  const awaitingComfyUI = draws > 0 && state.comfyui?.status === "starting";
   const canApprove =
+    !awaitingComfyUI &&
     !missingCriteria &&
     !needsSource &&
     !evaluationWarning &&
@@ -363,7 +366,6 @@ function Editor({
     (!handleNeeded || handled) &&
     unresolved.length === 0;
 
-  const draws = execution !== null && kind !== "import" ? Math.max(1, Number(execution.count) || 1) : 0;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const scoring =
     draws === 0
@@ -1174,6 +1176,7 @@ function Editor({
               </Box>
             </details>
           </ApprovalReview>
+          {awaitingComfyUI && <Typography variant="body2" role="status">ComfyUI is starting…</Typography>}
           <Button color="inherit" disabled={busy || working} onClick={() => void cancel()}>
             Cancel
           </Button>

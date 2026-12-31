@@ -125,6 +125,29 @@ it("approves the complete visible draft only after every delayed save is acknowl
   });
 });
 
+it("holds approval of a run while managed ComfyUI starts, enables it when ready and never submits by itself", async () => {
+  const comfy = (status: "starting" | "ready"): StudioState => ({
+    ...STATE,
+    comfyui: { status, url: "http://localhost", message: null },
+  });
+  const running = draftOf({
+    source: { kind: "instruction", instruction: "Add a kite" },
+    execution: { count: 1, scoring: "original", inputs: {} },
+  });
+  const { act, rerender } = setup(running, undefined, { state: comfy("starting") });
+  expect(approve()).toBeDisabled();
+  expect(screen.getByText(/ComfyUI is starting/)).toBeInTheDocument();
+
+  rerender(running, comfy("ready"));
+  await tick();
+  expect(approve()).toBeEnabled();
+  expect(screen.queryByText(/ComfyUI is starting/)).not.toBeInTheDocument();
+  expect(act).not.toHaveBeenCalled();
+
+  rerender({ ...running, revision: 2, execution: null }, comfy("starting"));
+  expect(approve()).toBeEnabled();
+});
+
 it("ignores an older refresh, adopts a newer one and starts over on a replacement draft", async () => {
   const { rerender } = setup(draftOf({ summary: "mine" }));
   fireEvent.change(summary(), { target: { value: "mine!" } });
