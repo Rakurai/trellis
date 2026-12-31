@@ -124,6 +124,7 @@ export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
   const resize=(next:number)=>setHeight(Math.min(window.innerHeight*.72,Math.max(180,next)));
   return <section className="project-activity" aria-label="Project activity">
     <Button className="activity-bar" color="inherit" aria-expanded={open} onClick={()=>setOpen(!open)}>
+      <span>Activity</span>
       <strong data-health={health?"stale":head?"busy":"idle"}>{[...counts,health].filter(Boolean).join(" · ")||"Idle"}</strong>
       <span className="activity-title" title={title}>{title}</span>
       {head && <time>{clock(now,head.item,head.status==="stale")}</time>}

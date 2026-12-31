@@ -387,7 +387,7 @@ it("sends the displayed draft basis rather than the branch tip", async () => {
       draft: { draft_id: "d", revision: 1, source: { kind: "instruction" }, context: "", parent: "base" },
     }),
   );
-  expect(screen.getByText("T / base")).toBeVisible();
+  expect(screen.getByText("From base")).toBeVisible();
   type("Look again");
   await send();
   expect(act).toHaveBeenCalledWith("send", expect.objectContaining({ basis: "base" }));

@@ -145,7 +145,15 @@ function jump(button: HTMLElement, field: string) {
 }
 
 /** What approval will do, in one place that stays within reach beside the approval button. */
-export function ApprovalReview({ summary, canApprove }: { summary: Summary; canApprove: boolean }) {
+export function ApprovalReview({
+  summary,
+  canApprove,
+  children,
+}: {
+  summary: Summary;
+  canApprove: boolean;
+  children: React.ReactNode;
+}) {
   const rows: [string, string][] = [
     ["Basis", summary.basis],
     ["Source", summary.source],
@@ -161,21 +169,19 @@ export function ApprovalReview({ summary, canApprove }: { summary: Summary; canA
       component="details"
       aria-label="Review before approval"
       onToggle={(event: React.SyntheticEvent<HTMLDetailsElement>) => setOpen(event.currentTarget.open)}
-      sx={{ width: "100%", maxHeight: "40vh", overflow: "auto" }}
+      sx={{ flex: open ? "1 0 100%" : 1, minWidth: 130, maxHeight: "40vh", overflow: "auto" }}
     >
       <Box component="summary" sx={{ cursor: "pointer" }}>
-        {canApprove && !summary.invalid.length
-          ? "Ready"
-          : !summary.invalid.length
-            ? "Not ready"
-            : `Not ready · ${summary.invalid.length} to fix`}
-        {summary.warnings.length > 0
-          ? ` · ${summary.warnings.length} warning${summary.warnings.length === 1 ? "" : "s"}`
-          : ""}{" "}
-        · {summary.consequence}
+        Review details
+        {summary.invalid.length > 0 && ` · ${summary.invalid.length} to fix`}
+        {summary.warnings.length > 0 &&
+          ` · ${summary.warnings.length} warning${summary.warnings.length === 1 ? "" : "s"}`}
       </Box>
       {open && (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, mt: 0.5 }}>
+          <Typography>
+            {canApprove ? "Ready" : "Not ready"} · {summary.consequence}
+          </Typography>
           {rows.map(([label, value]) => (
             <Typography key={label} variant="body2" sx={{ overflowWrap: "anywhere" }}>
               <strong>{label}</strong> {value}
@@ -202,6 +208,7 @@ export function ApprovalReview({ summary, canApprove }: { summary: Summary; canA
               {message}
             </Alert>
           ))}
+          {children}
         </Box>
       )}
     </Box>

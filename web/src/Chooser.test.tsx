@@ -10,7 +10,7 @@ const recent = (name: string, available = true) => ({ path: `/work/${name}`, nam
 function setup(recents: StudioState["recent_projects"], description: Record<string, unknown> = {}) {
   const act = vi.fn().mockResolvedValue(undefined);
   const state = {
-    project: null, suggested_directory: "/home/me/Projects", adapters: ["comfy"], description: { ...description }, limits: {},
+    project: null, suggested_directory: "/home/me/Trellis", adapters: ["comfy"], description: { ...description }, limits: {},
     service: true, agent: true, errors: [], tabs: [], active: null, changes: [], activity: [], workspaces: [], recent_projects: recents,
   } as unknown as StudioState;
   render(
@@ -46,7 +46,7 @@ it("does not offer to open a recent project whose folder no longer holds one", (
   setup([recent("gone", false)]);
 
   expect(screen.getByRole("button", { name: /^gone/ })).toBeDisabled();
-  expect(screen.getByText(/no project found here/)).toBeInTheDocument();
+  expect(screen.getByText(/project unavailable/)).toBeInTheDocument();
 });
 
 it("names the project first and derives a normalized folder under the editable root", async () => {
@@ -55,7 +55,7 @@ it("names the project first and derives a normalized folder under the editable r
   await user.click(screen.getByRole("button", { name: "New project" }));
   expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
   await user.type(screen.getByLabelText("Project name"), "Highland  Drive!");
-  expect(screen.getByTestId("project-folder")).toHaveTextContent("~/Trellis/highland-drive");
+  expect(screen.getByTestId("project-folder")).toHaveTextContent("/home/me/Trellis/highland-drive");
 
   await user.click(screen.getByRole("button", { name: "Change…" }));
   await user.clear(screen.getByLabelText("Parent folder"));
@@ -77,11 +77,11 @@ it("creates with the edited sample count from Advanced and keeps every other def
   await user.type(screen.getByLabelText("Samples per run"), "4");
   await user.click(screen.getByRole("button", { name: "Create project" }));
 
-  expect(act).toHaveBeenCalledWith("create", { path: "~/Trellis/kite", name: "Kite", adapter: "comfy", defaults: { count: 4, note: "keep" } });
+  expect(act).toHaveBeenCalledWith("create", { path: "/home/me/Trellis/kite", name: "Kite", adapter: "comfy", defaults: { count: 4, note: "keep" } });
 });
 
 it("refuses a name whose folder is already a recent project", async () => {
-  const { user } = setup([{ path: "~/Trellis/kite", name: "kite", available: true }]);
+  const { user } = setup([{ path: "/home/me/Trellis/kite", name: "kite", available: true }]);
 
   await user.click(screen.getByRole("button", { name: "New project" }));
   await user.type(screen.getByLabelText("Project name"), "Kite");

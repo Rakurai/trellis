@@ -75,10 +75,15 @@ def report(exc: Exception, operation: str) -> str:
 
 def recent_views(home: Path) -> list[RecentProject]:
     """Recent projects with whether each still holds a project, so the chooser can say which are gone."""
-    return [
-        RecentProject(path=path, name=Path(path).name or path, available=(Path(path) / "project.json").is_file())
-        for path in read_recent_projects(home)
-    ]
+    projects = []
+    for path in read_recent_projects(home):
+        try:
+            name = Reader(path).project.name
+        except (ReaderError, OSError):
+            projects.append(RecentProject(path=path, name=Path(path).name or path, available=False))
+        else:
+            projects.append(RecentProject(path=path, name=name, available=True))
+    return projects
 
 
 def list_directories(path: Path) -> Directories:
@@ -250,7 +255,7 @@ def create_app(
             adapters=[],
             description={},
             limits={},
-            suggested_directory=str(prefs / "Projects"),
+            suggested_directory=str(prefs / "Trellis"),
             recent_projects=[view.model_dump() for view in await asyncio.to_thread(recent_views, prefs)],
             tabs=[],
             active=None,
@@ -337,7 +342,7 @@ def create_app(
     @app.get("/api/directories")
     def directories(path: str = "") -> Directories:
         """Browse local directories for the project chooser. Only loopback callers reach this."""
-        start = Path(path).expanduser() if path else (prefs / "Projects" if (prefs / "Projects").is_dir() else prefs)
+        start = Path(path).expanduser() if path else (prefs / "Trellis" if (prefs / "Trellis").is_dir() else prefs)
         return list_directories(start.resolve())
 
     @app.post("/api/action")

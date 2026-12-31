@@ -45,17 +45,19 @@ The model server decides whether the model, thinking and effort settings take ef
 
 ## Using Studio
 
-1. Open a project from recents, a local directory or a path, or create an empty one. Studio starts that
-   project's ComfyUI and shows when it is starting, ready or stopped. Only one Studio can hold a given project.
-2. Start from Import workflow or Describe a workflow. Each sidebar entry is a branch. New change continues it and
-   New branch splits at the current tip.
-3. **For a single change**, state an instruction or exact edit, adjust rubric, inputs and sampling, then approve.
-   Only approval starts work, and it submits exactly the visible request.
-4. **Edit in ComfyUI** opens an editable workflow on this branch. Edit and render there, then
-   review and publish it. The reviewed capture is what runs.
-5. **For exploration** with Optimus, review scope, budget and criteria, then approve. Adopt a try or
-   dismiss the search to continue the branch.
-6. Compare results on the cards or select up to four pictures to compare side by side.
+1. Reopen a recent project, open a local folder or name a new project. Check its proposed folder
+   before creating it. Studio starts that project's ComfyUI. Only one Studio can hold a given project.
+2. Describe a workflow and choose **Start draft**, ask in Chat or import a workflow. Check the draft's
+   title, instruction or exact edits. Adjust files, samples, seeds and evaluation as needed.
+   **Review details** shows the request. Approval submits it.
+3. Each branch reads from oldest to newest. Use the sidebar to find a change and **New change** to
+   continue the branch. Open a card's menu and choose **Branch from here** to work independently.
+4. Click a card to inspect its evidence. **Generate more samples** adds to the same gallery and keeps
+   earlier pictures. Select up to four pictures across branches for comparison.
+5. **Edit in ComfyUI** opens an editable workflow. Edit and render there, then review and publish it.
+   The reviewed capture is what runs.
+6. The project menu offers **Explore** when Optimus is available. Review scope, budget and criteria,
+   then approve. Adopt a try or dismiss the search to continue the branch.
 
 The Studio agent can inspect and draft but never submits. Check the branch and basis before sending.
 If a send fails, recover that message separately from newer typing. Check the conversation before

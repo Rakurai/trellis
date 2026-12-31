@@ -23,7 +23,7 @@ def base(tmp_path: Path) -> Path:
 def browser(base: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     project = base / "work" / "trial"
     project.mkdir(parents=True)
-    (project / "project.json").write_text('{"name":"trial","adapter":"synthetic","defaults":{}}')
+    (project / "project.json").write_text('{"name":"Trial Project","adapter":"synthetic","defaults":{}}')
     monkeypatch.setattr(Client, "status", AsyncMock(return_value={"ready": False, "adapters": []}))
     monkeypatch.setattr(Client, "limits", AsyncMock(return_value={}))
     app = create_app(home=base / "home", project_path=project, settings=Settings(clo=""))
@@ -41,7 +41,7 @@ def test_recents_list_newest_first_without_duplicates(base: Path) -> None:
 def test_removing_a_recent_project_leaves_the_project_and_stops_reopening_it(browser: TestClient, base: Path) -> None:
     project = base / "work" / "trial"
     shown = browser.get("/api/state").json()["recent_projects"]
-    assert [(r["path"], r["available"]) for r in shown] == [(str(project), True)]
+    assert [(r["path"], r["name"], r["available"]) for r in shown] == [(str(project), "Trial Project", True)]
 
     assert browser.post("/api/action", json={"action": "forget_recent", "path": str(project)}).is_success
 

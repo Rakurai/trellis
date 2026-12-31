@@ -60,7 +60,8 @@ codec because ordinary JSON parsing rounds large seeds. File uploads use native 
 because the generated binary field is a string. The server checks the initiating project before
 writing attachments. Native EventSource carries activity independently of the request cache.
 
-Each draft has a UUID and increasing revision. Studio checks both for agent and browser edits.
+Starting a draft can include the first instruction in the same command. Each draft has a UUID
+and increasing revision. Studio checks both for agent and browser edits.
 Approval waits for queued saves, then compares the whole displayed draft with saved content,
 treating `7.0` and `7` as equal while distinguishing numbers, Booleans and strings. The service
 receives the saved request. A refusal leaves edits in place. Acceptance returns an ID independently
@@ -144,7 +145,9 @@ identifiers against known outputs and previews, recording compact provenance wit
 Tools resolve image contents on demand. Attachment labels such as `a1` and recorded images
 named `<change ID>/<image number>` resolve to project references for judged questions.
 
-The gallery follows the originating workflow's runs or the workspace's previews. Compare follows
+The gallery shows each workflow's samples in chronological execution order. Each additional
+execution appends files to the same gallery, with its own provenance and measurements.
+A workspace gallery follows its previews. Compare follows
 the project's ordered selection across branches. Equal dimensions preserve transforms and
 a size change restores Fit.
 

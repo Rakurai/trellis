@@ -133,20 +133,20 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
     <AssistantRuntimeProvider runtime={runtime}>
       <Mirror text={text} />
       <Stack spacing={1} sx={{ p: 1.5, flex: 1, minHeight: 320 }}>
-        <Typography variant="subtitle2" noWrap color="primary" sx={{ flexShrink: 0 }}>
-          {tab.title || "Untitled branch"} / {parent ? changeLabel(parent) : basis || "No parent"}
-        </Typography>
-        <Typography variant="caption" color="text.secondary">
-          {reserved || tab.pending
-            ? "Studio can inspect while work is pending."
-            : tab.draft
-              ? "Studio can edit this draft. Only you can approve it."
-              : "Studio can draft a change here. Only you can approve it."}
-        </Typography>
+        {basis && (
+          <Typography noWrap sx={{ flexShrink: 0, color: "text.secondary", typography: "caption" }}>
+            From {parent ? changeLabel(parent) : basis}
+          </Typography>
+        )}
+        {(reserved || tab.pending) && (
+          <Typography variant="caption" color="text.secondary">
+            Studio can inspect while work is pending.
+          </Typography>
+        )}
         <ThreadPrimitive.Root render={<Stack sx={{ flex: 1, minHeight: 96 }} />}>
           <ThreadPrimitive.Viewport
             render={
-              <Stack spacing={1} tabIndex={0} aria-label="Conversation history" sx={{ flex: 1, overflow: "auto" }} />
+              <Stack spacing={2} tabIndex={0} aria-label="Conversation history" sx={{ flex: 1, overflow: "auto" }} />
             }
           >
             <ThreadPrimitive.Messages>
@@ -160,16 +160,29 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                     sx={{
                       p: 1,
                       borderRadius: 2,
-                      ...(entry.kind === "operator" && { bgcolor: "background.paper", ml: 4 }),
+                      ...(entry.kind === "operator" && {
+                        bgcolor: "action.hover",
+                        ml: 4,
+                        px: 2,
+                        py: 1.25,
+                        borderBottomRightRadius: 0,
+                      }),
                     }}
                   >
-                    <Typography variant="caption" color={entry.kind === "operator" ? "text.secondary" : "text.primary"} sx={{ fontWeight: 600 }}>
-                      {entry.kind === "operator" ? "You" : "Studio · " + entry.state}
-                    </Typography>
+                    {entry.kind === "agent" && (
+                      <Typography
+                        component="div"
+                        variant="body2"
+                        sx={{ display: "flex", alignItems: "center", gap: 1, fontWeight: 700, mb: 1 }}
+                      >
+                        <img src="/trellis-mark.svg" alt="" width={16} /> Studio
+                        {entry.state !== "completed" && ` · ${entry.state}`}
+                      </Typography>
+                    )}
                     <Typography
                       component="div"
                       variant="body2"
-                      sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+                      sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.6 }}
                     >
                       <MessagePrimitive.Parts />
                     </Typography>
@@ -228,7 +241,7 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
           component="section"
           tabIndex={0}
           aria-label="Message controls"
-          sx={{ maxHeight: "58%", minHeight: 112, overflowY: "auto", py: 0.5 }}
+          sx={{ maxHeight: "58%", minHeight: 54, overflowY: "auto", py: 0.5 }}
         >
           <Stack spacing={1}>
             {!state.agent && (
@@ -309,7 +322,17 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
               )}
               <Stack
                 direction="row"
-                sx={{ alignItems: "flex-end", gap: 0.5, px: 0.75, py: 0.5, border: 1, borderColor: "divider", borderRadius: 4, bgcolor: "background.paper" }}
+                sx={{
+                  alignItems: "center",
+                  gap: 0.5,
+                  px: 0.75,
+                  py: 0.5,
+                  border: 1,
+                  borderColor: "divider",
+                  borderRadius: 2,
+                  bgcolor: "background.paper",
+                  "&:focus-within": { borderColor: "primary.main" },
+                }}
               >
                 <IconButton
                   component="label"

@@ -15,16 +15,17 @@ function setup() {
 
 it("archives, restores and starts an empty branch through the guarded action, keeping a draft branch listed with its marks", async () => {
   const act = setup();
-  expect(screen.getByText("draft")).toBeInTheDocument();
+  expect(screen.getByText("Draft")).toBeInTheDocument();
   expect(screen.getByText("external")).toBeInTheDocument();
   expect(screen.getByText("based on c1")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Actions for Warmer sky" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Archive Warmer sky" }));
   expect(act).toHaveBeenCalledWith("archive", { tab: "t2" });
-  fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
+  fireEvent.click(screen.getByRole("button", { name: /Archived/ }));
   fireEvent.click(screen.getByRole("button", { name: "Restore Old idea" }));
   expect(act).toHaveBeenCalledWith("restore", { tab: "t3" });
-  fireEvent.click(screen.getByRole("button", { name: "+ New empty branch" }));
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Morning light" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "New empty branch" }));
   expect(act).toHaveBeenCalledWith("open", { tip: null });
 });
 

@@ -1,3 +1,9 @@
+import ExpandMore from "@mui/icons-material/ExpandMore";
+import ChevronRight from "@mui/icons-material/ChevronRight";
+import Add from "@mui/icons-material/Add";
+import PlayArrowOutlined from "@mui/icons-material/PlayArrowOutlined";
+import CasinoOutlined from "@mui/icons-material/CasinoOutlined";
+import Checklist from "@mui/icons-material/Checklist";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -9,6 +15,7 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
+  IconButton,
   MenuItem,
   Switch,
   TextField,
@@ -65,41 +72,70 @@ const SAVE_LABEL: Record<SaveState, string> = {
   unsaved: "Not saved",
 };
 
-/** A compact native disclosure that opens by itself when a field inside needs attention, until the operator chooses. */
+const wide = "@container center (min-width: 950px)";
+
+/** Keep the fields mounted while a different group is open, including uploads in flight. */
 function Disclosure({
   title,
-  value,
+  icon,
   attention,
   children,
 }: {
   title: string;
-  value: string;
+  icon: React.ReactNode;
   attention: boolean;
   children: React.ReactNode;
 }) {
-  const [chosen, setChosen] = useState<boolean | null>(null);
   return (
     <Box
       component="details"
-      open={chosen ?? attention}
-      onToggle={(event: React.SyntheticEvent<HTMLDetailsElement>) => setChosen(event.currentTarget.open)}
-      sx={{ borderTop: 1, borderColor: "divider", py: 0.5 }}
+      name="draft-options"
+      open={attention || undefined}
+      sx={{ display: "contents", "&[open] > summary": { color: "primary.main", borderColor: "primary.dark" } }}
     >
       <Box
         component="summary"
         sx={{
           cursor: "pointer",
-          py: 0.75,
-          typography: "body2",
-          fontWeight: 600,
+          display: "flex",
+          gap: 0.5,
+          alignItems: "center",
+          px: 1.25,
+          py: 0.65,
+          border: 1,
+          borderColor: "divider",
+          borderRadius: 1,
+          typography: "caption",
+          [wide]: {
+            gridColumn: 2,
+            border: 0,
+            borderBottom: 1,
+            borderColor: "divider",
+            borderRadius: 0,
+            "& svg:last-child": { ml: "auto" },
+          },
+          "&:hover": { bgcolor: "action.hover" },
+          "& svg": { fontSize: 17 },
         }}
       >
+        {icon}
         {title}
-        <Typography component="span" sx={{ ...quiet, ml: 1, fontWeight: 400 }}>
-          {value}
-        </Typography>
+        <ExpandMore />
       </Box>
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 2, py: 1.5 }}>{children}</Box>
+      <Box
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 1.5,
+          py: 1.5,
+          order: 1,
+          width: "100%",
+          minWidth: 0,
+          [wide]: { gridColumn: "1/-1" },
+        }}
+      >
+        {children}
+      </Box>
     </Box>
   );
 }
@@ -133,6 +169,7 @@ function Editor({
   const [invalidScalar, setInvalidScalar] = useState<string | null>(null);
   const [invalidJson, setPatchInvalid] = useState(false);
   const patchInvalid = invalidJson || !!invalidScalar;
+  const [expanded, setExpanded] = useState(true);
   const [working, setWorking] = useState(false);
   const [uploadFailure, setUploadFailure] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
@@ -382,7 +419,7 @@ function Editor({
       : candidate
         ? "Approve & publish"
         : draws > 0
-          ? `Approve & run ${draws}`
+          ? `Approve & run ${plural(draws, "sample")}`
           : "Approve & build";
 
   const submit = () =>
@@ -465,8 +502,10 @@ function Editor({
     <Box
       component="form"
       aria-label="Draft"
+      id="draft-slot"
+      tabIndex={-1}
       onSubmit={(event) => event.preventDefault()}
-      sx={{ ...panel, display: "flex", flexDirection: "column", gap: 2.5 }}
+      sx={{ ...panel, borderColor: "primary.dark", display: "flex", flexDirection: "column", gap: 1.25 }}
     >
       <input
         ref={picker}
@@ -489,612 +528,659 @@ function Editor({
       />
 
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+        <IconButton
+          size="small"
+          aria-label={expanded ? "Collapse draft" : "Expand draft"}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
+        </IconButton>
         <Typography variant="subtitle2" color="primary">
           Draft
         </Typography>
-        <Chip size="small" variant="outlined" label={parent ? `Based on ${basis} · ${parent}` : "No parent"} />
+        <Typography noWrap sx={{ ...quiet, minWidth: 0, maxWidth: "22%" }}>
+          {tab.title}
+        </Typography>
+        {parent && (
+          <Button
+            color="inherit"
+            size="small"
+            sx={{ minWidth: 0, maxWidth: "30%" }}
+            onClick={() => void run(() => act("open", { tip: parent }))}
+          >
+            <Typography noWrap sx={quiet}>
+              From {basis}
+            </Typography>
+          </Button>
+        )}
         {typeof draft.retry_of === "string" && (
           <Chip size="small" variant="outlined" label={`Retry of ${draft.retry_of}`} />
         )}
         {typeof draft.workspace === "string" && (
           <Chip size="small" variant="outlined" label={`Workspace ${draft.workspace}`} />
         )}
-        {typeof draft.limits?.seconds === "number" && <Chip size="small" label={`${draft.limits.seconds} s timeout`} />}
+
         {tab.pending && <Typography sx={quiet}>{tab.pending}</Typography>}
         <Typography role="status" sx={{ ...quiet, flex: 1 }}>
-          {SAVE_LABEL[saveState]}
+          {saveState !== "saved" && SAVE_LABEL[saveState]}
         </Typography>
-        {handleNeeded ? (
-          <Chip size="small" label={summary.source} />
-        ) : (
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            aria-label="Source"
-            value={kind}
-            disabled={locked || patchInvalid}
-            onChange={(_, next: string | null) => next && requestKind(next)}
-          >
-            <ToggleButton value="instruction">Describe</ToggleButton>
-            <ToggleButton value="edits">Exact edit</ToggleButton>
-          </ToggleButtonGroup>
-        )}
+        {expanded &&
+          (handleNeeded ? (
+            <Chip size="small" label={summary.source} />
+          ) : (
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              aria-label="Source"
+              value={kind}
+              disabled={locked || patchInvalid}
+              onChange={(_, next: string | null) => next && requestKind(next)}
+            >
+              <ToggleButton value="instruction">Describe</ToggleButton>
+              <ToggleButton value="edits">Exact edit</ToggleButton>
+            </ToggleButtonGroup>
+          ))}
       </Box>
-      <TextField
-        variant="standard"
-        placeholder="Name this change"
-        value={str(draft.summary)}
-        disabled={locked}
-        {...problem(shown, "summary")}
-        onChange={(event) => update({ summary: event.target.value })}
-        slotProps={{
-          htmlInput: { "aria-label": "Summary" },
-          input: { sx: { fontSize: "1.5rem", fontWeight: 700 } },
-        }}
-      />
-      {typeof draft.workspace === "string" && tab.parent_tab && (
-        <Alert severity="info">
-          {`This review is on branch ${tab.title}, a separate branch based on ${basis}, the workspace's original basis. Approving publishes here and leaves the other branch unchanged.`}
-        </Alert>
-      )}
-      {parent && (
-        <Typography sx={quiet}>
-          The parent is fixed for this draft. Start another draft to build on a different change.
-        </Typography>
-      )}
-      {messagesFor(shown, "parent").map((message) => (
-        <Typography key={message} color="error" variant="caption">
-          {message}
-        </Typography>
-      ))}
-
-      {kind === "instruction" && (
-        <TextField
-          label="Instruction"
-          multiline
-          minRows={3}
-          value={str(source.instruction)}
-          disabled={locked}
-          {...problem(shown, "source.instruction")}
-          onChange={(event) => updateSource({ instruction: event.target.value })}
-        />
-      )}
-
-      {kind === "edits" && (
-        <ScalarEditor
-          project={project}
-          change={parent}
-          edits={source.edits}
-          invalid={invalidScalar}
-          onInvalid={setInvalidScalar}
-          disabled={locked || invalidJson}
-          onChange={(edits) => updateSource({ edits })}
-        />
-      )}
-      {kind === "edits" && (
-        <PatchEditor
-          edits={source.edits}
-          artifact={parentArtifact}
-          project={project}
-          disabled={locked || !!invalidScalar}
-          errors={shown}
-          onChange={(edits) => updateSource({ edits })}
-          onInvalid={setPatchInvalid}
-        />
-      )}
-
-      {handleNeeded && (
-        <Section
-          title={kind === "import" ? "Import" : "Candidate"}
-          note={
-            kind === "import"
-              ? "A saved workflow captured for review. An import never executes."
-              : "A reviewed workflow published with a fresh execution."
-          }
+      <Box sx={{ display: expanded ? "flex" : "none", flexDirection: "column", gap: 1 }}>
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0,1fr)",
+            gap: 1,
+            [wide]: { gridTemplateColumns: "minmax(0,1fr) minmax(176px, 24%)", columnGap: 3, rowGap: 0 },
+          }}
         >
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0, [wide]: { gridRow: "span 4" } }}>
+            <TextField
+              variant="standard"
+              placeholder="Name this change"
+              value={str(draft.summary)}
+              disabled={locked}
+              {...problem(shown, "summary")}
+              onChange={(event) => update({ summary: event.target.value })}
+              slotProps={{
+                htmlInput: { "aria-label": "Summary" },
+                input: { disableUnderline: true, sx: { typography: "h6" } },
+              }}
+            />
+            {typeof draft.workspace === "string" && tab.parent_tab && (
+              <Alert severity="info">
+                {`This review is on branch ${tab.title}, a separate branch based on ${basis}, the workspace's original basis. Approving publishes here and leaves the other branch unchanged.`}
+              </Alert>
+            )}
+            {messagesFor(shown, "parent").map((message) => (
+              <Typography key={message} color="error" variant="caption">
+                {message}
+              </Typography>
+            ))}
+
+            {kind === "instruction" && (
+              <TextField
+                variant="standard"
+                placeholder="Describe the change…"
+                multiline
+                minRows={2}
+                maxRows={6}
+                slotProps={{ htmlInput: { "aria-label": "Instruction" }, input: { disableUnderline: true } }}
+                value={str(source.instruction)}
+                disabled={locked}
+                {...problem(shown, "source.instruction")}
+                onChange={(event) => updateSource({ instruction: event.target.value })}
+              />
+            )}
+
+            {kind === "edits" && (
+              <ScalarEditor
+                project={project}
+                change={parent}
+                edits={source.edits}
+                invalid={invalidScalar}
+                onInvalid={setInvalidScalar}
+                disabled={locked || invalidJson}
+                onChange={(edits) => updateSource({ edits })}
+              />
+            )}
+            {kind === "edits" && (
+              <PatchEditor
+                edits={source.edits}
+                artifact={parentArtifact}
+                project={project}
+                disabled={locked || !!invalidScalar}
+                errors={shown}
+                onChange={(edits) => updateSource({ edits })}
+                onInvalid={setPatchInvalid}
+              />
+            )}
+
+            {handleNeeded && (
+              <Section
+                title={kind === "import" ? "Import" : "Candidate"}
+                note={
+                  kind === "import"
+                    ? "A saved workflow captured for review. An import never executes."
+                    : "A reviewed workflow published with a fresh execution."
+                }
+              >
+                <Box
+                  sx={{
+                    display: "flex",
+                    gap: 1,
+                    alignItems: "flex-start",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <TextField
+                    size="small"
+                    label="Source path"
+                    value={sourcePath}
+                    disabled={locked || !!draft.workspace}
+                    {...problem(shown, "source")}
+                    onChange={(event) => {
+                      sourceUpload.current++;
+                      update({ prepare_source: { path: event.target.value } });
+                    }}
+                    sx={{ flex: 1, minWidth: 260 }}
+                    slotProps={{ htmlInput: { style: { ...mono } } }}
+                  />
+                  {!draft.workspace && (
+                    <Button
+                      variant="outlined"
+                      color="inherit"
+                      disabled={locked}
+                      onClick={() => picker.current?.click()}
+                    >
+                      Upload file
+                    </Button>
+                  )}
+                  <Button
+                    variant="outlined"
+                    color="inherit"
+                    disabled={locked || (sourcePath === "" && typeof prepareSource.submission_of !== "string")}
+                    onClick={() => {
+                      sourceUpload.current++;
+                      void prepare(sourcePath);
+                    }}
+                  >
+                    {review ? "Refresh review" : "Review"}
+                  </Button>
+                </Box>
+                {typeof prepareSource.submission_of === "string" && (
+                  <Typography sx={quiet}>{`From submission ${prepareSource.submission_of}`}</Typography>
+                )}
+                {uploadFailure && (
+                  <Typography color="error" variant="caption">
+                    {uploadFailure}
+                  </Typography>
+                )}
+                {sourceChanged && <Alert severity="info">Refresh to review the new source before approval.</Alert>}
+                {!review && (
+                  <Typography sx={quiet}>
+                    Nothing reviewed yet. Review captures the source; later edits to the file do not change it until you
+                    refresh.
+                  </Typography>
+                )}
+              </Section>
+            )}
+
+            {review && (
+              <Section
+                title="Review"
+                note="What approval will publish, against the fixed parent. Refresh deliberately to capture the source again."
+              >
+                {typeof review.artifact === "string" && (
+                  <Typography sx={quiet}>
+                    {"Captured "}
+                    <Box
+                      component="a"
+                      href={fileUrl(review.artifact)}
+                      target="_blank"
+                      rel="noreferrer"
+                      sx={{ color: "primary.main", ...mono }}
+                    >
+                      {review.artifact}
+                    </Box>
+                  </Typography>
+                )}
+                <Typography sx={quiet}>
+                  {`Capture ${review.handle ?? "unavailable"} · source ${reviewedPath || sourcePath || "unknown"} · parent ${parent ? `${basis} · ${parent}` : "none"}`}
+                </Typography>
+                {references.map((item) => (
+                  <Box key={str(item.path)} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+                    <Box component="a" href={fileUrl(str(item.path))} target="_blank" rel="noreferrer">
+                      <Box
+                        component="img"
+                        src={fileUrl(str(item.path))}
+                        alt="Reference preview"
+                        sx={{
+                          display: "block",
+                          maxWidth: 160,
+                          maxHeight: 96,
+                          objectFit: "contain",
+                          borderRadius: 1,
+                        }}
+                      />
+                    </Box>
+                    <Typography sx={quiet}>
+                      The preview you chose. It stays unchanged beside the fresh results and is never scored.
+                    </Typography>
+                  </Box>
+                ))}
+                {!handled && (
+                  <Alert severity="warning">
+                    This review has no usable capture. Fix the problems below and refresh.{" "}
+                    {draft.workspace && "Or cancel this review and choose the saved workflow or another preview."}
+                  </Alert>
+                )}
+                {unresolved.map((each) => (
+                  <Alert
+                    key={`${each.field}${each.message}`}
+                    severity="warning"
+                  >{`${each.field}: ${each.message}`}</Alert>
+                ))}
+                {warnings.map((warning) => (
+                  <Alert key={warning} severity="info">
+                    {warning}
+                  </Alert>
+                ))}
+                {diff.length > 0 && (
+                  <Typography sx={quiet}>
+                    Differences that only change how images are saved, previewed or routed are operational, not creative
+                    edits. The rest is the actual change from the parent.
+                  </Typography>
+                )}
+                {diff.length === 0 ? (
+                  <Typography sx={quiet}>No file differences from the parent.</Typography>
+                ) : (
+                  diff.map((delta, index) => (
+                    <Box key={index}>
+                      <Typography sx={{ ...mono }}>{`${str(delta.action)} ${str(delta.path)}`}</Typography>
+                      {typeof delta.patch === "string" && (
+                        <Box
+                          component="pre"
+                          sx={{
+                            ...mono,
+                            m: 0,
+                            mt: 0.5,
+                            p: 1,
+                            maxHeight: 240,
+                            overflow: "auto",
+                            bgcolor: "background.default",
+                            borderRadius: 1,
+                          }}
+                        >
+                          {delta.patch}
+                        </Box>
+                      )}
+                    </Box>
+                  ))
+                )}
+                {companions.length > references.length && (
+                  <Typography sx={quiet}>{`Companions: ${companions
+                    .filter((item) => item.role !== "reference_image")
+                    .map((item) => `${str(item.role)} ${str(item.path)}`)
+                    .join(", ")}`}</Typography>
+                )}
+                {Object.keys(asRecord(review.limitations)).length > 0 || asList(review.limitations).length > 0 ? (
+                  <Typography sx={quiet}>{`Limitations: ${JSON.stringify(review.limitations)}`}</Typography>
+                ) : null}
+              </Section>
+            )}
+
+            {lock && (
+              <LockPanel
+                lock={lock}
+                inputs={draft.inputs ?? {}}
+                overrides={execution?.inputs ?? {}}
+                controls={draft.controls ?? {}}
+                disabled={locked}
+                onRestoreInputs={restoreInputs}
+                onRestoreRandomness={restoreRandomness}
+              />
+            )}
+          </Box>
           <Box
             sx={{
               display: "flex",
-              gap: 1,
-              alignItems: "flex-start",
               flexWrap: "wrap",
+              alignItems: "center",
+              gap: 1,
+              py: 0.5,
+              [wide]: { display: "contents" },
             }}
           >
-            <TextField
-              size="small"
-              label="Source path"
-              value={sourcePath}
-              disabled={locked || !!draft.workspace}
-              {...problem(shown, "source")}
-              onChange={(event) => {
-                sourceUpload.current++;
-                update({ prepare_source: { path: event.target.value } });
-              }}
-              sx={{ flex: 1, minWidth: 260 }}
-              slotProps={{ htmlInput: { style: { ...mono } } }}
-            />
-            {!draft.workspace && (
-              <Button variant="outlined" color="inherit" disabled={locked} onClick={() => picker.current?.click()}>
-                Upload file
-              </Button>
-            )}
-            <Button
-              variant="outlined"
-              color="inherit"
-              disabled={locked || (sourcePath === "" && typeof prepareSource.submission_of !== "string")}
-              onClick={() => {
-                sourceUpload.current++;
-                void prepare(sourcePath);
-              }}
+            <Disclosure
+              title={["Files", Object.keys(draft.inputs ?? {}).length + asList(draft.references).length]
+                .filter(Boolean)
+                .join(" · ")}
+              icon={<Add />}
+              attention={has("inputs", "references", "context")}
             >
-              {review ? "Refresh review" : "Review"}
-            </Button>
-          </Box>
-          {typeof prepareSource.submission_of === "string" && (
-            <Typography sx={quiet}>{`From submission ${prepareSource.submission_of}`}</Typography>
-          )}
-          {uploadFailure && (
-            <Typography color="error" variant="caption">
-              {uploadFailure}
-            </Typography>
-          )}
-          {sourceChanged && <Alert severity="info">Refresh to review the new source before approval.</Alert>}
-          {!review && (
-            <Typography sx={quiet}>
-              Nothing reviewed yet. Review captures the source; later edits to the file do not change it until you
-              refresh.
-            </Typography>
-          )}
-        </Section>
-      )}
+              <TextField
+                label="Context"
+                multiline
+                minRows={1}
+                value={str(draft.context)}
+                disabled={locked}
+                {...problem(shown, "context")}
+                onChange={(event) => update({ context: event.target.value })}
+              />
 
-      {review && (
-        <Section
-          title="Review"
-          note="What approval will publish, against the fixed parent. Refresh deliberately to capture the source again."
-        >
-          {typeof review.artifact === "string" && (
-            <Typography sx={quiet}>
-              {"Captured "}
-              <Box
-                component="a"
-                href={fileUrl(review.artifact)}
-                target="_blank"
-                rel="noreferrer"
-                sx={{ color: "primary.main", ...mono }}
-              >
-                {review.artifact}
-              </Box>
-            </Typography>
-          )}
-          <Typography sx={quiet}>
-            {`Capture ${review.handle ?? "unavailable"} · source ${reviewedPath || sourcePath || "unknown"} · parent ${parent ? `${basis} · ${parent}` : "none"}`}
-          </Typography>
-          {references.map((item) => (
-            <Box key={str(item.path)} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-              <Box component="a" href={fileUrl(str(item.path))} target="_blank" rel="noreferrer">
-                <Box
-                  component="img"
-                  src={fileUrl(str(item.path))}
-                  alt="Reference preview"
-                  sx={{
-                    display: "block",
-                    maxWidth: 160,
-                    maxHeight: 96,
-                    objectFit: "contain",
-                    borderRadius: 1,
-                  }}
-                />
-              </Box>
-              <Typography sx={quiet}>
-                The preview you chose. It stays unchanged beside the fresh results and is never scored.
-              </Typography>
-            </Box>
-          ))}
-          {!handled && (
-            <Alert severity="warning">
-              This review has no usable capture. Fix the problems below and refresh.{" "}
-              {draft.workspace && "Or cancel this review and choose the saved workflow or another preview."}
-            </Alert>
-          )}
-          {unresolved.map((each) => (
-            <Alert key={`${each.field}${each.message}`} severity="warning">{`${each.field}: ${each.message}`}</Alert>
-          ))}
-          {warnings.map((warning) => (
-            <Alert key={warning} severity="info">
-              {warning}
-            </Alert>
-          ))}
-          {diff.length > 0 && (
-            <Typography sx={quiet}>
-              Differences that only change how images are saved, previewed or routed are operational, not creative
-              edits. The rest is the actual change from the parent.
-            </Typography>
-          )}
-          {diff.length === 0 ? (
-            <Typography sx={quiet}>No file differences from the parent.</Typography>
-          ) : (
-            diff.map((delta, index) => (
-              <Box key={index}>
-                <Typography sx={{ ...mono }}>{`${str(delta.action)} ${str(delta.path)}`}</Typography>
-                {typeof delta.patch === "string" && (
-                  <Box
-                    component="pre"
-                    sx={{
-                      ...mono,
-                      m: 0,
-                      mt: 0.5,
-                      p: 1,
-                      maxHeight: 240,
-                      overflow: "auto",
-                      bgcolor: "background.default",
-                      borderRadius: 1,
-                    }}
-                  >
-                    {delta.patch}
-                  </Box>
-                )}
-              </Box>
-            ))
-          )}
-          {companions.length > references.length && (
-            <Typography sx={quiet}>{`Companions: ${companions
-              .filter((item) => item.role !== "reference_image")
-              .map((item) => `${str(item.role)} ${str(item.path)}`)
-              .join(", ")}`}</Typography>
-          )}
-          {Object.keys(asRecord(review.limitations)).length > 0 || asList(review.limitations).length > 0 ? (
-            <Typography sx={quiet}>{`Limitations: ${JSON.stringify(review.limitations)}`}</Typography>
-          ) : null}
-        </Section>
-      )}
-
-      <TextField
-        label="Context"
-        multiline
-        minRows={1}
-        value={str(draft.context)}
-        disabled={locked}
-        {...problem(shown, "context")}
-        onChange={(event) => update({ context: event.target.value })}
-      />
-
-      {needsSource && (
-        <Typography sx={quiet}>
-          {kind === "instruction"
-            ? "Enter an instruction or choose Exact edits before approving."
-            : "Make at least one edit before approving."}
-        </Typography>
-      )}
-      {lock && (
-        <LockPanel
-          lock={lock}
-          inputs={draft.inputs ?? {}}
-          overrides={execution?.inputs ?? {}}
-          controls={draft.controls ?? {}}
-          disabled={locked}
-          onRestoreInputs={restoreInputs}
-          onRestoreRandomness={restoreRandomness}
-        />
-      )}
-
-      <Box sx={{ borderBottom: 1, borderColor: "divider" }}>
-        <Disclosure
-          title="Files"
-          value={`${plural(Object.keys(draft.inputs ?? {}).length, "input")}${kind !== "import" ? ` · ${plural(asList(draft.references).length, "reference")}` : ""}`}
-          attention={has("inputs", "references")}
-        >
-          {kind !== "import" && (
-            <TextField
-              select
-              label="References"
-              size="small"
-              disabled={locked}
-              value={asList(draft.references).map(String)}
-              slotProps={{ select: { multiple: true } }}
-              onChange={(event) =>
-                update({
-                  references:
-                    typeof event.target.value === "string" ? event.target.value.split(",") : event.target.value,
-                })
-              }
-              {...problem(shown, "references")}
-            >
-              {state.changes
-                .filter((c) => c.eligible && c.id !== parent)
-                .map((c) => (
-                  <MenuItem key={c.id} value={c.id}>
-                    {c.summary || c.id}
-                  </MenuItem>
-                ))}
-            </TextField>
-          )}
-          <InputsEditor
-            title="Inputs"
-            note="Material for construction."
-            inputs={draft.inputs ?? {}}
-            project={project}
-            disabled={locked}
-            errors={shown}
-            prefix="inputs"
-            onChange={(inputs) => update({ inputs })}
-          />
-        </Disclosure>
-
-        <Disclosure
-          title="Samples and seeds"
-          value={`${draws === 0 ? "Not run" : plural(draws, "draw")} · ${scoring}`}
-          attention={has("execution", "controls") || pendingPolicies.size > 0}
-        >
-          <SeedEditor
-            captured={handleNeeded}
-            pending={pendingPolicies}
-            controls={draft.controls ?? {}}
-            proposed={proposed}
-            disabled={locked}
-            errors={shown}
-            onChange={(controls, path) =>
-              update({
-                controls,
-                ...(path !== undefined
-                  ? {
-                      confirmed: {
-                        ...draftRef.current.confirmed,
-                        [path]: review?.handle ?? null,
-                      },
-                    }
-                  : {}),
-              })
-            }
-          />
-
-          {candidate && execution === null && (
-            <Alert
-              severity="warning"
-              action={
-                <Button
-                  color="inherit"
+              {kind !== "import" && (
+                <TextField
+                  select
+                  label="References"
                   size="small"
                   disabled={locked}
-                  onClick={() => update({ execution: { ...DEFAULT_EXECUTION } })}
-                >
-                  Execute fresh
-                </Button>
-              }
-            >
-              Publishing a candidate requires a fresh execution.
-            </Alert>
-          )}
-          <Section
-            field="execution"
-            title="Execution"
-            note={
-              kind === "import"
-                ? "An import never executes."
-                : kind === "candidate"
-                  ? "Publication runs the candidate fresh."
-                  : undefined
-            }
-          >
-            <FormControlLabel
-              label="Execute after construction"
-              control={
-                <Switch
-                  checked={execution !== null && kind !== "import"}
-                  disabled={locked || kind === "import" || candidate}
+                  value={asList(draft.references).map(String)}
+                  slotProps={{ select: { multiple: true } }}
                   onChange={(event) =>
                     update({
-                      execution: event.target.checked ? { ...DEFAULT_EXECUTION } : null,
+                      references:
+                        typeof event.target.value === "string" ? event.target.value.split(",") : event.target.value,
                     })
                   }
+                  {...problem(shown, "references")}
+                >
+                  {state.changes
+                    .filter((c) => c.eligible && c.id !== parent)
+                    .map((c) => (
+                      <MenuItem key={c.id} value={c.id}>
+                        {c.summary || c.id}
+                      </MenuItem>
+                    ))}
+                </TextField>
+              )}
+              <InputsEditor
+                title="Inputs"
+                note="Files used to build the workflow."
+                inputs={draft.inputs ?? {}}
+                project={project}
+                disabled={locked}
+                errors={shown}
+                prefix="inputs"
+                onChange={(inputs) => update({ inputs })}
+              />
+            </Disclosure>
+
+            <Disclosure
+              title={draws === 0 ? "Build only" : plural(draws, "sample")}
+              icon={<PlayArrowOutlined />}
+              attention={has("execution")}
+            >
+              {candidate && execution === null && (
+                <Alert
+                  severity="warning"
+                  action={
+                    <Button
+                      color="inherit"
+                      size="small"
+                      disabled={locked}
+                      onClick={() => update({ execution: { ...DEFAULT_EXECUTION } })}
+                    >
+                      Execute fresh
+                    </Button>
+                  }
+                >
+                  Publishing a candidate requires a fresh execution.
+                </Alert>
+              )}
+              <Section
+                field="execution"
+                title="Execution"
+                note={
+                  kind === "import"
+                    ? "An import never executes."
+                    : kind === "candidate"
+                      ? "Publication runs the candidate fresh."
+                      : undefined
+                }
+              >
+                <FormControlLabel
+                  label="Execute after construction"
+                  control={
+                    <Switch
+                      checked={execution !== null && kind !== "import"}
+                      disabled={locked || kind === "import" || candidate}
+                      onChange={(event) =>
+                        update({
+                          execution: event.target.checked ? { ...DEFAULT_EXECUTION } : null,
+                        })
+                      }
+                    />
+                  }
                 />
-              }
-            />
-            {execution !== null && kind !== "import" && (
-              <>
-                <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                  <TextField
-                    size="small"
-                    type="number"
-                    label="Draws"
-                    value={typeof execution.count === "number" ? String(execution.count) : ""}
-                    disabled={locked || Boolean(fixedRandomness(draft.controls))}
-                    {...problem(shown, "execution.count")}
-                    onChange={(event) =>
-                      setExecution({
-                        count: Math.max(1, Math.floor(Number(event.target.value) || 1)),
-                      })
-                    }
-                    slotProps={{ htmlInput: { min: 1, step: 1 } }}
-                    sx={{ width: 120 }}
-                  />
-                  <TextField
-                    select
-                    size="small"
-                    label="Scoring"
-                    value={typeof execution.scoring === "string" ? execution.scoring : "custom"}
-                    disabled={locked || candidate}
-                    {...(typeof execution.scoring === "string" ? problem(shown, "execution.scoring") : {})}
-                    onChange={(event) =>
-                      setExecution({
-                        scoring: event.target.value === "custom" ? { ...EMPTY_RUBRIC } : event.target.value,
-                      })
-                    }
-                    sx={{ width: 170 }}
-                  >
-                    <MenuItem value="original">Original rubric</MenuItem>
-                    <MenuItem value="none">No scoring</MenuItem>
-                    <MenuItem value="custom">Custom rubric</MenuItem>
-                  </TextField>
-                </Box>
-                {candidate && execution.scoring !== "original" && (
+                {execution !== null && kind !== "import" && (
+                  <>
+                    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                      <TextField
+                        size="small"
+                        type="number"
+                        label="Draws"
+                        value={typeof execution.count === "number" ? String(execution.count) : ""}
+                        disabled={locked || Boolean(fixedRandomness(draft.controls))}
+                        {...problem(shown, "execution.count")}
+                        onChange={(event) =>
+                          setExecution({
+                            count: Math.max(1, Math.floor(Number(event.target.value) || 1)),
+                          })
+                        }
+                        slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                        sx={{ width: 120 }}
+                      />
+                      <TextField
+                        select
+                        size="small"
+                        label="Scoring"
+                        value={typeof execution.scoring === "string" ? execution.scoring : "custom"}
+                        disabled={locked || candidate}
+                        {...(typeof execution.scoring === "string" ? problem(shown, "execution.scoring") : {})}
+                        onChange={(event) =>
+                          setExecution({
+                            scoring: event.target.value === "custom" ? { ...EMPTY_RUBRIC } : event.target.value,
+                          })
+                        }
+                        sx={{ width: 170 }}
+                      >
+                        <MenuItem value="original">Original rubric</MenuItem>
+                        <MenuItem value="none">No scoring</MenuItem>
+                        <MenuItem value="custom">Custom rubric</MenuItem>
+                      </TextField>
+                    </Box>
+                    {candidate && execution.scoring !== "original" && (
+                      <Alert
+                        severity="warning"
+                        action={
+                          <Button
+                            color="inherit"
+                            size="small"
+                            disabled={locked}
+                            onClick={() => setExecution({ scoring: "original" })}
+                          >
+                            Use reviewed rubric
+                          </Button>
+                        }
+                      >
+                        A candidate must be scored with the reviewed rubric.
+                      </Alert>
+                    )}
+                    {typeof execution.scoring === "object" && (
+                      <RubricEditor
+                        methods={state.description.methods}
+                        changes={state.changes}
+                        rubric={execution.scoring}
+                        prefix="execution.scoring"
+                        project={project}
+                        disabled={locked}
+                        errors={shown}
+                        onChange={(scoring) => setExecution({ scoring })}
+                      />
+                    )}
+                    <InputsEditor
+                      title="Execution inputs"
+                      note="Data bound for each draw."
+                      inputs={execution.inputs ?? {}}
+                      project={project}
+                      disabled={locked}
+                      errors={shown}
+                      prefix="execution.inputs"
+                      onChange={(inputs) => setExecution({ inputs })}
+                    />
+                  </>
+                )}
+              </Section>
+            </Disclosure>
+
+            <Disclosure
+              title={["Seeds", asList(draft.controls?.randomness).length].filter(Boolean).join(" · ")}
+              icon={<CasinoOutlined />}
+              attention={has("controls") || pendingPolicies.size > 0}
+            >
+              <SeedEditor
+                captured={handleNeeded}
+                pending={pendingPolicies}
+                controls={draft.controls ?? {}}
+                proposed={proposed}
+                disabled={locked}
+                errors={shown}
+                onChange={(controls, path) =>
+                  update({
+                    controls,
+                    ...(path !== undefined
+                      ? {
+                          confirmed: {
+                            ...draftRef.current.confirmed,
+                            [path]: review?.handle ?? null,
+                          },
+                        }
+                      : {}),
+                  })
+                }
+              />
+            </Disclosure>
+            <Disclosure
+              title={["Evaluation", draft.rubric?.questions?.length].filter(Boolean).join(" · ")}
+              icon={<Checklist />}
+              attention={missingCriteria || has("rubric")}
+            >
+              <Section
+                field="rubric"
+                summary={
+                  plural(draft.rubric?.questions?.length ?? 0, "question") +
+                  " · " +
+                  (draft.rubric?.summaries?.length ?? 0) +
+                  " summaries"
+                }
+                title="Rubric"
+                note="Questions asked of the results and the summaries that reduce their answers."
+              >
+                {missingCriteria && (
                   <Alert
                     severity="warning"
                     action={
                       <Button
-                        color="inherit"
-                        size="small"
                         disabled={locked}
-                        onClick={() => setExecution({ scoring: "original" })}
+                        onClick={() =>
+                          update({
+                            rubric: {
+                              questions: [...(draft.rubric?.questions ?? []), ...missingQuestions],
+                              summaries: [...(draft.rubric?.summaries ?? []), ...missingSummaries],
+                            },
+                          })
+                        }
                       >
-                        Use reviewed rubric
+                        Include additions
                       </Button>
                     }
                   >
-                    A candidate must be scored with the reviewed rubric.
+                    New evaluations were approved for this workflow. Include them or branch before approval.
                   </Alert>
                 )}
-                {typeof execution.scoring === "object" && (
-                  <RubricEditor
-                    methods={state.description.methods}
-                    changes={state.changes}
-                    rubric={execution.scoring}
-                    prefix="execution.scoring"
-                    project={project}
-                    disabled={locked}
-                    errors={shown}
-                    onChange={(scoring) => setExecution({ scoring })}
-                  />
-                )}
-                <InputsEditor
-                  title="Execution inputs"
-                  note="Data bound for each draw."
-                  inputs={execution.inputs ?? {}}
+                <RubricEditor
+                  methods={state.description.methods}
+                  changes={state.changes}
+                  rubric={draft.rubric ?? EMPTY_RUBRIC}
+                  inherited={inherited}
                   project={project}
                   disabled={locked}
                   errors={shown}
-                  prefix="execution.inputs"
-                  onChange={(inputs) => setExecution({ inputs })}
+                  onChange={(rubric) => update({ rubric })}
                 />
-              </>
-            )}
-          </Section>
-        </Disclosure>
-
-        <Disclosure
-          title="Evaluation"
-          value={`${plural(draft.rubric?.questions?.length ?? 0, "question")} · ${draft.rubric?.summaries?.length ?? 0} summaries`}
-          attention={missingCriteria || has("rubric")}
-        >
-          <Section
-            field="rubric"
-            summary={
-              plural(draft.rubric?.questions?.length ?? 0, "question") +
-              " · " +
-              (draft.rubric?.summaries?.length ?? 0) +
-              " summaries"
-            }
-            title="Rubric"
-            note="Questions asked of the results and the summaries that reduce their answers."
-          >
-            {missingCriteria && (
-              <Alert
-                severity="warning"
-                action={
-                  <Button
-                    disabled={locked}
-                    onClick={() =>
-                      update({
-                        rubric: {
-                          questions: [...(draft.rubric?.questions ?? []), ...missingQuestions],
-                          summaries: [...(draft.rubric?.summaries ?? []), ...missingSummaries],
-                        },
-                      })
-                    }
+                {inherited && (
+                  <Box
+                    sx={{
+                      display: "flex",
+                      gap: 1,
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                    }}
                   >
-                    Include additions
-                  </Button>
-                }
-              >
-                New evaluations were approved for this workflow. Include them or branch before approval.
-              </Alert>
-            )}
-            <RubricEditor
-              methods={state.description.methods}
-              changes={state.changes}
-              rubric={draft.rubric ?? EMPTY_RUBRIC}
-              inherited={inherited}
-              project={project}
-              disabled={locked}
-              errors={shown}
-              onChange={(rubric) => update({ rubric })}
-            />
-            {inherited && (
-              <Box
-                sx={{
-                  display: "flex",
-                  gap: 1,
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                }}
-              >
-                <Button
-                  size="small"
-                  variant="outlined"
-                  color="inherit"
-                  disabled={locked || patchInvalid}
-                  onClick={() => void fork()}
-                >
-                  New branch from here
-                </Button>
-                <Typography sx={{ ...quiet, flex: 1, minWidth: 220 }}>
-                  Questions and summaries inherited from {basis} are protected here.{" "}
-                  {handled
-                    ? "Move this captured draft to a new branch to edit inherited criteria."
-                    : "Copy this draft to a new branch to edit inherited criteria."}
-                </Typography>
-              </Box>
-            )}
-          </Section>
-        </Disclosure>
-      </Box>
-
-      <details>
-        <summary>Review complete request, defaults and limits</summary>
-        <Box component="pre" sx={{ ...mono, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-          {JSON.stringify(
-            {
-              request: draft,
-              defaults: state.project?.defaults,
-              limits: state.limits,
-              adapter: state.description,
-            },
-            null,
-            2,
-          )}
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="inherit"
+                      disabled={locked || patchInvalid}
+                      onClick={() => void fork()}
+                    >
+                      New branch from here
+                    </Button>
+                    <Typography sx={{ ...quiet, flex: 1, minWidth: 220 }}>
+                      Questions and summaries inherited from {basis} are protected here.{" "}
+                      {handled
+                        ? "Move this captured draft to a new branch to edit inherited criteria."
+                        : "Copy this draft to a new branch to edit inherited criteria."}
+                    </Typography>
+                  </Box>
+                )}
+              </Section>
+            </Disclosure>
+          </Box>
         </Box>
-      </details>
-      {banner.map((each) => (
-        <Alert key={`${each.field}${each.message}`} severity="error">
-          {each.field === "request" ? each.message : `${each.field}: ${each.message}`}
-        </Alert>
-      ))}
 
-      <Box
-        sx={{
-          display: "flex",
-          gap: 1,
-          alignItems: "center",
-          flexWrap: "wrap",
-          position: "sticky",
-          bottom: 0,
-          bgcolor: "background.paper",
-          borderTop: 1,
-          borderColor: "divider",
-          py: 1,
-          zIndex: 2,
-        }}
-      >
-        <ApprovalReview summary={summary} canApprove={canApprove} />
-        <Typography variant="body2" sx={{ flex: 1, minWidth: 120, overflowWrap: "anywhere" }}>
-          {tab.title} · {parent ? `Based on ${basis}` : "No parent"} · {SAVE_LABEL[saveState]}
-        </Typography>
-        <Button color="inherit" disabled={busy || working} onClick={() => void cancel()}>
-          Cancel
-        </Button>
-        <Button variant="contained" disabled={!canApprove} onClick={() => void submit()}>
-          {approveLabel}
-        </Button>
+        {banner.map((each) => (
+          <Alert key={`${each.field}${each.message}`} severity="error">
+            {each.field === "request" ? each.message : `${each.field}: ${each.message}`}
+          </Alert>
+        ))}
+
+        <Box
+          sx={{
+            display: "flex",
+            gap: 1,
+            alignItems: "center",
+            flexWrap: "wrap",
+            position: "sticky",
+            bottom: 0,
+            bgcolor: "background.paper",
+            borderTop: 1,
+            borderColor: "divider",
+            pt: 1.25,
+            zIndex: 2,
+          }}
+        >
+          <ApprovalReview summary={summary} canApprove={canApprove}>
+            <details>
+              <summary>Review complete request, defaults and limits</summary>
+              <Box component="pre" sx={{ ...mono, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                {stringifyExact(
+                  {
+                    request: draft,
+                    defaults: state.project?.defaults,
+                    limits: state.limits,
+                    adapter: state.project?.adapter,
+                  },
+                  2,
+                )}
+              </Box>
+            </details>
+          </ApprovalReview>
+          <Button color="inherit" disabled={busy || working} onClick={() => void cancel()}>
+            Cancel
+          </Button>
+          <Button variant="contained" disabled={!canApprove} onClick={() => void submit()}>
+            {approveLabel}
+          </Button>
+        </Box>
       </Box>
       <Dialog open={replacing !== null} onClose={() => setReplacing(null)}>
         <DialogTitle>{kind === "edits" ? "Replace exact edits?" : "Replace this instruction?"}</DialogTitle>

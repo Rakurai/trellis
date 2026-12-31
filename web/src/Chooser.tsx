@@ -9,7 +9,10 @@ import {
   ButtonBase,
   Chip,
   CircularProgress,
-  Dialog, DialogTitle, DialogContent, DialogActions,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   IconButton,
   List,
   ListItem,
@@ -29,10 +32,13 @@ import { parseExact, stringifyExact } from "./numbers";
 import { fieldsOf, type FieldError, listDirectories, type StudioProps } from "./studio";
 import { mono, quiet, viewportHeight } from "./theme";
 
-const DEFAULT_ROOT = "~/Trellis";
 const isPath = (directory: string) => directory.startsWith("/") || directory.startsWith("~");
 /** A folder name from a project name: lower case, each run of other characters becomes one hyphen. */
-const folderName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+const folderName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
 const join = (root: string, name: string) => `${root.trim().replace(/\/+$/, "")}/${folderName(name)}`;
 const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {};
@@ -57,7 +63,9 @@ function parseDefaults(text: string): Record<string, unknown> | null {
 function allowances(limits: Record<string, unknown>, adapter: unknown): string[] {
   const defaults = asRecord(limits.defaults);
   const ceilings = asRecord(limits.ceilings);
-  const lines = Object.keys(ceilings).map((key) => `${key} ${String(defaults[key] ?? "")} (up to ${String(ceilings[key])})`);
+  const lines = Object.keys(ceilings).map(
+    (key) => `${key} ${String(defaults[key] ?? "")} (up to ${String(ceilings[key])})`,
+  );
   const capacity = Object.entries(asRecord(limits.capacity)).map(([key, value]) => `${key} ${String(value)}`);
   const own = Object.entries(asRecord(adapter)).map(([key, value]) => `${key} ${JSON.stringify(value)}`);
   return [...lines, ...capacity, ...own];
@@ -67,26 +75,34 @@ function Failure({ failure }: { failure: Failed | null }) {
   if (!failure) return null;
   return (
     <Alert severity="error">
-      {failure.text}
-      {failure.fields.length > 0 && (
-        <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-          {failure.fields.map((entry) => (
-            <li key={`${entry.field}-${entry.message}`}>{`${entry.field}: ${entry.message}`}</li>
-          ))}
-        </Box>
-      )}
+      {[...new Set(failure.fields.map((entry) => entry.message))].join(" ") || failure.text}
     </Alert>
   );
 }
 
 /** Browse local folders from the service, without a native dialog. */
-function FolderBrowser({ start, onChoose, disabled }: { start: string; onChoose: (path: string) => void; disabled: boolean }) {
+function FolderBrowser({
+  start,
+  onChoose,
+  disabled,
+}: {
+  start: string;
+  onChoose: (path: string) => void;
+  disabled: boolean;
+}) {
   const [path, setPath] = useState(start);
   const listing = useQuery({ queryKey: ["directories", path], queryFn: ({ signal }) => listDirectories(path, signal) });
   if (listing.isPending) return <CircularProgress size={18} aria-label="Loading folders" />;
   if (listing.isError) {
     return (
-      <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setPath("")}>Start over</Button>}>
+      <Alert
+        severity="error"
+        action={
+          <Button color="inherit" size="small" onClick={() => setPath("")}>
+            Browse home
+          </Button>
+        }
+      >
         {listing.error.message}
       </Alert>
     );
@@ -104,9 +120,17 @@ function FolderBrowser({ start, onChoose, disabled }: { start: string; onChoose:
         </Button>
       </Box>
       <List dense aria-label={`Folders in ${here}`} sx={{ maxHeight: 220, overflow: "auto", py: 0 }}>
-        {entries.length === 0 && <ListItem><ListItemText secondary="No folders here." /></ListItem>}
+        {entries.length === 0 && (
+          <ListItem>
+            <ListItemText secondary="No folders here." />
+          </ListItem>
+        )}
         {entries.map((entry) => (
-          <ListItem key={entry.path} disablePadding secondaryAction={entry.project ? <Chip size="small" variant="outlined" label="Project" /> : undefined}>
+          <ListItem
+            key={entry.path}
+            disablePadding
+            secondaryAction={entry.project ? <Chip size="small" variant="outlined" label="Project" /> : undefined}
+          >
             <ListItemButton onClick={() => setPath(entry.path)}>
               <ListItemText primary={entry.name} />
             </ListItemButton>
@@ -117,7 +141,12 @@ function FolderBrowser({ start, onChoose, disabled }: { start: string; onChoose:
   );
 }
 
-function OpenDialog({ state, act, busy, onClose }: Pick<StudioProps, "state" | "act" | "busy"> & { onClose: () => void }) {
+function OpenDialog({
+  state,
+  act,
+  busy,
+  onClose,
+}: Pick<StudioProps, "state" | "act" | "busy"> & { onClose: () => void }) {
   const [directory, setDirectory] = useState(state.suggested_directory);
   const [browsing, setBrowsing] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
@@ -148,7 +177,12 @@ function OpenDialog({ state, act, busy, onClose }: Pick<StudioProps, "state" | "
             disabled={busy}
             sx={{ mt: 1 }}
             error={pathError !== undefined || (directory.trim() !== "" && !valid)}
-            helperText={pathError ?? (directory.trim() !== "" && !valid ? "Use an absolute path, or start with ~ for your home folder." : undefined)}
+            helperText={
+              pathError ??
+              (directory.trim() !== "" && !valid
+                ? "Use an absolute path, or start with ~ for your home folder."
+                : undefined)
+            }
             slotProps={{ htmlInput: { spellCheck: false } }}
           />
           <Box>
@@ -157,25 +191,36 @@ function OpenDialog({ state, act, busy, onClose }: Pick<StudioProps, "state" | "
             </Button>
           </Box>
           {browsing && (
-            <FolderBrowser start={directory === state.suggested_directory ? "" : directory.startsWith("/") ? directory : ""} disabled={busy} onChoose={setDirectory} />
+            <FolderBrowser
+              start={directory === state.suggested_directory ? "" : directory.startsWith("/") ? directory : ""}
+              disabled={busy}
+              onChoose={setDirectory}
+            />
           )}
-          <Typography variant="body2" color="text.secondary">
-            Its saved history appears at once and its own ComfyUI starts alongside. Nothing runs until you approve a request.
-          </Typography>
           <Failure failure={failure} />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 3 }}>
-          <Button color="inherit" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={busy || !valid}>Open project</Button>
+          <Button color="inherit" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="contained" disabled={busy || !valid}>
+            Open project
+          </Button>
         </DialogActions>
       </Box>
     </Dialog>
   );
 }
 
-function CreateDialog({ state, act, busy, existing, onClose }: Pick<StudioProps, "state" | "act" | "busy"> & { existing: string[]; onClose: () => void }) {
+function CreateDialog({
+  state,
+  act,
+  busy,
+  existing,
+  onClose,
+}: Pick<StudioProps, "state" | "act" | "busy"> & { existing: string[]; onClose: () => void }) {
   const [name, setName] = useState("");
-  const [root, setRoot] = useState(DEFAULT_ROOT);
+  const [root, setRoot] = useState(state.suggested_directory);
   const [editing, setEditing] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [adapter, setAdapter] = useState<string | null>(null);
@@ -188,7 +233,8 @@ function CreateDialog({ state, act, busy, existing, onClose }: Pick<StudioProps,
   const defaultsText = defaults ?? stringifyExact(state.description?.defaults ?? {}, 2);
   const parsedDefaults = parseDefaults(defaultsText);
   const sampleKey = parsedDefaults && "samples" in parsedDefaults && !("count" in parsedDefaults) ? "samples" : "count";
-  const fieldError = (field: string) => failure?.fields.find((entry) => entry.field === field || entry.field.endsWith(`.${field}`))?.message;
+  const fieldError = (field: string) =>
+    failure?.fields.find((entry) => entry.field === field || entry.field.endsWith(`.${field}`))?.message;
   const limits = allowances(asRecord(state.limits), state.description?.limits);
   const namedFolder = folderName(clean) !== "";
   const duplicate = namedFolder && existing.includes(directory);
@@ -228,7 +274,13 @@ function CreateDialog({ state, act, busy, existing, onClose }: Pick<StudioProps,
             disabled={busy}
             sx={{ mt: 1 }}
             error={(clean !== "" && !namedFolder) || duplicate || fieldError("name") !== undefined}
-            helperText={duplicate ? "That project folder already exists." : clean !== "" && !namedFolder ? "Include a letter or number." : fieldError("name")}
+            helperText={
+              duplicate
+                ? "That project folder already exists."
+                : clean !== "" && !namedFolder
+                  ? "Include a letter or number."
+                  : fieldError("name")
+            }
           />
           {editing && (
             <TextField
@@ -244,20 +296,39 @@ function CreateDialog({ state, act, busy, existing, onClose }: Pick<StudioProps,
           )}
           {editing && (
             <Box>
-              <Button size="small" color="inherit" onClick={() => setBrowsing((open) => !open)} aria-expanded={browsing}>
+              <Button
+                size="small"
+                color="inherit"
+                onClick={() => setBrowsing((open) => !open)}
+                aria-expanded={browsing}
+              >
                 {browsing ? "Hide folders" : "Browse folders"}
               </Button>
             </Box>
           )}
-          {editing && browsing && <FolderBrowser start={root.startsWith("/") ? root : ""} disabled={busy} onChoose={setRoot} />}
+          {editing && browsing && (
+            <FolderBrowser
+              start={root === state.suggested_directory ? "" : root.trim()}
+              disabled={busy}
+              onChoose={setRoot}
+            />
+          )}
           <Box>
-            <Typography variant="body2" color="text.secondary">Project folder</Typography>
+            <Typography variant="body2" color="text.secondary">
+              Project folder
+            </Typography>
             <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
               <FolderOutlined fontSize="small" />
-              <Typography data-testid="project-folder" sx={{ ...mono, flex: 1, overflowWrap: "anywhere" }}>{directory}</Typography>
+              <Typography data-testid="project-folder" sx={{ ...mono, flex: 1, overflowWrap: "anywhere" }}>
+                {directory}
+              </Typography>
               <Button onClick={() => setEditing((open) => !open)}>{editing ? "Done" : "Change…"}</Button>
             </Stack>
-            {fieldError("path") && <Typography color="error" variant="caption">{fieldError("path")}</Typography>}
+            {fieldError("path") && (
+              <Typography color="error" variant="caption">
+                {fieldError("path")}
+              </Typography>
+            )}
           </Box>
           <Accordion disableGutters variant="outlined">
             <AccordionSummary expandIcon={<ExpandMore />}>Advanced</AccordionSummary>
@@ -270,7 +341,9 @@ function CreateDialog({ state, act, busy, existing, onClose }: Pick<StudioProps,
                 onCount={(value) => setNumber(sampleKey, value)}
                 onSeconds={(value) => setNumber("trellis_request_seconds", value)}
               />
-              {limits.length > 0 && <Typography sx={quiet}>Service and adapter allowances: {limits.join(" · ")}</Typography>}
+              {limits.length > 0 && (
+                <Typography sx={quiet}>Service and adapter allowances: {limits.join(" · ")}</Typography>
+              )}
               <TextField
                 select
                 label="Adapter"
@@ -279,7 +352,9 @@ function CreateDialog({ state, act, busy, existing, onClose }: Pick<StudioProps,
                 disabled={busy || state.adapters.length === 0}
                 fullWidth
                 error={fieldError("adapter") !== undefined}
-                helperText={fieldError("adapter") ?? (state.adapters.length === 0 ? "No adapter is installed." : undefined)}
+                helperText={
+                  fieldError("adapter") ?? (state.adapters.length === 0 ? "No adapter is installed." : undefined)
+                }
                 slotProps={{ select: { native: true } }}
               >
                 {state.adapters.map((listed) => (
@@ -297,18 +372,17 @@ function CreateDialog({ state, act, busy, existing, onClose }: Pick<StudioProps,
                 multiline
                 minRows={2}
                 error={parsedDefaults === null || fieldError("defaults") !== undefined}
-                helperText={parsedDefaults === null ? "Not a valid JSON object." : fieldError("defaults") ?? "Every key is kept. Adapter declarations are checked on creation."}
+                helperText={parsedDefaults === null ? "Not a valid JSON object." : fieldError("defaults")}
                 slotProps={{ htmlInput: { spellCheck: false, style: mono } }}
               />
             </AccordionDetails>
           </Accordion>
-          <Typography variant="body2" color="text.secondary">
-            Creates an empty project with its records and ComfyUI folders inside it. Import or describe a workflow from the workspace afterwards. Nothing runs until you approve a request.
-          </Typography>
           <Failure failure={failure} />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 3 }}>
-          <Button color="inherit" onClick={onClose}>Cancel</Button>
+          <Button color="inherit" onClick={onClose}>
+            Cancel
+          </Button>
           <Button
             type="submit"
             variant="contained"
@@ -343,36 +417,79 @@ export function Chooser({ state, act, busy }: StudioProps) {
 
   return (
     <Box sx={{ height: viewportHeight, overflow: "auto", bgcolor: "background.default" }}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center", px: 3, height: 62, borderBottom: 1, borderColor: "divider" }}>
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{ alignItems: "center", px: 3, height: 62, borderBottom: 1, borderColor: "divider" }}
+      >
         <Box component="img" src="/trellis-mark.svg" alt="" sx={{ width: 26, height: 26 }} />
-        <Typography variant="h6" component="h1">Trellis</Typography>
+        <Typography variant="h6" component="h1">
+          Trellis
+        </Typography>
         <Box sx={{ flex: 1 }} />
-        <Chip size="small" variant="outlined" color={state.service ? "success" : "warning"} label={state.service ? "Loam service ready" : "Loam service unavailable"} />
-        <Chip size="small" variant="outlined" color={state.agent ? "success" : "default"} label={state.agent ? "Studio agent ready" : "Studio agent unavailable"} />
+        <Chip
+          size="small"
+          variant="outlined"
+          color={state.service ? "success" : "warning"}
+          label={state.service ? "Loam service ready" : "Loam service unavailable"}
+        />
+        <Chip
+          size="small"
+          variant="outlined"
+          color={state.agent ? "success" : "default"}
+          label={state.agent ? "Studio agent ready" : "Studio agent unavailable"}
+        />
       </Stack>
       <Box sx={{ maxWidth: 1300, mx: "auto", px: "5vw", py: "clamp(48px, 12vh, 150px)" }}>
         <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: "center", flexWrap: "wrap", mb: 7 }}>
-          <Typography variant="h2" component="h2" sx={{ flex: 1, fontSize: "clamp(34px, 4vw, 52px)" }}>Projects</Typography>
-          <Button color="inherit" variant="outlined" startIcon={<FolderOpen />} onClick={() => setDialog("open")}>Open folder…</Button>
-          <Button variant="contained" startIcon={<Add />} onClick={() => setDialog("create")}>New project</Button>
+          <Typography variant="h2" component="h2" sx={{ flex: 1, fontSize: "clamp(34px, 4vw, 52px)" }}>
+            Projects
+          </Typography>
+          <Button color="inherit" variant="outlined" startIcon={<FolderOpen />} onClick={() => setDialog("open")}>
+            Open folder…
+          </Button>
+          <Button variant="contained" startIcon={<Add />} onClick={() => setDialog("create")}>
+            New project
+          </Button>
         </Stack>
         {(state.errors.length > 0 || failure) && (
           <Stack spacing={2} sx={{ mb: 3 }}>
-            {state.errors.map((error) => <Alert key={error} severity="error">{error}</Alert>)}
+            {state.errors.map((error) => (
+              <Alert key={error} severity="error">
+                {error}
+              </Alert>
+            ))}
             <Failure failure={failure} />
           </Stack>
         )}
         <Stack direction="row" sx={{ alignItems: "center", mb: 2.5 }}>
           <Typography sx={{ flex: 1 }}>Recently opened</Typography>
-          <ToggleButtonGroup size="small" exclusive value={view} onChange={(_event, next: "grid" | "list" | null) => next && setView(next)} aria-label="Project layout">
-            <ToggleButton value="grid" aria-label="grid view"><GridView fontSize="small" /></ToggleButton>
-            <ToggleButton value="list" aria-label="list view"><ViewList fontSize="small" /></ToggleButton>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={view}
+            onChange={(_event, next: "grid" | "list" | null) => next && setView(next)}
+            aria-label="Project layout"
+          >
+            <ToggleButton value="grid" aria-label="grid view">
+              <GridView fontSize="small" />
+            </ToggleButton>
+            <ToggleButton value="list" aria-label="list view">
+              <ViewList fontSize="small" />
+            </ToggleButton>
           </ToggleButtonGroup>
         </Stack>
         <Box
           component="ul"
           aria-label="Recent projects"
-          sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gridTemplateColumns: list ? "1fr" : "repeat(auto-fit,minmax(min(100%,250px),1fr))", gap: list ? 1 : 3 }}
+          sx={{
+            listStyle: "none",
+            m: 0,
+            p: 0,
+            display: "grid",
+            gridTemplateColumns: list ? "1fr" : "repeat(auto-fit,minmax(min(100%,250px),1fr))",
+            gap: list ? 1 : 3,
+          }}
         >
           {recents.map((recent) => (
             <Box component="li" key={recent.path} sx={{ position: "relative", maxWidth: list ? undefined : 450 }}>
@@ -390,14 +507,28 @@ export function Chooser({ state, act, busy }: StudioProps) {
                   "&:hover, &.Mui-focusVisible": { color: "primary.main" },
                 }}
               >
-                <Box aria-hidden sx={{ width: list ? 86 : "100%", aspectRatio: "1.4", borderRadius: "11px", bgcolor: "background.paper", display: "grid", placeItems: "center" }}>
-                  <Typography variant="h3" component="span" color="text.secondary">{recent.name.trim().charAt(0).toUpperCase()}</Typography>
+                <Box
+                  aria-hidden
+                  sx={{
+                    width: list ? 86 : "100%",
+                    aspectRatio: "1.4",
+                    borderRadius: "11px",
+                    bgcolor: "background.paper",
+                    display: "grid",
+                    placeItems: "center",
+                  }}
+                >
+                  <Typography variant="h3" component="span" color="text.secondary">
+                    {recent.name.trim().charAt(0).toUpperCase()}
+                  </Typography>
                 </Box>
                 <Box sx={{ pr: 5, minWidth: 0, maxWidth: "100%" }}>
-                  <Typography noWrap variant="h6" component="div">{recent.name}</Typography>
+                  <Typography noWrap variant="h6" component="div">
+                    {recent.name}
+                  </Typography>
                   {(list || !recent.available) && (
                     <Typography noWrap color="text.secondary" variant="body2">
-                      {recent.available ? recent.path : `${recent.path} · no project found here`}
+                      {recent.available ? recent.path : `${recent.path} · project unavailable`}
                     </Typography>
                   )}
                 </Box>
@@ -428,50 +559,110 @@ export function Chooser({ state, act, busy }: StudioProps) {
       </Menu>
       {dialog === "open" && <OpenDialog state={state} act={act} busy={busy} onClose={() => setDialog("")} />}
       {dialog === "create" && (
-        <CreateDialog state={state} act={act} busy={busy} existing={recents.map((recent) => recent.path)} onClose={() => setDialog("")} />
+        <CreateDialog
+          state={state}
+          act={act}
+          busy={busy}
+          existing={recents.filter((recent) => recent.available).map((recent) => recent.path)}
+          onClose={() => setDialog("")}
+        />
       )}
     </Box>
   );
 }
 
-function DefaultsFields({count,seconds,limits,disabled,onCount,onSeconds}:{
-  count:string; seconds:string; limits:StudioProps["state"]["limits"]; disabled:boolean;
-  onCount:(next:string)=>void; onSeconds:(next:string)=>void;
+function DefaultsFields({
+  count,
+  seconds,
+  limits,
+  disabled,
+  onCount,
+  onSeconds,
+}: {
+  count: string;
+  seconds: string;
+  limits: StudioProps["state"]["limits"];
+  disabled: boolean;
+  onCount: (next: string) => void;
+  onSeconds: (next: string) => void;
 }) {
-  const ceiling=asRecord(limits.ceilings).seconds;
-  const standard=asRecord(limits.defaults).seconds;
-  return <>
-    <TextField label="Samples per run" type="number" value={count}
-      onChange={event=>onCount(event.target.value)} disabled={disabled}
-      helperText="New drafts use this sample count. Blank uses 1."
-      slotProps={{htmlInput:{min:1,step:1}}}/>
-    <TextField label="Request timeout (seconds)" type="number" value={seconds}
-      onChange={event=>onSeconds(event.target.value)} disabled={disabled}
-      helperText={`Applies to new changes and repeat runs. Blank uses the service default${standard ? " ("+standard+" s)" : ""}.${ceiling?" Maximum "+ceiling+" s.":""}`}
-      slotProps={{htmlInput:{min:0.001, step:"any",max:typeof ceiling==="number" ? ceiling : undefined}}}/>
-  </>;
+  const ceiling = asRecord(limits.ceilings).seconds;
+  const standard = asRecord(limits.defaults).seconds;
+  return (
+    <>
+      <TextField
+        label="Samples per run"
+        type="number"
+        value={count}
+        onChange={(event) => onCount(event.target.value)}
+        disabled={disabled}
+        placeholder="1"
+        slotProps={{ htmlInput: { min: 1, step: 1 } }}
+      />
+      <TextField
+        label="Request timeout (seconds)"
+        type="number"
+        value={seconds}
+        onChange={(event) => onSeconds(event.target.value)}
+        disabled={disabled}
+        placeholder={String(standard ?? "")}
+        slotProps={{ htmlInput: { min: 0.001, step: "any", max: typeof ceiling === "number" ? ceiling : undefined } }}
+      />
+    </>
+  );
 }
 
-export function ProjectDefaults({state, act, busy, onClose}: Pick<StudioProps,"state"|"act"|"busy"> & {onClose:()=>void}) {
-  const defaults=state.project?.defaults;
-  const [count,setCount]=useState(String(defaults?.count ?? defaults?.samples ?? 1));
-  const [seconds,setSeconds]=useState(String(defaults?.trellis_request_seconds ?? ""));
-  const [error,setError]=useState("");
-  return <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-    <Box component="form" onSubmit={async(event)=>{
-      event.preventDefault();
-      try {
-        await act("project_defaults",{count:Number(count||1),seconds:seconds==="" ? null : Number(seconds)});
-        onClose();
-      } catch (failure) { setError(message(failure).text); }
-    }}>
-      <DialogTitle>Project defaults · {state.project?.name}</DialogTitle>
-      <DialogContent sx={{display:"flex", flexDirection:"column", gap:2, pt:1}}>
-        <Typography variant="body2" color="text.secondary">Existing drafts and Retry keep their reviewed settings.</Typography>
-        <DefaultsFields count={count} seconds={seconds} limits={state.limits} disabled={busy} onCount={setCount} onSeconds={setSeconds}/>
-        {error&&<Alert severity="error">{error}</Alert>}
-      </DialogContent>
-      <DialogActions sx={{px:3,pb:3}}><Button color="inherit" onClick={onClose}>Cancel</Button><Button variant="contained" disabled={busy} type="submit">Save defaults</Button></DialogActions>
-    </Box>
-  </Dialog>;
+export function ProjectDefaults({
+  state,
+  act,
+  busy,
+  onClose,
+}: Pick<StudioProps, "state" | "act" | "busy"> & { onClose: () => void }) {
+  const defaults = state.project?.defaults;
+  const [count, setCount] = useState(String(defaults?.count ?? defaults?.samples ?? 1));
+  const [seconds, setSeconds] = useState(String(defaults?.trellis_request_seconds ?? ""));
+  const [error, setError] = useState("");
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+      <Box
+        component="form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          try {
+            await act("project_defaults", {
+              count: Number(count || 1),
+              seconds: seconds === "" ? null : Number(seconds),
+            });
+            onClose();
+          } catch (failure) {
+            setError(message(failure).text);
+          }
+        }}
+      >
+        <DialogTitle>Project settings · {state.project?.name}</DialogTitle>
+        <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
+          <Typography variant="body2" color="text.secondary">
+            Applies to new changes.
+          </Typography>
+          <DefaultsFields
+            count={count}
+            seconds={seconds}
+            limits={state.limits}
+            disabled={busy}
+            onCount={setCount}
+            onSeconds={setSeconds}
+          />
+          {error && <Alert severity="error">{error}</Alert>}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button color="inherit" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="contained" disabled={busy} type="submit">
+            Save defaults
+          </Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
+  );
 }

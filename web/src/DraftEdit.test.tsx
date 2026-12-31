@@ -276,13 +276,13 @@ it("reviews basis, changes, samples, scoring, invalid fields and evaluation warn
     { state },
   );
   const review = screen.getByLabelText("Review before approval");
-  expect(review).toHaveTextContent("Not ready · 1 warning · Approval builds from Red kite and runs 3 draws");
+  expect(review).toHaveTextContent("Review details · 1 warning");
   const details = review as HTMLDetailsElement;
   details.open = true;
   fireEvent(details, new Event("toggle"));
   expect(within(review).getByText(/"op":"remove"/)).toBeInTheDocument();
   expect(within(review).getByText("Parent scores are unavailable.")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Approve & run 3" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Approve & run 3 samples" })).toBeDisabled();
 });
 
 it("preserves ordered expert edits when a scalar path is tested", async () => {
