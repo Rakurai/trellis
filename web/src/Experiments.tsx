@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Alert, Box, Button, Chip, Typography } from "@mui/material";
 import type { Schema } from "./studio";
-import { EvidenceCard, cardTitle } from "./EvidenceCard";
+import { EvidenceCard } from "./EvidenceCard";
+import { changeLabel } from "./TabSidebar";
 import { Report, TrialDetails, statusOf } from "./ExplorationReport";
 import { MandateForm, type Props } from "./MandateForm";
 import { str } from "./EditFields";
@@ -59,7 +60,7 @@ function GroupTryRow({
         {chosen && <Chip size="small" color="primary" label="Adopted" />}
         {linked && !chosen && (
           <Typography noWrap sx={quiet}>
-            {change ? cardTitle(change) : id}
+            {change ? changeLabel(change) : id}
           </Typography>
         )}
         <Box sx={{ flex: 1 }} />

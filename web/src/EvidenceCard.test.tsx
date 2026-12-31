@@ -66,6 +66,12 @@ const run = (id: string, count: number, outcome = "completed") =>
 // Runs arrive newest first.
 const withRuns: Change = { ...change, runs: [run("r2", 1), run("r1", 2)] };
 
+it("keeps the submitted title and shows the builder summary separately", () => {
+  render(view(tab, { ...change, submission: { ...change.submission, summary: "Harbor" }, summary: "Added a pier" }));
+  expect(screen.getByRole("button", { name: "Harbor" })).toBeVisible();
+  expect(screen.getByText("Added a pier")).toBeVisible();
+});
+
 it("offers repair without calling a failed build ready when its artifact survived", () => {
   render(view(tab, { ...change, outcome: "failed" }));
   expect(screen.getByText("Build failed")).toBeVisible();

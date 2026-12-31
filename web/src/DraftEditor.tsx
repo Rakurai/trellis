@@ -886,7 +886,7 @@ function Editor({
                     .filter((c) => c.eligible && c.id !== parent)
                     .map((c) => (
                       <MenuItem key={c.id} value={c.id}>
-                        {c.summary || c.id}
+                        {changeLabel(c)}
                       </MenuItem>
                     ))}
                 </TextField>

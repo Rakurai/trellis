@@ -37,29 +37,10 @@ import {
   when,
 } from "./RunEvidence";
 import { fieldsOf, fileUrl, type Change, type Schema, type Act, type Json, type StudioProps, type Tab } from "./studio";
+import { changeLabel } from "./TabSidebar";
 import { mono, panel, quiet } from "./theme";
 
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
-
-const firstLine = (text: unknown) => (typeof text === "string" ? (text.split("\n", 1)[0] ?? "").trim() : "");
-
-/** The card's name: the operator's own words when there are any, else the recorded summary, else what kind of change it was. */
-export const cardTitle = (change: Change): string => {
-  const submission = change.submission;
-  const source = submission.source ?? {};
-  return (
-    firstLine(change.summary) ||
-    firstLine(source.instruction) ||
-    firstLine(submission.summary) ||
-    (submission.kind === "import"
-      ? "Imported workflow"
-      : submission.kind === "edits"
-        ? "Exact edit"
-        : submission.kind === "candidate"
-          ? "Published candidate"
-          : `Change ${change.id}`)
-  );
-};
 
 function Section({
   title,
@@ -115,7 +96,7 @@ function Request({ change, parent, open }: { change: Change; parent: Change | un
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
       <Typography sx={line}>{`Kind: ${submission.kind ?? "?"}`}</Typography>
       <Typography sx={line}>
-        {change.parent ? `Basis: ${change.parent}${parent ? ` · ${cardTitle(parent)}` : ""}` : "Basis: none (a root)"}
+        {change.parent ? `Basis: ${change.parent}${parent ? ` · ${changeLabel(parent)}` : ""}` : "Basis: none (a root)"}
       </Typography>
       {references.length > 0 && (
         <Box>
@@ -241,7 +222,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
   const runs = change.runs;
   const latest = runs[0];
   const earlier = runs.slice(1);
-  const title = cardTitle(change);
+  const title = changeLabel(change);
   const diagnostics = change.diagnostics ?? [];
   const rows = summaryRows(change.combined);
   const observation = change.observations[0];
@@ -258,6 +239,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
   const failedSamples = samples.filter((sample) => sample.outcome === "failed").length;
   const requested = runs.reduce((sum, run) => sum + run.requested, 0);
   const delta =
+    (change.summary !== title ? change.summary : null) ||
     change.diff
       ?.map((item) => {
         if (item.action !== "modify" || !item.patch) return item.action + " " + item.path;
@@ -272,7 +254,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           .trim();
         return removed && added ? item.path + " · − " + removed + "   + " + added : "Modified " + item.path;
       })
-      .join(", ") || (change.summary !== title ? change.summary : null);
+      .join(", ");
   const activity = active.length > 0 || fallback.length > 0;
   // A newly accepted change may arrive before it is the tip. Explicit choices override both defaults.
   const visible = mode ? mode !== "compact" : activity || change.id === (tab.pending ?? tab.tip);

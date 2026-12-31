@@ -118,7 +118,7 @@ def _blank(tab: str, tip: str | None, parent_tab: str | None) -> dict[str, Any]:
 
 def _title(change: dict[str, Any]) -> str:
     source = (change.get("submission") or {}).get("source") or {}
-    text = change.get("summary") or (change.get("submission") or {}).get("summary") or source.get("instruction")
+    text = (change.get("submission") or {}).get("summary") or change.get("summary") or source.get("instruction")
     if isinstance(text, str) and text.strip():
         line = text.strip().splitlines()[0]
         return line if len(line) <= _TITLE else line[: _TITLE - 1] + "\u2026"

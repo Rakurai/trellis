@@ -40,7 +40,7 @@ it("jumps from a split to a grouped basis and from activity into a hidden attemp
     summary: "Image " + id,
     parent: null,
     references: [],
-    submission: { kind: "instruction", context: "" },
+    submission: { kind: "instruction", context: "", summary: id === "D" ? "Harbor" : null },
     eligible: true,
     artifact_present: true,
     interrupted: false,
@@ -97,7 +97,7 @@ it("jumps from a split to a grouped basis and from activity into a hidden attemp
   try {
     const { rerender } = render(view("b"));
     expect(document.getElementById("change-D")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /View basis/ }));
+    fireEvent.click(screen.getByRole("button", { name: "View basis: Harbor" }));
     await waitFor(() => expect(act).toHaveBeenCalledWith("open", { tip: "D" }));
     rerender(view("a"));
     await waitFor(() => expect(document.getElementById("change-D")).toHaveFocus());

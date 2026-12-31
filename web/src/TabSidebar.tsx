@@ -21,13 +21,25 @@ import { useState } from "react";
 import { fileUrl, type Change, type StudioProps, type Tab } from "./studio";
 import { quiet } from "./theme";
 
-/** A short, human line for a change: its summary, the instruction it was commissioned with, or its identity. */
-export function changeLabel(change: Change): string {
-  const source = change.submission?.source ?? {};
-  const text: unknown = change.summary ?? source.instruction ?? change.submission?.kind;
-  const line = typeof text === "string" ? (text.split("\n")[0] ?? "") : "";
-  return line.trim() === "" ? change.id : line.trim();
-}
+const firstLine = (text: unknown) => (typeof text === "string" ? (text.split("\n", 1)[0] ?? "").trim() : "");
+
+/** Cards and links to the same workflow share its submitted title. */
+export const changeLabel = (change: Change): string => {
+  const submission = change.submission;
+  const source = submission?.source ?? {};
+  return (
+    firstLine(submission?.summary) ||
+    firstLine(change.summary) ||
+    firstLine(source.instruction) ||
+    (submission?.kind === "import"
+      ? "Imported workflow"
+      : submission?.kind === "edits"
+        ? "Exact edit"
+        : submission?.kind === "candidate"
+          ? "Published candidate"
+          : submission ? `Change ${change.id}` : change.id)
+  );
+};
 
 /** What the change is doing or how it ended, without interpreting its phase. */
 export function changeStatus(change: Change): { label: string; color: "success" | "error" | "warning" | "default" } {

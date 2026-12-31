@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert, Box, Button, MenuItem, TextField, Typography } from "@mui/material";
 import { type Change, type FieldError, type Json, type Schema, type StudioProps, type Tab, fieldsOf } from "./studio";
 import { InputsEditor, Section, str, asRecord, messagesFor, problem } from "./EditFields";
-import { cardTitle } from "./EvidenceCard";
+import { changeLabel } from "./TabSidebar";
 import { RubricEditor } from "./RubricEditor";
 import { SeedEditor } from "./SeedEditor";
 import { Resolve, criteria, differ } from "./ResolveCriteria";
@@ -45,7 +45,7 @@ function Select({
   );
 }
 
-const describe = (change: Change): string => `${change.id} · ${cardTitle(change)}`;
+const describe = (change: Change): string => `${change.id} · ${changeLabel(change)}`;
 
 /** The basis fields a mandate copies from its starting change. */
 function basisOf(change: Change | undefined): Json {

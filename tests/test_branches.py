@@ -54,6 +54,18 @@ def operator(tmp_path: Path) -> tuple[Tabs, str]:
     return tabs, tabs.active
 
 
+def test_submitted_title_survives_construction_and_reopening_until_renamed(tmp_path: Path) -> None:
+    tabs, op = operator(tmp_path)
+    built = change("B", None, outcome="completed", submission={"summary": "Harbor"}, summary="Added a pier")
+    tabs.refresh([built])
+    reopened = Tabs(tmp_path)
+    reopened.refresh([built])
+    assert reopened.get(op)["title"] == "Harbor"
+    reopened.rename(op, "Dusk")
+    reopened.refresh([built])
+    assert reopened.get(op)["title"] == "Dusk"
+
+
 @pytest.mark.parametrize("order", list(itertools.permutations("CDEF")))
 def test_external_siblings_never_join_the_operator_branch_whatever_the_enumeration_order(
     tmp_path: Path, order: tuple[str, ...]
