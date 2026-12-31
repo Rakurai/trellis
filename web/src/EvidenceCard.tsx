@@ -157,7 +157,7 @@ function Rubric({ rubric }: { rubric: Schema["DraftRubric"] | undefined }) {
 const interactive = "a, button, input, textarea, select, label, summary, img, [role='button'], [role='group'], [role='menuitem']";
 
 /** One change as an identifiable card in one of three states: compact, preview (its pictures) or detail (the whole record). */
-export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: StudioProps & { change: Change; tab: Tab }) {
+export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplore }: StudioProps & { onExplore?:()=>void; change: Change; tab: Tab }) {
   const [mode, setMode] = useState<"compact" | "preview" | "detail">();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -367,7 +367,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           </ButtonBase>
         </Typography>
         <Box sx={{ flex: 1, minWidth: 0, ml: 0.5 }}>
-          {!visible ? files : !detail && delta && <Typography noWrap title={delta} sx={quiet}>{delta}</Typography>}
+          {!visible ? files : !detail && change.summary && change.summary !== title && <Typography noWrap title={change.summary} sx={quiet}>{change.summary}</Typography>}
         </Box>
         {detail && <Button color="inherit" size="small" onClick={() => setMode("preview")}>Less</Button>}
         {canGenerate && (
@@ -396,6 +396,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
         }}>
           Branch from here
         </MenuItem>
+        {onExplore && change.eligible && <MenuItem disabled={busy} onClick={()=>{setMenu(null);onExplore()}}>Explore from here</MenuItem>}
       </Menu>
       <Dialog open={generating} onClose={() => setGenerating(false)} aria-labelledby={`generate-${change.id}`}>
         <DialogTitle id={`generate-${change.id}`}>{generateLabel}</DialogTitle>

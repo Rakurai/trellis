@@ -1,3 +1,4 @@
+import { ProjectFiles } from "./ProjectFiles";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Box, Button, IconButton, TextField, Typography } from "@mui/material";
@@ -165,7 +166,7 @@ export function blankInputs(inputs: Json, prefix: string): FieldError[] {
 }
 
 /** The map with one input's paths replaced; no paths removes it. */
-function withPaths(inputs: Json, key: string, paths: string[]): Json {
+export function withPaths(inputs: Json, key: string, paths: string[]): Json {
   const next = { ...inputs };
   if (paths.length === 0) delete next[key];
   else {
@@ -173,6 +174,13 @@ function withPaths(inputs: Json, key: string, paths: string[]): Json {
     next[key] = refs.length === 1 ? refs[0] : refs;
   }
   return next;
+}
+
+export function inputName(filename: string, inputs: Json) {
+  const base = filename.replace(/\.[^.]+$/, "").trim().replace(/[^a-zA-Z0-9_-]+/g, "_") || "input";
+  let name = base;
+  for (let n=2; name in inputs; n++) name = base+"_"+n;
+  return name;
 }
 
 /** Named inputs, each an ordered list of path references; files can be uploaded or typed as absolute paths. An upload lands on the latest map when it finishes, unless its input, editor or project has gone. */
@@ -206,6 +214,10 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
     target.current = key;
     picker.current?.click();
   };
+  const attach = (file: {name:string;path:string}) => {
+    const current = latest.current.inputs;
+    commit(withPaths(current,inputName(file.name,current),[file.path]));
+  };
   const receive = async (file: File) => {
     const key = target.current;
     const identity = live.current.get(key);
@@ -214,7 +226,9 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
     try {
       const uploaded = await upload(file, selected);
       const now = latest.current;
-      if (!mounted.current || now.project !== selected || identity === undefined || live.current.get(key) !== identity || !(key in now.inputs)) return;
+      if (!mounted.current || now.project !== selected) return;
+      if (!key) return attach(uploaded);
+      if (identity === undefined || live.current.get(key) !== identity || !(key in now.inputs)) return;
       commit(withPaths(now.inputs, key, [...refPaths(now.inputs[key]).filter(Boolean), uploaded.path]));
     } catch (error) {
       if (mounted.current && latest.current.project === selected && live.current.get(key) === identity) setFailure(error instanceof Error ? error.message : "Upload failed.");
@@ -222,7 +236,7 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
   };
   const orphans = messagesFor(errors, prefix).filter((message) => !names.some((key) => messagesFor(errors, `${prefix}.${key}`).includes(message)));
   return (
-    <Section field={prefix} title={title} note={note} summary={names.length ? names.join(", ") : "None"}>
+    <Section field={prefix} title={title} note={names.length ? note : undefined} summary={names.join(", ")}>
       <input
         ref={picker}
         type="file"
@@ -233,21 +247,37 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
           if (file) void receive(file);
         }}
       />
-      {names.length === 0 && <Typography sx={quiet}>None.</Typography>}
+      <Box sx={{display:"flex",gap:1}}>
+        <Button size="small" variant="outlined" disabled={disabled} onClick={()=>choose("")}>Attach file</Button>
+        <ProjectFiles project={project} disabled={disabled} choose={attach}/>
+      </Box>
       {names.map((key) => {
         const paths = refPaths(inputs[key]);
         return (
           <Box key={key} data-field={prefix+"."+key} sx={{ display: "flex", flexDirection: "column", gap: 0.75, p: 1, border: 1, borderColor: "divider", borderRadius: 1 }}>
-            <Typography sx={{ fontWeight: 600 }}>{key}</Typography>
+            <TextField size="small" label={"Name of "+key} defaultValue={key} disabled={disabled}
+              onBlur={e=>{
+                const next=e.target.value.trim();
+                if(next===key) return;
+                if(!next || next in inputs){
+                  e.target.value=key;
+                  setFailure("Choose a unique, non-empty input name.");
+                  return;
+                }
+                const renamed={...inputs,[next]:inputs[key]};
+                delete renamed[key];
+                setFailure(null);
+                commit(renamed);
+              }} />
             {paths.map((path, at) => (
               <Box key={at} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-                <TextField size="small" fullWidth value={path} disabled={disabled} onChange={(event) => setPaths(key, paths.map((p, i) => (i === at ? event.target.value : p)))} />
+                <TextField size="small" fullWidth slotProps={{htmlInput:{"aria-label":`Path ${at+1} for ${key}`}}} value={path} disabled={disabled} onChange={(event) => setPaths(key, paths.map((p, i) => (i === at ? event.target.value : p)))} />
                 {path && (
                   <Button size="small" color="inherit" href={fileUrl(path)} target="_blank">
                     Preview
                   </Button>
                 )}
-                <IconButton size="small" aria-label={`Remove ${path}`} disabled={disabled} onClick={() => setPaths(key, paths.filter((_, i) => i !== at))}>
+                <IconButton size="small" aria-label={`Remove path ${at+1} from ${key}`} disabled={disabled} onClick={() => setPaths(key, paths.filter((_, i) => i !== at))}>
                   ×
                 </IconButton>
               </Box>
@@ -257,7 +287,7 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
                 {message}
               </Typography>
             ))}
-            <Box sx={{ display: "flex", gap: 1 }}>
+            <Box sx={{ display: "flex", flexWrap:"wrap", gap: 1 }}>
               <Button size="small" color="inherit" variant="outlined" disabled={disabled} onClick={() => setPaths(key, [...paths, ""])}>
                 Add path
               </Button>
@@ -271,7 +301,9 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
           </Box>
         );
       })}
-      <Box sx={{ display: "flex", gap: 1 }}>
+      <Box component="details">
+        <Box component="summary" sx={{cursor:"pointer"}}>Enter a path manually</Box>
+        <Box sx={{ display: "flex", gap: 1, mt:1 }}>
         <TextField size="small" label="Input name" value={name} disabled={disabled} onChange={(event) => setName(event.target.value)} />
         <Button
           variant="outlined"
@@ -284,6 +316,7 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
         >
           Add input
         </Button>
+        </Box>
       </Box>
       {failure && (
         <Typography color="error" variant="caption">

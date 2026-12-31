@@ -913,6 +913,7 @@ class StopReply(TabCommand):
 
 
 class NewDraft(TabCommand):
+    inputs: JsonObject = Field(default_factory=dict)
     action: Literal["draft"]
     instruction: str | None = None
     kind: Literal["instruction", "edits", "retry", "fix"]

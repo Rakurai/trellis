@@ -220,7 +220,7 @@ it("shows the locked sample and restores inputs and randomness independently whi
     lock: lockOf(),
   });
   expect(panel.getAllByText("Changed since lock")).toHaveLength(1);
-  fireEvent.click(panel.getByRole("button", { name: "Restore earlier randomness and draws" }));
+  fireEvent.click(panel.getByRole("button", { name: "Restore earlier seeds and samples" }));
   await settleTimers();
   expect(saved.at(-1)).toMatchObject({
     inputs: lockOf().prior_inputs,
@@ -234,8 +234,8 @@ it("runs one draw when every source is fixed and explains how to vary", async ()
   fireEvent.change(screen.getByRole("textbox", { name: "Summary" }), { target: { value: "x" } });
   await settleTimers();
   expect(saved.at(-1)?.execution).toMatchObject({ count: 1 });
-  expect(screen.getByRole("spinbutton", { name: "Draws" })).toBeDisabled();
-  expect(screen.getByText(/one draw/)).toBeInTheDocument();
+  expect(screen.getByRole("spinbutton", { name: "Samples" })).toBeDisabled();
+  expect(screen.getByText(/set a seed to random or increment/)).toBeInTheDocument();
 });
 
 it("protects inherited criteria and moves the saved draft to a new branch only after saving", async () => {

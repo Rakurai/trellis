@@ -353,6 +353,13 @@ def create_app(
         async with mutations:
             return await mutate(body.action, args)
 
+    @app.get("/api/uploads")
+    def uploads(project: str) -> list[Upload]:
+        store = opened(project).attachments
+        return [
+            Upload.model_validate(dict(item.model_dump(), path=str(store.file(item.id)))) for item in store.uploads()
+        ]
+
     @app.post("/api/upload")
     async def upload(file: UploadFile, project: str = Form()) -> Upload:
         owner = opened(project)

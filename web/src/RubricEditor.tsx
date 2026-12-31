@@ -185,11 +185,13 @@ export function RubricEditor({ project, methods = [], changes = [], rubric, inhe
   const summaries = asList(rubric.summaries).map(asRecord);
   const { groups, unknown } = groupsOf(methods, questions);
   const [picker, setPicker] = useState("");
+  const [newCheck, setNewCheck] = useState("");
   const pending = methods.find(m => m.name === picker);
   const emit = (qs: Json[], ss: Json[]) => onChange(normalize(qs, ss));
   const add = (method: Method, output: Schema["Question"], values: Json) => {
     const id = freshId("q", questions.map(q => str(q.id)));
     emit([...questions, applyParameters({ ...output, id, scope: method.scope }, values)], summaries);
+    setNewCheck(id);
     setPicker("");
   };
   const choose = (name: string) => {
@@ -202,7 +204,7 @@ export function RubricEditor({ project, methods = [], changes = [], rubric, inhe
   };
   const remove = (q: Json) => emit(questions.filter(item => item !== q), summaries);
   const renderQuestion = (q: Json, removable: boolean) => (
-    <Box key={str(q.id)} sx={{ ...column, pl: 2 }}>
+    <Box key={str(q.id)} data-field={`${prefix}.questions.${questions.indexOf(q)}`} sx={{ ...column, pl: 2 }}>
       <Box sx={row}>
         <Typography sx={quiet}>{[q.id, q.scope, q.type, q.unit].filter(Boolean).join(" · ")}</Typography>
         {lockedQuestions.has(str(q.id)) && <Typography sx={quiet}>Inherited · protected</Typography>}
@@ -215,7 +217,7 @@ export function RubricEditor({ project, methods = [], changes = [], rubric, inhe
         const predicate = asRecord(s.predicate);
         const patch = (update: Json) => emit(questions, summaries.map(item => item === s ? { ...s, ...update } : item));
         const fixed = disabled || lockedSummaries.has(str(s.id));
-        return <Box key={str(s.id)} aria-label={`Summary ${str(s.id)}`} component="section" sx={row}>
+        return <Box key={str(s.id)} aria-label={`Summary ${str(s.id)}`} data-field={`${prefix}.summaries.${summaries.indexOf(s)}`} component="section" sx={row}>
           <Typography sx={quiet}>{str(s.id)}{lockedSummaries.has(str(s.id)) && " · Inherited · protected"}</Typography>
           <TextField select size="small" label="Operation" disabled={fixed} sx={{ width: 130 }} value={str(s.operation)}
             onChange={e => {
@@ -238,30 +240,42 @@ export function RubricEditor({ project, methods = [], changes = [], rubric, inhe
       })}
     </Box>
   );
-  return <Box sx={{ ...column, gap: 2 }}>
+  return <Box sx={column}>
     {groups.map(({ method, values, selected }) => {
       const members = [...selected.values()].flat();
       const fixed = members.some((q) => lockedQuestions.has(str(q.id)));
       return <Box component="section" aria-label={title(method.name)} key={str(members[0]?.id)}
         sx={{ ...column, border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
-        <Typography variant="subtitle2">{title(method.name)} · per {method.scope}</Typography>
-        <Typography sx={quiet}>{method.description} · {method.evidence}</Typography>
-        {fixed && <Typography sx={quiet}>Inherited criteria are protected. Parameters stay fixed; outputs can be added.</Typography>}
-        {method.parameters.map(p => <ParameterField project={project} key={p.name} spec={p} value={values[p.name]} changes={changes} disabled={disabled || fixed}
-          onChange={value => emit(questions.map(q => members.includes(q) ? applyParameters(q, { ...values, [p.name]: value }) : q), summaries)} />)}
-        {method.outputs.map(output => {
-          const matches = selected.get(output.id) ?? [];
-          return <Box key={output.id}>
-            <FormControlLabel label={title(output.id)} control={<Checkbox disabled={disabled || matches.some((q) => lockedQuestions.has(str(q.id)))} checked={matches.length > 0}
-              onChange={() => matches.length ? emit(questions.filter(q => !matches.includes(q)), summaries) : add(method, output, values)} />} />
-            {matches.map(q => renderQuestion(q, matches.length > 1))}
-          </Box>;
-        })}
+        <details open={members.some(q => q.id === newCheck) || undefined}>
+          <Box component="summary" sx={{cursor:"pointer", overflowWrap:"anywhere"}}>
+            {str(members[0]?.text) || title(method.name)} · {members.map(q => [q.measurement || q.type, q.unit].filter(Boolean).join(" ")).join(", ")}
+            {fixed && " · Inherited"}
+          </Box>
+          <Box sx={{...column, mt:1}}>
+            <Typography sx={quiet}>{title(method.name)} · per {method.scope} · {method.description} · {method.evidence}</Typography>
+            {method.parameters.map(p => <ParameterField project={project} key={p.name} spec={p} value={values[p.name]} changes={changes} disabled={disabled || fixed}
+              onChange={value => emit(questions.map(q => members.includes(q) ? applyParameters(q, { ...values, [p.name]: value }) : q), summaries)} />)}
+            {method.outputs.map(output => {
+              const matches = selected.get(output.id) ?? [];
+              return <Box key={output.id}>
+                <FormControlLabel label={title(output.id)} control={<Checkbox disabled={disabled || matches.some((q) => lockedQuestions.has(str(q.id)))} checked={matches.length > 0}
+                  onChange={() => matches.length ? emit(questions.filter(q => !matches.includes(q)), summaries) : add(method, output, values)} />} />
+                {matches.map(q => renderQuestion(q, matches.length > 1))}
+              </Box>;
+            })}
+          </Box>
+        </details>
       </Box>;
     })}
-    {unknown.map(q => <Box key={str(q.id)}>
-      <Typography>Unregistered method · {str(q.measurement) || str(q.text)}</Typography>
-      <Typography sx={{ ...quiet, overflowWrap: "anywhere" }}>{stable(q)}</Typography>
+    {unknown.map(q => <Box component="details" key={str(q.id)} sx={{overflowWrap:"anywhere", py:0.75}}>
+      <Box component="summary" sx={{cursor:"pointer"}}>
+        {str(q.text) || str(q.measurement) || str(q.id)} · Method unavailable
+        {lockedQuestions.has(str(q.id)) && " · Inherited"}
+      </Box>
+      <details>
+        <summary>View definition</summary>
+        <Typography sx={quiet}>{stable(q)}</Typography>
+      </details>
       {renderQuestion(q, true)}
     </Box>)}
     <TextField select size="small" label="Add method" disabled={disabled || !methods.length} value={picker} onChange={e => choose(e.target.value)}>

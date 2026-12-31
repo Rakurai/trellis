@@ -107,12 +107,12 @@ const saveOriginals = (pictures: Picture[]) => {
   }
 };
 
-function Thumb({ picture, height, missing, onMissing }: { picture: Picture; height: number; missing: boolean; onMissing: () => void }) {
+function Thumb({ picture, height, missing, onMissing }: { picture: Picture; height: number|string; missing: boolean; onMissing: () => void }) {
   if (missing) {
     return (
       <Box title={picture.path} sx={{ height, minWidth: height, px: 0.5, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "text.secondary", bgcolor: "background.default" }}>
-        <BrokenImageOutlined fontSize={height < 80 ? "small" : "medium"} />
-        {height >= 48 && <Typography variant="caption">Missing</Typography>}
+        <BrokenImageOutlined fontSize={typeof height==="number" && height < 80 ? "small" : "medium"} />
+        {(typeof height==="string" || height >= 48) && <Typography variant="caption">Missing</Typography>}
       </Box>
     );
   }
@@ -133,7 +133,7 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
   const missing = missingPath === picture.path;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const height = compact ? 36 : 92;
+  const height = compact ? 36 : "clamp(96px, 15vh, 180px)";
   /** Reload this thumbnail only. Selection is untouched and focus moves to the tile because the Retry button leaves. */
   const retry = () => { setMissingPath(null); setTries((n) => n + 1); select.current?.focus(); };
   const identity = [picture.label,...provenance(picture).filter(part=>!part.startsWith("seed "))].join(" · ");
@@ -156,7 +156,7 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
 
   return (
     <Box sx={{
-      position: "relative", width: compact ? 80 : 146, maxWidth: "100%",
+      position: "relative", width: compact ? 80 : "clamp(140px, 19vh, 225px)", maxWidth: "100%",
       borderRadius: 1, overflow: "hidden", outline: on ? "2px solid" : undefined,
       outlineColor: "primary.main", outlineOffset: -2,
       "& .picture-actions": { opacity: 0, pointerEvents: "none" },
@@ -165,8 +165,8 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
     }}>
       <ButtonBase ref={select} aria-label={`Select ${identity}`} aria-pressed={on} aria-keyshortcuts="P" aria-describedby={anchor ? "picture-preview" : undefined}
         onClick={() => toggle(picture)} onKeyDown={onKeyDown}
-        onMouseEnter={(e) => hover(e.currentTarget)} onMouseLeave={stop} onBlur={stop}
-        sx={{ position: "relative", display: "block", width: "100%", "&:focus-visible": { outline: 2, outlineStyle: "solid", outlineColor: "primary.main", outlineOffset: -2 } }}>
+        onFocus={e=>{if(e.currentTarget.matches(":focus-visible")) hover(e.currentTarget)}} onMouseEnter={(e) => hover(e.currentTarget)} onMouseLeave={stop} onBlur={stop}
+        sx={{ position: "relative", display: "block", width: "100%", "&:focus-visible": { outline: "2px solid", outlineColor: "common.white", outlineOffset: -5 } }}>
         <Thumb key={tries} picture={picture} height={height} missing={missing} onMissing={() => setMissingPath(picture.path)} />
         {on && (
           <Box sx={{ position: "absolute", top: 4, left: 4, display: "flex", alignItems: "center", gap: 0.25, px: 0.5, borderRadius: 1, bgcolor: "primary.main", color: "primary.contrastText", typography: "caption", fontWeight: 700 }}>

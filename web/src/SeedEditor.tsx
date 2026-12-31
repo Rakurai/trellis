@@ -18,8 +18,19 @@ export function seedText(text: string): string | null {
 const startText = (value: unknown): string =>
   typeof value === "number" || typeof value === "string" ? String(value) : "0";
 
+function requestedValues(row: Json, samples?: number) {
+  if (row.policy === "random") return "New value per sample";
+  const start = startText(row.start);
+  if (!samples || !/^\d+$/.test(start) || !["increment", "fixed"].includes(str(row.policy))) return null;
+  const values = Array.from({ length: Math.min(samples, 4) }, (_, i) =>
+    row.policy === "fixed" ? start : String(BigInt(start) + BigInt(i)),
+  );
+  return `Requested · ${values.join(" · ")}${samples > 4 ? " …" : ""}`;
+}
+
 /** Approved randomness choices: one row per source, with policy and start; frozen values are kept as proposed. */
 export function SeedEditor({
+  samples,
   captured,
   pending,
   controls,
@@ -28,6 +39,7 @@ export function SeedEditor({
   errors,
   onChange,
 }: {
+  samples?: number;
   captured?: boolean;
   pending?: Set<string>;
   controls: Json;
@@ -56,29 +68,34 @@ export function SeedEditor({
   };
   const errorLines = messagesFor(errors, "controls");
   return (
-    <Section
-      field="controls"
-      summary={rows.map((row) => str(row.policy)).join(", ") || "None"}
-      title="Randomness"
-      note="How each random source varies across executions. Each approved source takes a policy and a start value."
-    >
-      {rows.length === 0 && <Typography sx={quiet}>No randomness sources approved.</Typography>}
+    <Section field="controls" title="Seed controls">
       {rows.map((row, index) => {
         const path = str(row.path);
         const fixed = disabled || frozen.includes(path);
+        const node = /^\/([^/]+)\/inputs\/([^/]+)$/.exec(path);
         return (
           <Box
             key={index}
             data-field={"controls.randomness." + index}
             sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}
           >
+            <Box sx={{ width: "100%", display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+              {node && (
+                <Typography variant="subtitle2">
+                  Node {node[1]} · {node[2]}
+                </Typography>
+              )}
+              {!pending?.has(path) && (
+                <Typography sx={{ ...quiet, overflowWrap: "anywhere" }}>{requestedValues(row, samples)}</Typography>
+              )}
+            </Box>
             <TextField
               size="small"
               label="Source path"
               value={path}
               disabled={fixed || captured}
               onChange={(event) => setRow(index, { path: event.target.value })}
-              sx={{ flex: 1, minWidth: 220 }}
+              sx={{ flex: 1, minWidth: 160 }}
               slotProps={{ htmlInput: { style: { ...mono } } }}
             />
             {/* An adapter suggestion is not a decision: the box stays blank until the operator picks, even the proposed value. */}
@@ -119,7 +136,7 @@ export function SeedEditor({
                 // Large starts travel as decimal text so no digit is rounded.
                 if (next !== null) setRow(index, { start: next });
               }}
-              sx={{ width: 220 }}
+              sx={{ width: 190 }}
               slotProps={{ htmlInput: { inputMode: "numeric", style: { ...mono } } }}
             />
             <Button
@@ -169,11 +186,9 @@ export function SeedEditor({
         onClick={() => set([...rows, { path: "", policy: "random", start: "0" }])}
         sx={{ alignSelf: "flex-start" }}
       >
-        Add source
+        Add seed control
       </Button>
-      <Typography sx={quiet}>
-        {frozen.length > 0 ? `Frozen values kept as proposed: ${JSON.stringify(frozen)}` : "No frozen values."}
-      </Typography>
+      {frozen.length > 0 && <Typography sx={quiet}>Frozen · {JSON.stringify(frozen)}</Typography>}
       {errorLines.map((message) => (
         <Typography key={message} color="error" variant="caption">
           {message}

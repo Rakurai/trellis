@@ -43,10 +43,12 @@ function pendingSaves() {
 
 const setup = (
   draft: Json,
-  saveDraft = vi.fn(async (_tab: string, saved: Json): Promise<Ack> => ({
-    draft_id: String(saved.draft_id),
-    revision: Number(saved.revision) + 1,
-  })),
+  saveDraft = vi.fn(
+    async (_tab: string, saved: Json): Promise<Ack> => ({
+      draft_id: String(saved.draft_id),
+      revision: Number(saved.revision) + 1,
+    }),
+  ),
   options: { state?: StudioState; register?: (settle: (() => Promise<boolean>) | null) => void } = {},
 ) => {
   const act = vi.fn(async () => {});
@@ -458,8 +460,8 @@ it("keeps two independent uploads that finish in reverse order, with unrelated e
   const { saveDraft } = setup(draftOf({ inputs: { image: { path: "/x" }, mask: { path: "/y" } } }), undefined, {
     state: inUse,
   });
-  const section = choose("Inputs");
-  choose("Inputs", 1);
+  const section = choose("Build inputs");
+  choose("Build inputs", 1);
   fireEvent.change(within(section).getByDisplayValue("/x"), { target: { value: "/typed" } });
   fireEvent.change(summary(), { target: { value: "typed meanwhile" } });
   await flush(async () => {
@@ -480,7 +482,7 @@ it("keeps two independent uploads that finish in reverse order, with unrelated e
 it("drops an upload whose input was removed and re-added under the same name", async () => {
   const finish = deferred();
   const { saveDraft } = setup(uploadDraft(), undefined, { state: inUse });
-  const section = choose("Inputs");
+  const section = choose("Build inputs");
   fireEvent.click(within(section).getByRole("button", { name: "Remove input" }));
   fireEvent.change(within(section).getByRole("textbox", { name: "Input name" }), { target: { value: "a" } });
   fireEvent.click(within(section).getByRole("button", { name: "Add input" }));
@@ -493,7 +495,7 @@ it("drops an upload whose input was removed and re-added under the same name", a
 it("drops an upload when the project changes or the editor goes away", async () => {
   const first = deferred();
   const { saveDraft, rerender, unmount } = setup(uploadDraft(), undefined, { state: inUse });
-  choose("Inputs");
+  choose("Build inputs");
   rerender(uploadDraft(), { ...STATE, project: { path: "p2" } } as unknown as StudioState);
   await flush(async () => first(stored("moved.png")));
   await tick();
@@ -501,10 +503,40 @@ it("drops an upload when the project changes or the editor goes away", async () 
   expect(saveDraft).not.toHaveBeenCalled();
 
   const second = deferred();
-  choose("Inputs");
+  choose("Build inputs");
   unmount();
   await flush(async () => second(stored("gone.png")));
   await tick();
   await settleTimers();
   expect(saveDraft).not.toHaveBeenCalled();
+});
+
+it("keeps the build file and its render override visible under the same name before approval", () => {
+  const original = { location: "project", path: "portrait.png" };
+  const alternate = { location: "project", path: "alternate.png" };
+  setup(
+    draftOf({
+      source: { kind: "instruction", instruction: "Adjust the light" },
+      inputs: { portrait: original },
+      execution: { count: 4, inputs: { portrait: alternate }, scoring: "original" },
+    }),
+  );
+  expect(screen.getByText(/Render overrides · portrait: alternate.png/)).toBeVisible();
+  const review = screen.getByLabelText("Review before approval");
+  if (!(review instanceof HTMLDetailsElement)) throw Error("Review unavailable");
+  review.open = true;
+  fireEvent(review, new Event("toggle"));
+  expect(review).toHaveTextContent("Build inputs portrait: portrait.png");
+  expect(review).toHaveTextContent("Render overrides portrait: alternate.png");
+});
+
+it("previews incremented seeds without losing integer precision", () => {
+  setup(
+    draftOf({
+      controls: { randomness: [{ path: "/3/inputs/seed", policy: "increment", start: "9007199254740993" }] },
+      execution: { count: 3, inputs: {}, scoring: "original" },
+    }),
+  );
+  fireEvent.click(screen.getByText("Seeds · 1"));
+  expect(screen.getByText(/9007199254740993 · 9007199254740994 · 9007199254740995/)).toBeVisible();
 });

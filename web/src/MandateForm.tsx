@@ -86,10 +86,11 @@ export function MandateForm({
   tab,
   onDone,
   initial,
-}: Props & { onDone: () => void; initial?: Schema["Mandate"] }) {
+  startAt,
+}: Props & { startAt?: string; onDone: () => void; initial?: Schema["Mandate"] }) {
   const defaults = asRecord(state.optimus?.description?.defaults);
   const candidates = state.changes.filter((change) => change.eligible);
-  const tip = candidates.find((change) => change.id === tab.tip);
+  const tip = candidates.find((change) => change.id === (startAt ?? tab.tip));
   const [start, setStart] = useState(initial ? (initial.start ?? "") : (tip?.id ?? ""));
   const [donor, setDonor] = useState(initial?.donor ?? "");
   const [references, setReferences] = useState<string[]>(initial?.references ?? []);
@@ -247,10 +248,10 @@ export function MandateForm({
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      <Section
-        title="Basis"
-        note="Start from scratch or from an ended change with an artifact. A donor asks Optimus to integrate its idea into the start."
-      >
+      <Typography variant="h6" component="h2">
+        Explore
+      </Typography>
+      <Section title="Starting workflow">
         <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
           <Select
             label="Start"
@@ -316,10 +317,12 @@ export function MandateForm({
             Clear unavailable references
           </Button>
         )}
-        <Typography sx={quiet}>
-          {continuing ? `Continues ${tab.title}` : "Creates a new branch"} ·{" "}
-          {startChange ? describe(startChange) : start || "From scratch"}
-        </Typography>
+        {!blocked && (
+          <Typography sx={quiet}>
+            {continuing ? `Continues ${tab.title}` : "Creates a new branch"} ·{" "}
+            {startChange ? describe(startChange) : start || "From scratch"}
+          </Typography>
+        )}
         {blocked && (
           <Typography role="alert" color="warning.main" sx={quiet}>
             This branch has a draft or other work in progress. Start from an earlier change or from scratch to explore
@@ -328,7 +331,7 @@ export function MandateForm({
         )}
       </Section>
 
-      <Section title="Mandate">
+      <Section title="Goal and limits">
         <TextField
           size="small"
           label="Goal"
@@ -421,7 +424,7 @@ export function MandateForm({
           {warning} Correct this before exploring.
         </Alert>
       ))}
-      <Section title="Rubric" note="Questions and summaries scored on each try.">
+      <Section title="Evaluation">
         {protectedStart && (
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
             <Typography sx={quiet}>
@@ -600,35 +603,41 @@ export function MandateForm({
         </Box>
       </Section>
 
-      <InputsEditor
-        key={`inputs${pairKey}`}
-        title="Construction inputs"
-        inputs={asRecord(basis.inputs)}
-        project={project}
-        disabled={busy}
-        errors={errors}
-        prefix="inputs"
-        onChange={(inputs) => set({ inputs })}
-      />
-      <InputsEditor
-        key={`execution${pairKey}`}
-        title="Execution inputs"
-        note="Bound to the workflow's declared data inputs for every execution."
-        inputs={asRecord(basis.execution_inputs)}
-        project={project}
-        disabled={busy}
-        errors={errors}
-        prefix="execution_inputs"
-        onChange={(execution_inputs) => set({ execution_inputs })}
-      />
-      <SeedEditor
-        controls={asRecord(basis.controls)}
-        proposed={asRecord(startChange?.effective_controls)}
-        disabled={busy}
-        errors={errors}
-        onChange={(controls) => set({ controls })}
-      />
-
+      <Box
+        component="details"
+        open={errors.some((e) => /^(inputs|execution_inputs|controls)/.test(e.field)) || undefined}
+      >
+        <Box component="summary" sx={{ cursor: "pointer" }}>
+          Files and seeds
+        </Box>
+        <InputsEditor
+          key={`inputs${pairKey}`}
+          title="Construction inputs"
+          inputs={asRecord(basis.inputs)}
+          project={project}
+          disabled={busy}
+          errors={errors}
+          prefix="inputs"
+          onChange={(inputs) => set({ inputs })}
+        />
+        <InputsEditor
+          key={`execution${pairKey}`}
+          title="Execution inputs"
+          inputs={asRecord(basis.execution_inputs)}
+          project={project}
+          disabled={busy}
+          errors={errors}
+          prefix="execution_inputs"
+          onChange={(execution_inputs) => set({ execution_inputs })}
+        />
+        <SeedEditor
+          controls={asRecord(basis.controls)}
+          proposed={asRecord(startChange?.effective_controls)}
+          disabled={busy}
+          errors={errors}
+          onChange={(controls) => set({ controls })}
+        />
+      </Box>
       {errors.some((each) => !ownedField(each.field)) && (
         <Box>
           {errors
@@ -640,7 +649,22 @@ export function MandateForm({
             ))}
         </Box>
       )}
-      <Box sx={{ display: "flex", gap: 1 }}>
+      <Box
+        sx={{
+          display: "flex",
+          gap: 1,
+          justifyContent: "flex-end",
+          alignItems: "center",
+          position: "sticky",
+          bottom: 0,
+          bgcolor: "background.paper",
+          py: 1,
+          zIndex: 2,
+        }}
+      >
+        <Button color="inherit" disabled={busy} onClick={onDone}>
+          {tab.draft ? "Back to draft" : "Cancel"}
+        </Button>
         <Button
           variant="contained"
           disabled={
@@ -659,9 +683,6 @@ export function MandateForm({
           Start exploration
         </Button>
         {unresolved && <Typography sx={quiet}>Resolve the differing criteria first.</Typography>}
-        <Button color="inherit" disabled={busy} onClick={onDone}>
-          Cancel
-        </Button>
       </Box>
     </Box>
   );

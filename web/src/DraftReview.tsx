@@ -7,15 +7,20 @@ import { mono, quiet } from "./theme";
 
 type Lock = Schema["SampleLock"];
 
-const names = (inputs: Json): string =>
-  Object.keys(inputs).length === 0
-    ? "none"
-    : Object.entries(inputs)
-        .map(
-          ([key, value]) =>
-            `${key}: ${(Array.isArray(value) ? value : [value]).map((each) => str(asRecord(each).path) || String(each)).join(", ")}`,
-        )
-        .join("; ");
+export function inputNames(inputs: Json, short = false) {
+  return (
+    Object.entries(inputs)
+      .map(([key, value]) => {
+        const paths = (Array.isArray(value) ? value : [value]).map((each) => {
+          const path = str(asRecord(each).path);
+          return (short ? path.split("/").at(-1) : path) || "Missing file";
+        });
+        return `${key}: ${paths.join(", ")}`;
+      })
+      .join("; ") || "none"
+  );
+}
+
 const seeds = (controls: Json): string =>
   asList(controls.randomness)
     .map(asRecord)
@@ -76,7 +81,7 @@ export function LockPanel({
           >{`Sample ${lock.sample} · run ${lock.run} · ${lock.output}`}</Typography>
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
             {state(inputsChanged)}
-            <Typography variant="body2">{`Inputs: ${names(lock.inputs)}`}</Typography>
+            <Typography variant="body2">{`Inputs: ${inputNames(lock.inputs)}`}</Typography>
           </Box>
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
             {state(controlsChanged)}
@@ -92,17 +97,14 @@ export function LockPanel({
           Restore earlier inputs
         </Button>
         <Button size="small" variant="outlined" color="inherit" disabled={disabled} onClick={onRestoreRandomness}>
-          Restore earlier randomness and draws
+          Restore earlier seeds and samples
         </Button>
       </Box>
       <Typography
         sx={quiet}
-      >{`Earlier inputs: ${names({ ...lock.prior_inputs, ...lock.prior_overrides })}. Earlier randomness: ${seeds(lock.prior_controls)}, ${lock.prior_count} draw${lock.prior_count === 1 ? "" : "s"}.`}</Typography>
+      >{`Earlier build inputs: ${inputNames(lock.prior_inputs)}. Earlier render overrides: ${inputNames(lock.prior_overrides)}. Earlier randomness: ${seeds(lock.prior_controls)}, ${lock.prior_count} sample${lock.prior_count === 1 ? "" : "s"}.`}</Typography>
       {fixedRandomness(controls) && (
-        <Typography sx={quiet}>
-          With every source fixed there is one draw. Set a source to random or increment to vary the results, and raise
-          the draws.
-        </Typography>
+        <Typography sx={quiet}>To request more samples, set a seed to random or increment.</Typography>
       )}
     </Section>
   );
@@ -110,7 +112,9 @@ export function LockPanel({
 
 export type Summary = {
   locked: string;
-  settings: string;
+  inputs: Json;
+  overrides: Json;
+  controls: Json;
   basis: string;
   source: string;
   changes: string;
@@ -133,14 +137,19 @@ function jump(button: HTMLElement, field: string) {
   if (!target) return;
   for (const panel of form.querySelectorAll("details")) {
     if (panel.contains(button)) panel.open = false;
-    else if (panel.contains(target) || target.contains(panel)) panel.open = true;
+    else if (panel.contains(target)) panel.open = true;
   }
   const control =
     target.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)') ??
     target.querySelector<HTMLElement>(
       "textarea:enabled,input:enabled:not([type=hidden]),[role=combobox],button:enabled",
     );
-  control?.focus();
+  if (control) {
+    for (const panel of target.querySelectorAll("details")) {
+      if (panel.contains(control)) panel.open = true;
+    }
+    control.focus();
+  }
   (control ?? target).scrollIntoView?.({ block: "center" });
 }
 
@@ -158,8 +167,10 @@ export function ApprovalReview({
     ["Basis", summary.basis],
     ["Source", summary.source],
     ["Changes", summary.changes],
-    ["Sample lock", summary.locked || "None"],
-    ["Settings", summary.settings],
+    ["Sample lock", summary.locked],
+    ["Build inputs", Object.keys(summary.inputs).length ? inputNames(summary.inputs) : ""],
+    ["Render overrides", Object.keys(summary.overrides).length ? inputNames(summary.overrides) : ""],
+    ["Seeds", asList(summary.controls.randomness).length ? seeds(summary.controls) : ""],
     ["Samples", summary.samples],
     ["Scoring", summary.scoring],
   ];
@@ -173,20 +184,17 @@ export function ApprovalReview({
     >
       <Box component="summary" sx={{ cursor: "pointer" }}>
         Review details
-        {summary.invalid.length > 0 && ` · ${summary.invalid.length} to fix`}
+        {!open && summary.invalid[0] && (
+          <Typography component="span" variant="body2" color="error">
+            {" "}
+            · {summary.invalid[0].message}
+          </Typography>
+        )}
         {summary.warnings.length > 0 &&
           ` · ${summary.warnings.length} warning${summary.warnings.length === 1 ? "" : "s"}`}
       </Box>
       {open && (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, mt: 0.5 }}>
-          <Typography>
-            {canApprove ? "Ready" : "Not ready"} · {summary.consequence}
-          </Typography>
-          {rows.map(([label, value]) => (
-            <Typography key={label} variant="body2" sx={{ overflowWrap: "anywhere" }}>
-              <strong>{label}</strong> {value}
-            </Typography>
-          ))}
           {summary.invalid.map(({ field, message }) => (
             <Alert
               key={field + message}
@@ -200,7 +208,7 @@ export function ApprovalReview({
                 )
               }
             >
-              {field} · {message}
+              {message}
             </Alert>
           ))}
           {summary.warnings.map((message) => (
@@ -208,6 +216,16 @@ export function ApprovalReview({
               {message}
             </Alert>
           ))}
+          <Typography>
+            {canApprove ? "Ready" : "Not ready"} · {summary.consequence}
+          </Typography>
+          {rows
+            .filter(([, value]) => value)
+            .map(([label, value]) => (
+              <Typography key={label} variant="body2" sx={{ overflowWrap: "anywhere" }}>
+                <strong>{label}</strong> {value}
+              </Typography>
+            ))}
           {children}
         </Box>
       )}

@@ -14,10 +14,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControlLabel,
   IconButton,
   MenuItem,
-  Switch,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -43,7 +41,7 @@ import { SeedEditor } from "./SeedEditor";
 import { stable } from "./RunEvidence";
 import { stringifyExact } from "./numbers";
 import { ScalarEditor } from "./ScalarEditor";
-import { ApprovalReview, LockPanel, fixedRandomness, type Summary } from "./DraftReview";
+import { ApprovalReview, LockPanel, inputNames, fixedRandomness, type Summary } from "./DraftReview";
 import { mono, panel, quiet } from "./theme";
 
 export { SAVE_DELAY };
@@ -72,8 +70,6 @@ const SAVE_LABEL: Record<SaveState, string> = {
   unsaved: "Not saved",
 };
 
-const wide = "@container center (min-width: 950px)";
-
 /** Keep the fields mounted while a different group is open, including uploads in flight. */
 function Disclosure({
   title,
@@ -90,8 +86,24 @@ function Disclosure({
     <Box
       component="details"
       name="draft-options"
+      onToggle={(event) => {
+        if (event.currentTarget.open) {
+          event.currentTarget.parentElement?.scrollIntoView?.({ block: "nearest" });
+        }
+      }}
       open={attention || undefined}
-      sx={{ display: "contents", "&[open] > summary": { color: "primary.main", borderColor: "primary.dark" } }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.open) {
+          event.preventDefault();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }
+      }}
+      sx={{
+        display: "contents",
+        "&[open]::details-content": { order: 1, width: "100%", minWidth: 0 },
+        "&[open] > summary": { color: "primary.main", borderColor: "primary.dark" },
+      }}
     >
       <Box
         component="summary"
@@ -100,22 +112,14 @@ function Disclosure({
           display: "flex",
           gap: 0.5,
           alignItems: "center",
-          px: 1.25,
-          py: 0.65,
+          px: 1,
+          py: 0.75,
           border: 1,
           borderColor: "divider",
           borderRadius: 1,
-          typography: "caption",
-          [wide]: {
-            gridColumn: 2,
-            border: 0,
-            borderBottom: 1,
-            borderColor: "divider",
-            borderRadius: 0,
-            "& svg:last-child": { ml: "auto" },
-          },
+          typography: "body2",
           "&:hover": { bgcolor: "action.hover" },
-          "& svg": { fontSize: 17 },
+          "& svg": { fontSize: 17, "@container center (max-width: 660px)": { display: "none" } },
         }}
       >
         {icon}
@@ -131,10 +135,25 @@ function Disclosure({
           order: 1,
           width: "100%",
           minWidth: 0,
-          [wide]: { gridColumn: "1/-1" },
+          maxHeight: "40vh",
+          overflow: "auto",
+          px: 0.5,
         }}
       >
         {children}
+        <Button
+          size="small"
+          sx={{ alignSelf: "end" }}
+          onClick={(event) => {
+            const details = event.currentTarget.closest("details");
+            if (details) {
+              details.open = false;
+              details.querySelector("summary")?.focus();
+            }
+          }}
+        >
+          Done
+        </Button>
       </Box>
     </Box>
   );
@@ -371,10 +390,10 @@ function Editor({
     draws === 0
       ? "Nothing is run or scored"
       : execution?.scoring === "original"
-        ? "Original rubric"
+        ? "Workflow checks"
         : execution?.scoring === "none"
           ? "No scoring"
-          : `Custom rubric, ${plural(asList(asRecord(execution?.scoring).questions).length, "question")}`;
+          : `Run only, ${plural(asList(asRecord(execution?.scoring).questions).length, "question")}`;
   const invalid: FieldError[] = [...unresolved, ...shown];
   const addProblem = (field: string, message: string) => invalid.push({ field, message });
   if (missingCriteria) addProblem("rubric", "Include the newly approved criteria or open a new branch.");
@@ -386,32 +405,47 @@ function Editor({
   }
   if (sourceChanged) addProblem("source", "Refresh to review the new source before approval.");
   if (handleNeeded && !handled) addProblem("source", "The source has no usable capture.");
-  if (!candidateReady) addProblem("execution", "A candidate must be scored with the reviewed rubric.");
+  if (!candidateReady)
+    addProblem(execution ? "execution.scoring" : "execution", "A candidate must be scored with the reviewed rubric.");
 
   const has = (...prefixes: string[]) =>
     invalid.some(({ field }) => prefixes.some((prefix) => field === prefix || field.startsWith(`${prefix}.`)));
+  const renderInputs = execution?.inputs ?? {};
+  const files = new Set(
+    [draft.inputs ?? {}, renderInputs].flatMap((inputs) =>
+      Object.values(inputs).flatMap((value) =>
+        [value]
+          .flat()
+          .map((ref) => str(asRecord(ref).path).trim())
+          .filter(Boolean),
+      ),
+    ),
+  );
+  const build = parent ? `Build from ${basis}` : "Build a new workflow";
   const summary: Summary = {
     basis: parent ? `${basis} · ${parent}` : "No parent",
     source: KINDS.find(([id]) => id === kind)?.[1] ?? kind,
     locked: lock ? [lock.sample, lock.run, lock.output].join(" · ") : "",
-    settings: stringifyExact({
-      inputs: { ...draft.inputs, ...execution?.inputs },
-      randomness: draft.controls?.randomness,
-    }),
+    inputs: draft.inputs ?? {},
+    overrides: renderInputs,
+    controls: draft.controls ?? {},
     changes:
       kind === "edits"
         ? stringifyExact(source.edits)
         : handleNeeded
           ? plural(diff.length, "file difference")
           : str(source.instruction).trim() || "No instruction yet",
-    samples: draws === 0 ? "None" : `${plural(draws, "draw")}${fixedRandomness(draft.controls) ? ", fixed" : ""}`,
-    scoring: `${scoring}; rubric of ${plural(asList(draft.rubric?.questions).length, "question")}`,
+    samples: draws === 0 ? "None" : `${plural(draws, "sample")}${fixedRandomness(draft.controls) ? ", fixed" : ""}`,
+    scoring:
+      execution?.scoring === "original" && draws
+        ? plural(asList(draft.rubric?.questions).length, "workflow check")
+        : scoring,
     consequence:
       kind === "import"
         ? "Approval captures the import without running it"
         : draws > 0
-          ? `Approval builds from ${basis} and runs ${plural(draws, "draw")}`
-          : `Approval builds from ${basis} without running`,
+          ? `${build} and render ${plural(draws, "sample")}`
+          : `${build} without running`,
     invalid,
     warnings: [...new Set([...warnings, ...(evaluationWarning ? [evaluationWarning] : [])])],
   };
@@ -565,8 +599,13 @@ function Editor({
 
         {tab.pending && <Typography sx={quiet}>{tab.pending}</Typography>}
         <Typography role="status" sx={{ ...quiet, flex: 1 }}>
-          {saveState !== "saved" && SAVE_LABEL[saveState]}
+          {SAVE_LABEL[saveState]}
         </Typography>
+        {saveState === "unsaved" && errors.length > 0 && (
+          <Button size="small" disabled={locked || patchInvalid} onClick={() => void settle()}>
+            Retry save
+          </Button>
+        )}
         {expanded &&
           (handleNeeded ? (
             <Chip size="small" label={summary.source} />
@@ -585,15 +624,8 @@ function Editor({
           ))}
       </Box>
       <Box sx={{ display: expanded ? "flex" : "none", flexDirection: "column", gap: 1 }}>
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0,1fr)",
-            gap: 1,
-            [wide]: { gridTemplateColumns: "minmax(0,1fr) minmax(176px, 24%)", columnGap: 3, rowGap: 0 },
-          }}
-        >
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0, [wide]: { gridRow: "span 4" } }}>
+        <Box>
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
             <TextField
               variant="standard"
               placeholder="Name this change"
@@ -624,10 +656,13 @@ function Editor({
                 multiline
                 minRows={2}
                 maxRows={6}
-                slotProps={{ htmlInput: { "aria-label": "Instruction" }, input: { disableUnderline: true } }}
+                slotProps={{
+                  htmlInput: { "aria-label": "Instruction" },
+                  input: { disableUnderline: true, sx: { typography: "body1" } },
+                }}
                 value={str(source.instruction)}
                 disabled={locked}
-                {...problem(shown, "source.instruction")}
+                {...problem(invalid, "source.instruction")}
                 onChange={(event) => updateSource({ instruction: event.target.value })}
               />
             )}
@@ -841,6 +876,16 @@ function Editor({
               />
             )}
           </Box>
+          {files.size > 0 && (
+            <Box sx={{ typography: "body2", overflowWrap: "anywhere", my: 0.5 }}>
+              {Object.keys(summary.inputs).length > 0 && <div>Build inputs · {inputNames(summary.inputs, true)}</div>}
+              {Object.keys(renderInputs).length > 0 && (
+                <div>
+                  Render overrides · {inputNames(renderInputs, true)} · {plural(draws, "sample")}
+                </div>
+              )}
+            </Box>
+          )}
           <Box
             sx={{
               display: "flex",
@@ -848,54 +893,17 @@ function Editor({
               alignItems: "center",
               gap: 1,
               py: 0.5,
-              [wide]: { display: "contents" },
+              scrollMarginBottom: 84,
+              "&:has(> details[open])": { alignContent: "start", minHeight: "calc(40vh + 76px)" },
             }}
           >
             <Disclosure
-              title={["Files", Object.keys(draft.inputs ?? {}).length + asList(draft.references).length]
-                .filter(Boolean)
-                .join(" · ")}
+              title={["Files", files.size].filter(Boolean).join(" · ")}
               icon={<Add />}
-              attention={has("inputs", "references", "context")}
+              attention={has("inputs", "references", "context", "execution.inputs")}
             >
-              <TextField
-                label="Context"
-                multiline
-                minRows={1}
-                value={str(draft.context)}
-                disabled={locked}
-                {...problem(shown, "context")}
-                onChange={(event) => update({ context: event.target.value })}
-              />
-
-              {kind !== "import" && (
-                <TextField
-                  select
-                  label="References"
-                  size="small"
-                  disabled={locked}
-                  value={asList(draft.references).map(String)}
-                  slotProps={{ select: { multiple: true } }}
-                  onChange={(event) =>
-                    update({
-                      references:
-                        typeof event.target.value === "string" ? event.target.value.split(",") : event.target.value,
-                    })
-                  }
-                  {...problem(shown, "references")}
-                >
-                  {state.changes
-                    .filter((c) => c.eligible && c.id !== parent)
-                    .map((c) => (
-                      <MenuItem key={c.id} value={c.id}>
-                        {changeLabel(c)}
-                      </MenuItem>
-                    ))}
-                </TextField>
-              )}
               <InputsEditor
-                title="Inputs"
-                note="Files used to build the workflow."
+                title="Build inputs"
                 inputs={draft.inputs ?? {}}
                 project={project}
                 disabled={locked}
@@ -903,12 +911,78 @@ function Editor({
                 prefix="inputs"
                 onChange={(inputs) => update({ inputs })}
               />
+              {execution && kind !== "import" && (
+                <Box
+                  component="details"
+                  open={Object.keys(renderInputs).length > 0 || has("execution.inputs") || undefined}
+                >
+                  <Box component="summary" sx={{ cursor: "pointer" }}>
+                    Override inputs for this render
+                  </Box>
+                  <InputsEditor
+                    title="Render overrides"
+                    inputs={execution.inputs ?? {}}
+                    project={project}
+                    disabled={locked}
+                    errors={shown}
+                    prefix="execution.inputs"
+                    onChange={(inputs) => setExecution({ inputs })}
+                  />
+                </Box>
+              )}
+              <Box component="details" open={has("context", "references") || undefined}>
+                <Box component="summary" sx={{ cursor: "pointer" }}>
+                  Context and workflow references
+                </Box>
+                <Box sx={{ display: "grid", gap: 1, pt: 1 }}>
+                  <TextField
+                    label="Context"
+                    multiline
+                    minRows={1}
+                    value={str(draft.context)}
+                    disabled={locked}
+                    {...problem(shown, "context")}
+                    onChange={(event) => update({ context: event.target.value })}
+                  />
+
+                  {kind !== "import" &&
+                    (state.changes.some((c) => c.eligible && c.id !== parent) ||
+                      asList(draft.references).length > 0 ||
+                      has("references")) && (
+                      <TextField
+                        select
+                        label="References"
+                        size="small"
+                        disabled={locked}
+                        value={asList(draft.references).map(String)}
+                        slotProps={{ select: { multiple: true } }}
+                        onChange={(event) =>
+                          update({
+                            references:
+                              typeof event.target.value === "string"
+                                ? event.target.value.split(",")
+                                : event.target.value,
+                          })
+                        }
+                        {...problem(shown, "references")}
+                      >
+                        {state.changes
+                          .filter((c) => c.eligible && c.id !== parent)
+                          .map((c) => (
+                            <MenuItem key={c.id} value={c.id}>
+                              {changeLabel(c)}
+                            </MenuItem>
+                          ))}
+                      </TextField>
+                    )}
+                </Box>
+              </Box>
             </Disclosure>
 
             <Disclosure
               title={draws === 0 ? "Build only" : plural(draws, "sample")}
               icon={<PlayArrowOutlined />}
-              attention={has("execution")}
+              attention={has("execution.count") || invalid.some((e) => e.field === "execution")}
             >
               {candidate && execution === null && (
                 <Alert
@@ -938,97 +1012,37 @@ function Editor({
                       : undefined
                 }
               >
-                <FormControlLabel
-                  label="Execute after construction"
-                  control={
-                    <Switch
-                      checked={execution !== null && kind !== "import"}
-                      disabled={locked || kind === "import" || candidate}
-                      onChange={(event) =>
-                        update({
-                          execution: event.target.checked ? { ...DEFAULT_EXECUTION } : null,
-                        })
-                      }
-                    />
-                  }
-                />
+                {kind !== "import" && !candidate && (
+                  <ToggleButtonGroup
+                    exclusive
+                    size="small"
+                    aria-label="After approval"
+                    value={execution ? "render" : "build"}
+                    disabled={locked}
+                    onChange={(_, next: string | null) => {
+                      if (next) update({ execution: next === "render" ? { ...DEFAULT_EXECUTION } : null });
+                    }}
+                  >
+                    <ToggleButton value="build">Build only</ToggleButton>
+                    <ToggleButton value="render">Build and render</ToggleButton>
+                  </ToggleButtonGroup>
+                )}
                 {execution !== null && kind !== "import" && (
-                  <>
-                    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                      <TextField
-                        size="small"
-                        type="number"
-                        label="Draws"
-                        value={typeof execution.count === "number" ? String(execution.count) : ""}
-                        disabled={locked || Boolean(fixedRandomness(draft.controls))}
-                        {...problem(shown, "execution.count")}
-                        onChange={(event) =>
-                          setExecution({
-                            count: Math.max(1, Math.floor(Number(event.target.value) || 1)),
-                          })
-                        }
-                        slotProps={{ htmlInput: { min: 1, step: 1 } }}
-                        sx={{ width: 120 }}
-                      />
-                      <TextField
-                        select
-                        size="small"
-                        label="Scoring"
-                        value={typeof execution.scoring === "string" ? execution.scoring : "custom"}
-                        disabled={locked || candidate}
-                        {...(typeof execution.scoring === "string" ? problem(shown, "execution.scoring") : {})}
-                        onChange={(event) =>
-                          setExecution({
-                            scoring: event.target.value === "custom" ? { ...EMPTY_RUBRIC } : event.target.value,
-                          })
-                        }
-                        sx={{ width: 170 }}
-                      >
-                        <MenuItem value="original">Original rubric</MenuItem>
-                        <MenuItem value="none">No scoring</MenuItem>
-                        <MenuItem value="custom">Custom rubric</MenuItem>
-                      </TextField>
-                    </Box>
-                    {candidate && execution.scoring !== "original" && (
-                      <Alert
-                        severity="warning"
-                        action={
-                          <Button
-                            color="inherit"
-                            size="small"
-                            disabled={locked}
-                            onClick={() => setExecution({ scoring: "original" })}
-                          >
-                            Use reviewed rubric
-                          </Button>
-                        }
-                      >
-                        A candidate must be scored with the reviewed rubric.
-                      </Alert>
-                    )}
-                    {typeof execution.scoring === "object" && (
-                      <RubricEditor
-                        methods={state.description.methods}
-                        changes={state.changes}
-                        rubric={execution.scoring}
-                        prefix="execution.scoring"
-                        project={project}
-                        disabled={locked}
-                        errors={shown}
-                        onChange={(scoring) => setExecution({ scoring })}
-                      />
-                    )}
-                    <InputsEditor
-                      title="Execution inputs"
-                      note="Data bound for each draw."
-                      inputs={execution.inputs ?? {}}
-                      project={project}
-                      disabled={locked}
-                      errors={shown}
-                      prefix="execution.inputs"
-                      onChange={(inputs) => setExecution({ inputs })}
-                    />
-                  </>
+                  <TextField
+                    size="small"
+                    type="number"
+                    label="Samples"
+                    value={typeof execution.count === "number" ? String(execution.count) : ""}
+                    disabled={locked || Boolean(fixedRandomness(draft.controls))}
+                    {...problem(shown, "execution.count")}
+                    onChange={(event) =>
+                      setExecution({
+                        count: Math.max(1, Math.floor(Number(event.target.value) || 1)),
+                      })
+                    }
+                    slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                    sx={{ width: 120 }}
+                  />
                 )}
               </Section>
             </Disclosure>
@@ -1039,6 +1053,7 @@ function Editor({
               attention={has("controls") || pendingPolicies.size > 0}
             >
               <SeedEditor
+                samples={draws}
                 captured={handleNeeded}
                 pending={pendingPolicies}
                 controls={draft.controls ?? {}}
@@ -1063,19 +1078,63 @@ function Editor({
             <Disclosure
               title={["Evaluation", draft.rubric?.questions?.length].filter(Boolean).join(" · ")}
               icon={<Checklist />}
-              attention={missingCriteria || has("rubric")}
+              attention={missingCriteria || has("rubric", "execution.scoring")}
             >
-              <Section
-                field="rubric"
-                summary={
-                  plural(draft.rubric?.questions?.length ?? 0, "question") +
-                  " · " +
-                  (draft.rubric?.summaries?.length ?? 0) +
-                  " summaries"
-                }
-                title="Rubric"
-                note="Questions asked of the results and the summaries that reduce their answers."
-              >
+              {execution && kind !== "import" && (
+                <Box sx={{ display: "grid", gap: 1 }} data-field="execution.scoring">
+                  <TextField
+                    select
+                    size="small"
+                    label="Scoring for this run"
+                    value={typeof execution.scoring === "string" ? execution.scoring : "custom"}
+                    disabled={locked || candidate}
+                    {...(typeof execution.scoring === "string" ? problem(shown, "execution.scoring") : {})}
+                    onChange={(event) =>
+                      setExecution({
+                        scoring: event.target.value === "custom" ? { ...EMPTY_RUBRIC } : event.target.value,
+                      })
+                    }
+                    sx={{ width: 230 }}
+                  >
+                    <MenuItem value="original">Workflow checks</MenuItem>
+                    <MenuItem value="none">No scoring</MenuItem>
+                    <MenuItem value="custom">Run only</MenuItem>
+                  </TextField>
+
+                  {candidate && execution.scoring !== "original" && (
+                    <Alert
+                      severity="warning"
+                      action={
+                        <Button
+                          color="inherit"
+                          size="small"
+                          disabled={locked}
+                          onClick={() => setExecution({ scoring: "original" })}
+                        >
+                          Use reviewed rubric
+                        </Button>
+                      }
+                    >
+                      A candidate must be scored with the reviewed rubric.
+                    </Alert>
+                  )}
+                  {typeof execution.scoring === "object" && (
+                    <Section title="Checks for this run only">
+                      <RubricEditor
+                        methods={state.description.methods}
+                        changes={state.changes}
+                        rubric={execution.scoring}
+                        prefix="execution.scoring"
+                        project={project}
+                        disabled={locked}
+                        errors={shown}
+                        onChange={(scoring) => setExecution({ scoring })}
+                      />
+                    </Section>
+                  )}
+                </Box>
+              )}
+              <Section field="rubric" title={`Workflow checks${inherited ? " from " + basis : ""}`}>
                 {missingCriteria && (
                   <Alert
                     severity="warning"
@@ -1176,8 +1235,12 @@ function Editor({
               </Box>
             </details>
           </ApprovalReview>
-          {awaitingComfyUI && <Typography variant="body2" role="status">ComfyUI is starting…</Typography>}
-          <Button color="inherit" disabled={busy || working} onClick={() => void cancel()}>
+          {awaitingComfyUI && (
+            <Typography variant="body2" role="status">
+              ComfyUI is starting…
+            </Typography>
+          )}
+          <Button sx={{ ml: "auto" }} color="inherit" disabled={busy || working} onClick={() => void cancel()}>
             Cancel
           </Button>
           <Button variant="contained" disabled={!canApprove} onClick={() => void submit()}>
