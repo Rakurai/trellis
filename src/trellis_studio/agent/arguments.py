@@ -41,7 +41,7 @@ class ReadArtifactArguments(_Arguments):
 
 
 class ReadAttachmentArguments(_Arguments):
-    path: str = Field(description="The operator attachment ID or path of a reported input or output, as given.")
+    path: str = Field(description="The picture or attachment label, or a reported input or output path.")
     offset: int | None = Field(default=None, ge=0, description="For text: the character to start from, or null.")
 
 

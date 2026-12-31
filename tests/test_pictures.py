@@ -97,6 +97,32 @@ def test_a_sent_picture_persists_reaches_the_agent_and_is_read_on_demand(tmp_pat
 
     asyncio.run(scenario())
 
-    assert "Warmer sky · run 2 · sample 1 = out/a.png" in render_query(requests[0])
+    assert "p1: Warmer sky · run 2 · sample 1" in render_query(requests[0])
     assert results[0].image is not None and results[0].image.data == PNG
     assert results[1].refused
+
+
+def test_webp_is_sent_once_per_reply_as_png_until_the_picture_changes() -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    async def scenario() -> None:
+        def reply() -> StudioOperations:
+            return StudioOperations("t", lambda: {}, lambda *_: None, lambda _: (content, "image/webp"))
+
+        ops = reply()
+        for color in ("red", "green"):
+            data = BytesIO()
+            source = Image.new("RGB", (31, 21), color)
+            source.save(data, format="WEBP", lossless=True)
+            content = data.getvalue()
+            image = (await ops.read_attachment({"path": "preview.webp"})).image
+            assert image and image.media_type == "image/png"
+            with Image.open(BytesIO(image.data)) as sent:
+                assert sent.size == source.size and sent.tobytes() == source.tobytes()
+            repeated = await ops.read_attachment({"path": "preview.webp"})
+            assert not repeated.refused and repeated.image is None
+        assert (await reply().read_attachment({"path": "preview.webp"})).image
+
+    asyncio.run(scenario())

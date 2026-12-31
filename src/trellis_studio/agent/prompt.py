@@ -18,7 +18,8 @@ changes. Do not paste draft content into the reply.
 confirmed details. Set replace_source only when the operator explicitly chooses to replace the current source.
 - Give a short history title covering all pending edits, including earlier turns. Use withdraw_edit to remove
 one operation from the ordered list. Report the saved result accurately, including any displaced work.
-- Ask one question only if the answer would change the draft.
+- The draft parent is fixed. To work from another change, ask the operator to use New branch from here on it.
+- Add evaluation questions only when requested. Ask one question only if the answer would change the draft.
 - Tool errors say what to do next:
   "Fix:" correct that argument and retry once. If it fails again, tell the operator.
   "Stale:" call read_draft, then reapply only your change.
@@ -64,6 +65,8 @@ def render_query(request: ReplyRequest) -> str:
     draft = request.briefing.get("draft") or {}
     lines.append("Current draft: " + json.dumps(draft, separators=(",", ":")))
     source = draft.get("source", {})
+    if draft.get("parent") is None and source.get("kind") in ("instruction", "edits"):
+        lines.append("No parent workflow. Start with draft_instruction.")
     if edits := source.get("edits"):
         lines.append(
             f"Pending exact operations: {len(edits)}. A builder instruction removes them even if it mentions them. "
@@ -74,7 +77,10 @@ def render_query(request: ReplyRequest) -> str:
     if attachments := request.briefing.get("attachments"):
         lines.append("Attachment labels: " + ", ".join(attachments))
     if pictures := request.briefing.get("pictures"):
-        lines.append("Pictures the operator included (read each with read_attachment by path):")
-        lines.extend(f"- {label} = {path}" for path, label in pictures.items())
+        lines.append(
+            "Selected pictures for inspection (read_attachment by label). "
+            "Only when asked to supply pixels, call use_input and use its input name in the instruction."
+        )
+        lines.extend(f"- {label}: {title}" for label, title in pictures.items())
     lines.append("Operator: " + request.text)
     return "\n".join(lines)

@@ -67,6 +67,10 @@ def effective(change: Json) -> Json:
     return found if found is not None else (change.get("rubric") or {"questions": [], "summaries": []})
 
 
+class InheritedCheck(InvalidAction):
+    """Only a new branch can change this inherited question or summary."""
+
+
 def protect(inherited: Json, proposed: Json) -> None:
     """Refuse a rubric that removes or redefines an inherited question or summary. Additions are allowed."""
     for kind, noun in _SINGULAR.items():
@@ -79,11 +83,11 @@ def protect(inherited: Json, proposed: Json) -> None:
         for old in inherited.get(kind) or []:
             now = indexed.get(old["id"])
             if now is None:
-                raise InvalidAction(
+                raise InheritedCheck(
                     f"Inherited {noun} {old.get('id')} cannot be removed here. Use New branch from here to remove it."
                 )
             if not same(old, now):
-                raise InvalidAction(
+                raise InheritedCheck(
                     f"Inherited {noun} {old.get('id')} cannot be changed here. Use New branch from here to redefine it."
                 )
 

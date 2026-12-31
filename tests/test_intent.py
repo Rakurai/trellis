@@ -373,6 +373,8 @@ def test_rubric_tools_use_catalog_labels_and_predicates(tmp_path: Path) -> None:
             lambda path: (b"", "text/plain"),
         )
         operations.briefing({"a1": ".trellis/attachments/id/photo.png"})
+        unknown = await operations.edit("set_question", dict(method="stats", output="completed", id="q1"))
+        assert unknown.refused and "omit id" in str(unknown.content["message"]).lower()
         added = await operations.edit(
             "set_question", dict(method="stats", output="completed", summaries=[dict(operation="fraction")])
         )
@@ -818,5 +820,58 @@ def test_withdrawal_replays_remaining_patch_without_binding_photos_or_submitting
         assert not client.submitted
         await drafts.edit("undo_edit", tab, undo_args(drafts, tab))
         assert stored(drafts, tab)["summary"] == "Add item"
+
+    asyncio.run(scenario())
+
+
+def test_selected_picture_is_only_supplied_by_explicit_request(tmp_path: Path) -> None:
+    from trellis_studio.agent.pictures import resolve
+
+    async def scenario() -> None:
+        picture = {"path": "out.png", "sample": "s", "media_type": "image/png"}
+        changes = [change("first", runs=[{"id": "r", "outputs": [picture]}]), change("tip", "first")]
+        drafts, client, tab = project(tmp_path, *changes)
+        original = await open_draft(drafts, tab)
+        prior = {"original": {"location": "project", "path": "old.png"}}
+        await drafts.edit("save", tab, {"draft": {**original, "inputs": prior}})
+        ops = StudioOperations(
+            tab,
+            lambda: {"agent_draft": stored(drafts, tab), "changes": changes},
+            lambda patch, identifier, revision: drafts.agent_save(tab, patch, identifier, revision),
+            lambda path: (b"image", "image/png"),
+        )
+        ops.briefing({}, resolve({"changes": changes}, ["out.png"]))
+        assert (await ops.read_attachment({"path": "p1"})).image
+        assert not (await ops.edit("draft_instruction", {"text": "Frame the print"})).refused
+        assert (await ops.edit("use_input", {"picture": "p1", "name": "original"})).refused
+        assert (await ops.edit("use_input", {"picture": "p2", "name": "print"})).refused
+        assert stored(drafts, tab)["inputs"] == prior
+
+        result = await ops.edit("use_input", {"picture": "p1", "name": "print"})
+        assert not result.refused and result.content["parent"] == "tip"
+        assert result.content["inputs"] == ["original", "print"]
+        await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
+        request = client.submitted[0]
+        assert request["inputs"] == {**prior, "print": {"location": "project", "path": "out.png"}}
+        assert request["parent"] == "tip" and request["execution"] == original["execution"]
+
+    asyncio.run(scenario())
+
+
+def test_agent_cannot_remove_an_inherited_check_by_retrying(tmp_path: Path) -> None:
+    drafts, _, tab = project(tmp_path, change("c0"))
+
+    async def scenario() -> None:
+        await open_draft(drafts, tab)
+        ops = StudioOperations(
+            tab,
+            lambda: {"agent_draft": stored(drafts, tab)},
+            lambda patch, identifier, revision: drafts.agent_save(tab, patch, identifier, revision),
+            lambda path: (b"", "text/plain"),
+        )
+        ops.briefing({})
+        blocked = await ops.edit("remove_question", {"id": Q1["id"]})
+        assert blocked.refused and ops.question and "New branch" in ops.question
+        assert stored(drafts, tab)["rubric"] == RUBRIC
 
     asyncio.run(scenario())

@@ -103,7 +103,7 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: s
         model=model,
         thinking=json.loads(thinking) if thinking else None,
         effort=cast(EffortLevel | None, os.getenv("TRELLIS_AGENT_EFFORT") or None),
-        max_turns=int(os.environ["TRELLIS_AGENT_MAX_TURNS"]) if os.getenv("TRELLIS_AGENT_MAX_TURNS") else None,
+        max_turns=int(os.getenv("TRELLIS_AGENT_MAX_TURNS") or 32),
         max_buffer_size=8 * 1024 * 1024,  # A tool result can include the same base64 image twice.
         tools=[],
         allowed_tools=allowed,
@@ -172,6 +172,8 @@ def map_message(message: object) -> ReplyEvent | None:
     if isinstance(message, ResultMessage):
         if message.terminal_reason == INTERRUPTED_REASON:
             return Interrupted()
+        if message.subtype == "error_max_turns" or message.terminal_reason == "max_turns":
+            return Failed(FailureKind.REPLY_FAILED, "Studio reached its turn limit. Review any saved draft edits.")
         if not message.is_error:
             return Completed()
         errors = getattr(message, "errors", None)

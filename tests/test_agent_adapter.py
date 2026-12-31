@@ -79,6 +79,7 @@ def test_the_agent_can_only_inspect_and_draft_through_trellis_tools_under_the_sd
         "set_question",
         "remove_question",
         "add_reference",
+        "use_input",
     }
     assert options.strict_mcp_config is True
     assert options.setting_sources == []
@@ -357,3 +358,14 @@ def test_artifact_wire_preserves_exact_json_and_raw_pages() -> None:
             assert first["text"] + second["text"] == large and second["next_offset"] is None
 
     asyncio.run(scenario())
+
+
+def test_turn_limit_reports_incomplete_reply_and_can_be_overridden(monkeypatch: pytest.MonkeyPatch) -> None:
+    from trellis_studio.agent.claude_runtime import map_message
+
+    monkeypatch.delenv("TRELLIS_AGENT_MAX_TURNS", raising=False)
+    assert build_options(request(resume=False), lambda _: None).max_turns == 32
+    monkeypatch.setenv("TRELLIS_AGENT_MAX_TURNS", "5")
+    assert build_options(request(resume=True), lambda _: None).max_turns == 5
+    outcome = map_message(result(error=True, terminal_reason="max_turns"))
+    assert isinstance(outcome, Failed) and outcome.detail and "turn limit" in outcome.detail

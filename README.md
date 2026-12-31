@@ -36,7 +36,7 @@ Set these in the process environment. Keep credentials outside project directori
 | `ANTHROPIC_API_KEY` | Required for Studio replies. Without it the agent is unavailable. |
 | `ANTHROPIC_BASE_URL` | Model endpoint, inherited by the SDK. |
 | `TRELLIS_AGENT_MODEL` | Studio model. |
-| `TRELLIS_AGENT_MAX_TURNS` | Positive integer capping each reply. Unset uses the SDK default. |
+| `TRELLIS_AGENT_MAX_TURNS` | Positive integer capping each reply. Defaults to 32. |
 | `TRELLIS_AGENT_THINKING` | SDK JSON object such as `{"type":"disabled"}`. Unset by default. |
 | `TRELLIS_AGENT_EFFORT` | SDK effort name such as `medium`. Unset by default. |
 | `TRELLIS_HOME` | Home for the recent and last-project lists. Defaults to your home directory. |

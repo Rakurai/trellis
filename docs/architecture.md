@@ -136,13 +136,13 @@ With no ID, `read_artifact` returns the reviewed capture for an import or public
 The first page includes the actual publication diff. Ordinary edits replay the draft patch on its parent. Supplying a change ID reads
 that recorded artifact unchanged. Studio appends agent edits in order and checks the complete JSON Patch
 against the draft parent before saving. Loam and the adapter retain responsibility for workflow validity.
-The SDK accepts messages up to 8 MiB to accommodate encoded image results. Original attachments stay intact.
+The SDK accepts messages up to 8 MiB to accommodate encoded image results. Convert static WebP to PNG only for inference. Original attachments stay intact.
 
-Switching a populated source requires the displaced kind in `replace_source`. The receipt reports the saved source, title, operation count and displaced work. Title ownership stays private to the branch. Withdrawals replay the remaining operations in order on the same parent without adding attachments. Complete JSON artifacts appear as a workflow value in tool responses. Partial or non-JSON reads use text pages.
+Switching a populated source requires the displaced kind in `replace_source`. The receipt reports the saved parent, construction input names, source, title, operation count and displaced work. Title ownership stays private to the branch. Withdrawals replay the remaining operations in order on the same parent without adding attachments. Complete JSON artifacts appear as a workflow value in tool responses. Partial or non-JSON reads use text pages.
 
 The agent receives read-only adapter guidance and lookups. Studio validates selected file
 identifiers against known outputs and previews, recording compact provenance with the message.
-Tools resolve image contents on demand. Attachment labels such as `a1` and recorded images
+Tools resolve image contents on demand. Repeat reads of unchanged images in one reply return a reminder without the bytes. Selected pictures have message-local labels such as `p1`. Reading one leaves the draft untouched. On explicit request `use_input` adds its existing file reference to the draft under a free name. This does not select a workflow or change execution overrides. Attachment labels such as `a1` and recorded images
 named `<change ID>/<image number>` resolve to project references for judged questions.
 
 The gallery shows each workflow's samples in chronological execution order. Each additional

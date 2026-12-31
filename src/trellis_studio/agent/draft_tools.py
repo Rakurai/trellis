@@ -1,5 +1,6 @@
 """Small, validated changes to one operator draft. The caller owns revision checks and persistence."""
 
+from pathlib import Path
 from typing import Any, Literal
 
 from loam.catalog import author_question, identify
@@ -85,7 +86,7 @@ class Reduction(Arguments):
 
 
 class SetQuestion(Arguments):
-    """Add one output or revise an existing question by id. On revision send only changed parameters.
+    """Omit id to create a question. Supply an existing id to revise it. Send only changed parameters.
     Use reference labels like a1 or c1/2. Omit summaries to keep compatible ones or pass [] to clear."""
 
     method: str
@@ -102,9 +103,20 @@ class RemoveQuestion(Arguments):
 
 
 class Reference(Arguments):
-    """Add a recorded change ID to the construction references."""
+    """Reference another workflow by change ID. This neither supplies a picture nor changes the parent."""
 
     change: str
+
+
+class UseInput(Arguments):
+    """Supply a selected picture for construction only when requested. Use its current label and a free input name."""
+
+    picture: str = Field(pattern=r"^p[1-9][0-9]*$", description="Selected picture label, e.g. p1.")
+    name: str = Field(pattern=r"\S")
+
+
+def _picture_ref(path: str) -> Json:
+    return PathRef(location="external" if Path(path).is_absolute() else "project", path=path).model_dump()
 
 
 TOOLS: dict[str, type[Arguments]] = {
@@ -117,6 +129,7 @@ TOOLS: dict[str, type[Arguments]] = {
     "set_question": SetQuestion,
     "remove_question": RemoveQuestion,
     "add_reference": Reference,
+    "use_input": UseInput,
 }
 
 
@@ -129,19 +142,18 @@ def _rubric(args: SetQuestion | RemoveQuestion, draft: Json, description: Json, 
     rubric = draft["rubric"]
     questions = list(rubric.get("questions", []))
     summaries = list(rubric.get("summaries", []))
+    previous = next((q for q in questions if q["id"] == args.id), None)
+    if args.id is not None and previous is None:
+        ids = ", ".join(q["id"] for q in questions) or "none"
+        create = " Omit id to create a question." if isinstance(args, SetQuestion) else ""
+        raise ValueError(f"Fix: unknown question id. Existing IDs: {ids}.{create}")
     if isinstance(args, RemoveQuestion):
-        remaining = [q for q in questions if q["id"] != args.id]
-        if len(remaining) == len(questions):
-            raise ValueError("Fix: unknown question id. Read the draft.")
-        questions = remaining
+        questions = [q for q in questions if q["id"] != args.id]
         summaries = [s for s in summaries if s["question"] != args.id]
     else:
-        previous = next((q for q in questions if q["id"] == args.id), None)
         methods = description.get("methods", [])
         parameters: Json = {}
-        if args.id is not None:
-            if previous is None:
-                raise ValueError("Fix: unknown question id. Read the draft.")
+        if previous is not None:
             mapped = identify(methods, Question.model_validate(previous))
             if mapped and mapped[0] == args.method:
                 parameters.update(mapped[1])
@@ -150,7 +162,7 @@ def _rubric(args: SetQuestion | RemoveQuestion, draft: Json, description: Json, 
         if label is not None:
             if not isinstance(label, str) or label not in images:
                 raise ValueError("Ask: Which attached image or recorded output should be the reference?")
-            parameters["reference"] = PathRef(location="project", path=images[label]).model_dump()
+            parameters["reference"] = _picture_ref(images[label])
         identifier = args.id or _new_id(questions, "q")
         try:
             question = author_question(methods, args.method, parameters, args.output, identifier)
@@ -215,7 +227,7 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
                 "summary": args.summary or args.text[:100],
             }
         if not draft.get("parent"):
-            raise ValueError("Ask: Which recorded workflow do you want to edit?")
+            raise ValueError("Fix: No parent workflow. Use draft_instruction to start a workflow.")
         if isinstance(args, WithdrawEdit):
             if args.index >= len(prior):
                 raise ValueError("Fix: Choose a pending operation by zero-based index from read_draft.")
@@ -264,6 +276,14 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
                     changed["confirmed"] = {**(draft.get("confirmed") or {}), args.path: handle}
                 return changed
         raise ValueError("Fix: path must match an existing seed path in the draft.")
+    if isinstance(args, UseInput):
+        if args.picture not in images:
+            raise ValueError("Ask: Which picture should I use? Include it in your message.")
+        ref = _picture_ref(images[args.picture])
+        inputs = draft["inputs"]
+        if args.name in inputs and inputs[args.name] != ref:
+            raise ValueError("Fix: That construction input name is taken. Choose another name.")
+        return {"inputs": {**inputs, args.name: ref}}
     if isinstance(args, Reference):
         if not any(c["id"] == args.change and c["eligible"] for c in state["changes"]):
             raise ValueError("Fix: choose an eligible recorded change from list_changes.")

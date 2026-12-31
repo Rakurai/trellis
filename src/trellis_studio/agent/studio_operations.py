@@ -6,6 +6,7 @@ cancelled, so a stopped reply ends with one whole draft write. Every call is ref
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import mimetypes
@@ -18,6 +19,7 @@ from typing import Any
 
 import jsonpatch
 from jsonpointer import JsonPointerException
+from loam.media import inference_image
 from loam.models import PathRef
 from pydantic import ValidationError
 
@@ -45,7 +47,7 @@ from trellis_studio.agent.operations import (
     refused,
 )
 from trellis_studio.agent.pictures import Picture
-from trellis_studio.drafts import describe
+from trellis_studio.drafts import InheritedCheck, describe
 from trellis_studio.errors import InvalidAction, StudioError
 
 logger = logging.getLogger("trellis_studio")
@@ -102,6 +104,8 @@ def _receipt(before: dict[str, Any], after: dict[str, Any], wanted: Arguments) -
     previous, current = before["source"], after["source"]
     result: dict[str, object] = {
         "saved": describe(before, after),
+        "parent": after.get("parent"),
+        "inputs": list(after.get("inputs", {})),
         "source": current["kind"],
         "operations": len(current.get("edits") or []),
         "summary": after.get("summary"),
@@ -186,6 +190,7 @@ class StudioOperations:
         self.question: str | None = None
         self._attachments: dict[str, str] = {}
         self._images: dict[str, str] = {}
+        self._sent_images: dict[str, bytes] = {}
         self._seen: dict[str, Any] = {}
         self._parent: str | None = None
         self._running: set[asyncio.Task[OperationResult]] = set()
@@ -222,6 +227,8 @@ class StudioOperations:
         self._parent = self._seen.get("parent")
         self._attachments = dict(attachments)
         self._images = dict(attachments)
+        selected = {f"p{i}": p for i, p in enumerate(pictures, 1)}
+        self._images.update({label: p.path for label, p in selected.items()})
         for change in state.get("changes", []):
             self._images.update(_outputs(change))
         tab: dict[str, Any] = next((t for t in state.get("tabs", []) if t["id"] == self._tab), {})
@@ -229,7 +236,7 @@ class StudioOperations:
         return dict(
             draft=self._visible(),
             attachments=list(attachments),
-            pictures={p.path: p.label for p in pictures},
+            pictures={label: p.label for label, p in selected.items()},
             description=state.get("description", {}),
             tip=_summary(tip) if tip else None,
             optimus=state.get("optimus") is not None,
@@ -349,6 +356,8 @@ class StudioOperations:
     def _workflow(self, state: dict[str, Any], source: dict[str, Any]) -> str:
         """Replay on a disposable copy of the draft parent, which can differ from the tab tip on retry."""
         parent = self._find(state, state["agent_draft"].get("parent") or "")
+        if not state["agent_draft"].get("parent"):
+            raise ValueError("Fix: No parent workflow. Use draft_instruction to start a workflow.")
         if not parent or not parent.get("artifact"):
             raise ValueError("Ask: Which recorded workflow do you want to edit?")
         try:
@@ -402,14 +411,23 @@ class StudioOperations:
         return _artifact_page(content.decode(errors="replace"), wanted.offset, kind="artifact", id=wanted.id)
 
     async def _read_attachment(self, wanted: ReadAttachmentArguments) -> OperationResult:
+        path = self._images.get(wanted.path, wanted.path)
         try:
-            content, media_type = await asyncio.to_thread(self._read, self._images.get(wanted.path, wanted.path))
+            content, media_type = await asyncio.to_thread(self._read, path)
         except (OSError, ValueError, KeyError, StudioError) as error:
             logger.info("Agent read refused: %s", type(error).__name__)
             return refused(
                 Refusal.NOT_FOUND, "That path is not a file the operator has provided or the project reported."
             )
         if media_type.startswith("image/"):
+            fingerprint = hashlib.sha256(content).digest()
+            if self._sent_images.get(path) == fingerprint:
+                return _done({"path": wanted.path, "message": "Unchanged image already shown in this reply."})
+            try:
+                content, media_type = await asyncio.to_thread(inference_image, content, media_type)
+            except ValueError as exc:
+                return refused(Refusal.INVALID_INPUT, f"Ask: {exc} Can you supply a static PNG?")
+            self._sent_images[path] = fingerprint
             description: dict[str, object] = {
                 "kind": "image",
                 "path": wanted.path,
@@ -445,6 +463,8 @@ class StudioOperations:
             if "source" in patch and self._attachments and not isinstance(wanted, WithdrawEdit):
                 patch["inputs"] = self._photo_inputs()
             self._save(patch, draft.get("draft_id"), draft.get("revision"))
+        except InheritedCheck as exc:
+            return refused(Refusal.INVALID_INPUT, f"Ask: {exc} Would you like to start a new branch?")
         except InvalidAction as exc:
             return refused(Refusal.REFUSED, f"Stale: {exc}")
         except ValidationError:
