@@ -298,7 +298,7 @@ it("holds approval until the operator picks a policy, even the one proposed", as
 const withParent = { ...STATE, changes: [{ id: "c1", artifact: "wf.json" }] } as unknown as StudioState;
 const editsDraft = () => draftOf({ source: { kind: "edits", edits: [] }, parent: "c1" });
 const patch = () => screen.getByRole("textbox", { name: "JSON Patch" });
-const sourceSelect = () => screen.getByRole("combobox", { name: "Source" });
+const sourceSelect = () => screen.getByRole("button", { name: "Describe" });
 const openParent = () => {
   const details = screen.getByText("Parent workflow").closest("details");
   if (!details) throw new Error("The parent panel is missing.");
@@ -355,7 +355,7 @@ it("keeps an invalid JSON Patch and its error, and holds the source and navigati
   fireEvent.change(patch(), { target: { value: "[{" } });
   expect(patch()).toHaveValue("[{");
   expect(screen.getByText(/Correct the patch or discard it/)).toBeInTheDocument();
-  expect(sourceSelect()).toHaveAttribute("aria-disabled", "true");
+  expect(sourceSelect()).toBeDisabled();
   expect(approve()).toBeDisabled();
   let left = true;
   await flush(async () => {
@@ -364,13 +364,12 @@ it("keeps an invalid JSON Patch and its error, and holds the source and navigati
   expect(left).toBe(false);
 
   fireEvent.change(patch(), { target: { value: "[]" } });
-  expect(sourceSelect()).not.toHaveAttribute("aria-disabled", "true");
+  expect(sourceSelect()).toBeEnabled();
   await flush(async () => {
     left = (await settle?.()) ?? false;
   });
   expect(left).toBe(true);
-  fireEvent.mouseDown(sourceSelect());
-  fireEvent.click(screen.getByRole("option", { name: "Instruction" }));
+  fireEvent.click(sourceSelect());
   await settleTimers();
   expect(saveDraft.mock.calls.at(-1)?.[1].source).toMatchObject({ kind: "instruction" });
 });
@@ -381,7 +380,21 @@ it("lets the operator discard an invalid JSON Patch to return to the last valid 
   fireEvent.change(patch(), { target: { value: "[{" } });
   fireEvent.click(screen.getByRole("button", { name: "Discard invalid patch" }));
   expect(patch()).toHaveValue(valid);
-  expect(sourceSelect()).not.toHaveAttribute("aria-disabled", "true");
+  expect(sourceSelect()).toBeEnabled();
+});
+
+it("asks before replacing a filled instruction or exact edits with the other mode", async () => {
+  const { saveDraft } = setup(draftOf({ source: { kind: "instruction", instruction: "Cool the shadows" } }));
+  fireEvent.click(screen.getByRole("button", { name: "Exact edit" }));
+  expect(screen.getByText("Replace this instruction?")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await settleTimers();
+  expect(saveDraft).not.toHaveBeenCalled();
+  expect(screen.getByRole("textbox", { name: "Instruction" })).toHaveValue("Cool the shadows");
+  fireEvent.click(screen.getByRole("button", { name: "Exact edit" }));
+  fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+  await settleTimers();
+  expect(saveDraft.mock.calls.at(-1)?.[1].source).toEqual({ kind: "edits", edits: [] });
 });
 
 const inUse = { ...STATE, project: { path: "p1" } } as unknown as StudioState;
