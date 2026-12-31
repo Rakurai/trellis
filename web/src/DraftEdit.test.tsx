@@ -85,12 +85,12 @@ const setup = (draft: Json, options: { state?: StudioState; tab?: Json } = {}) =
     replying: false,
     ...options.tab,
   } as unknown as Tab;
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={new QueryClient()}>
       <DraftEditor state={options.state ?? stateOf()} act={act} busy={false} saveDraft={saveDraft} tab={tab} />
     </QueryClientProvider>,
   );
-  return { act, saved };
+  return { act, saved, unmount };
 };
 
 const tick = () => flush(async () => void (await vi.advanceTimersByTimeAsync(0)));
@@ -113,6 +113,36 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.mocked(getScalars).mockReset();
+});
+
+it("shows the failed parent’s request and run cause for Fix this, keeping Retry distinct", () => {
+  const instruction = "Add a red kite";
+  const state = stateOf(parentChange({
+    outcome: "failed",
+    submission: { source: { instruction } },
+    diagnostics: [{ run: "r1" }],
+    runs: [{ id: "r1", diagnostics: [{ message: "Missing image", details: { path: "kite.png" } }] }],
+  }));
+  const repair = draftOf({ source: { kind: "instruction", instruction: "" } });
+  const retry = draftOf({ parent: null, retry_of: "c1", source: { kind: "instruction", instruction } });
+  for (const draft of [repair, retry]) {
+    const { unmount } = setup(draft, { state });
+    const field = screen.getByRole("textbox", { name: "Instruction" });
+    if (draft === repair) {
+      expect(field).toHaveValue("");
+      expect(screen.getByText("From Red kite")).toBeVisible();
+      expect(screen.getByText("Intended edit: Add a red kite")).toBeVisible();
+      expect(screen.getByText(/Missing image$/)).toBeVisible();
+      expect(screen.getByText(/kite.png/)).not.toBeVisible();
+      fireEvent.click(screen.getByText("Repair details"));
+      expect(screen.getByText(/kite.png/)).toBeVisible();
+    } else {
+      expect(field).toHaveValue(instruction);
+      expect(screen.getByText("Retry of c1")).toBeVisible();
+      expect(screen.queryByText("Repair details")).toBeNull();
+    }
+    unmount();
+  }
 });
 
 it("reads installed fields on demand and saves a typed replacement as an ordinary patch", async () => {

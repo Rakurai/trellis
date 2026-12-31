@@ -21,7 +21,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import type { Draft, FieldError, Schema, StudioProps, Tab } from "./studio";
+import type { Change, Draft, FieldError, Schema, StudioProps, Tab } from "./studio";
 import { fieldsOf, fileUrl, upload } from "./studio";
 import { SAVE_DELAY, useDraftPersistence, type SaveState, type Settle } from "./useDraftPersistence";
 import {
@@ -69,6 +69,32 @@ const SAVE_LABEL: Record<SaveState, string> = {
   saving: "Saving…",
   unsaved: "Not saved",
 };
+
+function RepairContext({ change }: { change: Change }) {
+  const source = change.submission.source;
+  const edits = asList(source?.edits);
+  const intent = str(source?.instruction) || (edits.length ? `${edits.length} exact edit${edits.length === 1 ? "" : "s"}` : "");
+  const diagnostics = (change.diagnostics ?? []).flatMap((item) =>
+    "run" in item ? change.runs.find((run) => run.id === item.run)?.diagnostics ?? [] : [item],
+  );
+  const cause = diagnostics.find((item): item is Schema["Diagnostic"] => "message" in item && !!item.message);
+  const preview = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden" };
+
+  return (
+    <Box sx={{ ...quiet, overflowWrap: "anywhere" }}>
+      <Box sx={preview}><strong>Fix this</strong> · {cause?.message || "No cause recorded"}</Box>
+      {intent && intent !== changeLabel(change) && <Box sx={preview}>Intended edit: {intent}</Box>}
+      <Box component="details">
+        <Box component="summary" sx={{ cursor: "pointer" }}>Repair details</Box>
+        Failed change {change.id}
+        <Box sx={{ whiteSpace: "pre-wrap" }}>{edits.length ? stringifyExact(edits, 2) : intent}</Box>
+        {diagnostics.map((item, index) => (
+          <Box key={index} sx={{ ...mono, whiteSpace: "pre-wrap" }}>{stringifyExact(item, 2)}</Box>
+        ))}
+      </Box>
+    </Box>
+  );
+}
 
 /** Keep the fields mounted while a different group is open, including uploads in flight. */
 function Disclosure({
@@ -648,6 +674,10 @@ function Editor({
                 {message}
               </Typography>
             ))}
+
+            {parentChange?.outcome === "failed" && !draft.retry_of && !handleNeeded && (
+              <RepairContext change={parentChange} />
+            )}
 
             {kind === "instruction" && (
               <TextField

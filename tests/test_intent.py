@@ -448,6 +448,36 @@ def test_attached_photo_and_named_reference_persist_through_approval(tmp_path: P
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("kind", ["fix", "retry"])
+def test_reopened_recovery_keeps_the_right_parent_and_instruction(tmp_path: Path, kind: str) -> None:
+    drafts, _, _ = make(tmp_path)
+    tab = drafts.tabs.open("failed")
+    drafts.changes = {
+        "failed": {
+            "id": "failed",
+            "eligible": True,
+            "outcome": "failed",
+            "parent": "base",
+            "references": [],
+            "rubric": {},
+            "submission": {"kind": "instruction", "source": {"instruction": "Add a kite"}},
+            "diagnostics": [{"message": "Missing image"}],
+        },
+    }
+    asyncio.run(drafts.new(tab, kind, None))
+    drafts.tabs.open(None)
+    reopened, _, _ = make(tmp_path)
+    draft = stored(reopened, tab)
+    if kind == "fix":
+        assert draft["parent"] == "failed"
+        assert draft["source"]["instruction"] == ""
+        assert "Add a kite" in draft["context"] and "Missing image" in draft["context"]
+    else:
+        assert draft["parent"] == "base"
+        assert draft["retry_of"] == "failed"
+        assert draft["source"]["instruction"] == "Add a kite"
+
+
 def test_retry_accumulates_only_applicable_edits_against_the_original_parent(tmp_path: Path) -> None:
     async def scenario() -> None:
         drafts, client, _ = make(tmp_path)
