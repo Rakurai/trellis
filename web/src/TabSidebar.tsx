@@ -1,4 +1,5 @@
-import { Box, Button, Chip, ListItemButton, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from "@mui/material";
+import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
+import { Box, Button, Chip, IconButton, ListItemButton, Menu, MenuItem, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from "@mui/material";
 import { useState, type ReactNode } from "react";
 import { fileUrl, type Change, type StudioProps, type Tab } from "./studio";
 import { quiet, sectionLabel } from "./theme";
@@ -40,6 +41,7 @@ export function TabSidebar({ state, act, busy, tab }: StudioProps & { tab: Tab |
   const [renaming, setRenaming] = useState<Tab | null>(null);
   const [title, setTitle] = useState("");
   const [showArchived, setShowArchived] = useState(false);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; tab: Tab } | null>(null);
   const byId = new Map(state.changes.map((change) => [change.id, change]));
   const archived = state.archived ?? [];
   const name = (listed: Tab) => listed.title || "Untitled branch";
@@ -61,14 +63,14 @@ export function TabSidebar({ state, act, busy, tab }: StudioProps & { tab: Tab |
             state.optimus?.activity?.some(item => item.id === entry.search));
           const working = listed.pending || running || (tip && !tip.outcome && !tip.interrupted) || tip?.runs.some(run => !run.outcome && !run.interrupted);
           return (
-            <Box key={listed.id} sx={{mx:1}}>
+            <Box key={listed.id} sx={{ mx: 1, position: "relative" }}>
               <ListItemButton selected={active} aria-current={active ? "true" : undefined}
                 onClick={() => void act("select", { tab: listed.id })}
-                sx={{ borderRadius:1, p:1, gap:1, borderLeft:3, borderColor:active?"primary.main":"transparent",
+                sx={{ borderRadius: 1, py: "6px", pl: 1, pr: 5, gap: 1,
                   "&:focus-visible":{outline:"2px solid",outlineColor:"primary.main"} }}>
-                {image && <Box component="img" alt="" src={fileUrl(image.path)} sx={{width:44,height:40,objectFit:"contain"}}/>}
+                {image && <Box component="img" alt="" src={fileUrl(image.path)} sx={{ width: 36, height: 28, objectFit: "cover", borderRadius: 0.5, flexShrink: 0 }} />}
                 <Box sx={{minWidth:0}}>
-                  <Typography variant="subtitle2" noWrap title={name(listed)}>{name(listed)}</Typography>
+                  <Typography variant="subtitle2" noWrap title={name(listed)} color={active ? "primary" : "text.primary"}>{name(listed)}</Typography>
                   {tip && changeLabel(tip)!==name(listed) && <Typography noWrap sx={quiet}>{changeLabel(tip)}</Typography>}
                   {listed.basis && <Typography noWrap sx={quiet}>{`based on ${basis ? changeLabel(basis) : listed.basis}`}</Typography>}
                   <Box sx={{ display:"flex",gap:0.5,flexWrap:"wrap" }}>
@@ -81,14 +83,11 @@ export function TabSidebar({ state, act, busy, tab }: StudioProps & { tab: Tab |
                   </Box>
                 </Box>
               </ListItemButton>
-              <Box sx={{ display: "flex", px: "4px" }}>
-                <Button size="small" color="inherit" disabled={busy} aria-label={`Rename ${name(listed)}`} onClick={() => { setTitle(listed.title); setRenaming(listed); }}>
-                  Rename
-                </Button>
-                <Button size="small" color="inherit" disabled={busy} aria-label={`Archive ${name(listed)}`} onClick={() => void act("archive", { tab: listed.id })}>
-                  Archive
-                </Button>
-              </Box>
+              <IconButton size="small" aria-label={`Actions for ${name(listed)}`} aria-haspopup="menu"
+                onClick={(event) => setMenu({ anchor: event.currentTarget, tab: listed })}
+                sx={{ position: "absolute", right: 4, top: "50%", transform: "translateY(-50%)" }}>
+                <MoreHorizIcon fontSize="small" />
+              </IconButton>
             </Box>
           );
         })}
@@ -115,6 +114,17 @@ export function TabSidebar({ state, act, busy, tab }: StudioProps & { tab: Tab |
             ))}
         </Section>
       )}
+
+      <Menu open={menu !== null} anchorEl={menu?.anchor} onClose={() => setMenu(null)}>
+        <MenuItem disabled={busy} aria-label={menu ? `Rename ${name(menu.tab)}` : undefined}
+          onClick={() => { if (menu) { setTitle(menu.tab.title); setRenaming(menu.tab); } setMenu(null); }}>
+          Rename
+        </MenuItem>
+        <MenuItem disabled={busy} aria-label={menu ? `Archive ${name(menu.tab)}` : undefined}
+          onClick={() => { if (menu) void act("archive", { tab: menu.tab.id }); setMenu(null); }}>
+          Archive
+        </MenuItem>
+      </Menu>
 
       <Dialog open={renaming !== null} onClose={() => setRenaming(null)} fullWidth maxWidth="xs">
         <DialogTitle>Rename branch</DialogTitle>

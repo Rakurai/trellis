@@ -1,3 +1,5 @@
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { Button, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Entry, type Item, headline, operation, reading, stale, stateOf, useFeed } from "./activity";
@@ -122,10 +124,10 @@ export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
   const resize=(next:number)=>setHeight(Math.min(window.innerHeight*.72,Math.max(180,next)));
   return <section className="project-activity" aria-label="Project activity">
     <Button className="activity-bar" color="inherit" aria-expanded={open} onClick={()=>setOpen(!open)}>
-      <strong data-health={health?"stale":head?"busy":"idle"}>● {[...counts,health].filter(Boolean).join(" · ")||"Idle"}</strong>
+      <strong data-health={health?"stale":head?"busy":"idle"}>{[...counts,health].filter(Boolean).join(" · ")||"Idle"}</strong>
       <span className="activity-title" title={title}>{title}</span>
       {head && <time>{clock(now,head.item,head.status==="stale")}</time>}
-      <span>{open?"⌄":"⌃"}</span>
+      {open?<ExpandMoreIcon fontSize="small"/>:<ExpandLessIcon fontSize="small"/>}
     </Button>
     <div hidden={!open}>
       <div className="activity-body" style={{height}}>
