@@ -95,7 +95,7 @@ export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
     ?? live.find(r=>r.info.current) ?? live[0] ?? roots[0];
   const last=history.findLast(e=>terminal.has(e.kind));
   const title=head ? [head.info.title,head.status==="stale"&&"Last known",reading(head.item)].filter(Boolean).join(" · ")
-    : last ? [lookup(last).title,last.label].join(" · ") : health ? "Current work unknown" : "No work in progress";
+    : last ? [lookup(last).title,last.label].join(" · ") : health ? "Current work unknown" : "";
 
   const visible=useMemo(()=>history.filter(e=>(!summary||e.level==="summary")
     && (source==="All"||e.source===source) && (!tabOnly||lookup(e).current)
@@ -142,7 +142,7 @@ export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
             <ToggleButton value="Detailed">Detailed</ToggleButton>
             <ToggleButton value="Summary">Summary</ToggleButton>
           </ToggleButtonGroup>
-          <ToggleButton value="tab" selected={tabOnly} onChange={()=>setTabOnly(!tabOnly)}>This tab</ToggleButton>
+          <ToggleButton value="tab" selected={tabOnly} onChange={()=>setTabOnly(!tabOnly)}>This branch</ToggleButton>
           {selected&&<Button size="small" color="inherit" onClick={()=>select("")}>All operations ×</Button>}
           <ToggleButtonGroup sx={{maxWidth:"100%",overflowX:"auto"}} exclusive aria-label="Activity source" value={source} onChange={(_,value:string|null)=>{if(value)setSource(value);}}>
             {sources.map(name=><ToggleButton key={name} value={name}>{name}</ToggleButton>)}

@@ -1,11 +1,14 @@
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
+import { ProjectFiles } from "./ProjectFiles";
+import { inputName, withPaths } from "./EditFields";
+import ListItemText from "@mui/material/ListItemText";
 import Add from "@mui/icons-material/Add";
 import EditOutlined from "@mui/icons-material/EditOutlined";
 import FileDownloadOutlined from "@mui/icons-material/FileDownloadOutlined";
 import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import VerticalSplitOutlined from "@mui/icons-material/VerticalSplitOutlined";
 import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
-import { upload as storeFile, type Act } from "./studio";
+import { upload as storeFile, type Act, type Upload } from "./studio";
 import { ExplorationCard, Experiments } from "./Experiments";
 import {
   Alert,
@@ -91,7 +94,8 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
   const branches = usePanelRef();
   const chat = usePanelRef();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
-  const [explore, setExplore] = useState(false);
+  const [explore, setExplore] = useState<string | false>(false);
+  const returnTo = useRef<{ top: number; focus: HTMLElement | null } | null>(null);
   const [showWorkspaces, setShowWorkspaces] = useState(false);
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -186,6 +190,39 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
   const register = useCallback((settle: (() => Promise<boolean>) | null) => {
     settleDraft.current = settle;
   }, []);
+  const lastDraftFocus = useRef<HTMLElement | null>(null);
+  const openExplore = async (start: string) => {
+    const trigger = lastDraftFocus.current?.isConnected
+      ? lastDraftFocus.current
+      : document.querySelector<HTMLElement>('[aria-label="Projects"]');
+    const top = scroller.current?.scrollTop ?? 0;
+    if (!(await (settleDraft.current?.() ?? true))) {
+      setProblem("Couldn’t save the draft. Please retry.");
+      return;
+    }
+    if (scroller.current?.dataset.tab !== tabId) return;
+    scrolls.current.set(tabId, top);
+    returnTo.current = { top, focus: trigger };
+    setExplore(start);
+    requestAnimationFrame(() => {
+      const setup = document.getElementById("explore-setup");
+      setup?.scrollIntoView?.({ block: "start" });
+      if (scroller.current) scrolls.current.set(tabId, scroller.current.scrollTop);
+      setup?.focus({ preventScroll: true });
+    });
+  };
+  const closeExplore = () => {
+    setExplore(false);
+    const previous = returnTo.current;
+    if (previous)
+      requestAnimationFrame(() => {
+        const view = scroller.current;
+        if (!view || view.dataset.tab !== tabId) return;
+        scrolls.current.set(tabId, previous.top);
+        view.scrollTop = previous.top;
+        previous.focus?.focus({ preventScroll: true });
+      });
+  };
   const guarded = useCallback<Act>(
     async (...command) => {
       if (SETTLES.includes(command[0]) && !(await (settleDraft.current?.() ?? true))) {
@@ -251,11 +288,15 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
   const empty = tab && !tab.basis && !entries.length && !tab.pending && !draftOpen;
   const branchName = tab?.title || "this branch";
   const canDraft = !!tab && !busy && !tab.pending && !draftOpen && !tab.replying && !exploring;
-  const startDraft = (instruction?: string) => {
+  const startDraft = (instruction?: string, file?: Upload) => {
     if (tab)
-      void tool("draft", { tab: tab.id, kind: "instruction", change: tab.tip, instruction }).catch((error) =>
-        setProblem(errorText(error)),
-      );
+      void tool("draft", {
+        tab: tab.id,
+        kind: "instruction",
+        change: tab.tip,
+        instruction,
+        ...(file ? { inputs: withPaths({}, inputName(file.name, {}), [file.path]) } : {}),
+      }).catch((error) => setProblem(errorText(error)));
   };
   const starting = typeof tab?.pending === "string" && !byId.has(tab.pending);
   const basis = tab?.basis ? byId.get(tab.basis) : undefined;
@@ -295,20 +336,17 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
         </Button>
         <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)} onClick={() => setMenu(null)}>
           <MenuItem onClick={() => void attempt("close_project")}>Switch project</MenuItem>
-          {!tab && (
-            <MenuItem disabled={busy} onClick={() => void attempt("open", { tip: null })}>
-              New empty branch
-            </MenuItem>
-          )}
+          <MenuItem disabled={busy} onClick={() => void attempt("open", { tip: null })}>
+            <ListItemText primary="New empty branch" secondary="No changes or Chat history" />
+          </MenuItem>
           <MenuItem disabled={!tab || draftOpen || busy} onClick={() => setImporting(true)}>
             Import workflow
           </MenuItem>
           {state.optimus?.description && tab && (
             <MenuItem
-              disabled={busy}
+              disabled={busy || explore !== false}
               onClick={() => {
-                setExplore(true);
-                follow();
+                void openExplore(tab.tip && byId.get(tab.tip)?.eligible ? tab.tip : "");
               }}
             >
               Explore
@@ -363,6 +401,10 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
           <TabSidebar
             onLocate={(id) => {
               setDrawer(null);
+              if (id === "draft-slot" && explore !== false) {
+                closeExplore();
+                return;
+              }
               requestAnimationFrame(() => {
                 const item = document.getElementById(id);
                 item?.scrollIntoView({ block: "start" });
@@ -414,6 +456,10 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
 
             <Box
               ref={scroller}
+              data-tab={tabId}
+              onFocusCapture={(event) => {
+                if (event.target.closest("#draft-slot")) lastDraftFocus.current = event.target;
+              }}
               onClickCapture={({ currentTarget: view }) => {
                 // Expansion is inspection. Keep the clicked heading in place as its content grows.
                 scrolls.current.set(tabId, view.scrollTop);
@@ -460,6 +506,11 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
                                 busy={busy}
                                 saveDraft={saveDraft}
                                 change={change}
+                                onExplore={
+                                  state.optimus?.description && explore === false
+                                    ? () => void openExplore(change.id)
+                                    : undefined
+                                }
                                 tab={tab}
                               />
                             </Box>
@@ -483,20 +534,23 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
                   ))}
                 {starting && <Typography sx={quiet}>Accepted work is starting…</Typography>}
                 <Workspaces state={state} act={tool} busy={busy} saveDraft={saveDraft} all={showWorkspaces} />
-                {tab && (explore || state.optimus?.error) && (
-                  <Experiments
-                    key={tab.id}
-                    state={state}
-                    act={guarded}
-                    busy={busy}
-                    saveDraft={saveDraft}
-                    tab={tab}
-                    open={explore}
-                    onClose={() => setExplore(false)}
-                  />
+                {tab && (explore !== false || state.optimus?.error) && (
+                  <Box id="explore-setup" tabIndex={-1}>
+                    <Experiments
+                      key={tab.id}
+                      state={state}
+                      act={guarded}
+                      busy={busy}
+                      saveDraft={saveDraft}
+                      tab={tab}
+                      open={explore !== false}
+                      startAt={explore || undefined}
+                      onClose={closeExplore}
+                    />
+                  </Box>
                 )}
                 {tab && draftOpen && (
-                  <TimelineItem>
+                  <TimelineItem hidden={explore !== false}>
                     <DraftEditor
                       state={state}
                       act={tool}
@@ -507,15 +561,18 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
                     />
                   </TimelineItem>
                 )}
-                {empty && !explore && (
-                  <FirstChange
-                    key={tab.id}
-                    disabled={!canDraft}
-                    onStart={startDraft}
-                    onImport={() => setImporting(true)}
-                  />
+                {empty && (
+                  <Box hidden={explore !== false}>
+                    <FirstChange
+                      project={projectPath}
+                      key={tab.id}
+                      disabled={!canDraft}
+                      onStart={startDraft}
+                      onImport={() => setImporting(true)}
+                    />
+                  </Box>
                 )}
-                {!empty && canDraft && !explore && (
+                {!empty && canDraft && explore === false && (
                   <Button
                     startIcon={<Add />}
                     sx={{ alignSelf: "center" }}
@@ -683,9 +740,10 @@ function ImportDialog({
   );
 }
 
-function TimelineItem({ number, children }: { number?: number; children: ReactNode }) {
+function TimelineItem({ number, children, hidden }: { number?: number; children: ReactNode; hidden?: boolean }) {
   return (
     <Box
+      hidden={hidden}
       sx={{
         position: "relative",
         "&:has(+ [data-step])::before": {
@@ -727,17 +785,41 @@ function TimelineItem({ number, children }: { number?: number; children: ReactNo
 }
 
 function FirstChange({
+  project,
   disabled,
   onStart,
   onImport,
 }: {
   disabled: boolean;
-  onStart: (instruction: string) => void;
+  project: string;
+  onStart: (instruction: string, file?: Upload) => void;
   onImport: () => void;
 }) {
   const [text, setText] = useState("");
+  const [attached, setAttached] = useState<Upload>();
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const attach = async (file: File) => {
+    setUploading(true);
+    setError("");
+    try {
+      setAttached(await storeFile(file, project));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setUploading(false);
+    }
+  };
   return (
-    <Box sx={{ width: "100%", maxWidth: 550, mx: "auto", mt: "clamp(0px, 11vh, 140px)", textAlign: "center" }}>
+    <Box
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        const file = e.dataTransfer.files[0];
+        if (file && !disabled && !uploading) void attach(file);
+      }}
+      sx={{ width: "100%", maxWidth: 550, mx: "auto", mt: "clamp(0px, 11vh, 140px)", textAlign: "center" }}
+    >
       <img src="/trellis-empty.svg" alt="" width={114} />
       <Typography variant="h4" component="h1" sx={{ my: 2, fontSize: "clamp(22px, 4cqw, 32px)" }}>
         What should this workflow make?
@@ -754,10 +836,29 @@ function FirstChange({
           inputProps={{ "aria-label": "Describe a workflow" }}
         />
         <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mt: 1, flexWrap: "wrap" }}>
-          <Button startIcon={<FileDownloadOutlined />} onClick={onImport} disabled={disabled}>
+          {attached && (
+            <Button sx={{ width: "100%" }} onClick={() => setAttached(undefined)} disabled={disabled || uploading}>
+              Build input · {attached.name} ×
+            </Button>
+          )}
+          {error && <Alert severity="error">{error}</Alert>}
+          <Button component="label" disabled={disabled || uploading} startIcon={<Add />}>
+            {uploading ? "Uploading…" : "Attach file"}
+            <input
+              hidden
+              type="file"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void attach(file);
+              }}
+            />
+          </Button>
+          <ProjectFiles project={project} disabled={disabled || uploading} choose={setAttached} />
+          <Button startIcon={<FileDownloadOutlined />} onClick={onImport} disabled={disabled || uploading}>
             Import workflow
           </Button>
-          <Button variant="contained" onClick={() => onStart(text)} disabled={disabled}>
+          <Button variant="contained" onClick={() => onStart(text, attached)} disabled={disabled || uploading}>
             Start draft
           </Button>
         </Box>

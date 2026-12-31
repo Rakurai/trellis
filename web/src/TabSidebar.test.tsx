@@ -25,8 +25,7 @@ it("archives, restores and starts an empty branch through the guarded action, ke
   fireEvent.click(screen.getByRole("button", { name: "Restore Old idea" }));
   expect(act).toHaveBeenCalledWith("restore", { tab: "t3" });
   fireEvent.click(screen.getByRole("button", { name: "Actions for Morning light" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "New empty branch" }));
-  expect(act).toHaveBeenCalledWith("open", { tip: null });
+  expect(screen.queryByText("New empty branch")).toBeNull();
 });
 
 it("renames a branch only with a non-empty name", async () => {

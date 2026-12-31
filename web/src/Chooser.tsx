@@ -173,7 +173,10 @@ function OpenDialog({
             fullWidth
             label="Project directory"
             value={directory}
-            onChange={(event) => setDirectory(event.target.value)}
+            onChange={(event) => {
+              setFailure(null);
+              setDirectory(event.target.value);
+            }}
             disabled={busy}
             sx={{ mt: 1 }}
             error={pathError !== undefined || (directory.trim() !== "" && !valid)}
@@ -194,10 +197,13 @@ function OpenDialog({
             <FolderBrowser
               start={directory === state.suggested_directory ? "" : directory.startsWith("/") ? directory : ""}
               disabled={busy}
-              onChoose={setDirectory}
+              onChoose={(path) => {
+                setFailure(null);
+                setDirectory(path);
+              }}
             />
           )}
-          <Failure failure={failure} />
+          {!pathError && <Failure failure={failure} />}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 3 }}>
           <Button color="inherit" onClick={onClose}>
@@ -235,7 +241,7 @@ function CreateDialog({
   const sampleKey = parsedDefaults && "samples" in parsedDefaults && !("count" in parsedDefaults) ? "samples" : "count";
   const fieldError = (field: string) =>
     failure?.fields.find((entry) => entry.field === field || entry.field.endsWith(`.${field}`))?.message;
-  const limits = allowances(asRecord(state.limits), state.description?.limits);
+
   const namedFolder = folderName(clean) !== "";
   const duplicate = namedFolder && existing.includes(directory);
   const validRoot = isPath(root.trim());
@@ -270,7 +276,10 @@ function CreateDialog({
             fullWidth
             label="Project name"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setFailure(null);
+              setName(event.target.value);
+            }}
             disabled={busy}
             sx={{ mt: 1 }}
             error={(clean !== "" && !namedFolder) || duplicate || fieldError("name") !== undefined}
@@ -287,7 +296,10 @@ function CreateDialog({
               fullWidth
               label="Parent folder"
               value={root}
-              onChange={(event) => setRoot(event.target.value)}
+              onChange={(event) => {
+                setFailure(null);
+                setRoot(event.target.value);
+              }}
               disabled={busy}
               error={!validRoot}
               helperText={validRoot ? undefined : "Use an absolute path, or start with ~ for your home folder."}
@@ -310,7 +322,10 @@ function CreateDialog({
             <FolderBrowser
               start={root === state.suggested_directory ? "" : root.trim()}
               disabled={busy}
-              onChoose={setRoot}
+              onChoose={(path) => {
+                setFailure(null);
+                setRoot(path);
+              }}
             />
           )}
           <Box>
@@ -341,9 +356,7 @@ function CreateDialog({
                 onCount={(value) => setNumber(sampleKey, value)}
                 onSeconds={(value) => setNumber("trellis_request_seconds", value)}
               />
-              {limits.length > 0 && (
-                <Typography sx={quiet}>Service and adapter allowances: {limits.join(" · ")}</Typography>
-              )}
+
               <TextField
                 select
                 label="Adapter"
@@ -437,7 +450,7 @@ export function Chooser({ state, act, busy }: StudioProps) {
           size="small"
           variant="outlined"
           color={state.agent ? "success" : "default"}
-          label={state.agent ? "Studio agent ready" : "Studio agent unavailable"}
+          label={state.agent ? "Studio configured" : "Studio agent unavailable"}
         />
       </Stack>
       <Box sx={{ maxWidth: 1300, mx: "auto", px: "5vw", py: "clamp(48px, 12vh, 150px)" }}>
@@ -606,6 +619,7 @@ function DefaultsFields({
         onChange={(event) => onSeconds(event.target.value)}
         disabled={disabled}
         placeholder={String(standard ?? "")}
+        helperText={typeof ceiling === "number" ? `Maximum ${ceiling} seconds` : undefined}
         slotProps={{ htmlInput: { min: 0.001, step: "any", max: typeof ceiling === "number" ? ceiling : undefined } }}
       />
     </>
@@ -618,6 +632,7 @@ export function ProjectDefaults({
   busy,
   onClose,
 }: Pick<StudioProps, "state" | "act" | "busy"> & { onClose: () => void }) {
+  const limits = allowances(asRecord(state.limits), state.description?.limits);
   const defaults = state.project?.defaults;
   const [count, setCount] = useState(String(defaults?.count ?? defaults?.samples ?? 1));
   const [seconds, setSeconds] = useState(String(defaults?.trellis_request_seconds ?? ""));
@@ -641,9 +656,7 @@ export function ProjectDefaults({
       >
         <DialogTitle>Project settings · {state.project?.name}</DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
-          <Typography variant="body2" color="text.secondary">
-            Applies to new changes.
-          </Typography>
+          <Typography variant="body2">{state.project?.adapter}</Typography>
           <DefaultsFields
             count={count}
             seconds={seconds}
@@ -652,6 +665,16 @@ export function ProjectDefaults({
             onCount={setCount}
             onSeconds={setSeconds}
           />
+          {limits.length > 0 && (
+            <details>
+              <summary>Service limits</summary>
+              {limits.map((limit) => (
+                <Typography key={limit} sx={quiet}>
+                  {limit}
+                </Typography>
+              ))}
+            </details>
+          )}
           {error && <Alert severity="error">{error}</Alert>}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 3 }}>

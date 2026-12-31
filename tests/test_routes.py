@@ -800,3 +800,17 @@ def test_discard_recovers_rendering_and_preserves_leaf_only_evaluation(
         assert not current()["evaluation"]["blocked"]
         assert send("add_evaluations", **addition).json()["id"] == "o2"
         assert observe.await_args and observe.await_args.args[1]["subjects"] == [{"kind": "sample", "id": "s2"}]
+
+
+def test_initial_upload_can_be_reused_without_a_render_override(browser: TestClient) -> None:
+    state = browser.get("/api/state").json()
+    project = {"project": state["project"]["path"]}
+    uploaded = browser.post("/api/upload", data=project, files={"file": ("sky.png", b"photo")}).json()
+    assert browser.get("/api/uploads", params=project).json() == [uploaded]
+    assert browser.get("/api/uploads", params={"project": "/elsewhere"}).status_code == 422
+    inputs = {"sky": {"location": "external", "path": uploaded["path"]}}
+    request = dict(project, action="draft", tab=state["active"], kind="instruction", inputs=inputs)
+    assert browser.post("/api/action", json=request).is_success
+    draft = browser.get("/api/state").json()["tabs"][0]["draft"]
+    assert draft["inputs"] == inputs
+    assert not draft["execution"].get("inputs")

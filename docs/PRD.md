@@ -6,7 +6,7 @@ Trellis owns the working context and presentation. Loam supplies workflow facts 
 
 ## T1 · Open and work independently
 
-Accept local connections only. Open one project at a time and allow only one Studio per project. Offer direct path entry, local directory browsing, removable recent entries and reopening the last project. For a new project ask for a name, derive and preview a folder under a project root the operator can change, and keep optional configuration out of the way. An empty project offers a direct draft, chat and workflow import.
+Accept local connections only. Open one project at a time and allow only one Studio per project. Offer direct path entry, local directory browsing, removable recent entries and reopening the last project. For a new project ask for a name, derive and preview a folder under a project root the operator can change, and keep optional configuration out of the way. An empty project offers a direct draft, Chat and workflow import. An operator can start a draft with a file or reuse a project upload in Chat or a named input. A build input alone never sets an execution override.
 
 Show available operations, domain choices, service limits, defaults, advanced configuration and the project's ComfyUI status. Let the operator adjust sample count and optional execution timeout within service limits while preserving other settings and existing drafts. Keep the local connection usable when the browser reports no internet.
 
@@ -16,7 +16,7 @@ Ordinary work remains available without Optimus. Explain unavailable capabilitie
 
 Use a branch sidebar, a central timeline, Chat and bottom activity bar. Let the operator resize both sidebars and collapse them to a visible reopening control. Distinguish selection, ancestry, draft, failure and activity. Show this branch's own changes and exploration groups oldest first. Follow the newest work at the bottom on entry and while already at the bottom. Preserve position and focus when inspecting earlier work. Link to the exact basis on its owning branch. Keep the next draft or pending work in the timeline. Show the branch and basis through Edit, Send and Approve. Bring a selected result into view. Inspecting another card or selecting a picture never retargets the draft.
 
-- **New change** continues the current branch. **Branch from here** opens an independent working context even from the current tip. Opening a branch starts no work.
+- **New change** continues the current branch. **Branch from here** opens an independent working context even from the current tip. Opening a branch starts no work. An empty branch starts independently with no inherited changes or conversation.
 - Editing an earlier result branches there with conversation through the split. Preserve subsequent turns and the original draft on the original branch. References add context without changing ancestry.
 - Settle edits before leaving. Preserve reading position, conversation and unsent work by project and branch. Rename, archive and restore the exact branch, including a branch with only a draft. Keep workspace links and evidence. Archiving never stops work.
 - External work cannot take over an operator branch. Keep ambiguous siblings separate. When local organization is missing or damaged, explain the loss and expose recoverable workflows and lineage.
@@ -35,7 +35,7 @@ Offer a concise instruction, exact scalar edits and expert JSON Patch. Exact edi
 
 Edit the draft directly beneath the current tip. Keep its title, instruction or exact edits and one approval action prominent. Reveal optional settings in place. Show the instruction or actual edits, attachments, construction inputs, execution overrides, references, randomness, sample count, scoring and optional execution. Start with the selected parent's settings and effective criteria. Honor frozen controls. Preserve numeric types and exact large seeds. Keep invalid edits visible until corrected or explicitly discarded. An upload belongs to the project, basis and input selected when it began. Reject stale destinations and preserve intervening edits.
 
-Distinguish saved, invalid and ready states. Keep a compact review in reach with the named basis, meaningful changes, locks, scoring, sample count and warnings. Provide a jump to each objection. One consequence-specific approval submits exactly the saved revision and captured material shown. Distinguish Booleans, numbers and strings in the approval check. On refusal retain edits for correction. Prevent duplicate submission. Show accepted work once even after a refresh failure. Associate receipts only with their originating project and operation.
+Distinguish saved, invalid and ready states. When an execution override shares a name with a construction input, show both before approval. Keep a compact review in reach with the named basis, meaningful changes, locks, scoring, sample count and warnings. Provide a jump to each objection. One consequence-specific approval submits exactly the saved revision and captured material shown. Distinguish Booleans, numbers and strings in the approval check. On refusal retain edits for correction. Prevent duplicate submission. Show accepted work once even after a refresh failure. Associate receipts only with their originating project and operation.
 
 ### Author criteria
 
@@ -87,7 +87,7 @@ Repeat execution uses the immutable workflow and effective rubric. Apply the ori
 
 ## T6 · Delegate and choose a continuation
 
-Offer bounded sequential exploration from a named basis. Review goal, scope, first idea, references, inputs, controls, checks, objective, conditions, attempts, samples and deadline. Name each metric by question and reduction, including predicates and comparisons. No conditions means no verdict. For integration distinguish recipient and donor criteria, explain differences and resolve conflicts explicitly. Allow keeping both with distinct names. The donor is a reference only.
+Offer bounded sequential exploration from a named basis. Settle a pending draft before opening exploration setup. Returning from setup restores the draft and its editing context. Review goal, scope, first idea, references, inputs, controls, checks, objective, conditions, attempts, samples and deadline. Name each metric by question and reduction, including predicates and comparisons. No conditions means no verdict. For integration distinguish recipient and donor criteria, explain differences and resolve conflicts explicitly. Allow keeping both with distinct names. The donor is a reference only.
 
 Keep the search at the next position on its branch. From an earlier basis, start a new branch. Allow conversation and inspection during the search. Show attempts in order with pictures, proposals, actual changes, differences, coverage, evidence, lessons, pending work and stop reason. Separate original assessment from dated reassessments. Show partial results and unavailable detail honestly.
 

@@ -98,7 +98,7 @@ class _Index(BaseModel):
 def _blank(tab: str, tip: str | None, parent_tab: str | None) -> dict[str, Any]:
     return {
         "id": tab,
-        "title": "New branch" if tip is None else tip,
+        "title": "Main" if tip is None else tip,
         "tip": tip,
         "pending": None,
         "draft": None,
@@ -656,6 +656,8 @@ class Tabs:
     def _create(self, tip: str | None, parent_tab: str | None) -> str:
         tab = uuid.uuid4().hex
         record = _blank(tab, tip, parent_tab)
+        if tip is None and (self._open or self._closed):
+            record["title"] = "New branch"
         parent = next((t for t in self._open + self._closed if t["id"] == parent_tab), None)
         link: ParentLink | None = None
         if parent is not None:

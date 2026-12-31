@@ -48,10 +48,24 @@ class Attachments:
             raise StudioError(ErrorKind.ATTACHMENT_NOT_FOUND, "There is no attachment with that identifier.")
         return found
 
+    def uploads(self) -> list[AttachmentView]:
+        """Only files stored by this project, including earlier Chat uploads."""
+        if not self._root.is_dir():
+            return []
+        return [
+            self.view(folder.name)
+            for folder in self._root.iterdir()
+            if folder.is_dir() and folder.name.isalnum() and any(folder.iterdir())
+        ]
+
     def view(self, attachment_id: str) -> AttachmentView:
         file = self.file(attachment_id)
-        content = file.read_bytes()
-        media_type = "image/png" if content.startswith(PNG_SIGNATURE) else mimetypes.guess_type(file.name)[0]
+        with file.open("rb") as stream:
+            signature = stream.read(len(PNG_SIGNATURE))
+        media_type = "image/png" if signature == PNG_SIGNATURE else mimetypes.guess_type(file.name)[0]
         return AttachmentView(
-            id=attachment_id, name=file.name, media_type=media_type or "application/octet-stream", size=len(content)
+            id=attachment_id,
+            name=file.name,
+            media_type=media_type or "application/octet-stream",
+            size=file.stat().st_size,
         )

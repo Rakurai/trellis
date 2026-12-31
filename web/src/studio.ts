@@ -98,6 +98,9 @@ export async function listDirectories(path: string, signal: AbortSignal) {
     await api.GET("/api/directories", { params: { query: { path } }, signal, parseAs: "text" }),
   );
 }
+export async function projectUploads(project: string, signal: AbortSignal) {
+  return done<Upload[]>(await api.GET("/api/uploads", {params:{query:{project}},signal,parseAs:"text"}));
+}
 /** Upload a file into a project. The generated body type calls the file a string, so this posts the form natively. */
 export async function upload(file: File, project: string | undefined) {
   if (project === undefined)

@@ -104,3 +104,13 @@ it("opens a folder by its typed path and fills it from the folder browser", asyn
 
   expect(act).toHaveBeenCalledWith("open_project", { path: "/work" });
 });
+
+it("retires a failed opening when the operator corrects the folder", async () => {
+  const {act,user}=setup([]);
+  act.mockRejectedValueOnce(new Error("Folder no longer exists"));
+  await user.click(screen.getByRole("button",{name:"Open folder…"}));
+  await user.click(screen.getByRole("button",{name:"Open project"}));
+  expect(await screen.findByText("Folder no longer exists")).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Project directory"),"/another");
+  expect(screen.queryByText("Folder no longer exists")).toBeNull();
+});

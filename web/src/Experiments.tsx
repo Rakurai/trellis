@@ -270,7 +270,7 @@ export function ExplorationCard({
 }
 
 /** T6: a compact Explore launcher. Searches themselves appear inline in their branch as exploration cards. */
-export function Experiments(props: Props & { open?: boolean; onClose?: () => void }) {
+export function Experiments(props: Props & { open?: boolean; startAt?: string; onClose?: () => void }) {
   const optimus = props.state.optimus;
   const [creating, setCreating] = useState(false);
   if (!optimus) return null;

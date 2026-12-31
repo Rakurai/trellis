@@ -8,6 +8,7 @@ import {
   useExternalStoreRuntime,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
+import { ProjectFiles } from "./ProjectFiles";
 import AddIcon from "@mui/icons-material/Add";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import StopIcon from "@mui/icons-material/Stop";
@@ -381,6 +382,19 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                     }}
                   />
                 </IconButton>
+                <ProjectFiles
+                  compact
+                  project={state.project?.path}
+                  disabled={!state.agent || busy || locked || !!uploading}
+                  choose={(file) =>
+                    change((now) => ({
+                      ...now,
+                      files: now.files.some((f) => f.id === file.id)
+                        ? now.files
+                        : [...now.files, { id: file.id, name: file.name }],
+                    }))
+                  }
+                />
                 <ComposerPrimitive.Input
                   disabled={locked}
                   autoFocus={false}

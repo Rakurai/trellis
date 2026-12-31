@@ -243,15 +243,6 @@ export function TabSidebar({
         >
           Archive
         </MenuItem>
-        <MenuItem
-          disabled={busy}
-          onClick={() => {
-            void act("open", { tip: null });
-            setMenu(null);
-          }}
-        >
-          New empty branch
-        </MenuItem>
       </Menu>
 
       <Dialog open={renaming !== null} onClose={() => setRenaming(null)} fullWidth maxWidth="xs">
