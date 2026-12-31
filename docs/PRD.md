@@ -6,7 +6,7 @@ Trellis owns the working context and presentation. Loam supplies workflow facts 
 
 ## T1 · Open and work independently
 
-Accept local connections only. Open one project at a time and allow only one Studio per project. Offer direct path entry, local directory browsing, removable recent entries and reopening the last project. Show the exact destination when creating a project. An empty project offers **Import workflow** and **Describe a workflow**.
+Accept local connections only. Open one project at a time and allow only one Studio per project. Offer direct path entry, local directory browsing, removable recent entries and reopening the last project. For a new project ask for a name, derive and preview a folder under a project root the operator can change, and keep optional configuration out of the way. An empty project offers a direct draft, chat and workflow import.
 
 Show available operations, domain choices, service limits, defaults, advanced configuration and the project's ComfyUI status. Let the operator adjust sample count and optional execution timeout within service limits while preserving other settings and existing drafts. Keep the local connection usable when the browser reports no internet.
 
@@ -14,9 +14,9 @@ Ordinary work remains available without Optimus. Explain unavailable capabilitie
 
 ## T2 · Work on a named branch
 
-Use a branch sidebar, a central timeline and a collapsible Studio conversation. Distinguish selection, ancestry, draft, failure and activity. Show this branch's own changes and exploration groups newest first. Link to the exact basis on its owning branch. Keep the next draft or pending work in the timeline. Show the branch and basis through Edit, Send and Approve. Bring a selected result into view. Inspecting another card or selecting a picture never retargets the draft.
+Use a branch sidebar, a central timeline, Chat and bottom activity bar. Let the operator resize both sidebars and collapse them to a visible reopening control. Distinguish selection, ancestry, draft, failure and activity. Show this branch's own changes and exploration groups oldest first. Follow the newest work at the bottom on entry and while already at the bottom. Preserve position and focus when inspecting earlier work. Link to the exact basis on its owning branch. Keep the next draft or pending work in the timeline. Show the branch and basis through Edit, Send and Approve. Bring a selected result into view. Inspecting another card or selecting a picture never retargets the draft.
 
-- **New change** continues the current branch. **New branch** opens an independent working context even from the current tip. Opening a branch starts no work.
+- **New change** continues the current branch. **Branch from here** opens an independent working context even from the current tip. Opening a branch starts no work.
 - Editing an earlier result branches there with conversation through the split. Preserve subsequent turns and the original draft on the original branch. References add context without changing ancestry.
 - Settle edits before leaving. Preserve reading position, conversation and unsent work by project and branch. Rename, archive and restore the exact branch, including a branch with only a draft. Keep workspace links and evidence. Archiving never stops work.
 - External work cannot take over an operator branch. Keep ambiguous siblings separate. When local organization is missing or damaged, explain the loss and expose recoverable workflows and lineage.
@@ -33,7 +33,7 @@ For a failed change D based on C, **Retry** restores D's submitted request and o
 
 Offer a concise instruction, exact scalar edits and expert JSON Patch. Exact editing requires no language model. Show verified node and field names, current and proposed values, choices and bounds. Keep expert editing available when installed definitions are unavailable. Load a parent workflow on request and allow retry after a read error.
 
-Show the instruction or actual edits, attachments, construction inputs, execution overrides, references, randomness, sample count, scoring and optional execution. Start with the selected parent's settings and effective criteria. Honor frozen controls. Preserve numeric types and exact large seeds. Keep invalid edits visible until corrected or explicitly discarded. An upload belongs to the project, basis and input selected when it began. Reject stale destinations and preserve intervening edits.
+Edit the draft directly beneath the current tip. Keep its title, instruction or exact edits and one approval action prominent. Reveal optional settings in place. Show the instruction or actual edits, attachments, construction inputs, execution overrides, references, randomness, sample count, scoring and optional execution. Start with the selected parent's settings and effective criteria. Honor frozen controls. Preserve numeric types and exact large seeds. Keep invalid edits visible until corrected or explicitly discarded. An upload belongs to the project, basis and input selected when it began. Reject stale destinations and preserve intervening edits.
 
 Distinguish saved, invalid and ready states. Keep a compact review in reach with the named basis, meaningful changes, locks, scoring, sample count and warnings. Provide a jump to each objection. One consequence-specific approval submits exactly the saved revision and captured material shown. Distinguish Booleans, numbers and strings in the approval check. On refusal retain edits for correction. Prevent duplicate submission. Show accepted work once even after a refresh failure. Associate receipts only with their originating project and operation.
 
@@ -63,7 +63,9 @@ Publish the approved capture with fresh execution and its reviewed rubric, which
 
 ## T5 · Inspect, compare and evaluate
 
-Lead cards with a recognizable title, actual change, independent construction, execution and scoring states, and proportional pictures. A failed build remains failed even if it retained an artifact. Expand the current or pending change through completion and respect explicit expansion choices. Keep older rows interactive. Expose the request, references, basis, rubric, inputs, submitted seeds, sampling settings, corrections, diagnostics, original workflow and all runs. Distinguish failed samples, missing files and files arriving without scores.
+Lead cards with a recognizable title, actual change and proportional pictures. Older changes use a compact interactive strip. The current preview ends with its images. Keep routine counts, run labels and success messages out of the preview. Keep pending work, errors and missing evidence visible. Use the chevron to collapse or preview. Clicking the card itself opens details without intercepting image or control actions. Show independent construction, execution and scoring states in details.
+
+Keep **Branch from here** and **Generate more samples** in the change menu. Adding samples extends this change’s gallery in order, retaining earlier files and selections, its workflow, the current draft and branch destination. Never replace the gallery with a new batch. Keep run identity available in evidence and individual inspection. A failed build remains failed even if it retained an artifact. Expand the current or pending change through completion and respect explicit expansion choices. Keep older rows interactive. Expose the request, references, basis, rubric, inputs, submitted seeds, sampling settings, corrections, diagnostics, original workflow and all runs. Distinguish failed samples, missing files and files arriving without scores.
 
 ### Pictures and settings
 
