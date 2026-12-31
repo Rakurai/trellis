@@ -20,13 +20,17 @@ export type Picture = {
 const filename = (path: string) => path.split("/").pop() || path;
 const image = (path: string) => /\.(png|jpe?g|webp|gif|avif)$/i.test(path);
 
+/**
+ * One change's cumulative gallery: a reference first, then every run's files oldest run first, so more samples
+ * extend the gallery and never replace it. Runs arrive newest first; run numbers count from the earliest.
+ */
 export function changePictures(change: Change): Picture[] {
   const pictures: Picture[] = [];
-  for (const [index,run] of change.runs.entries()) {
+  for (const [index, run] of [...change.runs].reverse().entries()) {
     const inputs = Object.fromEntries(Object.entries(run.effective_inputs ?? {}).map(
       ([name, value]) => [name, [value].flat().map(ref => ref.path).join(", ")],
     ));
-    const source = { change: change.id, run: run.id, runNumber:change.runs.length - index, inputs };
+    const source = { change: change.id, run: run.id, runNumber: index + 1, inputs };
     const samples = new Map(run.samples?.map(sample => [sample.id, sample]));
     for (const output of run.outputs ?? []) {
       if (!(output.media_type?.startsWith("image/") || (!output.media_type && image(output.path)))) continue;

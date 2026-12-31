@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PictureDrawer, PictureProvider, PictureTile } from "./Pictures";
-import type { Picture } from "./pictureData";
-import { StudioFailure, type Act, type StudioState } from "./studio";
+import { changePictures, type Picture } from "./pictureData";
+import { StudioFailure, type Act, type Change, type StudioState } from "./studio";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -129,4 +129,42 @@ it("compares the selection with only the inputs that differ", () => {
   expect(within(compare).getByRole("region", { name: "Image 1" })).toHaveTextContent("cfg: 7");
   expect(within(compare).getByRole("region", { name: "Image 3" })).toHaveTextContent("cfg: 8");
   expect(within(compare).getByRole("switch", { name: "Linked zoom and pan" })).toBeDisabled();
+});
+
+const generated = (id: string, count: number, seed: number) => ({
+  id,
+  samples: Array.from({ length: count }, (_, i) => ({ id: `${id}s${i + 1}`, number: i + 1, submitted_seeds: { "3.seed": String(seed + i) } })),
+  outputs: Array.from({ length: count }, (_, i) => ({ id: `${id}o${i + 1}`, sample: `${id}s${i + 1}`, path: `out/${id}-${i + 1}.png`, media_type: "image/png" })),
+  effective_inputs: { cfg: [{ path: `in/${id}.json` }] },
+});
+
+it("keeps one change's gallery cumulative and in order, with each file's run, sample and seed", () => {
+  // Runs arrive newest first; more samples extend the gallery after the earlier files.
+  const change = {
+    id: "c1",
+    runs: [generated("r2", 1, 90), generated("r1", 2, 10)],
+    companions: [{ role: "reference_image", path: "ref/start.png" }],
+  } as unknown as Change;
+  const pictures = changePictures(change);
+  expect(pictures.map((p) => p.path)).toEqual(["ref/start.png", "out/r1-1.png", "out/r1-2.png", "out/r2-1.png"]);
+  expect(pictures.slice(1).map((p) => [p.run, p.runNumber, p.sample, p.seed])).toEqual([
+    ["r1", 1, "1", "10"],
+    ["r1", 1, "2", "11"],
+    ["r2", 2, "1", "90"],
+  ]);
+  expect(pictures[3]).toMatchObject({ change: "c1", sampleId: "r2s1", outputId: "r2o1", inputs: { cfg: "in/r2.json" } });
+});
+
+it("names each tile by run and sample and passes the whole cumulative gallery to the viewer", () => {
+  const change = { id: "c1", runs: [generated("r2", 1, 90), generated("r1", 2, 10)] } as unknown as Change;
+  const pictures = changePictures(change);
+  render(<PictureProvider>{pictures.map((p) => <PictureTile key={p.path} picture={p} gallery={pictures} />)}</PictureProvider>);
+  expect(screen.getAllByText(/^R\d S\d$/).map((e) => e.textContent)).toEqual(["R1 S1", "R1 S2", "R2 S1"]);
+  fireEvent.click(screen.getByRole("button", { name: /^View r1-1.png · version c1 · run r1 · sample 1/ }));
+  const viewer = screen.getByRole("dialog");
+  expect(within(viewer).getByText(/1 of 3/)).toBeInTheDocument();
+  fireEvent.keyDown(viewer, { key: "ArrowRight" });
+  fireEvent.keyDown(viewer, { key: "ArrowRight" });
+  expect(within(viewer).getByText(/3 of 3/)).toBeInTheDocument();
+  expect(within(viewer).getByRole("link", { name: "Save original of r2-1.png" })).toBeInTheDocument();
 });
