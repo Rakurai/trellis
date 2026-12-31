@@ -86,6 +86,7 @@ class OperatorEntry(BaseModel):
 
 
 class AgentEntry(BaseModel):
+    question: str | None = None
     edit_summary: str | None = None
     kind: Literal["agent"] = "agent"
     id: str
@@ -171,6 +172,7 @@ class ReplyCompleted(BaseModel):
 
 
 class ReplyInterrupted(BaseModel):
+    question: str | None = None
     edit_summary: str | None = None
     kind: Literal["reply_interrupted"] = "reply_interrupted"
     reply_id: str
@@ -273,6 +275,7 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry]:
                     state=state,
                     failure=failure,
                     edit_summary=reply.end.edit_summary if reply.end else None,
+                    question=reply.end.question if isinstance(reply.end, ReplyInterrupted) else None,
                 )
             )
     return entries
@@ -433,13 +436,17 @@ class Thread:
 
     async def view(self) -> ThreadView:
         records = await self._loaded()
+        entries = _entries(records, set(self._live))
+        # Tool decisions are operator notices, never model text or conversation history.
+        if entries and isinstance(last := entries[-1], AgentEntry) and last.id in self._live:
+            last.question = safe_detail(self._live[last.id].operations.question)
         return ThreadView(
             id=self._thread_id,
             branch=self._branch,
             parent=self._parent_branch,
             shared=self._shared,
             revision=len(records),
-            entries=_entries(records, set(self._live)),
+            entries=entries,
         )
 
     async def send(
@@ -646,7 +653,10 @@ class Thread:
     async def _finish(self, end: ReplyEnd) -> None:
         """Write the reply's end and make the thread ready for the next message in the same step."""
         async with self._lock:
-            end.edit_summary = self._live[end.reply_id].edit_summary
+            live = self._live[end.reply_id]
+            end.edit_summary = live.edit_summary
+            if isinstance(end, ReplyInterrupted):
+                end.question = safe_detail(live.operations.question)
             await self._write(end, durable=True)
             self._live.pop(end.reply_id, None)
             if self._feed:
@@ -690,6 +700,8 @@ class Thread:
                 case SessionStarted():
                     await self._establish_session()
                 case TextDelta(text=text):
+                    if text.strip():
+                        live.operations.question = None
                     await self._record(TextRecorded(reply_id=reply_id, text=text))
                 case Completed():
                     return ReplyCompleted(reply_id=reply_id)

@@ -33,7 +33,7 @@ const operator: Entry = {
   attachments: [],
   sent_at: "2026-01-01T00:00:00Z",
 };
-const reply = (id: string, state: "streaming" | "completed"): Entry => ({
+const reply = (id: string, state: "streaming" | "completed"): Extract<Entry, { kind: "agent" }> => ({
   kind: "agent",
   id,
   message_id: "m" + id,
@@ -288,6 +288,17 @@ it("shows the pictures a sent message referenced and keeps them when the drawer 
   drawer.selected = [picture("other")];
   render(view(vi.fn(), withEntries([sent])));
   expect(screen.getByRole("link", { name: "Red kite" })).toHaveAttribute("href", "/api/file?path=%2Fgone.png");
+});
+
+it("surfaces an unanswered decision before any reply text and keeps it with the stopped reply", () => {
+  const question = "Keep the exact edits or replace them?";
+  const pending = { ...reply("r1", "streaming"), text: "", question };
+  const { rerender } = render(view(vi.fn(), withEntries([operator, pending], { replying: true })));
+  expect(screen.getByText(question)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
+  rerender(view(vi.fn(), withEntries([operator, { ...pending, state: "stopped" }])));
+  expect(screen.getByText(question)).toBeVisible();
+  expect(screen.queryByText(/Stop the reply/)).toBeNull();
 });
 
 it("stops the reply that is actually streaming, not just the last entry", async () => {

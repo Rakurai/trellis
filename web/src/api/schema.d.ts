@@ -235,6 +235,8 @@ export interface components {
         };
         /** AgentEntry */
         AgentEntry: {
+            /** Question */
+            question?: string | null;
             /** Edit Summary */
             edit_summary?: string | null;
             /**

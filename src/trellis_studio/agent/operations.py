@@ -81,6 +81,8 @@ class AgentOperations(Protocol):
 class ReplyOperations(AgentOperations, Protocol):
     """One reply's operations and how the thread ends them."""
 
+    question: str | None = None
+
     def briefing(self, attachments: dict[str, str], pictures: Sequence[Picture] = ()) -> dict[str, Any]:
         """Capture the draft, image labels and referenced pictures for the operator message."""
 
@@ -110,6 +112,8 @@ class NoOperations:
 
     async def edit(self, name: str, arguments: object) -> OperationResult:
         return await self._refuse()
+
+    question: str | None = None
 
     def briefing(self, attachments: dict[str, str], pictures: Sequence[Picture] = ()) -> dict[str, Any]:
         return {}

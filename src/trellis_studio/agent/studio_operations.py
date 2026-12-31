@@ -183,6 +183,7 @@ class StudioOperations:
         self._save = save
         self._read = read
         self._ended = False
+        self.question: str | None = None
         self._attachments: dict[str, str] = {}
         self._images: dict[str, str] = {}
         self._seen: dict[str, Any] = {}
@@ -285,6 +286,11 @@ class StudioOperations:
         except Exception as error:
             logger.error("Agent operation %s failed unexpectedly: %s", name, type(error).__name__)
             result = refused(Refusal.UNAVAILABLE, _FAILED)
+        # Unavailable tools also use Ask: as model guidance. Only surface explicit input questions.
+        if result.refused and result.content.get("reason") == Refusal.INVALID_INPUT:
+            message = str(result.content["message"])
+            if message.startswith("Ask:"):
+                self.question = message.removeprefix("Ask:").strip()
         outcome = "refused" if result.refused else "ok"
         logger.info("Agent operation %s: %s after %.3fs", name, outcome, time.monotonic() - started)
         return result
@@ -446,4 +452,5 @@ class StudioOperations:
         except ValueError as exc:
             return refused(Refusal.INVALID_INPUT, str(exc))
         self._seen = self._snapshot()["agent_draft"]
+        self.question = None
         return _receipt(draft, self._seen, wanted)
