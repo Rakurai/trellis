@@ -96,7 +96,7 @@ function FileLink({ path }: {path:string}) {
 }
 
 /** One row of picture tiles that scrolls sideways, with buttons for readers who cannot drag or swipe. */
-export function PictureRow({ pictures, label = "Pictures", after, compact = true, others = [] }: { pictures: Picture[]; compact?: boolean; label?: string; after?: (picture: Picture) => ReactNode; others?: { path: string; media_type?: string }[] }) {
+export function PictureRow({ pictures, label = "Pictures", after, compact = true, others = [], wrap = false }: { pictures: Picture[]; compact?: boolean; label?: string; after?: (picture: Picture) => ReactNode; others?: { path: string; media_type?: string }[]; wrap?: boolean }) {
   const row = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   const length = pictures.length + others.length;
@@ -114,7 +114,7 @@ export function PictureRow({ pictures, label = "Pictures", after, compact = true
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
       {more && <IconButton size="small" aria-label={`Scroll ${label.toLowerCase()} left`} onClick={() => scroll(-1)}><ChevronLeft/></IconButton>}
-      <Box ref={row} role="group" aria-label={label} tabIndex={0} sx={{ display: "flex", gap: 0.75, alignItems: "center", overflowX: "auto", flex: 1, minWidth: 0, py: 0.5 }}>
+      <Box ref={row} role="group" aria-label={label} tabIndex={0} sx={{ display: "flex", gap: 0.75, alignItems: "center", flexWrap: wrap ? "wrap" : "nowrap", overflowX: wrap ? "visible" : "auto", flex: 1, minWidth: 0, py: 0.5 }}>
         {pictures.map((picture) => (
           <Box key={picture.path} sx={{ flex: "none", textAlign: "center" }}>
             <PictureTile picture={picture} gallery={pictures} compact={compact} />

@@ -41,7 +41,30 @@ const tab: Tab = { id: "a", title: "Morning", tip: "C", pending: null, draft: nu
 const view = (branch = tab, workflow = change) => (
   <EvidenceCard state={state} tab={branch} change={workflow} busy={false} saveDraft={vi.fn()} act={vi.fn()} />
 );
-const details = () => screen.queryByRole("button", { name: "Details" });
+const card = () => screen.getByRole("article", { name: "Change C" });
+const chevron = () => screen.getByRole("button", { name: /^(Expand|Collapse)$/ });
+const shown = () => chevron().getAttribute("aria-expanded") === "true";
+const detail = () => fireEvent.click(card());
+const run = (id: string, count: number, outcome = "completed") =>
+  ({
+    id,
+    origin: "execution",
+    outcome,
+    requested: count,
+    accepted_at: "2026-01-01T00:00:00Z",
+    samples: Array.from({ length: count }, (_, i) => ({ id: `${id}s${i + 1}`, number: i + 1, outcome })),
+    outputs:
+      outcome === "failed"
+        ? []
+        : Array.from({ length: count }, (_, i) => ({
+            id: `${id}o${i + 1}`,
+            sample: `${id}s${i + 1}`,
+            path: `/out/${id}-${i + 1}.png`,
+            media_type: "image/png",
+          })),
+  }) as unknown as Change["runs"][number];
+// Runs arrive newest first.
+const withRuns: Change = { ...change, runs: [run("r2", 1), run("r1", 2)] };
 
 it("offers repair without calling a failed build ready when its artifact survived", () => {
   render(view(tab, { ...change, outcome: "failed" }));
@@ -54,19 +77,19 @@ it("offers repair without calling a failed build ready when its artifact survive
 it("expands a pending result through completion then yields to the next result until explicitly opened", () => {
   const earlier = { ...tab, tip: "B" };
   const { rerender } = render(view(earlier));
-  expect(details()).toBeNull();
+  expect(shown()).toBe(false);
   rerender(view({ ...earlier, pending: "C" }));
-  expect(details()).toBeVisible();
+  expect(shown()).toBe(true);
   rerender(view());
-  expect(details()).toBeVisible();
+  expect(shown()).toBe(true);
   rerender(view({ ...tab, tip: "D" }));
-  expect(details()).toBeNull();
+  expect(shown()).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Expand" }));
   rerender(view({ ...tab, tip: "E" }));
-  expect(details()).toBeVisible();
+  expect(shown()).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
   rerender(view());
-  expect(details()).toBeNull();
+  expect(shown()).toBe(false);
 });
 
 it("keeps a retired copy's file and previews reachable from the published change and continues from a fresh copy", () => {
@@ -91,7 +114,7 @@ it("keeps a retired copy's file and previews reachable from the published change
     />,
   );
   expect(screen.getByText(/Workspace retired/)).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  detail();
   expect(screen.getByRole("link", { name: "Download retired workflow" })).toHaveAttribute(
     "href",
     "/api/file?path=%2Fwf%2FTrellis%2Fw1.json",
@@ -105,13 +128,73 @@ it("keeps a retired copy's file and previews reachable from the published change
 it("names the branch when opening an editable copy", () => {
   const act = vi.fn(async () => {});
   render(<EvidenceCard state={state} tab={tab} change={change} busy={false} saveDraft={vi.fn()} act={act} />);
+  detail();
   fireEvent.click(screen.getByRole("button", { name: "Edit in ComfyUI" }));
   expect(act).toHaveBeenCalledWith("workspace", { tab: "a", change: "C" });
 });
 
 it("keeps the record being inspected open as new work arrives", () => {
   const { rerender } = render(view());
-  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  detail();
   rerender(view({ ...tab, pending: "D" }));
   expect(screen.getByRole("link", { name: "Download workflow" })).toBeVisible();
+});
+
+it("moves through compact, preview and detail with no footer, run enumeration or standalone run again", () => {
+  const scored = {
+    ...withRuns,
+    combined: [{ coverage: { total: 3, available: 3, missing: 0 }, summaries: [] }],
+  } as unknown as Change;
+  render(view({ ...tab, tip: "Z" }, scored));
+  expect(shown()).toBe(false);
+  expect(screen.getAllByRole("button", { name: /^Select / })).toHaveLength(3);
+  fireEvent.click(chevron());
+  expect(shown()).toBe(true);
+  for (const text of [/samples completed/, /\bruns?\b/, /^Scored$/, /^Render completed$/, /^Workflow ready$/]) {
+    expect(screen.queryByText(text)).toBeNull();
+  }
+  expect(screen.queryByRole("button", { name: /^Render|Run again/ })).toBeNull();
+  fireEvent.click(card());
+  expect(screen.getByText(/2 runs · 3\/3 samples completed/)).toBeVisible();
+  expect(screen.getByText("Scored")).toBeVisible();
+  expect(screen.getByText("Workflow ready")).toBeVisible();
+  fireEvent.click(chevron());
+  expect(shown()).toBe(false);
+  expect(screen.queryByText(/samples completed/)).toBeNull();
+});
+
+it("opens details from the card body but not from its pictures or controls", () => {
+  render(view(tab, withRuns));
+  fireEvent.click(screen.getAllByRole("button", { name: /^Select / })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
+  expect(screen.queryByText(/samples completed/)).toBeNull();
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  fireEvent.click(card());
+  expect(screen.getByText(/samples completed/)).toBeVisible();
+});
+
+it("keeps Generate more samples and Branch from here in the change menu", () => {
+  const act = vi.fn(async () => {});
+  render(<EvidenceCard state={state} tab={tab} change={withRuns} busy={false} saveDraft={vi.fn()} act={act} />);
+  fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
+  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+    "Generate more samples",
+    "Branch from here",
+  ]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Branch from here" }));
+  expect(act).toHaveBeenCalledWith("draft", { tab: "a", kind: "instruction", change: "C" });
+  fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Generate more samples" }));
+  fireEvent.change(screen.getByLabelText("Execute count"), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+  expect(act).toHaveBeenLastCalledWith("execute", { change: "C", count: 3 });
+});
+
+it("keeps failed and unfinished evidence and its recovery visible in the preview", () => {
+  const failed = { ...change, outcome: "failed", runs: [run("r1", 1, "failed")] } as unknown as Change;
+  render(view(tab, failed));
+  expect(screen.getByText("Build failed")).toBeVisible();
+  expect(screen.getByText("Render failed")).toBeVisible();
+  expect(screen.getByText("1 sample failed")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
 });

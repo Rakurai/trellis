@@ -1,7 +1,24 @@
+import ChevronRight from "@mui/icons-material/ChevronRight";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 import ExpandLess from "@mui/icons-material/ExpandLess";
-import { Alert, Box, Button, Chip, TextField, Typography } from "@mui/material";
-import { useState, type ReactNode } from "react";
+import MoreHoriz from "@mui/icons-material/MoreHoriz";
+import {
+  Alert,
+  Box,
+  Button,
+  ButtonBase,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Menu,
+  MenuItem,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { belongs, reading, stale, useFeed } from "./activity";
 import { AddEvaluations } from "./AddEvaluations";
 import { Comparison } from "./Comparison";
@@ -155,10 +172,15 @@ function Rubric({ rubric }: { rubric: Schema["DraftRubric"] | undefined }) {
   );
 }
 
-/** One change as an identifiable card. Compact shows what a reader scans for; detailed shows the whole record. */
+/** Clicks on these act for themselves; only the rest of the card opens its details. */
+const own = "a, button, input, textarea, select, label, summary, img, [role='button'], [role='group'], [role='menuitem']";
+
+/** One change as an identifiable card in one of three states: compact, preview (its pictures) or detail (the whole record). */
 export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: StudioProps & { change: Change; tab: Tab }) {
   const [detailed, setDetailed] = useState(false);
   const [expanded, setExpanded] = useState<boolean>();
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const [generating, setGenerating] = useState(false);
   const pictures = changePictures(change);
   const images = new Set(pictures.map((p) => p.path));
   const others = change.runs.flatMap((r) => r.outputs ?? []).filter((output) => !images.has(output.path));
@@ -256,19 +278,34 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
   };
   const readingStatus = latest ? "Render " + outcomeLabel(latest) : "No render";
   const corrections = change.corrections ?? [];
+  const detail = visible && detailed;
+  // What the operator still has to see without opening anything: a render or scoring that did not finish cleanly.
+  const renderTrouble = latest !== undefined && latest.outcome !== "completed";
+  const scoringTrouble = scoring.startsWith("Scoring ");
+  const buildTrouble = !(completed && change.eligible);
+  const canGenerate = completed && change.eligible;
+  const canBranch = change.eligible && !failed;
 
-  const actions = (
-    <Box
-      sx={{
-        display: "flex",
-        gap: 1,
-        flexWrap: "wrap",
-        alignItems: "center",
-        pt: 0.5,
-        borderTop: 1,
-        borderColor: "divider",
-      }}
-    >
+  const open = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target;
+    if (!(target instanceof Element) || !event.currentTarget.contains(target) || target.closest(own)) return;
+    setExpanded(true);
+    setDetailed(true);
+  };
+  const chevron = () => {
+    if (!visible) setExpanded(true);
+    else {
+      setExpanded(false);
+      setDetailed(false);
+    }
+  };
+  const generate = () => {
+    setGenerating(false);
+    void perform("execute", { change: change.id, count: parsed });
+  };
+
+  const recovery = (failed && tab.tip === change.id) || (failed && change.eligible) ? (
+    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
       {failed && tab.tip === change.id && (
         <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("retry")}>
           Retry
@@ -279,30 +316,129 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           Fix this
         </Button>
       )}
-      {change.eligible && !failed && (
-        <>
-          <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("edits")}>
-            {atTip ? "Exact edit" : "Branch with exact edit"}
-          </Button>
-          <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("instruction")}>
-            {atTip ? "Edit from here" : "Branch from here"}
-          </Button>
-          <Button
-            size="small"
-            variant="outlined"
-            disabled={busy}
-            onClick={() => perform("workspace", { tab: tab.id, change: change.id })}
+    </Box>
+  ) : null;
+
+  const edits = change.eligible && !failed && (
+    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
+      <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("edits")}>
+        {atTip ? "Exact edit" : "Branch with exact edit"}
+      </Button>
+      <Button
+        size="small"
+        variant="outlined"
+        disabled={busy}
+        onClick={() => perform("workspace", { tab: tab.id, change: change.id })}
+      >
+        {retired.length ? "Continue editing published workflow" : workspaces.length > 0 ? "New workspace" : "Edit in ComfyUI"}
+      </Button>
+    </Box>
+  );
+
+  const files = (
+    <PictureRow
+      pictures={pictures}
+      others={others}
+      compact={!visible}
+      wrap={detail}
+    />
+  );
+
+  return (
+    <Box
+      component="article"
+      onFocusCapture={keepInspected}
+      onClickCapture={keepInspected}
+      onClick={open}
+      aria-label={`Change ${change.id}`}
+      sx={{
+        ...panel,
+        py: 1,
+        px: 1.5,
+        display: "flex",
+        flexDirection: "column",
+        gap: 0.75,
+        cursor: detail ? "default" : "pointer",
+      }}
+    >
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+        <IconButton
+          size="small"
+          onClick={chevron}
+          aria-expanded={visible}
+          aria-label={visible ? "Collapse" : "Expand"}
+          edge="start"
+        >
+          {visible ? <ExpandMore /> : <ChevronRight />}
+        </IconButton>
+        <Typography
+          component="h2"
+          noWrap
+          title={title}
+          sx={{ flex: 1, minWidth: 0, typography: visible ? "h6" : "subtitle1", fontWeight: 600 }}
+        >
+          <ButtonBase
+            component="span"
+            role="button"
+            tabIndex={0}
+            aria-expanded={detail}
+            onClick={() => {
+              setExpanded(true);
+              setDetailed(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                setExpanded(true);
+                setDetailed(true);
+              }
+            }}
+            sx={{ font: "inherit", textAlign: "left", maxWidth: "100%", display: "block", overflow: "hidden", textOverflow: "ellipsis" }}
           >
-            {retired.length
-              ? "Continue editing published workflow"
-              : workspaces.length > 0
-                ? "New workspace"
-                : "Edit in ComfyUI"}
-          </Button>
-        </>
-      )}
-      {completed && change.eligible && (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, ml: "auto", flexWrap: "wrap" }}>
+            {title}
+          </ButtonBase>
+        </Typography>
+        {(canGenerate || canBranch) && (
+          <IconButton
+            size="small"
+            aria-label={`Actions for ${title}`}
+            aria-haspopup="menu"
+            aria-expanded={menu !== null}
+            onClick={(event) => setMenu(event.currentTarget)}
+            edge="end"
+          >
+            <MoreHoriz />
+          </IconButton>
+        )}
+      </Box>
+      <Menu anchorEl={menu} open={menu !== null} onClose={() => setMenu(null)}>
+        {canGenerate && (
+          <MenuItem
+            disabled={busy}
+            onClick={() => {
+              setMenu(null);
+              setGenerating(true);
+            }}
+          >
+            Generate more samples
+          </MenuItem>
+        )}
+        {canBranch && (
+          <MenuItem
+            disabled={continuing}
+            onClick={() => {
+              setMenu(null);
+              draft("instruction");
+            }}
+          >
+            Branch from here
+          </MenuItem>
+        )}
+      </Menu>
+      <Dialog open={generating} onClose={() => setGenerating(false)} aria-labelledby={`generate-${change.id}`}>
+        <DialogTitle id={`generate-${change.id}`}>Generate more samples</DialogTitle>
+        <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+          <Typography sx={quiet}>New samples are added to this change's gallery. Earlier files and selections stay.</Typography>
           <TextField
             size="small"
             type="number"
@@ -311,7 +447,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
             onChange={(event) => setCount(event.target.value)}
             error={!validCount}
             slotProps={{ htmlInput: { min: 1, step: 1, "aria-label": "Execute count" } }}
-            sx={{ width: 84 }}
+            sx={{ width: 120, mt: 1 }}
           />
           {change.evaluation && (
             <Typography sx={quiet}>
@@ -323,72 +459,50 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           )}
           {change.evaluation?.warning && <Alert severity="warning">{change.evaluation.warning}</Alert>}
           {change.evaluation?.pending && <Typography>Review the first render under Add evaluations.</Typography>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setGenerating(false)}>Cancel</Button>
           <Button
-            size="small"
             variant="contained"
             disabled={busy || !validCount || Boolean(change.evaluation?.warning || change.evaluation?.pending)}
-            onClick={() => perform("execute", { change: change.id, count: parsed })}
+            onClick={generate}
           >
-            {runs.length ? "Render again" : "Render"}
+            Generate
           </Button>
-        </Box>
-      )}
-    </Box>
-  );
-
-  return (
-    <Box
-      component="article"
-      onFocusCapture={keepInspected}
-      onClickCapture={keepInspected}
-      aria-label={`Change ${change.id}`}
-      sx={{ ...panel, py: 1, px: 1.5, display: "flex", flexDirection: "column", gap: 0.5 }}
-    >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <Typography
-          component="h2"
-          noWrap
-          title={title}
-          sx={{ flex: 1, minWidth: 0, typography: visible ? "h6" : "subtitle1", fontWeight: 600 }}
-        >
-          {title}
-        </Typography>
-        <Button
-          size="small"
-          onClick={() => setExpanded(!visible)}
-          aria-expanded={visible}
-          startIcon={visible ? <ExpandLess /> : <ExpandMore />}
-        >
-          {visible ? "Collapse" : "Expand"}
-        </Button>
-      </Box>
+        </DialogActions>
+      </Dialog>
       {delta && (
-        <Typography noWrap title={delta} sx={quiet}>
+        <Typography noWrap={!detail} title={delta} sx={{ ...quiet, overflowWrap: "anywhere" }}>
           {delta}
         </Typography>
       )}
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-        <Chip
-          size="small"
-          variant="outlined"
-          color={outcomeColor(change.outcome)}
-          label={completed && change.eligible ? "Workflow ready" : "Build " + outcomeLabel(change)}
-        />
+        {(detail || buildTrouble) && (
+          <Chip
+            size="small"
+            variant="outlined"
+            color={outcomeColor(change.outcome)}
+            label={completed && change.eligible ? "Workflow ready" : "Build " + outcomeLabel(change)}
+          />
+        )}
         {!completed && change.artifact && (
           <Typography variant="caption">
             {change.artifact_present ? "Artifact retained" : "Artifact missing"}
           </Typography>
         )}
-        <Typography variant="caption">{readingStatus}</Typography>
-        <Typography variant="caption">{scoring}</Typography>
-        {latest && (
-          <Typography sx={quiet}>
-            {runs.length} {runs.length === 1 ? "run" : "runs"} · {completedSamples}/{requested} samples completed
-            {failedSamples ? " · " + failedSamples + " failed" : ""} ·{" "}
-            {runs.reduce((sum, run) => sum + run.outputs.length, 0)} files
-          </Typography>
+        {(detail || renderTrouble) && <Typography variant="caption">{readingStatus}</Typography>}
+        {(detail || scoringTrouble) && <Typography variant="caption">{scoring}</Typography>}
+        {failedSamples > 0 && (
+          <Typography variant="caption" color="error">{`${failedSamples} ${failedSamples === 1 ? "sample" : "samples"} failed`}</Typography>
         )}
       </Box>
+      {detail && latest && (
+        <Typography sx={quiet}>
+          {runs.length} {runs.length === 1 ? "run" : "runs"} · {completedSamples}/{requested} samples completed
+          {failedSamples ? " · " + failedSamples + " failed" : ""} ·{" "}
+          {runs.reduce((sum, run) => sum + run.outputs.length, 0)} files
+        </Typography>
+      )}
       {[...active, ...fallback].map((entry, position) => (
         <Box key={`${entry.id}-${position}`} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <Typography sx={{ ...line, flex: 1 }}>
@@ -415,181 +529,184 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           sx={quiet}
         >{`Unfinished record${change.phase ? ` — last reported: ${change.phase}` : ""}. Studio is not reporting it as running.`}</Typography>
       )}
-      <PictureRow pictures={pictures} others={others} compact={!visible} />
-      {visible && retired.length > 0 && (
-        <Typography sx={quiet}>
-          Workspace retired · later saves have no effect. Supporting files are in Details.
-        </Typography>
-      )}
-      {visible && actions}
+      {recovery}
       {problem && (
         <Alert severity="error" onClose={() => setProblem(null)}>
           {problem}
         </Alert>
       )}
-
-      {visible && (
-        <>
-          {pictures.some((p) => p.reference) && (
-            <Typography sx={quiet}>Reference preview excluded from scoring</Typography>
-          )}
-          {diagnostics.length > 0 && (
-            <Section title="Diagnostics" folded={!failed}>
-              <Diagnostics items={diagnostics} />
-            </Section>
-          )}
-          {completed && change.evaluation && (
-            <Section
-              key={stable([change.evaluation.effective, change.evaluation.observations, change.evaluation.pending])}
-              title="Add evaluations"
-              folded={!change.evaluation.pending}
-            >
-              <AddEvaluations
-                state={state}
-                act={act}
-                busy={busy}
-                saveDraft={saveDraft}
-                change={change}
-                tab={tab}
-                parent={parent}
-                idle={!tab.pending && !exploring && !activity && !change.queued}
-                branch={() => void perform("open", { tip: change.id, from: tab.id })}
-              />
-            </Section>
-          )}
-          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "start" }}>
-            {(rows.length > 0 || parent) && (
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Section title="Measurements" folded count={rows.length}>
-                  {parent ? <Comparison parent={parent} change={change} /> : <Summaries results={change.combined} />}
-                </Section>
-              </Box>
-            )}
-            <Button size="small" onClick={() => setDetailed(!detailed)} aria-expanded={detailed}>
-              Details
-            </Button>
-          </Box>
-        </>
+      {!detail && files}
+      {visible && retired.length > 0 && (
+        <Typography sx={quiet}>
+          Workspace retired · later saves have no effect. Supporting files are in Details.
+        </Typography>
       )}
-      {visible && detailed && (
-        <>
-          <Typography sx={mono}>{change.id}</Typography>
-          {hasArtifact && (
-            <Button size="small" component="a" href={fileUrl(String(change.artifact))} download>
-              Download workflow
-            </Button>
-          )}
-          {retired.length > 0 && (
-            <Section title="Supporting material" count={retired.length}>
-              <Typography sx={quiet}>
-                The editable workflow and previews used to publish this change are kept here, separate from the
-                immutable capture. Later saves in the retired copy have no effect, and material that differs from the
-                capture stays on its original basis.
-              </Typography>
-              {retired.map((copy) => (
-                <Box key={copy.id} sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-                  <Typography sx={{ ...line, ...mono }}>{copy.path}</Typography>
-                  {copy.available ? (
-                    <Button size="small" sx={{ alignSelf: "start" }} component="a" href={fileUrl(copy.path)} download>
-                      Download retired workflow
-                    </Button>
-                  ) : (
-                    <Typography sx={quiet}>The retired workflow file is no longer available.</Typography>
-                  )}
-                  {(copy.previews ?? []).length === 0 ? (
-                    <Typography sx={quiet}>No previews were saved.</Typography>
-                  ) : (
-                    <PictureRow
-                      pictures={workspacePictures(copy)}
-                      label={`Retired previews of ${copy.id}`}
-                      compact={false}
-                    />
-                  )}
-                </Box>
-              ))}
+
+      {detail && (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr)",
+            gap: 2,
+            alignItems: "start",
+            "@container center (min-width: 950px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" },
+          }}
+        >
+          <Box sx={{ minWidth: 0 }}>
+            {files}
+            {pictures.some((p) => p.reference) && (
+              <Typography sx={quiet}>Reference preview excluded from scoring</Typography>
+            )}
+          </Box>
+          <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 0.75 }}>
+            {edits}
+            {diagnostics.length > 0 && (
+              <Section title="Diagnostics" folded={!failed}>
+                <Diagnostics items={diagnostics} />
+              </Section>
+            )}
+            {completed && change.evaluation && (
+              <Section
+                key={stable([change.evaluation.effective, change.evaluation.observations, change.evaluation.pending])}
+                title="Add evaluations"
+                folded={!change.evaluation.pending}
+              >
+                <AddEvaluations
+                  state={state}
+                  act={act}
+                  busy={busy}
+                  saveDraft={saveDraft}
+                  change={change}
+                  tab={tab}
+                  parent={parent}
+                  idle={!tab.pending && !exploring && !activity && !change.queued}
+                  branch={() => void perform("open", { tip: change.id, from: tab.id })}
+                />
+              </Section>
+            )}
+            {(rows.length > 0 || parent) && (
+              <Section title="Measurements" folded count={rows.length}>
+                {parent ? <Comparison parent={parent} change={change} /> : <Summaries results={change.combined} />}
+              </Section>
+            )}
+            <Typography sx={mono}>{change.id}</Typography>
+            {hasArtifact && (
+              <Button size="small" sx={{ alignSelf: "start" }} component="a" href={fileUrl(String(change.artifact))} download>
+                Download workflow
+              </Button>
+            )}
+            {retired.length > 0 && (
+              <Section title="Supporting material" count={retired.length}>
+                <Typography sx={quiet}>
+                  The editable workflow and previews used to publish this change are kept here, separate from the
+                  immutable capture. Later saves in the retired copy have no effect, and material that differs from the
+                  capture stays on its original basis.
+                </Typography>
+                {retired.map((copy) => (
+                  <Box key={copy.id} sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
+                    <Typography sx={{ ...line, ...mono }}>{copy.path}</Typography>
+                    {copy.available ? (
+                      <Button size="small" sx={{ alignSelf: "start" }} component="a" href={fileUrl(copy.path)} download>
+                        Download retired workflow
+                      </Button>
+                    ) : (
+                      <Typography sx={quiet}>The retired workflow file is no longer available.</Typography>
+                    )}
+                    {(copy.previews ?? []).length === 0 ? (
+                      <Typography sx={quiet}>No previews were saved.</Typography>
+                    ) : (
+                      <PictureRow
+                        pictures={workspacePictures(copy)}
+                        label={`Retired previews of ${copy.id}`}
+                        compact={false}
+                      />
+                    )}
+                  </Box>
+                ))}
+              </Section>
+            )}
+            <Section title="Request">
+              <Request change={change} parent={parent} open={(id) => void perform("open", { tip: id })} />
             </Section>
-          )}
-          <Section title="Request">
-            <Request change={change} parent={parent} open={(id) => void perform("open", { tip: id })} />
-          </Section>
-          {change.summary && (
-            <Section title="Summary">
-              <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{change.summary}</Typography>
+            {change.summary && (
+              <Section title="Summary">
+                <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{change.summary}</Typography>
+              </Section>
+            )}
+            <Section title="Results">
+              {runs.length === 0 && <Typography sx={quiet}>No run was recorded for this change.</Typography>}
+              {latest && <RunEvidence change={change} run={latest} />}
+              {earlier.length > 0 && (
+                <Section title="Earlier runs" folded count={earlier.length}>
+                  <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+                    {earlier.map((item) => (
+                      <RunEvidence key={item.id} change={change} run={item} />
+                    ))}
+                  </Box>
+                </Section>
+              )}
             </Section>
-          )}
-          <Section title="Results">
-            {runs.length === 0 && <Typography sx={quiet}>No run was recorded for this change.</Typography>}
-            {latest && <RunEvidence change={change} run={latest} />}
-            {earlier.length > 0 && (
-              <Section title="Earlier runs" folded count={earlier.length}>
-                <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-                  {earlier.map((item) => (
-                    <RunEvidence key={item.id} change={change} run={item} />
+            <Section title="Rubric" folded>
+              <Typography sx={quiet}>At construction</Typography>
+              <Rubric rubric={change.rubric} />
+              {change.evaluation && stable(change.evaluation.effective) !== stable(change.rubric) && (
+                <>
+                  <Typography sx={quiet}>For future work</Typography>
+                  <Rubric rubric={change.evaluation.effective} />
+                </>
+              )}
+            </Section>
+            {(change.diff ?? []).length > 0 && (
+              <Section title="Actual edit" folded count={change.diff?.length}>
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                  {change.diff?.map((delta: Schema["FileDelta"]) => (
+                    <Patch key={delta.path} delta={delta} />
                   ))}
                 </Box>
               </Section>
             )}
-          </Section>
-          <Section title="Rubric" folded>
-            <Typography sx={quiet}>At construction</Typography>
-            <Rubric rubric={change.rubric} />
-            {change.evaluation && stable(change.evaluation.effective) !== stable(change.rubric) && (
-              <>
-                <Typography sx={quiet}>For future work</Typography>
-                <Rubric rubric={change.evaluation.effective} />
-              </>
+            {corrections.length > 0 && (
+              <Section title="Corrections" folded count={corrections.length}>
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                  {corrections.map((correction) => (
+                    <Box key={correction.number}>
+                      <Typography
+                        sx={line}
+                      >{`Correction ${correction.number} · ${correction.cause?.category ?? "other"}: ${correction.cause?.message ?? ""}`}</Typography>
+                      {(correction.diff ?? []).length === 0 && <Typography sx={quiet}>No edit.</Typography>}
+                      {(correction.diff ?? []).map((delta: Schema["FileDelta"]) => (
+                        <Patch key={delta.path} delta={delta} />
+                      ))}
+                    </Box>
+                  ))}
+                </Box>
+              </Section>
             )}
-          </Section>
-          {(change.diff ?? []).length > 0 && (
-            <Section title="Actual edit" folded count={change.diff?.length}>
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                {change.diff?.map((delta: Schema["FileDelta"]) => (
-                  <Patch key={delta.path} delta={delta} />
-                ))}
-              </Box>
-            </Section>
-          )}
-          {corrections.length > 0 && (
-            <Section title="Corrections" folded count={corrections.length}>
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                {corrections.map((correction) => (
-                  <Box key={correction.number}>
-                    <Typography
-                      sx={line}
-                    >{`Correction ${correction.number} · ${correction.cause?.category ?? "other"}: ${correction.cause?.message ?? ""}`}</Typography>
-                    {(correction.diff ?? []).length === 0 && <Typography sx={quiet}>No edit.</Typography>}
-                    {(correction.diff ?? []).map((delta: Schema["FileDelta"]) => (
-                      <Patch key={delta.path} delta={delta} />
-                    ))}
-                  </Box>
-                ))}
-              </Box>
-            </Section>
-          )}
-          {change.observations.length > 0 && (
-            <Section title="Observations" folded count={change.observations.length}>
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
-                {change.observations.map((observation) => (
-                  <Typography key={observation.id} component="div" sx={line}>
-                    {`${observation.id} · ${outcomeLabel(observation)} · ${(observation.answers ?? []).length} answer(s) for ${(observation.subjects ?? []).length} subject(s)${observation.source_run ? ` · from run ${observation.source_run}` : change.evaluation?.observations.includes(observation.id) ? " · approved extension" : " · independent observation"} · ${when(observation.accepted_at)}`}
-                    <Diagnostics items={observation.diagnostics} />
-                    <Usage items={observation.usage} />
-                  </Typography>
-                ))}
-              </Box>
-            </Section>
-          )}
-          <Typography sx={quiet}>
-            {[
-              `Adapter ${change.adapter?.name ?? "?"} ${change.adapter?.revision ?? ""}`,
-              change.accepted_at && `accepted ${when(change.accepted_at)}`,
-              change.ended_at && `ended ${when(change.ended_at)}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Typography>
-          <Usage items={change.usage} />
-        </>
+            {change.observations.length > 0 && (
+              <Section title="Observations" folded count={change.observations.length}>
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
+                  {change.observations.map((observation) => (
+                    <Typography key={observation.id} component="div" sx={line}>
+                      {`${observation.id} · ${outcomeLabel(observation)} · ${(observation.answers ?? []).length} answer(s) for ${(observation.subjects ?? []).length} subject(s)${observation.source_run ? ` · from run ${observation.source_run}` : change.evaluation?.observations.includes(observation.id) ? " · approved extension" : " · independent observation"} · ${when(observation.accepted_at)}`}
+                      <Diagnostics items={observation.diagnostics} />
+                      <Usage items={observation.usage} />
+                    </Typography>
+                  ))}
+                </Box>
+              </Section>
+            )}
+            <Typography sx={quiet}>
+              {[
+                `Adapter ${change.adapter?.name ?? "?"} ${change.adapter?.revision ?? ""}`,
+                change.accepted_at && `accepted ${when(change.accepted_at)}`,
+                change.ended_at && `ended ${when(change.ended_at)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Typography>
+            <Usage items={change.usage} />
+          </Box>
+        </Box>
       )}
     </Box>
   );
