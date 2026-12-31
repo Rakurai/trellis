@@ -4,9 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { DraftEditor, SAVE_DELAY } from "./DraftEditor";
 import { stringifyExact } from "./numbers";
-import { type Json, type StudioState, type Tab, type Upload, StudioFailure, upload } from "./studio";
+import { type Json, type StudioState, type Tab, type Upload, StudioFailure, projectUploads, upload } from "./studio";
 
-vi.mock("./studio", async (original) => ({ ...(await original<typeof import("./studio")>()), upload: vi.fn() }));
+vi.mock("./studio", async (original) => ({
+  ...(await original<typeof import("./studio")>()),
+  upload: vi.fn(),
+  projectUploads: vi.fn(),
+}));
 
 type Ack = { draft_id: string; revision: number };
 
@@ -84,6 +88,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.mocked(upload).mockReset();
+  vi.mocked(projectUploads).mockReset();
 });
 
 it("keeps typing unsaved when a save is refused and does not approve it", async () => {
@@ -539,4 +544,163 @@ it("previews incremented seeds without losing integer precision", () => {
   );
   fireEvent.click(screen.getByText("Seeds · 1"));
   expect(screen.getByText(/9007199254740993 · 9007199254740994 · 9007199254740995/)).toBeVisible();
+});
+
+const KEPT = { location: "external", path: "/keep.png" };
+const OVERRIDE = { location: "project", path: "alternate.png" };
+/** A captured candidate expecting images named portrait, backdrop (inherited) and mask, with its seed policy still pending. */
+const slotted = (review: Json = {}, extra: Json = {}) =>
+  imported(
+    {
+      controls: {
+        images: { "12": "portrait", "20": "backdrop", "31": "mask" },
+        randomness: [{ path: "/3/inputs/seed", policy: "fixed" }],
+      },
+      inputs: { backdrop: { location: "project", path: "inherited/backdrop.png" } },
+      unresolved: [
+        { field: "inputs.portrait", message: "Needs a file." },
+        { field: "inputs.mask", message: "Needs a file." },
+        { field: "controls.randomness.0.policy", message: "Choose a policy." },
+      ],
+      ...review,
+    },
+    {
+      source: { kind: "candidate", handle: "h" },
+      inputs: { keep: KEPT },
+      controls: { randomness: [{ path: "/3/inputs/seed", policy: "fixed", start: "0" }], frozen: [] },
+      execution: { count: 2, inputs: { portrait: OVERRIDE }, scoring: "original" },
+      ...extra,
+    },
+  );
+const slot = (name: string) => within(screen.getByRole("group", { name: `Image ${name}` }));
+const slotUpload = (name: string, filename = "n.png") => {
+  fireEvent.click(slot(name).getByRole("button", { name: "Upload file" }));
+  const input = screen.getByRole("group", { name: `Image ${name}` }).querySelector('input[type="file"]');
+  if (!input) throw new Error("The file input is missing.");
+  fireEvent.change(input, { target: { files: [new File(["x"], filename)] } });
+};
+const savedInput = (draft: Json | undefined, name: string) => (draft?.inputs as Json | undefined)?.[name];
+
+it("assigns unrelated filenames to named slots, keeping other inputs, overrides and the pending seed", async () => {
+  vi.mocked(upload).mockResolvedValueOnce(stored("IMG_0042.png"));
+  vi.mocked(projectUploads).mockResolvedValue([
+    { name: "scan final (2).jpg", path: "uploads/2/scan final (2).jpg", id: "2", media_type: "image/jpeg", size: 9 },
+  ]);
+  const { saveDraft } = setup(slotted(), undefined, { state: inUse });
+  expect(slot("backdrop").getByText("backdrop.png")).toBeVisible();
+  expect(slot("backdrop").getByText("From capture")).toBeVisible();
+  expect(slot("mask").getByText("node 31")).toBeVisible();
+
+  slotUpload("portrait", "IMG_0042.png");
+  await tick();
+  fireEvent.click(slot("mask").getByRole("button", { name: "Project files" }));
+  await tick();
+  fireEvent.click(screen.getByRole("button", { name: /scan final \(2\)\.jpg/ }));
+  await tick();
+  await settleTimers();
+
+  const saved = lastSaved(saveDraft);
+  expect(saved?.inputs).toEqual({
+    keep: KEPT,
+    portrait: { location: "project", path: ".trellis/attachments/1/IMG_0042.png" },
+    mask: { location: "project", path: "uploads/2/scan final (2).jpg" },
+  });
+  expect(saved?.execution).toMatchObject({ inputs: { portrait: OVERRIDE } });
+  expect(saved?.confirmed).toBeUndefined();
+  const build = within(screen.getByRole("region", { name: "Build inputs" }));
+  expect(build.queryByRole("textbox", { name: "Name of portrait" })).not.toBeInTheDocument();
+  expect(build.getByRole("textbox", { name: "Name of keep" })).toBeInTheDocument();
+  expect(approve()).toBeDisabled();
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Policy" }));
+  fireEvent.click(screen.getByRole("option", { name: "fixed" }));
+  expect(approve()).toBeEnabled();
+});
+
+it("drops an upload whose slot or project is gone and keeps the newest choice for a slot", async () => {
+  const first = deferred();
+  const { saveDraft, rerender } = setup(slotted(), undefined, { state: inUse });
+  slotUpload("portrait");
+  rerender(slotted(), { ...STATE, project: { path: "p2" } } as unknown as StudioState);
+  await flush(async () => first(stored("moved.png")));
+  await tick();
+
+  rerender(slotted(), inUse);
+  const second = deferred();
+  slotUpload("mask");
+  rerender(slotted({ controls: { images: { "12": "portrait" } }, unresolved: [] }, { revision: 2 }), inUse);
+  await flush(async () => second(stored("gone.png")));
+  await tick();
+  await settleTimers();
+  expect(saveDraft).not.toHaveBeenCalled();
+
+  const older = deferred();
+  const newer = deferred();
+  slotUpload("portrait");
+  slotUpload("portrait");
+  await flush(async () => {
+    newer(stored("new.png"));
+    older(stored("old.png"));
+  });
+  await settleTimers();
+  expect(savedInput(lastSaved(saveDraft), "portrait")).toMatchObject({ path: ".trellis/attachments/1/new.png" });
+});
+
+it("clears a service objection to an input as soon as a file is assigned to it", async () => {
+  vi.mocked(upload).mockResolvedValueOnce(stored("fixed.png"));
+  const saveDraft = vi.fn(
+    async (_tab: string, saved: Json): Promise<Ack> => ({ draft_id: String(saved.draft_id), revision: 2 }),
+  );
+  saveDraft.mockRejectedValueOnce(new StudioFailure([{ field: "inputs.portrait", message: "File not found." }]));
+  setup(slotted(), saveDraft, { state: inUse });
+  fireEvent.change(summary(), { target: { value: "x" } });
+  await settleTimers();
+  expect(slot("portrait").getByText("File not found.")).toBeVisible();
+
+  slotUpload("portrait");
+  await tick();
+  expect(screen.queryByText("File not found.")).not.toBeInTheDocument();
+  expect(slot("portrait").getByText("fixed.png")).toBeVisible();
+});
+
+it("jumps from an approval objection to the missing image's slot inside the Files panel", () => {
+  const review = { controls: { images: { "12": "portrait" } }, unresolved: [{ field: "inputs.portrait", message: "Needs a file." }] };
+  setup(slotted(review), undefined, { state: inUse });
+  const files = screen.getByText(/^Files/).closest("details");
+  const approval = screen.getByLabelText("Review before approval");
+  if (!files || !(approval instanceof HTMLDetailsElement)) throw Error("Panels unavailable");
+  files.open = false;
+  approval.open = true;
+  fireEvent(approval, new Event("toggle"));
+  fireEvent.click(screen.getByRole("button", { name: "Go to field" }));
+  expect(files.open).toBe(true);
+  expect(slot("portrait").getByRole("button", { name: "Upload file" })).toHaveFocus();
+});
+
+it("moves an unused input to a binding, reuses a bound photo and can clear one assignment", async () => {
+  const { saveDraft } = setup(slotted(), undefined, { state: inUse });
+  const use = (name: string, key: string) => {
+    fireEvent.mouseDown(slot(name).getByRole("combobox", { name: "Use build input" }));
+    fireEvent.click(screen.getByRole("option", { name: key }));
+  };
+  use("portrait", "keep");
+  use("mask", "portrait");
+  await settleTimers();
+  expect(lastSaved(saveDraft)?.inputs).toEqual({ portrait: KEPT, mask: KEPT });
+  fireEvent.click(slot("mask").getByRole("button", { name: "Clear" }));
+  await settleTimers();
+  expect(lastSaved(saveDraft)?.inputs).toEqual({ portrait: KEPT });
+  expect(slot("mask").getByText("Needs a file.")).toBeVisible();
+});
+
+it("keeps a newer Studio assignment when a pending upload finishes", async () => {
+  const delayed = deferred();
+  const { saveDraft, rerender } = setup(slotted(), undefined, { state: inUse });
+  slotUpload("portrait");
+  await tick();
+  rerender(slotted({}, { revision: 2, inputs: { portrait: KEPT } }), inUse);
+  await flush(async () => delayed(stored("late.png")));
+  await settleTimers();
+  expect(saveDraft).not.toHaveBeenCalled();
+  expect(slot("portrait").getByText("keep.png")).toBeVisible();
 });

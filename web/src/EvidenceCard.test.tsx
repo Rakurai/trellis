@@ -73,7 +73,12 @@ it("keeps the submitted title and shows the builder summary separately", () => {
 });
 
 it("offers repair without calling a failed build ready when its artifact survived", () => {
-  render(view(tab, { ...change, outcome: "failed" }));
+  render(view(tab, {
+    ...change,
+    outcome: "failed",
+    diagnostics: [{ category: "limit", message: "Builder turn allowance reached" }],
+  }));
+  expect(screen.getByText("Builder turn allowance reached")).toBeVisible();
   expect(screen.getByText("Build failed")).toBeVisible();
   expect(screen.getByText("Artifact retained")).toBeVisible();
   expect(screen.queryByText("Workflow ready")).toBeNull();

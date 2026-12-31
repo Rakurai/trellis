@@ -34,11 +34,14 @@ import {
   messagesFor,
   problem,
   str,
+  withPaths,
+  refPaths,
 } from "./EditFields";
+import { ImageSlots, imageSlots } from "./ImageSlots";
 import { RubricEditor } from "./RubricEditor";
 import { changeLabel } from "./TabSidebar";
 import { SeedEditor } from "./SeedEditor";
-import { stable } from "./RunEvidence";
+import { failureEvidence, stable } from "./RunEvidence";
 import { stringifyExact } from "./numbers";
 import { ScalarEditor } from "./ScalarEditor";
 import { ApprovalReview, LockPanel, inputNames, fixedRandomness, type Summary } from "./DraftReview";
@@ -74,10 +77,7 @@ function RepairContext({ change }: { change: Change }) {
   const source = change.submission.source;
   const edits = asList(source?.edits);
   const intent = str(source?.instruction) || (edits.length ? `${edits.length} exact edit${edits.length === 1 ? "" : "s"}` : "");
-  const diagnostics = (change.diagnostics ?? []).flatMap((item) =>
-    "run" in item ? change.runs.find((run) => run.id === item.run)?.diagnostics ?? [] : [item],
-  );
-  const cause = diagnostics.find((item): item is Schema["Diagnostic"] => "message" in item && !!item.message);
+  const { diagnostics, cause } = failureEvidence(change);
   const preview = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden" };
 
   return (
@@ -376,7 +376,24 @@ function Editor({
     pendingPolicies.add(path);
     return true;
   });
-  const warnings = review?.warnings ?? [];
+  const slots = imageSlots(review);
+  const slotNames = slots.map(({ name }) => name);
+  // Assigning a file answers whatever the service last objected to about that input.
+  const assignImage = (name: string, path: string, from?: string) => {
+    const field = `inputs.${name}`;
+    setErrors((held) => held.filter((each) => each.field !== field && !each.field.startsWith(`${field}.`)));
+    const inputs = withPaths(draftRef.current.inputs ?? {}, name, path ? [path] : []);
+    // Reuse an unrelated attachment under the binding name without duplicating it.
+    const loose = Object.keys(inputs).filter((key) =>
+      !slotNames.includes(key) && !Array.isArray(inputs[key]) && refPaths(inputs[key])[0] === path,
+    );
+    const moved = from ?? (loose.length === 1 && path ? loose[0] : undefined);
+    if (moved && !slotNames.includes(moved)) delete inputs[moved];
+    update({ inputs });
+  };
+  const warnings = (review?.warnings ?? []).filter((warning) =>
+    !issues.some((issue) => issue.field.startsWith("inputs.") && issue.message === warning),
+  );
   const companions = asList(review?.companions).map(asRecord);
   const references = companions.filter((item) => item.role === "reference_image");
   const reviewedPath = str(asRecord(draft.reviewed_source).path);
@@ -932,12 +949,25 @@ function Editor({
               icon={<Add />}
               attention={has("inputs", "references", "context", "execution.inputs")}
             >
+              {slots.length > 0 && (
+                <ImageSlots
+                  key={review?.handle}
+                  slots={slots}
+                  inputs={draft.inputs ?? {}}
+                  captured={asRecord(review?.inputs)}
+                  project={project}
+                  disabled={locked}
+                  errors={invalid}
+                  onAssign={assignImage}
+                />
+              )}
               <InputsEditor
                 title="Build inputs"
                 inputs={draft.inputs ?? {}}
+                hidden={slotNames}
                 project={project}
                 disabled={locked}
-                errors={shown}
+                errors={shown.filter((each) => !slotNames.some((name) => messagesFor([each], `inputs.${name}`).length))}
                 prefix="inputs"
                 onChange={(inputs) => update({ inputs })}
               />

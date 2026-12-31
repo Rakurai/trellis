@@ -25,6 +25,7 @@ import { Comparison } from "./Comparison";
 import { changePictures, workspacePictures } from "./pictureData";
 import {
   Diagnostics,
+  failureEvidence,
   RunEvidence,
   Summaries,
   PictureRow,
@@ -223,7 +224,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
   const latest = runs[0];
   const earlier = runs.slice(1);
   const title = changeLabel(change);
-  const diagnostics = change.diagnostics ?? [];
+  const { diagnostics, cause } = failureEvidence(change);
   const rows = summaryRows(change.combined);
   const observation = change.observations[0];
   const scoring =
@@ -270,7 +271,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
   const canGenerate = completed && change.eligible;
   const awaitingComfyUI = state.comfyui?.status === "starting";
   const generateLabel = single ? "Render one sample" : latest ? "Generate more samples" : "Generate samples";
-  const renderFailure = latest?.outcome === "failed"
+  const failure = failed ? cause?.message : latest?.outcome === "failed"
     ? latest.diagnostics?.find((item): item is Schema["Diagnostic"] => "message" in item && !!item.message)?.message
       ?? latest.limitation
     : null;
@@ -472,9 +473,9 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
           <Typography variant="caption" color="error">{`${failedSamples} ${failedSamples === 1 ? "sample" : "samples"} failed`}</Typography>
         )}
       </Box>
-      {renderFailure && !detail && (
+      {failure && !detail && (
         <Typography variant="body2" color="error" sx={{ overflowWrap: "anywhere" }}>
-          {renderFailure}
+          {failure}
         </Typography>
       )}
       {detail && latest && (

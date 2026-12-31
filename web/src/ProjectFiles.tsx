@@ -20,8 +20,10 @@ export function ProjectFiles({
   disabled,
   choose,
   compact,
+  imagesOnly = false,
 }: {
   compact?: boolean;
+  imagesOnly?: boolean;
   project?: string;
   disabled: boolean;
   choose: (file: Upload) => void;
@@ -45,27 +47,28 @@ export function ProjectFiles({
         </Button>
       )}
       {open && !disabled && project && (
-        <Picker key={project} project={project} close={() => setOpen(false)} choose={choose} />
+        <Picker key={project} project={project} close={() => setOpen(false)} choose={choose} imagesOnly={imagesOnly} />
       )}
     </>
   );
 }
 
-function Picker({ project, close, choose }: { project: string; close: () => void; choose: (file: Upload) => void }) {
+function Picker({ project, close, choose, imagesOnly }: { imagesOnly: boolean; project: string; close: () => void; choose: (file: Upload) => void }) {
   const files = useQuery({
     queryKey: ["uploads", project],
     queryFn: ({ signal }) => projectUploads(project, signal),
     gcTime: 0,
   });
+  const choices = files.data?.filter((item) => !imagesOnly || item.media_type.startsWith("image/"));
   return (
     <Dialog open onClose={close} fullWidth maxWidth="xs">
       <DialogTitle>Project uploads</DialogTitle>
       <DialogContent>
         {files.isPending && "Loading…"}
         {files.isError && <Alert severity="error">{files.error.message}</Alert>}
-        {files.data?.length === 0 && <Typography>No uploads yet</Typography>}
+        {choices?.length === 0 && <Typography>No uploads yet</Typography>}
         <List dense>
-          {files.data?.map((file) => (
+          {choices?.map((file) => (
             <ListItemButton
               key={file.id}
               onClick={() => {

@@ -74,6 +74,14 @@ export function Usage({ items }: { items: Schema["Usage"][] | undefined }) {
 const label = { ...sectionLabel, mb: 0.5 } as const;
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
 
+export function failureEvidence(change: Change) {
+  const diagnostics = (change.diagnostics ?? []).flatMap((item) =>
+    "run" in item ? change.runs.find((run) => run.id === item.run)?.diagnostics ?? [item] : [item],
+  );
+  const cause = diagnostics.find((item): item is Schema["Diagnostic"] => "message" in item && !!item.message);
+  return { diagnostics, cause };
+}
+
 export function Diagnostics({ items, subject }: { items: Json[] | undefined; subject?: string }) {
   const shown = (items ?? []).filter((item) => subject === undefined || item.subject === subject);
   if (shown.length === 0) return null;

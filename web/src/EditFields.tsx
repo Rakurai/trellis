@@ -154,7 +154,7 @@ export function PatchEditor({ edits, artifact, project, disabled, errors, onChan
   );
 }
 
-const refPaths = (value: unknown): string[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]).map((each) => str(asRecord(each).path));
+export const refPaths = (value: unknown): string[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]).map((each) => str(asRecord(each).path));
 
 const BLANK_PATH = "Give a path or upload a file.";
 
@@ -184,7 +184,7 @@ export function inputName(filename: string, inputs: Json) {
 }
 
 /** Named inputs, each an ordered list of path references; files can be uploaded or typed as absolute paths. An upload lands on the latest map when it finishes, unless its input, editor or project has gone. */
-export function InputsEditor({ title, note, inputs, project, disabled, errors, prefix, onChange }: { title: string; note?: string; inputs: Json; project: string | undefined; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
+export function InputsEditor({ title, note, inputs, hidden = [], project, disabled, errors, prefix, onChange }: { title: string; note?: string; inputs: Json; hidden?: string[]; project: string | undefined; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
   const [name, setName] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -204,7 +204,8 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
       mounted.current = false;
     };
   }, []);
-  const names = Object.keys(inputs);
+  // Inputs another editor owns stay in the map but are listed only there.
+  const names = Object.keys(inputs).filter((key) => !hidden.includes(key));
   const commit = (next: Json) => {
     latest.current = { ...latest.current, inputs: next };
     latest.current.onChange(next);
@@ -308,7 +309,7 @@ export function InputsEditor({ title, note, inputs, project, disabled, errors, p
         <Button
           variant="outlined"
           color="inherit"
-          disabled={disabled || name.trim() === "" || names.includes(name.trim())}
+          disabled={disabled || name.trim() === "" || name.trim() in inputs}
           onClick={() => {
             commit({ ...inputs, [name.trim()]: [{ location: "external", path: "" }] });
             setName("");
