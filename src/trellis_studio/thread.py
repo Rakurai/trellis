@@ -165,6 +165,15 @@ class StopRequested(BaseModel):
     reply_id: str
 
 
+class QuestionAsked(BaseModel):
+    """The operator-only choice a reply ended on. Written as soon as it is raised, so no ending can lose it."""
+
+    kind: Literal["question_asked"] = "question_asked"
+    reply_id: str
+    question: str
+    source_key: str
+
+
 class ReplyCompleted(BaseModel):
     edit_summary: str | None = None
     kind: Literal["reply_completed"] = "reply_completed"
@@ -173,6 +182,7 @@ class ReplyCompleted(BaseModel):
 
 class ReplyInterrupted(BaseModel):
     question: str | None = None
+    """Only older logs carry the question here; it is now a `QuestionAsked` record."""
     edit_summary: str | None = None
     kind: Literal["reply_interrupted"] = "reply_interrupted"
     reply_id: str
@@ -188,7 +198,14 @@ class ReplyFailed(BaseModel):
 
 ReplyEnd = ReplyCompleted | ReplyInterrupted | ReplyFailed
 Record = Annotated[
-    OperatorMessage | ReplyStarted | TextRecorded | StopRequested | ReplyCompleted | ReplyInterrupted | ReplyFailed,
+    OperatorMessage
+    | ReplyStarted
+    | TextRecorded
+    | StopRequested
+    | QuestionAsked
+    | ReplyCompleted
+    | ReplyInterrupted
+    | ReplyFailed,
     Field(discriminator="kind"),
 ]
 _RECORD: TypeAdapter[Record] = TypeAdapter(Record)
@@ -203,6 +220,9 @@ class _LiveReply:
     task: asyncio.Task[None] | None = None
     reply: AgentReply | None = None
     stop_requested: bool = False
+    asking: asyncio.Task[None] | None = None
+    """Interrupts the reply once and records its question; the reply ends only after this settles."""
+    question_interrupted: bool = False
 
 
 @dataclass
@@ -210,6 +230,7 @@ class _ReplyBuilder:
     message_id: str
     text: list[str] = field(default_factory=list)
     stop_requested: bool = False
+    question: str | None = None
     end: ReplyEnd | None = None
 
 
@@ -250,6 +271,8 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry]:
                 reply.text.append(record.text)
             elif isinstance(record, StopRequested):
                 reply.stop_requested = True
+            elif isinstance(record, QuestionAsked):
+                reply.question = reply.question or record.question
             else:
                 reply.end = record
     entries: list[Entry] = []
@@ -275,7 +298,8 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry]:
                     state=state,
                     failure=failure,
                     edit_summary=reply.end.edit_summary if reply.end else None,
-                    question=reply.end.question if isinstance(reply.end, ReplyInterrupted) else None,
+                    question=reply.question
+                    or (reply.end.question if isinstance(reply.end, ReplyInterrupted) else None),
                 )
             )
     return entries
@@ -434,12 +458,22 @@ class Thread:
         """Whether a reply is running on this thread."""
         return bool(self._live)
 
+    @staticmethod
+    def _pending(records: list[Record]) -> QuestionAsked | None:
+        for record in reversed(records):
+            if isinstance(record, QuestionAsked):
+                return record
+            if isinstance(record, ReplyStarted):
+                break
+        return None
+
     async def view(self) -> ThreadView:
         records = await self._loaded()
         entries = _entries(records, set(self._live))
-        # Tool decisions are operator notices, never model text or conversation history.
-        if entries and isinstance(last := entries[-1], AgentEntry) and last.id in self._live:
-            last.question = safe_detail(self._live[last.id].operations.question)
+        if self._operations and (pending := self._pending(records)) and entries:
+            last = entries[-1]
+            if isinstance(last, AgentEntry) and last.question and self._operations().source_key() != pending.source_key:
+                last.question = None
         return ThreadView(
             id=self._thread_id,
             branch=self._branch,
@@ -463,7 +497,7 @@ class Thread:
 
         `basis` is the draft parent the operator saw. The draft is captured after every await that could let a
         refresh move it and before the first write, so a reply never starts on a different basis."""
-        await self._loaded()
+        records = await self._loaded()
         async with self._lock:
             if self._live:
                 raise StudioError(
@@ -476,6 +510,9 @@ class Thread:
             if briefing.get("draft", {}).get("parent") != basis:
                 await operations.close()
                 raise InvalidAction("The draft's basis changed since you wrote this. Review it and send again.")
+            pending = self._pending(records)
+            operations.stale_choice = pending is not None and pending.source_key != operations.source_key()
+            answering = pending.question if pending and not operations.stale_choice else None
             message_id, reply_id = uuid.uuid4().hex, uuid.uuid4().hex
             now = datetime.now(UTC)
             await self._write(
@@ -495,8 +532,10 @@ class Thread:
                 operations=operations,
                 branch=self._branch,
                 history=history,
+                question=answering,
             )
             live = _LiveReply(operations)
+            operations.on_question = lambda: self._asked(reply_id, live)
             live.task = asyncio.create_task(self._run(reply_id, request, live))
             live.task.add_done_callback(lambda task: self._released(reply_id, task))
             self._live[reply_id] = live
@@ -523,18 +562,22 @@ class Thread:
             reply = live.reply
         if not requested:
             logger.info("Stop requested: reply %s", reply_id)
-            if reply is not None:
+            if reply is not None and not live.question_interrupted:
                 await self._interrupt(reply_id, reply)
         return StopAccepted(reply_id=reply_id)
 
     async def close(self) -> None:
         """Cancel every running reply without ending it, and close the log."""
         lives = list(self._live.values())
-        tasks = [live.task for live in lives if live.task is not None]
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        for live in lives:
+            live.stop_requested = True
+            if live.task:
+                live.task.cancel()
+            if live.asking and live.question_interrupted:
+                live.asking.cancel()  # Already persisted. Don't wait for the SDK on close.
+        await asyncio.gather(*(live.task for live in lives if live.task), return_exceptions=True)
         await asyncio.gather(*(live.operations.close() for live in lives), return_exceptions=True)
+        await asyncio.gather(*(live.asking for live in lives if live.asking), return_exceptions=True)
         if self._log is not None:
             await asyncio.to_thread(self._log.close)
             self._log = None
@@ -654,9 +697,9 @@ class Thread:
         """Write the reply's end and make the thread ready for the next message in the same step."""
         async with self._lock:
             live = self._live[end.reply_id]
+            if live.asking is not None and isinstance(end, ReplyInterrupted) and not live.stop_requested:
+                end = ReplyCompleted(reply_id=end.reply_id)  # A question ended the reply.
             end.edit_summary = live.edit_summary
-            if isinstance(end, ReplyInterrupted):
-                end.question = safe_detail(live.operations.question)
             await self._write(end, durable=True)
             self._live.pop(end.reply_id, None)
             if self._feed:
@@ -671,7 +714,9 @@ class Thread:
         except asyncio.CancelledError:
             await live.operations.close()
             raise
-        await live.operations.close()
+        await live.operations.close()  # Every admitted write settles, and may still raise the question, before the end.
+        if live.asking is not None:
+            await asyncio.shield(live.asking)
         await self._finish(end)
         logger.info("Reply ended: reply %s, %s, after %.3fs", reply_id, end.kind, time.monotonic() - started)
 
@@ -684,6 +729,7 @@ class Thread:
             return self._runtime_failed(reply_id, error)
         if live.stop_requested:
             await self._interrupt(reply_id, live.reply)
+        await self._interrupt_for_question(reply_id, live)
         events = aiter(live.reply.events())
         while True:
             try:
@@ -700,8 +746,6 @@ class Thread:
                 case SessionStarted():
                     await self._establish_session()
                 case TextDelta(text=text):
-                    if text.strip():
-                        live.operations.question = None
                     await self._record(TextRecorded(reply_id=reply_id, text=text))
                 case Completed():
                     return ReplyCompleted(reply_id=reply_id)
@@ -710,12 +754,35 @@ class Thread:
                 case Failed(kind=kind, detail=detail):
                     return ReplyFailed(reply_id=reply_id, failure=kind, detail=detail)
 
-    async def _interrupt(self, reply_id: str, reply: AgentReply) -> None:
+    def _asked(self, reply_id: str, live: _LiveReply) -> None:
+        """The operations raised an operator-only question. Runs on the event loop, once per reply."""
+        if live.asking is None:
+            assert live.operations.question
+            choice = QuestionAsked(
+                reply_id=reply_id, question=live.operations.question, source_key=live.operations.source_key()
+            )
+            live.asking = asyncio.create_task(self._ask(choice, live))
+
+    async def _ask(self, choice: QuestionAsked, live: _LiveReply) -> None:
+        async with self._lock:
+            await self._write(choice, durable=True)
+        await self._interrupt_for_question(choice.reply_id, live)
+
+    async def _interrupt_for_question(self, reply_id: str, live: _LiveReply) -> None:
+        """Interrupt once for the question. A Stop already interrupting the reply, or one not yet started, is left."""
+        if live.asking is None or live.reply is None or live.question_interrupted or live.stop_requested:
+            return
+        live.question_interrupted = True  # Claimed before the await, so no second caller interrupts as well.
+        live.question_interrupted = await self._interrupt(reply_id, live.reply)  # A failed one leaves Stop its turn.
+
+    async def _interrupt(self, reply_id: str, reply: AgentReply) -> bool:
         """The outcome arrives as the runtime's own event, so a failure to ask only leaves the reply running."""
         try:
             await reply.interrupt()
         except Exception as error:
             logger.warning("Reply %s could not be interrupted: %s", reply_id, type(error).__name__)
+            return False
+        return True
 
     def _runtime_failed(self, reply_id: str, error: Exception) -> ReplyFailed:
         """The log keeps only the class; the operator sees the error's text with credentials removed."""

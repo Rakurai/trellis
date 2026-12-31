@@ -46,7 +46,9 @@ class ReadAttachmentArguments(_Arguments):
 
 
 class ReadDraftArguments(_Arguments):
-    pass
+    uploads_from: int | None = Field(
+        default=None, ge=0, description="Set to 0 to list project image uploads, then use next_offset for more."
+    )
 
 
 def describe_problems(error: ValidationError) -> str:

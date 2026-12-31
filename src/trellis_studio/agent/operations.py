@@ -4,7 +4,7 @@ Arguments arrive as `object` because they come from a model and are validated wh
 refusal is a result the agent can act on, never an exception, and its content states what to change in words.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
@@ -45,12 +45,14 @@ class ImageBlock:
 class OperationResult:
     """`content` is JSON-serializable and is the text the agent sees; `image`, when present, arrives beside it.
 
-    A refused result changed nothing.
+    A refused result changed nothing. `decision` is set only by an operation that names a choice only the operator
+    can make; no wording of `content` ever has that effect.
     """
 
     refused: bool
     content: dict[str, object]
     image: ImageBlock | None = None
+    decision: str | None = None
 
 
 class AgentOperations(Protocol):
@@ -81,7 +83,14 @@ class AgentOperations(Protocol):
 class ReplyOperations(AgentOperations, Protocol):
     """One reply's operations and how the thread ends them."""
 
+    stale_choice: bool = False
     question: str | None = None
+    """The operator-only choice that closed this reply's operations. The first one stays."""
+    on_question: Callable[[], None] | None = None
+    """Called once, on the event loop, when `question` is first set."""
+
+    def source_key(self) -> str:
+        """Identify the current draft, basis and pending source for a replacement choice."""
 
     def briefing(self, attachments: dict[str, str], pictures: Sequence[Picture] = ()) -> dict[str, Any]:
         """Capture the draft, image labels and referenced pictures for the operator message."""
@@ -94,12 +103,19 @@ class ReplyOperations(AgentOperations, Protocol):
 
 
 ENDED = "This reply has ended, so the operation did nothing."
+ASKED = "A question for the operator is pending, so the operation did nothing. Stop here; they will answer next."
 
 
 def refused(reason: Refusal, message: str) -> OperationResult:
     if not message.startswith(("Fix:", "Stale:", "Ask:")):
-        message = ("Ask: " if reason in (Refusal.UNAVAILABLE, Refusal.REFUSED) else "Fix: ") + message
+        message = ("Fix: " if reason in (Refusal.INVALID_INPUT, Refusal.NOT_FOUND) else "") + message
     return OperationResult(refused=True, content={"kind": "refused", "reason": reason.value, "message": message})
+
+
+def asked(question: str) -> OperationResult:
+    """Refuse because only the operator can choose. The thread ends the reply on this typed result."""
+    content: dict[str, object] = {"kind": "refused", "reason": Refusal.REFUSED.value, "message": f"Ask: {question}"}
+    return OperationResult(refused=True, content=content, decision=question)
 
 
 class NoOperations:
@@ -113,7 +129,12 @@ class NoOperations:
     async def edit(self, name: str, arguments: object) -> OperationResult:
         return await self._refuse()
 
+    stale_choice: bool = False
     question: str | None = None
+    on_question: Callable[[], None] | None = None
+
+    def source_key(self) -> str:
+        return ""
 
     def briefing(self, attachments: dict[str, str], pictures: Sequence[Picture] = ()) -> dict[str, Any]:
         return {}

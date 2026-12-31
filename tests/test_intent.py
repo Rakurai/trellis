@@ -158,7 +158,8 @@ def test_a_publication_must_run_fresh_with_its_original_rubric_and_shows_its_dif
         shown = (await operations.read_artifact({})).content
         assert (shown["text"], shown["diff"]) == ("captured", [{"path": "n"}])
         replacement = await operations.edit("draft_instruction", {"text": "new", "replace_source": "edits"})
-        assert replacement.refused and str(replacement.content["message"]).startswith("Ask:")
+        assert replacement.refused and str(replacement.content["message"]).startswith("Fix:")
+        assert replacement.decision is None and operations.question is None
         for refused in (None, {**draft["execution"], "scoring": "none"}, {**draft["execution"], "scoring": {}}):
             await drafts.edit("save", tab, {"draft": {**stored(drafts, tab), "execution": refused}})
             with pytest.raises(Refused) as caught:
@@ -791,9 +792,11 @@ def test_source_switch_requires_explicit_displacement_and_reports_the_actual_tit
         third = reply("three")
         instruction = {"text": "Adjust lighting", "summary": "Lighting"}
         refused = await third.edit("draft_instruction", instruction)
-        assert refused.refused and str(refused.content["message"]).startswith("Ask:")
+        assert refused.refused and refused.decision and third.question == refused.decision
         assert stored(drafts, tab) == before and undo_of(drafts, tab) == undo
-        receipt = await third.edit("draft_instruction", {**instruction, "replace_source": "edits"})
+        assert (await third.edit("draft_instruction", {**instruction, "replace_source": "edits"})).refused
+        assert stored(drafts, tab) == before  # the asking reply is closed; the operator's answer starts the next one
+        receipt = await reply("three, answered").edit("draft_instruction", {**instruction, "replace_source": "edits"})
         loss = str(receipt.content["removed"])
         assert "dpmpp_2m" in loss and "/prompt" in loss and prompt["value"] not in loss
         assert receipt.content["summary"] == "Lighting" and receipt.content["operations"] == 0
@@ -805,8 +808,8 @@ def test_source_switch_requires_explicit_displacement_and_reports_the_actual_tit
         await drafts.edit("save", tab, {"draft": {**stored(drafts, tab), "summary": "Mine"}})
         fifth = reply("five")
         refused = await fifth.edit("draft_edits", first)
-        assert refused.refused and str(refused.content["message"]).startswith("Ask:")
-        converted = await fifth.edit("draft_edits", {**first, "replace_source": "instruction"})
+        assert refused.refused and refused.decision and fifth.question == refused.decision
+        converted = await reply("five, answered").edit("draft_edits", {**first, "replace_source": "instruction"})
         assert instruction["text"] in str(converted.content["removed"]) and converted.content["summary"] == "Mine"
         await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
         assert client.submitted[0]["summary"] == "Mine" and client.submitted[0]["source"]["edits"] == [sampler]
@@ -824,7 +827,7 @@ def test_withdrawal_replays_remaining_patch_without_binding_photos_or_submitting
             tab,
             lambda: {"agent_draft": stored(drafts, tab), "changes": list(drafts.changes.values())},
             lambda patch, key, revision: drafts.agent_save(tab, patch, key, revision),
-            lambda path: (b'{}', "application/json"),
+            lambda path: (b"{}", "application/json"),
         )
         ops.briefing({})
         add = {"op": "add", "path": "/item", "value": {"size": 1}}
@@ -901,7 +904,59 @@ def test_agent_cannot_remove_an_inherited_check_by_retrying(tmp_path: Path) -> N
         )
         ops.briefing({})
         blocked = await ops.edit("remove_question", {"id": Q1["id"]})
-        assert blocked.refused and ops.question and "New branch" in ops.question
+        assert blocked.refused and "New branch" in str(blocked.content["message"])
+        assert blocked.decision is None and ops.question is None
         assert stored(drafts, tab)["rubric"] == RUBRIC
+
+    asyncio.run(scenario())
+
+
+def test_capture_accepts_upload_and_existing_input_without_guessing_names_or_confirming_seeds(tmp_path: Path) -> None:
+    loose = {"location": "external", "path": "/photos/photo.png"}
+    review = {
+        "handle": "capture",
+        "controls": {
+            "images": {"17": "17", "12": "portrait", "7": "copy"},
+            "randomness": [{"path": "/1/seed", "policy": "fixed"}],
+        },
+        "inputs": {},
+        "unresolved": [{"field": f"inputs.{name}", "message": "Choose a photo."} for name in ("17", "portrait", "copy")]
+        + [{"field": "controls.randomness.0.policy", "message": "Choose policy."}],
+    }
+
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path, FakeClient(review))
+        await drafts.edit("prepare", tab, {"path": "a.json"})
+        capture = stored(drafts, tab)
+        await drafts.edit("save", tab, {"draft": {**capture, "inputs": {"photo": loose}}})
+        listed = {"u1a": "uploads/1a/photo.png", "u2b": "uploads/2b/photo.png"}
+        ops = StudioOperations(
+            tab,
+            lambda: {"agent_draft": stored(drafts, tab)},
+            lambda patch, identifier, revision: drafts.agent_save(tab, patch, identifier, revision),
+            lambda path: (b"image", "image/png"),
+            lambda: listed,
+        )
+        briefing = ops.briefing({})
+        assert briefing["draft"]["missing_images"] == ["17", "copy", "portrait"]
+        assert (await ops.edit("use_input", {"picture": "u2b", "name": "17"})).refused
+        page = await ops.read_draft({"uploads_from": 0})
+        assert page.content["uploads"] == {"u1a": "photo.png", "u2b": "photo.png"}
+        assert (await ops.edit("use_input", {"picture": "u2b", "name": "photo"})).refused
+        assert not (await ops.edit("use_input", {"picture": "u2b", "name": "17"})).refused
+        assert not (await ops.edit("use_input", {"from_input": "photo", "name": "portrait"})).refused
+        assert not (await ops.edit("use_input", {"from_input": "portrait", "name": "copy"})).refused
+        assert (await ops.edit("use_input", {"picture": "u1a", "name": "17"})).refused
+        saved = stored(drafts, tab)
+        assert saved["inputs"] == {
+            "17": {"location": "project", "path": listed["u2b"]},
+            "portrait": loose,
+            "copy": loose,
+        }
+        assert saved["source"] == capture["source"] and saved["review"] == review
+        with pytest.raises(Refused) as blocked:
+            await drafts.edit("submit", tab, {"draft": saved})
+        assert [e["field"] for e in blocked.value.errors] == ["controls.randomness.0.policy"]
+        assert not client.submitted
 
     asyncio.run(scenario())

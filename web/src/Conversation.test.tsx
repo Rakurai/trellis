@@ -290,15 +290,16 @@ it("shows the pictures a sent message referenced and keeps them when the drawer 
   expect(screen.getByRole("link", { name: "Red kite" })).toHaveAttribute("href", "/api/file?path=%2Fgone.png");
 });
 
-it("surfaces an unanswered decision before any reply text and keeps it with the stopped reply", () => {
+it("keeps an unanswered decision in the chat as the reply ends, however it ends", () => {
   const question = "Keep the exact edits or replace them?";
   const pending = { ...reply("r1", "streaming"), text: "", question };
   const { rerender } = render(view(vi.fn(), withEntries([operator, pending], { replying: true })));
   expect(screen.getByText(question)).toBeVisible();
   expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
-  rerender(view(vi.fn(), withEntries([operator, { ...pending, state: "stopped" }])));
-  expect(screen.getByText(question)).toBeVisible();
-  expect(screen.queryByText(/Stop the reply/)).toBeNull();
+  for (const state of ["completed", "stopped", "failed"] as const) {
+    rerender(view(vi.fn(), withEntries([operator, { ...pending, state }])));
+    expect(screen.getByText(question)).toBeVisible();
+  }
 });
 
 it("stops the reply that is actually streaming, not just the last entry", async () => {

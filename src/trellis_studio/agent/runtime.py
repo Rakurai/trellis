@@ -82,6 +82,8 @@ class ReplyRequest:
     equipment: tuple[dict[str, Any], ...] = ()
     history: tuple[PriorTurn, ...] = ()
     """The conversation's earlier turns, given only when the session is rebuilt rather than resumed."""
+    question: str | None = None
+    """The operator-only question the previous reply ended on. This message is the operator's answer to it."""
 
 
 @dataclass(frozen=True)

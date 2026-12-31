@@ -49,7 +49,7 @@ _ATTACHMENT_DESCRIPTION = (
     "Read an image or text by label (a1, p1, c1/2) or path, including a picture the operator included. "
     "Follow next_offset for more text."
 )
-_READ_DRAFT_DESCRIPTION = "Read this tab's draft again after Stale: or to find question IDs."
+_READ_DRAFT_DESCRIPTION = "Refresh the draft or find existing project images for use_input with uploads_from=0."
 
 
 def _schema(model: type[Any], catalog: dict[str, Any] | None = None) -> dict[str, Any]:

@@ -98,11 +98,18 @@ class Studio:
                 self.drafts.agent_save(tab, edit, draft_id, revision, reply_id)
                 thread.edited(reply_id, self.tabs.get(tab)["undo"]["summary"])
 
+            def images() -> dict[str, str]:
+                return {
+                    f"u{item.id}": str(self.attachments.file(item.id).relative_to(self.root))
+                    for item in self.attachments.uploads()
+                    if item.media_type.startswith("image/")
+                }
+
             self.threads[tab] = Thread(
                 self.tabs.directory(tab),
                 self.root / ".trellis" / "agent",
                 self.agent,
-                lambda: StudioOperations(tab, state, save, self.read),
+                lambda: StudioOperations(tab, state, save, self.read, images),
                 branch=tab,
                 feed=self.feed,
             )

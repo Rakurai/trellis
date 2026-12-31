@@ -138,11 +138,13 @@ that recorded artifact unchanged. Studio appends agent edits in order and checks
 against the draft parent before saving. Loam and the adapter retain responsibility for workflow validity.
 The SDK accepts messages up to 8 MiB to accommodate encoded image results. Convert static WebP to PNG only for inference. Original attachments stay intact.
 
+A choice between keeping and replacing a pending source closes tool admission. The thread saves the question and interrupts the reply. Already accepted edits settle before completion. Chat carries the question into the next request only if the branch, draft, parent and source still match. A changed target requires a fresh decision. Manual Stop and failures retain their own outcomes.
+
 Switching a populated source requires the displaced kind in `replace_source`. The receipt reports the saved parent, construction input names, source, title, operation count and displaced work. Title ownership stays private to the branch. Withdrawals replay the remaining operations in order on the same parent without adding attachments. Complete JSON artifacts appear as a workflow value in tool responses. Partial or non-JSON reads use text pages.
 
 The agent receives read-only adapter guidance and lookups. Studio validates selected file
 identifiers against known outputs and previews, recording compact provenance with the message.
-Tools resolve image contents on demand. Repeat reads of unchanged images in one reply return a reminder without the bytes. Selected pictures have message-local labels such as `p1`. Reading one leaves the draft untouched. On explicit request `use_input` adds its existing file reference to the draft under a free name. This does not select a workflow or change execution overrides. Attachment labels such as `a1` and recorded images
+Tools resolve image contents on demand. Repeat reads of unchanged images in one reply return a reminder without the bytes. Selected pictures have message-local labels such as `p1`. Reading one leaves the draft untouched. On request, `read_draft` lists project image uploads by filename and stable upload label. `use_input` assigns an upload, attachment or selected picture to a free input name. For a capture, Studio uses the adapter's declared image bindings and retains the reviewed source and independent seed decisions. Assigning an existing input moves its file from an unused name. A file already serving another binding stays assigned to both. This does not select a workflow or change execution overrides. Attachment labels such as `a1` and recorded images
 named `<change ID>/<image number>` resolve to project references for judged questions.
 
 The gallery shows each workflow's samples in chronological execution order. Each additional

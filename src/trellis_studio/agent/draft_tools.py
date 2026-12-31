@@ -12,6 +12,10 @@ from pydantic import BaseModel, ConfigDict, Field
 Json = dict[str, Any]
 
 
+class Decision(ValueError):
+    """A choice only the operator can make. Raised for nothing else: a fixable argument or a protection is not one."""
+
+
 class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -109,10 +113,40 @@ class Reference(Arguments):
 
 
 class UseInput(Arguments):
-    """Supply a selected picture for construction only when requested. Use its current label and a free input name."""
+    """Assign a picture on request. For a reviewed workflow use its exact missing input name."""
 
-    picture: str = Field(pattern=r"^p[1-9][0-9]*$", description="Selected picture label, e.g. p1.")
     name: str = Field(pattern=r"\S")
+    picture: str | None = Field(
+        default=None,
+        pattern=r"^([pa][1-9][0-9]*|u[a-zA-Z0-9]+)$",
+        description="Selected picture p1, attachment a1 or project upload label from read_draft.",
+    )
+    from_input: str | None = Field(
+        default=None,
+        pattern=r"\S",
+        description="Instead of picture, assign an existing build input by name. Moves unused names, keeps bound ones.",
+    )
+
+
+def image_slots(draft: Json) -> set[str]:
+    """Keep adapter binding names, including those inherited from the parent workflow."""
+    review = draft.get("review") or {}
+    bindings = set((review.get("controls") or {}).get("images", {}).values())
+    bindings.update(
+        issue["field"].removeprefix("inputs.")
+        for issue in review.get("unresolved", [])
+        if issue["field"].startswith("inputs.")
+    )
+    return bindings
+
+
+def missing_images(draft: Json) -> list[str]:
+    assigned = {**((draft.get("review") or {}).get("inputs") or {}), **(draft.get("inputs") or {})}
+    return sorted(
+        name
+        for name in image_slots(draft)
+        if not (value := assigned.get(name)) or (isinstance(value, dict) and not str(value.get("path") or "").strip())
+    )
 
 
 def _picture_ref(path: str) -> Json:
@@ -161,7 +195,7 @@ def _rubric(args: SetQuestion | RemoveQuestion, draft: Json, description: Json, 
         label = args.parameters.get("reference")
         if label is not None:
             if not isinstance(label, str) or label not in images:
-                raise ValueError("Ask: Which attached image or recorded output should be the reference?")
+                raise ValueError("Fix: reference must be an attached image label or a recorded output like c1/2.")
             parameters["reference"] = _picture_ref(images[label])
         identifier = args.id or _new_id(questions, "q")
         try:
@@ -214,12 +248,15 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
     if isinstance(args, (Instruction, Edits, WithdrawEdit)):
         source = draft["source"]
         if draft.get("review") or source["kind"] not in ("instruction", "edits"):
-            raise ValueError("Ask: Start a separate draft instead of replacing the reviewed capture?")
+            raise ValueError(
+                "Fix: A reviewed capture cannot be replaced here, even with consent. "
+                "For a missing image use use_input on this draft. Only the operator can start a separate draft."
+            )
         prior = source.get("edits") or []
         if isinstance(args, Instruction):
             if prior and not args.replace_source:
-                raise ValueError(
-                    "Ask: A builder request removes the pending exact edits even if it mentions them. "
+                raise Decision(
+                    "A builder request removes the pending exact edits even if it mentions them. "
                     "Keep them for approval first or replace them with the builder request?"
                 )
             return {
@@ -236,8 +273,8 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
                 raise ValueError("Fix: Supply a summary covering all remaining edits.")
             return {"source": {"kind": "edits", "edits": remaining}, "summary": args.summary if remaining else None}
         if (source.get("instruction") or "").strip() and not args.replace_source:
-            raise ValueError(
-                "Ask: Exact edits remove the pending builder instruction. "
+            raise Decision(
+                "Exact edits remove the pending builder instruction. "
                 "Keep the instruction for approval first or replace it with exact edits?"
             )
         for i, op in enumerate(args.ops):
@@ -249,14 +286,17 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
                 _protected(draft, op.path)
                 or (op.op == "move" and op.origin is not None and _protected(draft, op.origin))
             ):
-                raise ValueError(f"Ask: ops.{i} would change a frozen input. Choose another input?")
+                raise ValueError(
+                    f"Fix: ops.{i} would change a frozen input. Edit another input, or ask the operator "
+                    "to start a new branch."
+                )
         additions = [op.model_dump(by_alias=True, exclude_unset=True) for op in args.ops]
         return {"source": {"kind": "edits", "edits": [*prior, *additions]}, "summary": args.summary}
     if isinstance(args, Context):
         return {"context": "\n".join(filter(None, [draft.get("context"), args.add]))}
     if isinstance(args, Samples):
         if draft["source"]["kind"] == "import":
-            raise ValueError("Ask: Start an executable change after importing?")
+            raise ValueError("Fix: An imported capture has no samples. Start an executable change from it first.")
         spec = ExecutionSpec(count=args.count)
         return {"execution": {**(draft.get("execution") or spec.model_dump()), "count": spec.count}}
     if isinstance(args, Seed):
@@ -269,7 +309,7 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
                 if _protected(draft, args.path) and (
                     args.policy != "fixed" or (args.start is not None and args.start != row.get("start"))
                 ):
-                    raise ValueError("Ask: This seed is frozen. Which other seed should change?")
+                    raise ValueError("Fix: This seed is frozen. Change another seed, or ask for a new branch.")
                 rows[i] = {**row, **args.model_dump(exclude_none=True)}
                 changed: Json = {"controls": {**controls, "randomness": rows}}
                 if handle := (draft.get("review") or {}).get("handle"):
@@ -277,11 +317,23 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
                 return changed
         raise ValueError("Fix: path must match an existing seed path in the draft.")
     if isinstance(args, UseInput):
-        if args.picture not in images:
-            raise ValueError("Ask: Which picture should I use? Include it in your message.")
-        ref = _picture_ref(images[args.picture])
-        inputs = draft["inputs"]
-        if args.name in inputs and inputs[args.name] != ref:
+        if (args.picture is None) == (args.from_input is None):
+            raise ValueError("Fix: supply either picture or from_input.")
+        captured = draft.get("review")
+        if captured and args.name not in (names := missing_images(draft)):
+            raise ValueError(f"Fix: use a missing image input from this capture: {names or 'none'}.")
+        inputs = dict(draft["inputs"])
+        if args.from_input is not None:
+            ref = inputs.get(args.from_input)
+            if not captured or not isinstance(ref, dict) or not str(ref.get("path", "")).strip():
+                raise ValueError("Fix: choose a single existing build input on this capture.")
+            if args.from_input not in image_slots(draft):
+                del inputs[args.from_input]
+        elif args.picture and args.picture in images:
+            ref = _picture_ref(images[args.picture])
+        else:
+            raise ValueError("Fix: use a current attachment, selected picture or read_draft upload label.")
+        if not captured and args.name in inputs and inputs[args.name] != ref:
             raise ValueError("Fix: That construction input name is taken. Choose another name.")
         return {"inputs": {**inputs, args.name: ref}}
     if isinstance(args, Reference):

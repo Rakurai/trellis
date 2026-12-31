@@ -305,7 +305,7 @@ def test_sdk_publishes_argument_types_and_preserves_semantic_refusals() -> None:
 
             summary = "Copy the seed and clear the item."
             await refusal("draft_edits", {"ops": [{"op": "add", "path": "/item"}], "summary": summary}, "Fix:")
-            await refusal("draft_seed", {"path": "/seed", "policy": "increment"}, "Ask:")
+            await refusal("draft_seed", {"path": "/seed", "policy": "increment"}, "Fix:")
             assert not edits
             patch = [
                 {"op": "copy", "from": "/seed", "path": "/number"},

@@ -204,11 +204,7 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                         )}
                       </MessagePrimitive.Attachments>
                     )}
-                    {entry.kind === "agent" && entry.state === "stopped" && entry.question && (
-                      <Typography variant="body2" color="text.secondary">
-                        {entry.question}
-                      </Typography>
-                    )}
+                    {entry.kind === "agent" && entry.question && <Alert severity="info">{entry.question}</Alert>}
                     {entry.kind === "agent" && entry.failure && (
                       <Alert severity="warning">
                         {entry.failure.what_failed} {entry.failure.detail}
@@ -277,18 +273,7 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                 )}
               </Alert>
             )}
-            {reply?.question ? (
-              <Alert severity="info">
-                {reply.question}
-                {reply.state === "streaming" && (
-                  <Typography variant="caption" component="div">
-                    Stop the reply to answer now.
-                  </Typography>
-                )}
-              </Alert>
-            ) : (
-              tab.replying && <Typography variant="caption">Studio is replying and may revise this draft.</Typography>
-            )}
+            {tab.replying && <Typography variant="caption">Studio is replying and may revise this draft.</Typography>}
             <ComposerPrimitive.Root render={<Stack component="form" spacing={1} />}>
               {(files.length > 0 || included.length > 0) && (
                 <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>

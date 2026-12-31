@@ -32,8 +32,18 @@ from trellis_studio.agent.arguments import (
     ReadDraftArguments,
     describe_problems,
 )
-from trellis_studio.agent.draft_tools import TOOLS, Arguments, Edits, WithdrawEdit, edit
+from trellis_studio.agent.draft_tools import (
+    TOOLS,
+    Arguments,
+    Decision,
+    Edits,
+    Instruction,
+    WithdrawEdit,
+    edit,
+    missing_images,
+)
 from trellis_studio.agent.operations import (
+    ASKED,
     ENDED,
     LIST_CHANGES,
     LIST_TABS,
@@ -44,6 +54,7 @@ from trellis_studio.agent.operations import (
     ImageBlock,
     OperationResult,
     Refusal,
+    asked,
     refused,
 )
 from trellis_studio.agent.pictures import Picture
@@ -181,13 +192,17 @@ class StudioOperations:
         snapshot: Callable[[], dict[str, Any]],
         save: Callable[[dict[str, Any], str | None, int | None], None],
         read: Callable[[str], tuple[bytes, str]],
+        uploads: Callable[[], dict[str, str]] = dict,
     ) -> None:
         self._tab = tab
         self._snapshot = snapshot
         self._save = save
         self._read = read
+        self._uploads = uploads
         self._ended = False
+        self.stale_choice = False
         self.question: str | None = None
+        self.on_question: Callable[[], None] | None = None
         self._attachments: dict[str, str] = {}
         self._images: dict[str, str] = {}
         self._sent_images: dict[str, bytes] = {}
@@ -220,6 +235,12 @@ class StudioOperations:
 
     async def read_draft(self, arguments: object) -> OperationResult:
         return await self._run(READ_DRAFT, arguments, ReadDraftArguments, self._read_draft)
+
+    def source_key(self) -> str:
+        """A consent question survives unrelated settings edits, never a different draft, parent or source."""
+        draft = self._snapshot()["agent_draft"]
+        target = [self._tab, draft.get("draft_id"), draft.get("parent"), draft.get("source")]
+        return hashlib.sha256(json.dumps(target, sort_keys=True).encode()).hexdigest()
 
     def briefing(self, attachments: dict[str, str], pictures: Sequence[Picture] = ()) -> dict[str, Any]:
         state = self._snapshot()
@@ -261,11 +282,15 @@ class StudioOperations:
         return inputs
 
     def _visible(self) -> dict[str, Any]:
-        return {
+        visible = {
             k: v
             for k, v in self._seen.items()
             if k not in ("draft_id", "revision", "review", "confirmed", "reviewed_source", "prepare_source")
         }
+
+        if self._seen.get("review"):
+            visible["missing_images"] = missing_images(self._seen)
+        return visible
 
     async def edit(self, name: str, arguments: object) -> OperationResult:
         return await self._run(name, arguments, TOOLS[name], self._edit)
@@ -275,7 +300,7 @@ class StudioOperations:
     ) -> OperationResult:
         if self._ended:
             logger.info("Agent operation %s: refused (reply ended)", name)
-            return refused(Refusal.UNAVAILABLE, ENDED)
+            return refused(Refusal.UNAVAILABLE, ASKED if self.question else ENDED)
         task = asyncio.create_task(self._execute(name, arguments, model, body))
         self._running.add(task)
         task.add_done_callback(self._running.discard)
@@ -293,11 +318,12 @@ class StudioOperations:
         except Exception as error:
             logger.error("Agent operation %s failed unexpectedly: %s", name, type(error).__name__)
             result = refused(Refusal.UNAVAILABLE, _FAILED)
-        # Unavailable tools also use Ask: as model guidance. Only surface explicit input questions.
-        if result.refused and result.content.get("reason") == Refusal.INVALID_INPUT:
-            message = str(result.content["message"])
-            if message.startswith("Ask:"):
-                self.question = message.removeprefix("Ask:").strip()
+        if result.decision is not None and self.question is None:
+            # The first question stays and closes admission now. Calls already admitted still finish.
+            self.question = result.decision
+            self._ended = True
+            if self.on_question is not None:
+                self.on_question()
         outcome = "refused" if result.refused else "ok"
         logger.info("Agent operation %s: %s after %.3fs", name, outcome, time.monotonic() - started)
         return result
@@ -359,7 +385,7 @@ class StudioOperations:
         if not state["agent_draft"].get("parent"):
             raise ValueError("Fix: No parent workflow. Use draft_instruction to start a workflow.")
         if not parent or not parent.get("artifact"):
-            raise ValueError("Ask: Which recorded workflow do you want to edit?")
+            raise ValueError("Fix: The draft parent has no recorded workflow to edit. Use draft_instruction instead.")
         try:
             content, _ = self._read(parent["artifact"])
             workflow = json.loads(content)
@@ -426,7 +452,7 @@ class StudioOperations:
             try:
                 content, media_type = await asyncio.to_thread(inference_image, content, media_type)
             except ValueError as exc:
-                return refused(Refusal.INVALID_INPUT, f"Ask: {exc} Can you supply a static PNG?")
+                return refused(Refusal.INVALID_INPUT, f"Fix: {exc} Read a static PNG instead.")
             self._sent_images[path] = fingerprint
             description: dict[str, object] = {
                 "kind": "image",
@@ -441,11 +467,23 @@ class StudioOperations:
         return _done({"kind": "text", "path": wanted.path, "media_type": media_type, **page})
 
     async def _read_draft(self, wanted: ReadDraftArguments) -> OperationResult:
+        result: dict[str, object] = {}
+        if (start := wanted.uploads_from) is not None:
+            uploads = await asyncio.to_thread(self._uploads)
+            end = start + LIST_LIMIT
+            page = dict(sorted(uploads.items())[start:end])
+            self._images.update(page)
+            result["uploads"] = {label: Path(path).name for label, path in page.items()}
+            result["next_offset"] = end if end < len(uploads) else None
         state = self._snapshot()
         if moved := self._moved(state):
             return moved
-        self._seen = state["agent_draft"]
-        return _done({"draft": self._visible()})
+        current = state["agent_draft"]
+        if any(self._seen.get(key) != current.get(key) for key in ("draft_id", "source")):
+            self.stale_choice = True
+        self._seen = current
+        result["draft"] = self._visible()
+        return _done(result)
 
     async def _edit(self, wanted: Arguments) -> OperationResult:
         state = self._snapshot()
@@ -455,6 +493,8 @@ class StudioOperations:
             return refused(Refusal.REFUSED, "Stale: the draft changed.")
         try:
             draft = state["agent_draft"]
+            if self.stale_choice and isinstance(wanted, (Instruction, Edits)):
+                wanted = wanted.model_copy(update={"replace_source": None})
             patch = edit(wanted, draft, state, self._images)
             if isinstance(wanted, (Edits, WithdrawEdit)):
                 await asyncio.to_thread(self._workflow, state, patch["source"])
@@ -464,13 +504,14 @@ class StudioOperations:
                 patch["inputs"] = self._photo_inputs()
             self._save(patch, draft.get("draft_id"), draft.get("revision"))
         except InheritedCheck as exc:
-            return refused(Refusal.INVALID_INPUT, f"Ask: {exc} Would you like to start a new branch?")
+            return refused(Refusal.INVALID_INPUT, f"Fix: {exc}")
         except InvalidAction as exc:
             return refused(Refusal.REFUSED, f"Stale: {exc}")
         except ValidationError:
             raise
+        except Decision as exc:
+            return asked(str(exc))
         except ValueError as exc:
             return refused(Refusal.INVALID_INPUT, str(exc))
         self._seen = self._snapshot()["agent_draft"]
-        self.question = None
         return _receipt(draft, self._seen, wanted)
