@@ -102,19 +102,19 @@ export function PictureRow({ pictures, label = "Pictures", after, compact = true
   const length = pictures.length + others.length;
   useLayoutEffect(() => {
     const el = row.current;
-    if (!el) return;
-    const measure = () => setMore(el.scrollWidth > el.clientWidth + (more ? 68 : 0));
+    if (!el || wrap) return;
+    const measure = () => setMore(el.scrollWidth > (el.parentElement?.clientWidth ?? el.clientWidth));
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     measure();
     return () => observer.disconnect();
-  }, [length, compact, more]);
+  }, [length, compact, more, wrap]);
   const scroll = (direction: number) => row.current?.scrollBy?.({ left: direction * 240, behavior: "smooth" });
   if (!length) return null;
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-      {more && <IconButton size="small" aria-label={`Scroll ${label.toLowerCase()} left`} onClick={() => scroll(-1)}><ChevronLeft/></IconButton>}
-      <Box ref={row} role="group" aria-label={label} tabIndex={0} sx={{ display: "flex", gap: 0.75, alignItems: "center", flexWrap: wrap ? "wrap" : "nowrap", overflowX: wrap ? "visible" : "auto", flex: 1, minWidth: 0, py: 0.5 }}>
+      {!wrap && more && <IconButton size="small" aria-label={`Scroll ${label.toLowerCase()} left`} onClick={() => scroll(-1)}><ChevronLeft/></IconButton>}
+      <Box ref={row} role="group" aria-label={label} tabIndex={0} sx={{ display: "flex", gap: 0.75, alignItems: "center", flexWrap: wrap ? "wrap" : "nowrap", overflowX: wrap ? "visible" : "auto", flex: 1, minWidth: 0, py: compact ? 0 : 0.5 }}>
         {pictures.map((picture) => (
           <Box key={picture.path} sx={{ flex: "none", textAlign: "center" }}>
             <PictureTile picture={picture} gallery={pictures} compact={compact} />
@@ -127,7 +127,7 @@ export function PictureRow({ pictures, label = "Pictures", after, compact = true
           </Box>
         ))}
       </Box>
-      {more && <IconButton size="small" aria-label={`Scroll ${label.toLowerCase()} right`} onClick={() => scroll(1)}><ChevronRight/></IconButton>}
+      {!wrap && more && <IconButton size="small" aria-label={`Scroll ${label.toLowerCase()} right`} onClick={() => scroll(1)}><ChevronRight/></IconButton>}
     </Box>
   );
 }

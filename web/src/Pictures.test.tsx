@@ -159,7 +159,9 @@ it("names each tile by run and sample and passes the whole cumulative gallery to
   const change = { id: "c1", runs: [generated("r2", 1, 90), generated("r1", 2, 10)] } as unknown as Change;
   const pictures = changePictures(change);
   render(<PictureProvider>{pictures.map((p) => <PictureTile key={p.path} picture={p} gallery={pictures} />)}</PictureProvider>);
-  expect(screen.getAllByText(/^R\d S\d$/).map((e) => e.textContent)).toEqual(["R1 S1", "R1 S2", "R2 S1"]);
+  expect(screen.getAllByRole("button", { name: /^Select / }).map((tile) => tile.getAttribute("aria-label"))).toEqual([
+    expect.stringContaining("run r1 · sample 1"), expect.stringContaining("run r1 · sample 2"), expect.stringContaining("run r2 · sample 1"),
+  ]);
   fireEvent.click(screen.getByRole("button", { name: /^View r1-1.png · version c1 · run r1 · sample 1/ }));
   const viewer = screen.getByRole("dialog");
   expect(within(viewer).getByText(/1 of 3/)).toBeInTheDocument();

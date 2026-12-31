@@ -173,12 +173,11 @@ function Rubric({ rubric }: { rubric: Schema["DraftRubric"] | undefined }) {
 }
 
 /** Clicks on these act for themselves; only the rest of the card opens its details. */
-const own = "a, button, input, textarea, select, label, summary, img, [role='button'], [role='group'], [role='menuitem']";
+const interactive = "a, button, input, textarea, select, label, summary, img, [role='button'], [role='group'], [role='menuitem']";
 
 /** One change as an identifiable card in one of three states: compact, preview (its pictures) or detail (the whole record). */
 export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: StudioProps & { change: Change; tab: Tab }) {
-  const [detailed, setDetailed] = useState(false);
-  const [expanded, setExpanded] = useState<boolean>();
+  const [mode, setMode] = useState<"compact" | "preview" | "detail">();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [generating, setGenerating] = useState(false);
   const pictures = changePictures(change);
@@ -272,32 +271,24 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
       .join(", ") || (change.summary !== title ? change.summary : null);
   const activity = active.length > 0 || fallback.length > 0;
   // A newly accepted change may arrive before it is the tip. Explicit choices override both defaults.
-  const visible = expanded ?? (activity || change.id === (tab.pending ?? tab.tip));
+  const visible = mode ? mode !== "compact" : activity || change.id === (tab.pending ?? tab.tip);
   const keepInspected = () => {
-    if (visible && expanded === undefined) setExpanded(true);
+    if (visible && !mode) setMode("preview");
   };
   const readingStatus = latest ? "Render " + outcomeLabel(latest) : "No render";
   const corrections = change.corrections ?? [];
-  const detail = visible && detailed;
+  const detail = mode === "detail";
   // What the operator still has to see without opening anything: a render or scoring that did not finish cleanly.
-  const renderTrouble = latest !== undefined && latest.outcome !== "completed";
+  const renderTrouble = latest ? latest.outcome !== "completed" : completed;
   const scoringTrouble = scoring.startsWith("Scoring ");
-  const buildTrouble = !(completed && change.eligible);
   const canGenerate = completed && change.eligible;
-  const canBranch = change.eligible && !failed;
+  const generateLabel = latest ? "Generate more samples" : "Generate samples";
+  const branch = () => perform("open", { tip: change.id, from: tab.id });
 
   const open = (event: MouseEvent<HTMLElement>) => {
     const target = event.target;
-    if (!(target instanceof Element) || !event.currentTarget.contains(target) || target.closest(own)) return;
-    setExpanded(true);
-    setDetailed(true);
-  };
-  const chevron = () => {
-    if (!visible) setExpanded(true);
-    else {
-      setExpanded(false);
-      setDetailed(false);
-    }
+    if (!(target instanceof Element) || !event.currentTarget.contains(target) || target.closest(interactive)) return;
+    setMode("detail");
   };
   const generate = () => {
     setGenerating(false);
@@ -319,7 +310,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
     </Box>
   ) : null;
 
-  const edits = change.eligible && !failed && (
+  const edits = canGenerate && (
     <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
       <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("edits")}>
         {atTip ? "Exact edit" : "Branch with exact edit"}
@@ -364,7 +355,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
         <IconButton
           size="small"
-          onClick={chevron}
+          onClick={() => setMode(visible ? "compact" : "preview")}
           aria-expanded={visible}
           aria-label={visible ? "Collapse" : "Expand"}
           edge="start"
@@ -375,30 +366,21 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           component="h2"
           noWrap
           title={title}
-          sx={{ flex: 1, minWidth: 0, typography: visible ? "h6" : "subtitle1", fontWeight: 600 }}
+          sx={{ flex: "0 1 auto", minWidth: 0, maxWidth: visible ? "75%" : "40%", typography: "subtitle2" }}
         >
           <ButtonBase
-            component="span"
-            role="button"
-            tabIndex={0}
             aria-expanded={detail}
-            onClick={() => {
-              setExpanded(true);
-              setDetailed(true);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                setExpanded(true);
-                setDetailed(true);
-              }
-            }}
+            onClick={() => setMode("detail")}
             sx={{ font: "inherit", textAlign: "left", maxWidth: "100%", display: "block", overflow: "hidden", textOverflow: "ellipsis" }}
           >
             {title}
           </ButtonBase>
         </Typography>
-        {(canGenerate || canBranch) && (
+        <Box sx={{ flex: 1, minWidth: 0, ml: 0.5 }}>
+          {!visible ? files : !detail && delta && <Typography noWrap title={delta} sx={quiet}>{delta}</Typography>}
+        </Box>
+        {detail && <Button color="inherit" size="small" onClick={() => setMode("preview")}>Less</Button>}
+        {canGenerate && (
           <IconButton
             size="small"
             aria-label={`Actions for ${title}`}
@@ -412,33 +394,23 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
         )}
       </Box>
       <Menu anchorEl={menu} open={menu !== null} onClose={() => setMenu(null)}>
-        {canGenerate && (
-          <MenuItem
-            disabled={busy}
-            onClick={() => {
-              setMenu(null);
-              setGenerating(true);
-            }}
-          >
-            Generate more samples
-          </MenuItem>
-        )}
-        {canBranch && (
-          <MenuItem
-            disabled={continuing}
-            onClick={() => {
-              setMenu(null);
-              draft("instruction");
-            }}
-          >
-            Branch from here
-          </MenuItem>
-        )}
+        <MenuItem disabled={busy || !canGenerate} onClick={() => {
+          setMenu(null);
+          setGenerating(true);
+        }}>
+          {generateLabel}
+        </MenuItem>
+        <MenuItem disabled={busy || !canGenerate} onClick={() => {
+          setMenu(null);
+          void branch();
+        }}>
+          Branch from here
+        </MenuItem>
       </Menu>
       <Dialog open={generating} onClose={() => setGenerating(false)} aria-labelledby={`generate-${change.id}`}>
-        <DialogTitle id={`generate-${change.id}`}>Generate more samples</DialogTitle>
+        <DialogTitle id={`generate-${change.id}`}>{generateLabel}</DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-          <Typography sx={quiet}>New samples are added to this change's gallery. Earlier files and selections stay.</Typography>
+          <Typography sx={quiet}>{title}</Typography>
           <TextField
             size="small"
             type="number"
@@ -464,20 +436,20 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           <Button onClick={() => setGenerating(false)}>Cancel</Button>
           <Button
             variant="contained"
-            disabled={busy || !validCount || Boolean(change.evaluation?.warning || change.evaluation?.pending)}
+            disabled={busy || !canGenerate || !validCount || Boolean(change.evaluation?.warning || change.evaluation?.pending)}
             onClick={generate}
           >
             Generate
           </Button>
         </DialogActions>
       </Dialog>
-      {delta && (
-        <Typography noWrap={!detail} title={delta} sx={{ ...quiet, overflowWrap: "anywhere" }}>
+      {detail && delta && (
+        <Typography title={delta} sx={{ ...quiet, overflowWrap: "anywhere" }}>
           {delta}
         </Typography>
       )}
-      <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-        {(detail || buildTrouble) && (
+      <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap", "&:empty": { display: "none" } }}>
+        {(detail || !canGenerate) && (
           <Chip
             size="small"
             variant="outlined"
@@ -535,10 +507,10 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           {problem}
         </Alert>
       )}
-      {!detail && files}
+      {visible && !detail && files}
       {visible && retired.length > 0 && (
         <Typography sx={quiet}>
-          Workspace retired · later saves have no effect. Supporting files are in Details.
+          Workspace retired · later saves have no effect. Open this card for supporting files.
         </Typography>
       )}
 
@@ -580,7 +552,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
                   tab={tab}
                   parent={parent}
                   idle={!tab.pending && !exploring && !activity && !change.queued}
-                  branch={() => void perform("open", { tip: change.id, from: tab.id })}
+                  branch={branch}
                 />
               </Section>
             )}
@@ -625,15 +597,15 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
                 ))}
               </Section>
             )}
-            <Section title="Request">
+            <Section title="Request" folded>
               <Request change={change} parent={parent} open={(id) => void perform("open", { tip: id })} />
             </Section>
             {change.summary && (
-              <Section title="Summary">
+              <Section title="Summary" folded>
                 <Typography sx={{ ...line, whiteSpace: "pre-wrap" }}>{change.summary}</Typography>
               </Section>
             )}
-            <Section title="Results">
+            <Section title="Results" folded>
               {runs.length === 0 && <Typography sx={quiet}>No run was recorded for this change.</Typography>}
               {latest && <RunEvidence change={change} run={latest} />}
               {earlier.length > 0 && (

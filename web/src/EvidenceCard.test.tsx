@@ -140,7 +140,7 @@ it("keeps the record being inspected open as new work arrives", () => {
   expect(screen.getByRole("link", { name: "Download workflow" })).toBeVisible();
 });
 
-it("moves through compact, preview and detail with no footer, run enumeration or standalone run again", () => {
+it("keeps routine totals and status in details while compact and preview stay interactive", () => {
   const scored = {
     ...withRuns,
     combined: [{ coverage: { total: 3, available: 3, missing: 0 }, summaries: [] }],
@@ -158,6 +158,9 @@ it("moves through compact, preview and detail with no footer, run enumeration or
   expect(screen.getByText(/2 runs · 3\/3 samples completed/)).toBeVisible();
   expect(screen.getByText("Scored")).toBeVisible();
   expect(screen.getByText("Workflow ready")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Less" }));
+  expect(shown()).toBe(true);
+  expect(screen.queryByText(/samples completed/)).toBeNull();
   fireEvent.click(chevron());
   expect(shown()).toBe(false);
   expect(screen.queryByText(/samples completed/)).toBeNull();
@@ -173,7 +176,7 @@ it("opens details from the card body but not from its pictures or controls", () 
   expect(screen.getByText(/samples completed/)).toBeVisible();
 });
 
-it("keeps Generate more samples and Branch from here in the change menu", () => {
+it("branches independently at the tip and adds samples to that same change", () => {
   const act = vi.fn(async () => {});
   render(<EvidenceCard state={state} tab={tab} change={withRuns} busy={false} saveDraft={vi.fn()} act={act} />);
   fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
@@ -182,7 +185,7 @@ it("keeps Generate more samples and Branch from here in the change menu", () => 
     "Branch from here",
   ]);
   fireEvent.click(screen.getByRole("menuitem", { name: "Branch from here" }));
-  expect(act).toHaveBeenCalledWith("draft", { tab: "a", kind: "instruction", change: "C" });
+  expect(act).toHaveBeenCalledWith("open", { tip: "C", from: "a" });
   fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Generate more samples" }));
   fireEvent.change(screen.getByLabelText("Execute count"), { target: { value: "3" } });

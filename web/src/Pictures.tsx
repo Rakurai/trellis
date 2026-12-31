@@ -112,7 +112,7 @@ function Thumb({ picture, height, missing, onMissing }: { picture: Picture; heig
     return (
       <Box title={picture.path} sx={{ height, minWidth: height, px: 0.5, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "text.secondary", bgcolor: "background.default" }}>
         <BrokenImageOutlined fontSize={height < 80 ? "small" : "medium"} />
-        <Typography variant="caption">Missing</Typography>
+        {height >= 48 && <Typography variant="caption">Missing</Typography>}
       </Box>
     );
   }
@@ -133,12 +133,10 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
   const missing = missingPath === picture.path;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const height = compact ? 58 : 108;
+  const height = compact ? 36 : 92;
   /** Reload this thumbnail only. Selection is untouched and focus moves to the tile because the Retry button leaves. */
   const retry = () => { setMissingPath(null); setTries((n) => n + 1); select.current?.focus(); };
   const identity = [picture.label,...provenance(picture).filter(part=>!part.startsWith("seed "))].join(" · ");
-  const label = picture.reference ? "Reference" : picture.sample ? "R"+picture.runNumber+" S"+picture.sample : picture.label;
-
   const stop = () => { window.clearTimeout(timer.current); setAnchor(null); };
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
@@ -157,8 +155,14 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
   };
 
   return (
-    <Box sx={{ display: "inline-flex", flexDirection: "column", width: compact ? 104 : 150, minWidth: 96, maxWidth: "100%", border: 2, borderColor: on ? "primary.main" : "divider", borderRadius: 1, overflow: "hidden", bgcolor: "background.paper",
-      "& .lock": { opacity: 0 }, "&:hover .lock, &:focus-within .lock": { opacity: 1 }, "@media (hover: none)": { "& .lock": { opacity: 1 } } }}>
+    <Box sx={{
+      position: "relative", width: compact ? 80 : 146, maxWidth: "100%",
+      borderRadius: 1, overflow: "hidden", outline: on ? "2px solid" : undefined,
+      outlineColor: "primary.main", outlineOffset: -2,
+      "& .picture-actions": { opacity: 0, pointerEvents: "none" },
+      "&:hover .picture-actions, &:focus-within .picture-actions": { opacity: 1, pointerEvents: "auto" },
+      "@media (hover: none)": { "& .picture-actions": { opacity: 1, pointerEvents: "auto" } },
+    }}>
       <ButtonBase ref={select} aria-label={`Select ${identity}`} aria-pressed={on} aria-keyshortcuts="P" aria-describedby={anchor ? "picture-preview" : undefined}
         onClick={() => toggle(picture)} onKeyDown={onKeyDown}
         onMouseEnter={(e) => hover(e.currentTarget)} onMouseLeave={stop} onBlur={stop}
@@ -170,10 +174,10 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
           </Box>
         )}
       </ButtonBase>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, pl: 0.75, height: 28 }}>
-        <Typography noWrap sx={{ ...quiet, flex: 1, minWidth: 0 }} title={picture.path}>{label}</Typography>
+      {picture.reference && !on && <Typography variant="caption" sx={{ position: "absolute", top: 0, left: 0, px: 0.5, bgcolor: "background.paper", pointerEvents: "none" }}>Reference</Typography>}
+      <Box className="picture-actions" sx={{ position: "absolute", bottom: 2, right: 2, display: "flex", borderRadius: 1, bgcolor: "rgba(0,0,0,.7)" }}>
         {missing && <IconButton size="small" sx={{ p: 0.25 }} aria-label={`Retry loading ${identity}`} onClick={retry}><Refresh fontSize="small" /></IconButton>}
-        {lockable(picture) && <IconButton className="lock" size="small" sx={{ p: 0.25 }} aria-label={`Lock settings of ${identity}`} onClick={() => lock(picture)}><LockOutlined fontSize="small" /></IconButton>}
+        {lockable(picture) && <IconButton size="small" sx={{ p: 0.25 }} aria-label={`Lock settings of ${identity}`} onClick={() => lock(picture)}><LockOutlined fontSize="small" /></IconButton>}
         <IconButton size="small" sx={{ p: 0.25 }} aria-label={`View ${identity}`} onClick={() => view(picture, gallery)}><VisibilityOutlined fontSize="small" /></IconButton>
       </Box>
       <Popper open={anchor !== null} anchorEl={anchor?.parentElement} placement="top" modifiers={[{name:"offset",options:{offset:[0,6]}},{name:"flip",options:{fallbackPlacements:["left","right","bottom"]}},{name:"preventOverflow",options:{padding:6}}]} id="picture-preview" role="tooltip" sx={{ zIndex: "tooltip", pointerEvents: "none" }}>
@@ -204,7 +208,7 @@ function DrawerItem({ picture, order, state }: { picture: Picture; order: number
       </Box>
       <Box sx={{display:{xs:"none",lg:"block"},width:92,px:0.5}} title={picture.path}>
         <Typography variant="caption" noWrap component="div">{picture.label}</Typography>
-        <Typography noWrap sx={quiet}>{picture.sample ? "Run " + picture.runNumber + " · S" + picture.sample : picture.workspace || "Reference"}</Typography>
+        <Typography noWrap sx={quiet}>{picture.reference ? "Reference" : change?.summary || picture.workspace || picture.change}</Typography>
       </Box>
       <Box sx={{ display: "flex", flexDirection: "column" }}>
         {missingPath === picture.path && <IconButton size="small" aria-label={`Retry loading ${identity}`} onClick={retry}><Refresh fontSize="small" /></IconButton>}
