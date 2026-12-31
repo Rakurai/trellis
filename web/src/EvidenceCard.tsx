@@ -208,7 +208,11 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
   const workspaces = state.workspaces.filter((item) => item.parent === change.id && !item.published);
   // Editable copies retired when this change was published stay reachable here, apart from the immutable capture.
   const retired = state.workspaces.filter((item) => item.published === change.id);
-  const parsed = Number(count);
+  // Only a completed workflow has authoritative controls. A new draft can still introduce seeds.
+  const { randomness, frozen } = change.effective_controls ?? {};
+  const single = change.adapter.name === "comfy-opt" &&
+    (randomness ?? []).every(({ policy, path }) => policy === "fixed" || (Array.isArray(frozen) && frozen.includes(path)));
+  const parsed = single ? 1 : Number(count);
   const validCount = Number.isInteger(parsed) && parsed > 0;
 
   const perform: Act = async (...command) => {
@@ -282,7 +286,11 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
   const renderTrouble = latest ? latest.outcome !== "completed" : completed;
   const scoringTrouble = scoring.startsWith("Scoring ");
   const canGenerate = completed && change.eligible;
-  const generateLabel = latest ? "Generate more samples" : "Generate samples";
+  const generateLabel = single ? "Render one sample" : latest ? "Generate more samples" : "Generate samples";
+  const renderFailure = latest?.outcome === "failed"
+    ? latest.diagnostics?.find((item): item is Schema["Diagnostic"] => "message" in item && !!item.message)?.message
+      ?? latest.limitation
+    : null;
   const branch = () => perform("open", { tip: change.id, from: tab.id });
 
   const open = (event: MouseEvent<HTMLElement>) => {
@@ -411,16 +419,24 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
         <DialogTitle id={`generate-${change.id}`}>{generateLabel}</DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
           <Typography sx={quiet}>{title}</Typography>
-          <TextField
-            size="small"
-            type="number"
-            label="Samples"
-            value={count}
-            onChange={(event) => setCount(event.target.value)}
-            error={!validCount}
-            slotProps={{ htmlInput: { min: 1, step: 1, "aria-label": "Execute count" } }}
-            sx={{ width: 120, mt: 1 }}
-          />
+          {single ? (
+            <Typography>
+              This workflow has no varying seeds, so only one distinct sample is possible.
+              {latest && " A repeat may return a cached result with no new image."}{" "}
+              For variations, make a new change with a seed set to Random or Increment.
+            </Typography>
+          ) : (
+            <TextField
+              size="small"
+              type="number"
+              label="Samples"
+              value={count}
+              onChange={(event) => setCount(event.target.value)}
+              error={!validCount}
+              slotProps={{ htmlInput: { min: 1, step: 1, "aria-label": "Execute count" } }}
+              sx={{ width: 120, mt: 1 }}
+            />
+          )}
           {change.evaluation && (
             <Typography sx={quiet}>
               {`Scores ${change.evaluation.effective.questions?.length ?? 0} questions · ${change.evaluation.effective.summaries?.length ?? 0} summaries`}
@@ -468,6 +484,11 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab }: Studi
           <Typography variant="caption" color="error">{`${failedSamples} ${failedSamples === 1 ? "sample" : "samples"} failed`}</Typography>
         )}
       </Box>
+      {renderFailure && !detail && (
+        <Typography variant="body2" color="error" sx={{ overflowWrap: "anywhere" }}>
+          {renderFailure}
+        </Typography>
+      )}
       {detail && latest && (
         <Typography sx={quiet}>
           {runs.length} {runs.length === 1 ? "run" : "runs"} · {completedSamples}/{requested} samples completed

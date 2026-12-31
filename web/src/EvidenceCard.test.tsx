@@ -201,3 +201,42 @@ it("keeps failed and unfinished evidence and its recovery visible in the preview
   expect(screen.getByText("1 sample failed")).toBeVisible();
   expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
 });
+
+const comfy = { ...change, adapter: { name: "comfy-opt", revision: "1" } };
+const seed = { path: "/5/inputs/seed", policy: "increment", start: 10 };
+
+it.each([
+  { randomness: [] },
+  { randomness: [{ ...seed, policy: "fixed" }] },
+  { randomness: [seed], frozen: [seed.path] },
+])("offers a single render for comfy-opt without a variable source, even with a higher default", (controls) => {
+  const act = vi.fn(async () => {});
+  const workflow = { ...comfy, effective_controls: controls };
+  render(<EvidenceCard state={{ ...state, project: { ...state.project!, defaults: { count: 4 } } }}
+    tab={tab} change={workflow} busy={false} saveDraft={vi.fn()} act={act} />);
+  fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Render one sample" }));
+  expect(screen.getByText(/random or increment/i)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+  expect(act).toHaveBeenCalledWith("execute", { change: "C", count: 1 });
+});
+
+it("shows a failed render's cause without losing the original gallery or the ability to retry", () => {
+  const failure = { ...run("r2", 2, "failed"), diagnostics: [{ category: "other" as const, message: "A cached repeat produced no new sample." }] };
+  render(view(tab, { ...comfy, effective_controls: {}, runs: [failure, run("r1", 1)] }));
+  expect(screen.getByText(/cached repeat/)).toBeVisible();
+  expect(screen.getAllByRole("button", { name: /^Select / })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
+  expect(screen.queryByRole("menuitem", { name: "Generate more samples" })).toBeNull();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Render one sample" }));
+  expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled();
+});
+
+it("keeps additional samples available when one comfy-opt source can vary", () => {
+  render(view(tab, { ...comfy, runs: withRuns.runs, effective_controls: {
+    randomness: [seed, { ...seed, path: "/6/inputs/seed", policy: "random" }], frozen: [seed.path],
+  } }));
+  fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Generate more samples" }));
+  expect(screen.getByLabelText("Execute count")).toBeEnabled();
+});
