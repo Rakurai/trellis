@@ -18,7 +18,8 @@ it("archives, restores and starts an empty branch through the guarded action, ke
   expect(screen.getByText("draft")).toBeInTheDocument();
   expect(screen.getByText("external")).toBeInTheDocument();
   expect(screen.getByText("based on c1")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Archive Warmer sky" }));
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Warmer sky" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Archive Warmer sky" }));
   expect(act).toHaveBeenCalledWith("archive", { tab: "t2" });
   fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
   fireEvent.click(screen.getByRole("button", { name: "Restore Old idea" }));
@@ -29,7 +30,8 @@ it("archives, restores and starts an empty branch through the guarded action, ke
 
 it("renames a branch only with a non-empty name", async () => {
   const act = setup();
-  fireEvent.click(screen.getByRole("button", { name: "Rename Warmer sky" }));
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Warmer sky" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Rename Warmer sky" }));
   const box = screen.getByLabelText("Branch name");
   fireEvent.change(box, { target: { value: "  " } });
   expect(screen.getByRole("button", { name: "Rename" })).toBeDisabled();

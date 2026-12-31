@@ -8,7 +8,10 @@ import {
   useExternalStoreRuntime,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
-import { Alert, Avatar, Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
+import StopIcon from "@mui/icons-material/Stop";
+import { Alert, Avatar, Box, Button, Chip, IconButton, Stack, TextField, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
 import { type Schema, type StudioProps, type Tab, upload, fileUrl } from "./studio";
 
@@ -156,11 +159,11 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                   <Box
                     sx={{
                       p: 1,
-                      borderRadius: 1,
-                      bgcolor: entry.kind === "operator" ? "action.selected" : "background.default",
+                      borderRadius: 2,
+                      ...(entry.kind === "operator" && { bgcolor: "background.paper", ml: 4 }),
                     }}
                   >
-                    <Typography variant="caption">
+                    <Typography variant="caption" color={entry.kind === "operator" ? "text.secondary" : "text.primary"} sx={{ fontWeight: 600 }}>
                       {entry.kind === "operator" ? "You" : "Studio · " + entry.state}
                     </Typography>
                     <Typography
@@ -304,18 +307,18 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                   Use current selection
                 </Button>
               )}
-              <ComposerPrimitive.Input
-                disabled={locked}
-                autoFocus={false}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  change((now) => ({ ...now, text: next }));
-                }}
-                render={<TextField label="Message Studio" multiline minRows={2} maxRows={5} />}
-              />
-              <Stack direction="row" sx={{ justifyContent: "space-between" }}>
-                <Button component="label" disabled={!state.agent || busy || locked || uploading}>
-                  {uploading ? "Attaching…" : "Attach"}
+              <Stack
+                direction="row"
+                sx={{ alignItems: "flex-end", gap: 0.5, px: 0.75, py: 0.5, border: 1, borderColor: "divider", borderRadius: 4, bgcolor: "background.paper" }}
+              >
+                <IconButton
+                  component="label"
+                  size="small"
+                  aria-label={uploading ? "Attaching…" : "Attach"}
+                  title={uploading ? "Attaching…" : "Attach a file"}
+                  disabled={!state.agent || busy || locked || uploading}
+                >
+                  <AddIcon fontSize="small" />
                   <input
                     type="file"
                     hidden
@@ -338,11 +341,38 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                       }
                     }}
                   />
-                </Button>
+                </IconButton>
+                <ComposerPrimitive.Input
+                  disabled={locked}
+                  autoFocus={false}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    change((now) => ({ ...now, text: next }));
+                  }}
+                  render={
+                    <TextField
+                      variant="standard"
+                      placeholder="Message Studio…"
+                      multiline
+                      maxRows={5}
+                      fullWidth
+                      slotProps={{ input: { disableUnderline: true }, htmlInput: { "aria-label": "Message Studio" } }}
+                      sx={{ flex: 1, py: "5px" }}
+                    />
+                  }
+                />
                 {tab.replying ? (
-                  <ComposerPrimitive.Cancel render={<Button variant="contained" />}>Stop</ComposerPrimitive.Cancel>
+                  <ComposerPrimitive.Cancel
+                    render={<IconButton size="small" color="primary" aria-label="Stop" title="Stop" />}
+                  >
+                    <StopIcon fontSize="small" />
+                  </ComposerPrimitive.Cancel>
                 ) : (
-                  <ComposerPrimitive.Send render={<Button variant="contained" />}>Send</ComposerPrimitive.Send>
+                  <ComposerPrimitive.Send
+                    render={<IconButton size="small" color="primary" aria-label="Send" title="Send" />}
+                  >
+                    <ArrowUpwardIcon fontSize="small" />
+                  </ComposerPrimitive.Send>
                 )}
               </Stack>
             </ComposerPrimitive.Root>

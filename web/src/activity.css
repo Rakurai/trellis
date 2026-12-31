@@ -4,7 +4,7 @@
   background: var(--mui-palette-background-default);
   border-top: 1px solid var(--mui-palette-divider);
   color: var(--mui-palette-text-primary);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .project-activity time { color: var(--mui-palette-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .project-activity .activity-bar {
@@ -13,10 +13,11 @@
   align-items: center;
   justify-content: flex-start;
   border-radius: 0;
-  padding: 9px 16px;
-  gap: 18px;
+  min-height: 32px;
+  padding: 2px 12px;
+  gap: 12px;
   text-align: left;
-  font-size: 13px;
+  font-size: 12px;
 }
 .activity-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .activity-bar strong { font-weight: 600; color: var(--mui-palette-primary-main); }
@@ -26,14 +27,14 @@
 .activity-resize { position: absolute; width: 100%; top: -44px; height: 9px; cursor: ns-resize; touch-action: none; }
 .activity-resize::after { content: ""; display: block; width: 52px; height: 3px; background: var(--mui-palette-text-secondary); border-radius: 4px; margin: 4px auto; }
 .activity-resize:focus-visible { outline: 2px solid var(--mui-palette-primary-main); outline-offset: -2px; }
-.activity-tools { overflow-y: auto; max-height: 65%; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 5px 12px; border-block: 1px solid var(--mui-palette-divider); }
+.activity-tools { overflow-y: auto; max-height: 65%; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 3px 12px; border-block: 1px solid var(--mui-palette-divider); }
 .activity-gap { font-size: 11px; color: var(--mui-palette-warning-main); }
 .activity-tools .activity-jump { margin-left: auto; }
 .operations { overflow: auto; max-height: 48%; padding: 4px 8px; border-bottom: 1px solid var(--mui-palette-divider); background: var(--mui-palette-background-paper); }
 .operations .activity-operation { display: block; max-width: 70%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .activity-child { display: flex; gap: 12px; flex-wrap: wrap; justify-content: space-between; padding: 3px 12px 5px; }
 .activity-log { overflow: auto; flex: 1; min-height: 0; }
-.history-line { display: grid; align-items: baseline; grid-template-columns: 64px 75px minmax(80px,17%) 1fr minmax(74px,10%); gap: 12px; padding: 2px 16px; border-bottom: 1px solid var(--mui-palette-divider); }
+.history-line { display: grid; align-items: baseline; grid-template-columns: 64px 75px minmax(80px,17%) 1fr minmax(74px,10%); gap: 10px; padding: 1px 12px; border-bottom: 1px solid var(--mui-palette-divider); }
 .history-line > button { display: block; min-width: 0; text-align: left; padding-inline: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 .history-line > span { overflow-wrap: anywhere; }
 .history-line [data-source=Loam], .history-line [data-source=Studio] { color: var(--mui-palette-primary-main); }
