@@ -27,35 +27,80 @@ it("reopens a recent project by its exact path and removes another without openi
   const { act, user } = setup([recent("kite"), recent("moth")]);
 
   await user.click(screen.getByRole("button", { name: /^kite/ }));
-  await user.click(screen.getByRole("button", { name: "Remove moth from recent projects" }));
+  await user.click(screen.getByRole("button", { name: "Options for moth" }));
+  await user.click(screen.getByRole("menuitem", { name: "Remove from Recents" }));
 
   expect(act.mock.calls).toEqual([["open_project", { path: "/work/kite" }], ["forget_recent", { path: "/work/moth" }]]);
+});
+
+it("shows a monogram, not a picture, and switches to a list that names each path", async () => {
+  const { user } = setup([recent("kite")]);
+
+  expect(screen.queryByText("/work/kite")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "list view" }));
+
+  expect(screen.getByText("/work/kite")).toBeInTheDocument();
 });
 
 it("does not offer to open a recent project whose folder no longer holds one", () => {
   setup([recent("gone", false)]);
 
-  expect(screen.getByRole("button", { name: /^gone/ })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("button", { name: /^gone/ })).toBeDisabled();
+  expect(screen.getByText(/no project found here/)).toBeInTheDocument();
 });
 
-it("creates with the edited sample count and keeps every other default", async () => {
+it("names the project first and derives a normalized folder under the editable root", async () => {
   const { act, user } = setup([], { defaults: { count: 2, note: "keep" } });
 
+  await user.click(screen.getByRole("button", { name: "New project" }));
+  expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
+  await user.type(screen.getByLabelText("Project name"), "Highland  Drive!");
+  expect(screen.getByTestId("project-folder")).toHaveTextContent("~/Trellis/highland-drive");
+
+  await user.click(screen.getByRole("button", { name: "Change…" }));
+  await user.clear(screen.getByLabelText("Parent folder"));
+  await user.type(screen.getByLabelText("Parent folder"), "/work/");
+  expect(screen.getByTestId("project-folder")).toHaveTextContent("/work/highland-drive");
+
+  await user.click(screen.getByRole("button", { name: "Create project" }));
+
+  expect(act).toHaveBeenCalledWith("create", { path: "/work/highland-drive", name: "Highland  Drive!", adapter: "comfy", defaults: { count: 2, note: "keep" } });
+});
+
+it("creates with the edited sample count from Advanced and keeps every other default", async () => {
+  const { act, user } = setup([], { defaults: { count: 2, note: "keep" } });
+
+  await user.click(screen.getByRole("button", { name: "New project" }));
+  await user.type(screen.getByLabelText("Project name"), "Kite");
+  await user.click(screen.getByRole("button", { name: "Advanced" }));
   await user.clear(screen.getByLabelText("Samples per run"));
   await user.type(screen.getByLabelText("Samples per run"), "4");
   await user.click(screen.getByRole("button", { name: "Create project" }));
 
-  expect(act).toHaveBeenCalledWith("create", { path: "/home/me/Projects", name: "Projects", adapter: "comfy", defaults: { count: 4, note: "keep" } });
+  expect(act).toHaveBeenCalledWith("create", { path: "~/Trellis/kite", name: "Kite", adapter: "comfy", defaults: { count: 4, note: "keep" } });
 });
 
-it("fills the directory from the folder browser, naming the exact destination", async () => {
+it("refuses a name whose folder is already a recent project", async () => {
+  const { user } = setup([{ path: "~/Trellis/kite", name: "kite", available: true }]);
+
+  await user.click(screen.getByRole("button", { name: "New project" }));
+  await user.type(screen.getByLabelText("Project name"), "Kite");
+
+  expect(screen.getByText("That project folder already exists.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
+});
+
+it("opens a folder by its typed path and fills it from the folder browser", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ path: "/work", parent: "/", entries: [{ name: "kite", path: "/work/kite", project: true }] })));
   const { act, user } = setup([]);
 
+  await user.click(screen.getByRole("button", { name: "Open folder…" }));
   await user.click(screen.getByRole("button", { name: "Browse folders" }));
   await user.click(await screen.findByRole("button", { name: "Use this folder" }));
-  await waitFor(() => expect(screen.getByLabelText("New project directory")).toHaveValue("/work"));
-
-  expect(screen.getByText(/Creates the empty project “work” in \/work/)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByLabelText("Project directory")).toHaveValue("/work"));
   expect(act).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Open project" }));
+
+  expect(act).toHaveBeenCalledWith("open_project", { path: "/work" });
 });
