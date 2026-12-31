@@ -268,6 +268,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
   const renderTrouble = latest ? latest.outcome !== "completed" : completed;
   const scoringTrouble = scoring.startsWith("Scoring ");
   const canGenerate = completed && change.eligible;
+  const awaitingComfyUI = state.comfyui?.status === "starting";
   const generateLabel = single ? "Render one sample" : latest ? "Generate more samples" : "Generate samples";
   const renderFailure = latest?.outcome === "failed"
     ? latest.diagnostics?.find((item): item is Schema["Diagnostic"] => "message" in item && !!item.message)?.message
@@ -428,6 +429,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
           {typeof defaults.trellis_request_seconds === "number" && (
             <Typography sx={quiet}>{defaults.trellis_request_seconds} s timeout</Typography>
           )}
+          {awaitingComfyUI && <Typography variant="body2" role="status">ComfyUI is starting…</Typography>}
           {change.evaluation?.warning && <Alert severity="warning">{change.evaluation.warning}</Alert>}
           {change.evaluation?.pending && <Typography>Review the first render under Add evaluations.</Typography>}
         </DialogContent>
@@ -435,7 +437,10 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
           <Button onClick={() => setGenerating(false)}>Cancel</Button>
           <Button
             variant="contained"
-            disabled={busy || !canGenerate || !validCount || Boolean(change.evaluation?.warning || change.evaluation?.pending)}
+            disabled={
+              busy || awaitingComfyUI || !canGenerate || !validCount ||
+              Boolean(change.evaluation?.warning || change.evaluation?.pending)
+            }
             onClick={generate}
           >
             Generate

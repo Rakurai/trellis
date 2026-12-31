@@ -199,6 +199,24 @@ it("branches independently at the tip and adds samples to that same change", () 
   expect(act).toHaveBeenLastCalledWith("execute", { change: "C", count: 3 });
 });
 
+it("keeps the sample count editable while waiting for ComfyUI and renders only after approval", () => {
+  const act = vi.fn(async () => {});
+  const cardAt = (status: "starting" | "ready") => (
+    <EvidenceCard state={{ ...state, comfyui: { status, url: "", message: null } }}
+      tab={tab} change={withRuns} busy={false} saveDraft={vi.fn()} act={act} />
+  );
+  const { rerender } = render(cardAt("starting"));
+  fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Generate more samples" }));
+  fireEvent.change(screen.getByLabelText("Execute count"), { target: { value: "2" } });
+  expect(screen.getByText("ComfyUI is starting…")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Generate" })).toBeDisabled();
+  rerender(cardAt("ready"));
+  expect(act).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+  expect(act).toHaveBeenCalledWith("execute", { change: "C", count: 2 });
+});
+
 it("keeps failed and unfinished evidence and its recovery visible in the preview", () => {
   const failed = { ...change, outcome: "failed", runs: [run("r1", 1, "failed")] } as unknown as Change;
   render(view(tab, failed));
