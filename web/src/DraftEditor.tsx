@@ -1,5 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, Chip, FormControlLabel, MenuItem, Switch, TextField, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControlLabel,
+  MenuItem,
+  Switch,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from "@mui/material";
 import type { Draft, FieldError, Schema, StudioProps, Tab } from "./studio";
 import { fieldsOf, fileUrl, upload } from "./studio";
 import { SAVE_DELAY, useDraftPersistence, type SaveState, type Settle } from "./useDraftPersistence";
@@ -36,10 +52,57 @@ type Source = Schema["DraftSource"];
 type Execution = Schema["DraftExecution"];
 type Rubric = Schema["DraftRubric"];
 
-const DEFAULT_EXECUTION: Execution = { count: 1, inputs: {}, scoring: "original" };
+const DEFAULT_EXECUTION: Execution = {
+  count: 1,
+  inputs: {},
+  scoring: "original",
+};
 const EMPTY_RUBRIC: Rubric = { questions: [], summaries: [] };
 
-const SAVE_LABEL: Record<SaveState, string> = { saved: "Saved", saving: "Saving…", unsaved: "Not saved" };
+const SAVE_LABEL: Record<SaveState, string> = {
+  saved: "Saved",
+  saving: "Saving…",
+  unsaved: "Not saved",
+};
+
+/** A compact native disclosure that opens by itself when a field inside needs attention, until the operator chooses. */
+function Disclosure({
+  title,
+  value,
+  attention,
+  children,
+}: {
+  title: string;
+  value: string;
+  attention: boolean;
+  children: React.ReactNode;
+}) {
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  return (
+    <Box
+      component="details"
+      open={chosen ?? attention}
+      onToggle={(event: React.SyntheticEvent<HTMLDetailsElement>) => setChosen(event.currentTarget.open)}
+      sx={{ borderTop: 1, borderColor: "divider", py: 0.5 }}
+    >
+      <Box
+        component="summary"
+        sx={{
+          cursor: "pointer",
+          py: 0.75,
+          typography: "body2",
+          fontWeight: 600,
+        }}
+      >
+        {title}
+        <Typography component="span" sx={{ ...quiet, ml: 1, fontWeight: 400 }}>
+          {value}
+        </Typography>
+      </Box>
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 2, py: 1.5 }}>{children}</Box>
+    </Box>
+  );
+}
 
 /** The draft of one tab as a form: construction source, execution, controls and rubric, saved as typed and approved on submit. */
 type Registry = { register?: (settle: Settle | null) => void };
@@ -72,6 +135,7 @@ function Editor({
   const patchInvalid = invalidJson || !!invalidScalar;
   const [working, setWorking] = useState(false);
   const [uploadFailure, setUploadFailure] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState<string | null>(null);
   const tabId = tab.id;
   const { draft, draftRef, errors, setErrors, saveState, settle, update, close } = useDraftPersistence({
     initial,
@@ -123,8 +187,21 @@ function Editor({
     if (next === "candidate" && !draftRef.current.execution) patch.execution = { ...DEFAULT_EXECUTION };
     update(patch);
   };
+  // Switching between describing and exact edits discards what the other mode holds, so a filled source asks first.
+  const requestKind = (next: string) => {
+    if (next === kind) return;
+    const filled = kind === "edits" ? Boolean(source.edits?.length) : str(source.instruction).trim() !== "";
+    if (filled) setReplacing(next);
+    else setKind(next);
+  };
   const setExecution = (patch: Partial<Execution>) =>
-    update({ execution: { ...DEFAULT_EXECUTION, ...draftRef.current.execution, ...patch } });
+    update({
+      execution: {
+        ...DEFAULT_EXECUTION,
+        ...draftRef.current.execution,
+        ...patch,
+      },
+    });
   const lock = draft.lock ?? null;
   // The lock is a record: restoring changes the draft's inputs, overrides, randomness and draws, never the lock.
   const restoreInputs = () => {
@@ -133,7 +210,13 @@ function Editor({
     update({
       inputs: { ...lock.prior_inputs },
       ...(holdsExecution
-        ? { execution: { ...DEFAULT_EXECUTION, ...draftRef.current.execution, inputs: { ...lock.prior_overrides } } }
+        ? {
+            execution: {
+              ...DEFAULT_EXECUTION,
+              ...draftRef.current.execution,
+              inputs: { ...lock.prior_overrides },
+            },
+          }
         : {}),
     });
   };
@@ -266,6 +349,8 @@ function Editor({
   if (handleNeeded && !handled) addProblem("source", "The source has no usable capture.");
   if (!candidateReady) addProblem("execution", "A candidate must be scored with the reviewed rubric.");
 
+  const has = (...prefixes: string[]) =>
+    invalid.some(({ field }) => prefixes.some((prefix) => field === prefix || field.startsWith(`${prefix}.`)));
   const summary: Summary = {
     basis: parent ? `${basis} · ${parent}` : "No parent",
     source: KINDS.find(([id]) => id === kind)?.[1] ?? kind,
@@ -303,7 +388,12 @@ function Editor({
   const submit = () =>
     run(async () => {
       if (patchInvalid) {
-        setErrors([{ field: "source.edits", message: "The JSON Patch is not valid JSON yet." }]);
+        setErrors([
+          {
+            field: "source.edits",
+            message: "The JSON Patch is not valid JSON yet.",
+          },
+        ]);
         return;
       }
       if (!(await settle())) return;
@@ -312,12 +402,21 @@ function Editor({
   const fork = () =>
     run(async () => {
       if (patchInvalid) {
-        setErrors([{ field: "source.edits", message: "The JSON Patch is not valid JSON yet." }]);
+        setErrors([
+          {
+            field: "source.edits",
+            message: "The JSON Patch is not valid JSON yet.",
+          },
+        ]);
         return;
       }
       if (!(await settle())) return;
       const saved = draftRef.current;
-      await act("fork_draft", { tab: tabId, draft_id: saved.draft_id, revision: saved.revision });
+      await act("fork_draft", {
+        tab: tabId,
+        draft_id: saved.draft_id,
+        revision: saved.revision,
+      });
     });
   const cancel = () =>
     run(async () => {
@@ -325,7 +424,11 @@ function Editor({
       try {
         await idle();
         const current = draftRef.current;
-        await act("cancel", { tab: tabId, draft_id: current.draft_id, revision: current.revision });
+        await act("cancel", {
+          tab: tabId,
+          draft_id: current.draft_id,
+          revision: current.revision,
+        });
       } catch (error) {
         reopen();
         throw error;
@@ -386,21 +489,9 @@ function Editor({
       />
 
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-        <TextField
-          select
-          size="small"
-          label="Source"
-          value={kind}
-          disabled={locked || handleNeeded || patchInvalid}
-          onChange={(event) => setKind(event.target.value)}
-          sx={{ width: 190 }}
-        >
-          {KINDS.filter(([id]) => id === kind || id === "instruction" || id === "edits").map(([value, label]) => (
-            <MenuItem key={value} value={value}>
-              {label}
-            </MenuItem>
-          ))}
-        </TextField>
+        <Typography variant="subtitle2" color="primary">
+          Draft
+        </Typography>
         <Chip size="small" variant="outlined" label={parent ? `Based on ${basis} · ${parent}` : "No parent"} />
         {typeof draft.retry_of === "string" && (
           <Chip size="small" variant="outlined" label={`Retry of ${draft.retry_of}`} />
@@ -410,10 +501,37 @@ function Editor({
         )}
         {typeof draft.limits?.seconds === "number" && <Chip size="small" label={`${draft.limits.seconds} s timeout`} />}
         {tab.pending && <Typography sx={quiet}>{tab.pending}</Typography>}
-        <Typography role="status" sx={quiet}>
+        <Typography role="status" sx={{ ...quiet, flex: 1 }}>
           {SAVE_LABEL[saveState]}
         </Typography>
+        {handleNeeded ? (
+          <Chip size="small" label={summary.source} />
+        ) : (
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            aria-label="Source"
+            value={kind}
+            disabled={locked || patchInvalid}
+            onChange={(_, next: string | null) => next && requestKind(next)}
+          >
+            <ToggleButton value="instruction">Describe</ToggleButton>
+            <ToggleButton value="edits">Exact edit</ToggleButton>
+          </ToggleButtonGroup>
+        )}
       </Box>
+      <TextField
+        variant="standard"
+        placeholder="Name this change"
+        value={str(draft.summary)}
+        disabled={locked}
+        {...problem(shown, "summary")}
+        onChange={(event) => update({ summary: event.target.value })}
+        slotProps={{
+          htmlInput: { "aria-label": "Summary" },
+          input: { sx: { fontSize: "1.5rem", fontWeight: 700 } },
+        }}
+      />
       {typeof draft.workspace === "string" && tab.parent_tab && (
         <Alert severity="info">
           {`This review is on branch ${tab.title}, a separate branch based on ${basis}, the workspace's original basis. Approving publishes here and leaves the other branch unchanged.`}
@@ -474,7 +592,14 @@ function Editor({
               : "A reviewed workflow published with a fresh execution."
           }
         >
-          <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
+          <Box
+            sx={{
+              display: "flex",
+              gap: 1,
+              alignItems: "flex-start",
+              flexWrap: "wrap",
+            }}
+          >
             <TextField
               size="small"
               label="Source path"
@@ -552,7 +677,13 @@ function Editor({
                   component="img"
                   src={fileUrl(str(item.path))}
                   alt="Reference preview"
-                  sx={{ display: "block", maxWidth: 160, maxHeight: 96, objectFit: "contain", borderRadius: 1 }}
+                  sx={{
+                    display: "block",
+                    maxWidth: 160,
+                    maxHeight: 96,
+                    objectFit: "contain",
+                    borderRadius: 1,
+                  }}
                 />
               </Box>
               <Typography sx={quiet}>
@@ -618,46 +749,14 @@ function Editor({
         </Section>
       )}
 
-      {kind !== "import" && (
-        <TextField
-          select
-          label="References"
-          size="small"
-          disabled={locked}
-          value={asList(draft.references).map(String)}
-          slotProps={{ select: { multiple: true } }}
-          onChange={(event) =>
-            update({
-              references: typeof event.target.value === "string" ? event.target.value.split(",") : event.target.value,
-            })
-          }
-          {...problem(shown, "references")}
-        >
-          {state.changes
-            .filter((c) => c.eligible && c.id !== parent)
-            .map((c) => (
-              <MenuItem key={c.id} value={c.id}>
-                {c.summary || c.id}
-              </MenuItem>
-            ))}
-        </TextField>
-      )}
       <TextField
         label="Context"
         multiline
-        minRows={2}
+        minRows={1}
         value={str(draft.context)}
         disabled={locked}
         {...problem(shown, "context")}
         onChange={(event) => update({ context: event.target.value })}
-      />
-      <TextField
-        label="Summary"
-        multiline
-        value={str(draft.summary)}
-        disabled={locked}
-        {...problem(shown, "summary")}
-        onChange={(event) => update({ summary: event.target.value })}
       />
 
       {needsSource && (
@@ -679,215 +778,287 @@ function Editor({
         />
       )}
 
-      <InputsEditor
-        title="Inputs"
-        note="Material for construction."
-        inputs={draft.inputs ?? {}}
-        project={project}
-        disabled={locked}
-        errors={shown}
-        prefix="inputs"
-        onChange={(inputs) => update({ inputs })}
-      />
-
-      <SeedEditor
-        captured={handleNeeded}
-        pending={pendingPolicies}
-        controls={draft.controls ?? {}}
-        proposed={proposed}
-        disabled={locked}
-        errors={shown}
-        onChange={(controls, path) =>
-          update({
-            controls,
-            ...(path !== undefined
-              ? { confirmed: { ...draftRef.current.confirmed, [path]: review?.handle ?? null } }
-              : {}),
-          })
-        }
-      />
-
-      {candidate && execution === null && (
-        <Alert
-          severity="warning"
-          action={
-            <Button
-              color="inherit"
+      <Box sx={{ borderBottom: 1, borderColor: "divider" }}>
+        <Disclosure
+          title="Files"
+          value={`${plural(Object.keys(draft.inputs ?? {}).length, "input")}${kind !== "import" ? ` · ${plural(asList(draft.references).length, "reference")}` : ""}`}
+          attention={has("inputs", "references")}
+        >
+          {kind !== "import" && (
+            <TextField
+              select
+              label="References"
               size="small"
               disabled={locked}
-              onClick={() => update({ execution: { ...DEFAULT_EXECUTION } })}
+              value={asList(draft.references).map(String)}
+              slotProps={{ select: { multiple: true } }}
+              onChange={(event) =>
+                update({
+                  references:
+                    typeof event.target.value === "string" ? event.target.value.split(",") : event.target.value,
+                })
+              }
+              {...problem(shown, "references")}
             >
-              Execute fresh
-            </Button>
-          }
+              {state.changes
+                .filter((c) => c.eligible && c.id !== parent)
+                .map((c) => (
+                  <MenuItem key={c.id} value={c.id}>
+                    {c.summary || c.id}
+                  </MenuItem>
+                ))}
+            </TextField>
+          )}
+          <InputsEditor
+            title="Inputs"
+            note="Material for construction."
+            inputs={draft.inputs ?? {}}
+            project={project}
+            disabled={locked}
+            errors={shown}
+            prefix="inputs"
+            onChange={(inputs) => update({ inputs })}
+          />
+        </Disclosure>
+
+        <Disclosure
+          title="Samples and seeds"
+          value={`${draws === 0 ? "Not run" : plural(draws, "draw")} · ${scoring}`}
+          attention={has("execution", "controls") || pendingPolicies.size > 0}
         >
-          Publishing a candidate requires a fresh execution.
-        </Alert>
-      )}
-      <Section
-        field="execution"
-        title="Execution"
-        note={
-          kind === "import"
-            ? "An import never executes."
-            : kind === "candidate"
-              ? "Publication runs the candidate fresh."
-              : undefined
-        }
-      >
-        <FormControlLabel
-          label="Execute after construction"
-          control={
-            <Switch
-              checked={execution !== null && kind !== "import"}
-              disabled={locked || kind === "import" || candidate}
-              onChange={(event) => update({ execution: event.target.checked ? { ...DEFAULT_EXECUTION } : null })}
+          <SeedEditor
+            captured={handleNeeded}
+            pending={pendingPolicies}
+            controls={draft.controls ?? {}}
+            proposed={proposed}
+            disabled={locked}
+            errors={shown}
+            onChange={(controls, path) =>
+              update({
+                controls,
+                ...(path !== undefined
+                  ? {
+                      confirmed: {
+                        ...draftRef.current.confirmed,
+                        [path]: review?.handle ?? null,
+                      },
+                    }
+                  : {}),
+              })
+            }
+          />
+
+          {candidate && execution === null && (
+            <Alert
+              severity="warning"
+              action={
+                <Button
+                  color="inherit"
+                  size="small"
+                  disabled={locked}
+                  onClick={() => update({ execution: { ...DEFAULT_EXECUTION } })}
+                >
+                  Execute fresh
+                </Button>
+              }
+            >
+              Publishing a candidate requires a fresh execution.
+            </Alert>
+          )}
+          <Section
+            field="execution"
+            title="Execution"
+            note={
+              kind === "import"
+                ? "An import never executes."
+                : kind === "candidate"
+                  ? "Publication runs the candidate fresh."
+                  : undefined
+            }
+          >
+            <FormControlLabel
+              label="Execute after construction"
+              control={
+                <Switch
+                  checked={execution !== null && kind !== "import"}
+                  disabled={locked || kind === "import" || candidate}
+                  onChange={(event) =>
+                    update({
+                      execution: event.target.checked ? { ...DEFAULT_EXECUTION } : null,
+                    })
+                  }
+                />
+              }
             />
-          }
-        />
-        {execution !== null && kind !== "import" && (
-          <>
-            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-              <TextField
-                size="small"
-                type="number"
-                label="Draws"
-                value={typeof execution.count === "number" ? String(execution.count) : ""}
-                disabled={locked || Boolean(fixedRandomness(draft.controls))}
-                {...problem(shown, "execution.count")}
-                onChange={(event) => setExecution({ count: Math.max(1, Math.floor(Number(event.target.value) || 1)) })}
-                slotProps={{ htmlInput: { min: 1, step: 1 } }}
-                sx={{ width: 120 }}
-              />
-              <TextField
-                select
-                size="small"
-                label="Scoring"
-                value={typeof execution.scoring === "string" ? execution.scoring : "custom"}
-                disabled={locked || candidate}
-                {...(typeof execution.scoring === "string" ? problem(shown, "execution.scoring") : {})}
-                onChange={(event) =>
-                  setExecution({ scoring: event.target.value === "custom" ? { ...EMPTY_RUBRIC } : event.target.value })
-                }
-                sx={{ width: 170 }}
-              >
-                <MenuItem value="original">Original rubric</MenuItem>
-                <MenuItem value="none">No scoring</MenuItem>
-                <MenuItem value="custom">Custom rubric</MenuItem>
-              </TextField>
-            </Box>
-            {candidate && execution.scoring !== "original" && (
+            {execution !== null && kind !== "import" && (
+              <>
+                <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                  <TextField
+                    size="small"
+                    type="number"
+                    label="Draws"
+                    value={typeof execution.count === "number" ? String(execution.count) : ""}
+                    disabled={locked || Boolean(fixedRandomness(draft.controls))}
+                    {...problem(shown, "execution.count")}
+                    onChange={(event) =>
+                      setExecution({
+                        count: Math.max(1, Math.floor(Number(event.target.value) || 1)),
+                      })
+                    }
+                    slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                    sx={{ width: 120 }}
+                  />
+                  <TextField
+                    select
+                    size="small"
+                    label="Scoring"
+                    value={typeof execution.scoring === "string" ? execution.scoring : "custom"}
+                    disabled={locked || candidate}
+                    {...(typeof execution.scoring === "string" ? problem(shown, "execution.scoring") : {})}
+                    onChange={(event) =>
+                      setExecution({
+                        scoring: event.target.value === "custom" ? { ...EMPTY_RUBRIC } : event.target.value,
+                      })
+                    }
+                    sx={{ width: 170 }}
+                  >
+                    <MenuItem value="original">Original rubric</MenuItem>
+                    <MenuItem value="none">No scoring</MenuItem>
+                    <MenuItem value="custom">Custom rubric</MenuItem>
+                  </TextField>
+                </Box>
+                {candidate && execution.scoring !== "original" && (
+                  <Alert
+                    severity="warning"
+                    action={
+                      <Button
+                        color="inherit"
+                        size="small"
+                        disabled={locked}
+                        onClick={() => setExecution({ scoring: "original" })}
+                      >
+                        Use reviewed rubric
+                      </Button>
+                    }
+                  >
+                    A candidate must be scored with the reviewed rubric.
+                  </Alert>
+                )}
+                {typeof execution.scoring === "object" && (
+                  <RubricEditor
+                    methods={state.description.methods}
+                    changes={state.changes}
+                    rubric={execution.scoring}
+                    prefix="execution.scoring"
+                    project={project}
+                    disabled={locked}
+                    errors={shown}
+                    onChange={(scoring) => setExecution({ scoring })}
+                  />
+                )}
+                <InputsEditor
+                  title="Execution inputs"
+                  note="Data bound for each draw."
+                  inputs={execution.inputs ?? {}}
+                  project={project}
+                  disabled={locked}
+                  errors={shown}
+                  prefix="execution.inputs"
+                  onChange={(inputs) => setExecution({ inputs })}
+                />
+              </>
+            )}
+          </Section>
+        </Disclosure>
+
+        <Disclosure
+          title="Evaluation"
+          value={`${plural(draft.rubric?.questions?.length ?? 0, "question")} · ${draft.rubric?.summaries?.length ?? 0} summaries`}
+          attention={missingCriteria || has("rubric")}
+        >
+          <Section
+            field="rubric"
+            summary={
+              plural(draft.rubric?.questions?.length ?? 0, "question") +
+              " · " +
+              (draft.rubric?.summaries?.length ?? 0) +
+              " summaries"
+            }
+            title="Rubric"
+            note="Questions asked of the results and the summaries that reduce their answers."
+          >
+            {missingCriteria && (
               <Alert
                 severity="warning"
                 action={
                   <Button
-                    color="inherit"
-                    size="small"
                     disabled={locked}
-                    onClick={() => setExecution({ scoring: "original" })}
+                    onClick={() =>
+                      update({
+                        rubric: {
+                          questions: [...(draft.rubric?.questions ?? []), ...missingQuestions],
+                          summaries: [...(draft.rubric?.summaries ?? []), ...missingSummaries],
+                        },
+                      })
+                    }
                   >
-                    Use reviewed rubric
+                    Include additions
                   </Button>
                 }
               >
-                A candidate must be scored with the reviewed rubric.
+                New evaluations were approved for this workflow. Include them or branch before approval.
               </Alert>
             )}
-            {typeof execution.scoring === "object" && (
-              <RubricEditor
-                methods={state.description.methods}
-                changes={state.changes}
-                rubric={execution.scoring}
-                prefix="execution.scoring"
-                project={project}
-                disabled={locked}
-                errors={shown}
-                onChange={(scoring) => setExecution({ scoring })}
-              />
-            )}
-            <InputsEditor
-              title="Execution inputs"
-              note="Data bound for each draw."
-              inputs={execution.inputs ?? {}}
+            <RubricEditor
+              methods={state.description.methods}
+              changes={state.changes}
+              rubric={draft.rubric ?? EMPTY_RUBRIC}
+              inherited={inherited}
               project={project}
               disabled={locked}
               errors={shown}
-              prefix="execution.inputs"
-              onChange={(inputs) => setExecution({ inputs })}
+              onChange={(rubric) => update({ rubric })}
             />
-          </>
-        )}
-      </Section>
-
-      <Section
-        field="rubric"
-        summary={
-          plural(draft.rubric?.questions?.length ?? 0, "question") +
-          " · " +
-          (draft.rubric?.summaries?.length ?? 0) +
-          " summaries"
-        }
-        title="Rubric"
-        note="Questions asked of the results and the summaries that reduce their answers."
-      >
-        {missingCriteria && (
-          <Alert
-            severity="warning"
-            action={
-              <Button
-                disabled={locked}
-                onClick={() =>
-                  update({
-                    rubric: {
-                      questions: [...(draft.rubric?.questions ?? []), ...missingQuestions],
-                      summaries: [...(draft.rubric?.summaries ?? []), ...missingSummaries],
-                    },
-                  })
-                }
+            {inherited && (
+              <Box
+                sx={{
+                  display: "flex",
+                  gap: 1,
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                }}
               >
-                Include additions
-              </Button>
-            }
-          >
-            New evaluations were approved for this workflow. Include them or branch before approval.
-          </Alert>
-        )}
-        <RubricEditor
-          methods={state.description.methods}
-          changes={state.changes}
-          rubric={draft.rubric ?? EMPTY_RUBRIC}
-          inherited={inherited}
-          project={project}
-          disabled={locked}
-          errors={shown}
-          onChange={(rubric) => update({ rubric })}
-        />
-        {inherited && (
-          <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-            <Button
-              size="small"
-              variant="outlined"
-              color="inherit"
-              disabled={locked || patchInvalid}
-              onClick={() => void fork()}
-            >
-              New branch from here
-            </Button>
-            <Typography sx={{ ...quiet, flex: 1, minWidth: 220 }}>
-              Questions and summaries inherited from {basis} are protected here.{" "}
-              {handled
-                ? "Move this captured draft to a new branch to edit inherited criteria."
-                : "Copy this draft to a new branch to edit inherited criteria."}
-            </Typography>
-          </Box>
-        )}
-      </Section>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  disabled={locked || patchInvalid}
+                  onClick={() => void fork()}
+                >
+                  New branch from here
+                </Button>
+                <Typography sx={{ ...quiet, flex: 1, minWidth: 220 }}>
+                  Questions and summaries inherited from {basis} are protected here.{" "}
+                  {handled
+                    ? "Move this captured draft to a new branch to edit inherited criteria."
+                    : "Copy this draft to a new branch to edit inherited criteria."}
+                </Typography>
+              </Box>
+            )}
+          </Section>
+        </Disclosure>
+      </Box>
 
       <details>
         <summary>Review complete request, defaults and limits</summary>
         <Box component="pre" sx={{ ...mono, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
           {JSON.stringify(
-            { request: draft, defaults: state.project?.defaults, limits: state.limits, adapter: state.description },
+            {
+              request: draft,
+              defaults: state.project?.defaults,
+              limits: state.limits,
+              adapter: state.description,
+            },
             null,
             2,
           )}
@@ -925,6 +1096,28 @@ function Editor({
           {approveLabel}
         </Button>
       </Box>
+      <Dialog open={replacing !== null} onClose={() => setReplacing(null)}>
+        <DialogTitle>{kind === "edits" ? "Replace exact edits?" : "Replace this instruction?"}</DialogTitle>
+        <DialogContent>
+          {kind === "edits"
+            ? "Writing an instruction removes the current exact edits."
+            : "Switching to exact edits removes this instruction."}
+        </DialogContent>
+        <DialogActions>
+          <Button color="inherit" onClick={() => setReplacing(null)}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              if (replacing) setKind(replacing);
+              setReplacing(null);
+            }}
+          >
+            Replace
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }
