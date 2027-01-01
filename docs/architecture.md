@@ -136,6 +136,10 @@ With no ID, `read_artifact` returns the reviewed capture for an import or public
 The first page includes the actual publication diff. Ordinary edits replay the draft patch on its parent. Supplying a change ID reads
 that recorded artifact unchanged. Studio appends agent edits in order and checks the complete JSON Patch
 against the draft parent before saving. Loam and the adapter retain responsibility for workflow validity.
+On the first artifact page, the optional Loam adapter inspector can summarize resource information and image bindings alongside the original workflow. Use the draft's build inputs and distinguish any render overrides. The agent can inspect a picture on demand, describe it to the builder or explicitly supply it as a named input. Selection alone never provides the builder with pixels.
+
+The exact edit receipt compares the workflow before and after the batch. A saved operation can leave the workflow unchanged. Control changes and rendering remain separate.
+
 The SDK accepts messages up to 8 MiB to accommodate encoded image results. Convert static WebP to PNG only for inference. Original attachments stay intact.
 
 A choice between keeping and replacing a pending source closes tool admission. The thread saves the question and interrupts the reply. Already accepted edits settle before completion. Chat carries the question into the next request only if the branch, draft, parent and source still match. A changed target requires a fresh decision. Manual Stop and failures retain their own outcomes.

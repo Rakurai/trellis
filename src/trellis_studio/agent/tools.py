@@ -43,6 +43,7 @@ _CHANGE_DESCRIPTION = (
 )
 _ARTIFACT_DESCRIPTION = (
     "Read the reviewed capture and publication diff, current workflow with edits, or recorded workflow by ID. "
+    "First page may include adapter inspection and render overrides. "
     "Complete JSON is in workflow. Otherwise follow next_offset for text."
 )
 _ATTACHMENT_DESCRIPTION = (

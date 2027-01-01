@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Any
 
 import jsonpatch
-from jsonpointer import JsonPointerException
+from jsonpointer import JsonPointer, JsonPointerException
+from loam.adapter import load, workflow_summary
 from loam.media import inference_image
 from loam.models import PathRef
 from pydantic import ValidationError
@@ -58,7 +59,7 @@ from trellis_studio.agent.operations import (
     refused,
 )
 from trellis_studio.agent.pictures import Picture
-from trellis_studio.drafts import InheritedCheck, describe
+from trellis_studio.drafts import InheritedCheck, describe, same
 from trellis_studio.errors import InvalidAction, StudioError
 
 logger = logging.getLogger("trellis_studio")
@@ -86,14 +87,49 @@ def _page(text: str, offset: int | None) -> dict[str, object] | None:
     }
 
 
-def _artifact_page(text: str, offset: int | None, **metadata: object) -> OperationResult:
+def _labels(inputs: dict[str, Any]) -> dict[str, str | list[str]]:
+    return {
+        name: [Path(ref["path"]).name for ref in binding] if isinstance(binding, list) else Path(binding["path"]).name
+        for name, binding in inputs.items()
+    }
+
+
+async def _inspect(project: dict[str, Any], graph: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
+    """Keep the editable graph intact even when a project adapter or an input is unavailable."""
+    result: dict[str, Any] = {}
+    try:
+        captured = (request.get("review") or {}).get("inputs") or {}
+        build = _labels(request.get("inputs", captured) or {})
+        overrides = _labels((request.get("execution") or {}).get("inputs") or {})
+        if overrides:
+            result["render_overrides"] = {
+                name: {"build": build.get(name), "render": value} for name, value in overrides.items()
+            }
+        adapter = await asyncio.to_thread(load, project["adapter"])
+        summary = await workflow_summary(
+            adapter, project["settings"], graph, request.get("controls") or {}, build | overrides
+        )
+        if summary:
+            result["inspection"] = summary
+    except Exception as exc:
+        logger.warning("Studio inspection unavailable (%s)", type(exc).__name__)
+    return result
+
+
+async def _artifact_page(
+    text: str, offset: int | None, state: dict[str, Any], request: dict[str, Any], **metadata: object
+) -> OperationResult:
     page = _page(text, offset)
     if page is None:
         return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
-    if not offset and page["next_offset"] is None:
+    if not offset:
         with suppress(json.JSONDecodeError):
-            page["workflow"] = json.loads(text)
-            del page["text"]
+            graph = json.loads(text)
+            if page["next_offset"] is None:
+                page["workflow"] = graph
+                del page["text"]
+            if isinstance(graph, dict) and state.get("project"):
+                page.update(await _inspect(state["project"], graph, request))
     return _done({**metadata, **page})
 
 
@@ -111,7 +147,59 @@ def _operation_label(operation: object) -> str:
     return label
 
 
-def _receipt(before: dict[str, Any], after: dict[str, Any], wanted: Arguments) -> OperationResult:
+def _failure_reason(workflow: object, operation: object, exc: Exception) -> str:
+    """Use the submitted pointer rather than exception text, which can contain the entire graph."""
+    if not isinstance(operation, dict):
+        return "the operation is incomplete."
+    if isinstance(exc, jsonpatch.JsonPatchTestFailed):
+        return "the tested value differs from the workflow."
+    kind = operation.get("op")
+    for field in ("from", "path") if kind in ("move", "copy") else ("path",):
+        pointer = operation.get(field)
+        if not isinstance(pointer, str):
+            return f"provide a JSON Pointer for {field}."
+        try:
+            target = JsonPointer(pointer)
+        except JsonPointerException:
+            return f"provide a valid JSON Pointer for {field}."
+        parent = workflow
+        for depth, part in enumerate(target.parts, 1):
+            if not isinstance(parent, dict | list):
+                return f"{JsonPointer.from_parts(target.parts[: depth - 1]).path} is not an object or array."
+            try:
+                parent = target.walk(parent, part)
+            except JsonPointerException:
+                missing = JsonPointer.from_parts(target.parts[:depth]).path
+                if isinstance(parent, list):
+                    return f"{missing} is not a valid array index here (length {len(parent)})."
+                if field == "from":
+                    return f"source {missing} does not exist."
+                if depth < len(target.parts):
+                    return f"the parent {missing} does not exist. Add the complete object at {missing} first."
+                if kind not in ("add", "move", "copy"):
+                    return f"the target {missing} does not exist."
+                break
+    return "the operation does not fit the workflow at this point."
+
+
+def _apply(workflow: Any, operations: Sequence[Any], first: int = 0) -> Any:
+    """Apply operations one at a time on a copy, naming the first that cannot apply by its draft edit index."""
+    # A later operation can modify a value inserted by an earlier one. Keep saved operations intact.
+    for i, operation in enumerate(deepcopy(operations), first):
+        try:
+            workflow = jsonpatch.apply_patch(workflow, [operation], in_place=True)
+        except (jsonpatch.JsonPatchException, JsonPointerException) as exc:
+            target = operation.get("path", "?") if isinstance(operation, dict) else "?"
+            raise ValueError(
+                f"Fix: source.edits.{i} ({target}) cannot apply: {_failure_reason(workflow, operation, exc)} "
+                "Check the workflow with read_artifact without an ID."
+            ) from exc
+    return workflow
+
+
+def _receipt(
+    before: dict[str, Any], after: dict[str, Any], wanted: Arguments, workflow_changed: bool | None = None
+) -> OperationResult:
     previous, current = before["source"], after["source"]
     result: dict[str, object] = {
         "saved": describe(before, after),
@@ -121,6 +209,10 @@ def _receipt(before: dict[str, Any], after: dict[str, Any], wanted: Arguments) -
         "operations": len(current.get("edits") or []),
         "summary": after.get("summary"),
     }
+    if workflow_changed is not None:
+        result["workflow_changed"] = workflow_changed
+        if not workflow_changed:
+            result["effect"] = "No workflow values changed. Seed and other settings are separate."
     prior = previous.get("edits") or []
     if isinstance(wanted, WithdrawEdit):
         result["removed"] = f"Removed exact edit {wanted.index}: {_operation_label(prior[wanted.index])}"
@@ -379,8 +471,7 @@ class StudioOperations:
             return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
         return _done({"kind": "change", "id": wanted.id, "has_artifact": change.get("artifact_present", False), **page})
 
-    def _workflow(self, state: dict[str, Any], source: dict[str, Any]) -> str:
-        """Replay on a disposable copy of the draft parent, which can differ from the tab tip on retry."""
+    def _parent_workflow(self, state: dict[str, Any]) -> Any:
         parent = self._find(state, state["agent_draft"].get("parent") or "")
         if not state["agent_draft"].get("parent"):
             raise ValueError("Fix: No parent workflow. Use draft_instruction to start a workflow.")
@@ -388,28 +479,32 @@ class StudioOperations:
             raise ValueError("Fix: The draft parent has no recorded workflow to edit. Use draft_instruction instead.")
         try:
             content, _ = self._read(parent["artifact"])
-            workflow = json.loads(content)
+            return json.loads(content)
         except (OSError, ValueError, StudioError) as exc:
             raise ValueError("The draft parent's workflow is unavailable.") from exc
-        # A later operation can modify a value inserted by an earlier one. Keep the saved operations intact.
-        for i, operation in enumerate(deepcopy(source.get("edits") or [])):
-            try:
-                workflow = jsonpatch.apply_patch(workflow, [operation], in_place=True)
-            except (jsonpatch.JsonPatchException, JsonPointerException) as exc:
-                raise ValueError(
-                    f"Fix: source.edits.{i} cannot apply. Check the workflow with read_artifact without an ID."
-                ) from exc
+
+    def _workflow(self, state: dict[str, Any], source: dict[str, Any]) -> str:
+        """Replay on a disposable copy of the draft parent, which can differ from the tab tip on retry."""
+        workflow = _apply(self._parent_workflow(state), source.get("edits") or [])
         return json.dumps(workflow, separators=(",", ":"), ensure_ascii=False)
 
-    async def _read_capture(self, draft: dict[str, Any], offset: int | None) -> OperationResult:
+    def _batch_changed(self, state: dict[str, Any], prior: Sequence[Any], additions: Sequence[Any]) -> bool:
+        """Whether the new operations alter the workflow that the pending edits already produce."""
+        base = _apply(self._parent_workflow(state), prior)
+        return not same(base, _apply(deepcopy(base), additions, len(prior)))
+
+    async def _read_capture(self, state: dict[str, Any], offset: int | None) -> OperationResult:
         """The reviewed capture of an import or publication, with the actual diff of a publication."""
+        draft = state["agent_draft"]
         review = draft.get("review") or {}
         try:
             content, _ = await asyncio.to_thread(self._read, review["artifact"])
         except (KeyError, OSError, ValueError, StudioError):
             return refused(Refusal.NOT_FOUND, "The reviewed capture is unavailable.")
         diff = {"diff": review.get("diff", [])} if draft["source"]["kind"] == "candidate" and not offset else {}
-        return _artifact_page(content.decode(errors="replace"), offset, kind="draft_artifact", **diff)
+        return await _artifact_page(
+            content.decode(errors="replace"), offset, state, draft, kind="draft_artifact", **diff
+        )
 
     async def _read_artifact(self, wanted: ReadArtifactArguments) -> OperationResult:
         state = await self._state()
@@ -418,12 +513,12 @@ class StudioOperations:
                 return moved
             draft = state["agent_draft"]
             if draft["source"].get("kind") in ("import", "candidate"):
-                return await self._read_capture(draft, wanted.offset)
+                return await self._read_capture(state, wanted.offset)
             try:
                 text = await asyncio.to_thread(self._workflow, state, state["agent_draft"]["source"])
             except ValueError as exc:
                 return refused(Refusal.INVALID_INPUT, str(exc))
-            return _artifact_page(text, wanted.offset, kind="draft_artifact")
+            return await _artifact_page(text, wanted.offset, state, draft, kind="draft_artifact")
         change = self._find(state, wanted.id)
         if change is None:
             return refused(Refusal.NOT_FOUND, f"There is no change {wanted.id}. Ask list_changes for the ids.")
@@ -434,7 +529,10 @@ class StudioOperations:
             content, _ = await asyncio.to_thread(self._read, path)
         except (OSError, ValueError):
             return refused(Refusal.NOT_FOUND, "The reported artifact is unavailable.")
-        return _artifact_page(content.decode(errors="replace"), wanted.offset, kind="artifact", id=wanted.id)
+        request = {**(change.get("submission") or {}), "controls": change.get("effective_controls")}
+        return await _artifact_page(
+            content.decode(errors="replace"), wanted.offset, state, request, kind="artifact", id=wanted.id
+        )
 
     async def _read_attachment(self, wanted: ReadAttachmentArguments) -> OperationResult:
         path = self._images.get(wanted.path, wanted.path)
@@ -496,10 +594,15 @@ class StudioOperations:
             if self.stale_choice and isinstance(wanted, (Instruction, Edits)):
                 wanted = wanted.model_copy(update={"replace_source": None})
             patch = edit(wanted, draft, state, self._images)
-            if isinstance(wanted, (Edits, WithdrawEdit)):
+            changed: bool | None = None
+            if isinstance(wanted, Edits):
+                prior = draft["source"].get("edits") or []
+                added = patch["source"]["edits"][len(prior) :]
+                changed = await asyncio.to_thread(self._batch_changed, state, prior, added)
+            elif isinstance(wanted, WithdrawEdit):
                 await asyncio.to_thread(self._workflow, state, patch["source"])
-                if draft != self._snapshot()["agent_draft"]:
-                    return refused(Refusal.REFUSED, "Stale: the draft changed.")
+            if isinstance(wanted, (Edits, WithdrawEdit)) and draft != self._snapshot()["agent_draft"]:
+                return refused(Refusal.REFUSED, "Stale: the draft changed.")
             if "source" in patch and self._attachments and not isinstance(wanted, WithdrawEdit):
                 patch["inputs"] = self._photo_inputs()
             self._save(patch, draft.get("draft_id"), draft.get("revision"))
@@ -514,4 +617,4 @@ class StudioOperations:
         except ValueError as exc:
             return refused(Refusal.INVALID_INPUT, str(exc))
         self._seen = self._snapshot()["agent_draft"]
-        return _receipt(draft, self._seen, wanted)
+        return _receipt(draft, self._seen, wanted, changed)
