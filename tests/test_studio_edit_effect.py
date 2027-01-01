@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from copy import deepcopy
 from typing import Any
 
 from trellis_studio.agent.studio_operations import StudioOperations
@@ -24,7 +25,11 @@ def tool(edits: list[dict[str, Any]] | None = None) -> tuple[StudioOperations, d
 
     operations = StudioOperations(
         "tab",
-        lambda: {"agent_draft": draft, "changes": [{"id": "c1", "artifact": "w.json"}]},
+        lambda: {
+            "agent_draft": deepcopy(draft),
+            "changes": [{"id": "c1", "artifact": "w.json"}],
+            "description": {"policies": ["fixed", "random", "increment"]},
+        },
         save,
         lambda path: (json.dumps(WORKFLOW).encode(), "application/json"),
     )
@@ -78,3 +83,34 @@ def test_invalid_array_index_does_not_suggest_adding_an_object() -> None:
         {"op": "add", "path": "/items/2/name", "value": "item"},
     )
     assert failed.refused and "array index" in str(failed.content["message"])
+
+
+def test_seed_warning_reflects_final_graph_and_returns_if_a_fix_is_withdrawn() -> None:
+    operations, draft = tool()
+    control = {"path": "/n", "policy": "increment", "start": 7}
+    seeded = asyncio.run(operations.edit("draft_seed", control))
+    assert not seeded.refused and "warning" not in seeded.content
+    conflict = submit(operations, {"op": "replace", "path": "/n", "value": 8})
+    assert not conflict.refused and "/n" in str(conflict.content["warning"])
+    assert draft["controls"]["randomness"] == [control]
+    corrected = submit(operations, {"op": "replace", "path": "/n", "value": 7})
+    assert not corrected.refused and "warning" not in corrected.content
+    removed = asyncio.run(operations.edit("withdraw_edit", {"index": 1, "summary": "Keep earlier change."}))
+    assert not removed.refused and "warning" in removed.content
+    restored = submit(operations, {"op": "replace", "path": "/n", "value": 1})
+    assert not restored.refused and "warning" not in restored.content
+
+
+def test_seed_control_warns_without_rewriting_pending_manual_edit_and_recovers() -> None:
+    manual = {"op": "replace", "path": "/n", "value": 9007199254740993}
+    operations, draft = tool([manual])
+    changed = asyncio.run(operations.edit("draft_seed", {"path": "/n", "policy": "random", "start": 0}))
+    assert not changed.refused and "draft_seed" in str(changed.content["warning"])
+    assert draft["source"]["edits"] == [manual]
+    fixed = asyncio.run(operations.edit("draft_seed", {"path": "/n", "policy": "fixed", "start": manual["value"]}))
+    assert not fixed.refused and "warning" not in fixed.content
+    assert draft["source"]["edits"] == [manual]
+    draft["controls"]["randomness"][0]["start"] = str(manual["value"])
+    asyncio.run(operations.read_draft({}))
+    saved = submit(operations, {"op": "replace", "path": "/flag", "value": False})
+    assert not saved.refused and "warning" not in saved.content

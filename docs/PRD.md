@@ -35,7 +35,7 @@ Offer a concise instruction, exact scalar edits and expert JSON Patch. Exact edi
 
 When Studio inspects a workflow, distinguish its editable values from effective file bindings and known resource availability. Keep the workflow readable when live checks are unavailable. When delegating, preserve the information needed to identify the intended picture. A selected picture remains available for inspection until explicitly supplied for construction.
 
-Explain where a proposed exact edit cannot apply and how to correct it. Tell Studio when a valid edit batch leaves the workflow unchanged, independently of any seed or other control changes.
+Explain where a proposed exact edit cannot apply and how to correct it. Tell Studio when a valid edit batch leaves the workflow unchanged, independently of any seed or other control changes. Use a new fixed start for one fresh seed and random for ongoing variation unless the operator specifies another policy. If pending workflow edits conflict with a controlled seed start, explain the conflict before claiming readiness. Preserve the operator’s edits.
 
 Edit the draft directly beneath the current tip. Keep its title, instruction or exact edits and one approval action prominent. Reveal optional settings in place. Show the instruction or actual edits, attachments, construction inputs, execution overrides, references, randomness, sample count, scoring and optional execution. Start with the selected parent's settings and effective criteria. Honor frozen controls. Preserve numeric types and exact large seeds. Keep invalid edits visible until corrected or explicitly discarded. An upload belongs to the project, basis and input selected when it began. Reject stale destinations and preserve intervening edits.
 

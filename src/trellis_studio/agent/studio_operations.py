@@ -39,6 +39,7 @@ from trellis_studio.agent.draft_tools import (
     Decision,
     Edits,
     Instruction,
+    Seed,
     WithdrawEdit,
     edit,
     missing_images,
@@ -59,7 +60,7 @@ from trellis_studio.agent.operations import (
     refused,
 )
 from trellis_studio.agent.pictures import Picture
-from trellis_studio.drafts import InheritedCheck, describe, same
+from trellis_studio.drafts import InheritedCheck, describe, same, wire_controls
 from trellis_studio.errors import InvalidAction, StudioError
 
 logger = logging.getLogger("trellis_studio")
@@ -197,8 +198,26 @@ def _apply(workflow: Any, operations: Sequence[Any], first: int = 0) -> Any:
     return workflow
 
 
+def _seed_warning(parent: Any, final: Any, controls: dict[str, Any]) -> str | None:
+    """A different control start is valid unless an edit also changes the underlying seed."""
+    for row in wire_controls(controls).get("randomness") or []:
+        if not isinstance(row, dict) or not isinstance(row.get("path"), str) or type(row.get("start")) is not int:
+            continue
+        with suppress(JsonPointerException):
+            pointer = JsonPointer(row["path"])
+            before = pointer.resolve(parent)
+            value = pointer.resolve(final)
+            if type(value) is int and before != value and row["start"] != value:
+                return (
+                    f"Saved but not ready. Edits set {row['path']} to {value}, but its start is {row['start']}. "
+                    "Use draft_seed with a matching start or withdraw_edit on your conflicting operation. "
+                    "Ask before altering operator edits."
+                )
+    return None
+
+
 def _receipt(
-    before: dict[str, Any], after: dict[str, Any], wanted: Arguments, workflow_changed: bool | None = None
+    before: dict[str, Any], after: dict[str, Any], wanted: Arguments, workflow_changed: bool | None, warning: str | None
 ) -> OperationResult:
     previous, current = before["source"], after["source"]
     result: dict[str, object] = {
@@ -209,6 +228,8 @@ def _receipt(
         "operations": len(current.get("edits") or []),
         "summary": after.get("summary"),
     }
+    if warning:
+        result["warning"] = warning
     if workflow_changed is not None:
         result["workflow_changed"] = workflow_changed
         if not workflow_changed:
@@ -488,10 +509,22 @@ class StudioOperations:
         workflow = _apply(self._parent_workflow(state), source.get("edits") or [])
         return json.dumps(workflow, separators=(",", ":"), ensure_ascii=False)
 
-    def _batch_changed(self, state: dict[str, Any], prior: Sequence[Any], additions: Sequence[Any]) -> bool:
-        """Whether the new operations alter the workflow that the pending edits already produce."""
-        base = _apply(self._parent_workflow(state), prior)
-        return not same(base, _apply(deepcopy(base), additions, len(prior)))
+    def _edit_effects(
+        self, state: dict[str, Any], patch: dict[str, Any], wanted: Arguments
+    ) -> tuple[bool | None, str | None]:
+        """Compare this batch with the previous draft, and the complete patch with its parent."""
+        draft = state["agent_draft"]
+        operations = patch.get("source", draft["source"]).get("edits") or []
+        parent = self._parent_workflow(state)
+        changed = None
+        if isinstance(wanted, Edits):
+            split = len(operations) - len(wanted.ops)
+            prior = _apply(deepcopy(parent), operations[:split])
+            final = _apply(deepcopy(prior), operations[split:], split)
+            changed = not same(prior, final)
+        else:
+            final = _apply(deepcopy(parent), operations)
+        return changed, _seed_warning(parent, final, patch.get("controls", draft.get("controls") or {}))
 
     async def _read_capture(self, state: dict[str, Any], offset: int | None) -> OperationResult:
         """The reviewed capture of an import or publication, with the actual diff of a publication."""
@@ -594,15 +627,16 @@ class StudioOperations:
             if self.stale_choice and isinstance(wanted, (Instruction, Edits)):
                 wanted = wanted.model_copy(update={"replace_source": None})
             patch = edit(wanted, draft, state, self._images)
-            changed: bool | None = None
-            if isinstance(wanted, Edits):
-                prior = draft["source"].get("edits") or []
-                added = patch["source"]["edits"][len(prior) :]
-                changed = await asyncio.to_thread(self._batch_changed, state, prior, added)
-            elif isinstance(wanted, WithdrawEdit):
-                await asyncio.to_thread(self._workflow, state, patch["source"])
-            if isinstance(wanted, (Edits, WithdrawEdit)) and draft != self._snapshot()["agent_draft"]:
-                return refused(Refusal.REFUSED, "Stale: the draft changed.")
+            changed = warning = None
+            if isinstance(wanted, (Edits, WithdrawEdit)) or (isinstance(wanted, Seed) and draft["source"].get("edits")):
+                try:
+                    changed, warning = await asyncio.to_thread(self._edit_effects, state, patch, wanted)
+                except ValueError as exc:
+                    if not isinstance(wanted, Seed):
+                        raise
+                    warning = f"Seed control saved. Cannot verify pending edits. {exc}"
+                if draft != self._snapshot()["agent_draft"]:
+                    return refused(Refusal.REFUSED, "Stale: the draft changed.")
             if "source" in patch and self._attachments and not isinstance(wanted, WithdrawEdit):
                 patch["inputs"] = self._photo_inputs()
             self._save(patch, draft.get("draft_id"), draft.get("revision"))
@@ -617,4 +651,4 @@ class StudioOperations:
         except ValueError as exc:
             return refused(Refusal.INVALID_INPUT, str(exc))
         self._seen = self._snapshot()["agent_draft"]
-        return _receipt(draft, self._seen, wanted, changed)
+        return _receipt(draft, self._seen, wanted, changed, warning)

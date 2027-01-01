@@ -42,7 +42,9 @@ class PassCondition(Predicate):
 
 
 class Edits(Arguments):
-    """Append RFC 6902 operations to the current workflow. Send only new operations and summarize the full change."""
+    """Append RFC 6902 operations to the current workflow. Send only new operations and summarize the full change.
+    For a controlled seed use draft_seed instead of patching its graph value. A fresh seed once means
+    a new fixed start. Use random only for ongoing variation."""
 
     ops: list[Patch] = Field(min_length=1)
     summary: str = Field(
