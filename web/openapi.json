@@ -5224,64 +5224,6 @@
         "title": "Picture",
         "description": "What a sent message keeps of one picture: enough to read it again and to say where it came from."
       },
-      "PictureSource": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "output",
-              "late",
-              "reference",
-              "preview"
-            ],
-            "title": "Kind"
-          },
-          "change": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Change"
-          },
-          "run": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run"
-          },
-          "workspace": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Workspace"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "path",
-          "kind"
-        ],
-        "title": "PictureSource"
-      },
       "Predicate": {
         "properties": {
           "op": {
@@ -5385,6 +5327,31 @@
         ],
         "title": "Prepare",
         "description": "Capture a candidate. `draft_id` and `revision` together name the existing draft whose review is refreshed."
+      },
+      "PreviewPicture": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "kind": {
+            "type": "string",
+            "const": "preview",
+            "title": "Kind"
+          },
+          "workspace": {
+            "type": "string",
+            "title": "Workspace"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "kind",
+          "workspace"
+        ],
+        "title": "PreviewPicture"
       },
       "Progress": {
         "properties": {
@@ -5732,6 +5699,31 @@
           "sense"
         ],
         "title": "RecordedObjective"
+      },
+      "ReferencePicture": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "kind": {
+            "type": "string",
+            "const": "reference",
+            "title": "Kind"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "kind",
+          "change"
+        ],
+        "title": "ReferencePicture"
       },
       "Refresh": {
         "properties": {
@@ -6322,6 +6314,39 @@
         ],
         "title": "RunCounts"
       },
+      "RunPicture": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "output",
+              "late"
+            ],
+            "title": "Kind"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "run": {
+            "type": "string",
+            "title": "Run"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "kind",
+          "change",
+          "run"
+        ],
+        "title": "RunPicture"
+      },
       "RunView": {
         "properties": {
           "id": {
@@ -6848,14 +6873,26 @@
           },
           "pictures": {
             "items": {
-              "anyOf": [
+              "oneOf": [
                 {
-                  "$ref": "#/components/schemas/PictureSource"
+                  "$ref": "#/components/schemas/RunPicture"
                 },
                 {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ReferencePicture"
+                },
+                {
+                  "$ref": "#/components/schemas/PreviewPicture"
                 }
-              ]
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "late": "#/components/schemas/RunPicture",
+                  "output": "#/components/schemas/RunPicture",
+                  "preview": "#/components/schemas/PreviewPicture",
+                  "reference": "#/components/schemas/ReferencePicture"
+                }
+              }
             },
             "type": "array",
             "maxItems": 4,

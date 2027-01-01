@@ -1,8 +1,8 @@
-import type { Change, Schema } from "./studio";
+import type { Args, Change, Schema } from "./studio";
 
 /** A file can be inspected independently of the sample that produced it. */
-export type Picture = {
-  path: string;
+export type PictureSource = NonNullable<Args<"send">["pictures"]>[number];
+export type Picture = PictureSource & {
   label: string;
   change?: string;
   run?: string;
@@ -13,10 +13,17 @@ export type Picture = {
   outputId?: string;
   workspace?: string;
   seed?: string;
-  reference?: boolean;
-  late?: boolean;
   inputs?: Record<string, string>;
 };
+
+export function sourceOf(p: PictureSource): PictureSource {
+  const { path } = p;
+  if (p.kind === "preview") return { kind: p.kind, path, workspace: p.workspace };
+  if (p.kind === "reference") return { kind: p.kind, path, change: p.change };
+  return { kind: p.kind, path, change: p.change, run: p.run };
+}
+
+export const sourceKey = (p: PictureSource) => JSON.stringify(sourceOf(p));
 
 const filename = (path: string) => path.split("/").pop() || path;
 const image = (path: string) => /\.(png|jpe?g|webp|gif|avif)$/i.test(path);
@@ -39,6 +46,7 @@ export function changePictures(change: Change): Picture[] {
       const seeds = Object.entries(sample?.submitted_seeds ?? {});
       pictures.push({
         ...source,
+        kind: "output",
         path: output.path,
         label: filename(output.path),
         sample: sample ? String(sample.number) : output.sample,
@@ -47,17 +55,17 @@ export function changePictures(change: Change): Picture[] {
       });
     }
     for (const path of run.late_files ?? []) {
-      if (image(path)) pictures.push({ ...source, late: true, path, label: filename(path) + " · unrecorded" });
+      if (image(path)) pictures.push({ ...source, kind: "late", path, label: filename(path) + " · unrecorded" });
     }
   }
   for (const companion of change.companions ?? []) {
     if (companion.role === "reference_image") {
-      pictures.unshift({ change: change.id, reference: true, path: companion.path, label: filename(companion.path) + " · reference" });
+      pictures.unshift({ change: change.id, kind: "reference", path: companion.path, label: filename(companion.path) + " · reference" });
     }
   }
   return pictures;
 }
 
 export function workspacePictures(workspace: Schema["Workspace"]): Picture[] {
-  return (workspace.previews ?? []).map(path => ({ path, label: filename(path), workspace: workspace.id }));
+  return (workspace.previews ?? []).map(path => ({ kind: "preview", path, label: filename(path), workspace: workspace.id }));
 }

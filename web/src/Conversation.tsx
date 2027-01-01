@@ -16,6 +16,7 @@ import { Alert, Avatar, Box, Button, Chip, IconButton, Stack, TextField, Typogra
 import { useEffect, useState } from "react";
 import { type Schema, type StudioProps, type Tab, upload, useFileUrl } from "./studio";
 
+import { sourceKey, sourceOf } from "./pictureData";
 import { usePictures } from "./Pictures";
 import { useUnsent, dispatched, swapped, refused } from "./unsent";
 import { changeLabel, draftBasis } from "./TabSidebar";
@@ -64,7 +65,7 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
   // While a parked message exists, an in-flight send freezes the composer so a refusal can return to it without merging.
   const locked = !!pending && !!failed;
   const { selected } = usePictures();
-  const included = pictures ?? selected.filter((picture) => !excluded.includes(picture.path));
+  const included = pictures ?? selected.filter((picture) => !excluded.includes(sourceKey(picture)));
   const tip = state.changes?.find((item) => item.id === tab.tip);
   const basis = draftBasis(tab, tip);
   const parent = state.changes?.find((item) => item.id === basis);
@@ -85,10 +86,10 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
   };
   // A selection removed from the drawer no longer needs an exclusion. Selecting it again includes it.
   useEffect(() => {
-    if (excluded.some((path) => !selected.some((picture) => picture.path === path)))
+    if (excluded.some((path) => !selected.some((picture) => sourceKey(picture) === path)))
       change((now) => ({
         ...now,
-        excluded: now.excluded.filter((path) => selected.some((picture) => picture.path === path)),
+        excluded: now.excluded.filter((path) => selected.some((picture) => sourceKey(picture) === path)),
       }));
   }, [excluded, selected, change]);
   const runtime = useExternalStoreRuntime({
@@ -100,19 +101,13 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
     // The staged content leaves the slot when sent. A refusal puts back only that content, or parks it beside anything newer.
     onNew: async () => {
       if (pending || blocked || uploading) return;
-      const shared = included.map(({ path, label, change, run, workspace, reference, late }) => ({
-        path, label, change, run, workspace, reference, late,
-      }));
+      const shared = included.map((picture) => ({ ...sourceOf(picture), label: picture.label }));
       const sent = change((now) => dispatched(now, shared));
       const args = {
         tab: tab.id,
         text: sent.text,
         attachments: sent.files.map((file) => file.id),
-        pictures: shared.map<Schema["PictureSource"] | string>(({ path, change, run, workspace, reference, late }) =>
-          change || workspace
-            ? { path, change, run, workspace, kind: workspace ? "preview" : reference ? "reference" : late ? "late" : "output" }
-            : path
-        ),
+        pictures: shared.map(sourceOf),
         basis: basis ?? null,
       };
       try {
@@ -308,7 +303,7 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                               change((now) =>
                                 now.pictures
                                   ? { ...now, pictures: now.pictures.filter((item) => item.path !== picture.path) }
-                                  : { ...now, excluded: [...now.excluded, picture.path] },
+                                  : { ...now, excluded: [...now.excluded, sourceKey(picture)] },
                               )
                       }
                     />

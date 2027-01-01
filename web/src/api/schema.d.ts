@@ -1644,22 +1644,6 @@ export interface components {
             /** Workspace */
             workspace?: string | null;
         };
-        /** PictureSource */
-        PictureSource: {
-            /** Path */
-            path: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "output" | "late" | "reference" | "preview";
-            /** Change */
-            change?: string | null;
-            /** Run */
-            run?: string | null;
-            /** Workspace */
-            workspace?: string | null;
-        };
         /** Predicate */
         Predicate: {
             /**
@@ -1692,6 +1676,18 @@ export interface components {
             draft_id?: string | null;
             /** Revision */
             revision?: number | null;
+        };
+        /** PreviewPicture */
+        PreviewPicture: {
+            /** Path */
+            path: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "preview";
+            /** Workspace */
+            workspace: string;
         };
         /** Progress */
         Progress: {
@@ -1827,6 +1823,18 @@ export interface components {
             baseline_value?: boolean | number | string | null;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ReferencePicture */
+        ReferencePicture: {
+            /** Path */
+            path: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "reference";
+            /** Change */
+            change: string;
         };
         /** Refresh */
         Refresh: {
@@ -2051,6 +2059,20 @@ export interface components {
             /** Missing Outputs */
             missing_outputs: number;
         };
+        /** RunPicture */
+        RunPicture: {
+            /** Path */
+            path: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "late" | "output";
+            /** Change */
+            change: string;
+            /** Run */
+            run: string;
+        };
         /** RunView */
         RunView: {
             /** Id */
@@ -2235,7 +2257,7 @@ export interface components {
             /** Basis */
             basis: string | null;
             /** Pictures */
-            pictures?: (components["schemas"]["PictureSource"] | string)[];
+            pictures?: (components["schemas"]["RunPicture"] | components["schemas"]["ReferencePicture"] | components["schemas"]["PreviewPicture"])[];
             /** Text */
             text: string;
             /** Attachments */

@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderProject as render } from "./renderProject";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Workspace } from "./Workspace";
 import { ActivityContext, empty, receive } from "./activity";
 import type { Change, StudioState, Tab } from "./studio";

@@ -7,7 +7,7 @@ import LockOutlined from "@mui/icons-material/LockOutlined";
 import Refresh from "@mui/icons-material/Refresh";
 import VisibilityOutlined from "@mui/icons-material/VisibilityOutlined";
 import { PictureCompare, PictureViewer } from "./PictureViewer";
-import { changePictures, workspacePictures, type Picture } from "./pictureData";
+import { changePictures, workspacePictures, sourceKey, type Picture } from "./pictureData";
 import { fieldsOf, useFileUrl, type Act, type StudioState } from "./studio";
 import { quiet } from "./theme";
 import { PREVIEW_DELAY_MS, SELECTION_LIMIT, baseName, provenance, toggled } from "./viewer";
@@ -55,7 +55,7 @@ export function PictureProvider({ children, studio, act, busy = false }: { child
   const remove = useCallback((path: string) => setState((s) => ({ selected: s.selected.filter((p) => p.path !== path), notice: null })), []);
   const clear = useCallback(() => setState({ selected: [], notice: null }), []);
   const view = useCallback((picture: Picture, gallery: Picture[]) => {
-    const found = gallery.findIndex((p) => p.path === picture.path);
+    const found = gallery.findIndex((p) => sourceKey(p) === sourceKey(picture));
     setViewing(found < 0 ? { gallery: [picture], index: 0 } : { gallery, index: found });
   }, []);
   const compare = useCallback(() => setComparing(true), []);
@@ -127,7 +127,7 @@ function Thumb({ picture, height, missing, onMissing }: { picture: Picture; heig
 export function PictureTile({ picture, gallery, compact = false }: { picture: Picture; gallery: Picture[]; compact?: boolean }) {
   const fileUrl = useFileUrl();
   const { selected, toggle, view, lockable, lock } = usePictures();
-  const order = selected.findIndex((p) => p.path === picture.path);
+  const order = selected.findIndex((p) => sourceKey(p) === sourceKey(picture));
   const on = order >= 0;
   const [missingPath, setMissingPath] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
@@ -176,7 +176,7 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
           </Box>
         )}
       </ButtonBase>
-      {picture.reference && !on && <Typography variant="caption" sx={{ position: "absolute", top: 0, left: 0, px: 0.5, bgcolor: "background.paper", pointerEvents: "none" }}>Reference</Typography>}
+      {picture.kind === "reference" && !on && <Typography variant="caption" sx={{ position: "absolute", top: 0, left: 0, px: 0.5, bgcolor: "background.paper", pointerEvents: "none" }}>Reference</Typography>}
       <Box className="picture-actions" sx={{ position: "absolute", bottom: 2, right: 2, display: "flex", borderRadius: 1, bgcolor: "rgba(0,0,0,.7)" }}>
         {missing && <IconButton size="small" sx={{ p: 0.25 }} aria-label={`Retry loading ${identity}`} onClick={retry}><Refresh fontSize="small" /></IconButton>}
         {lockable(picture) && <IconButton size="small" sx={{ p: 0.25 }} aria-label={`Lock settings of ${identity}`} onClick={() => lock(picture)}><LockOutlined fontSize="small" /></IconButton>}
@@ -210,7 +210,7 @@ function DrawerItem({ picture, order, state }: { picture: Picture; order: number
       </Box>
       <Box sx={{display:{xs:"none",lg:"block"},width:92,px:0.5}} title={picture.path}>
         <Typography variant="caption" noWrap component="div">{picture.label}</Typography>
-        <Typography noWrap sx={quiet}>{picture.reference ? "Reference" : change?.summary || picture.workspace || picture.change}</Typography>
+        <Typography noWrap sx={quiet}>{picture.kind === "reference" ? "Reference" : change?.summary || picture.workspace || picture.change}</Typography>
       </Box>
       <Box sx={{ display: "flex", flexDirection: "column" }}>
         {missingPath === picture.path && <IconButton size="small" aria-label={`Retry loading ${identity}`} onClick={retry}><Refresh fontSize="small" /></IconButton>}

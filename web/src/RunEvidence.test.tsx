@@ -1,5 +1,6 @@
+import { renderProject as render } from "./renderProject";
 import {expect,it} from "vitest";
-import {render,screen} from "@testing-library/react";
+import {screen} from "@testing-library/react";
 import {Answers,Summaries,Usage} from "./RunEvidence";
 import type {Change} from "./studio";
 

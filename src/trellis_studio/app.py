@@ -23,7 +23,8 @@ from loam.client import Client, Refused
 from loam.reader import Reader, ReaderError
 from sse_starlette import EventSourceResponse
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.types import Receive, Scope, Send
+from starlette.types import Receive, Scope
+from starlette.types import Send as ASGISend
 
 from trellis_studio.activity import Feed, Message
 from trellis_studio.agent.runtime import AgentRuntime
@@ -35,6 +36,7 @@ from trellis_studio.api import (
     DirectoryEntry,
     RecentProject,
     ScalarFields,
+    Send,
     StudioState,
     Upload,
     field_path,
@@ -123,7 +125,7 @@ def seed_integers(args: Json) -> None:
 class RequestFaults(BaseHTTPMiddleware):
     """Pass SSE directly to the socket so its write timeout covers slow browsers."""
 
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: ASGISend) -> None:
         if scope["type"] == "http" and scope["path"] == "/api/activity":
             await self.app(scope, receive, send)
         else:
@@ -350,6 +352,10 @@ def create_app(
 
     @app.post("/api/action")
     async def act(body: Action) -> Ack:
+        if isinstance(body, Send):
+            async with mutations:
+                await opened(body.project).send(body)
+            return Ack(action=body.action, id=None, draft_id=None, revision=None)
         args = body.model_dump(mode="json", exclude_unset=True, by_alias=True)
         if body.action in ("stop", "stop_search", "stop_reply"):
             return await mutate(body.action, args)

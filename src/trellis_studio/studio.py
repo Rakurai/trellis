@@ -14,6 +14,7 @@ from trellis_studio.activity import Feed
 from trellis_studio.agent.pictures import resolve
 from trellis_studio.agent.runtime import AgentRuntime
 from trellis_studio.agent.studio_operations import StudioOperations
+from trellis_studio.api import Send
 from trellis_studio.attachments import Attachments
 from trellis_studio.bindings import lock_sample
 from trellis_studio.comfyui import STUDIO_LOCK_SECONDS, ComfyUI, studio_lock
@@ -266,6 +267,30 @@ class Studio:
             )
         return current
 
+    async def send(self, request: Send) -> None:
+        if self.tabs.damaged:
+            raise InvalidAction(self.tabs.problem or "Restore the branch index before editing.")
+        self.tabs.get(request.tab)
+        attachments = request.attachments
+        pictures = resolve(self.snapshot, request.pictures)
+        labels = {
+            f"a{i}": str(self.attachments.file(key).relative_to(self.root))
+            for i, key in enumerate(attachments, 1)
+        }
+        try:
+            resources = await self.client.equipment(self.project)
+        except (httpx.HTTPError, Refused):
+            # A saved project remains readable while Loam is offline.
+            resources = []
+        await self.thread(request.tab).send(
+            request.text,
+            attachments,
+            pictures=pictures,
+            labels=labels,
+            basis=request.basis,
+            equipment=tuple(r for r in resources if r["effect"] == "read"),
+        )
+
     async def act(self, action: str, args: Json) -> str | None:
         tab = args.get("tab") or self.tabs.active
         if self.tabs.damaged and action not in {"select", "open", "stop", "stop_search", "stop_reply"}:
@@ -378,26 +403,6 @@ class Studio:
                 ):
                     raise InvalidAction("Finish or cancel the workspace review before removing this copy.")
                 self.workspaces.remove(workspace)
-            case "send":
-                attachments = args.get("attachments", [])
-                pictures = resolve(self.snapshot, args.get("pictures", []))
-                labels = {
-                    f"a{i}": str(self.attachments.file(key).relative_to(self.root))
-                    for i, key in enumerate(attachments, 1)
-                }
-                try:
-                    resources = await self.client.equipment(self.project)
-                except (httpx.HTTPError, Refused):
-                    # A saved project remains readable while Loam is offline.
-                    resources = []
-                await self.thread(tab).send(
-                    args["text"],
-                    attachments,
-                    pictures=pictures,
-                    labels=labels,
-                    basis=args["basis"],
-                    equipment=tuple(r for r in resources if r["effect"] == "read"),
-                )
             case "stop_reply":
                 await self.thread(tab).stop(args["id"])
             case "undo_edit" if tab in self.threads and self.threads[tab].replying:

@@ -1,5 +1,6 @@
+import { renderProject as render } from "./renderProject";
 import { expect, it, vi } from "vitest";
-import { act as flush, fireEvent, render, screen, within } from "@testing-library/react";
+import { act as flush, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExplorationCard, Experiments } from "./Experiments";
 import { type Schema, type Change, type Json, type StudioState, type Tab, type Upload, upload } from "./studio";

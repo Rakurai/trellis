@@ -2,7 +2,14 @@ import { useSyncExternalStore } from "react";
 
 /** The message, uploads and drawer exclusions staged for exactly one project and branch. */
 type Attachment = { id: string; name: string };
-type PictureRef = import("./pictureData").Picture;
+type PictureRef = import("./pictureData").PictureSource & { label: string };
+function pictureRef(p: unknown): p is PictureRef {
+  if (!p || typeof p !== "object" || !("kind" in p) ||
+      !("path" in p) || typeof p.path !== "string" || !("label" in p) || typeof p.label !== "string") return false;
+  if (p.kind === "preview") return "workspace" in p && typeof p.workspace === "string";
+  if (!("change" in p) || typeof p.change !== "string") return false;
+  return p.kind === "reference" || ((p.kind === "output" || p.kind === "late") && "run" in p && typeof p.run === "string");
+}
 type Staged = { pictures?: PictureRef[]; text: string; files: Attachment[]; excluded: string[] };
 /** `failed` is the one parked message. While `blocked`, newer content sits in the composer and sending waits for the operator to choose. */
 type Unsent = Staged & { uploading?: boolean; failed?: Staged; blocked?: boolean; pending?: Staged; page?: string };
@@ -43,15 +50,7 @@ function staged(value: unknown): Staged | undefined {
       : [];
   const pictures =
     "pictures" in value && Array.isArray(value.pictures)
-      ? value.pictures.filter(
-          (p: unknown): p is PictureRef =>
-            !!p &&
-            typeof p === "object" &&
-            "path" in p &&
-            typeof p.path === "string" &&
-            "label" in p &&
-            typeof p.label === "string",
-        )
+      ? value.pictures.filter(pictureRef)
       : undefined;
   return { text: value.text, files: value.files.filter(attachment), excluded, pictures };
 }

@@ -30,7 +30,10 @@ export type StudioProps = {
 export const FileProject = createContext<string | undefined>(undefined);
 export function useFileUrl() {
   const project = useContext(FileProject);
-  return (path: string) => "/api/file?" + new URLSearchParams(project ? { path, project } : { path });
+  return (path: string) => {
+    if (!project) throw new Error("Open a project before viewing its files.");
+    return "/api/file?" + new URLSearchParams({ path, project });
+  };
 }
 export type FieldError = Schema["FieldError"];
 export class StudioFailure extends Error {

@@ -1,5 +1,6 @@
+import { renderProject as render } from "./renderProject";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act as flush, fireEvent, render, screen, within } from "@testing-library/react";
+import { act as flush, fireEvent, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { DraftEditor, SAVE_DELAY } from "./DraftEditor";
@@ -272,7 +273,7 @@ it("shows the chosen preview as an unscored reference with its capture, and expl
   );
   expect(screen.getByRole("img", { name: "Reference preview" })).toHaveAttribute(
     "src",
-    "/api/file?path=%2Fout%2Fp.png",
+    "/api/file?path=%2Fout%2Fp.png&project=%2Fexample",
   );
   expect(screen.getByText(/never scored/)).toBeVisible();
   expect(screen.getByText("Companions: layout /cap/layout.json")).toBeVisible();

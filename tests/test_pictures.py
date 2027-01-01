@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from trellis_studio.agent.operations import OperationResult
-from trellis_studio.agent.pictures import resolve
+from trellis_studio.agent.pictures import PreviewPicture, ReferencePicture, RunPicture, resolve
 from trellis_studio.agent.prompt import render_query
 from trellis_studio.agent.runtime import AgentReply, Completed, ReplyEvent, ReplyRequest
 from trellis_studio.agent.studio_operations import StudioOperations
@@ -16,6 +16,10 @@ from trellis_studio.errors import InvalidAction
 from trellis_studio.thread import OperatorEntry, Thread
 
 PNG = b"\x89PNG\r\n\x1a\nbytes"
+
+
+def output(path: str) -> RunPicture:
+    return RunPicture(kind="output", path=path, change="c1", run="r2")
 
 
 def state() -> dict[str, Any]:
@@ -39,7 +43,16 @@ def state() -> dict[str, Any]:
 
 
 def test_only_known_images_resolve_and_each_gets_a_human_label() -> None:
-    pictures = resolve(state(), ["out/a.png", "out/late.png", "ref/sky.png", "/work/preview.png", "out/a.png"])
+    pictures = resolve(
+        state(),
+        [
+            output("out/a.png"),
+            RunPicture(kind="late", path="out/late.png", change="c1", run="r2"),
+            ReferencePicture(kind="reference", path="ref/sky.png", change="c1"),
+            PreviewPicture(kind="preview", path="/work/preview.png", workspace="w1"),
+            output("out/a.png"),
+        ],
+    )
 
     assert [p.label for p in pictures] == [
         "Warmer sky · run 2 · sample 1",
@@ -50,8 +63,8 @@ def test_only_known_images_resolve_and_each_gets_a_human_label() -> None:
     assert pictures[0].change == "c1" and pictures[0].run == "r2" and pictures[0].sample == 1
     for refused in ("project.json", ".trellis/tabs.json", "out/notes.txt", "x.png", "out/../a.png"):
         with pytest.raises(InvalidAction):
-            resolve(state(), [refused])
-    both = resolve(state(), ["out/a.png", "out/mask.png"])
+            resolve(state(), [output(refused)])
+    both = resolve(state(), [output("out/a.png"), output("out/mask.png")])
     assert both[0].label != both[1].label
 
 
@@ -87,7 +100,7 @@ def test_a_sent_picture_persists_reaches_the_agent_and_is_read_on_demand(tmp_pat
 
     async def scenario() -> None:
         first = thread()
-        picked = resolve(state(), ["out/a.png"])
+        picked = resolve(state(), [output("out/a.png")])
         await first.send("Which is warmer?", [], basis=None, pictures=picked)
         await asyncio.wait_for(asked.wait(), 3)
         await first.close()
@@ -137,10 +150,10 @@ def test_shared_preview_retains_the_selected_owner_and_role() -> None:
     image = "ref/sky.png"
     snapshot["workspaces"][0]["previews"] = [image]
     snapshot["changes"].append(dict(snapshot["changes"][0], id="c2", runs=[], summary="Cooler sky"))
-    reference = {"kind": "reference", "change": "c2", "path": image}
-    preview = {"kind": "preview", "workspace": "w1", "path": image}
+    reference = ReferencePicture(kind="reference", change="c2", path=image)
+    preview = PreviewPicture(kind="preview", workspace="w1", path=image)
     published, workspace = resolve(snapshot, [reference, preview])
     assert published.label == "Cooler sky · reference" and published.change == "c2"
     assert workspace.workspace == "w1" and workspace.kind == "preview"
     with pytest.raises(InvalidAction):
-        resolve(snapshot, [image])
+        resolve(snapshot, [output(image)])

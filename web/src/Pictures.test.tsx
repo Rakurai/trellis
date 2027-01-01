@@ -1,5 +1,6 @@
+import { renderProject as render } from "./renderProject";
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { PictureDrawer, PictureProvider, PictureTile } from "./Pictures";
 import { changePictures, type Picture } from "./pictureData";
 import { StudioFailure, type Act, type Change, type StudioState } from "./studio";
@@ -7,7 +8,7 @@ import { StudioFailure, type Act, type Change, type StudioState } from "./studio
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const gallery: Picture[] = [1, 2, 3, 4, 5].map((n) => ({
-  path: `out/${n}.png`, label: `Image ${n}`, change: "c1", run: `r${n}`, sample: "s1", seed: String(n), inputs: { cfg: n > 2 ? "8" : "7" },
+  kind: "output", path: `out/${n}.png`, label: `Image ${n}`, change: "c1", run: `r${n}`, sample: "s1", seed: String(n), inputs: { cfg: n > 2 ? "8" : "7" },
 }));
 const Tiles = () => <PictureProvider>{gallery.map((p) => <PictureTile key={p.path} picture={p} gallery={gallery} />)}<PictureDrawer /></PictureProvider>;
 const tile = (n: number) => screen.getByRole("button", { name: new RegExp("^Select Image " + n) });
@@ -59,7 +60,7 @@ it("views along the gallery without selecting and keeps the drawer after closing
   expect(within(viewer).getByRole("button",{name:"Select"})).toHaveAttribute("aria-pressed", "false");
   fireEvent.keyDown(viewer, { key: "ArrowRight" });
   expect(within(viewer).getByText(/3 of 5/)).toBeInTheDocument();
-  expect(within(viewer).getByRole("link", { name: "Save original of Image 3" })).toHaveAttribute("href", "/api/file?path=out%2F3.png");
+  expect(within(viewer).getByRole("link", { name: "Save original of Image 3" })).toHaveAttribute("href", "/api/file?path=out%2F3.png&project=%2Fexample");
   fireEvent.click(within(viewer).getByRole("button", { name: "Select" }));
   expect(screen.getByText("2 of 4 selected")).toBeInTheDocument();
   fireEvent.click(within(viewer).getByRole("button", { name: "Close view" }));
@@ -104,7 +105,7 @@ it("offers no lock without a managed sample, an action or a preview", () => {
   lockTile(undefined);
   expect(lockButton()).toBeNull();
   cleanup();
-  lockTile(vi.fn<Act>(), { path: "w/p.png", label: "p.png", workspace: "w1" });
+  lockTile(vi.fn<Act>(), { kind: "preview", path: "w/p.png", label: "p.png", workspace: "w1" });
   expect(lockButton()).toBeNull();
 });
 

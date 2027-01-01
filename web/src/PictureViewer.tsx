@@ -9,7 +9,7 @@ import ZoomIn from "@mui/icons-material/ZoomIn";
 import ZoomOut from "@mui/icons-material/ZoomOut";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { usePictures } from "./Pictures";
-import type { Picture } from "./pictureData";
+import { sourceKey, type Picture } from "./pictureData";
 import { useFileUrl } from "./studio";
 import { mono, quiet } from "./theme";
 import { baseName, canLink, carriedTransform, inputDifferences, provenance, type Size, type Transform } from "./viewer";
@@ -72,7 +72,7 @@ function Viewing({ picture, gallery, index, onIndex, onClose }: { picture: Pictu
   const [size, setSize] = useState<Size>();
   const [missing, setMissing] = useState<string | null>(null);
   const isMissing = missing === picture.path;
-  const on = selected.some((s) => s.path === picture.path);
+  const on = selected.some((s) => sourceKey(s) === sourceKey(picture));
 
   const loaded = (next: Size) => {
     const carry = carriedTransform(previous.current, next, transform.current);

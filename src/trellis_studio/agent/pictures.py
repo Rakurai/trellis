@@ -5,13 +5,38 @@ refused, and nothing here reads file content: the agent fetches an image on dema
 
 import mimetypes
 from pathlib import PurePath
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from trellis_studio.errors import InvalidAction
 
 _TITLE = 40
+
+
+class _Source(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    path: str
+
+
+class RunPicture(_Source):
+    kind: Literal["output", "late"]
+    change: str
+    run: str
+
+
+class ReferencePicture(_Source):
+    kind: Literal["reference"]
+    change: str
+
+
+class PreviewPicture(_Source):
+    kind: Literal["preview"]
+    workspace: str
+
+
+PictureSource = Annotated[RunPicture | ReferencePicture | PreviewPicture, Field(discriminator="kind")]
 
 
 class Picture(BaseModel):
@@ -26,6 +51,15 @@ class Picture(BaseModel):
     run: str | None = None
     sample: int | None = None
     workspace: str | None = None
+
+    def matches(self, source: PictureSource) -> bool:
+        if self.path != source.path or self.kind != source.kind:
+            return False
+        if isinstance(source, PreviewPicture):
+            return self.workspace == source.workspace
+        if isinstance(source, ReferencePicture):
+            return self.change == source.change
+        return self.change == source.change and self.run == source.run
 
 
 def _is_image(path: str) -> bool:
@@ -91,26 +125,17 @@ def _known(state: dict[str, Any]) -> dict[str, list[Picture]]:
     return found
 
 
-def resolve(state: dict[str, Any], paths: list[str | dict[str, Any]]) -> list[Picture]:
-    """The pictures for `paths` in order, each once, labelled uniquely within the message."""
-    if not paths:
+def resolve(state: dict[str, Any], sources: list[PictureSource]) -> list[Picture]:
+    """Recover labels from the exact selected owner and role, without trusting the browser for evidence."""
+    if not sources:
         return []
     known = _known(state)
     pictures: list[Picture] = []
-    for source in paths:
-        path = source if isinstance(source, str) else source["path"]
-        matches = known.get(path, [])
-        if isinstance(source, dict):
-            matches = [
-                p
-                for p in matches
-                if (p.kind, p.change, p.run, p.workspace)
-                == (source["kind"], source.get("change"), source.get("run"), source.get("workspace"))
-            ]
+    for source in dict.fromkeys(sources):
+        matches = [p for p in known.get(source.path, []) if p.matches(source)]
         if len(matches) != 1:
             raise InvalidAction("Choose the picture again from this project's results, reference images or previews.")
-        if matches[0] not in pictures:
-            pictures.append(matches[0])
+        pictures.append(matches[0])
     seen = {p.label for p in pictures}
     if len(seen) == len(pictures):
         return pictures

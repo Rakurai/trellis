@@ -168,6 +168,33 @@ def test_send_defaults_to_no_attachments(browser: TestClient, monkeypatch: pytes
     send.assert_awaited_once_with("Hello", [], basis=None, pictures=[], labels={}, equipment=())
 
 
+def test_send_checks_the_selected_run_and_role(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from project_support import run_with_sample, write
+
+    workflow(tmp_path, "B")
+    run_with_sample(tmp_path, "B")
+    run = tmp_path / "changes/B/runs/r1/run.json"
+    image = "comfy/output/Loam/managed/scope/file.png"
+    record = json.loads(run.read_text())
+    record["outputs"] = [{"id": "f1", "sample": "s1", "path": image, "media_type": "image/png"}]
+    write(run, record)
+    monkeypatch.setattr(Client, "equipment", AsyncMock(return_value=[]))
+    send = AsyncMock()
+    monkeypatch.setattr(Thread, "send", send)
+    state = browser.get("/api/state").json()
+    payload = dict(action="send", project=state["project"]["path"], tab=state["active"], text="Look", basis="B")
+    picture = dict(kind="output", path=image, change="B", run="r1")
+    for invalid in (image, {"path": image}, {**picture, "run": "r2"}, {**picture, "kind": "late"}):
+        assert browser.post("/api/action", json={**payload, "pictures": [invalid]}).status_code == 422
+    assert browser.post("/api/action", json={**payload, "pictures": [picture]}).is_success
+    send.assert_awaited_once()
+    assert send.await_args
+    (selected,) = send.await_args.kwargs["pictures"]
+    assert (selected.run, selected.change, selected.kind, selected.path) == ("r1", "B", "output", image)
+
+
 def test_message_attachment_label_reads_uploaded_bytes_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from base64 import b64decode
     from collections.abc import AsyncIterator
@@ -520,7 +547,7 @@ def test_publish_an_earlier_preview_after_a_different_save(
 def test_exploration_preserves_the_decided_basis_and_single_followup_offline(
     browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision: str, basis: str
 ) -> None:
-    from project_support import AT
+    from project_support import AT, run_with_sample, write
     from trellis_studio.searches import Searches
 
     workflow(tmp_path, "B")
@@ -537,6 +564,30 @@ def test_exploration_preserves_the_decided_basis_and_single_followup_offline(
     send("explore", mandate=mandate)
     for parent, child in zip("BCD", "CDE", strict=True):
         workflow(tmp_path, child, parent)
+    # The middle try has a retained input and a result in the shared tree.
+    record = tmp_path / "changes/D/change.json"
+    candidate = json.loads(record.read_text())
+    source_path = "comfy/input/photo.png"
+    image = "comfy/output/Loam/managed/scope/8_00001_.png"
+    for path in (source_path, image):
+        (tmp_path / path).parent.mkdir(parents=True)
+        (tmp_path / path).write_bytes(path.encode())
+    candidate["submission"]["inputs"] = {"image": {"location": "project", "path": source_path}}
+    write(record, candidate)
+    run_with_sample(tmp_path, "D")
+    run = tmp_path / "changes/D/runs/r1/run.json"
+    result = json.loads(run.read_text())
+    result["outputs"] = [{"id": "f1", "sample": "s1", "path": image, "media_type": "image/png"}]
+    write(run, result)
+
+    # Close the original before relocating the project so an old absolute path cannot work.
+    assert browser.post("/api/action", json={"action": "close_project", "project": project}).is_success
+    moved = tmp_path / "moved"
+    moved.mkdir()
+    for folder in ("changes", "comfy", ".trellis", "project.json"):
+        (tmp_path / folder).rename(moved / folder)
+    project = str(moved)
+    assert browser.post("/api/action", json={"action": "open_project", "path": project}).is_success
     attempts = [{"number": n, "started_at": AT, "change": c} for n, c in enumerate("CDE", 1)]
     attempts.append(
         {
@@ -558,13 +609,19 @@ def test_exploration_preserves_the_decided_basis_and_single_followup_offline(
         send(decision, id="search", **({"change": "D"} if decision == "adopt" else {}))
     send("draft", kind="instruction")
     draft = browser.get("/api/state").json()["tabs"][0]["draft"]
-    assert draft["parent"] == basis and draft["inputs"]["image"]["path"] == f"/{basis}/photo.png"
+    assert draft["parent"] == basis
+    if decision == "adopt":
+        assert draft["inputs"] == {"image": {"location": "project", "path": source_path}}
+        for path in (source_path, image):
+            assert browser.get("/api/file", params={"path": path, "project": project}).content == path.encode()
+    else:
+        assert draft["inputs"]["image"]["path"] == "/B/photo.png"
     draft["source"]["instruction"] = "Follow up"
     send("save", draft=draft)
     draft["revision"] += 1
     monkeypatch.setattr(Client, "change", AsyncMock(return_value={"id": "F"}))
     send("submit", draft=draft)
-    workflow(tmp_path, "F", basis)
+    workflow(moved, "F", basis)
     browser.get("/api/state").raise_for_status()
     send("open", tip=basis, **{"from": tab})
     cold = reopen(browser, project)
@@ -831,6 +888,7 @@ def test_inputs_are_published_once_and_shared_with_the_native_picker(browser: Te
     available = browser.get("/api/uploads", params=project).json()
     assert {file["path"] for file in available} == {"comfy/input/sky.png", upload["path"]}
     assert browser.get("/api/file", params={**project, "path": "comfy/input/sky.png"}).content == b"native"
+    assert browser.get("/api/file", params={"path": upload["path"]}).status_code == 422
     assert browser.get("/api/file", params={"project": "/other", "path": upload["path"]}).status_code == 422
     assert not browser.get("/api/file", params={**project, "path": "comfy/input/escape.png"}).is_success
 

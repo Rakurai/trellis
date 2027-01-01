@@ -1,5 +1,6 @@
+import { renderProject as render } from "./renderProject";
 import { expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { EvidenceCard } from "./EvidenceCard";
 import type { Change, StudioState, Tab } from "./studio";
 
@@ -128,7 +129,7 @@ it("keeps a retired copy's file and previews reachable from the published change
   detail();
   expect(screen.getByRole("link", { name: "Download retired workflow" })).toHaveAttribute(
     "href",
-    "/api/file?path=%2Fwf%2FTrellis%2Fw1.json",
+    "/api/file?path=%2Fwf%2FTrellis%2Fw1.json&project=%2Fexample",
   );
   expect(screen.getByText(/Later saves in the retired copy have no effect/)).toBeVisible();
   expect(screen.getByRole("button", { name: /Select one.png/ })).toBeVisible();

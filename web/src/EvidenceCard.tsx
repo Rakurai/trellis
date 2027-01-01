@@ -537,7 +537,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
         >
           <Box sx={{ minWidth: 0 }}>
             {files}
-            {pictures.some((p) => p.reference) && (
+            {pictures.some((p) => p.kind === "reference") && (
               <Typography sx={quiet}>Reference preview excluded from scoring</Typography>
             )}
           </Box>

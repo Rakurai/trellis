@@ -1,5 +1,6 @@
+import { renderProject as render } from "./renderProject";
 import { expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExplorationCard } from "./Experiments";
 import type { Change, Schema, StudioState, Tab } from "./studio";

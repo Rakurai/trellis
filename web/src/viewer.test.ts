@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { Picture } from "./pictureData";
 import { canLink, carriedTransform, inputDifferences, toggled } from "./viewer";
 
-const pic = (n: number, extra: Partial<Picture> = {}): Picture => ({ path: `out/${n}.png`, label: `Image ${n}`, ...extra });
+const pic = (n: number, extra: Pick<Picture, "inputs"> = {}): Picture => ({ kind: "preview", workspace: "w", path: `out/${n}.png`, label: `Image ${n}`, ...extra });
 const t = { scale: 2, positionX: -10, positionY: 5 };
 
 it("refuses a fifth selection without replacing or reordering the four chosen", () => {
@@ -33,4 +33,12 @@ it("lists only inputs that differ, treating an unrecorded value as different", (
     pic(3, { inputs: { "3.steps": "20" } }),
   ]);
   expect(diff).toEqual([{ key: "3.cfg", values: ["7", "8", undefined] }]);
+});
+
+it("uses the selected owner when a preview also serves as a published reference", () => {
+  const preview = pic(1);
+  const reference: Picture = { kind: "reference", change: "B", path: preview.path, label: "Published" };
+  const { selected } = toggled([preview, pic(2)], reference);
+  expect(selected).toEqual([reference, pic(2)]);
+  expect(toggled(selected, reference).selected).toEqual([pic(2)]);
 });

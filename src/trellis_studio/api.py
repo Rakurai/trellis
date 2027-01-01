@@ -34,6 +34,7 @@ from loam.models import (
 )
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, StrictInt, model_validator
 
+from trellis_studio.agent.pictures import PictureSource
 from trellis_studio.thread import ThreadView
 
 JsonObject = dict[str, JsonValue]
@@ -893,18 +894,10 @@ class RemoveWorkspace(OptionalTabCommand):
     workspace: str
 
 
-class PictureSource(Strict):
-    path: str
-    kind: Literal["output", "late", "reference", "preview"]
-    change: str | None = None
-    run: str | None = None
-    workspace: str | None = None
-
-
 class Send(TabCommand):
     action: Literal["send"]
     basis: str | None
-    pictures: list[PictureSource | str] = Field(default_factory=list, max_length=4)
+    pictures: list[PictureSource] = Field(default_factory=list, max_length=4)
     text: str
     attachments: list[str] = Field(default_factory=list)
 

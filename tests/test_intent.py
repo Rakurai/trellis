@@ -858,7 +858,7 @@ def test_withdrawal_replays_remaining_patch_without_binding_photos_or_submitting
 
 
 def test_selected_picture_is_only_supplied_by_explicit_request(tmp_path: Path) -> None:
-    from trellis_studio.agent.pictures import resolve
+    from trellis_studio.agent.pictures import RunPicture, resolve
 
     async def scenario() -> None:
         picture = {"path": "out.png", "sample": "s", "media_type": "image/png"}
@@ -873,7 +873,8 @@ def test_selected_picture_is_only_supplied_by_explicit_request(tmp_path: Path) -
             lambda patch, identifier, revision: drafts.agent_save(tab, patch, identifier, revision),
             lambda path: (b"image", "image/png"),
         )
-        ops.briefing({}, resolve({"changes": changes}, ["out.png"]))
+        source = RunPicture(kind="output", change="first", run="r", path="out.png")
+        ops.briefing({}, resolve({"changes": changes}, [source]))
         assert (await ops.read_attachment({"path": "p1"})).image
         assert not (await ops.edit("draft_instruction", {"text": "Frame the print"})).refused
         assert (await ops.edit("use_input", {"picture": "p1", "name": "original"})).refused

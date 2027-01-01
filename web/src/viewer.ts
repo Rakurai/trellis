@@ -1,4 +1,4 @@
-import type { Picture } from "./pictureData";
+import { sourceKey, type Picture } from "./pictureData";
 
 export const SELECTION_LIMIT = 4;
 export const PREVIEW_DELAY_MS = 300;
@@ -6,9 +6,13 @@ export const PREVIEW_DELAY_MS = 300;
 export type Size = { width: number; height: number };
 export type Transform = { scale: number; positionX: number; positionY: number };
 
-/** Add a picture to the selection, or report why it was not added; nothing is ever replaced silently. */
+/** Select one role per file. Choosing a different owner keeps this file in its existing slot. */
 export function toggled(selected: Picture[], picture: Picture): { selected: Picture[]; notice: string | null } {
-  if (selected.some((s) => s.path === picture.path)) {
+  const sameFile = selected.find((s) => s.path === picture.path);
+  if (sameFile && sourceKey(sameFile) !== sourceKey(picture)) {
+    return { selected: selected.map((p) => p === sameFile ? picture : p), notice: null };
+  }
+  if (sameFile) {
     return { selected: selected.filter((s) => s.path !== picture.path), notice: null };
   }
   if (selected.length >= SELECTION_LIMIT) {

@@ -1,5 +1,6 @@
+import { renderProject as render } from "./renderProject";
 import { beforeEach, expect, it, vi } from "vitest";
-import { act as flush, fireEvent, render, screen } from "@testing-library/react";
+import { act as flush, fireEvent, screen } from "@testing-library/react";
 
 import { Conversation } from "./Conversation";
 import type { Act, StudioState, Tab } from "./studio";
@@ -25,7 +26,8 @@ const STATE: StudioState = {
   description: {},
 };
 const tab: Tab = { id: "t1", title: "T", tip: null, pending: null, draft: null, replying: false, external: false };
-const picture = (name: string): Selected => ({ path: "/p/" + name + ".png", label: name });
+const source = (name: string) => ({ path: "/p/" + name + ".png", kind: "preview" as const, workspace: "w1" });
+const picture = (name: string): Selected => ({ ...source(name), label: name });
 const operator: Entry = {
   kind: "operator",
   id: "o1",
@@ -214,7 +216,7 @@ it("keeps uploads and picture exclusions with their own message across a swap an
       tab: "t1",
       text: "first",
       attachments: ["u1"],
-      pictures: ["/p/a.png"],
+      pictures: [source("a")],
       basis: null,
     });
     fireEvent.click(screen.getByRole("button", { name: "Restore unsent message" }));
@@ -260,7 +262,7 @@ it("sends the included pictures in order, honors a removal, and includes them ag
     tab: "t1",
     text: "compare",
     attachments: [],
-    pictures: ["/p/a.png", "/p/c.png", "/p/d.png"],
+    pictures: ["a", "c", "d"].map(source),
     basis: null,
   });
   expect(screen.getByText("b")).toBeInTheDocument();
@@ -268,7 +270,7 @@ it("sends the included pictures in order, honors a removal, and includes them ag
   await send();
   expect(act).toHaveBeenLastCalledWith(
     "send",
-    expect.objectContaining({ pictures: drawer.selected.map((p) => p.path) }),
+    expect.objectContaining({ pictures: ["a", "b", "c", "d"].map(source) }),
   );
 });
 
@@ -287,7 +289,7 @@ it("shows the pictures a sent message referenced and keeps them when the drawer 
   const sent: Entry = { ...operator, pictures: [{ path: "/gone.png", label: "Red kite", kind: "output" }] };
   drawer.selected = [picture("other")];
   render(view(vi.fn(), withEntries([sent])));
-  expect(screen.getByRole("link", { name: "Red kite" })).toHaveAttribute("href", "/api/file?path=%2Fgone.png");
+  expect(screen.getByRole("link", { name: "Red kite" })).toHaveAttribute("href", "/api/file?path=%2Fgone.png&project=%2Fexample");
 });
 
 it("keeps an unanswered decision in the chat as the reply ends, however it ends", () => {
@@ -344,7 +346,7 @@ it("refuses a second send while a failure awaits recovery and never sends two me
         refuse = reject;
       }),
   );
-  drawer.selected = [{ ...picture("a"), reference: true, change: "c2" }, picture("b")];
+  drawer.selected = [{ path: "/p/a.png", label: "a", kind: "reference", change: "c2" }, picture("b")];
   const { rerender } = render(view(act));
   fireEvent.click(screen.getByLabelText("Remove b from message"));
   type("first");
@@ -386,7 +388,7 @@ it("offers a previous page's pending message without replaying it", async () => 
   await send();
   expect(act).toHaveBeenCalledWith(
     "send",
-    expect.objectContaining({ text: "pending", attachments: ["uploaded"], pictures: ["/p/a.png"] }),
+    expect.objectContaining({ text: "pending", attachments: ["uploaded"], pictures: [source("a")] }),
   );
 });
 

@@ -1,5 +1,6 @@
+import { renderProject as render } from "./renderProject";
 import { expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { Workspaces } from "./Workspaces";
 import type { Json, StudioState, Tab } from "./studio";
 
