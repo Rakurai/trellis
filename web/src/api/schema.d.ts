@@ -1447,11 +1447,12 @@ export interface components {
             codec?: string | null;
             /** Has Audio */
             has_audio?: boolean | null;
-            /** Issue */
-            issue?: ("unsupported" | "decoder" | "corrupt" | "limit") | null;
+            issue?: components["schemas"]["MediaIssue"] | null;
             /** Reason */
             reason?: string | null;
         };
+        /** @enum {string} */
+        MediaIssue: "unsupported" | "decoder" | "corrupt" | "limit" | "busy" | "cancelled" | "unavailable";
         /** MediaSaver */
         MediaSaver: {
             /** Node */

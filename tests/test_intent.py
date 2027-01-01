@@ -963,3 +963,21 @@ def test_capture_accepts_upload_and_existing_input_without_guessing_names_or_con
         assert not client.submitted
 
     asyncio.run(scenario())
+
+
+def test_exact_approval_caps_empty_variation_without_changing_instruction_defaults(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path)
+        drafts.defaults = {"count": 4}
+        drafts.changes["basis"] = {"id": "basis", "effective_controls": {"randomness": []}}
+        assert drafts.fresh("basis", "instruction")["execution"]["count"] == 4
+        tab = drafts.tabs.open("basis", tab)
+        exact = drafts.fresh("basis", "edits")
+        assert exact["execution"]["count"] == 1
+        opened = await open_draft(drafts, tab)
+        exact["source"]["edits"] = [{"path": "n.value", "value": 2}]
+        await drafts.edit("save", tab, {"draft": {**opened, **exact, "execution": execution(4)}})
+        await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
+        assert client.submitted[0]["execution"]["count"] == 1
+
+    asyncio.run(scenario())

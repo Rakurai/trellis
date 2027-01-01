@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Draft, FieldError, StudioProps } from "./studio";
 import { fieldsOf } from "./studio";
-import { fixedRandomness } from "./DraftReview";
+import { singleDraw } from "./draws";
 
 /** Quiet time after the last keystroke before a draft is saved. */
 export const SAVE_DELAY = 700;
@@ -111,7 +111,7 @@ export function useDraftPersistence({ initial, incoming, tabId, saveDraft, block
   const update = (patch: Partial<Draft>) => {
     const next: Draft = { ...draftRef.current, ...patch };
     // Fully fixed randomness is one draw; a locked draft shows and sends that.
-    if (next.execution && fixedRandomness(next.controls) && Number(next.execution.count) !== 1)
+    if (next.execution && singleDraw(next) && Number(next.execution.count) !== 1)
       next.execution = { ...next.execution, count: 1 };
     draftRef.current = next;
     dirty.current = true;

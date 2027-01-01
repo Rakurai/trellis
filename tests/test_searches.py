@@ -78,12 +78,14 @@ def test_describe_is_read_once_and_ended_reports_are_not_reread(tmp_path: Path) 
     async def scenario() -> None:
         s = searches(tmp_path)
         await s.refresh()
+        assert s.view and {record["id"] for record in s.view["records"]} == {"e1", "e2"}
+        before = calls(tmp_path)
+        assert "describe" in before
         await s.refresh()
+        assert not {"describe", "read"}.intersection(calls(tmp_path)[len(before) :])
+        assert s.view and {record["id"] for record in s.view["records"]} == {"e1", "e2"}
 
     asyncio.run(scenario())
-    log = calls(tmp_path)
-    assert log.count("describe") == 1
-    assert log.count("read") == 2
 
 
 def test_explore_returns_the_accepted_id(tmp_path: Path) -> None:

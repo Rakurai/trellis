@@ -3,7 +3,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { PictureDrawer, PictureProvider, PictureTile } from "./Pictures";
 import { changePictures, type Picture } from "./pictureData";
-import { StudioFailure, type Act, type Change, type StudioState } from "./studio";
+import { ProjectFiles } from "./ProjectFiles";
+import { MediaView } from "./MediaView";
+import { projectUploads, inspectMedia, StudioFailure, type Act, type Change, type StudioState } from "./studio";
+
+vi.mock("./studio", async (original) => ({ ...(await original<typeof import("./studio")>()), inspectMedia: vi.fn(), projectUploads: vi.fn() }));
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -18,11 +22,13 @@ it("selects in order, refuses a fifth with an explanation and removes individual
   expect(screen.queryByRole("region", { name: "Selected pictures" })).toBeNull();
   [3, 1, 2, 4, 5].forEach((n) => fireEvent.click(tile(n)));
   const drawer = screen.getByRole("region", { name: "Selected pictures" });
-  expect(within(drawer).getAllByRole("listitem").map((li) => li.textContent?.slice(0,1))).toEqual(["1", "2", "3", "4"]);
+  const order = () => within(drawer).getAllByRole("listitem").map(li =>
+    within(li).getByRole("button", {name:/^Remove Image/}).getAttribute("aria-label")?.match(/Image \d+/)?.[0]);
+  expect(order()).toEqual(["Image 3", "Image 1", "Image 2", "Image 4"]);
   expect(within(drawer).getByText(/Four files is the limit/)).toBeInTheDocument();
   expect(tile(5)).toHaveAttribute("aria-pressed", "false");
   fireEvent.click(within(drawer).getByRole("button", { name: /^Remove Image 1/ }));
-  expect(within(drawer).getByText("3 of 4 selected")).toBeInTheDocument();
+  expect(order()).toEqual(["Image 3", "Image 2", "Image 4"]);
   fireEvent.click(within(drawer).getByRole("button", { name: "Clear" }));
   expect(screen.queryByRole("region", { name: "Selected pictures" })).toBeNull();
 });
@@ -206,4 +212,43 @@ it("requests only posters before activation and compares a mixed selection with 
     expect(region.getByText("Preview unavailable")).toBeInTheDocument();
     expect(region.getByRole("link", { name: "Save original" })).toHaveAttribute("href", expect.stringContaining("download=true"));
   }
+});
+
+it("retries a busy decoder on the same movie and retains sound for playback", async () => {
+  const clip: Picture = {kind:"output",change:"C",run:"R",label:"Lake",path:"lake.mp4"};
+  const media = {kind:"video",media_type:"video/mp4"};
+  vi.mocked(inspectMedia).mockResolvedValueOnce({...media,issue:"busy",reason:"Capacity exhausted"})
+    .mockResolvedValueOnce({...media,duration_seconds:3,has_audio:true});
+  render(<MediaView active picture={clip}>{null}</MediaView>);
+  expect(await screen.findByText("Capacity exhausted")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Retry preview"}));
+  expect(await screen.findByLabelText("Lake",{selector:"video"})).toHaveAttribute("controls");
+  expect(screen.getByText(/3.00 s.*Sound/)).toBeVisible();
+});
+
+it("keeps a sound movie playable and downloadable in the picker without assigning it", async () => {
+  const choose = vi.fn();
+  const path = "comfy/input/waves.mp4";
+  vi.mocked(projectUploads).mockResolvedValue([{name:"Waves",id:path,path,size:16,media_type:"video/mp4",
+    media:{kind:"video",media_type:"video/mp4",has_audio:true}}]);
+  render(<ProjectFiles project="/example" kind="video" choose={choose} disabled={false} />);
+  fireEvent.click(screen.getByRole("button",{name:"Project files"}));
+  const pick = await screen.findByRole("button",{name:/Waves/});
+  expect(pick).toHaveAttribute("aria-disabled","true");
+  expect(pick).toHaveTextContent(/cannot preserve sound/);
+  const download = screen.getByRole<HTMLAnchorElement>("link",{name:"Save original"});
+  expect(download).toHaveAttribute("download");
+  const query = new URL(download.href).searchParams;
+  expect(query.get("path")).toBe(path);
+  expect(query.get("project")).toBe("/example");
+  expect(query.get("download")).toBe("true");
+  expect(screen.queryByLabelText("Waves",{selector:"video"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"View movie"}));
+  const player = screen.getByLabelText<HTMLVideoElement>("Waves",{selector:"video"});
+  expect(player).toHaveAttribute("controls");
+  const playback = new URL(player.src).searchParams;
+  expect(playback.get("path")).toBe(path);
+  expect(playback.get("project")).toBe("/example");
+  expect(playback.has("download")).toBe(false);
+  expect(choose).not.toHaveBeenCalled();
 });

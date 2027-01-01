@@ -92,6 +92,22 @@ def protect(inherited: Json, proposed: Json) -> None:
                 )
 
 
+def _normalize_draw_count(draft: Json) -> Json:
+    """Match ComfyUI execution for reviewed or locked graphs. A new instruction may introduce seeds."""
+    run = draft.get("execution")
+    controls = draft.get("controls") or {}
+    rows = controls.get("randomness")
+    frozen = controls.get("frozen")
+    if not isinstance(frozen, list):
+        frozen = []
+    known = draft["source"]["kind"] in ("candidate", "edits") or draft.get("lock")
+    if run and isinstance(rows, list) and (rows or known) and all(
+        row.get("policy") == "fixed" or row.get("path") in frozen for row in rows
+    ):
+        return {**draft, "execution": {**run, "count": 1}}
+    return draft
+
+
 def wire_controls(controls: Json) -> Json:
     """Controls for the service: decimal-string seed starts become integers the browser cannot hold exactly."""
     rows = controls.get("randomness")
@@ -217,11 +233,8 @@ class Drafts:
         if (base.get("interrupted") or base.get("outcome") in ("stopped", "failed")) and kind != "fix":
             base = self.changes.get(base.get("parent") or "", {})
         controls = base.get("effective_controls", {})
-        rows = controls.get("randomness")
         count = int(self.defaults.get("count") or self.defaults.get("samples") or 1)
-        if rows and all(row.get("policy") == "fixed" for row in rows):
-            count = 1
-        return dict(
+        draft = dict(
             parent=base.get("id"),
             references=[],
             context="",
@@ -236,10 +249,11 @@ class Drafts:
             },
             source={"kind": "edits", "edits": []} if kind == "edits" else {"kind": "instruction", "instruction": ""},
         )
+        return _normalize_draw_count(draft)
 
     @staticmethod
     def _stamp(draft: Json, draft_id: str | None = None, revision: int = 1) -> Json:
-        return {**draft, "draft_id": draft_id or str(uuid.uuid4()), "revision": revision}
+        return {**_normalize_draw_count(draft), "draft_id": draft_id or str(uuid.uuid4()), "revision": revision}
 
     def _guard(self, tab: str, draft: Json, prior: Json | None = None) -> None:
         """Refuse a draft whose rubric drops or redefines what its basis passes on.
@@ -378,7 +392,7 @@ class Drafts:
         except InvalidAction:
             await self.release(draft)
             raise
-        self.tabs.draft(tab, {**draft, "revision": prior["revision"] + 1})
+        self.tabs.draft(tab, self._stamp(draft, prior["draft_id"], prior["revision"] + 1))
         await self.release(prior)
 
     def _workspace(self, identifier: str) -> Json:
@@ -519,7 +533,8 @@ class Drafts:
         if current["source"].get("kind") == "candidate" and scoring != "original":
             message = "A publication runs fresh, scored by its original rubric."
             raise Refused([{"field": "execution", "message": message}])
-        request = {key: current[key] for key in REQUEST}
+        approved = _normalize_draw_count(current)
+        request = {key: approved[key] for key in REQUEST}
         if isinstance(request["controls"], dict):
             request["controls"] = wire_controls(request["controls"])
         self.approving.add(tab)

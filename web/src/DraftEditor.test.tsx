@@ -228,8 +228,12 @@ it("refuses to publish a candidate without a fresh execution scored by the revie
   const second = setup(candidate(null));
   expect(approve()).toBeDisabled();
   second.unmount();
-  setup(candidate({ count: 1, inputs: {}, scoring: "original" }));
+  setup(candidate({ count: 4, inputs: {}, scoring: "original" }));
   expect(approve()).toBeEnabled();
+  const review = screen.getByLabelText<HTMLDetailsElement>("Review before approval");
+  review.open = true;
+  fireEvent(review, new Event("toggle"));
+  expect(review).toHaveTextContent("render 1 sample");
 });
 
 it("lets the workspace settle a debounced save before leaving, and reports failure while keeping the edit", async () => {
@@ -735,7 +739,7 @@ it("keeps inherited clip bindings singular and replaces the render override inde
   const build = {location:"project", path:"comfy/input/source.mp4"};
   const previous = {location:"project", path:"comfy/input/old.mp4"};
   const picture: Picture = {
-    kind:"output", path:"comfy/output/new.mp4", media_type:"video/mp4", label:"New clip", change:"c1", run:"r1",
+    kind:"output", path:"comfy/output/new.mp4", media_type:"video/mp4", label:"New clip", facts:{kind:"video",media_type:"video/mp4",has_audio:false}, change:"c1", run:"r1",
   };
   const { saveDraft } = setup(draftOf({
     source:{kind:"edits", edits:[]},
@@ -757,4 +761,10 @@ it("keeps inherited clip bindings singular and replaces the render override inde
 it("shows inherited movie saves even with no file loader", () => {
   setup(draftOf({source:{kind:"edits", edits:[]}, controls:{slots:[], savers:[{node:"8", kind:"video", minimum:1}]}}));
   expect(screen.getByText("node 8 · movie · at least 1")).toBeInTheDocument();
+});
+
+it("shows one draw for an exact workflow without seeds even when the draft requested four", () => {
+  setup(draftOf({source:{kind:"edits", edits:[]}, controls:{randomness:[], slots:[], savers:[{node:"8",kind:"video",minimum:1}]},
+    execution:{count:4, inputs:{}, scoring:"original"}}));
+  expect(screen.getByRole("button", {name:"Approve & run 1 sample"})).toBeVisible();
 });

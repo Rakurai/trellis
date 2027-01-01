@@ -18,6 +18,8 @@ from pathlib import Path
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         queued = [1] if Path("queued").exists() else []
+        if self.path == "/queue" and queued:
+            Path("still_queued" if Path("queue_seen").exists() else "queue_seen").touch()
         body = {"system": {"argv": sys.argv}, "queue_running": queued, "queue_pending": []}
         self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(body).encode())
     def log_message(self, *args): pass
@@ -65,11 +67,11 @@ def test_comfyui_outlives_studio_only_while_it_has_work(tmp_path: Path, install:
         assert comfyui.project_settings(root, {"comfyui_url": url})["comfyui_url"] == url
         assert comfyui.project_settings(tmp_path / "other", {"comfyui_url": url})["comfyui_url"] != url
         (install / "queued").touch()
-        time.sleep(0.5)
-        assert keeper.is_alive()
-    time.sleep(0.5)
-    assert comfyui.serves(url, root)
-    (install / "queued").unlink()
+    try:
+        until((install / "still_queued").exists)
+        assert comfyui.serves(url, root)
+    finally:
+        (install / "queued").unlink()
     keeper.join(15)
     assert not keeper.is_alive()
     assert not comfyui.serves(url, root)

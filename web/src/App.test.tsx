@@ -70,17 +70,18 @@ it("hides the previous ID after a switch between acceptance and failed refresh",
 it("issues Stop while an ordered save is still outstanding offline",async()=>{
   let saved!: (r: Response)=>void;
   const saving=new Promise<Response>(resolve=>{saved=resolve;});
-  const fetcher=vi.fn()
-    .mockResolvedValueOnce(reply(state("a")))
-    .mockReturnValueOnce(saving)
-    .mockResolvedValueOnce(reply({action:"stop",id:null}))
-    .mockResolvedValueOnce(reply(state("a")));
-  vi.stubGlobal("fetch",fetcher);
+  const requests: unknown[] = [];
+  vi.stubGlobal("fetch",async (request: Request) => {
+    if (request.method === "GET") return reply(state("a"));
+    const body = await request.json();
+    requests.push(body);
+    return body.action === "save" ? saving : reply({action:body.action,id:null});
+  });
   open();
   fireEvent.click(await screen.findByText("Save"));
+  await waitFor(()=>expect(requests).toContainEqual(expect.objectContaining({action:"save"})));
   fireEvent.click(screen.getByText("Stop"));
-  await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(4));
-  expect(await fetcher.mock.calls[2]?.[0].json()).toMatchObject({action:"stop",project:"a",id:"job"});
+  await waitFor(()=>expect(requests).toContainEqual(expect.objectContaining({action:"stop",project:"a",id:"job"})));
   saved(reply({action:"save",draft_id:"d",revision:2}));
 });
 

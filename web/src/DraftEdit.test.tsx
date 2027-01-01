@@ -207,6 +207,8 @@ it("retries an unavailable field read only on request", async () => {
   vi.mocked(getScalars).mockRejectedValueOnce(new Error("Loam is not running."));
   setup(draftOf());
   await openFields();
+  await flush(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+  expect(getScalars).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/Loam is not running/)).toBeInTheDocument();
   fireEvent.click(within(screen.getByRole("region", { name: "Exact values" })).getByRole("button", { name: "Retry" }));
   await tick();
@@ -302,6 +304,7 @@ it("reviews basis, changes, samples, scoring, invalid fields and evaluation warn
   setup(
     draftOf({
       source: { kind: "edits", edits: [{ op: "remove", path: "/1" }] },
+      controls: { randomness: [{ path: "/3/inputs/seed", policy: "random", start: 0 }] },
       execution: { count: 3, inputs: {}, scoring: "original" },
     }),
     { state },

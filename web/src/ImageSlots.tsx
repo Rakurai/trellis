@@ -1,3 +1,4 @@
+import { checkAssignment } from "./media";
 import { ImportInput } from "./ImportInput";
 import { useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -82,11 +83,12 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
       if (!(file instanceof File)) {
         if (!project) throw new Error("Open a project first.");
         const facts = await inspectMedia(project, file.path);
-        if (facts.issue || facts.kind !== kind) throw new Error(facts.reason ?? `${name} needs ${kind === "video" ? "a movie" : "an image"}.`);
+        checkAssignment(facts);
+        if (facts.kind !== kind) throw new Error(facts.reason ?? `${name} needs ${kind === "video" ? "a movie" : "an image"}.`);
         return file;
       }
       const stored = await upload(file, project);
-      if (stored.media?.issue) throw new Error(stored.media.reason ?? "Cannot verify this file.");
+      checkAssignment(stored.media);
       if (stored.media ? stored.media.kind !== kind : !stored.media_type.startsWith(`${kind}/`))
         throw new Error(`${name} needs ${kind === "video" ? "a movie" : "an image"}, not ${stored.media_type}.`);
       return {path: stored.path, from: undefined};

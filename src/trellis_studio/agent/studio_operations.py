@@ -667,6 +667,8 @@ class StudioOperations:
                     facts = await self._media.inspect(file)
                     if facts.issue or facts.kind not in {"video", "image"} or (expected and facts.kind != expected):
                         raise ValueError(facts.reason or f"Choose a compatible {expected} file.")
+                    if facts.kind == "video" and facts.has_audio:
+                        raise ValueError("Choose a silent video. Workflow inputs cannot preserve sound.")
                     if draft != self._snapshot()["agent_draft"]:
                         return refused(Refusal.REFUSED, "Stale: the draft changed.")
             changed = warning = None

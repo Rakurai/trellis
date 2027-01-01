@@ -8,6 +8,8 @@ from loam.adapter import MediaFacts, MediaFrame, MediaInspector, load
 from loam.client import Refused
 from PIL import Image
 
+TRANSIENT_ISSUES = {"busy", "cancelled", "unavailable"}
+
 
 def verified_still(path: Path, *, complete: bool) -> bool:
     """Only an identified image may cross the movie limit. Decode the complete still before publication."""
@@ -88,6 +90,8 @@ class Media:
                 return self._facts[key]
             inspector = await self._get()
             facts = await inspector.inspect_media(path) if inspector else await asyncio.to_thread(_fallback, path)
+            if facts.issue in TRANSIENT_ISSUES:
+                return facts
             if len(self._facts) >= 256:
                 del self._facts[next(iter(self._facts))]
             self._facts[key] = facts

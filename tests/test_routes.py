@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -426,14 +427,6 @@ def test_agent_edit_is_labeled_after_undo_and_never_submits(tmp_path: Path, monk
     monkeypatch.setattr(Client, "equipment", AsyncMock(return_value=[]))
     submit = AsyncMock()
     monkeypatch.setattr(Client, "change", submit)
-    finished = threading.Event()
-    finish = Thread._finish
-
-    async def signal(thread: Thread, end: Any) -> None:
-        await finish(thread, end)
-        finished.set()
-
-    monkeypatch.setattr(Thread, "_finish", signal)
     app = create_app(home=tmp_path, project_path=tmp_path, agent=Agent(), settings=Settings(clo=""))
     with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 14567)) as client:
         state = client.get("/api/state").json()
@@ -441,8 +434,9 @@ def test_agent_edit_is_labeled_after_undo_and_never_submits(tmp_path: Path, monk
         payload = {**context, "action": "send", "text": "Try four samples", "basis": None}
         assert not client.post("/api/action", json={**payload, "pictures": ["project.json"]}).is_success
         assert client.post("/api/action", json=payload).is_success
-        assert finished.wait(3)
-        tab = client.get("/api/state").json()["tabs"][0]
+        deadline = time.monotonic() + 3
+        while (tab := client.get("/api/state").json()["tabs"][0])["replying"]:
+            assert time.monotonic() < deadline, "Agent did not finish"
         undo = tab["undo"]
         assert undo["reply_id"] == tab["thread"]["entries"][-1]["id"]
         assert tab["draft"]["execution"]["count"] == 4
@@ -1017,3 +1011,37 @@ def test_large_still_stream_shares_original_but_rejects_disguised_movie_and_brok
     assert result.is_success, result.text
     assert (tmp_path / "comfy/input/sky.webp").read_bytes() == webp.getvalue()
     assert not list(tmp_path.glob(".upload-*"))
+
+
+def test_busy_inspection_recovers_without_changing_the_file(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from loam.adapter import MediaFacts, MediaFrame
+
+    class Decoder:
+        busy = True
+
+        async def inspect_media(self, path: Path) -> MediaFacts:
+            if self.busy:
+                return MediaFacts("unknown", "application/octet-stream", issue="busy", reason="Decoder busy")
+            return MediaFacts("video", "video/mp4", duration_seconds=3)
+
+        async def media_frame(self, path: Path, time_seconds: float) -> MediaFrame:
+            return MediaFrame(b"poster", "image/jpeg", 0, 0, "1/12")
+
+    decoder = Decoder()
+    monkeypatch.setattr("trellis_studio.media.load", lambda _: decoder)
+    source = {"project": str(tmp_path), "path": "comfy/input/clip.mp4"}
+    target = tmp_path / source["path"]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"clip")
+    assert browser.get("/api/media", params=source).json()["issue"] == "busy"
+    project = {"project": str(tmp_path)}
+    files = {"file": ("take.dat", b"take")}
+    assert browser.post("/api/upload", data=project, files=files).status_code == 503
+    assert not list(tmp_path.rglob("take.dat*"))
+    decoder.busy = False
+    uploaded = browser.post("/api/upload", data=project, files=files).json()
+    assert uploaded["path"] == "comfy/input/take.dat.mp4"
+    assert browser.get("/api/media", params=source).json()["duration_seconds"] == 3
+    assert browser.get("/api/file", params=source).headers["content-type"] == "video/mp4"

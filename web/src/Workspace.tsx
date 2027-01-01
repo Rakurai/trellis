@@ -1,3 +1,4 @@
+import { checkAssignment } from "./media";
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 import { ProjectFiles } from "./ProjectFiles";
 import { inputName, withPaths } from "./EditFields";
@@ -803,7 +804,9 @@ function FirstChange({
     setUploading(true);
     setError("");
     try {
-      setAttached(await storeFile(file, project));
+      const stored = await storeFile(file, project);
+      checkAssignment(stored.media);
+      setAttached(stored);
     } catch (e) {
       setError(errorText(e));
     } finally {

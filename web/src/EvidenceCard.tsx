@@ -19,6 +19,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useState, type MouseEvent, type ReactNode } from "react";
+import { fixedRandomness } from "./draws";
 import { belongs, reading, stale, useFeed } from "./activity";
 import { AddEvaluations } from "./AddEvaluations";
 import { Comparison } from "./Comparison";
@@ -192,9 +193,9 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
   // Editable copies retired when this change was published stay reachable here, apart from the immutable capture.
   const retired = state.workspaces.filter((item) => item.published === change.id);
   // Only a completed workflow has authoritative controls. A new draft can still introduce seeds.
-  const { randomness, frozen } = change.effective_controls ?? {};
+  const controls = change.effective_controls;
   const single = change.adapter.name === "comfy-opt" &&
-    (randomness ?? []).every(({ policy, path }) => policy === "fixed" || (Array.isArray(frozen) && frozen.includes(path)));
+    (controls?.randomness == null || fixedRandomness(controls, true));
   const parsed = single ? 1 : Number(count);
   const validCount = Number.isInteger(parsed) && parsed > 0;
 

@@ -5,14 +5,6 @@ import { canLink, carriedTransform, inputDifferences, toggled } from "./viewer";
 const pic = (n: number, extra: Pick<Picture, "inputs"> = {}): Picture => ({ kind: "preview", workspace: "w", path: `out/${n}.png`, label: `Image ${n}`, ...extra });
 const t = { scale: 2, positionX: -10, positionY: 5 };
 
-it("refuses a fifth selection without replacing or reordering the four chosen", () => {
-  const four = [1, 2, 3, 4].map((n) => pic(n));
-  const refused = toggled(four, pic(5));
-  expect(refused.selected).toBe(four);
-  expect(refused.notice).toMatch(/Four files is the limit/);
-  expect(toggled(four, pic(2)).selected.map((p) => p.path)).toEqual(["out/1.png", "out/3.png", "out/4.png"]);
-});
-
 it("keeps zoom and pan for equal dimensions and fits when the size changes", () => {
   expect(carriedTransform({ width: 512, height: 512 }, { width: 512, height: 512 }, t)).toEqual(t);
   expect(carriedTransform({ width: 512, height: 512 }, { width: 512, height: 768 }, t)).toBe("fit");

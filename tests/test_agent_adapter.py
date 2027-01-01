@@ -207,10 +207,16 @@ def test_a_failed_reply_logs_its_sanitized_runner_stderr_under_the_reference_it_
     assert "secret" not in logged[0]
 
 
-def test_only_read_equipment_and_current_draft_reach_a_resumed_reply() -> None:
+def test_only_read_equipment_and_current_draft_reach_a_resumed_reply(monkeypatch: pytest.MonkeyPatch) -> None:
     from dataclasses import replace
 
-    from trellis_studio.agent.prompt import render_query
+    sent: list[tuple[ClaudeAgentOptions, str]] = []
+
+    class Recorder(FakeClient):
+        async def query(self, text: str) -> None:
+            sent.append((self._options, text))
+
+    monkeypatch.setattr("trellis_studio.agent.claude_runtime.ClaudeSDKClient", Recorder)
 
     server = {"command": "python", "args": ["-m", "lookups"], "env": {"EXAMPLE": "local"}}
     reply = replace(
@@ -224,18 +230,24 @@ def test_only_read_equipment_and_current_draft_reach_a_resumed_reply() -> None:
         briefing={
             "draft": {"context": "a fresh request"},
             "description": {"policies": ["increment"], "measurements": [{"measurement": "width", "scope": "output"}]},
-            "attachments": ["a1"],
+            "pictures": {"p1": "Cobalt hillside"},
         },
     )
-    options = build_options(reply, lambda _: None)
+
+    async def run() -> None:
+        async for _ in ClaudeReply(reply, None).events():
+            pass
+
+    asyncio.run(run())
+    [(options, query)] = sent
     assert isinstance(options.mcp_servers, dict)
     assert set(options.mcp_servers) == {"trellis", "comfyui"}
     assert options.mcp_servers["comfyui"] == server
     assert options.allowed_tools and "mcp__comfyui__node_info" in options.allowed_tools
     assert isinstance(options.system_prompt, str)
     assert "compare seeds" in options.system_prompt and "private edit note" not in options.system_prompt
-    assert "width" not in options.system_prompt and "increment" in options.system_prompt
-    assert "a fresh request" in render_query(reply) and "a1" in render_query(reply)
+    assert "a fresh request" in query and "Cobalt hillside" in query
+    assert "private edit note" not in query
 
 
 def test_studio_reasoning_settings_are_optional_and_passed_through(monkeypatch: pytest.MonkeyPatch) -> None:

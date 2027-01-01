@@ -44,7 +44,8 @@ import { SeedEditor } from "./SeedEditor";
 import { failureEvidence, stable } from "./RunEvidence";
 import { stringifyExact } from "./numbers";
 import { ScalarEditor } from "./ScalarEditor";
-import { ApprovalReview, LockPanel, inputNames, fixedRandomness, type Summary } from "./DraftReview";
+import { ApprovalReview, LockPanel, inputNames, type Summary } from "./DraftReview";
+import { singleDraw } from "./draws";
 import { mono, panel, quiet } from "./theme";
 
 export { SAVE_DELAY };
@@ -418,7 +419,8 @@ function Editor({
   const candidateReady = !candidate || (execution !== null && execution.scoring === "original");
   const evaluationWarning = draft.retry_of ? null : parentChange?.evaluation?.warning;
   const needsSource = kind === "edits" ? !source.edits?.length : kind === "instruction" && !source.instruction?.trim();
-  const draws = execution !== null && kind !== "import" ? Math.max(1, Number(execution.count) || 1) : 0;
+  const single = singleDraw(draft);
+  const draws = execution === null || kind === "import" ? 0 : single ? 1 : Math.max(1, Number(execution.count) || 1);
   const awaitingComfyUI = draws > 0 && state.comfyui?.status === "starting";
   const canApprove =
     !awaitingComfyUI &&
@@ -483,7 +485,7 @@ function Editor({
         : handleNeeded
           ? plural(diff.length, "file difference")
           : str(source.instruction).trim() || "No instruction yet",
-    samples: draws === 0 ? "None" : `${plural(draws, "sample")}${fixedRandomness(draft.controls) ? ", fixed" : ""}`,
+    samples: draws === 0 ? "None" : `${plural(draws, "sample")}${single ? ", fixed" : ""}`,
     scoring:
       execution?.scoring === "original" && draws
         ? plural(asList(draft.rubric?.questions).length, "workflow check")
@@ -1106,8 +1108,8 @@ function Editor({
                     size="small"
                     type="number"
                     label="Samples"
-                    value={typeof execution.count === "number" ? String(execution.count) : ""}
-                    disabled={locked || Boolean(fixedRandomness(draft.controls))}
+                    value={single ? "1" : typeof execution.count === "number" ? String(execution.count) : ""}
+                    disabled={locked || single}
                     {...problem(shown, "execution.count")}
                     onChange={(event) =>
                       setExecution({

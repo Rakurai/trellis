@@ -9,7 +9,6 @@ import pytest
 
 from trellis_studio.agent.operations import OperationResult
 from trellis_studio.agent.pictures import PreviewPicture, ReferencePicture, RunPicture, resolve
-from trellis_studio.agent.prompt import render_query
 from trellis_studio.agent.runtime import AgentReply, Completed, ReplyEvent, ReplyRequest
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.errors import InvalidAction
@@ -110,7 +109,8 @@ def test_a_sent_picture_persists_reaches_the_agent_and_is_read_on_demand(tmp_pat
 
     asyncio.run(scenario())
 
-    assert "p1: Warmer sky · run 2 · sample 1" in render_query(requests[0])
+    title = requests[0].briefing["pictures"]["p1"]
+    assert all(part in title for part in ("Warmer sky", "run 2", "sample 1"))
     assert results[0].image is not None and results[0].image.data == PNG
     assert results[1].refused
 
@@ -262,15 +262,15 @@ def test_sampled_instant_survives_reopen_without_copying_a_frame(tmp_path: Path)
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize(("kind", "wrong"), [("image", "video"), ("video", "image")])
-def test_wrong_kind_cannot_move_an_existing_input(tmp_path: Path, kind: str, wrong: str) -> None:
+@pytest.mark.parametrize(("kind", "wrong"), [("image", "video"), ("video", "image"), ("video", "video")])
+def test_wrong_kind_or_sound_cannot_move_an_existing_input(tmp_path: Path, kind: str, wrong: str) -> None:
     from loam.adapter import MediaFacts
 
     from trellis_studio.media import Media
 
     class WrongFile(Media):
         async def inspect(self, path: Path) -> MediaFacts:
-            return MediaFacts(wrong, wrong + "/example")
+            return MediaFacts(wrong, wrong + "/example", has_audio=kind == wrong)
 
     async def scenario() -> None:
         original = {"location": "project", "path": "comfy/input/original"}

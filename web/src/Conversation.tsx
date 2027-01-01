@@ -16,7 +16,7 @@ import { Alert, Box, Button, Chip, IconButton, Stack, TextField, Typography } fr
 import { useEffect, useState } from "react";
 import { type Schema, type StudioProps, type Tab, upload, useFileUrl } from "./studio";
 
-import { useMediaFacts, type MediaRef } from "./media";
+import { temporary, useMediaFacts, type MediaRef } from "./media";
 import { sourceKey, sourceOf } from "./pictureData";
 import { usePictures } from "./Pictures";
 import { useUnsent, dispatched, swapped, refused } from "./unsent";
@@ -27,7 +27,8 @@ type Reply = Schema["AgentEntry"];
 
 function Sharing({ item }: { item: MediaRef }) {
   const path = item.source.kind === "upload" ? item.source.id : item.source.path;
-  const facts = useMediaFacts(path, item.project);
+  const { data: facts, refetch } = useMediaFacts(path, item.project);
+  if (temporary(facts)) return <Button onClick={() => void refetch()}>Retry inspection</Button>;
   if (facts?.kind !== "video") return null;
   return <Typography component="span" variant="caption">
     {facts.issue ? facts.reason ?? "Frame inspection unavailable" : "Agent can inspect sampled frames"}
@@ -383,6 +384,7 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                 </IconButton>
                 <ProjectFiles
                   compact
+                  forChat
                   project={state.project?.path}
                   disabled={!state.agent || busy || locked || !!uploading}
                   choose={(file) =>

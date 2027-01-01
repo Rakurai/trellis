@@ -1,3 +1,4 @@
+import { checkAssignment } from "./media";
 import { Button, Typography } from "@mui/material";
 import { useLayoutEffect, useRef, useState } from "react";
 import { importInput, upload } from "./studio";
@@ -26,7 +27,7 @@ export function ImportInput({ project, path, disabled, choose, accept = "image/*
     setError("");
     try {
       const input = file ? await upload(file, project) : await importInput({ project, path });
-      if (input.media?.issue) throw new Error(input.media.reason ?? "Cannot verify this file.");
+      checkAssignment(input.media);
       if (input.media && !accept.includes(input.media.kind + "/*")) throw new Error("Wrong file type for this slot.");
       if (mounted.current) current.current(input.path);
     } catch (reason) {

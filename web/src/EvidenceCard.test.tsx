@@ -270,3 +270,12 @@ it("keeps additional samples available when one comfy-opt source can vary", () =
   fireEvent.click(screen.getByRole("menuitem", { name: "Generate more samples" }));
   expect(screen.getByLabelText("Execute count")).toBeEnabled();
 });
+
+it("shows recorded movie duration in expanded history without opening the viewer", () => {
+  const clip = run("r1", 1);
+  const output = { id:"o1", sample:"r1s1", present:true, path:"clip.mp4", media_type:"video/mp4",
+    media:{kind:"video",media_type:"video/mp4", duration_seconds:2.75, has_audio:true} };
+  render(view(tab, {...change, runs:[{...clip, outputs:[output]}]}));
+  if (!shown()) detail();
+  expect(screen.getByText(/2\.75 s.*Sound/)).toBeVisible();
+});

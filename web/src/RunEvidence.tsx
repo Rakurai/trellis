@@ -1,3 +1,4 @@
+import { mediaDetails } from "./media";
 import ChevronLeft from "@mui/icons-material/ChevronLeft";
 import ChevronRight from "@mui/icons-material/ChevronRight";
 import { Box, Chip, IconButton, Link, Typography } from "@mui/material";
@@ -127,6 +128,8 @@ export function PictureRow({ pictures, label = "Pictures", after, compact = true
         {pictures.map((picture) => (
           <Box key={sourceKey(picture)} sx={{ flex: "none", textAlign: "center" }}>
             <PictureTile picture={picture} gallery={pictures} compact={compact} />
+            {!compact && picture.facts?.kind === "video" &&
+              <Typography variant="caption" sx={{display:"block"}}>{mediaDetails(picture.facts)}</Typography>}
             {after?.(picture)}
           </Box>
         ))}
@@ -145,7 +148,11 @@ export function PictureRow({ pictures, label = "Pictures", after, compact = true
 function Output({ change, output, run, late }: { change: Change; run: string; late?: boolean; output: { path: string } }) {
   const all = changePictures(change);
   const picture = all.find((item) => item.path === output.path && item.run === run && item.kind === (late ? "late" : "output"));
-  return picture ? <PictureTile picture={picture} gallery={all} compact /> : <FileLink path={output.path}/>;
+  if (!picture) return <FileLink path={output.path}/>;
+  return <Box>
+    <PictureTile picture={picture} gallery={all} compact />
+    {picture.facts?.kind === "video" && <Typography variant="caption">{mediaDetails(picture.facts)}</Typography>}
+  </Box>;
 }
 
 const judge = (answer: Schema["AnswerView"]) => {

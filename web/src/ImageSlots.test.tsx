@@ -21,7 +21,7 @@ const review = (controls: Schema["Controls"], unresolved: { field: string; messa
   ({ controls: { randomness: [], ...controls }, unresolved });
 
 const still: Picture = { kind: "output", change: "c", run: "r", path: "comfy/output/a.png", label: "a.png", media_type: "image/png" };
-const movie: Picture = { kind: "output", change: "c", run: "r", path: "comfy/output/b.mp4", label: "b.mp4", media_type: "video/mp4" };
+const movie: Picture = { kind: "output", change: "c", run: "r", path: "comfy/output/b.mp4", label: "b.mp4", media_type: "video/mp4", facts:{kind:"video",media_type:"video/mp4",has_audio:false} };
 const preview: Picture = { kind: "preview", path: "previews/c.png", label: "c.png", workspace: "w" };
 
 const mount = (slots: ReturnType<typeof mediaSlots>, onAssign = vi.fn()) => {
@@ -51,7 +51,9 @@ it("lists every expected saver with its kind and minimum, and nothing for an ima
 });
 
 it("assigns a selected movie output by its existing path to a movie slot only, excluding stills and previews", () => {
-  pictures.selected = [still, movie, preview];
+  const sound: Picture = {...movie, path:"sound.mp4", label:"sound.mp4",
+    facts:{kind:"video", media_type:"video/mp4", has_audio:true}};
+  pictures.selected = [still, movie, preview, sound];
   const onAssign = mount([{ name: "clip", nodes: ["7"], kind: "video" }]);
   const slot = within(screen.getByRole("group", { name: "Movie clip" }));
   fireEvent.mouseDown(slot.getByLabelText("Use as input"));
@@ -100,4 +102,25 @@ it("keeps an unused build movie in place when reassigned to a still slot", async
   fireEvent.click(screen.getByRole("option", {name:"clip"}));
   expect(await screen.findByText("portrait needs an image.")).toBeVisible();
   expect(onAssign).not.toHaveBeenCalled();
+});
+
+it("keeps a sound movie out of a movie slot and explains the refusal", async () => {
+  vi.mocked(upload).mockResolvedValueOnce({id:"1", name:"a.mp4", path:"inputs/a.mp4", media_type:"video/mp4", size:1,
+    media:{kind:"video",media_type:"video/mp4",has_audio:true}});
+  const onAssign = mount([{name:"clip", nodes:[], kind:"video"}]);
+  const group = screen.getByRole("group",{name:"Movie clip"});
+  fireEvent.change(group.querySelector('input[type="file"]')!, {target:{files:[new File(["x"],"a.mp4")]}});
+  expect(await screen.findByText(/sound/i)).toBeInTheDocument();
+  expect(onAssign).not.toHaveBeenCalled();
+});
+
+it("offers legacy movies only after verifying that they are silent", async () => {
+  pictures.selected = [{...movie,facts:undefined},{...movie,path:"waves.mp4",label:"Waves",facts:undefined}];
+  vi.mocked(inspectMedia).mockImplementation(async (_, path) => ({
+    kind:"video",media_type:"video/mp4",has_audio:path === "waves.mp4",
+  }));
+  mount([{name:"clip",nodes:[],kind:"video"}]);
+  fireEvent.mouseDown(await screen.findByLabelText("Use as input"));
+  expect(screen.getByRole("option",{name:"b.mp4"})).toBeVisible();
+  expect(screen.queryByRole("option",{name:"Waves"})).toBeNull();
 });

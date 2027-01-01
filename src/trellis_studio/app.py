@@ -18,7 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from filelock import Timeout
-from loam.adapter import MediaFacts
+from loam.adapter import MediaFacts, MediaFrameError
 from loam.client import Client, Refused
 from loam.reader import Reader, ReaderError
 from sse_starlette import EventSourceResponse
@@ -53,7 +53,7 @@ from trellis_studio.last_project import (
     write_last_project,
 )
 from trellis_studio.loopback import LoopbackOnlyMiddleware
-from trellis_studio.media import verified_still
+from trellis_studio.media import TRANSIENT_ISSUES, verified_still
 from trellis_studio.searches import OptimusFailure
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.studio import Studio
@@ -429,6 +429,10 @@ def create_app(
             if (large or still_only) and not await asyncio.to_thread(verified_still, path, complete=True):
                 raise HTTPException(415, "Choose a decodable still image.")
             facts = await owner.media.inspect(path)
+            if facts.issue in TRANSIENT_ISSUES:
+                raise HTTPException(
+                    503, "Inspection temporarily unavailable. Retry the upload.", headers={"Retry-After": "1"}
+                )
             if (large or still_only) and facts.kind != "image":
                 raise HTTPException(415, "Choose a still image.")
             verified = facts.media_type if facts.media_type.startswith(("image/", "video/")) else None
@@ -498,6 +502,8 @@ def create_app(
         try:
             frame = await owner.media.poster(file)
         except ValueError as exc:
+            if isinstance(exc, MediaFrameError) and exc.issue in TRANSIENT_ISSUES:
+                raise HTTPException(503, str(exc), headers={"Retry-After": "1"}) from exc
             raise HTTPException(404, "No poster available") from exc
         return Response(frame.content, media_type=frame.media_type, headers={"Cache-Control": "private, no-cache"})
 
@@ -508,6 +514,8 @@ def create_app(
         media_type = "application/octet-stream"
         if not download:
             facts = await owner.media.inspect(file)
+            if facts.issue in TRANSIENT_ISSUES:
+                raise HTTPException(503, facts.reason, headers={"Retry-After": "1"})
             if still and (facts.kind != "image" or facts.issue):
                 raise HTTPException(415, "No still image available.")
             if facts.kind in {"image", "video"} and facts.issue is None:

@@ -1,3 +1,4 @@
+import { fixedRandomness } from "./draws";
 import { MediaPreview } from "./MediaView";
 import { useState } from "react";
 import { Alert, Box, Button, Chip, Typography } from "@mui/material";
@@ -28,12 +29,6 @@ const seeds = (controls: Json): string =>
     .map((row) => `${str(row.path)} ${str(row.policy)} from ${String(row.start)}`)
     .join("; ") || "no randomness sources";
 
-/** True when every random source is fixed, which comfy-opt runs as one draw. */
-export const fixedRandomness = (controls: Json | undefined): boolean => {
-  const rows = asList(controls?.randomness).map(asRecord);
-  return rows.length > 0 && rows.every((row) => row.policy === "fixed");
-};
-
 /** The sample a draft was locked from. The lock itself never changes; each half of the draft can return to what it held before. */
 export function LockPanel({
   lock,
@@ -47,7 +42,7 @@ export function LockPanel({
   lock: Lock;
   inputs: Json;
   overrides: Json;
-  controls: Json;
+  controls: Schema["Controls"];
   disabled: boolean;
   onRestoreInputs: () => void;
   onRestoreRandomness: () => void;

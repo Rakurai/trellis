@@ -1,3 +1,4 @@
+import { useAssignable, checkAssignment } from "./media";
 import { ImportInput } from "./ImportInput";
 import { ProjectFiles } from "./ProjectFiles";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -190,18 +191,18 @@ export function inputName(filename: string, inputs: Json) {
 export type MediaKind = "image" | "video";
 
 /** A selected picture that can be bound by its project path: a recorded output or a reference, never a workspace preview. */
-export function eligiblePictures(selected: Picture[], kind?: MediaKind): Picture[] {
+function eligiblePictures(selected: Picture[], kind?: MediaKind): Picture[] {
   return selected.filter((picture) => {
     if (picture.kind !== "output" && picture.kind !== "reference") return false;
     const actual = mediaKind(picture.path, picture.media_type);
-    return !picture.facts?.issue && actual !== "unknown" && (!kind || actual === kind);
+    return actual !== "unknown" && (!kind || actual === kind);
   });
 }
 
 /** Offer the current selection explicitly. Choosing one assigns its existing path and never copies the file. */
 export function UseSelected({ kind, label = "Use as input", disabled, onUse }: { kind?: MediaKind; label?: string; disabled: boolean; onUse: (path: string) => void }) {
   const { selected } = usePictures();
-  const choices = eligiblePictures(selected, kind);
+  const choices = useAssignable(eligiblePictures(selected, kind));
   if (choices.length === 0) return null;
   return (
     <TextField
@@ -264,6 +265,7 @@ export function InputsEditor({ revision, title, note, inputs, hidden = [], proje
       const uploaded = await upload(file, selected);
       const now = latest.current;
       if (!mounted.current || now.project !== selected || now.revision !== revision) return;
+      checkAssignment(uploaded.media);
       if (!key) return attach(uploaded);
       if (identity === undefined || live.current.get(key) !== identity || !(key in now.inputs)) return;
       commit(withPaths(now.inputs, key, [...refPaths(now.inputs[key]).filter(Boolean), uploaded.path]));

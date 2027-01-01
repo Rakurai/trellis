@@ -98,7 +98,14 @@ recognized image header permits writing past the movie limit. The complete file 
 before publication. The file endpoint
 serves verified media with byte ranges. A download keeps the original bytes even when inspection fails.
 Compact movie tiles use lazy posters from the project-scoped in-memory cache. Only an activated view
-mounts a native player. A selected retained output can supply an input directly by its recorded path.
+mounts a native player. Expanded results use the recorded duration and sound status. Studio retries
+transient decoder contention, cancellation and file access failures on request. A selected retained
+output can supply an input directly by its recorded path. Clips with sound remain available for
+playback, download and frame inspection. Managed workflow inputs require silent clips.
+
+Exact edits, reviewed candidates and sample locks use one draw when the workflow reports no
+variable seed. A fixed or frozen seed cannot vary. Instructions with no known seeds keep the
+project default because construction can add a new seed. Changing a draft never alters the defaults.
 
 For a shared movie, `read_attachment` returns facts unless the caller requests an instant. One reply can
 receive four distinct frames across all clips. Eight extraction attempts and 30 seconds of decoding bound

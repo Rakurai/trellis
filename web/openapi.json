@@ -4925,19 +4925,12 @@
           "issue": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "unsupported",
-                  "decoder",
-                  "corrupt",
-                  "limit"
-                ]
+                "$ref": "#/components/schemas/MediaIssue"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Issue"
+            ]
           },
           "reason": {
             "anyOf": [
@@ -4957,6 +4950,18 @@
           "media_type"
         ],
         "title": "MediaFacts"
+      },
+      "MediaIssue": {
+        "type": "string",
+        "enum": [
+          "unsupported",
+          "decoder",
+          "corrupt",
+          "limit",
+          "busy",
+          "cancelled",
+          "unavailable"
+        ]
       },
       "MediaSaver": {
         "properties": {

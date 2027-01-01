@@ -11,7 +11,7 @@ from trellis_studio.agent.operations import OperationResult
 from trellis_studio.agent.runtime import AgentReply, Completed, Interrupted, ReplyEvent, ReplyRequest
 from trellis_studio.agent.studio_operations import StudioOperations
 from trellis_studio.errors import InvalidAction
-from trellis_studio.thread import Thread, ThreadRecord
+from trellis_studio.thread import Thread
 
 
 class _Agent:
@@ -56,20 +56,13 @@ class _Tab:
 
     def thread(self) -> Thread:
         def operations() -> StudioOperations:
+            if self.moves is not None:
+                (self.parent,), self.moves = self.moves, None
             ops = StudioOperations("t", self.draft, lambda patch, *_: self.saved.append(patch), lambda path: (b"", ""))
             self.operations.append(ops)
             return ops
 
-        tab = self
-
-        class Refreshed(Thread):
-            async def _session(self) -> ThreadRecord:
-                session = await super()._session()
-                if tab.moves is not None:
-                    (tab.parent,), tab.moves = tab.moves, None
-                return session
-
-        return Refreshed(self.directory, self.agent_directory, self.agent, operations, branch="t")
+        return Thread(self.directory, self.agent_directory, self.agent, operations, branch="t")
 
 
 @pytest.mark.parametrize(("shown", "actual", "moved_to"), [("B", "B", "C"), (None, None, "B"), ("B", "B", None)])
