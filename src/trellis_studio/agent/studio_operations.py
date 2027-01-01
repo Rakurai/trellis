@@ -421,6 +421,12 @@ class StudioOperations:
             else:
                 visible["missing_images"] = missing_images(self._seen)
             visible["input_files"] = effective_inputs(self._seen)
+        elif used := {
+            name: file
+            for name, file in effective_inputs(self._seen).items()
+            if file["build"] or file["render_override"]
+        }:
+            visible["input_files"] = used
         return visible
 
     async def edit(self, name: str, arguments: object) -> OperationResult:

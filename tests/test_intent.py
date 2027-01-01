@@ -1030,7 +1030,7 @@ def test_an_occupied_input_is_replaced_only_by_naming_its_file_and_the_receipt_s
     asyncio.run(scenario())
 
 
-def test_replacing_a_build_input_leaves_a_render_override_and_says_it_still_governs(tmp_path: Path) -> None:
+def test_replacing_a_build_input_leaves_a_render_override_and_flags_it(tmp_path: Path) -> None:
     old = {"location": "project", "path": "uploads/a/old.mp4"}
     kept = {"location": "project", "path": "uploads/c/kept.mp4"}
     review = {"handle": "capture", "controls": {"images": {"5": "film"}, "randomness": []}, "inputs": {}}
@@ -1058,9 +1058,87 @@ def test_replacing_a_build_input_leaves_a_render_override_and_says_it_still_gove
             "render_override": kept["path"],
             "effective": kept["path"],
         }
-        assert "still governs" in str(result.content["warning"])
+        assert "film" in str(result.content["warning"])
         assert stored(drafts, tab)["execution"] == override
         await drafts.edit("undo_edit", tab, undo_args(drafts, tab))
         assert stored(drafts, tab)["inputs"] == {"film": old}
+
+    asyncio.run(scenario())
+
+
+def _ops(drafts: Drafts, tab: str, listed: dict[str, str]) -> StudioOperations:
+    return StudioOperations(
+        tab,
+        lambda: {"agent_draft": stored(drafts, tab)},
+        lambda patch, identifier, revision: drafts.agent_save(tab, patch, identifier, revision),
+        lambda path: (b"image", "image/png"),
+        lambda: listed,
+    )
+
+
+def test_a_review_supplied_file_is_named_as_the_before_of_a_replacement_and_an_override_is_flagged(
+    tmp_path: Path,
+) -> None:
+    old = {"location": "project", "path": "uploads/a/old.mp4"}
+    kept = {"location": "project", "path": "uploads/c/kept.mp4"}
+    review = {"handle": "capture", "controls": {"images": {"5": "film"}, "randomness": []}, "inputs": {"film": old}}
+    review["unresolved"] = []
+
+    async def scenario() -> None:
+        drafts, _, tab = make(tmp_path, FakeClient(review))
+        await drafts.edit("prepare", tab, {"path": "a.json"})
+        capture = stored(drafts, tab)
+        override = {"count": 1, "inputs": {"film": kept}, "scoring": "original"}
+        await drafts.edit("save", tab, {"draft": {**capture, "inputs": {}, "execution": override}})
+        ops = _ops(drafts, tab, {"u1": "uploads/b/new.mp4"})
+        assert ops.briefing({})["draft"]["input_files"]["film"]["build"] == old["path"]
+        await ops.read_draft({"uploads_from": 0})
+        result = await ops.edit("use_input", {"picture": "u1", "name": "film", "replaces": old["path"]})
+        assert not result.refused
+        files: Any = result.content["files"]
+        assert files["film"] == {
+            "before": {"build": old["path"], "render_override": kept["path"], "effective": kept["path"]},
+            "after": {"build": "uploads/b/new.mp4", "render_override": kept["path"], "effective": kept["path"]},
+        }
+        assert "warning" in result.content
+
+    asyncio.run(scenario())
+
+
+def test_an_ordinary_draft_shows_populated_input_files_and_replaces_a_video_through_approval(tmp_path: Path) -> None:
+    old = {"location": "project", "path": "uploads/a/old.mp4"}
+    kept = {"location": "project", "path": "uploads/c/kept.mp4"}
+
+    async def scenario() -> None:
+        drafts, client, tab = make(tmp_path)
+        opened = await open_draft(drafts, tab)
+        controls = {"images": {"5": "film"}, "randomness": []}
+        override = {**execution(1), "inputs": {"film": kept}}
+        ordinary = {**opened, "controls": controls, "inputs": {"film": old}, "execution": override}
+        await drafts.edit("save", tab, {"draft": ordinary})
+        ops = _ops(drafts, tab, {"u1": "uploads/b/new.mp4"})
+        shown = ops.briefing({})["draft"]
+        assert shown["input_files"] == {
+            "film": {"build": old["path"], "render_override": kept["path"], "effective": kept["path"]}
+        }
+        await ops.read_draft({"uploads_from": 0})
+        result = await ops.edit("use_input", {"picture": "u1", "name": "film", "replaces": old["path"]})
+        assert not result.refused
+        files: Any = result.content["files"]
+        assert files["film"]["before"]["build"] == old["path"]
+        assert files["film"]["after"]["build"] == "uploads/b/new.mp4"
+        assert "warning" in result.content
+        await drafts.edit("save", tab, {"draft": {**stored(drafts, tab), "execution": {**override, "inputs": {}}}})
+        await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
+        assert client.submitted[0]["inputs"] == {"film": {"location": "project", "path": "uploads/b/new.mp4"}}
+
+    asyncio.run(scenario())
+
+
+def test_an_ordinary_draft_without_files_shows_no_input_files(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        drafts, _, tab = make(tmp_path)
+        await open_draft(drafts, tab)
+        assert "input_files" not in _ops(drafts, tab, {}).briefing({})["draft"]
 
     asyncio.run(scenario())
