@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 from loam.client import Client, Refused
 
+from trellis_studio.agent.draft_tools import effective_inputs
 from trellis_studio.errors import InvalidAction
 from trellis_studio.tabs import Tabs
 from trellis_studio.workspaces import Workspaces
@@ -167,11 +168,16 @@ def _file(binding: object) -> str | None:
 
 
 def _change_label(before: Json, path: str, value: object) -> str:
-    """A changed input names its old and new file. Other short values show as `path to value`."""
+    """A changed input names its old and new file and any render override that still governs renders.
+    Other short values show as `path to value`."""
     name = path.removeprefix("inputs.")
     if name != path and (new := _file(value)):
-        old = _file((before.get("inputs") or {}).get(name))
-        return f"{path} from {old} to {new}" if old else f"{path} to {new}"
+        was = effective_inputs(before).get(name) or {}
+        old = Path(was["build"]).name if isinstance(was.get("build"), str) else None
+        label = f"{path} from {old} to {new}" if old else f"{path} to {new}"
+        if isinstance(was.get("render_override"), str):
+            label += f" (render override {Path(was['render_override']).name} still governs renders)"
+        return label
     if isinstance(value, str | int | float | bool) and len(json.dumps(value)) <= 40:
         return f"{path} to {json.dumps(value)}"
     return path

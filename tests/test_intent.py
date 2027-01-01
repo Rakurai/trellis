@@ -1101,6 +1101,8 @@ def test_a_review_supplied_file_is_named_as_the_before_of_a_replacement_and_an_o
             "after": {"build": "uploads/b/new.mp4", "render_override": kept["path"], "effective": kept["path"]},
         }
         assert "warning" in result.content
+        saved = str(result.content["saved"])
+        assert all(name in saved for name in ("old.mp4", "new.mp4", "kept.mp4"))
 
     asyncio.run(scenario())
 
