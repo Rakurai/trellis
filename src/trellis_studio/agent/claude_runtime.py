@@ -7,7 +7,7 @@ import os
 import time
 import uuid
 from collections import deque
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Collection
 from contextvars import ContextVar
 from dataclasses import replace
 from typing import Any, cast
@@ -27,8 +27,8 @@ from claude_agent_sdk import (
     UserMessage,
 )
 
+from trellis_studio.agent.prompt import RESOURCE_GUIDANCE, render_query
 from trellis_studio.agent.prompt import render as render_prompt
-from trellis_studio.agent.prompt import render_query
 from trellis_studio.agent.runtime import (
     AgentReply,
     AgentRuntime,
@@ -87,6 +87,16 @@ def _sdk_loggers() -> list[logging.Logger]:
     return [logging.getLogger(SDK_LOGGER), *below]
 
 
+def comfy_tool_names(server: dict[str, Any]) -> tuple[str, ...]:
+    """Older project adapters expose exactly two reads. An explicit empty selection disables lookups."""
+    env = server.get("env", {})
+    marker = env.get("COMFY_OPT_RESOURCE_TOOLS", "node_info,list_local_models") if isinstance(env, dict) else None
+    if not isinstance(marker, str):
+        return ()
+    requested = {part.strip() for part in marker.split(",")}
+    return tuple(name for name in RESOURCE_GUIDANCE if name in requested)
+
+
 def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: str | None = None) -> ClaudeAgentOptions:
     """The locked-down options for one reply. `tools=[]` is what keeps the agent to the Trellis operations: the CLI
     refuses any other tool as unknown. CLAUDE_CODE_SIMPLE leaves out the CLI's note about a working directory and
@@ -94,10 +104,15 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: s
     also turns SDK hooks off, so none is set here."""
     servers: dict[str, Any] = {SERVER: tool_server(request.operations, request.briefing.get("description"))}
     allowed = list(ALLOWED_TOOLS)
+    resources: tuple[str, ...] = ()
     for entry in request.equipment:
-        if entry["effect"] == "read" and entry["name"] == "comfyui" and "server" in entry:
-            servers["comfyui"] = entry["server"]
-            allowed.extend(["mcp__comfyui__node_info", "mcp__comfyui__list_local_models"])
+        server = entry.get("server")
+        if entry["effect"] == "read" and entry["name"] == "comfyui" and isinstance(server, dict):
+            resources = comfy_tool_names(server)
+            if resources:
+                servers["comfyui"] = server
+                allowed.extend(f"mcp__comfyui__{name}" for name in resources)
+            break
     thinking = os.getenv("TRELLIS_AGENT_THINKING")
     return ClaudeAgentOptions(
         model=model,
@@ -108,7 +123,7 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: s
         tools=[],
         allowed_tools=allowed,
         mcp_servers=servers,
-        system_prompt=render_prompt(request),
+        system_prompt=render_prompt(request, resources),
         strict_mcp_config=True,
         setting_sources=[],
         skills=[],
@@ -130,18 +145,15 @@ def build_options(request: ReplyRequest, stderr: Callable[[str], None], model: s
     )
 
 
-def activity(message: object) -> list[ReplyProgress]:
-    """Use the SDK's observed boundaries, including non-streaming tool calls."""
+def activity(message: object, offered: Collection[str] = ALLOWED_TOOLS) -> list[ReplyProgress]:
+    """Report only tool names offered for this reply, without arguments."""
     updates: list[ReplyProgress] = []
     if isinstance(message, StreamEvent) and message.event.get("type") == "message_start":
         updates.append(ReplyProgress("response", "Model response started"))
     elif isinstance(message, AssistantMessage):
         for block in message.content:
             if isinstance(block, ToolUseBlock):
-                allowed = block.name in ALLOWED_TOOLS or block.name in {
-                    "mcp__comfyui__node_info",
-                    "mcp__comfyui__list_local_models",
-                }
+                allowed = block.name in offered
                 name = block.name.rsplit("__", 1)[-1] if allowed else "unavailable tool"
                 updates.append(ReplyProgress("tool", f"Studio requested {name}"))
     elif isinstance(message, UserMessage) and isinstance(message.content, list):
@@ -236,7 +248,8 @@ class ClaudeReply:
     async def events(self) -> AsyncIterator[ReplyEvent]:
         started = time.monotonic()
         outcome: ReplyEvent | None = None
-        client = ClaudeSDKClient(build_options(self._request, self._count_stderr, self._model))
+        options = build_options(self._request, self._count_stderr, self._model)
+        client = ClaudeSDKClient(options)
         CORRELATION.set(self._correlation)
         for sdk_log in _sdk_loggers():
             sdk_log.addFilter(_SANITIZER)
@@ -249,7 +262,7 @@ class ClaudeReply:
                 await client.interrupt()
             async for message in client.receive_response():
                 try:
-                    updates = activity(message)
+                    updates = activity(message, options.allowed_tools)
                 except Exception as exc:
                     logger.warning("Unavailable SDK activity (%s)", type(exc).__name__)
                 else:

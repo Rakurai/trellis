@@ -7,17 +7,19 @@ import asyncio
 import logging
 import sys
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import ClaudeAgentOptions, ResultMessage
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, ToolUseBlock
 
-from trellis_studio.agent.claude_runtime import _SANITIZER, CORRELATION, ClaudeReply, build_options
+from trellis_studio.agent.claude_runtime import _SANITIZER, CORRELATION, ClaudeReply, activity, build_options
 from trellis_studio.agent.operations import NoOperations
 from trellis_studio.agent.runtime import (
     Failed,
     FailureKind,
     Interrupted,
+    PriorOperatorMessage,
     ReplyRequest,
 )
 
@@ -208,8 +210,6 @@ def test_a_failed_reply_logs_its_sanitized_runner_stderr_under_the_reference_it_
 
 
 def test_only_read_equipment_and_current_draft_reach_a_resumed_reply(monkeypatch: pytest.MonkeyPatch) -> None:
-    from dataclasses import replace
-
     sent: list[tuple[ClaudeAgentOptions, str]] = []
 
     class Recorder(FakeClient):
@@ -243,11 +243,52 @@ def test_only_read_equipment_and_current_draft_reach_a_resumed_reply(monkeypatch
     assert isinstance(options.mcp_servers, dict)
     assert set(options.mcp_servers) == {"trellis", "comfyui"}
     assert options.mcp_servers["comfyui"] == server
-    assert options.allowed_tools and "mcp__comfyui__node_info" in options.allowed_tools
+    assert [name for name in options.allowed_tools if name.startswith("mcp__comfyui__")] == [
+        "mcp__comfyui__node_info",
+        "mcp__comfyui__list_local_models",
+    ]
     assert isinstance(options.system_prompt, str)
     assert "compare seeds" in options.system_prompt and "private edit note" not in options.system_prompt
     assert "a fresh request" in query and "Cobalt hillside" in query
     assert "private edit note" not in query
+
+
+@pytest.mark.parametrize(
+    ("session", "available"),
+    [
+        ("fresh", ["node_info", "list_local_models", "read_guide", "search_templates", "inspect_template"]),
+        ("resume", ["node_info", "read_guide"]),
+        ("rebuild", ["search_templates", "inspect_template"]),
+        ("resume", []),
+        ("offline", []),
+    ],
+)
+def test_lookups_match_current_project_in_permissions_prompt_and_activity(session: str, available: list[str]) -> None:
+    names = ["node_info", "list_local_models", "read_guide", "search_templates", "inspect_template", "run_workflow"]
+    marker = ",".join([*available, "run_workflow"])
+    server = {"command": "lookups", "env": {"COMFY_OPT_RESOURCE_TOOLS": marker}}
+    reply = replace(
+        request(resume=session == "resume"),
+        history=(PriorOperatorMessage("Earlier request"),) if session == "rebuild" else (),
+        equipment=()
+        if session == "offline"
+        else (
+            {"effect": "read", "name": "comfyui", "server": server},
+            {"effect": "read", "name": "other", "server": server, "guidance": "unavailable guidance"},
+        ),
+    )
+    options = build_options(reply, lambda _: None)
+    assert isinstance(options.mcp_servers, dict)
+    assert set(options.mcp_servers) == ({"trellis", "comfyui"} if available else {"trellis"})
+    assert isinstance(options.system_prompt, str)
+    assert "unavailable guidance" not in options.system_prompt
+    for name in names:
+        tool = f"mcp__comfyui__{name}"
+        assert (tool in options.allowed_tools) == (name in available)
+        assert (name in options.system_prompt) == (name in available)
+        message = AssistantMessage(content=[ToolUseBlock(id="t", name=tool, input={})], model="local")
+        [event] = activity(message, options.allowed_tools)
+        assert (name in event.label) == (name in available)
 
 
 def test_studio_reasoning_settings_are_optional_and_passed_through(monkeypatch: pytest.MonkeyPatch) -> None:

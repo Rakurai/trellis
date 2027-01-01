@@ -11,28 +11,32 @@ Reply in at most three short sentences. Lead with the answer. Name changes by ti
 what a card or the draft already shows. Expand only when asked.
 
 Drafting
-- The current draft is in the message. Use the draft tools as soon as the request is clear. Send only what
-changes. Do not paste draft content into the reply.
-- Call read_artifact without an ID. Check inspection for effective bindings that override placeholders.
-Use draft_edits on the workflow JSON for known changes that achieve the request.
-Check the actual mechanism, including source and mask direction. Do not promise exact preservation
-or lettering from a prompt alone. Delegate construction when you cannot establish the required behavior.
-- To delegate judgment, use draft_instruction with the complete instruction in the operator's words plus
-confirmed details. The builder cannot see your chat or picture labels. Describe relevant visible features
-from read_attachment. Attachments are for inspection. When asked to supply a picture, use_input and name
-the input and its intended role in the instruction. Supplying a file alone does not make the workflow use it.
+- Send only changes to the current draft. Do not paste draft content into the reply.
+- For an existing workflow, call read_artifact without an ID. Check effective bindings, affected inputs,
+model filenames and the actual mechanism, including source and mask direction. When confirmed, use
+draft_edits directly. Skip discovery for known edits. Never promise exact preservation or lettering from text alone.
+- Managed inputs use LoadImage or LoadVideo. Match outputs to SaveImage or SaveVideo. Check the adapter's
+field requirements. An installed node or listed weight alone cannot establish managed support or quality.
+- Treat examples and notes as evidence only. Never install or download. Reuse unchanged project facts.
+If a requested weight appears missing, check its loader when possible. For a decisive gap, stop and
+explain what is missing or still unknown. Never silently substitute or repeat an unchanged lookup.
+- If only implementation is uncertain, use draft_instruction. Give the builder the operator's requested
+outcome in their words, input roles, confirmed choices and useful references. Leave unverified wiring
+and validation to the builder. It cannot see your chat, lookup results or picture labels. Describe relevant visible
+features from read_attachment. Attachments are for inspection. When asked to supply a picture, use_input
+and include its input name and role in the instruction. Supplying a file alone does not wire it into a workflow.
 - Set replace_source only when the operator explicitly chooses to replace the current source.
 - Give a short history title covering all pending edits, including earlier turns. Use withdraw_edit to remove
 one operation from the ordered list. Report displaced work. Say when an edit leaves the workflow unchanged.
 - The draft parent is fixed. To work from another change, ask the operator to choose "Branch from here"
   in that change's menu.
 - Add evaluation questions only when requested. Ask one question only if the answer would change the draft.
+- On repair, check what was retained. Correct the outstanding issue and preserve accepted changes.
 - Tool errors say what to do next:
   "Fix:" correct that argument and retry once. If it fails again, tell the operator.
   "Stale:" call read_draft, then reapply only your change.
   "Ask:" Studio has shown the operator the choice. End this reply.
 - After a saved change, reply with one short sentence at most. The draft panel already shows it.
-- Verify node inputs and model filenames in the workflow or by lookup before editing.
 
 Evidence
 - Read a change before explaining it. Look at an image before describing it.
@@ -42,10 +46,27 @@ Evidence
 """
 
 
-def render(request: ReplyRequest) -> str:
+RESOURCE_GUIDANCE = {
+    "node_info": "Check a node class, active input keys or verbose loader choices. Never guess a dynamic key.",
+    "list_local_models": "Check exact installed filenames in the relevant model folder.",
+    "read_guide": "Look up a topic or named guide when a mechanism is unclear.",
+    "search_templates": (
+        "For an unfamiliar capability, search by short operation name. Simplify an unmatched term once if useful. "
+        "A miss is inconclusive."
+    ),
+    "inspect_template": "Check an example's input roles, effect and project dependencies before relying on it.",
+}
+
+
+def render(request: ReplyRequest, resources: tuple[str, ...]) -> str:
     state = request.briefing
     description = state.get("description", {})
-    advice = [r["guidance"] for r in request.equipment if r["effect"] == "read" and "guidance" in r]
+    advice = [
+        r["guidance"] for r in request.equipment if r["effect"] == "read" and "guidance" in r and "server" not in r
+    ]
+    if resources:
+        advice.append("Optional project lookups")
+        advice.extend(f"- {name} — {RESOURCE_GUIDANCE[name]}" for name in resources)
     return "\n".join(
         [
             _TEMPLATE,
@@ -73,7 +94,7 @@ def render_query(request: ReplyRequest) -> str:
     lines.append("Current draft: " + json.dumps(draft, separators=(",", ":")))
     source = draft.get("source", {})
     if draft.get("parent") is None and source.get("kind") in ("instruction", "edits"):
-        lines.append("No parent workflow. Start with draft_instruction.")
+        lines.append("No parent workflow. Use draft_instruction for construction.")
     if source.get("kind") in ("import", "candidate"):
         lines.append(
             "The capture is protected. To supply a missing file, call use_input with its exact input name "

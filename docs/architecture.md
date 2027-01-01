@@ -186,7 +186,15 @@ A choice between keeping and replacing a pending source closes tool admission. T
 
 Switching a populated source requires the displaced kind in `replace_source`. The receipt reports the saved parent, construction input names, source, title, operation count and displaced work. Title ownership stays private to the branch. Withdrawals replay the remaining operations in order on the same parent without adding attachments. Complete JSON artifacts appear as a workflow value in tool responses. Partial or non-JSON reads use text pages.
 
-The agent receives read-only adapter guidance and lookups. Studio validates selected file
+Each reply uses current read-only adapter guidance and the restricted `comfyui` server.
+Its `COMFY_OPT_RESOURCE_TOOLS` environment value selects a comma-separated subset of
+`node_info`, `list_local_models`, `read_guide`, `search_templates` and `inspect_template`.
+An absent marker selects the first two for older adapters. An empty selection or unavailable
+equipment leaves only Studio tools. Permissions, activity labels and lookup guidance follow
+the same selection, including on resume. Studio can draft known edits without discovery.
+The builder receives the drafted instruction, so include confirmed choices and relevant references there.
+
+Studio validates selected file
 identifiers against known outputs and previews, recording compact provenance with the message.
 Tools resolve image contents on demand. Repeat reads of unchanged images in one reply return a reminder without the bytes. Selected pictures have message-local labels such as `p1`. Chat checks each path, role and owning change and run or workspace against the open project. A preview and a published reference can share bytes while keeping their own provenance. Reading one leaves the draft untouched. On request, `read_draft` lists project media uploads by filename and stable upload label. `use_input` assigns an upload, attachment or selected picture to a free input name. For a capture, Studio uses the adapter's declared media bindings and retains the reviewed source and independent seed decisions. Assigning an existing input moves its file from an unused name. A file already serving another binding stays assigned to both. This does not select a workflow or change execution overrides. Attachment labels such as `a1` and recorded images
 named `<change ID>/<image number>` resolve to project references for judged questions.
