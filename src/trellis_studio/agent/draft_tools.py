@@ -115,7 +115,9 @@ class Reference(Arguments):
 
 
 class UseInput(Arguments):
-    """Assign a file on request. For a reviewed workflow use its exact missing input name."""
+    """Assign a file on request. For a reviewed workflow use one of its declared input names. To replace a file
+    an input already has, the operator must ask and replaces must be its current path from input_files.
+    A render override stays as it is."""
 
     name: str = Field(pattern=r"\S")
     picture: str | None = Field(
@@ -127,6 +129,11 @@ class UseInput(Arguments):
         default=None,
         pattern=r"\S",
         description="Instead of picture, assign an existing build input by name. Moves unused names, keeps bound ones.",
+    )
+    replaces: str | None = Field(
+        default=None,
+        pattern=r"\S",
+        description="Current build path of an occupied input, exactly as input_files shows it. Omit if empty.",
     )
 
 
@@ -151,6 +158,35 @@ def missing_images(draft: Json) -> list[str]:
         for name in image_slots(draft)
         if not (value := assigned.get(name)) or (isinstance(value, dict) and not str(value.get("path") or "").strip())
     )
+
+
+def _paths(binding: object) -> list[str]:
+    refs = binding if isinstance(binding, list) else [binding]
+    return [str(ref["path"]) for ref in refs if isinstance(ref, dict) and str(ref.get("path") or "").strip()]
+
+
+def _shown(paths: list[str]) -> str | list[str] | None:
+    return paths[0] if len(paths) == 1 else paths or None
+
+
+def build_inputs(draft: Json) -> Json:
+    """The bindings a build would use: the reviewed capture's, then the draft's own."""
+    return {**((draft.get("review") or {}).get("inputs") or {}), **(draft.get("inputs") or {})}
+
+
+def effective_inputs(draft: Json) -> Json:
+    """Per input, its build file, any render override and the file a render would use. Empty paths count as none."""
+    build = build_inputs(draft)
+    override = (draft.get("execution") or {}).get("inputs") or {}
+    found: Json = {}
+    for name in sorted(image_slots(draft) | build.keys() | override.keys()):
+        chosen, replaced = _paths(build.get(name)), _paths(override.get(name))
+        found[name] = {
+            "build": _shown(chosen),
+            "render_override": _shown(replaced),
+            "effective": _shown(replaced or chosen),
+        }
+    return found
 
 
 def _picture_ref(path: str) -> Json:
@@ -324,8 +360,8 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
         if (args.picture is None) == (args.from_input is None):
             raise ValueError("Fix: supply either picture or from_input.")
         captured = draft.get("review")
-        if captured and args.name not in (names := missing_images(draft)):
-            raise ValueError(f"Fix: use a missing media input from this capture: {names or 'none'}.")
+        if captured and args.name not in image_slots(draft):
+            raise ValueError(f"Fix: use one of this capture's media inputs: {sorted(image_slots(draft)) or 'none'}.")
         inputs = dict(draft["inputs"])
         if args.from_input is not None:
             ref = inputs.get(args.from_input)
@@ -337,8 +373,20 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
             ref = _picture_ref(images[args.picture])
         else:
             raise ValueError("Fix: use a current attachment, selected picture or read_draft upload label.")
-        if not captured and args.name in inputs and inputs[args.name] != ref:
-            raise ValueError("Fix: That construction input name is taken. Choose another name.")
+        current = build_inputs(draft).get(args.name)
+        held = _paths(current)
+        if held and current != ref:
+            if len(held) > 1 or isinstance(current, list):
+                raise ValueError(f"Fix: {args.name} holds several files. The operator can replace them in Files.")
+            if args.replaces is None:
+                raise ValueError(
+                    f"Fix: {args.name} already uses {held[0]}. Only if the operator asked to replace it, "
+                    f"repeat use_input with replaces set to that path. Otherwise choose another input."
+                )
+            if args.replaces != held[0]:
+                raise ValueError(f"Fix: {args.name} now uses {held[0]}, not {args.replaces}. Check input_files.")
+        elif args.replaces is not None and args.replaces not in held:
+            raise ValueError(f"Fix: {args.name} does not use {args.replaces}. Check input_files.")
         return {"inputs": {**inputs, args.name: ref}}
     if isinstance(args, Reference):
         if not any(c["id"] == args.change and c["eligible"] for c in state["changes"]):

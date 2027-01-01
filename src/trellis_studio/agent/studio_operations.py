@@ -42,6 +42,7 @@ from trellis_studio.agent.draft_tools import (
     UseInput,
     WithdrawEdit,
     edit,
+    effective_inputs,
     missing_images,
 )
 from trellis_studio.agent.operations import (
@@ -219,6 +220,22 @@ def _seed_warning(parent: Any, final: Any, controls: dict[str, Any]) -> str | No
     return None
 
 
+def _report_files(result: dict[str, object], before: dict[str, Any], after: dict[str, Any]) -> None:
+    """Effective files from the saved drafts, so the account never depends on what was said about them."""
+    was, now = effective_inputs(before), effective_inputs(after)
+    files = {
+        name: {"before": was.get(name), "after": now.get(name)} for name in now if was.get(name) != now.get(name)
+    }
+    if files:
+        result["files"] = files
+    covered = [name for name in files if now[name]["render_override"]]
+    if covered:
+        result["warning"] = (
+            f"A render override still governs renders of {', '.join(covered)}. "
+            "This changed only the build input. The operator can clear the override in Files."
+        )
+
+
 def _receipt(
     before: dict[str, Any], after: dict[str, Any], wanted: Arguments, workflow_changed: bool | None, warning: str | None
 ) -> OperationResult:
@@ -237,6 +254,8 @@ def _receipt(
         result["workflow_changed"] = workflow_changed
         if not workflow_changed:
             result["effect"] = "No workflow values changed. Seed and other settings are separate."
+    if isinstance(wanted, UseInput):
+        _report_files(result, before, after)
     prior = previous.get("edits") or []
     if isinstance(wanted, WithdrawEdit):
         result["removed"] = f"Removed exact edit {wanted.index}: {_operation_label(prior[wanted.index])}"
@@ -401,6 +420,7 @@ class StudioOperations:
                 visible.update(slots=controls["slots"], missing_inputs=missing_images(self._seen))
             else:
                 visible["missing_images"] = missing_images(self._seen)
+            visible["input_files"] = effective_inputs(self._seen)
         return visible
 
     async def edit(self, name: str, arguments: object) -> OperationResult:

@@ -160,18 +160,30 @@ def _changed(old: object, new: object, path: str, depth: int = 0) -> list[tuple[
     return [] if same(old, new) else [(path, new)]
 
 
+def _file(binding: object) -> str | None:
+    if isinstance(binding, dict) and str(binding.get("path") or "").strip():
+        return Path(str(binding["path"])).name
+    return None
+
+
+def _change_label(before: Json, path: str, value: object) -> str:
+    """A changed input names its old and new file. Other short values show as `path to value`."""
+    name = path.removeprefix("inputs.")
+    if name != path and (new := _file(value)):
+        old = _file((before.get("inputs") or {}).get(name))
+        return f"{path} from {old} to {new}" if old else f"{path} to {new}"
+    if isinstance(value, str | int | float | bool) and len(json.dumps(value)) <= 40:
+        return f"{path} to {json.dumps(value)}"
+    return path
+
+
 def describe(before: Json, after: Json) -> str:
     """What the agent changed between two drafts, as `path to value` for short values, else just the path."""
     skipped = {"draft_id", "revision"}
     paths = _changed(
         {k: v for k, v in before.items() if k not in skipped}, {k: v for k, v in after.items() if k not in skipped}, ""
     )
-    parts = [
-        f"{path} to {json.dumps(value)}"
-        if isinstance(value, str | int | float | bool) and len(json.dumps(value)) <= 40
-        else path
-        for path, value in paths
-    ]
+    parts = [_change_label(before, path, value) for path, value in paths]
     if not parts:
         return "Made no visible change to the draft"
     shown = "; ".join(parts[:4])
