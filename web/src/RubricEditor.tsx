@@ -1,7 +1,7 @@
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, TextField, Typography } from "@mui/material";
 import { useRef, useState } from "react";
 import { stable } from "./RunEvidence";
-import { type Json, type Schema, type Change, fileUrl, upload } from "./studio";
+import { type Json, type Schema, type Change, useFileUrl, upload } from "./studio";
 import { type FieldError, asList, asRecord, messagesFor, str } from "./EditFields";
 import { quiet } from "./theme";
 
@@ -130,6 +130,7 @@ function applyParameters(q: Json, values: Json) {
 function Reference({ project, value, changes, disabled, onChange }: {
   project?: string; value: unknown; changes: Change[]; disabled: boolean; onChange: (value: unknown) => void;
 }) {
+  const fileUrl = useFileUrl();
   const path = str(asRecord(value).path) || str(value);
   const latest = useRef(0);
   const [uploaded, setUploaded] = useState("");
@@ -155,7 +156,7 @@ function Reference({ project, value, changes, disabled, onChange }: {
           try {
             const result = await upload(file, project);
             if (attempt !== latest.current) return;
-            setUploaded(`.trellis/attachments/${result.id}/${result.name}`);
+            setUploaded(result.path);
           } catch (err) { if (attempt === latest.current) setError(String(err)); }
         }} />
       </Button>

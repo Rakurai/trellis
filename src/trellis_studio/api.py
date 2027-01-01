@@ -893,10 +893,18 @@ class RemoveWorkspace(OptionalTabCommand):
     workspace: str
 
 
+class PictureSource(Strict):
+    path: str
+    kind: Literal["output", "late", "reference", "preview"]
+    change: str | None = None
+    run: str | None = None
+    workspace: str | None = None
+
+
 class Send(TabCommand):
     action: Literal["send"]
     basis: str | None
-    pictures: list[str] = Field(default_factory=list, max_length=4)
+    pictures: list[PictureSource | str] = Field(default_factory=list, max_length=4)
     text: str
     attachments: list[str] = Field(default_factory=list)
 

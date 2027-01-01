@@ -8,7 +8,7 @@ import Refresh from "@mui/icons-material/Refresh";
 import VisibilityOutlined from "@mui/icons-material/VisibilityOutlined";
 import { PictureCompare, PictureViewer } from "./PictureViewer";
 import { changePictures, workspacePictures, type Picture } from "./pictureData";
-import { fieldsOf, fileUrl, type Act, type StudioState } from "./studio";
+import { fieldsOf, useFileUrl, type Act, type StudioState } from "./studio";
 import { quiet } from "./theme";
 import { PREVIEW_DELAY_MS, SELECTION_LIMIT, baseName, provenance, toggled } from "./viewer";
 
@@ -98,7 +98,7 @@ export function PictureProvider({ children, studio, act, busy = false }: { child
   );
 }
 
-const saveOriginals = (pictures: Picture[]) => {
+const saveOriginals = (pictures: Picture[], fileUrl: (path: string) => string) => {
   for (const p of pictures) {
     const link = document.createElement("a");
     link.href = fileUrl(p.path);
@@ -108,6 +108,7 @@ const saveOriginals = (pictures: Picture[]) => {
 };
 
 function Thumb({ picture, height, missing, onMissing }: { picture: Picture; height: number|string; missing: boolean; onMissing: () => void }) {
+  const fileUrl = useFileUrl();
   if (missing) {
     return (
       <Box title={picture.path} sx={{ height, minWidth: height, px: 0.5, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "text.secondary", bgcolor: "background.default" }}>
@@ -124,6 +125,7 @@ function Thumb({ picture, height, missing, onMissing }: { picture: Picture; heig
  * a delayed hover (or the P key) shows a larger preview that Escape dismisses. Nothing here changes the workflow.
  */
 export function PictureTile({ picture, gallery, compact = false }: { picture: Picture; gallery: Picture[]; compact?: boolean }) {
+  const fileUrl = useFileUrl();
   const { selected, toggle, view, lockable, lock } = usePictures();
   const order = selected.findIndex((p) => p.path === picture.path);
   const on = order >= 0;
@@ -221,6 +223,7 @@ function DrawerItem({ picture, order, state }: { picture: Picture; order: number
 
 /** The project's selection in selection order. Absent while nothing is selected. */
 export function PictureDrawer({state}: {state?: StudioState}) {
+  const fileUrl = useFileUrl();
   const { selected, notice, clear, compare } = usePictures();
   if (selected.length === 0) return null;
   return (
@@ -232,7 +235,7 @@ export function PictureDrawer({state}: {state?: StudioState}) {
         <Typography sx={quiet}>{selected.length} of {SELECTION_LIMIT} selected</Typography>
         {notice && <Typography role="status" sx={{ typography: "caption", color: "warning.main" }}>{notice}</Typography>}
         <Button variant="contained" disabled={selected.length < 2} onClick={compare}>Compare</Button>
-        <Button onClick={() => saveOriginals(selected)}>Save originals</Button>
+        <Button onClick={() => saveOriginals(selected, fileUrl)}>Save originals</Button>
         <Button onClick={clear}>Clear</Button>
       </Box>
     </Box>

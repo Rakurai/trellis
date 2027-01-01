@@ -1,8 +1,9 @@
+import { ImportInput } from "./ImportInput";
 import { useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Box, Button, Chip, MenuItem, TextField, Typography } from "@mui/material";
 import { ProjectFiles } from "./ProjectFiles";
-import { type FieldError, type Json, type Schema, fileUrl, upload } from "./studio";
+import { type FieldError, type Json, type Schema, useFileUrl, upload } from "./studio";
 import { Section, asRecord, messagesFor, refPaths } from "./EditFields";
 import { mono, quiet } from "./theme";
 
@@ -45,6 +46,7 @@ export function ImageSlots({ slots, ...props }: Props & { slots: Slot[] }) {
 
 /** Per-call mutation callbacks follow the newest upload only and detach if the destination changes. */
 function ImageSlot({ slot: { name, nodes }, inputs, captured, project, disabled, errors, onAssign }: Props & { slot: Slot }) {
+  const fileUrl = useFileUrl();
   const picker = useRef<HTMLInputElement>(null);
   const transfer = useMutation({ mutationFn: (file: File) => upload(file, project) });
   const assigned = refPaths(inputs[name]).filter(Boolean);
@@ -80,6 +82,7 @@ function ImageSlot({ slot: { name, nodes }, inputs, captured, project, disabled,
             alt={`${name} preview`}
             sx={{ width: 48, height: 48, objectFit: "contain", borderRadius: 1 }}
           />
+          <ImportInput project={project} path={path} disabled={disabled} choose={choose} />
           <Typography sx={{ ...quiet, overflowWrap: "anywhere" }}>{path.split("/").at(-1)}</Typography>
         </Box>
       ))}

@@ -109,7 +109,11 @@ def test_webp_is_sent_once_per_reply_as_png_until_the_picture_changes() -> None:
 
     async def scenario() -> None:
         def reply() -> StudioOperations:
-            return StudioOperations("t", lambda: {}, lambda *_: None, lambda _: (content, "image/webp"))
+            operations = StudioOperations(
+                "t", lambda: {"agent_draft": {"inputs": {}}}, lambda *_: None, lambda _: (content, "image/webp")
+            )
+            operations.briefing({"a1": "preview.webp"})
+            return operations
 
         ops = reply()
         for color in ("red", "green"):
@@ -126,3 +130,17 @@ def test_webp_is_sent_once_per_reply_as_png_until_the_picture_changes() -> None:
         assert (await reply().read_attachment({"path": "preview.webp"})).image
 
     asyncio.run(scenario())
+
+
+def test_shared_preview_retains_the_selected_owner_and_role() -> None:
+    snapshot = state()
+    image = "ref/sky.png"
+    snapshot["workspaces"][0]["previews"] = [image]
+    snapshot["changes"].append(dict(snapshot["changes"][0], id="c2", runs=[], summary="Cooler sky"))
+    reference = {"kind": "reference", "change": "c2", "path": image}
+    preview = {"kind": "preview", "workspace": "w1", "path": image}
+    published, workspace = resolve(snapshot, [reference, preview])
+    assert published.label == "Cooler sky · reference" and published.change == "c2"
+    assert workspace.workspace == "w1" and workspace.kind == "preview"
+    with pytest.raises(InvalidAction):
+        resolve(snapshot, [image])

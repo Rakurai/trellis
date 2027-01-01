@@ -14,7 +14,7 @@ import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import StopIcon from "@mui/icons-material/Stop";
 import { Alert, Avatar, Box, Button, Chip, IconButton, Stack, TextField, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
-import { type Schema, type StudioProps, type Tab, upload, fileUrl } from "./studio";
+import { type Schema, type StudioProps, type Tab, upload, useFileUrl } from "./studio";
 
 import { usePictures } from "./Pictures";
 import { useUnsent, dispatched, swapped, refused } from "./unsent";
@@ -56,6 +56,7 @@ export function Conversation(props: StudioProps & { tab: Tab }) {
 }
 
 function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
+  const fileUrl = useFileUrl();
   const { text, files, excluded, pictures, failed, blocked, pending, uploading, change } = useUnsent(
     state.project?.path ?? "",
     tab.id,
@@ -99,17 +100,19 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
     // The staged content leaves the slot when sent. A refusal puts back only that content, or parks it beside anything newer.
     onNew: async () => {
       if (pending || blocked || uploading) return;
-      const sent = change((now) =>
-        dispatched(
-          now,
-          included.map(({ path, label }) => ({ path, label })),
-        ),
-      );
+      const shared = included.map(({ path, label, change, run, workspace, reference, late }) => ({
+        path, label, change, run, workspace, reference, late,
+      }));
+      const sent = change((now) => dispatched(now, shared));
       const args = {
         tab: tab.id,
         text: sent.text,
         attachments: sent.files.map((file) => file.id),
-        pictures: included.map((picture) => picture.path),
+        pictures: shared.map<Schema["PictureSource"] | string>(({ path, change, run, workspace, reference, late }) =>
+          change || workspace
+            ? { path, change, run, workspace, kind: workspace ? "preview" : reference ? "reference" : late ? "late" : "output" }
+            : path
+        ),
         basis: basis ?? null,
       };
       try {

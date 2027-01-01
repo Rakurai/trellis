@@ -10,7 +10,7 @@ import ZoomOut from "@mui/icons-material/ZoomOut";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { usePictures } from "./Pictures";
 import type { Picture } from "./pictureData";
-import { fileUrl } from "./studio";
+import { useFileUrl } from "./studio";
 import { mono, quiet } from "./theme";
 import { baseName, canLink, carriedTransform, inputDifferences, provenance, type Size, type Transform } from "./viewer";
 
@@ -22,6 +22,7 @@ function ZoomImage({ picture, paneRef, missing, onSize, onMissing, onTransform }
   picture: Picture; paneRef: Ref<Pane>; missing: boolean;
   onSize: (size: Size) => void; onMissing: () => void; onTransform: (ref: Pane, t: Transform) => void;
 }) {
+  const fileUrl = useFileUrl();
   if (missing) {
     return <Box role="alert" sx={{ m: "auto", ...quiet }}>File unavailable: {picture.label} <Box component="span" sx={mono}>{picture.path}</Box></Box>;
   }
@@ -63,6 +64,7 @@ export function PictureViewer({ gallery, index, ...rest }: { gallery: Picture[];
 }
 
 function Viewing({ picture, gallery, index, onIndex, onClose }: { picture: Picture; gallery: Picture[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
+  const fileUrl = useFileUrl();
   const { selected, toggle } = usePictures();
   const pane = useRef<Pane | null>(null);
   const transform = useRef<Transform | null>(null);

@@ -56,13 +56,20 @@ def directories(root: Path) -> dict[str, str]:
 
 
 def serves(url: str, root: Path) -> bool:
-    """Whether the ComfyUI at `url` runs on this project's user directory. A slow reply raises TimeoutException."""
+    """Require all three project directories when reusing an instance."""
     try:
         reply = httpx.get(f"{url}/system_stats", timeout=2, trust_env=False)
-        return str(root / "comfy" / "user") in reply.json()["system"]["argv"]
+        argv = reply.json()["system"]["argv"]
+        if not isinstance(argv, list):
+            return False
+        for folder in ("user", "input", "output"):
+            option = f"--{folder}-directory"
+            if argv.count(option) != 1 or argv[argv.index(option) + 1] != str(root / "comfy" / folder):
+                return False
+        return True
     except httpx.TimeoutException:
         raise
-    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, IndexError, TypeError):
         return False
 
 

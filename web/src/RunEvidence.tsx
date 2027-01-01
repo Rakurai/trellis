@@ -4,7 +4,7 @@ import { Box, Chip, IconButton, Link, Typography } from "@mui/material";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { changePictures, type Picture } from "./pictureData";
 import { PictureTile } from "./Pictures";
-import { fileUrl, type Change, type Json,type Schema } from "./studio";
+import { useFileUrl, type Change, type Json,type Schema } from "./studio";
 import { mono, quiet, sectionLabel } from "./theme";
 
 /** Evidence display for runs, samples, files and answers. Everything shown is what Loam recorded; nothing is ranked or judged. */
@@ -98,6 +98,7 @@ export function Diagnostics({ items, subject }: { items: Json[] | undefined; sub
 }
 
 function FileLink({ path }: {path:string}) {
+  const fileUrl = useFileUrl();
   return <Link href={fileUrl(path)} target="_blank" rel="noreferrer" title={path} sx={{ ...line, ...mono }}>
     {path.split("/").pop() || path}
   </Link>;

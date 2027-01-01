@@ -1,71 +1,118 @@
-"""Uploaded files, kept by id under the project's state directory. An id is global: a tab's messages and cards
-name attachments, and nothing is copied.
-
-The bytes are stored exactly as uploaded and never change, so a retained card can always read them again.
-"""
+"""Project inputs are shared with ComfyUI. Private attachments retain their original identifiers."""
 
 import mimetypes
-import shutil
+import os
 import uuid
 from pathlib import Path
 
-from pydantic import BaseModel
-
+from trellis_studio.api import Upload
 from trellis_studio.errors import ErrorKind, StudioError
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
-class AttachmentView(BaseModel):
-    id: str
-    name: str
-    media_type: str
-    size: int
+def _media_type(name: str, signature: bytes) -> str:
+    if signature == PNG_SIGNATURE:
+        return "image/png"
+    return mimetypes.guess_type(name)[0] or "application/octet-stream"
 
 
 class Attachments:
-    def __init__(self, root: Path) -> None:
-        self._root = root
+    def __init__(self, project: Path) -> None:
+        self._project = project
+        self._private = project / ".trellis" / "attachments"
+        self._inputs = project / "comfy" / "input"
 
-    def save(self, filename: str, content: bytes) -> AttachmentView:
-        """Store the bytes untouched under a new id."""
+    def destination(self, filename: str, signature: bytes, *, image_only: bool = False) -> Path:
+        """Choose the destination before streaming into a temporary file on the same volume."""
         name = Path(filename).name
         if not name or name.startswith("."):
             raise StudioError(ErrorKind.ATTACHMENT_INVALID, "The file has no usable name. Rename it and try again.")
-        directory = self._root / uuid.uuid4().hex
-        directory.mkdir(parents=True)
+        image = _media_type(name, signature).startswith("image/")
+        if image_only and not image:
+            raise StudioError(ErrorKind.ATTACHMENT_INVALID, "Choose an image to import.")
+        directory = self._inputs if image else self._private / uuid.uuid4().hex
+        if directory.resolve() != directory:
+            raise StudioError(ErrorKind.ATTACHMENT_INVALID, "Choose a project without linked upload directories.")
+        directory.mkdir(parents=True, exist_ok=True)
+        name = name.replace("\\", "_").replace(":", "_")
+        if signature == PNG_SIGNATURE and not name.lower().endswith(".png"):
+            name += ".png"
+        return directory / name
+
+    def publish(self, staged: Path, destination: Path, original: str) -> Upload:
+        """Atomically expose complete bytes without replacing a native or concurrent upload."""
         try:
-            (directory / name).write_bytes(content)
-        except BaseException:
-            shutil.rmtree(directory, ignore_errors=True)
-            raise
-        return self.view(directory.name)
+            os.link(staged, destination)
+        except FileExistsError:
+            destination = destination.with_name(f"{uuid.uuid4().hex}--{destination.name}")
+            os.link(staged, destination)
+        relative = destination.relative_to(self._project)
+        identity = str(relative) if destination.parent == self._inputs else destination.parent.name
+        return self.view(identity).model_copy(update={"name": Path(original).name})
 
     def file(self, attachment_id: str) -> Path:
-        directory = self._root / attachment_id
-        found = next(directory.iterdir(), None) if directory.is_dir() and attachment_id.isalnum() else None
-        if found is None:
-            raise StudioError(ErrorKind.ATTACHMENT_NOT_FOUND, "There is no attachment with that identifier.")
-        return found
+        """Shared IDs are project paths. Legacy and non-image IDs name a private directory."""
+        if attachment_id.isalnum():
+            folder = self._private / attachment_id
+            if folder.is_dir() and not folder.is_symlink():
+                for file in folder.iterdir():
+                    if self._available(file):
+                        return file
+        else:
+            path = self._project / attachment_id
+            if (
+                not Path(attachment_id).is_absolute()
+                and path.parent == self._inputs
+                and self._available(path)
+                and self._is_image(path)
+            ):
+                return path
+        raise StudioError(ErrorKind.ATTACHMENT_NOT_FOUND, "There is no attachment with that identifier.")
 
-    def uploads(self) -> list[AttachmentView]:
-        """Only files stored by this project, including earlier Chat uploads."""
-        if not self._root.is_dir():
-            return []
-        return [
-            self.view(folder.name)
-            for folder in self._root.iterdir()
-            if folder.is_dir() and folder.name.isalnum() and any(folder.iterdir())
-        ]
+    def _available(self, path: Path) -> bool:
+        return (
+            not path.name.startswith(".")
+            and not path.is_symlink()
+            and path.is_file()
+            and path.resolve() == path
+        )
 
-    def view(self, attachment_id: str) -> AttachmentView:
+    @staticmethod
+    def _is_image(path: Path) -> bool:
+        return (mimetypes.guess_type(path.name)[0] or "").startswith("image/")
+
+    def uploads(self) -> list[Upload]:
+        """List native additions alongside Trellis uploads, without a second media index."""
+        results: list[Upload] = []
+        if self._inputs.is_dir():
+            results.extend(
+                self.view(str(path.relative_to(self._project)))
+                for path in sorted(self._inputs.iterdir())
+                if self._is_image(path) and self._available(path)
+            )
+        if self._private.is_dir():
+            results.extend(
+                self.view(folder.name)
+                for folder in self._private.iterdir()
+                if folder.name.isalnum()
+                and folder.is_dir()
+                and not folder.is_symlink()
+                and any(self._available(file) for file in folder.iterdir())
+            )
+        return results
+
+    def view(self, attachment_id: str) -> Upload:
         file = self.file(attachment_id)
-        with file.open("rb") as stream:
-            signature = stream.read(len(PNG_SIGNATURE))
-        media_type = "image/png" if signature == PNG_SIGNATURE else mimetypes.guess_type(file.name)[0]
-        return AttachmentView(
+        name = file.name
+        signature = b""
+        if file.parent != self._inputs:
+            with file.open("rb") as stream:
+                signature = stream.read(len(PNG_SIGNATURE))
+        return Upload(
             id=attachment_id,
-            name=file.name,
-            media_type=media_type or "application/octet-stream",
+            path=str(file.relative_to(self._project)),
+            name=name,
+            media_type=_media_type(name, signature),
             size=file.stat().st_size,
         )

@@ -39,11 +39,11 @@ def _title(change: dict[str, Any]) -> str:
     return line if len(line) <= _TITLE else line[: _TITLE - 1] + "\u2026"
 
 
-def _known(state: dict[str, Any]) -> dict[str, Picture]:
-    found: dict[str, Picture] = {}
+def _known(state: dict[str, Any]) -> dict[str, list[Picture]]:
+    found: dict[str, list[Picture]] = {}
 
     def add(picture: Picture) -> None:
-        found.setdefault(picture.path, picture)
+        found.setdefault(picture.path, []).append(picture)
 
     for change in state.get("changes") or []:
         title = _title(change)
@@ -91,16 +91,26 @@ def _known(state: dict[str, Any]) -> dict[str, Picture]:
     return found
 
 
-def resolve(state: dict[str, Any], paths: list[str]) -> list[Picture]:
+def resolve(state: dict[str, Any], paths: list[str | dict[str, Any]]) -> list[Picture]:
     """The pictures for `paths` in order, each once, labelled uniquely within the message."""
     if not paths:
         return []
     known = _known(state)
     pictures: list[Picture] = []
-    for path in dict.fromkeys(paths):
-        if path not in known:
-            raise InvalidAction("Choose pictures from this project's results, reference images or previews.")
-        pictures.append(known[path])
+    for source in paths:
+        path = source if isinstance(source, str) else source["path"]
+        matches = known.get(path, [])
+        if isinstance(source, dict):
+            matches = [
+                p
+                for p in matches
+                if (p.kind, p.change, p.run, p.workspace)
+                == (source["kind"], source.get("change"), source.get("run"), source.get("workspace"))
+            ]
+        if len(matches) != 1:
+            raise InvalidAction("Choose the picture again from this project's results, reference images or previews.")
+        if matches[0] not in pictures:
+            pictures.append(matches[0])
     seen = {p.label for p in pictures}
     if len(seen) == len(pictures):
         return pictures

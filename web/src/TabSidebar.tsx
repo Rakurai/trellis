@@ -18,7 +18,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useState } from "react";
-import { fileUrl, type Change, type StudioProps, type Tab } from "./studio";
+import { useFileUrl, type Change, type StudioProps, type Tab } from "./studio";
 import { quiet } from "./theme";
 
 const firstLine = (text: unknown) => (typeof text === "string" ? (text.split("\n", 1)[0] ?? "").trim() : "");
@@ -57,6 +57,7 @@ export function draftBasis(tab: Tab, tip?: Change) {
 }
 
 function Preview({ change }: { change?: Change }) {
+  const fileUrl = useFileUrl();
   const image = change?.runs.flatMap((run) => run.outputs ?? []).find((file) => file.media_type?.startsWith("image/"));
   return image ? (
     <Box

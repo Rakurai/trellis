@@ -435,7 +435,7 @@ const uploadDraft = () =>
   });
 const stored = (name: string): Upload => ({
   name,
-  path: `.trellis/attachments/1/${name}`,
+  path: `comfy/input/${name}`,
   id: "1",
   media_type: "image/png",
   size: 1,
@@ -476,8 +476,8 @@ it("keeps two independent uploads that finish in reverse order, with unrelated e
   await settleTimers();
   expect(lastSaved(saveDraft)).toMatchObject({
     inputs: {
-      image: [{ path: "/typed" }, { path: ".trellis/attachments/1/one.png" }],
-      mask: [{ path: "/y" }, { path: ".trellis/attachments/1/two.png" }],
+      image: [{ path: "/typed" }, { path: "comfy/input/one.png" }],
+      mask: [{ path: "/y" }, { path: "comfy/input/two.png" }],
     },
     summary: "typed meanwhile",
   });
@@ -602,7 +602,7 @@ it("assigns unrelated filenames to named slots, keeping other inputs, overrides 
   const saved = lastSaved(saveDraft);
   expect(saved?.inputs).toEqual({
     keep: KEPT,
-    portrait: { location: "project", path: ".trellis/attachments/1/IMG_0042.png" },
+    portrait: { location: "project", path: "comfy/input/IMG_0042.png" },
     mask: { location: "project", path: "uploads/2/scan final (2).jpg" },
   });
   expect(saved?.execution).toMatchObject({ inputs: { portrait: OVERRIDE } });
@@ -643,7 +643,7 @@ it("drops an upload whose slot or project is gone and keeps the newest choice fo
     older(stored("old.png"));
   });
   await settleTimers();
-  expect(savedInput(lastSaved(saveDraft), "portrait")).toMatchObject({ path: ".trellis/attachments/1/new.png" });
+  expect(savedInput(lastSaved(saveDraft), "portrait")).toMatchObject({ path: "comfy/input/new.png" });
 });
 
 it("clears a service objection to an input as soon as a file is assigned to it", async () => {
@@ -703,4 +703,21 @@ it("keeps a newer Studio assignment when a pending upload finishes", async () =>
   await settleTimers();
   expect(saveDraft).not.toHaveBeenCalled();
   expect(slot("portrait").getByText("keep.png")).toBeVisible();
+});
+
+
+it("imports an external image only into the chosen binding and preserves the execution override", async () => {
+  vi.mocked(upload).mockResolvedValueOnce(stored("sky.png"));
+  const { saveDraft } = setup(uploadDraft(), undefined, { state: inUse });
+  const section = screen.getByRole("region", { name: "Build inputs" });
+  const label = within(section).getByRole("button", { name: "Choose file to import" });
+  const picker = label.querySelector('input[type="file"]');
+  if (!picker) throw new Error("Missing external image picker");
+  fireEvent.change(picker, { target: { files: [new File(["image"], "sky.png")] } });
+  await tick();
+  await settleTimers();
+  expect(lastSaved(saveDraft)).toMatchObject({
+    inputs: { a: { location: "project", path: "comfy/input/sky.png" } },
+    execution: { inputs: { b: [{ path: "/y" }] } },
+  });
 });

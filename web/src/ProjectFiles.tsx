@@ -13,7 +13,7 @@ import {
   ListItemText,
   Typography,
 } from "@mui/material";
-import { fileUrl, projectUploads, type Upload } from "./studio";
+import { useFileUrl, projectUploads, type Upload } from "./studio";
 
 export function ProjectFiles({
   project,
@@ -54,6 +54,7 @@ export function ProjectFiles({
 }
 
 function Picker({ project, close, choose, imagesOnly }: { imagesOnly: boolean; project: string; close: () => void; choose: (file: Upload) => void }) {
+  const fileUrl = useFileUrl();
   const files = useQuery({
     queryKey: ["uploads", project],
     queryFn: ({ signal }) => projectUploads(project, signal),

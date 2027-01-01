@@ -5,7 +5,7 @@ import { Conversation } from "./Conversation";
 import type { Act, StudioState, Tab } from "./studio";
 
 type Entry = NonNullable<Tab["thread"]>["entries"][number];
-type Selected = { path: string; label: string };
+type Selected = import("./pictureData").Picture;
 const drawer = vi.hoisted(() => ({ selected: [] as Selected[] }));
 vi.mock("./Pictures", () => ({ usePictures: () => ({ selected: drawer.selected }) }));
 
@@ -344,7 +344,7 @@ it("refuses a second send while a failure awaits recovery and never sends two me
         refuse = reject;
       }),
   );
-  drawer.selected = [picture("a"), picture("b")];
+  drawer.selected = [{ ...picture("a"), reference: true, change: "c2" }, picture("b")];
   const { rerender } = render(view(act));
   fireEvent.click(screen.getByLabelText("Remove b from message"));
   type("first");
@@ -362,7 +362,7 @@ it("refuses a second send while a failure awaits recovery and never sends two me
     tab: "t1",
     text: "first",
     attachments: [],
-    pictures: ["/p/a.png"],
+    pictures: [{ path: "/p/a.png", kind: "reference", change: "c2" }],
     basis: null,
   });
 });

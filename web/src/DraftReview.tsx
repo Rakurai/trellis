@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Box, Button, Chip, Typography } from "@mui/material";
-import { type FieldError, type Json, type Schema, fileUrl } from "./studio";
+import { type FieldError, type Json, type Schema, useFileUrl } from "./studio";
 import { Section, asList, asRecord, str } from "./EditFields";
 import { stable } from "./RunEvidence";
 import { mono, quiet } from "./theme";
@@ -51,6 +51,7 @@ export function LockPanel({
   onRestoreInputs: () => void;
   onRestoreRandomness: () => void;
 }) {
+  const fileUrl = useFileUrl();
   const inputsChanged = stable({ ...inputs, ...overrides }) !== stable(lock.inputs);
   const controlsChanged = stable(controls) !== stable(lock.controls);
   const state = (changed: boolean) => (

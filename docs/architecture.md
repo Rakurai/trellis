@@ -73,6 +73,24 @@ The expert editor remains available without adapter inspection. Locking combines
 bindings with that run's overrides. Provenance and the prior settings for independent unlock
 remain in the draft only. Frozen controls stay protected.
 
+## Shared media
+
+Studio and the project's ComfyUI use the same additive `comfy/input/` and `comfy/output/` directories.
+Upload bytes stream into temporary storage beside the destination. Under the project mutation lock Studio
+rechecks the open project, publishes the complete file with an exclusive link and drops the temporary name.
+If a name is taken, a unique prefix distinguishes the addition. A shared input's ID is its project-relative
+path. Project files lists top-level images, including those saved directly in ComfyUI, plus private attachments.
+Non-image attachments and legacy IDs resolve through `.trellis/attachments/`.
+
+Project file URLs identify the open project. The operator may import a retained private image once into inputs,
+or use the file picker to replace an external binding with a project upload. These operations change a draft
+only on explicit assignment. Listing inputs in Chat exposes names and assignment labels. Reading requires
+a shared attachment, a selection or a file reported in project evidence. A source edit never binds attachments.
+
+Loam's reader supplies managed results in recorded order, including retained failures and separately labeled
+known late files. Studio scans only workspace-specific preview directories. A preview can also be a reference
+on several changes. Chat sends its role and owning workspace or change to preserve the selected provenance.
+
 ## Manual capture
 
 `.trellis/workspaces.json` records each editable copy's branch, original parent and rubric.
@@ -203,7 +221,7 @@ a port between 8200 and 8699, then starts a detached keeper process. The keeper 
 TRELLIS_COMFYUI_DIR. It stops ComfyUI and exits when no Studio holds `.trellis/studio.lock`, the ComfyUI queue is empty,
 and neither Loam nor `clo` reports activity. An unclear answer counts as busy. `comfy/instance.lock` allows one keeper.
 
-Studio recognizes the instance by the user directory in `/system_stats`. ComfyUI creates a database only
+Studio recognizes the instance by its user, input and output directories in `/system_stats`. ComfyUI creates a database only
 when its asset system is on, which is off by default. The path is passed explicitly, because ComfyUI would otherwise
 move the installation's shared database into the first project.
 
@@ -226,7 +244,7 @@ independently. Each report is validated separately. An unreadable report leaves 
 marked stale and its siblings available. Pending identifiers come from live activity. Original
 assessments remain separate from later reassessments.
 
-Back up or move the whole project, including `.trellis` and its private attachments.
+Back up or move the whole project, including `comfy/` and `.trellis/`. Preserve original media paths and contents.
 When a local tab or workspace index exists but cannot be read or validated, Studio blocks
 replacement writes to the damaged file. Studio exposes recoverable workflows and warns that organization is unavailable. Close Studio, preserve a copy of the damaged index, then restore a known
 good copy or repair its contents and reopen the project. Removing an index loses its metadata.

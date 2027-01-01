@@ -37,7 +37,7 @@ import {
   summaryRows,
   when,
 } from "./RunEvidence";
-import { fieldsOf, fileUrl, type Change, type Schema, type Act, type Json, type StudioProps, type Tab } from "./studio";
+import { fieldsOf, useFileUrl, type Change, type Schema, type Act, type Json, type StudioProps, type Tab } from "./studio";
 import { changeLabel } from "./TabSidebar";
 import { mono, panel, quiet } from "./theme";
 
@@ -159,6 +159,7 @@ const interactive = "a, button, input, textarea, select, label, summary, img, [r
 
 /** One change as an identifiable card in one of three states: compact, preview (its pictures) or detail (the whole record). */
 export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplore }: StudioProps & { onExplore?:()=>void; change: Change; tab: Tab }) {
+  const fileUrl = useFileUrl();
   const [mode, setMode] = useState<"compact" | "preview" | "detail">();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [generating, setGenerating] = useState(false);

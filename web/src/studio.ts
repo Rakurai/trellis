@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import { QueryClient } from "@tanstack/react-query";
 import createClient from "openapi-fetch";
 import type { components, paths } from "./api/schema";
@@ -26,7 +27,11 @@ export type StudioProps = {
   busy: boolean;
   saveDraft: (tab: string, draft: Draft) => Promise<{ draft_id: string; revision: number }>;
 };
-export const fileUrl = (path: string) => "/api/file?" + new URLSearchParams({ path });
+export const FileProject = createContext<string | undefined>(undefined);
+export function useFileUrl() {
+  const project = useContext(FileProject);
+  return (path: string) => "/api/file?" + new URLSearchParams(project ? { path, project } : { path });
+}
 export type FieldError = Schema["FieldError"];
 export class StudioFailure extends Error {
   constructor(public readonly fields: FieldError[]) {
@@ -122,3 +127,7 @@ export const studioQueries = () =>
       mutations: { networkMode: "always", retry: false },
     },
   });
+
+export async function importInput(query: { project: string; path: string }) {
+  return done<Upload>(await api.POST("/api/import-input", { params: { query }, parseAs: "text" }));
+}

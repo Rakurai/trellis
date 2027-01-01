@@ -14,6 +14,7 @@ export type Picture = {
   workspace?: string;
   seed?: string;
   reference?: boolean;
+  late?: boolean;
   inputs?: Record<string, string>;
 };
 
@@ -46,7 +47,7 @@ export function changePictures(change: Change): Picture[] {
       });
     }
     for (const path of run.late_files ?? []) {
-      if (image(path)) pictures.push({ ...source, path, label: filename(path) + " · unrecorded" });
+      if (image(path)) pictures.push({ ...source, late: true, path, label: filename(path) + " · unrecorded" });
     }
   }
   for (const companion of change.companions ?? []) {

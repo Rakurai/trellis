@@ -112,6 +112,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/import-input": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Input
+         * @description Import a retained external or legacy image on explicit operator request.
+         */
+        post: operations["import_input_api_import_input_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scalars": {
         parameters: {
             query?: never;
@@ -1624,6 +1644,22 @@ export interface components {
             /** Workspace */
             workspace?: string | null;
         };
+        /** PictureSource */
+        PictureSource: {
+            /** Path */
+            path: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "output" | "late" | "reference" | "preview";
+            /** Change */
+            change?: string | null;
+            /** Run */
+            run?: string | null;
+            /** Workspace */
+            workspace?: string | null;
+        };
         /** Predicate */
         Predicate: {
             /**
@@ -2199,7 +2235,7 @@ export interface components {
             /** Basis */
             basis: string | null;
             /** Pictures */
-            pictures?: string[];
+            pictures?: (components["schemas"]["PictureSource"] | string)[];
             /** Text */
             text: string;
             /** Attachments */
@@ -3095,6 +3131,92 @@ export interface operations {
             };
         };
     };
+    import_input_api_import_input_post: {
+        parameters: {
+            query: {
+                project: string;
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+        };
+    };
     scalars_api_scalars_get: {
         parameters: {
             query: {
@@ -3185,6 +3307,7 @@ export interface operations {
         parameters: {
             query: {
                 path: string;
+                project: string;
             };
             header?: never;
             path?: never;

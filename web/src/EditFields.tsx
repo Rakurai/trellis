@@ -1,8 +1,9 @@
+import { ImportInput } from "./ImportInput";
 import { ProjectFiles } from "./ProjectFiles";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Box, Button, IconButton, TextField, Typography } from "@mui/material";
-import { type FieldError, type Json, fileUrl, upload } from "./studio";
+import { type FieldError, type Json, useFileUrl, upload } from "./studio";
 import { parseExact, stringifyExact } from "./numbers";
 import { mono, quiet, sectionLabel } from "./theme";
 
@@ -45,20 +46,21 @@ const PATCH_EXAMPLE = '[\n  {"op": "replace", "path": "/3/inputs/steps", "value"
 const patchText = (edits: unknown): string => (Array.isArray(edits) && edits.length > 0 ? stringifyExact(edits, 2) : "");
 
 async function readArtifact(artifact: string, signal: AbortSignal): Promise<string> {
-  const response = await fetch(fileUrl(artifact), { signal });
+  const response = await fetch(artifact, { signal });
   if (!response.ok) throw new Error(`Not available (${response.status}).`);
   return response.text();
 }
 
 /** Ordered JSON Patch array against the workflow artifact. The parent's artifact is read only once its panel is opened, and a failed read is retried on request. */
 export function PatchEditor({ edits, artifact, project, disabled, errors, onChange, onInvalid }: { edits: unknown; artifact: string | null; project: string | undefined; disabled: boolean; errors: FieldError[]; onChange: (edits: unknown[]) => void; onInvalid: (invalid: boolean) => void }) {
+  const fileUrl = useFileUrl();
   const [text, setText] = useState(() => patchText(edits));
   const [parseError, setParseError] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
   const shown = useRef(text);
   const parent = useQuery({
     queryKey: ["parent-artifact", project ?? null, artifact],
-    queryFn: ({ signal }) => readArtifact(artifact ?? "", signal),
+    queryFn: ({ signal }) => readArtifact(fileUrl(artifact ?? ""), signal),
     enabled: opened && artifact !== null,
     retry: false,
     retryOnMount: false,
@@ -185,6 +187,7 @@ export function inputName(filename: string, inputs: Json) {
 
 /** Named inputs, each an ordered list of path references; files can be uploaded or typed as absolute paths. An upload lands on the latest map when it finishes, unless its input, editor or project has gone. */
 export function InputsEditor({ title, note, inputs, hidden = [], project, disabled, errors, prefix, onChange }: { title: string; note?: string; inputs: Json; hidden?: string[]; project: string | undefined; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
+  const fileUrl = useFileUrl();
   const [name, setName] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -278,6 +281,8 @@ export function InputsEditor({ title, note, inputs, hidden = [], project, disabl
                     Preview
                   </Button>
                 )}
+                <ImportInput key={JSON.stringify([project, key, path, disabled])} project={project} path={path} disabled={disabled}
+                  choose={(imported) => setPaths(key, paths.map((p, i) => i === at ? imported : p))} />
                 <IconButton size="small" aria-label={`Remove path ${at+1} from ${key}`} disabled={disabled} onClick={() => setPaths(key, paths.filter((_, i) => i !== at))}>
                   ×
                 </IconButton>

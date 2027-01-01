@@ -22,7 +22,7 @@ import {
   Typography,
 } from "@mui/material";
 import type { Change, Draft, FieldError, Schema, StudioProps, Tab } from "./studio";
-import { fieldsOf, fileUrl, upload } from "./studio";
+import { fieldsOf, useFileUrl, upload } from "./studio";
 import { SAVE_DELAY, useDraftPersistence, type SaveState, type Settle } from "./useDraftPersistence";
 import {
   InputsEditor,
@@ -211,6 +211,7 @@ function Editor({
   initial,
   register,
 }: StudioProps & Registry & { tab: Tab; initial: Draft }) {
+  const fileUrl = useFileUrl();
   const [invalidScalar, setInvalidScalar] = useState<string | null>(null);
   const [invalidJson, setPatchInvalid] = useState(false);
   const patchInvalid = invalidJson || !!invalidScalar;

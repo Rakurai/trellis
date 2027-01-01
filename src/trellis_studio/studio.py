@@ -2,6 +2,7 @@
 
 import asyncio
 import mimetypes
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +54,7 @@ class Studio:
             self.lock.release()
             raise
         self.workspaces = Workspaces(self.root, reader.project.settings)
-        self.attachments = Attachments(private / "attachments")
+        self.attachments = Attachments(self.root)
         self.drafts = Drafts(self.root, self.tabs, self.workspaces, client)
         self.comfyui = ComfyUI(self.root, client, settings.comfyui)
         self.library = Library(self.project, client)
@@ -70,7 +71,7 @@ class Studio:
             and self.attachments.file(candidate.parent.name) == candidate
         ):
             return candidate
-        if path.isalnum():
+        if path.isalnum() or path.startswith("comfy/input/"):
             return self.attachments.file(path)
         raise InvalidAction("No such file in this project.")
 
@@ -100,7 +101,7 @@ class Studio:
 
             def images() -> dict[str, str]:
                 return {
-                    f"u{item.id}": str(self.attachments.file(item.id).relative_to(self.root))
+                    f"u{uuid.uuid5(uuid.NAMESPACE_URL, item.id).hex}": item.path
                     for item in self.attachments.uploads()
                     if item.media_type.startswith("image/")
                 }

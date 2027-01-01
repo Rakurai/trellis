@@ -4,12 +4,14 @@ import asyncio
 import logging
 import os
 import re
+import shutil
+import tempfile
 import traceback
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 import httpx
 from fastapi import FastAPI, Form, HTTPException, Request, Response, UploadFile
@@ -37,6 +39,7 @@ from trellis_studio.api import (
     Upload,
     field_path,
 )
+from trellis_studio.attachments import PNG_SIGNATURE
 from trellis_studio.comfyui import project_settings
 from trellis_studio.drafts import wire_controls
 from trellis_studio.errors import InvalidAction, StudioError
@@ -355,22 +358,40 @@ def create_app(
 
     @app.get("/api/uploads")
     def uploads(project: str) -> list[Upload]:
-        store = opened(project).attachments
-        return [
-            Upload.model_validate(dict(item.model_dump(), path=str(store.file(item.id)))) for item in store.uploads()
-        ]
+        return opened(project).attachments.uploads()
+
+    async def publish_input(
+        owner: Studio, file: BinaryIO, name: str, signature: bytes, *, image_only: bool = False
+    ) -> Upload:
+        store = owner.attachments
+        destination = await asyncio.to_thread(store.destination, name, signature, image_only=image_only)
+        with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".upload-", suffix=".part") as staged:
+            staged.write(signature)
+            await asyncio.to_thread(shutil.copyfileobj, file, staged)
+            await asyncio.to_thread(staged.flush)
+            async with mutations:
+                if opened(owner.project) is not owner:
+                    raise InvalidAction("The selected project changed. Choose the file again.")
+                return await asyncio.to_thread(store.publish, Path(staged.name), destination, name)
 
     @app.post("/api/upload")
     async def upload(file: UploadFile, project: str = Form()) -> Upload:
         owner = opened(project)
-        content = await file.read()
-        async with mutations:
-            # A project can close and reopen while the multipart body is being read.
-            if opened(project) is not owner:
-                raise InvalidAction("The selected project changed. Choose the file again.")
-            item = await asyncio.to_thread(owner.attachments.save, file.filename or "", content)
-            path = owner.attachments.file(item.id)
-        return Upload.model_validate(dict(item.model_dump(), path=str(path)))
+        signature = await file.read(len(PNG_SIGNATURE))
+        return await publish_input(owner, file.file, file.filename or "", signature)
+
+    @app.post("/api/import-input")
+    async def import_input(project: str, path: str) -> Upload:
+        """Import a retained external or legacy image on explicit operator request."""
+        owner = opened(project)
+        source = owner.file(path)
+        if not source.is_file() or source.is_symlink():
+            raise InvalidAction("Choose an existing image file.")
+        if source.is_relative_to(owner.root / "comfy/input") or source.is_relative_to(owner.root / "comfy/output"):
+            raise InvalidAction("This image is already shared with ComfyUI.")
+        with source.open("rb") as stream:
+            signature = await asyncio.to_thread(stream.read, len(PNG_SIGNATURE))
+            return await publish_input(owner, stream, source.name, signature, image_only=True)
 
     @app.get("/api/scalars")
     async def scalars(project: str, change: str) -> ScalarFields:
@@ -379,8 +400,8 @@ def create_app(
         return await scalar_fields(opened(project).root, change)
 
     @app.get("/api/file")
-    def document(path: str) -> FileResponse:
-        file = opened().file(path)
+    def document(path: str, project: str) -> FileResponse:
+        file = opened(project).file(path)
         if not file.is_file():
             raise HTTPException(404, "File unavailable")
         return FileResponse(file)

@@ -81,3 +81,17 @@ def test_a_shared_instance_is_replaced_by_the_projects_own(tmp_path: Path) -> No
     assert int(settings["comfyui_url"].rpartition(":")[2]) in comfyui.PORTS
     assert settings["workflows_dir"] == str(tmp_path / "comfy/user/default/workflows")
     assert settings["other"] == 1
+
+
+def test_instance_with_the_right_user_but_different_output_root_is_not_reused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    argv = comfyui.command(tmp_path, tmp_path, "8200")
+    reply = Mock()
+    reply.json.return_value = {"system": {"argv": argv}}
+    monkeypatch.setattr("trellis_studio.comfyui.httpx.get", Mock(return_value=reply))
+    assert comfyui.serves("http://127.0.0.1:8200", tmp_path)
+    argv[argv.index("--output-directory") + 1] = str(tmp_path / "other")
+    assert not comfyui.serves("http://127.0.0.1:8200", tmp_path)

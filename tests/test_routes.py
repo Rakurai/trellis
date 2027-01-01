@@ -218,7 +218,7 @@ def test_message_attachment_label_reads_uploaded_bytes_only(tmp_path: Path, monk
         assert image is not None and image.media_type == "image/png" and image.data == png
         assert all(result.refused for result in results[1:])
         for key in ("path", "id"):
-            assert client.get("/api/file", params={"path": uploaded[key]}).content == png
+            assert client.get("/api/file", params={"project": str(tmp_path), "path": uploaded[key]}).content == png
 
 
 def test_repeat_uses_reviewed_overrides_after_a_different_external_run(
@@ -335,6 +335,7 @@ def test_switching_while_reading_an_upload_stores_no_bytes_in_either_project(
     assert browser.post("/api/upload", files=files).status_code == 422
     for root in (tmp_path, destination):
         assert not list((root / ".trellis" / "attachments").glob("*/*"))
+        assert not list((root / "comfy/input").glob("*"))
 
 
 def test_defaults_keep_unrelated_keys_and_existing_draft_under_the_service_ceiling(
@@ -485,13 +486,13 @@ def test_publish_an_earlier_preview_after_a_different_save(
     }
     prepare = AsyncMock(return_value=review)
     monkeypatch.setattr(Client, "prepare", prepare)
-    source = {"path": str(preview), "workspace": item["id"]}
+    source = {"path": str(preview.relative_to(tmp_path)), "workspace": item["id"]}
     response = send("prepare", **source)
     assert response.is_success, response.text
-    prepare.assert_awaited_once_with(project, {"path": str(preview)}, "c1")
+    prepare.assert_awaited_once_with(project, {"path": source["path"]}, "c1")
     draft = browser.get("/api/state").json()["tabs"][0]["draft"]
     prepare.return_value = {"handle": None, "unresolved": [{"field": "source.path", "message": "No prompt metadata"}]}
-    refused = send("prepare", path=str(preview), draft_id=draft["draft_id"], revision=draft["revision"])
+    refused = send("prepare", path=source["path"], draft_id=draft["draft_id"], revision=draft["revision"])
     assert refused.status_code == 422 and "previous review is retained" in refused.text
     assert browser.get("/api/state").json()["tabs"][0]["draft"] == draft
     canvas.write_text("later divergence")
@@ -506,9 +507,9 @@ def test_publish_an_earlier_preview_after_a_different_save(
     workflow(tmp_path, "c2", "c1")
     cold = reopen(browser, project)
     (retired,) = cold["workspaces"]
-    assert retired["published"] == "c2" and retired["previews"] == [str(preview)]
+    assert retired["published"] == "c2" and retired["previews"] == [source["path"]]
     assert cold["active"] == tab and cold["tabs"][0]["tip"] == "c2"
-    assert browser.get("/api/file", params={"path": str(canvas)}).content == b"later divergence"
+    assert browser.get("/api/file", params={"project": project, "path": str(canvas)}).content == b"later divergence"
     assert send("prepare", **source).status_code == 422
     assert send("workspace", change="c2").is_success
     fresh, prior = browser.get("/api/state").json()["workspaces"]
@@ -808,9 +809,51 @@ def test_initial_upload_can_be_reused_without_a_render_override(browser: TestCli
     uploaded = browser.post("/api/upload", data=project, files={"file": ("sky.png", b"photo")}).json()
     assert browser.get("/api/uploads", params=project).json() == [uploaded]
     assert browser.get("/api/uploads", params={"project": "/elsewhere"}).status_code == 422
-    inputs = {"sky": {"location": "external", "path": uploaded["path"]}}
+    assert uploaded["path"] == "comfy/input/sky.png"
+    inputs = {"sky": {"location": "project", "path": uploaded["path"]}}
     request = dict(project, action="draft", tab=state["active"], kind="instruction", inputs=inputs)
     assert browser.post("/api/action", json=request).is_success
     draft = browser.get("/api/state").json()["tabs"][0]["draft"]
     assert draft["inputs"] == inputs
     assert not draft["execution"].get("inputs")
+
+
+def test_inputs_are_published_once_and_shared_with_the_native_picker(browser: TestClient, tmp_path: Path) -> None:
+    project = {"project": str(tmp_path)}
+    inputs = tmp_path / "comfy/input"
+    inputs.mkdir(parents=True)
+    (inputs / "sky.png").write_bytes(b"native")
+    (inputs / "escape.png").symlink_to(tmp_path / "project.json")
+    upload = browser.post("/api/upload", data=project, files={"file": ("sky.png", b"trellis")}).json()
+    assert (inputs / "sky.png").read_bytes() == b"native"
+    assert (tmp_path / upload["path"]).read_bytes() == b"trellis"
+    assert not (tmp_path / ".trellis/attachments").exists()
+    available = browser.get("/api/uploads", params=project).json()
+    assert {file["path"] for file in available} == {"comfy/input/sky.png", upload["path"]}
+    assert browser.get("/api/file", params={**project, "path": "comfy/input/sky.png"}).content == b"native"
+    assert browser.get("/api/file", params={"project": "/other", "path": upload["path"]}).status_code == 422
+    assert not browser.get("/api/file", params={**project, "path": "comfy/input/escape.png"}).is_success
+
+
+def test_import_legacy_images_explicitly_and_keep_non_images_private(browser: TestClient, tmp_path: Path) -> None:
+    project = {"project": str(tmp_path)}
+    legacy = tmp_path / ".trellis/attachments/abc/legacy.jpg"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes(b"old")
+    assert browser.get("/api/file", params={**project, "path": "abc"}).content == b"old"
+    imported = browser.post("/api/import-input", params={**project, "path": str(legacy.relative_to(tmp_path))})
+    assert imported.json()["path"] == "comfy/input/legacy.jpg"
+    assert (tmp_path / imported.json()["path"]).read_bytes() == legacy.read_bytes()
+    assert not browser.post("/api/import-input", params={**project, "path": imported.json()["path"]}).is_success
+    document = browser.post("/api/upload", data=project, files={"file": ("flow.json", b"{}")}).json()
+    assert document["path"].startswith(".trellis/attachments/")
+    assert not browser.post("/api/import-input", params={**project, "path": document["path"]}).is_success
+    assert {file.name for file in (tmp_path / "comfy/input").iterdir()} == {"legacy.jpg"}
+
+
+def test_png_signature_survives_unrecognized_suffix(browser: TestClient, tmp_path: Path) -> None:
+    project = {"project": str(tmp_path)}
+    content = b"\x89PNG\r\n\x1a\nimage"
+    photo = browser.post("/api/upload", data=project, files={"file": ("photo.bin", content)}).json()
+    assert photo["name"] == "photo.bin" and photo["path"].endswith(".png")
+    assert browser.get("/api/file", params={**project, "path": photo["id"]}).content == content

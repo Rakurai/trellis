@@ -9,7 +9,6 @@ import asyncio
 import hashlib
 import json
 import logging
-import mimetypes
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
@@ -21,7 +20,6 @@ import jsonpatch
 from jsonpointer import JsonPointer, JsonPointerException
 from loam.adapter import load, workflow_summary
 from loam.media import inference_image
-from loam.models import PathRef
 from pydantic import ValidationError
 
 from trellis_studio.agent.arguments import (
@@ -316,7 +314,7 @@ class StudioOperations:
         self.stale_choice = False
         self.question: str | None = None
         self.on_question: Callable[[], None] | None = None
-        self._attachments: dict[str, str] = {}
+        self._readable: set[str] = set()
         self._images: dict[str, str] = {}
         self._sent_images: dict[str, bytes] = {}
         self._seen: dict[str, Any] = {}
@@ -359,12 +357,12 @@ class StudioOperations:
         state = self._snapshot()
         self._seen = state["agent_draft"]
         self._parent = self._seen.get("parent")
-        self._attachments = dict(attachments)
         self._images = dict(attachments)
         selected = {f"p{i}": p for i, p in enumerate(pictures, 1)}
         self._images.update({label: p.path for label, p in selected.items()})
         for change in state.get("changes", []):
             self._images.update(_outputs(change))
+        self._readable = set(self._images.values())
         tab: dict[str, Any] = next((t for t in state.get("tabs", []) if t["id"] == self._tab), {})
         tip = self._find(state, tab.get("tip") or "")
         return dict(
@@ -375,24 +373,6 @@ class StudioOperations:
             tip=_summary(tip) if tip else None,
             optimus=state.get("optimus") is not None,
         )
-
-    def _photo_inputs(self) -> dict[str, Any]:
-        """Bind this message's photos without replacing inherited inputs or duplicating a retry."""
-        inputs = dict(self._seen["inputs"])
-        for path in self._attachments.values():
-            if not (mimetypes.guess_type(path)[0] or "").startswith("image/"):
-                continue
-            ref = PathRef(location="project", path=path).model_dump()
-            if any(ref in (value if isinstance(value, list) else [value]) for value in inputs.values()):
-                continue
-            photo = Path(path)
-            name = photo.name
-            index = 2
-            while name in inputs:
-                name = f"{photo.stem}-{index}{photo.suffix}"
-                index += 1
-            inputs[name] = ref
-        return inputs
 
     def _visible(self) -> dict[str, Any]:
         visible = {
@@ -569,6 +549,10 @@ class StudioOperations:
 
     async def _read_attachment(self, wanted: ReadAttachmentArguments) -> OperationResult:
         path = self._images.get(wanted.path, wanted.path)
+        if path not in self._readable and not any(
+            path in c.get("paths", {}) for c in self._snapshot().get("changes", [])
+        ):
+            return refused(Refusal.NOT_FOUND, "Ask the operator to attach or select the file for inspection.")
         try:
             content, media_type = await asyncio.to_thread(self._read, path)
         except (OSError, ValueError, KeyError, StudioError) as error:
@@ -637,8 +621,6 @@ class StudioOperations:
                     warning = f"Seed control saved. Cannot verify pending edits. {exc}"
                 if draft != self._snapshot()["agent_draft"]:
                     return refused(Refusal.REFUSED, "Stale: the draft changed.")
-            if "source" in patch and self._attachments and not isinstance(wanted, WithdrawEdit):
-                patch["inputs"] = self._photo_inputs()
             self._save(patch, draft.get("draft_id"), draft.get("revision"))
         except InheritedCheck as exc:
             return refused(Refusal.INVALID_INPUT, f"Fix: {exc}")

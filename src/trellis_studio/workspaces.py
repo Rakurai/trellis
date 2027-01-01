@@ -9,6 +9,7 @@ from loam.client import Client
 from pydantic import BaseModel, ConfigDict
 
 from trellis_studio.atomic_file import write_bytes_atomically
+from trellis_studio.comfyui import directories
 from trellis_studio.tabs import IndexProblem
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"}
@@ -40,7 +41,7 @@ class Workspaces:
 
     def __init__(self, project: Path, settings: dict[str, Any]) -> None:
         self.project = Path(project)
-        self.settings = settings
+        self.settings = {**settings, **directories(self.project)} if "comfyui_url" in settings else settings
         self.record = self.project / ".trellis" / "workspaces.json"
 
     def _setting(self, key: str) -> Path | None:
@@ -105,7 +106,7 @@ class Workspaces:
             p for p in directory.rglob("*") if p.is_file() and not p.is_symlink() and p.suffix.lower() in IMAGE_SUFFIXES
         ]
         found.sort(key=lambda p: (p.stat().st_mtime, str(p)), reverse=True)
-        return [str(p) for p in found]
+        return [str(p.relative_to(self.project)) for p in found if p.resolve().is_relative_to(self.project)]
 
     def views(self) -> list[dict[str, Any]]:
         """Every saved workspace, newest first, with the files that exist now."""

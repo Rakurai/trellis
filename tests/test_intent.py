@@ -413,17 +413,16 @@ def test_rubric_tools_use_catalog_labels_and_predicates(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
-def test_attached_photo_and_named_reference_persist_through_approval(tmp_path: Path) -> None:
+def test_only_explicitly_assigned_photo_and_named_reference_persist_through_approval(tmp_path: Path) -> None:
     from loam.validation import validate_inputs
-
-    from trellis_studio.attachments import Attachments
 
     async def scenario() -> None:
         drafts, client, tab = make(tmp_path)
         await open_draft(drafts, tab)
-        store = Attachments(tmp_path / ".trellis" / "attachments")
-        photos = [store.save("sky.jpg", data) for data in (b"first photo", b"second photo")]
-        labels = {f"a{i}": str(store.file(photo.id).relative_to(tmp_path)) for i, photo in enumerate(photos, 1)}
+        labels = {"a1": "comfy/input/sky.jpg", "a2": "comfy/input/another-sky.jpg"}
+        (tmp_path / "comfy/input").mkdir(parents=True)
+        (tmp_path / labels["a1"]).write_bytes(b"first photo")
+        (tmp_path / labels["a2"]).write_bytes(b"second photo")
         operations = StudioOperations(
             tab,
             lambda: {"agent_draft": stored(drafts, tab), "changes": [{"id": "donor", "eligible": True}]},
@@ -434,6 +433,8 @@ def test_attached_photo_and_named_reference_persist_through_approval(tmp_path: P
         assert not (await operations.edit("add_reference", {"change": "donor"})).refused
         for text in ("Keep the colors", "Keep the colors and the clouds"):
             assert not (await operations.edit("draft_instruction", {"text": text})).refused
+        assert not stored(drafts, tab)["inputs"]
+        assert not (await operations.edit("use_input", {"name": "sky", "picture": "a2"})).refused
         shown = Tabs(tmp_path).get(tab)["draft"]
         assert await drafts.edit("submit", tab, {"draft": shown}) == "c1"
         request = client.submitted[0]
@@ -442,8 +443,7 @@ def test_attached_photo_and_named_reference_persist_through_approval(tmp_path: P
         bindings = validate_inputs(request["inputs"], "inputs", tmp_path, errors)
         assert not errors
         assert {name: (tmp_path / item["path"]).read_bytes() for name, item in bindings.items()} == {
-            "sky.jpg": b"first photo",
-            "sky-2.jpg": b"second photo",
+            "sky": b"second photo",
         }
 
     asyncio.run(scenario())
@@ -942,6 +942,8 @@ def test_capture_accepts_upload_and_existing_input_without_guessing_names_or_con
         assert (await ops.edit("use_input", {"picture": "u2b", "name": "17"})).refused
         page = await ops.read_draft({"uploads_from": 0})
         assert page.content["uploads"] == {"u1a": "photo.png", "u2b": "photo.png"}
+        assert (await ops.read_attachment({"path": "u1a"})).refused
+        assert (await ops.read_attachment({"path": listed["u1a"]})).refused
         assert (await ops.edit("use_input", {"picture": "u2b", "name": "photo"})).refused
         assert not (await ops.edit("use_input", {"picture": "u2b", "name": "17"})).refused
         assert not (await ops.edit("use_input", {"from_input": "photo", "name": "portrait"})).refused

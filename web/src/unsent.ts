@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 /** The message, uploads and drawer exclusions staged for exactly one project and branch. */
 type Attachment = { id: string; name: string };
-type PictureRef = { path: string; label: string };
+type PictureRef = import("./pictureData").Picture;
 type Staged = { pictures?: PictureRef[]; text: string; files: Attachment[]; excluded: string[] };
 /** `failed` is the one parked message. While `blocked`, newer content sits in the composer and sending waits for the operator to choose. */
 type Unsent = Staged & { uploading?: boolean; failed?: Staged; blocked?: boolean; pending?: Staged; page?: string };

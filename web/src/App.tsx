@@ -1,7 +1,7 @@
 import { Alert, Box } from "@mui/material";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useRef } from "react";
-import { getState,send,type Act,type Ack,type Draft,type StudioProps,type StudioState } from "./studio";
+import { FileProject, getState,send,type Act,type Ack,type Draft,type StudioProps,type StudioState } from "./studio";
 import { Workspace } from "./Workspace";
 import { ActivityContext, empty, useActivity } from "./activity";
 import { viewportHeight } from "./theme";
@@ -91,7 +91,7 @@ export function App() {
   return <ActivityContext.Provider value={feed}>
     <Box sx={{height:viewportHeight, display:"flex", flexDirection:"column", overflow:"hidden"}}>
       {query.error&&<Alert severity="warning">{ack?.id&&`Accepted ${ack.id}. `}{query.data&&"Showing previous results. "}Refresh failed. {query.error.message}</Alert>}
-      <Project state={query.data} scope={liveScope} act={act} saveDraft={saveDraft} busy={busy}/>
+      <FileProject.Provider value={path}><Project state={query.data} scope={liveScope} act={act} saveDraft={saveDraft} busy={busy}/></FileProject.Provider>
     </Box>
   </ActivityContext.Provider>;
 }
