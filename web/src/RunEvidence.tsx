@@ -2,7 +2,7 @@ import ChevronLeft from "@mui/icons-material/ChevronLeft";
 import ChevronRight from "@mui/icons-material/ChevronRight";
 import { Box, Chip, IconButton, Link, Typography } from "@mui/material";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { changePictures, type Picture } from "./pictureData";
+import { sourceKey, changePictures, type Picture } from "./pictureData";
 import { PictureTile } from "./Pictures";
 import { useFileUrl, type Change, type Json,type Schema } from "./studio";
 import { mono, quiet, sectionLabel } from "./theme";
@@ -125,7 +125,7 @@ export function PictureRow({ pictures, label = "Pictures", after, compact = true
       {!wrap && more && <IconButton size="small" aria-label={`Scroll ${label.toLowerCase()} left`} onClick={() => scroll(-1)}><ChevronLeft/></IconButton>}
       <Box ref={row} role="group" aria-label={label} tabIndex={0} sx={{ display: "flex", gap: 0.75, alignItems: "center", flexWrap: wrap ? "wrap" : "nowrap", overflowX: wrap ? "visible" : "auto", flex: 1, minWidth: 0, py: compact ? 0 : 0.5 }}>
         {pictures.map((picture) => (
-          <Box key={picture.path} sx={{ flex: "none", textAlign: "center" }}>
+          <Box key={sourceKey(picture)} sx={{ flex: "none", textAlign: "center" }}>
             <PictureTile picture={picture} gallery={pictures} compact={compact} />
             {after?.(picture)}
           </Box>
@@ -142,9 +142,9 @@ export function PictureRow({ pictures, label = "Pictures", after, compact = true
 }
 
 /** A recorded file: a tile for an image, else the link or missing notice. */
-function Output({ change, output }: { change: Change; output: { path: string; media_type?: string } }) {
+function Output({ change, output, run, late }: { change: Change; run: string; late?: boolean; output: { path: string } }) {
   const all = changePictures(change);
-  const picture = all.find((item) => item.path === output.path);
+  const picture = all.find((item) => item.path === output.path && item.run === run && item.kind === (late ? "late" : "output"));
   return picture ? <PictureTile picture={picture} gallery={all} compact /> : <FileLink path={output.path}/>;
 }
 
@@ -280,7 +280,7 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
                 {files.map((output) => (
                   <Box key={output.id} sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
-                    <Output change={change} output={output} />
+                    <Output change={change} run={run.id} output={output} />
                     <Answers change={change} kind="output" id={output.id} detailed={detailed} />
                   </Box>
                 ))}
@@ -295,7 +295,7 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
           {outputs
             .filter((output) => !samples.some((sample) => sample.id === output.sample))
             .map((output) => (
-              <Output key={output.id} change={change} output={output} />
+              <Output key={output.id} change={change} run={run.id} output={output} />
             ))}
         </Box>
       )}
@@ -305,7 +305,7 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
           <Typography sx={quiet}>These appeared in the run's output folder. They belong to no sample and have no answers.</Typography>
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 0.5 }}>
             {late.map((path) => (
-              <Output key={path} change={change} output={{ path, media_type: /\.(png|jpe?g|webp|gif)$/i.test(path) ? "image/*" : "" }} />
+              <Output key={path} change={change} run={run.id} late output={{ path }} />
             ))}
           </Box>
         </Box>

@@ -2,8 +2,10 @@ import { ImportInput } from "./ImportInput";
 import { ProjectFiles } from "./ProjectFiles";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Box, Button, IconButton, TextField, Typography } from "@mui/material";
+import { Box, Button, IconButton, MenuItem, TextField, Typography } from "@mui/material";
 import { type FieldError, type Json, useFileUrl, upload } from "./studio";
+import { usePictures } from "./Pictures";
+import { mediaKind, sourceKey, type Picture } from "./pictureData";
 import { parseExact, stringifyExact } from "./numbers";
 import { mono, quiet, sectionLabel } from "./theme";
 
@@ -185,22 +187,53 @@ export function inputName(filename: string, inputs: Json) {
   return name;
 }
 
+export type MediaKind = "image" | "video";
+
+/** A selected picture that can be bound by its project path: a recorded output or a reference, never a workspace preview. */
+export function eligiblePictures(selected: Picture[], kind?: MediaKind): Picture[] {
+  return selected.filter((picture) => {
+    if (picture.kind !== "output" && picture.kind !== "reference") return false;
+    const actual = mediaKind(picture.path, picture.media_type);
+    return !picture.facts?.issue && actual !== "unknown" && (!kind || actual === kind);
+  });
+}
+
+/** Offer the current selection explicitly. Choosing one assigns its existing path and never copies the file. */
+export function UseSelected({ kind, label = "Use as input", disabled, onUse }: { kind?: MediaKind; label?: string; disabled: boolean; onUse: (path: string) => void }) {
+  const { selected } = usePictures();
+  const choices = eligiblePictures(selected, kind);
+  if (choices.length === 0) return null;
+  return (
+    <TextField
+      select
+      label={label}
+      size="small"
+      sx={{ minWidth: 160 }}
+      disabled={disabled}
+      value=""
+      onChange={(event) => onUse(event.target.value)}
+    >
+      {choices.map((picture) => <MenuItem key={sourceKey(picture)} value={picture.path}>{picture.label}</MenuItem>)}
+    </TextField>
+  );
+}
+
 /** Named inputs, each an ordered list of path references; files can be uploaded or typed as absolute paths. An upload lands on the latest map when it finishes, unless its input, editor or project has gone. */
-export function InputsEditor({ title, note, inputs, hidden = [], project, disabled, errors, prefix, onChange }: { title: string; note?: string; inputs: Json; hidden?: string[]; project: string | undefined; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
+export function InputsEditor({ revision, title, note, inputs, hidden = [], project, disabled, errors, prefix, onChange }: { revision?: number; title: string; note?: string; inputs: Json; hidden?: string[]; project: string | undefined; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
   const fileUrl = useFileUrl();
   const [name, setName] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const target = useRef<string>("");
-  const latest = useRef({ inputs, project, onChange });
+  const latest = useRef({ inputs, project, onChange, revision });
   const mounted = useRef(false);
   // Each present input has an identity that ends when it is removed, so a re-added name is a different target.
   const live = useRef(new Map<string, symbol>());
   useLayoutEffect(() => {
-    latest.current = { inputs, project, onChange };
+    latest.current = { inputs, project, onChange, revision };
     for (const key of live.current.keys()) if (!(key in inputs)) live.current.delete(key);
     for (const key of Object.keys(inputs)) if (!live.current.has(key)) live.current.set(key, Symbol(key));
-  }, [inputs, project, onChange]);
+  }, [inputs, project, onChange, revision]);
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
@@ -230,7 +263,7 @@ export function InputsEditor({ title, note, inputs, hidden = [], project, disabl
     try {
       const uploaded = await upload(file, selected);
       const now = latest.current;
-      if (!mounted.current || now.project !== selected) return;
+      if (!mounted.current || now.project !== selected || now.revision !== revision) return;
       if (!key) return attach(uploaded);
       if (identity === undefined || live.current.get(key) !== identity || !(key in now.inputs)) return;
       commit(withPaths(now.inputs, key, [...refPaths(now.inputs[key]).filter(Boolean), uploaded.path]));
@@ -254,6 +287,7 @@ export function InputsEditor({ title, note, inputs, hidden = [], project, disabl
       <Box sx={{display:"flex",gap:1}}>
         <Button size="small" variant="outlined" disabled={disabled} onClick={()=>choose("")}>Attach file</Button>
         <ProjectFiles project={project} disabled={disabled} choose={attach}/>
+        <UseSelected label="Use selection as new input" disabled={disabled} onUse={(path) => attach({ name: path.split("/").at(-1) ?? path, path })} />
       </Box>
       {names.map((key) => {
         const paths = refPaths(inputs[key]);
@@ -281,7 +315,7 @@ export function InputsEditor({ title, note, inputs, hidden = [], project, disabl
                     Preview
                   </Button>
                 )}
-                <ImportInput key={JSON.stringify([project, key, path, disabled])} project={project} path={path} disabled={disabled}
+                <ImportInput key={JSON.stringify([project, key, path, disabled, revision])} project={project} path={path} disabled={disabled}
                   choose={(imported) => setPaths(key, paths.map((p, i) => i === at ? imported : p))} />
                 <IconButton size="small" aria-label={`Remove path ${at+1} from ${key}`} disabled={disabled} onClick={() => setPaths(key, paths.filter((_, i) => i !== at))}>
                   ×
@@ -300,6 +334,7 @@ export function InputsEditor({ title, note, inputs, hidden = [], project, disabl
               <Button size="small" color="inherit" variant="outlined" disabled={disabled} onClick={() => choose(key)}>
                 Upload file
               </Button>
+              <UseSelected label={`Use as input for ${key}`} disabled={disabled} onUse={(path) => setPaths(key, [...paths.filter(Boolean), path])} />
               <Button size="small" color="inherit" disabled={disabled} onClick={() => setPaths(key, [])}>
                 Remove input
               </Button>

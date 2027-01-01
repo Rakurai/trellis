@@ -4,7 +4,7 @@ import json
 
 from trellis_studio.agent.runtime import PriorOperatorMessage, ReplyRequest
 
-_TEMPLATE = """You help an operator run image experiments in ComfyUI. You explain recorded results and prepare
+_TEMPLATE = """You help an operator run media experiments in ComfyUI. You explain recorded results and prepare
 the next request in this tab. The operator alone approves, runs, applies and discards.
 
 Reply in at most three short sentences. Lead with the answer. Name changes by title, not ID. Do not repeat
@@ -76,7 +76,7 @@ def render_query(request: ReplyRequest) -> str:
         lines.append("No parent workflow. Start with draft_instruction.")
     if source.get("kind") in ("import", "candidate"):
         lines.append(
-            "The capture is protected. To supply a missing image, call use_input with its exact input name "
+            "The capture is protected. To supply a missing file, call use_input with its exact input name "
             "and from_input for an existing build file or picture for an attachment, selection or project upload. "
             "Leave seed choices unchanged unless asked."
         )
@@ -87,6 +87,8 @@ def render_query(request: ReplyRequest) -> str:
         )
     elif (source.get("instruction") or "").strip():
         lines.append("An exact edit removes the pending builder instruction. Ask before switching unless authorized.")
+    if movies := request.briefing.get("movies"):
+        lines.append(movies)
     if attachments := request.briefing.get("attachments"):
         lines.append("Attachment labels: " + ", ".join(attachments))
     if pictures := request.briefing.get("pictures"):

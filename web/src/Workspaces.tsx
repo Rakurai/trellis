@@ -1,6 +1,6 @@
 import { Alert, Box, Button, Chip, Link, Stack, Typography } from "@mui/material";
 import { useState } from "react";
-import { workspacePictures } from "./pictureData";
+import { mediaKind, workspacePictures } from "./pictureData";
 import { PictureRow } from "./RunEvidence";
 import { fieldsOf, type Schema, type StudioProps, type Tab } from "./studio";
 import { changeLabel } from "./TabSidebar";
@@ -100,7 +100,7 @@ export function Workspaces({ state, act, busy, all = false }: StudioProps & { al
               ) : (
                 "Open ComfyUI"
               )}
-              {`, then Workflows → Trellis → ${name}. Save images with its Save node to see previews here.`}
+              {`, then Workflows → Trellis → ${name}. Save files with the workflow’s Save nodes to see previews here.`}
             </Typography>
             <Typography sx={{ ...quiet, ...mono, overflowWrap: "anywhere" }}>{path}</Typography>
             {notice && (
@@ -119,7 +119,7 @@ export function Workspaces({ state, act, busy, all = false }: StudioProps & { al
                 <PictureRow
                   pictures={workspacePictures(copy)}
                   label={`Previews of ${name}`}
-                  after={(picture) => (
+                  after={(picture) => mediaKind(picture.path) === "image" && (
                     <Button size="small" disabled={busy || reviewing} onClick={() => void review(picture.path)}>
                       Review this preview
                     </Button>

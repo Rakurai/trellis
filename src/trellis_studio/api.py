@@ -13,6 +13,7 @@ import os
 from collections.abc import Sequence
 from typing import Annotated, Literal
 
+from loam.adapter import MediaFacts, MediaSaver, MediaSlot
 from loam.models import (
     Answer,
     Companion,
@@ -90,6 +91,7 @@ class Ack(Strict):
 
 
 class Upload(Strict):
+    media: MediaFacts | None = None
     name: str
     path: str
     id: str
@@ -109,7 +111,10 @@ class Randomness(Open):
 
 
 class Controls(Open):
-    """Adapter controls. Only randomness is interpreted by Studio; every other key is the adapter's."""
+    """Present typed file declarations and randomness while preserving adapter-specific properties."""
+
+    slots: list[MediaSlot] | None = None
+    savers: list[MediaSaver] | None = None
 
     randomness: list[Randomness] | None = None
     frozen: JsonValue = None
@@ -458,6 +463,7 @@ class Activity(Strict):
 
 
 class OutputView(Output):
+    media: MediaFacts | None = None
     present: bool = True
 
 

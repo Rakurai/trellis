@@ -23,21 +23,24 @@ class Attachments:
         self._private = project / ".trellis" / "attachments"
         self._inputs = project / "comfy" / "input"
 
-    def destination(self, filename: str, signature: bytes, *, image_only: bool = False) -> Path:
+    def destination(
+        self, filename: str, signature: bytes, *, media_only: bool = False, verified_type: str | None = None
+    ) -> Path:
         """Choose the destination before streaming into a temporary file on the same volume."""
         name = Path(filename).name
         if not name or name.startswith("."):
             raise StudioError(ErrorKind.ATTACHMENT_INVALID, "The file has no usable name. Rename it and try again.")
-        image = _media_type(name, signature).startswith("image/")
-        if image_only and not image:
-            raise StudioError(ErrorKind.ATTACHMENT_INVALID, "Choose an image to import.")
-        directory = self._inputs if image else self._private / uuid.uuid4().hex
+        kind = verified_type or _media_type(name, signature)
+        shared = kind.startswith(("image/", "video/"))
+        if media_only and not shared:
+            raise StudioError(ErrorKind.ATTACHMENT_INVALID, "Choose an image or movie to import.")
+        directory = self._inputs if shared else self._private / uuid.uuid4().hex
         if directory.resolve() != directory:
             raise StudioError(ErrorKind.ATTACHMENT_INVALID, "Choose a project without linked upload directories.")
         directory.mkdir(parents=True, exist_ok=True)
         name = name.replace("\\", "_").replace(":", "_")
-        if signature == PNG_SIGNATURE and not name.lower().endswith(".png"):
-            name += ".png"
+        if shared and mimetypes.guess_type(name)[0] != kind:
+            name += mimetypes.guess_extension(kind) or ""
         return directory / name
 
     def publish(self, staged: Path, destination: Path, original: str) -> Upload:
@@ -52,7 +55,7 @@ class Attachments:
         return self.view(identity).model_copy(update={"name": Path(original).name})
 
     def file(self, attachment_id: str) -> Path:
-        """Shared IDs are project paths. Legacy and non-image IDs name a private directory."""
+        """Shared IDs are project paths. Legacy and non-media IDs name a private directory."""
         if attachment_id.isalnum():
             folder = self._private / attachment_id
             if folder.is_dir() and not folder.is_symlink():
@@ -65,22 +68,17 @@ class Attachments:
                 not Path(attachment_id).is_absolute()
                 and path.parent == self._inputs
                 and self._available(path)
-                and self._is_image(path)
+                and self._is_media(path)
             ):
                 return path
         raise StudioError(ErrorKind.ATTACHMENT_NOT_FOUND, "There is no attachment with that identifier.")
 
     def _available(self, path: Path) -> bool:
-        return (
-            not path.name.startswith(".")
-            and not path.is_symlink()
-            and path.is_file()
-            and path.resolve() == path
-        )
+        return not path.name.startswith(".") and not path.is_symlink() and path.is_file() and path.resolve() == path
 
     @staticmethod
-    def _is_image(path: Path) -> bool:
-        return (mimetypes.guess_type(path.name)[0] or "").startswith("image/")
+    def _is_media(path: Path) -> bool:
+        return (mimetypes.guess_type(path.name)[0] or "").startswith(("image/", "video/"))
 
     def uploads(self) -> list[Upload]:
         """List native additions alongside Trellis uploads, without a second media index."""
@@ -89,7 +87,7 @@ class Attachments:
             results.extend(
                 self.view(str(path.relative_to(self._project)))
                 for path in sorted(self._inputs.iterdir())
-                if self._is_image(path) and self._available(path)
+                if self._is_media(path) and self._available(path)
             )
         if self._private.is_dir():
             results.extend(

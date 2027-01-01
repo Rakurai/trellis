@@ -18,7 +18,8 @@ import {
   Typography,
 } from "@mui/material";
 import { useState } from "react";
-import { useFileUrl, type Change, type StudioProps, type Tab } from "./studio";
+import { MediaPreview } from "./MediaView";
+import { type Change, type StudioProps, type Tab } from "./studio";
 import { quiet } from "./theme";
 
 const firstLine = (text: unknown) => (typeof text === "string" ? (text.split("\n", 1)[0] ?? "").trim() : "");
@@ -57,15 +58,10 @@ export function draftBasis(tab: Tab, tip?: Change) {
 }
 
 function Preview({ change }: { change?: Change }) {
-  const fileUrl = useFileUrl();
-  const image = change?.runs.flatMap((run) => run.outputs ?? []).find((file) => file.media_type?.startsWith("image/"));
+  const image = change?.runs.flatMap((run) => run.outputs ?? [])[0];
   return image ? (
-    <Box
-      component="img"
-      alt=""
-      src={fileUrl(image.path)}
-      sx={{ width: 35, height: 24, objectFit: "cover", borderRadius: 0.5 }}
-    />
+    <MediaPreview path={image.path} mediaType={image.media_type} label=""
+      style={{ width: 35, height: 24, objectFit: "cover", borderRadius: 2 }} />
   ) : (
     <AccountTreeOutlined sx={{ fontSize: 17 }} />
   );

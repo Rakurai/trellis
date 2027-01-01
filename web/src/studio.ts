@@ -30,9 +30,12 @@ export type StudioProps = {
 export const FileProject = createContext<string | undefined>(undefined);
 export function useFileUrl() {
   const project = useContext(FileProject);
-  return (path: string) => {
+  return (path: string, mode?: "poster" | "download" | "still") => {
     if (!project) throw new Error("Open a project before viewing its files.");
-    return "/api/file?" + new URLSearchParams({ path, project });
+    const query = new URLSearchParams({ path, project });
+    if (mode === "poster") return "/api/poster?" + query;
+    if (mode) query.set(mode, "true");
+    return "/api/file?" + query;
   };
 }
 export type FieldError = Schema["FieldError"];
@@ -133,4 +136,10 @@ export const studioQueries = () =>
 
 export async function importInput(query: { project: string; path: string }) {
   return done<Upload>(await api.POST("/api/import-input", { params: { query }, parseAs: "text" }));
+}
+
+export async function inspectMedia(project: string, path: string, signal?: AbortSignal) {
+  return done<Schema["MediaFacts"]>(
+    await api.GET("/api/media", { params: { query: { project, path } }, signal, parseAs: "text" }),
+  );
 }

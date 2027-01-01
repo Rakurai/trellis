@@ -41,13 +41,14 @@ class ReadArtifactArguments(_Arguments):
 
 
 class ReadAttachmentArguments(_Arguments):
+    time_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     path: str = Field(description="A shared picture or attachment label, or a reported project file.")
     offset: int | None = Field(default=None, ge=0, description="For text: the character to start from, or null.")
 
 
 class ReadDraftArguments(_Arguments):
     uploads_from: int | None = Field(
-        default=None, ge=0, description="Set to 0 to list project image uploads, then use next_offset for more."
+        default=None, ge=0, description="Set to 0 to list project media uploads, then use next_offset for more."
     )
 
 

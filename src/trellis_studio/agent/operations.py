@@ -34,6 +34,18 @@ class Refusal(StrEnum):
 
 
 @dataclass(frozen=True)
+class FrameCitation:
+    """A still delivered to the Studio tool caller, distinct from a shared clip or poster."""
+
+    path: str
+    source: str
+    requested_seconds: float
+    time_seconds: float
+    pts: int
+    time_base: str
+
+
+@dataclass(frozen=True)
 class ImageBlock:
     """Stored image bytes and their media type, handed to the agent as an image beside the result's text."""
 
@@ -89,6 +101,9 @@ class ReplyOperations(AgentOperations, Protocol):
     on_question: Callable[[], None] | None = None
     """Called once, on the event loop, when `question` is first set."""
 
+    @property
+    def citations(self) -> tuple[FrameCitation, ...]: ...
+
     def source_key(self) -> str:
         """Identify the current draft, basis and pending source for a replacement choice."""
 
@@ -129,6 +144,7 @@ class NoOperations:
     async def edit(self, name: str, arguments: object) -> OperationResult:
         return await self._refuse()
 
+    citations: tuple[FrameCitation, ...] = ()
     stale_choice: bool = False
     question: str | None = None
     on_question: Callable[[], None] | None = None

@@ -4,6 +4,8 @@ import type { Args, Change, Schema } from "./studio";
 export type PictureSource = NonNullable<Args<"send">["pictures"]>[number];
 export type Picture = PictureSource & {
   label: string;
+  media_type?: string;
+  facts?: Schema["MediaFacts"];
   change?: string;
   run?: string;
   runNumber?: number;
@@ -26,7 +28,12 @@ export function sourceOf(p: PictureSource): PictureSource {
 export const sourceKey = (p: PictureSource) => JSON.stringify(sourceOf(p));
 
 const filename = (path: string) => path.split("/").pop() || path;
-const image = (path: string) => /\.(png|jpe?g|webp|gif|avif)$/i.test(path);
+/** Presentation hint only. The service authorizes each file and verifies inline types. */
+export function mediaKind(path: string, mime?: string) {
+  if (mime) return mime.startsWith("image/") ? "image" : mime.startsWith("video/") ? "video" : "unknown";
+  if (/\.(mp4|m4v|mov|webm|mkv)$/i.test(path)) return "video";
+  return /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(path) ? "image" : "unknown";
+}
 
 /**
  * One change's cumulative gallery: a reference first, then every run's files oldest run first, so more samples
@@ -41,12 +48,14 @@ export function changePictures(change: Change): Picture[] {
     const source = { change: change.id, run: run.id, runNumber: index + 1, inputs };
     const samples = new Map(run.samples?.map(sample => [sample.id, sample]));
     for (const output of run.outputs ?? []) {
-      if (!(output.media_type?.startsWith("image/") || (!output.media_type && image(output.path)))) continue;
+      if (output.media_type?.startsWith("text/") || output.media_type === "application/json") continue;
       const sample = samples.get(output.sample);
       const seeds = Object.entries(sample?.submitted_seeds ?? {});
       pictures.push({
         ...source,
         kind: "output",
+        media_type: output.media?.media_type ?? output.media_type,
+        facts: output.media ?? undefined,
         path: output.path,
         label: filename(output.path),
         sample: sample ? String(sample.number) : output.sample,
@@ -55,7 +64,7 @@ export function changePictures(change: Change): Picture[] {
       });
     }
     for (const path of run.late_files ?? []) {
-      if (image(path)) pictures.push({ ...source, kind: "late", path, label: filename(path) + " · unrecorded" });
+      if (mediaKind(path) !== "unknown") pictures.push({ ...source, kind: "late", path, label: filename(path) + " · unrecorded" });
     }
   }
   for (const companion of change.companions ?? []) {

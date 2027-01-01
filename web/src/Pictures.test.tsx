@@ -60,7 +60,7 @@ it("views along the gallery without selecting and keeps the drawer after closing
   expect(within(viewer).getByRole("button",{name:"Select"})).toHaveAttribute("aria-pressed", "false");
   fireEvent.keyDown(viewer, { key: "ArrowRight" });
   expect(within(viewer).getByText(/3 of 5/)).toBeInTheDocument();
-  expect(within(viewer).getByRole("link", { name: "Save original of Image 3" })).toHaveAttribute("href", "/api/file?path=out%2F3.png&project=%2Fexample");
+  expect(within(viewer).getByRole("link", { name: "Save original of Image 3" })).toHaveAttribute("href", "/api/file?path=out%2F3.png&project=%2Fexample&download=true");
   fireEvent.click(within(viewer).getByRole("button", { name: "Select" }));
   expect(screen.getByText("2 of 4 selected")).toBeInTheDocument();
   fireEvent.click(within(viewer).getByRole("button", { name: "Close view" }));
@@ -170,4 +170,40 @@ it("names each tile by run and sample and passes the whole cumulative gallery to
   fireEvent.keyDown(viewer, { key: "ArrowRight" });
   expect(within(viewer).getByText(/3 of 3/)).toBeInTheDocument();
   expect(within(viewer).getByRole("link", { name: "Save original of r2-1.png" })).toBeInTheDocument();
+});
+
+it("requests only posters before activation and compares a mixed selection with one player", () => {
+  const clips = ["A", "B"].map((label): Picture => ({
+    kind: "output", change: "c1", run: "r1", path: label + ".mp4", label, media_type: "video/mp4",
+    facts: { kind: "video", media_type: "video/mp4", duration_seconds: 3, has_audio: true },
+  }));
+  const unknown: Picture = { kind: "output", change: "c1", run: "r1", path: "new.xyz", label: "Other", media_type: "model/xyz" };
+  const group = [gallery[0]!, ...clips, unknown];
+  const { container } = render(<PictureProvider>
+    {group.map(p => <PictureTile compact key={p.path} picture={p} gallery={group} />)}
+    <PictureDrawer />
+  </PictureProvider>);
+  expect(container.querySelectorAll('img[src^="/api/poster?"]')).toHaveLength(2);
+  expect(container.querySelector('video,img[src^="/api/file?"][src*=".mp4"]')).toBeNull();
+  for (const button of screen.getAllByRole("button", { name: /^Select / })) fireEvent.click(button);
+  fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+  const dialog = screen.getByRole("dialog");
+  expect(dialog.querySelector("video")).toBeNull();
+  fireEvent.click(within(dialog).getByText("Activate A"));
+  const a = within(dialog).getByLabelText("A", { selector: "video" });
+  fireEvent.timeUpdate(a, { target: { currentTime: 1.25 } });
+  fireEvent.click(within(dialog).getByText("Activate B"));
+  expect(dialog.querySelectorAll("video")).toHaveLength(1);
+  expect(a).not.toBeInTheDocument();
+  fireEvent.click(within(dialog).getByText("Activate A"));
+  const again = within(dialog).getByLabelText("A", { selector: "video" });
+  expect(again).toHaveFocus();
+  fireEvent.loadedMetadata(again);
+  expect(again).toHaveProperty("currentTime", 1.25);
+  fireEvent.error(again);
+  for (const label of ["A", "Other"]) {
+    const region = within(within(dialog).getByRole("region", { name: label }));
+    expect(region.getByText("Preview unavailable")).toBeInTheDocument();
+    expect(region.getByRole("link", { name: "Save original" })).toHaveAttribute("href", expect.stringContaining("download=true"));
+  }
 });

@@ -21,7 +21,7 @@ class Arguments(BaseModel):
 
 
 class Instruction(Arguments):
-    """Replace the draft source with an instruction for the builder. Attached photos become construction inputs."""
+    """Replace the draft source with an instruction for the builder. Use use_input to supply a file."""
 
     text: str = Field(min_length=1, pattern=r"\S")
     replace_source: Literal["edits"] | None = Field(
@@ -115,7 +115,7 @@ class Reference(Arguments):
 
 
 class UseInput(Arguments):
-    """Assign a picture on request. For a reviewed workflow use its exact missing input name."""
+    """Assign a file on request. For a reviewed workflow use its exact missing input name."""
 
     name: str = Field(pattern=r"\S")
     picture: str | None = Field(
@@ -133,7 +133,9 @@ class UseInput(Arguments):
 def image_slots(draft: Json) -> set[str]:
     """Keep adapter binding names, including those inherited from the parent workflow."""
     review = draft.get("review") or {}
-    bindings = set((review.get("controls") or {}).get("images", {}).values())
+    controls = review.get("controls") or draft.get("controls") or {}
+    bindings = set(controls.get("images", {}).values())
+    bindings.update(slot["binding"] for slot in controls.get("slots", []))
     bindings.update(
         issue["field"].removeprefix("inputs.")
         for issue in review.get("unresolved", [])
@@ -252,7 +254,7 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
         if draft.get("review") or source["kind"] not in ("instruction", "edits"):
             raise ValueError(
                 "Fix: A reviewed capture cannot be replaced here, even with consent. "
-                "For a missing image use use_input on this draft. Only the operator can start a separate draft."
+                "For a missing file use use_input on this draft. Only the operator can start a separate draft."
             )
         prior = source.get("edits") or []
         if isinstance(args, Instruction):
@@ -323,7 +325,7 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
             raise ValueError("Fix: supply either picture or from_input.")
         captured = draft.get("review")
         if captured and args.name not in (names := missing_images(draft)):
-            raise ValueError(f"Fix: use a missing image input from this capture: {names or 'none'}.")
+            raise ValueError(f"Fix: use a missing media input from this capture: {names or 'none'}.")
         inputs = dict(draft["inputs"])
         if args.from_input is not None:
             ref = inputs.get(args.from_input)

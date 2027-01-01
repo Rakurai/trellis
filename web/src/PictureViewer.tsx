@@ -1,3 +1,5 @@
+import { MediaView } from "./MediaView";
+import { useMediaUrls } from "./media";
 import { useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { Box, Button, Dialog, DialogTitle, FormControlLabel, IconButton, Stack, Switch, Typography } from "@mui/material";
 import ChevronLeft from "@mui/icons-material/ChevronLeft";
@@ -9,7 +11,7 @@ import ZoomIn from "@mui/icons-material/ZoomIn";
 import ZoomOut from "@mui/icons-material/ZoomOut";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { usePictures } from "./Pictures";
-import { sourceKey, type Picture } from "./pictureData";
+import { mediaKind, sourceKey, type Picture } from "./pictureData";
 import { useFileUrl } from "./studio";
 import { mono, quiet } from "./theme";
 import { baseName, canLink, carriedTransform, inputDifferences, provenance, type Size, type Transform } from "./viewer";
@@ -29,7 +31,7 @@ function ZoomImage({ picture, paneRef, missing, onSize, onMissing, onTransform }
   return (
     <TransformWrapper ref={paneRef} {...zoomProps} onTransform={onTransform}>
       <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
-        <img src={fileUrl(picture.path)} alt={picture.label} draggable={false} style={{ display: "block" }}
+        <img src={fileUrl(picture.path, "still")} alt={picture.label} draggable={false} style={{ display: "block" }}
           onError={onMissing}
           onLoad={(e) => onSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })} />
       </TransformComponent>
@@ -49,7 +51,8 @@ function transformKey(event: KeyboardEvent, pane: Pane | null) {
     case "0": fit(pane); break;
     case "1": void pane.centerView(1, 0); break;
     default: {
-      if (!event.shiftKey || !event.key.startsWith("Arrow")) return;
+      if (event.target instanceof HTMLVideoElement) return;
+    if (!event.shiftKey || !event.key.startsWith("Arrow")) return;
       const [dx = 0, dy = 0] = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] }[event.key] ?? [];
       void pane.panBy(dx, dy, 0);
     }
@@ -64,7 +67,8 @@ export function PictureViewer({ gallery, index, ...rest }: { gallery: Picture[];
 }
 
 function Viewing({ picture, gallery, index, onIndex, onClose }: { picture: Picture; gallery: Picture[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
-  const fileUrl = useFileUrl();
+  const {download: fileUrl} = useMediaUrls();
+  const image = mediaKind(picture.path, picture.media_type) === "image";
   const { selected, toggle } = usePictures();
   const pane = useRef<Pane | null>(null);
   const transform = useRef<Transform | null>(null);
@@ -82,6 +86,7 @@ function Viewing({ picture, gallery, index, onIndex, onClose }: { picture: Pictu
   };
   const go = (i: number) => { if (i >= 0 && i < gallery.length) onIndex(i); };
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.target instanceof HTMLVideoElement) return;
     if (!event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey &&
         (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
       go(index + (event.key === "ArrowLeft" ? -1 : 1));
@@ -96,7 +101,7 @@ function Viewing({ picture, gallery, index, onIndex, onClose }: { picture: Pictu
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography noWrap component="span" sx={{ fontWeight: 600 }}>{picture.label}</Typography>
           <Typography component="div" sx={quiet}>
-            {index + 1} of {gallery.length}{provenance(picture).map((part) => ` · ${part}`)}{size && !isMissing ? ` · ${size.width} × ${size.height}` : ""}
+            {index + 1} of {gallery.length}{provenance(picture).map((part) => ` · ${part}`)}{image && size && !isMissing ? ` · ${size.width} × ${size.height}` : ""}
           </Typography>
         </Box>
         <IconButton aria-label="Close view" onClick={onClose}><Close /></IconButton>
@@ -104,26 +109,29 @@ function Viewing({ picture, gallery, index, onIndex, onClose }: { picture: Pictu
       <Stack direction="row" spacing={1} sx={{ px: 2, pb: 1, alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>
         <IconButton aria-label="Previous image" disabled={index === 0} onClick={() => go(index - 1)}><ChevronLeft /></IconButton>
         <IconButton aria-label="Next image" disabled={index === gallery.length - 1} onClick={() => go(index + 1)}><ChevronRight /></IconButton>
-        <IconButton aria-label="Zoom out" onClick={() => void pane.current?.zoomOut(0.5, 0)}><ZoomOut /></IconButton>
+        {image && <><IconButton aria-label="Zoom out" onClick={() => void pane.current?.zoomOut(0.5, 0)}><ZoomOut /></IconButton>
         <IconButton aria-label="Zoom in" onClick={() => void pane.current?.zoomIn(0.5, 0)}><ZoomIn /></IconButton>
         <Button startIcon={<FitScreen />} onClick={() => fit(pane.current)}>Fit</Button>
-        <Button onClick={() => void pane.current?.centerView(1, 0)}>Actual size</Button>
+        <Button onClick={() => void pane.current?.centerView(1, 0)}>Actual size</Button></>}
         <Box sx={{ flex: 1 }} />
         <Button aria-pressed={on} variant={on ? "contained" : "outlined"} onClick={() => toggle(picture)}>{on ? "Selected" : "Select"}</Button>
         <Button component="a" href={fileUrl(picture.path)} download={baseName(picture.path)} startIcon={<Download />} aria-label={`Save original of ${picture.label}`}>Save original</Button>
       </Stack>
       <Box sx={{ flex: 1, minHeight: 0, display: "flex", bgcolor: "background.default", overflow: "hidden" }}>
+        <MediaView key={picture.path} picture={picture} active>
         <ZoomImage key={picture.path} picture={picture} paneRef={pane} missing={isMissing}
           onSize={loaded} onMissing={() => setMissing(picture.path)}
           onTransform={(_, t) => { transform.current = t; }} />
+        </MediaView>
       </Box>
-      <Typography sx={{ ...quiet, px: 2, py: 1 }}>← → image · + − zoom · 0 Fit · 1 actual size · Shift+arrows pan</Typography>
+      <Typography sx={{ ...quiet, px: 2, py: 1 }}>← → navigate{image && " · + − zoom · 0 Fit · 1 actual size · Shift+arrows pan"}</Typography>
     </Dialog>
   );
 }
 
 /** Side-by-side or two-by-two view of the selected files, with an explicit linked zoom and pan for equal dimensions. */
 export function PictureCompare({ pictures, onClose }: { pictures: Picture[]; onClose: () => void }) {
+  const [active, setActive] = useState<string>();
   const panes = useRef(new Map<string, Pane>());
   const syncing = useRef(false);
   const [sizes, setSizes] = useState<Record<string, Size>>({});
@@ -161,11 +169,13 @@ export function PictureCompare({ pictures, onClose }: { pictures: Picture[]; onC
             tabIndex={size ? 0 : undefined} onKeyDown={event => transformKey(event, panes.current.get(picture.path) ?? null)}
             sx={{ "&:focus-visible": {outline:"2px solid", outlineColor:"primary.main"}, display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0, border: 1, borderColor: "divider", borderRadius: 1 }}>
             <Box sx={{ flex: 1, minHeight: 0, display: "flex", bgcolor: "background.default", overflow: "hidden" }}>
+              <MediaView picture={picture} active={active === picture.path} activate={() => setActive(picture.path)}>
               <ZoomImage picture={picture} missing={missing.includes(picture.path)}
                 paneRef={(pane) => { if (pane) panes.current.set(picture.path, pane); else panes.current.delete(picture.path); }}
                 onSize={(size) => { setSizes((s) => ({ ...s, [picture.path]: size })); fit(panes.current.get(picture.path) ?? null); }}
                 onMissing={() => setMissing((m) => [...m, picture.path])}
                 onTransform={(_, t) => void follow(picture.path, t)} />
+              </MediaView>
             </Box>
             <Box sx={{ p: 1, minHeight: 0, maxHeight: "34%", overflow: "auto", overflowWrap:"anywhere" }}>
               <Typography sx={{ fontWeight: 600 }}>{i + 1}. {picture.label}</Typography>

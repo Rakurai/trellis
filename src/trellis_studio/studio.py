@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 from loam.client import Client, Refused
+from loam.media import still_type, text_file
 from loam.reader import Reader
 
 from trellis_studio.activity import Feed
@@ -23,6 +24,7 @@ from trellis_studio.errors import InvalidAction
 from trellis_studio.evaluations import Evaluations
 from trellis_studio.evidence import evidence, file_paths, mark_interruptions
 from trellis_studio.library import Library
+from trellis_studio.media import Media
 from trellis_studio.searches import Searches
 from trellis_studio.settings import Settings
 from trellis_studio.tabs import IndexProblem, Tabs
@@ -47,6 +49,7 @@ class Studio:
         self.agent = agent
         self.searches = Searches(self.root, settings.clo)
         self.adapter = reader.project.adapter
+        self.media = Media(self.adapter)
         self.closed = False
         self.refresh_lock = asyncio.Lock()
         try:
@@ -65,7 +68,10 @@ class Studio:
 
     def file(self, path: str) -> Path:
         if path in self.allowed:
-            return self.root / path
+            target = self.root / path
+            if target.resolve() != target:
+                raise InvalidAction("The selected file contains a linked path.")
+            return target
         candidate = self.root / path
         if (
             candidate.parent.parent == self.root / ".trellis" / "attachments"
@@ -78,7 +84,12 @@ class Studio:
 
     def read(self, path: str) -> tuple[bytes, str]:
         file = self.file(path)
-        return file.read_bytes(), mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+        if image := still_type(file):
+            return file.read_bytes(), image
+        kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+        if kind.startswith(("image/", "video/", "audio/")) or not text_file(file):
+            raise ValueError("This file cannot be inspected as text or a still.")
+        return file.read_bytes(), kind
 
     def thread(self, tab: str) -> Thread:
         if tab not in self.threads:
@@ -104,14 +115,16 @@ class Studio:
                 return {
                     f"u{uuid.uuid5(uuid.NAMESPACE_URL, item.id).hex}": item.path
                     for item in self.attachments.uploads()
-                    if item.media_type.startswith("image/")
+                    if item.media_type.startswith(("image/", "video/"))
                 }
 
             self.threads[tab] = Thread(
                 self.tabs.directory(tab),
                 self.root / ".trellis" / "agent",
                 self.agent,
-                lambda: StudioOperations(tab, state, save, self.read, images),
+                lambda: StudioOperations(
+                    tab, state, save, self.read, images, media=self.media, resolve_file=self.file
+                ),
                 branch=tab,
                 feed=self.feed,
             )

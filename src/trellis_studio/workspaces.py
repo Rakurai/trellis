@@ -12,7 +12,7 @@ from trellis_studio.atomic_file import write_bytes_atomically
 from trellis_studio.comfyui import directories
 from trellis_studio.tabs import IndexProblem
 
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"}
+MEDIA_SUFFIXES = {".mp4", ".mov", ".webm", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"}
 SUBDIRECTORY = "Trellis"
 
 
@@ -103,7 +103,7 @@ class Workspaces:
         if directory is None or not directory.is_dir():
             return []
         found = [
-            p for p in directory.rglob("*") if p.is_file() and not p.is_symlink() and p.suffix.lower() in IMAGE_SUFFIXES
+            p for p in directory.rglob("*") if p.is_file() and not p.is_symlink() and p.suffix.lower() in MEDIA_SUFFIXES
         ]
         found.sort(key=lambda p: (p.stat().st_mtime, str(p)), reverse=True)
         return [str(p.relative_to(self.project)) for p in found if p.resolve().is_relative_to(self.project)]

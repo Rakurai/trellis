@@ -1,3 +1,4 @@
+import { MediaPreview } from "./MediaView";
 import { useState } from "react";
 import { Alert, Box, Button, Chip, Typography } from "@mui/material";
 import { type FieldError, type Json, type Schema, useFileUrl } from "./studio";
@@ -69,12 +70,8 @@ export function LockPanel({
     >
       <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
         <Box component="a" href={fileUrl(lock.path)} target="_blank" rel="noreferrer">
-          <Box
-            component="img"
-            src={fileUrl(lock.path)}
-            alt={`Locked sample ${lock.sample}`}
-            sx={{ maxWidth: 160, maxHeight: 160, objectFit: "contain", display: "block", borderRadius: 1 }}
-          />
+          <MediaPreview path={lock.path} label={`Locked sample ${lock.sample}`}
+            style={{ maxWidth: 160, maxHeight: 160, objectFit: "contain", display: "block", borderRadius: 4 }} />
         </Box>
         <Box sx={{ flex: 1, minWidth: 220, display: "flex", flexDirection: "column", gap: 0.75 }}>
           <Typography

@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act as flush, fireEvent, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { PictureProvider, PictureTile } from "./Pictures";
+import type { Picture } from "./pictureData";
 import { DraftEditor, SAVE_DELAY } from "./DraftEditor";
 import { stringifyExact } from "./numbers";
 import { type Json, type StudioState, type Tab, type Upload, StudioFailure, projectUploads, upload } from "./studio";
@@ -11,6 +13,7 @@ vi.mock("./studio", async (original) => ({
   ...(await original<typeof import("./studio")>()),
   upload: vi.fn(),
   projectUploads: vi.fn(),
+  inspectMedia: vi.fn(async () => ({kind: "image", media_type: "image/png"})),
 }));
 
 type Ack = { draft_id: string; revision: number };
@@ -54,12 +57,14 @@ const setup = (
       revision: Number(saved.revision) + 1,
     }),
   ),
-  options: { state?: StudioState; register?: (settle: (() => Promise<boolean>) | null) => void } = {},
+  options: { picture?: Picture; state?: StudioState; register?: (settle: (() => Promise<boolean>) | null) => void } = {},
 ) => {
   const act = vi.fn(async () => {});
   const client = new QueryClient();
   const view = (next: Json, state = options.state ?? STATE) => (
     <QueryClientProvider client={client}>
+      <PictureProvider>
+      {options.picture && <PictureTile picture={options.picture} gallery={[options.picture]} />}
       <DraftEditor
         state={state}
         act={act}
@@ -68,6 +73,7 @@ const setup = (
         tab={tabOf(next)}
         register={options.register}
       />
+      </PictureProvider>
     </QueryClientProvider>
   );
   const rendered = render(view(draft));
@@ -685,7 +691,9 @@ it("moves an unused input to a binding, reuses a bound photo and can clear one a
     fireEvent.click(screen.getByRole("option", { name: key }));
   };
   use("portrait", "keep");
+  await tick();
   use("mask", "portrait");
+  await tick();
   await settleTimers();
   expect(lastSaved(saveDraft)?.inputs).toEqual({ portrait: KEPT, mask: KEPT });
   fireEvent.click(slot("mask").getByRole("button", { name: "Clear" }));
@@ -721,4 +729,32 @@ it("imports an external image only into the chosen binding and preserves the exe
     inputs: { a: { location: "project", path: "comfy/input/sky.png" } },
     execution: { inputs: { b: [{ path: "/y" }] } },
   });
+});
+
+it("keeps inherited clip bindings singular and replaces the render override independently on exact edits", async () => {
+  const build = {location:"project", path:"comfy/input/source.mp4"};
+  const previous = {location:"project", path:"comfy/input/old.mp4"};
+  const picture: Picture = {
+    kind:"output", path:"comfy/output/new.mp4", media_type:"video/mp4", label:"New clip", change:"c1", run:"r1",
+  };
+  const { saveDraft } = setup(draftOf({
+    source:{kind:"edits", edits:[]},
+    inputs:{clip:build},
+    controls:{slots:[{node:"7", widget:"file", binding:"clip", kind:"video"}]},
+    execution:{inputs:{clip:previous}, count:1, scoring:"original"},
+  }), undefined, {state:inUse, picture});
+  fireEvent.click(screen.getByRole("button", {name:/^Select New clip/}));
+  expect(screen.getByRole("group", {name:"Movie clip"})).toHaveTextContent("source.mp4");
+  const override = within(screen.getByRole("group", {name:"Override Movie clip"}));
+  fireEvent.mouseDown(override.getByRole("combobox", {name:"Use as input"}));
+  fireEvent.click(screen.getByRole("option", {name:"New clip"}));
+  await settleTimers();
+  const saved = lastSaved(saveDraft);
+  expect(saved?.inputs).toEqual({clip:build});
+  expect(saved?.execution).toMatchObject({inputs:{clip:{location:"project", path:picture.path}}});
+});
+
+it("shows inherited movie saves even with no file loader", () => {
+  setup(draftOf({source:{kind:"edits", edits:[]}, controls:{slots:[], savers:[{node:"8", kind:"video", minimum:1}]}}));
+  expect(screen.getByText("node 8 · movie · at least 1")).toBeInTheDocument();
 });

@@ -12,10 +12,11 @@ import { ProjectFiles } from "./ProjectFiles";
 import AddIcon from "@mui/icons-material/Add";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import StopIcon from "@mui/icons-material/Stop";
-import { Alert, Avatar, Box, Button, Chip, IconButton, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, IconButton, Stack, TextField, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
 import { type Schema, type StudioProps, type Tab, upload, useFileUrl } from "./studio";
 
+import { useMediaFacts, type MediaRef } from "./media";
 import { sourceKey, sourceOf } from "./pictureData";
 import { usePictures } from "./Pictures";
 import { useUnsent, dispatched, swapped, refused } from "./unsent";
@@ -23,6 +24,15 @@ import { changeLabel, draftBasis } from "./TabSidebar";
 
 type Entry = NonNullable<Tab["thread"]>["entries"][number];
 type Reply = Schema["AgentEntry"];
+
+function Sharing({ item }: { item: MediaRef }) {
+  const path = item.source.kind === "upload" ? item.source.id : item.source.path;
+  const facts = useMediaFacts(path, item.project);
+  if (facts?.kind !== "video") return null;
+  return <Typography component="span" variant="caption">
+    {facts.issue ? facts.reason ?? "Frame inspection unavailable" : "Agent can inspect sampled frames"}
+  </Typography>;
+}
 
 /** The runtime gets metadata only. The project file endpoint supplies content on demand. */
 const toMessage = (entry: Entry): ThreadMessageLike => {
@@ -202,6 +212,13 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                         )}
                       </MessagePrimitive.Attachments>
                     )}
+                    {entry.kind === "agent" && entry.frames?.map(frame => (
+                      <Typography key={JSON.stringify([frame.source, frame.pts, frame.time_base])} variant="caption"
+                        component="div" title={frame.source}>
+                        Sampled {frame.path} · {frame.source.split("/").pop()} · {frame.time_seconds.toFixed(3)} s
+                        {" "}(requested {frame.requested_seconds} s · PTS {frame.pts} × {frame.time_base})
+                      </Typography>
+                    ))}
                     {entry.kind === "agent" && entry.question && <Alert severity="info">{entry.question}</Alert>}
                     {entry.kind === "agent" && entry.failure && (
                       <Alert severity="warning">
@@ -278,7 +295,7 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                   {files.map((file) => (
                     <Chip
                       key={file.id}
-                      label={file.name}
+                      label={<Stack>{file.name}<Sharing item={{ project: state.project?.path ?? "", source: { kind: "upload", id: file.id } }} /></Stack>}
                       onDelete={
                         locked
                           ? undefined
@@ -289,8 +306,7 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                   {included.map((picture) => (
                     <Chip
                       key={picture.path}
-                      label={picture.label}
-                      avatar={<Avatar alt="" src={fileUrl(picture.path)} />}
+                      label={<Stack>{picture.label}<Sharing item={{ project: state.project?.path ?? "", source: sourceOf(picture) }} /></Stack>}
                       deleteIcon={
                         <span aria-label={"Remove " + picture.label + " from message"} title="Remove from this message">
                           ×

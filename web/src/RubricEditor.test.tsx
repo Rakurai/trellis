@@ -51,7 +51,7 @@ it("removing a sibling statistic keeps the unscored output, reference and both p
   const rubric={questions:[...statistics,judged],summaries:[...kept,{id:"s3",question:"spread",operation:"range"}]};
   const onChange=vi.fn();
   render(<RubricEditor methods={methods} rubric={rubric} disabled={false} onChange={onChange} errors={[]}/>);
-  expect(screen.getByRole("img",{name:"Reference"})).toHaveAttribute("src","/api/file?path=ref.png&project=%2Fexample");
+  expect(screen.getByRole("img",{name:"Reference"})).toHaveAttribute("src","/api/file?path=ref.png&project=%2Fexample&still=true");
   fireEvent.click(screen.getByRole("checkbox",{name:"Spread"}));
   expect(onChange).toHaveBeenCalledWith({questions:[statistics[0],judged],summaries:kept});
 });

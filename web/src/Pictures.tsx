@@ -1,3 +1,5 @@
+import { MediaPreview } from "./MediaView";
+import { useMediaUrls } from "./media";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Popper, Typography } from "@mui/material";
 import BrokenImageOutlined from "@mui/icons-material/BrokenImageOutlined";
@@ -8,7 +10,7 @@ import Refresh from "@mui/icons-material/Refresh";
 import VisibilityOutlined from "@mui/icons-material/VisibilityOutlined";
 import { PictureCompare, PictureViewer } from "./PictureViewer";
 import { changePictures, workspacePictures, sourceKey, type Picture } from "./pictureData";
-import { fieldsOf, useFileUrl, type Act, type StudioState } from "./studio";
+import { fieldsOf, type Act, type StudioState } from "./studio";
 import { quiet } from "./theme";
 import { PREVIEW_DELAY_MS, SELECTION_LIMIT, baseName, provenance, toggled } from "./viewer";
 
@@ -108,7 +110,6 @@ const saveOriginals = (pictures: Picture[], fileUrl: (path: string) => string) =
 };
 
 function Thumb({ picture, height, missing, onMissing }: { picture: Picture; height: number|string; missing: boolean; onMissing: () => void }) {
-  const fileUrl = useFileUrl();
   if (missing) {
     return (
       <Box title={picture.path} sx={{ height, minWidth: height, px: 0.5, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "text.secondary", bgcolor: "background.default" }}>
@@ -117,7 +118,7 @@ function Thumb({ picture, height, missing, onMissing }: { picture: Picture; heig
       </Box>
     );
   }
-  return <Box component="img" src={fileUrl(picture.path)} alt="" loading="lazy" onError={onMissing} sx={{ display:"block", height, width:"100%", objectFit:"contain", bgcolor:"background.default" }} />;
+  return <MediaPreview path={picture.path} mediaType={picture.media_type} label="" onMissing={onMissing} style={{ display:"block", height, width:"100%", objectFit:"contain" }} />;
 }
 
 /**
@@ -125,7 +126,6 @@ function Thumb({ picture, height, missing, onMissing }: { picture: Picture; heig
  * a delayed hover (or the P key) shows a larger preview that Escape dismisses. Nothing here changes the workflow.
  */
 export function PictureTile({ picture, gallery, compact = false }: { picture: Picture; gallery: Picture[]; compact?: boolean }) {
-  const fileUrl = useFileUrl();
   const { selected, toggle, view, lockable, lock } = usePictures();
   const order = selected.findIndex((p) => sourceKey(p) === sourceKey(picture));
   const on = order >= 0;
@@ -184,7 +184,7 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
       </Box>
       <Popper open={anchor !== null} anchorEl={anchor?.parentElement} placement="top" modifiers={[{name:"offset",options:{offset:[0,6]}},{name:"flip",options:{fallbackPlacements:["left","right","bottom"]}},{name:"preventOverflow",options:{padding:6}}]} id="picture-preview" role="tooltip" sx={{ zIndex: "tooltip", pointerEvents: "none" }}>
         <Box sx={{ p: 0.5, bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: 1, boxShadow: 6, maxWidth:"min(360px,90vw)" }}>
-          <img src={fileUrl(picture.path)} alt={`Preview of ${picture.label}`} style={{ display: "block", maxWidth: "100%", maxHeight:"min(32vh,300px)" }} />
+          <MediaPreview path={picture.path} mediaType={picture.media_type} label={`Preview of ${picture.label}`} style={{ display: "block", maxWidth: "100%", maxHeight:"min(32vh,300px)" }} />
           <Typography sx={{...quiet,display:"-webkit-box",WebkitLineClamp:3,WebkitBoxOrient:"vertical",overflow:"hidden",overflowWrap:"anywhere"}}>{[picture.label, ...provenance(picture)].join(" · ")}</Typography>
         </Box>
       </Popper>
@@ -223,7 +223,7 @@ function DrawerItem({ picture, order, state }: { picture: Picture; order: number
 
 /** The project's selection in selection order. Absent while nothing is selected. */
 export function PictureDrawer({state}: {state?: StudioState}) {
-  const fileUrl = useFileUrl();
+  const {download: fileUrl} = useMediaUrls();
   const { selected, notice, clear, compare } = usePictures();
   if (selected.length === 0) return null;
   return (

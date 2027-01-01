@@ -3,7 +3,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { importInput, upload } from "./studio";
 
 /** Use the browser picker for an external path. Only recorded project files can be copied by the server. */
-export function ImportInput({ project, path, disabled, choose }: {
+export function ImportInput({ project, path, disabled, choose, accept = "image/*,video/*" }: {
+  /** The picker filter for an external file. */
+  accept?: string;
   project?: string;
   path: string;
   disabled: boolean;
@@ -24,6 +26,8 @@ export function ImportInput({ project, path, disabled, choose }: {
     setError("");
     try {
       const input = file ? await upload(file, project) : await importInput({ project, path });
+      if (input.media?.issue) throw new Error(input.media.reason ?? "Cannot verify this file.");
+      if (input.media && !accept.includes(input.media.kind + "/*")) throw new Error("Wrong file type for this slot.");
       if (mounted.current) current.current(input.path);
     } catch (reason) {
       if (mounted.current) setError(reason instanceof Error ? reason.message : "Could not import the file.");
@@ -35,7 +39,7 @@ export function ImportInput({ project, path, disabled, choose }: {
     {path.startsWith("/") ? (
       <Button component="label" size="small" disabled={disabled || pending}>
         Choose file to import
-        <input type="file" hidden accept="image/*" disabled={disabled || pending} onChange={(event) => {
+        <input type="file" hidden accept={accept} disabled={disabled || pending} onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
           if (file) void copy(file);

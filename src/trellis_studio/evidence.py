@@ -14,12 +14,15 @@ import json
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from loam.adapter import MediaFacts
 from loam.models import Answer, Change, Observation, Question, Rubric, Run, Subject, Summary
 from loam.reader import Reader, ReaderError
+from pydantic import TypeAdapter, ValidationError
 
 from trellis_studio.evaluations import Evaluations
 
 Json = dict[str, Any]
+_FACTS = TypeAdapter(MediaFacts)
 
 
 def evidence(
@@ -169,8 +172,17 @@ def _run(reader: Reader, run: Run) -> Json:
     files = reader.files(run.id)
     missing = set(files.missing)
     by_sample: dict[str, list[str]] = {}
+    media = {sample.id: sample.facts.get("media") for sample in run.samples}
     for output, dumped in zip(run.outputs, item["outputs"], strict=True):
         dumped["present"] = output.id not in missing
+        measured = media.get(output.sample)
+        if isinstance(measured, dict) and output.path in measured:
+            try:
+                facts = _FACTS.validate_python(measured[output.path], strict=False)
+            except ValidationError:
+                pass  # Older adapters could store unrelated values in this open field.
+            else:
+                dumped["media"] = _FACTS.dump_python(facts, mode="json")
         by_sample.setdefault(output.sample, []).append(output.id)
     for sample in item["samples"]:
         sample["outputs"] = by_sample.get(sample["id"], [])

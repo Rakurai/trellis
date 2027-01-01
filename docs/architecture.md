@@ -76,13 +76,13 @@ remain in the draft only. Frozen controls stay protected.
 ## Shared media
 
 Studio and the project's ComfyUI use the same additive `comfy/input/` and `comfy/output/` directories.
-Upload bytes stream into temporary storage beside the destination. Under the project mutation lock Studio
+Upload bytes stream into temporary storage on the project volume. Under the project mutation lock Studio
 rechecks the open project, publishes the complete file with an exclusive link and drops the temporary name.
 If a name is taken, a unique prefix distinguishes the addition. A shared input's ID is its project-relative
-path. Project files lists top-level images, including those saved directly in ComfyUI, plus private attachments.
-Non-image attachments and legacy IDs resolve through `.trellis/attachments/`.
+path. Project files lists top-level stills and movies, including those saved directly in ComfyUI, plus private attachments.
+Non-media attachments and legacy IDs resolve through `.trellis/attachments/`.
 
-Project file URLs identify the open project. The operator may import a retained private image once into inputs,
+Project file URLs identify the open project. The operator may import a retained private file once into inputs,
 or use the file picker to replace an external binding with a project upload. These operations change a draft
 only on explicit assignment. Listing inputs in Chat exposes names and assignment labels. Reading requires
 a shared attachment, a selection or a file reported in project evidence. A source edit never binds attachments.
@@ -90,6 +90,19 @@ a shared attachment, a selection or a file reported in project evidence. A sourc
 Loam's reader supplies managed results in recorded order, including retained failures and separately labeled
 known late files. Studio scans only workspace-specific preview directories. A preview can also be a reference
 on several changes. Chat sends its role and owning workspace or change to preserve the selected provenance.
+
+Studio inspects originals through the installed Loam adapter when publishing, opening the file picker or
+requesting media. Project open reads recorded facts only. The multipart request has a 64 MiB file budget
+plus 64 KiB for fields and framing. This bounds spooling before the file kind is known. The file endpoint
+serves verified media with byte ranges. A download keeps the original bytes even when inspection fails.
+Compact movie tiles use lazy posters from the project-scoped in-memory cache. Only an activated view
+mounts a native player. A selected retained output can supply an input directly by its recorded path.
+
+For a shared movie, `read_attachment` returns facts unless the caller requests an instant. One reply can
+receive four distinct frames across all clips. Eight extraction attempts and 30 seconds of decoding bound
+retries, including failures. The adapter limits source bytes and decoded pixels per attempt. The reply log
+keeps the source, requested time, actual time, PTS and time base for each frame delivered to the tool.
+No sampled image becomes a saved attachment or scoring subject.
 
 ## Manual capture
 
@@ -166,7 +179,7 @@ Switching a populated source requires the displaced kind in `replace_source`. Th
 
 The agent receives read-only adapter guidance and lookups. Studio validates selected file
 identifiers against known outputs and previews, recording compact provenance with the message.
-Tools resolve image contents on demand. Repeat reads of unchanged images in one reply return a reminder without the bytes. Selected pictures have message-local labels such as `p1`. Chat checks each path, role and owning change and run or workspace against the open project. A preview and a published reference can share bytes while keeping their own provenance. Reading one leaves the draft untouched. On request, `read_draft` lists project image uploads by filename and stable upload label. `use_input` assigns an upload, attachment or selected picture to a free input name. For a capture, Studio uses the adapter's declared image bindings and retains the reviewed source and independent seed decisions. Assigning an existing input moves its file from an unused name. A file already serving another binding stays assigned to both. This does not select a workflow or change execution overrides. Attachment labels such as `a1` and recorded images
+Tools resolve image contents on demand. Repeat reads of unchanged images in one reply return a reminder without the bytes. Selected pictures have message-local labels such as `p1`. Chat checks each path, role and owning change and run or workspace against the open project. A preview and a published reference can share bytes while keeping their own provenance. Reading one leaves the draft untouched. On request, `read_draft` lists project media uploads by filename and stable upload label. `use_input` assigns an upload, attachment or selected picture to a free input name. For a capture, Studio uses the adapter's declared media bindings and retains the reviewed source and independent seed decisions. Assigning an existing input moves its file from an unused name. A file already serving another binding stays assigned to both. This does not select a workflow or change execution overrides. Attachment labels such as `a1` and recorded images
 named `<change ID>/<image number>` resolve to project references for judged questions.
 
 The gallery shows each workflow's samples in chronological execution order. Each additional

@@ -1,6 +1,6 @@
 # Trellis Studio product requirements
 
-One local operator improves ComfyUI image workflows by making changes, inspecting pictures and deciding where to continue. At each step the operator should know the workflow they are changing, which picture they mean, what will run and what they learned.
+One local operator improves ComfyUI image and movie workflows by making changes, inspecting pictures and deciding where to continue. At each step the operator should know the workflow they are changing, which picture they mean, what will run and what they learned.
 
 Trellis owns the working context and presentation. Loam supplies workflow facts and performs commissioned work. Optimus adds optional bounded exploration. See the [architecture](architecture.md) for the service boundaries and the [operator guide](../README.md) for setup.
 
@@ -8,7 +8,7 @@ Trellis owns the working context and presentation. Loam supplies workflow facts 
 
 Accept local connections only. Open one project at a time and allow only one Studio per project. Offer direct path entry, local directory browsing, removable recent entries and reopening the last project. For a new project ask for a name, derive and preview a folder under a project root the operator can change, and keep optional configuration out of the way. An empty project offers a direct draft, Chat and workflow import. An operator can start a draft with a file or reuse a project upload in Chat or a named input. A build input alone never sets an execution override.
 
-Publish uploaded stills once into the project's ComfyUI input directory, available before any render. List images added directly in ComfyUI. Keep same-name additions distinct and support explicit import of a prior private image or an external file. Preserve project references across relocation. Treat the project's input and output directories as additive. The operator keeps originals unchanged.
+Publish uploaded stills and movies once into the project's ComfyUI input directory, available before any render. List media added directly in ComfyUI. Keep same-name additions distinct and support explicit import of a prior private media file or an external file. Preserve project references across relocation. Treat the project's input and output directories as additive. The operator keeps originals unchanged.
 
 Show available operations, domain choices, service limits, defaults, advanced configuration and the project's ComfyUI status. Let the operator adjust sample count and optional execution timeout within service limits while preserving other settings and existing drafts. Keep the local connection usable when the browser reports no internet.
 
@@ -43,7 +43,7 @@ Edit the draft directly beneath the current tip. Keep its title, instruction or 
 
 Distinguish saved, invalid and ready states. When an execution override shares a name with a construction input, show both before approval. Keep a compact review in reach with the named basis, meaningful changes, locks, scoring, sample count and warnings. Provide a jump to each objection. One consequence-specific approval submits exactly the saved revision and captured material shown. Distinguish Booleans, numbers and strings in the approval check. On refusal retain edits for correction. Prevent duplicate submission. Show accepted work once even after a refresh failure. Associate receipts only with their originating project and operation.
 
-For a captured workflow, show the image inputs it expects, including inherited names and current assignments. Allow the operator or Studio on request to assign an existing project file to a missing input without renaming the file or changing the capture. Keep seed review independent. Identify stale assignments and offer a direct path to correct them.
+For a captured workflow, show the file inputs and required saves it declares, including inherited names and current assignments. Allow the operator or Studio on request to assign an existing project file to a missing input without renaming the file or changing the capture. Keep seed review independent. Identify stale assignments and offer a direct path to correct them.
 
 ### Author criteria
 
@@ -76,6 +76,13 @@ Lead cards with a recognizable title, actual change and proportional pictures. O
 Keep **Branch from here** and **Generate more samples** in the change menu. When the workflow can only produce one distinct sample, offer a single render and explain how to introduce variation. Show a failed render’s cause on the card when known. Adding samples extends this change’s gallery in order, retaining earlier files and selections, its workflow, the current draft and branch destination. Never replace the gallery with a new batch. Keep run identity available in evidence and individual inspection. A failed build remains failed even if it retained an artifact. Expand the current or pending change through completion and respect explicit expansion choices. Keep older rows interactive. Expose the request, references, basis, rubric, inputs, submitted seeds, sampling settings, corrections, diagnostics, original workflow and all runs. Distinguish failed samples, missing files and files arriving without scores.
 
 ### Pictures and settings
+
+A movie occupies one tile, one selection and one output. Show a lazy poster or placeholder and measured duration and sound when available. Activate native controls for playback and seeking, including one active player in a mixed comparison. Preserve original download even when playback fails. Offer explicit reuse of a compatible retained result by project path. Leave still zoom and still rubric references unchanged.
+
+Use ordinary saved workflows and exact edits for short silent H.264 MP4 clips. Show loader kinds, build bindings, execution overrides and required saves at review. Preserve sound on original files and report unsupported managed sound edits. Publish a movie workflow from its saved workflow or a verified PNG preview containing the graph. Movie metadata is never a workflow capture. Never count a poster as a result or a missing saver as a success.
+
+Chat shares movie references. Studio can request up to four individual timestamped frames per reply when decoding is available. Identify each sampled instant and distinguish it from the shared clip. No automatic inspection, continuous motion claims, soundtrack assessment or frame forwarding to other consumers.
+
 
 - Hover or focus for a delayed preview. Escape dismisses it. Retry unavailable thumbnails without losing focus or selection.
 - Support keyboard operation throughout selection, viewing and comparison. Select up to four individual files across branches, attempts and previews. Explain the limit. Allow removal, clearing and saving originals. Clear selection on project switch or closing Studio.

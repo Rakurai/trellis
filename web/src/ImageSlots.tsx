@@ -3,25 +3,54 @@ import { useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Box, Button, Chip, MenuItem, TextField, Typography } from "@mui/material";
 import { ProjectFiles } from "./ProjectFiles";
-import { type FieldError, type Json, type Schema, useFileUrl, upload } from "./studio";
-import { Section, asRecord, messagesFor, refPaths } from "./EditFields";
+import { type FieldError, type Json, type Schema, inspectMedia, upload } from "./studio";
+import { MediaPreview } from "./MediaView";
+import { type MediaKind, Section, UseSelected, asRecord, messagesFor, refPaths } from "./EditFields";
 import { mono, quiet } from "./theme";
 
-export type Slot = { name: string; nodes: string[] };
+export type Slot = { name: string; nodes: string[]; kind: MediaKind };
 
-/** The image bindings a reviewed workflow expects: those its nodes use, then any other input still unresolved. */
-export function imageSlots(review: Schema["Review"] | null): Slot[] {
-  const slots = new Map<string, string[]>();
+const KIND_NAME: Record<MediaKind, string> = { image: "Image", video: "Movie" };
+
+/**
+ * The file bindings a reviewed workflow expects: the typed slots its adapter declares, the legacy image map, then any
+ * other input still unresolved. A binding keeps the kind of its first declaration.
+ */
+export function mediaSlots(review: Schema["Review"] | null): Slot[] {
+  const slots = new Map<string, Slot>();
+  const add = (name: string, node: string | undefined, kind: MediaKind) => {
+    const slot = slots.get(name) ?? { name, nodes: [], kind };
+    if (node !== undefined && !slot.nodes.includes(node)) slot.nodes.push(node);
+    slots.set(name, slot);
+  };
+  for (const { node, binding, kind } of review?.controls?.slots ?? []) add(binding, node, kind);
   for (const [node, name] of Object.entries(asRecord(review?.controls?.images)))
-    if (typeof name === "string") slots.set(name, [...(slots.get(name) ?? []), node]);
+    if (typeof name === "string") add(name, node, "image");
   for (const { field } of review?.unresolved ?? []) {
     const name = field.startsWith("inputs.") ? field.slice(7) : "";
-    if (name && !slots.has(name)) slots.set(name, []);
+    if (name && !slots.has(name)) add(name, undefined, "image");
   }
-  return [...slots].map(([name, nodes]) => ({ name, nodes }));
+  return [...slots.values()];
+}
+
+/** The outputs the workflow must deliver, as its adapter declares them. */
+export function MediaSavers({ review }: { review: Schema["Review"] | null }) {
+  const savers = review?.controls?.savers ?? [];
+  if (savers.length === 0) return null;
+  return (
+    <Section title="Expected saves" note="Every listed saver must deliver a fresh result for a sample to complete.">
+      {savers.map(({ node, kind, minimum }) => (
+        <Typography key={`${node}:${kind}`} sx={mono}>
+          {`node ${node} · ${kind === "video" ? "movie" : "image"} · at least ${minimum}`}
+        </Typography>
+      ))}
+    </Section>
+  );
 }
 
 type Props = {
+  revision?: number;
+  override?: boolean;
   inputs: Json;
   captured: Json;
   project: string | undefined;
@@ -32,10 +61,10 @@ type Props = {
 
 export function ImageSlots({ slots, ...props }: Props & { slots: Slot[] }) {
   return (
-    <Section title="Image inputs">
+    <Section title={props.override ? "Render override slots" : `${[...new Set(slots.map((slot) => KIND_NAME[slot.kind]))].join(" and ")} inputs`}>
       {slots.map((slot) => (
         <ImageSlot
-          key={JSON.stringify([slot, props.project, props.disabled, props.inputs[slot.name]])}
+          key={JSON.stringify([slot, props.revision, props.project, props.disabled, props.inputs[slot.name]])}
           slot={slot}
           {...props}
         />
@@ -45,14 +74,29 @@ export function ImageSlots({ slots, ...props }: Props & { slots: Slot[] }) {
 }
 
 /** Per-call mutation callbacks follow the newest upload only and detach if the destination changes. */
-function ImageSlot({ slot: { name, nodes }, inputs, captured, project, disabled, errors, onAssign }: Props & { slot: Slot }) {
-  const fileUrl = useFileUrl();
+function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, project, disabled, errors, onAssign }: Props & { slot: Slot }) {
   const picker = useRef<HTMLInputElement>(null);
-  const transfer = useMutation({ mutationFn: (file: File) => upload(file, project) });
+  const label = KIND_NAME[kind];
+  const transfer = useMutation({
+    mutationFn: async (file: File | { from: string; path: string }) => {
+      if (!(file instanceof File)) {
+        if (!project) throw new Error("Open a project first.");
+        const facts = await inspectMedia(project, file.path);
+        if (facts.issue || facts.kind !== kind) throw new Error(facts.reason ?? `${name} needs ${kind === "video" ? "a movie" : "an image"}.`);
+        return file;
+      }
+      const stored = await upload(file, project);
+      if (stored.media?.issue) throw new Error(stored.media.reason ?? "Cannot verify this file.");
+      if (stored.media ? stored.media.kind !== kind : !stored.media_type.startsWith(`${kind}/`))
+        throw new Error(`${name} needs ${kind === "video" ? "a movie" : "an image"}, not ${stored.media_type}.`);
+      return {path: stored.path, from: undefined};
+    },
+  });
   const assigned = refPaths(inputs[name]).filter(Boolean);
   const original = refPaths(captured[name]).filter(Boolean);
   const inherited = assigned.length === 0 ? original : [];
-  const messages = messagesFor(errors, `inputs.${name}`);
+  const field = `${override ? "execution." : ""}inputs.${name}`;
+  const messages = messagesFor(errors, field);
   const choose = (path: string, from?: string) => {
     transfer.reset();
     onAssign(name, path, from);
@@ -63,8 +107,8 @@ function ImageSlot({ slot: { name, nodes }, inputs, captured, project, disabled,
   return (
     <Box
       role="group"
-      aria-label={`Image ${name}`}
-      data-field={`inputs.${name}`}
+      aria-label={`${override ? "Override " : ""}${label} ${name}`}
+      data-field={field}
       sx={{ display: "flex", flexDirection: "column", gap: 0.75, p: 1, border: 1, borderColor: "divider", borderRadius: 1 }}
     >
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
@@ -72,23 +116,22 @@ function ImageSlot({ slot: { name, nodes }, inputs, captured, project, disabled,
         {nodes.map((node) => (
           <Chip key={node} size="small" variant="outlined" label={`node ${node}`} />
         ))}
-        {inherited.length > 0 && <Chip size="small" label="From capture" />}
+        {inherited.length > 0 && <Chip size="small" label={override ? "Build input" : "From capture"} />}
       </Box>
       {[...assigned, ...inherited].map((path) => (
         <Box key={path} sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-          <Box
-            component="img"
-            src={fileUrl(path)}
-            alt={`${name} preview`}
-            sx={{ width: 48, height: 48, objectFit: "contain", borderRadius: 1 }}
+          <MediaPreview
+            path={path}
+            label={`${name} preview`}
+            style={{ width: 48, height: 48, objectFit: "contain", borderRadius: 4 }}
           />
-          <ImportInput project={project} path={path} disabled={disabled} choose={choose} />
+          <ImportInput project={project} path={path} disabled={disabled} choose={choose} accept={`${kind}/*`} />
           <Typography sx={{ ...quiet, overflowWrap: "anywhere" }}>{path.split("/").at(-1)}</Typography>
         </Box>
       ))}
-      {assigned.length + inherited.length === 0 && messages.length === 0 && (
+      {!override && assigned.length + inherited.length === 0 && messages.length === 0 && (
         <Typography color="warning.main" variant="caption">
-          Needs an image.
+          {`Needs ${kind === "video" ? "a movie" : "an image"}.`}
         </Typography>
       )}
       {messages.map((message) => (
@@ -114,7 +157,7 @@ function ImageSlot({ slot: { name, nodes }, inputs, captured, project, disabled,
         <input
           ref={picker}
           type="file"
-          accept="image/*"
+          accept={`${kind}/*`}
           hidden
           disabled={disabled}
           onChange={(event) => {
@@ -123,7 +166,8 @@ function ImageSlot({ slot: { name, nodes }, inputs, captured, project, disabled,
             if (file) transfer.mutate(file, { onSuccess: (uploaded) => onAssign(name, uploaded.path) });
           }}
         />
-        <ProjectFiles project={project} disabled={disabled} choose={(file) => choose(file.path)} imagesOnly />
+        <ProjectFiles project={project} disabled={disabled} choose={(file) => choose(file.path)} kind={kind} />
+        <UseSelected kind={kind} disabled={disabled} onUse={(path) => choose(path)} />
         {available.length > 0 && (
           <TextField
             select
@@ -132,14 +176,18 @@ function ImageSlot({ slot: { name, nodes }, inputs, captured, project, disabled,
             sx={{ minWidth: 160 }}
             disabled={disabled}
             value=""
-            onChange={(event) => choose(refPaths(inputs[event.target.value])[0] ?? "", event.target.value)}
+            onChange={(event) => {
+              const from = event.target.value;
+              const path = refPaths(inputs[from])[0];
+              if (path) transfer.mutate({ from, path }, { onSuccess: (file) => onAssign(name, file.path, file.from) });
+            }}
           >
             {available.map((key) => <MenuItem key={key} value={key}>{key}</MenuItem>)}
           </TextField>
         )}
-        {assigned.length > 0 && assigned[0] !== original[0] && (
-          <Button size="small" disabled={disabled} onClick={() => choose(original[0] ?? "")}>
-            {original.length ? "Restore original" : "Clear"}
+        {assigned.length > 0 && (override || assigned[0] !== original[0]) && (
+          <Button size="small" disabled={disabled} onClick={() => choose(override ? "" : original[0] ?? "")}>
+            {override ? "Clear override" : original.length ? "Restore original" : "Clear"}
           </Button>
         )}
       </Box>

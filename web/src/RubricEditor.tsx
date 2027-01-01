@@ -139,7 +139,7 @@ function Reference({ project, value, changes, disabled, onChange }: {
   const select = (next: string) => onChange(next ? { location: next.startsWith("/") ? "external" : "project", path: next } : null);
   return <Box sx={column}>
     <Box sx={row}>
-      {path && <a href={fileUrl(path)} target="_blank" rel="noreferrer"><img alt="Reference" src={fileUrl(path)} width={72} /></a>}
+      {path && <a href={fileUrl(path)} target="_blank" rel="noreferrer"><img alt="Reference" src={fileUrl(path, "still")} width={72} /></a>}
       <TextField select size="small" label="Reference image" disabled={disabled} sx={{ minWidth: 175, maxWidth: "100%" }}
         value={path} onChange={e => select(e.target.value)}>
         <MenuItem value="">None</MenuItem>
@@ -156,6 +156,7 @@ function Reference({ project, value, changes, disabled, onChange }: {
           try {
             const result = await upload(file, project);
             if (attempt !== latest.current) return;
+            if (result.media?.issue || result.media?.kind !== "image") throw new Error("Choose a verified still image.");
             setUploaded(result.path);
           } catch (err) { if (attempt === latest.current) setError(String(err)); }
         }} />

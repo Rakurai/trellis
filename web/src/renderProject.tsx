@@ -1,8 +1,14 @@
 import { render } from "@testing-library/react";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FileProject } from "./studio";
 
-const Project = ({children}: {children: ReactNode}) => <FileProject.Provider value="/example">{children}</FileProject.Provider>;
+function Project({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient());
+  return <QueryClientProvider client={client}>
+    <FileProject.Provider value="/example">{children}</FileProject.Provider>
+  </QueryClientProvider>;
+}
 
 export function renderProject(ui: ReactElement) {
   return render(ui, { wrapper: Project });

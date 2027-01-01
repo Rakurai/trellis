@@ -48,9 +48,11 @@ _ARTIFACT_DESCRIPTION = (
 )
 _ATTACHMENT_DESCRIPTION = (
     "Inspect a shared label (a1, p1, c1/2) or a reported file path. Listing inputs does not share their contents. "
-    "Follow next_offset for more text."
+    "Follow next_offset for more text. For a clip omit time_seconds for facts or supply a clip-relative "
+    "time_seconds for one frame (four distinct frames per reply). Cite actual instants only. "
+    "Never infer continuous motion, unseen events, pacing or sound from frames."
 )
-_READ_DRAFT_DESCRIPTION = "Refresh the draft or find existing project images for use_input with uploads_from=0."
+_READ_DRAFT_DESCRIPTION = "Refresh the draft or find existing project media for use_input with uploads_from=0."
 
 
 def _schema(model: type[Any], catalog: dict[str, Any] | None = None) -> dict[str, Any]:

@@ -37,7 +37,7 @@ import {
   withPaths,
   refPaths,
 } from "./EditFields";
-import { ImageSlots, imageSlots } from "./ImageSlots";
+import { ImageSlots, MediaSavers, mediaSlots } from "./ImageSlots";
 import { RubricEditor } from "./RubricEditor";
 import { changeLabel } from "./TabSidebar";
 import { SeedEditor } from "./SeedEditor";
@@ -377,20 +377,24 @@ function Editor({
     pendingPolicies.add(path);
     return true;
   });
-  const slots = imageSlots(review);
+  const declaration = review ?? (draft.controls?.slots != null || draft.controls?.savers != null ? { controls: draft.controls } : null);
+  const slots = mediaSlots(declaration);
+  const typed = !!declaration?.controls?.slots?.length;
   const slotNames = slots.map(({ name }) => name);
   // Assigning a file answers whatever the service last objected to about that input.
-  const assignImage = (name: string, path: string, from?: string) => {
-    const field = `inputs.${name}`;
+  const assignFile = (override: boolean, name: string, path: string, from?: string) => {
+    const current = override ? draftRef.current.execution?.inputs : draftRef.current.inputs;
+    if (from && refPaths(current?.[from])[0] !== path) return;
+    const field = `${override ? "execution." : ""}inputs.${name}`;
     setErrors((held) => held.filter((each) => each.field !== field && !each.field.startsWith(`${field}.`)));
-    const inputs = withPaths(draftRef.current.inputs ?? {}, name, path ? [path] : []);
+    const inputs = withPaths(current ?? {}, name, path ? [path] : []);
     // Reuse an unrelated attachment under the binding name without duplicating it.
     const loose = Object.keys(inputs).filter((key) =>
       !slotNames.includes(key) && !Array.isArray(inputs[key]) && refPaths(inputs[key])[0] === path,
     );
     const moved = from ?? (loose.length === 1 && path ? loose[0] : undefined);
     if (moved && !slotNames.includes(moved)) delete inputs[moved];
-    update({ inputs });
+    if (override) setExecution({ inputs }); else update({ inputs });
   };
   const warnings = (review?.warnings ?? []).filter((warning) =>
     !issues.some((issue) => issue.field.startsWith("inputs.") && issue.message === warning),
@@ -952,17 +956,20 @@ function Editor({
             >
               {slots.length > 0 && (
                 <ImageSlots
-                  key={review?.handle}
+                  key={JSON.stringify([tabId, review?.handle])}
+                  revision={draft.revision}
                   slots={slots}
                   inputs={draft.inputs ?? {}}
                   captured={asRecord(review?.inputs)}
                   project={project}
                   disabled={locked}
                   errors={invalid}
-                  onAssign={assignImage}
+                  onAssign={(...args) => assignFile(false, ...args)}
                 />
               )}
+              <MediaSavers review={declaration} />
               <InputsEditor
+                revision={draft.revision}
                 title="Build inputs"
                 inputs={draft.inputs ?? {}}
                 hidden={slotNames}
@@ -980,7 +987,13 @@ function Editor({
                   <Box component="summary" sx={{ cursor: "pointer" }}>
                     Override inputs for this render
                   </Box>
+                  {typed && <ImageSlots override key={JSON.stringify([tabId, review?.handle])}
+                    revision={draft.revision} slots={slots} inputs={renderInputs}
+                    captured={draft.inputs ?? {}} project={project} disabled={locked}
+                    errors={invalid} onAssign={(...args) => assignFile(true, ...args)} />}
                   <InputsEditor
+                    revision={draft.revision}
+                    hidden={typed ? slotNames : []}
                     title="Render overrides"
                     inputs={execution.inputs ?? {}}
                     project={project}

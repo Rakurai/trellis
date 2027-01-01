@@ -123,7 +123,7 @@ export interface paths {
         put?: never;
         /**
          * Import Input
-         * @description Import a retained external or legacy image on explicit operator request.
+         * @description Import a retained external or legacy original on explicit operator request.
          */
         post: operations["import_input_api_import_input_post"];
         delete?: never;
@@ -141,6 +141,40 @@ export interface paths {
         };
         /** Scalars */
         get: operations["scalars_api_scalars_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Media */
+        get: operations["media_api_media_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poster */
+        get: operations["poster_api_poster_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -272,6 +306,8 @@ export interface components {
         };
         /** AgentEntry */
         AgentEntry: {
+            /** Frames */
+            frames?: components["schemas"]["FrameCitation"][];
             /** Question */
             question?: string | null;
             /** Edit Summary */
@@ -613,9 +649,13 @@ export interface components {
         };
         /**
          * Controls
-         * @description Adapter controls. Only randomness is interpreted by Studio; every other key is the adapter's.
+         * @description Present typed file declarations and randomness while preserving adapter-specific properties.
          */
         Controls: {
+            /** Slots */
+            slots?: components["schemas"]["MediaSlot"][] | null;
+            /** Savers */
+            savers?: components["schemas"]["MediaSaver"][] | null;
             /** Randomness */
             randomness?: components["schemas"]["Randomness"][] | null;
             frozen?: components["schemas"]["JsonValue"];
@@ -1178,6 +1218,24 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /**
+         * FrameCitation
+         * @description A still delivered to the Studio tool caller, distinct from a shared clip or poster.
+         */
+        FrameCitation: {
+            /** Path */
+            path: string;
+            /** Source */
+            source: string;
+            /** Requested Seconds */
+            requested_seconds: number;
+            /** Time Seconds */
+            time_seconds: number;
+            /** Pts */
+            pts: number;
+            /** Time Base */
+            time_base: string;
+        };
         /** GroupTry */
         GroupTry: {
             /**
@@ -1352,6 +1410,60 @@ export interface components {
             threshold: number;
             /** Relative */
             relative?: ("difference" | "fractional_reduction" | "fractional_increase") | null;
+        };
+        /** MediaFacts */
+        MediaFacts: {
+            /** Kind */
+            kind: string;
+            /** Media Type */
+            media_type: string;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /** Codec */
+            codec?: string | null;
+            /** Has Audio */
+            has_audio?: boolean | null;
+            /** Issue */
+            issue?: ("unsupported" | "decoder" | "corrupt" | "limit") | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** MediaSaver */
+        MediaSaver: {
+            /** Node */
+            node: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image" | "video";
+            /**
+             * Minimum
+             * @default 1
+             */
+            minimum: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** MediaSlot */
+        MediaSlot: {
+            /** Node */
+            node: string;
+            /** Widget */
+            widget: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image" | "video";
+            /** Binding */
+            binding: string;
+        } & {
+            [key: string]: unknown;
         };
         Message: components["schemas"]["FeedSnapshot"] | components["schemas"]["FeedActivity"] | components["schemas"]["Event"] | components["schemas"]["ReplyEvent"];
         /** Method */
@@ -1600,6 +1712,7 @@ export interface components {
              * @default
              */
             media_type: string;
+            media?: components["schemas"]["MediaFacts"] | null;
             /**
              * Present
              * @default true
@@ -2579,6 +2692,7 @@ export interface components {
         };
         /** Upload */
         Upload: {
+            media?: components["schemas"]["MediaFacts"] | null;
             /** Name */
             name: string;
             /** Path */
@@ -3325,11 +3439,185 @@ export interface operations {
             };
         };
     };
+    media_api_media_get: {
+        parameters: {
+            query: {
+                path: string;
+                project: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaFacts"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+        };
+    };
+    poster_api_poster_get: {
+        parameters: {
+            query: {
+                path: string;
+                project: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+        };
+    };
     document_api_file_get: {
         parameters: {
             query: {
                 path: string;
                 project: string;
+                download?: boolean;
+                still?: boolean;
             };
             header?: never;
             path?: never;

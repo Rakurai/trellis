@@ -717,7 +717,7 @@
     "/api/import-input": {
       "post": {
         "summary": "Import Input",
-        "description": "Import a retained external or legacy image on explicit operator request.",
+        "description": "Import a retained external or legacy original on explicit operator request.",
         "operationId": "import_input_api_import_input_post",
         "parameters": [
           {
@@ -931,6 +931,220 @@
         }
       }
     },
+    "/api/media": {
+      "get": {
+        "summary": "Media",
+        "operationId": "media_api_media_get",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFacts"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        }
+      }
+    },
+    "/api/poster": {
+      "get": {
+        "summary": "Poster",
+        "operationId": "poster_api_poster_get",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailure"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        }
+      }
+    },
     "/api/file": {
       "get": {
         "summary": "Document",
@@ -952,6 +1166,26 @@
             "schema": {
               "type": "string",
               "title": "Project"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Download"
+            }
+          },
+          {
+            "name": "still",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Still"
             }
           }
         ],
@@ -1284,6 +1518,13 @@
       },
       "AgentEntry": {
         "properties": {
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/FrameCitation"
+            },
+            "type": "array",
+            "title": "Frames"
+          },
           "question": {
             "anyOf": [
               {
@@ -2297,6 +2538,34 @@
       },
       "Controls": {
         "properties": {
+          "slots": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MediaSlot"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slots"
+          },
+          "savers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MediaSaver"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Savers"
+          },
           "randomness": {
             "anyOf": [
               {
@@ -2320,7 +2589,7 @@
         },
         "type": "object",
         "title": "Controls",
-        "description": "Adapter controls. Only randomness is interpreted by Studio; every other key is the adapter's."
+        "description": "Present typed file declarations and randomness while preserving adapter-specific properties."
       },
       "Correction": {
         "properties": {
@@ -3912,6 +4181,45 @@
         ],
         "title": "ForkDraft"
       },
+      "FrameCitation": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "requested_seconds": {
+            "type": "number",
+            "title": "Requested Seconds"
+          },
+          "time_seconds": {
+            "type": "number",
+            "title": "Time Seconds"
+          },
+          "pts": {
+            "type": "integer",
+            "title": "Pts"
+          },
+          "time_base": {
+            "type": "string",
+            "title": "Time Base"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "source",
+          "requested_seconds",
+          "time_seconds",
+          "pts",
+          "time_base"
+        ],
+        "title": "FrameCitation",
+        "description": "A still delivered to the Studio tool caller, distinct from a shared clip or poster."
+      },
       "GroupTry": {
         "properties": {
           "linked": {
@@ -4428,6 +4736,168 @@
           "threshold"
         ],
         "title": "MechanicalCondition"
+      },
+      "MediaFacts": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "codec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codec"
+          },
+          "has_audio": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Audio"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unsupported",
+                  "decoder",
+                  "corrupt",
+                  "limit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "media_type"
+        ],
+        "title": "MediaFacts"
+      },
+      "MediaSaver": {
+        "properties": {
+          "node": {
+            "type": "string",
+            "title": "Node"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "title": "Kind"
+          },
+          "minimum": {
+            "type": "integer",
+            "title": "Minimum",
+            "default": 1
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "node",
+          "kind"
+        ],
+        "title": "MediaSaver"
+      },
+      "MediaSlot": {
+        "properties": {
+          "node": {
+            "type": "string",
+            "title": "Node"
+          },
+          "widget": {
+            "type": "string",
+            "title": "Widget"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "title": "Kind"
+          },
+          "binding": {
+            "type": "string",
+            "title": "Binding"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "node",
+          "widget",
+          "kind",
+          "binding"
+        ],
+        "title": "MediaSlot"
       },
       "Message": {
         "anyOf": [
@@ -5099,6 +5569,16 @@
             "type": "string",
             "title": "Media Type",
             "default": ""
+          },
+          "media": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "present": {
             "type": "boolean",
@@ -7878,6 +8358,16 @@
       },
       "Upload": {
         "properties": {
+          "media": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string",
             "title": "Name"

@@ -38,6 +38,8 @@ from trellis_studio.agent.draft_tools import (
     Edits,
     Instruction,
     Seed,
+    SetQuestion,
+    UseInput,
     WithdrawEdit,
     edit,
     missing_images,
@@ -51,6 +53,7 @@ from trellis_studio.agent.operations import (
     READ_ATTACHMENT,
     READ_CHANGE,
     READ_DRAFT,
+    FrameCitation,
     ImageBlock,
     OperationResult,
     Refusal,
@@ -58,8 +61,10 @@ from trellis_studio.agent.operations import (
     refused,
 )
 from trellis_studio.agent.pictures import Picture
+from trellis_studio.agent.sampling import Sampling
 from trellis_studio.drafts import InheritedCheck, describe, same, wire_controls
 from trellis_studio.errors import InvalidAction, StudioError
+from trellis_studio.media import Media
 
 logger = logging.getLogger("trellis_studio")
 
@@ -250,12 +255,7 @@ def _receipt(
 
 def _outputs(change: dict[str, Any]) -> dict[str, str]:
     # Runs are newest first. Number images in creation order so later runs append labels.
-    paths = [
-        o["path"]
-        for r in reversed(change.get("runs", []))
-        for o in r["outputs"]
-        if o.get("media_type", "").startswith("image/")
-    ]
+    paths = [o["path"] for r in reversed(change.get("runs", [])) for o in r["outputs"]]
     return {f"{change['id']}/{i}": path for i, path in enumerate(paths, 1)}
 
 
@@ -304,7 +304,14 @@ class StudioOperations:
         save: Callable[[dict[str, Any], str | None, int | None], None],
         read: Callable[[str], tuple[bytes, str]],
         uploads: Callable[[], dict[str, str]] = dict,
+        *,
+        media: Media | None = None,
+        resolve_file: Callable[[str], Path] | None = None,
     ) -> None:
+        self._media = media
+        self._resolve_file = resolve_file
+        self._sampling = Sampling()
+        self._reads: set[asyncio.Task[OperationResult]] = set()
         self._tab = tab
         self._snapshot = snapshot
         self._save = save
@@ -321,8 +328,14 @@ class StudioOperations:
         self._parent: str | None = None
         self._running: set[asyncio.Task[OperationResult]] = set()
 
+    @property
+    def citations(self) -> tuple[FrameCitation, ...]:
+        return tuple(self._sampling.citations)
+
     def end(self) -> None:
         self._ended = True
+        for task in self._reads:
+            task.cancel()
 
     async def close(self) -> None:
         self.end()
@@ -368,6 +381,7 @@ class StudioOperations:
         return dict(
             draft=self._visible(),
             attachments=list(attachments),
+            movies="Use read_attachment with time_seconds for up to four sampled instants. No motion or audio claims.",
             pictures={label: p.label for label, p in selected.items()},
             description=state.get("description", {}),
             tip=_summary(tip) if tip else None,
@@ -382,7 +396,11 @@ class StudioOperations:
         }
 
         if self._seen.get("review"):
-            visible["missing_images"] = missing_images(self._seen)
+            controls = self._seen["review"].get("controls") or {}
+            if "slots" in controls:
+                visible.update(slots=controls["slots"], missing_inputs=missing_images(self._seen))
+            else:
+                visible["missing_images"] = missing_images(self._seen)
         return visible
 
     async def edit(self, name: str, arguments: object) -> OperationResult:
@@ -397,6 +415,15 @@ class StudioOperations:
         task = asyncio.create_task(self._execute(name, arguments, model, body))
         self._running.add(task)
         task.add_done_callback(self._running.discard)
+        if name == READ_ATTACHMENT:
+            self._reads.add(task)
+            task.add_done_callback(self._reads.discard)
+            try:
+                return await task
+            except asyncio.CancelledError:
+                if self._ended:
+                    return refused(Refusal.UNAVAILABLE, ENDED)
+                raise
         return await asyncio.shield(task)
 
     async def _execute[A](
@@ -554,6 +581,15 @@ class StudioOperations:
         ):
             return refused(Refusal.NOT_FOUND, "Ask the operator to attach or select the file for inspection.")
         try:
+            if wanted.offset is not None and wanted.time_seconds is not None:
+                return refused(Refusal.INVALID_INPUT, "Choose text offset or frame time, never both.")
+            if self._media and self._resolve_file:
+                file = await asyncio.to_thread(self._resolve_file, path)
+                facts = await self._media.inspect(file)
+                if facts.kind == "video":
+                    return await self._sampling.read(self._media, file, path, facts, wanted)
+            if wanted.time_seconds is not None:
+                return refused(Refusal.INVALID_INPUT, "Frame time applies only to a movie.")
             content, media_type = await asyncio.to_thread(self._read, path)
         except (OSError, ValueError, KeyError, StudioError) as error:
             logger.info("Agent read refused: %s", type(error).__name__)
@@ -576,7 +612,12 @@ class StudioOperations:
                 "size_bytes": len(content),
             }
             return _done(description, ImageBlock(content, media_type))
-        page = _page(content.decode(errors="replace"), wanted.offset)
+        if media_type.startswith("video/") or b"\x00" in content:
+            return refused(Refusal.UNAVAILABLE, "Binary contents cannot be inspected as text.")
+        try:
+            page = _page(content.decode(), wanted.offset)
+        except UnicodeError:
+            return refused(Refusal.UNAVAILABLE, "Binary contents cannot be inspected as text.")
         if page is None:
             return refused(Refusal.INVALID_INPUT, "The offset is past the end. Ask again with a next_offset.")
         return _done({"kind": "text", "path": wanted.path, "media_type": media_type, **page})
@@ -611,6 +652,23 @@ class StudioOperations:
             if self.stale_choice and isinstance(wanted, (Instruction, Edits)):
                 wanted = wanted.model_copy(update={"replace_source": None})
             patch = edit(wanted, draft, state, self._images)
+            if self._media and self._resolve_file and isinstance(wanted, (SetQuestion, UseInput)):
+                if isinstance(wanted, SetQuestion):
+                    label = wanted.parameters.get("reference")
+                    path = self._images.get(label) if isinstance(label, str) else None
+                    expected: str | None = "image"
+                else:
+                    path = patch["inputs"][wanted.name]["path"]
+                    controls = (draft.get("review") or {}).get("controls") or draft.get("controls") or {}
+                    slots = {s["binding"]: s["kind"] for s in controls.get("slots", [])}
+                    expected = slots.get(wanted.name, "image" if draft.get("review") else None)
+                if path:
+                    file = await asyncio.to_thread(self._resolve_file, path)
+                    facts = await self._media.inspect(file)
+                    if facts.issue or facts.kind not in {"video", "image"} or (expected and facts.kind != expected):
+                        raise ValueError(facts.reason or f"Choose a compatible {expected} file.")
+                    if draft != self._snapshot()["agent_draft"]:
+                        return refused(Refusal.REFUSED, "Stale: the draft changed.")
             changed = warning = None
             if isinstance(wanted, (Edits, WithdrawEdit)) or (isinstance(wanted, Seed) and draft["source"].get("edits")):
                 try:

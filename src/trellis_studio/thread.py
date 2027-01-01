@@ -19,7 +19,7 @@ from typing import Annotated, Any, BinaryIO, Literal
 from pydantic import AwareDatetime, BaseModel, Field, TypeAdapter, ValidationError
 
 from trellis_studio.activity import Feed
-from trellis_studio.agent.operations import NoOperations, ReplyOperations
+from trellis_studio.agent.operations import FrameCitation, NoOperations, ReplyOperations
 from trellis_studio.agent.pictures import Picture
 from trellis_studio.agent.runtime import (
     AgentReply,
@@ -86,6 +86,7 @@ class OperatorEntry(BaseModel):
 
 
 class AgentEntry(BaseModel):
+    frames: list[FrameCitation] = Field(default_factory=list)
     question: str | None = None
     edit_summary: str | None = None
     kind: Literal["agent"] = "agent"
@@ -175,12 +176,14 @@ class QuestionAsked(BaseModel):
 
 
 class ReplyCompleted(BaseModel):
+    frames: list[FrameCitation] = Field(default_factory=list)
     edit_summary: str | None = None
     kind: Literal["reply_completed"] = "reply_completed"
     reply_id: str
 
 
 class ReplyInterrupted(BaseModel):
+    frames: list[FrameCitation] = Field(default_factory=list)
     question: str | None = None
     """Only older logs carry the question here; it is now a `QuestionAsked` record."""
     edit_summary: str | None = None
@@ -189,6 +192,7 @@ class ReplyInterrupted(BaseModel):
 
 
 class ReplyFailed(BaseModel):
+    frames: list[FrameCitation] = Field(default_factory=list)
     edit_summary: str | None = None
     kind: Literal["reply_failed"] = "reply_failed"
     reply_id: str
@@ -297,6 +301,7 @@ def _entries(records: list[Record], live: set[str]) -> list[Entry]:
                     text="".join(reply.text),
                     state=state,
                     failure=failure,
+                    frames=reply.end.frames if reply.end else [],
                     edit_summary=reply.end.edit_summary if reply.end else None,
                     question=reply.question
                     or (reply.end.question if isinstance(reply.end, ReplyInterrupted) else None),
@@ -557,6 +562,7 @@ class Thread:
             if not requested:
                 await self._write(StopRequested(reply_id=reply_id))
                 live.stop_requested = True
+                live.operations.end()
                 if self._feed:
                     self._feed.reply(self._branch, reply_id, "stopping", "Stopping Studio reply")
             reply = live.reply
@@ -699,6 +705,7 @@ class Thread:
             live = self._live[end.reply_id]
             if live.asking is not None and isinstance(end, ReplyInterrupted) and not live.stop_requested:
                 end = ReplyCompleted(reply_id=end.reply_id)  # A question ended the reply.
+            end.frames = list(live.operations.citations)
             end.edit_summary = live.edit_summary
             await self._write(end, durable=True)
             self._live.pop(end.reply_id, None)

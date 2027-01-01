@@ -4,7 +4,6 @@ import asyncio
 import logging
 import os
 import re
-import shutil
 import tempfile
 import traceback
 import uuid
@@ -19,10 +18,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from filelock import Timeout
+from loam.adapter import MediaFacts
 from loam.client import Client, Refused
 from loam.reader import Reader, ReaderError
 from sse_starlette import EventSourceResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import Message as ASGIMessage
 from starlette.types import Receive, Scope
 from starlette.types import Send as ASGISend
 
@@ -122,10 +123,27 @@ def seed_integers(args: Json) -> None:
                 owner["prior_controls"] = wire_controls(owner["prior_controls"])
 
 
+UPLOAD_LIMIT = 64 * 1024 * 1024
+
+
 class RequestFaults(BaseHTTPMiddleware):
     """Pass SSE directly to the socket so its write timeout covers slow browsers."""
 
     async def __call__(self, scope: Scope, receive: Receive, send: ASGISend) -> None:
+        if scope["type"] == "http" and scope["path"] == "/api/upload":
+            incoming = receive
+            remaining = UPLOAD_LIMIT + 64 * 1024  # multipart framing
+
+            async def bounded() -> ASGIMessage:
+                nonlocal remaining
+                chunk = await incoming()
+                remaining -= len(chunk.get("body", b""))
+                if remaining < 0:
+                    raise HTTPException(413, "Upload exceeds the 64 MiB limit.")
+                return chunk
+
+            await self.app(scope, bounded, send)
+            return
         if scope["type"] == "http" and scope["path"] == "/api/activity":
             await self.app(scope, receive, send)
         else:
@@ -363,41 +381,61 @@ def create_app(
             return await mutate(body.action, args)
 
     @app.get("/api/uploads")
-    def uploads(project: str) -> list[Upload]:
-        return opened(project).attachments.uploads()
+    async def uploads(project: str) -> list[Upload]:
+        owner = opened(project)
+        files = await asyncio.to_thread(owner.attachments.uploads)
+        # The picker is explicit. Never inspect the input directory during project open or refresh.
+        for index, item in enumerate(files):
+            if item.media_type.startswith(("image/", "video/")):
+                facts = await owner.media.inspect(await asyncio.to_thread(owner.attachments.file, item.id))
+                files[index] = item.model_copy(update={"media": facts})
+        return files
 
     async def publish_input(
-        owner: Studio, file: BinaryIO, name: str, signature: bytes, *, image_only: bool = False
+        owner: Studio, request: Request, file: BinaryIO, name: str, signature: bytes, *, media_only: bool = False
     ) -> Upload:
         store = owner.attachments
-        destination = await asyncio.to_thread(store.destination, name, signature, image_only=image_only)
-        with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".upload-", suffix=".part") as staged:
+        with tempfile.NamedTemporaryFile(dir=owner.root, prefix=".upload-", suffix=".part") as staged:
             staged.write(signature)
-            await asyncio.to_thread(shutil.copyfileobj, file, staged)
+            while chunk := await asyncio.to_thread(file.read, 1024 * 1024):
+                if staged.tell() + len(chunk) > UPLOAD_LIMIT:
+                    raise HTTPException(413, "Upload exceeds the 64 MiB limit.")
+                await asyncio.to_thread(staged.write, chunk)
             await asyncio.to_thread(staged.flush)
+            path = Path(staged.name)
+            facts = await owner.media.inspect(path)
+            verified = facts.media_type if facts.media_type.startswith(("image/", "video/")) else None
+            destination = await asyncio.to_thread(
+                store.destination, name, signature, media_only=media_only, verified_type=verified
+            )
+            if await request.is_disconnected():
+                raise InvalidAction("Upload was interrupted.")
             async with mutations:
                 if opened(owner.project) is not owner:
                     raise InvalidAction("The selected project changed. Choose the file again.")
-                return await asyncio.to_thread(store.publish, Path(staged.name), destination, name)
+                published = await asyncio.to_thread(store.publish, path, destination, name)
+                if published.media_type.startswith(("image/", "video/")):
+                    return published.model_copy(update={"media": facts})
+                return published
 
     @app.post("/api/upload")
-    async def upload(file: UploadFile, project: str = Form()) -> Upload:
+    async def upload(request: Request, file: UploadFile, project: str = Form()) -> Upload:
         owner = opened(project)
         signature = await file.read(len(PNG_SIGNATURE))
-        return await publish_input(owner, file.file, file.filename or "", signature)
+        return await publish_input(owner, request, file.file, file.filename or "", signature)
 
     @app.post("/api/import-input")
-    async def import_input(project: str, path: str) -> Upload:
-        """Import a retained external or legacy image on explicit operator request."""
+    async def import_input(request: Request, project: str, path: str) -> Upload:
+        """Import a retained external or legacy original on explicit operator request."""
         owner = opened(project)
         source = owner.file(path)
         if not source.is_file() or source.is_symlink():
-            raise InvalidAction("Choose an existing image file.")
+            raise InvalidAction("Choose an existing file.")
         if source.is_relative_to(owner.root / "comfy/input") or source.is_relative_to(owner.root / "comfy/output"):
-            raise InvalidAction("This image is already shared with ComfyUI.")
+            raise InvalidAction("This file is already shared with ComfyUI.")
         with source.open("rb") as stream:
             signature = await asyncio.to_thread(stream.read, len(PNG_SIGNATURE))
-            return await publish_input(owner, stream, source.name, signature, image_only=True)
+            return await publish_input(owner, request, stream, source.name, signature, media_only=True)
 
     @app.get("/api/scalars")
     async def scalars(project: str, change: str) -> ScalarFields:
@@ -405,12 +443,45 @@ def create_app(
 
         return await scalar_fields(opened(project).root, change)
 
-    @app.get("/api/file")
-    def document(path: str, project: str) -> FileResponse:
-        file = opened(project).file(path)
+    def original(owner: Studio, path: str) -> Path:
+        file = owner.file(path)
         if not file.is_file():
             raise HTTPException(404, "File unavailable")
-        return FileResponse(file)
+        return file
+
+    @app.get("/api/media")
+    async def media(path: str, project: str) -> MediaFacts:
+        owner = opened(project)
+        return await owner.media.inspect(await asyncio.to_thread(original, owner, path))
+
+    @app.get("/api/poster")
+    async def poster(path: str, project: str) -> Response:
+        owner = opened(project)
+        file = await asyncio.to_thread(original, owner, path)
+        try:
+            frame = await owner.media.poster(file)
+        except ValueError as exc:
+            raise HTTPException(404, "No poster available") from exc
+        return Response(frame.content, media_type=frame.media_type, headers={"Cache-Control": "private, no-cache"})
+
+    @app.get("/api/file")
+    async def document(path: str, project: str, download: bool = False, still: bool = False) -> FileResponse:
+        owner = opened(project)
+        file = await asyncio.to_thread(original, owner, path)
+        media_type = "application/octet-stream"
+        if not download:
+            facts = await owner.media.inspect(file)
+            if still and (facts.kind != "image" or facts.issue):
+                raise HTTPException(415, "No still image available.")
+            if facts.kind in {"image", "video"} and facts.issue is None:
+                media_type = facts.media_type
+        return FileResponse(
+            file,
+            media_type=media_type,
+            filename=file.name,
+            content_disposition_type="attachment" if media_type == "application/octet-stream" else "inline",
+            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-cache"},
+        )
 
     if (web_root / "index.html").is_file():
         app.mount("/", StaticFiles(directory=web_root, html=True))

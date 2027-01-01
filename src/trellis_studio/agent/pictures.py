@@ -1,6 +1,6 @@
-"""Pictures an operator message may reference: known project images with stable paths and human labels.
+"""Pictures an operator message may reference: known project media with stable paths and human labels.
 
-Only managed outputs, late images, reference-image companions and workspace previews resolve. Any other path is
+Only managed outputs, late files, reference-image companions and workspace previews resolve. Any other path is
 refused, and nothing here reads file content: the agent fetches an image on demand with read_attachment."""
 
 import mimetypes
@@ -62,8 +62,9 @@ class Picture(BaseModel):
         return self.change == source.change and self.run == source.run
 
 
-def _is_image(path: str) -> bool:
-    return (mimetypes.guess_type(path)[0] or "").startswith("image/")
+def _media(path: str, reported: str | None = None) -> bool:
+    kind = reported or mimetypes.guess_type(path)[0] or "application/octet-stream"
+    return not kind.startswith("text/") and kind != "application/json"
 
 
 def _title(change: dict[str, Any]) -> str:
@@ -87,7 +88,7 @@ def _known(state: dict[str, Any]) -> dict[str, list[Picture]]:
             where = f"{title} · run {number}"
             numbers = {s["id"]: s["number"] for s in run.get("samples") or []}
             for output in run.get("outputs") or []:
-                if (output.get("media_type") or mimetypes.guess_type(output["path"])[0] or "").startswith("image/"):
+                if _media(output["path"], output.get("media_type")):
                     sample = numbers.get(output["sample"])
                     label = where if sample is None else f"{where} · sample {sample}"
                     add(
@@ -101,7 +102,7 @@ def _known(state: dict[str, Any]) -> dict[str, list[Picture]]:
                         )
                     )
             for path in run.get("late_files") or []:
-                if _is_image(path):
+                if _media(path):
                     add(
                         Picture(
                             path=path, label=f"{where} · late file", kind="late", change=change["id"], run=run["id"]

@@ -915,3 +915,74 @@ def test_png_signature_survives_unrecognized_suffix(browser: TestClient, tmp_pat
     photo = browser.post("/api/upload", data=project, files={"file": ("photo.bin", content)}).json()
     assert photo["name"] == "photo.bin" and photo["path"].endswith(".png")
     assert browser.get("/api/file", params={**project, "path": photo["id"]}).content == content
+
+
+def test_authorized_movie_range_download_and_poster(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from loam.adapter import MediaFacts, MediaFrame
+
+    from trellis_studio.media import Media
+
+    async def inspect(self: Media, path: Path) -> MediaFacts:
+        return MediaFacts("video", "video/mp4", duration_seconds=2.0, has_audio=False)
+
+    async def frame(self: Media, path: Path, time_seconds: float) -> MediaFrame:
+        return MediaFrame(b"poster", "image/jpeg", 0, 0, "1/12")
+
+    monkeypatch.setattr(Media, "inspect", inspect)
+    monkeypatch.setattr(Media, "frame", frame)
+    target = tmp_path / "comfy/input/clip.mp4"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"0123456789")
+    source = {"project": str(tmp_path), "path": "comfy/input/clip.mp4"}
+    for endpoint in ("file", "poster", "media"):
+        assert browser.get(f"/api/{endpoint}", params={**source, "project": "/stale"}).status_code == 422
+    assert browser.get("/api/media", params=source).json()["duration_seconds"] == 2
+    assert browser.get("/api/poster", params=source).content == b"poster"
+    part = browser.get("/api/file", params=source, headers={"Range": "bytes=4-6"})
+    assert part.status_code == 206 and part.content == b"456"
+    assert part.headers["content-type"] == "video/mp4" and part.headers["content-range"] == "bytes 4-6/10"
+    assert browser.get("/api/file", params=source, headers={"Range": "bytes=30-"}).status_code == 416
+    download = browser.get("/api/file", params={**source, "download": "true"})
+    assert download.content == target.read_bytes() and part.headers["etag"] == download.headers["etag"]
+    assert download.headers["content-disposition"].startswith("attachment")
+
+
+def test_movie_identity_does_not_depend_on_the_filename(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from loam.adapter import MediaFacts
+
+    from trellis_studio.media import Media
+
+    async def movie(self: Media, path: Path) -> MediaFacts:
+        return MediaFacts("video", "video/mp4", has_audio=True)
+
+    monkeypatch.setattr(Media, "inspect", movie)
+    project = {"project": str(tmp_path)}
+    originals = [b"first", b"second"]
+    for content in originals:
+        result = browser.post("/api/upload", data=project, files={"file": ("photo.jpg", content, "image/jpeg")})
+        assert result.is_success and result.json()["name"] == "photo.jpg"
+        item = result.json()
+        assert item["id"] == item["path"] and item["path"].endswith(".mp4")
+        assert (tmp_path / item["path"]).read_bytes() == content
+    (tmp_path / "comfy/input/native.jpg").write_bytes(b"third")
+    listing = browser.get("/api/uploads", params=project).json()
+    assert len(listing) == 3 and all(item["media"]["kind"] == "video" for item in listing)
+    assert all(item["media"]["has_audio"] for item in listing)
+    source = {**project, "path": "comfy/input/native.jpg"}
+    assert browser.get("/api/file", params={**source, "still": "true"}).status_code == 415
+    assert browser.get("/api/file", params={**source, "download": "true"}).content == b"third"
+
+
+def test_large_request_or_file_leaves_no_partial_upload(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("trellis_studio.app.UPLOAD_LIMIT", 64)
+    for size in (65, 70_000):
+        result = browser.post("/api/upload", data={"project": str(tmp_path)}, files={"file": ("clip.mp4", b"x" * size)})
+        assert result.status_code == 413
+    assert not list(tmp_path.glob(".upload-*"))
+    assert not list((tmp_path / "comfy/input").glob("*"))
