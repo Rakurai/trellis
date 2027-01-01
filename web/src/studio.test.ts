@@ -133,3 +133,13 @@ describe("upload", () => {
     expect(fieldsOf(failure)).toEqual([{ field: "file", message: "Not an image." }]);
   });
 });
+
+it("streams a large original without wrapping it in multipart or trusting its advertised type", async () => {
+  const original = new File(["still"], "large & bright.png", {type: "application/octet-stream"});
+  Object.defineProperty(original, "size", {value: 64 * 1024 * 1024 + 1});
+  const post = stubFetch(reply('{"id":"shared"}'));
+  await upload(original, "/project");
+  expect(post).toHaveBeenCalledWith("/api/upload-still?project=%2Fproject&name=large+%26+bright.png", {
+    method: "POST", body: original,
+  });
+});

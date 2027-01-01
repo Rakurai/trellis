@@ -116,10 +116,14 @@ export async function projectUploads(project: string, signal: AbortSignal) {
 export async function upload(file: File, project: string | undefined) {
   if (project === undefined)
     throw new StudioFailure([{ field: "project", message: "Open a project before uploading a file." }]);
-  const body = new FormData();
-  body.append("file", file);
-  body.append("project", project);
-  const response = await fetch("/api/upload", { method: "POST", body });
+  const large = file.size > 64 * 1024 * 1024;
+  const url = large ? "/api/upload-still?" + new URLSearchParams({ project, name: file.name }) : "/api/upload";
+  const body = large ? file : new FormData();
+  if (body instanceof FormData) {
+    body.append("file", file);
+    body.append("project", project);
+  }
+  const response = await fetch(url, { method: "POST", body });
   const text = await response.text();
   if (!response.ok) return fail(errorBody(text), response.status);
   return decode<Upload>(text);

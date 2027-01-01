@@ -9,6 +9,31 @@ from loam.client import Refused
 from PIL import Image
 
 
+def verified_still(path: Path, *, complete: bool) -> bool:
+    """Only an identified image may cross the movie limit. Decode the complete still before publication."""
+    if not complete:
+        # Pillow requires the complete containers for these two formats. Their signatures
+        # permit continued streaming only. The final check still decodes the entire still.
+        with path.open("rb") as stream:
+            header = stream.read(16)
+        if header[:4] == b"RIFF" and header[8:12] == b"WEBP" and header[12:16] in (b"VP8 ", b"VP8L", b"VP8X"):
+            return True
+        if header[4:12] == b"ftypavif":
+            return True
+    try:
+        with Image.open(path) as image:
+            mime = image.get_format_mimetype()
+            if not mime or not mime.startswith("image/"):
+                return False
+            if complete:
+                if getattr(image, "is_animated", False):
+                    return False
+                image.load()
+            return True
+    except (Image.DecompressionBombError, OSError, ValueError, SyntaxError):
+        return False
+
+
 def _fallback(path: Path) -> MediaFacts:
     """Still viewing stays available with no installed adapter. Never promise movie playback by suffix."""
     try:

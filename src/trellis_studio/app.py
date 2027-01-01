@@ -53,6 +53,7 @@ from trellis_studio.last_project import (
     write_last_project,
 )
 from trellis_studio.loopback import LoopbackOnlyMiddleware
+from trellis_studio.media import verified_still
 from trellis_studio.searches import OptimusFailure
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.studio import Studio
@@ -391,19 +392,45 @@ def create_app(
                 files[index] = item.model_copy(update={"media": facts})
         return files
 
+    async def chunks(file: BinaryIO, signature: bytes) -> AsyncIterator[bytes]:
+        yield signature
+        while chunk := await asyncio.to_thread(file.read, 1024 * 1024):
+            yield chunk
+
     async def publish_input(
-        owner: Studio, request: Request, file: BinaryIO, name: str, signature: bytes, *, media_only: bool = False
+        owner: Studio,
+        request: Request,
+        stream: AsyncIterator[bytes],
+        name: str,
+        *,
+        media_only: bool = False,
+        still_only: bool = False,
     ) -> Upload:
         store = owner.attachments
         with tempfile.NamedTemporaryFile(dir=owner.root, prefix=".upload-", suffix=".part") as staged:
-            staged.write(signature)
-            while chunk := await asyncio.to_thread(file.read, 1024 * 1024):
-                if staged.tell() + len(chunk) > UPLOAD_LIMIT:
-                    raise HTTPException(413, "Upload exceeds the 64 MiB limit.")
+            path = Path(staged.name)
+            large = False
+            signature = b""
+            async for chunk in stream:
+                if len(signature) < len(PNG_SIGNATURE):
+                    signature += chunk[: len(PNG_SIGNATURE) - len(signature)]
+                if not large and staged.tell() + len(chunk) > UPLOAD_LIMIT:
+                    if not (still_only or media_only):
+                        raise HTTPException(413, "Upload exceeds the 64 MiB limit.")
+                    remaining = UPLOAD_LIMIT - staged.tell()
+                    await asyncio.to_thread(staged.write, chunk[:remaining])
+                    await asyncio.to_thread(staged.flush)
+                    if not await asyncio.to_thread(verified_still, path, complete=False):
+                        raise HTTPException(413, "Only still images may exceed 64 MiB.")
+                    large = True
+                    chunk = chunk[remaining:]
                 await asyncio.to_thread(staged.write, chunk)
             await asyncio.to_thread(staged.flush)
-            path = Path(staged.name)
+            if (large or still_only) and not await asyncio.to_thread(verified_still, path, complete=True):
+                raise HTTPException(415, "Choose a decodable still image.")
             facts = await owner.media.inspect(path)
+            if (large or still_only) and facts.kind != "image":
+                raise HTTPException(415, "Choose a still image.")
             verified = facts.media_type if facts.media_type.startswith(("image/", "video/")) else None
             destination = await asyncio.to_thread(
                 store.destination, name, signature, media_only=media_only, verified_type=verified
@@ -422,7 +449,17 @@ def create_app(
     async def upload(request: Request, file: UploadFile, project: str = Form()) -> Upload:
         owner = opened(project)
         signature = await file.read(len(PNG_SIGNATURE))
-        return await publish_input(owner, request, file.file, file.filename or "", signature)
+        return await publish_input(owner, request, chunks(file.file, signature), file.filename or "")
+
+    @app.post(
+        "/api/upload-still",
+        openapi_extra={
+            "requestBody": {"required": True, "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}}
+        },
+    )
+    async def upload_still(request: Request, project: str, name: str) -> Upload:
+        """Stream large stills directly to project scratch, without a second multipart spool."""
+        return await publish_input(opened(project), request, request.stream(), name, still_only=True)
 
     @app.post("/api/import-input")
     async def import_input(request: Request, project: str, path: str) -> Upload:
@@ -435,7 +472,7 @@ def create_app(
             raise InvalidAction("This file is already shared with ComfyUI.")
         with source.open("rb") as stream:
             signature = await asyncio.to_thread(stream.read, len(PNG_SIGNATURE))
-            return await publish_input(owner, request, stream, source.name, signature, media_only=True)
+            return await publish_input(owner, request, chunks(stream, signature), source.name, media_only=True)
 
     @app.get("/api/scalars")
     async def scalars(project: str, change: str) -> ScalarFields:

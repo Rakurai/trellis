@@ -93,7 +93,9 @@ on several changes. Chat sends its role and owning workspace or change to preser
 
 Studio inspects originals through the installed Loam adapter when publishing, opening the file picker or
 requesting media. Project open reads recorded facts only. The multipart request has a 64 MiB file budget
-plus 64 KiB for fields and framing. This bounds spooling before the file kind is known. The file endpoint
+plus 64 KiB for fields and framing. Larger files use a raw stream to the same publication path. Only a
+recognized image header permits writing past the movie limit. The complete file must decode as a still
+before publication. The file endpoint
 serves verified media with byte ranges. A download keeps the original bytes even when inspection fails.
 Compact movie tiles use lazy posters from the project-scoped in-memory cache. Only an activated view
 mounts a native player. A selected retained output can supply an input directly by its recorded path.

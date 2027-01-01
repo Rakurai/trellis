@@ -986,3 +986,34 @@ def test_large_request_or_file_leaves_no_partial_upload(
         assert result.status_code == 413
     assert not list(tmp_path.glob(".upload-*"))
     assert not list((tmp_path / "comfy/input").glob("*"))
+
+
+def test_large_still_stream_shares_original_but_rejects_disguised_movie_and_broken_image(
+    browser: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    monkeypatch.setattr("trellis_studio.app.UPLOAD_LIMIT", 128)
+    buffer = BytesIO()
+    Image.new("RGB", (32, 32), "red").save(buffer, format="PNG", compress_level=0)
+    still = buffer.getvalue()
+    assert len(still) > 128
+    params = {"project": str(tmp_path), "name": "sky.png"}
+    for content, status in ((b"\x00\x00\x00\x18ftypisom" + bytes(1024), 413), (still[:256], 415)):
+        response = browser.post(
+            "/api/upload-still", params=params, content=content, headers={"Content-Type": "image/png"}
+        )
+        assert response.status_code == status
+    result = browser.post("/api/upload-still", params=params, content=still)
+    assert result.is_success, result.text
+    assert result.json()["id"] == "comfy/input/sky.png"
+    assert (tmp_path / "comfy/input/sky.png").read_bytes() == still
+    webp = BytesIO()
+    Image.frombytes("L", (64, 64), bytes(range(256)) * 16).save(webp, format="WEBP", quality=95)
+    assert len(webp.getvalue()) > 128
+    result = browser.post("/api/upload-still", params={**params, "name": "sky.webp"}, content=webp.getvalue())
+    assert result.is_success, result.text
+    assert (tmp_path / "comfy/input/sky.webp").read_bytes() == webp.getvalue()
+    assert not list(tmp_path.glob(".upload-*"))
