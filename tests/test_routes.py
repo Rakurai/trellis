@@ -407,13 +407,21 @@ def test_search_decisions_wait_for_a_terminal_report(browser: TestClient, monkey
     assert browser.post("/api/action", json={**context, "action": "draft", "kind": "instruction"}).status_code == 422
 
 
-def test_agent_edit_is_labeled_after_undo_and_never_submits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_withdrawing_a_failed_assignment_after_reopen_preserves_undo_and_never_submits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from collections.abc import AsyncIterator
 
     from trellis_studio.agent.runtime import AgentReply, Completed, ReplyEvent, ReplyRequest
 
     class Agent:
         async def start_reply(self, request: ReplyRequest) -> AgentReply:
+            from mcp.client.client import Client as ToolClient
+
+            from trellis_studio.agent.tools import tool_server
+
+            async with ToolClient(tool_server(request.operations)["instance"]) as tools:
+                await tools.call_tool("use_input", {"name": "film", "picture": "comfy/output/raw.mp4"})
             await request.operations.edit("draft_samples", {"count": 4})
             return self
 
@@ -433,12 +441,28 @@ def test_agent_edit_is_labeled_after_undo_and_never_submits(tmp_path: Path, monk
     with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 14567)) as client:
         state = client.get("/api/state").json()
         context = {"project": state["project"]["path"], "tab": state["active"]}
-        payload = {**context, "action": "send", "text": "Try four samples", "basis": None}
+        payload = {**context, "action": "send", "text": "Use the film and try four samples", "basis": None}
         assert not client.post("/api/action", json={**payload, "pictures": ["project.json"]}).is_success
         assert client.post("/api/action", json=payload).is_success
         deadline = time.monotonic() + 3
         while (tab := client.get("/api/state").json()["tabs"][0])["replying"]:
             assert time.monotonic() < deadline, "Agent did not finish"
+        tab = reopen(client, context["project"])["tabs"][0]
+        draft = tab["draft"]
+        assert tab["failed_inputs"] == ["film"] and draft["inputs"] == {}
+        dismiss = {
+            **context,
+            "action": "input_notice",
+            "failed": False,
+            "override": False,
+            "name": "film",
+            "draft_id": draft["draft_id"],
+            "revision": draft["revision"],
+        }
+        assert client.post("/api/action", json={**dismiss, "revision": 0}).status_code == 422
+        assert client.post("/api/action", json=dismiss).is_success
+        restored = reopen(client, context["project"])["tabs"][0]
+        assert not restored["failed_inputs"] and restored["draft"] == draft and restored["undo"] == tab["undo"]
         undo = tab["undo"]
         assert undo["reply_id"] == tab["thread"]["entries"][-1]["id"]
         assert tab["draft"]["execution"]["count"] == 4
@@ -1049,3 +1073,66 @@ def test_busy_inspection_recovers_without_changing_the_file(
     assert uploaded["path"] == "comfy/input/take.dat.mp4"
     assert browser.get("/api/media", params=source).json()["duration_seconds"] == 3
     assert browser.get("/api/file", params=source).headers["content-type"] == "video/mp4"
+
+
+def test_reopening_distinguishes_a_rejected_batch_and_preserves_verified_movie_evidence(
+    browser: TestClient, tmp_path: Path
+) -> None:
+    from project_support import run_with_sample, write
+
+    workflow(tmp_path, "first")
+    run_with_sample(tmp_path, "first")
+    run_file = tmp_path / "changes/first/runs/r1/run.json"
+    run = json.loads(run_file.read_text())
+    clip = "comfy/output/clip.mp4"
+    output = tmp_path / clip
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(b"stored output")
+    run["outputs"] = [{"id": "clip", "path": clip, "media_type": "video/mp4", "sample": "s1"}]
+    run["samples"][0]["facts"] = {
+        "media": {clip: {"kind": "video", "media_type": "video/mp4", "duration_seconds": 0.04, "frame_count": 1}}
+    }
+    write(run_file, run)
+    workflow(tmp_path, "second", "first")
+    path = tmp_path / "changes/second/change.json"
+    failed = json.loads(path.read_text())
+    failed.update(outcome="failed", builder_batch="rejected", warnings=["Disconnected loader 4"])
+    write(path, failed)
+    project = browser.get("/api/state").json()["project"]["path"]
+    changes = {change["id"]: change for change in reopen(browser, project)["changes"]}
+    assert changes["second"]["builder_batch"] == "rejected" and changes["second"]["artifact_present"]
+    assert changes["second"]["warnings"] == ["Disconnected loader 4"]
+    assert changes["first"].get("builder_batch") is None
+    result = changes["first"]["runs"][0]["outputs"][0]
+    assert result["path"] == clip and result["present"] and result["media"]["frame_count"] == 1
+
+
+def test_browser_assignment_notices_follow_each_binding_through_unrelated_saves_and_reopen(browser: TestClient) -> None:
+    state = browser.get("/api/state").json()
+    context = {"project": state["project"]["path"], "tab": state["active"]}
+
+    def send(action: str, **args: Any) -> Json:
+        response = browser.post("/api/action", json={**context, "action": action, **args})
+        assert response.is_success, response.text
+        tab: Json = browser.get("/api/state").json()["tabs"][0]
+        return tab
+
+    draft = send("draft", kind="instruction")["draft"]
+    for override in (False, True):
+        send(
+            "input_notice",
+            name="source",
+            failed=True,
+            override=override,
+            draft_id=draft["draft_id"],
+            revision=draft["revision"],
+        )
+    send("save", draft={**draft, "summary": "Changed title"})
+    tab = reopen(browser, context["project"])["tabs"][0]
+    assert tab["failed_inputs"] == tab["failed_overrides"] == ["source"]
+    binding = {"source": {"location": "project", "path": "comfy/output/retained.png"}}
+    tab = send("save", draft={**tab["draft"], "inputs": binding})
+    assert not tab["failed_inputs"] and tab["failed_overrides"] == ["source"]
+    draft = tab["draft"]
+    tab = send("save", draft={**draft, "execution": {**draft["execution"], "inputs": binding}})
+    assert not tab["failed_overrides"]

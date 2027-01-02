@@ -224,6 +224,9 @@ def _repair_context(change: Json) -> str:
             details.extend(json.dumps(error, ensure_ascii=False) for error in item.get("diagnostics", []))
         else:
             details.append(json.dumps(item, ensure_ascii=False))
+    for correction in change.get("corrections", []):
+        causes = [correction["cause"], *correction.get("additional_causes", [])]
+        details.append(f"Before correction {correction['number']} · {json.dumps(causes, ensure_ascii=False)}")
     return "\n".join(details)
 
 
@@ -535,6 +538,9 @@ class Drafts:
             self.tabs.draft(tab, self._stamp(draft, current["draft_id"], current["revision"] + 1))
             if draft.get("workspace") and any(w["id"] == draft["workspace"] for w in self.workspaces.views()):
                 self.workspaces.rubric(draft["workspace"], draft["rubric"])
+        elif action == "input_notice":
+            _check(current, args.get("draft_id"), args.get("revision"))
+            self.tabs.assignment(tab, args["name"], args["failed"], override=args["override"])
         elif action == "undo_edit":
             self._undo_edit(tab, current, args)
         elif action == "submit":

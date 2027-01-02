@@ -37,10 +37,14 @@ export function mediaKind(path: string, mime?: string) {
 
 const typeLabel = (p: Picture) => ({ image: "Still", video: "Video", unknown: "File" })[mediaKind(p.path, p.media_type ?? p.facts?.media_type)];
 
-/** Type and, for a movie with a recorded length, its duration. Aligns under every tile. */
+/** Type and, for a movie, its verified single frame and recorded duration. Unknown frame counts say nothing. Aligns under every tile. */
 export function captionOf(p: Picture): string {
-  const seconds = p.facts?.kind === "video" ? p.facts.duration_seconds : undefined;
-  return [typeLabel(p), typeof seconds === "number" && `${seconds.toFixed(2)} s`].filter(Boolean).join(" · ");
+  const video = p.facts?.kind === "video" ? p.facts : undefined;
+  const seconds = video?.duration_seconds;
+  const frames = video?.frame_count;
+  return [typeLabel(p), frames === 1 && "1 frame", typeof seconds === "number" && `${seconds.toFixed(2)} s`]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**

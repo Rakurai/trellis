@@ -463,6 +463,9 @@
                     "$ref": "#/components/schemas/Send"
                   },
                   {
+                    "$ref": "#/components/schemas/InputNotice"
+                  },
+                  {
                     "$ref": "#/components/schemas/UndoEdit"
                   },
                   {
@@ -514,6 +517,7 @@
                     "workspace": "#/components/schemas/CreateWorkspace",
                     "remove_workspace": "#/components/schemas/RemoveWorkspace",
                     "send": "#/components/schemas/Send",
+                    "input_notice": "#/components/schemas/InputNotice",
                     "undo_edit": "#/components/schemas/UndoEdit",
                     "stop_reply": "#/components/schemas/StopReply",
                     "draft": "#/components/schemas/NewDraft",
@@ -2450,6 +2454,30 @@
             ],
             "title": "Summary"
           },
+          "builder_batch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "submitted",
+                  "rejected",
+                  "applied"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Builder Batch"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
           "corrections": {
             "items": {
               "$ref": "#/components/schemas/Correction"
@@ -2819,6 +2847,13 @@
           },
           "cause": {
             "$ref": "#/components/schemas/Diagnostic"
+          },
+          "additional_causes": {
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            },
+            "type": "array",
+            "title": "Additional Causes"
           },
           "diff": {
             "items": {
@@ -4486,6 +4521,56 @@
           "stale"
         ]
       },
+      "InputNotice": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "action": {
+            "type": "string",
+            "const": "input_notice",
+            "title": "Action"
+          },
+          "failed": {
+            "type": "boolean",
+            "title": "Failed"
+          },
+          "override": {
+            "type": "boolean",
+            "title": "Override"
+          },
+          "draft_id": {
+            "type": "string",
+            "title": "Draft Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "tab",
+          "action",
+          "failed",
+          "override",
+          "draft_id",
+          "revision",
+          "name"
+        ],
+        "title": "InputNotice"
+      },
       "InterpretiveCondition": {
         "properties": {
           "type": {
@@ -5056,6 +5141,17 @@
               }
             ],
             "title": "Reason"
+          },
+          "frame_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frame Count"
           }
         },
         "type": "object",
@@ -8205,6 +8301,20 @@
                 "type": "null"
               }
             ]
+          },
+          "failed_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed Inputs"
+          },
+          "failed_overrides": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed Overrides"
           },
           "basis": {
             "anyOf": [

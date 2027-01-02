@@ -573,6 +573,10 @@ export interface components {
             diff?: components["schemas"]["FileDelta"][];
             /** Summary */
             summary?: string | null;
+            /** Builder Batch */
+            builder_batch?: ("none" | "submitted" | "rejected" | "applied") | null;
+            /** Warnings */
+            warnings?: string[];
             /** Corrections */
             corrections?: components["schemas"]["Correction"][];
             /** Queued */
@@ -704,6 +708,8 @@ export interface components {
             /** Number */
             number: number;
             cause: components["schemas"]["Diagnostic"];
+            /** Additional Causes */
+            additional_causes?: components["schemas"]["Diagnostic"][];
             /** Diff */
             diff?: components["schemas"]["FileDelta"][];
             /** Started At */
@@ -1289,6 +1295,28 @@ export interface components {
         };
         /** @enum {string} */
         Health: "connecting" | "live" | "stale";
+        /** InputNotice */
+        InputNotice: {
+            /** Project */
+            project: string;
+            /** Tab */
+            tab: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "input_notice";
+            /** Failed */
+            failed: boolean;
+            /** Override */
+            override: boolean;
+            /** Draft Id */
+            draft_id: string;
+            /** Revision */
+            revision: number;
+            /** Name */
+            name: string;
+        };
         /** InterpretiveCondition */
         InterpretiveCondition: {
             /**
@@ -1469,6 +1497,8 @@ export interface components {
             issue?: components["schemas"]["MediaIssue"] | null;
             /** Reason */
             reason?: string | null;
+            /** Frame Count */
+            frame_count?: number | null;
         };
         /** @enum {string} */
         MediaIssue: "unsupported" | "decoder" | "corrupt" | "limit" | "busy" | "cancelled" | "unavailable";
@@ -2621,6 +2651,10 @@ export interface components {
          */
         Tab: {
             undo?: components["schemas"]["AgentEdit"] | null;
+            /** Failed Inputs */
+            failed_inputs?: string[];
+            /** Failed Overrides */
+            failed_overrides?: string[];
             /** Basis */
             basis?: string | null;
             /** Entries */
@@ -3180,7 +3214,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["ProjectDefaults"] | components["schemas"]["ForgetRecent"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["AddEvaluations"] | components["schemas"]["DiscardEvaluations"] | components["schemas"]["LockSample"] | components["schemas"]["ForkDraft"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["UndoEdit"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
+                "application/json": components["schemas"]["Create"] | components["schemas"]["OpenProject"] | components["schemas"]["ProjectDefaults"] | components["schemas"]["ForgetRecent"] | components["schemas"]["CloseProject"] | components["schemas"]["Explore"] | components["schemas"]["StopSearch"] | components["schemas"]["Dismiss"] | components["schemas"]["Adopt"] | components["schemas"]["Select"] | components["schemas"]["Open_"] | components["schemas"]["Rename"] | components["schemas"]["Archive"] | components["schemas"]["Restore"] | components["schemas"]["AddEvaluations"] | components["schemas"]["DiscardEvaluations"] | components["schemas"]["LockSample"] | components["schemas"]["ForkDraft"] | components["schemas"]["Execute"] | components["schemas"]["Stop"] | components["schemas"]["CreateWorkspace"] | components["schemas"]["RemoveWorkspace"] | components["schemas"]["Send"] | components["schemas"]["InputNotice"] | components["schemas"]["UndoEdit"] | components["schemas"]["StopReply"] | components["schemas"]["NewDraft"] | components["schemas"]["Prepare"] | components["schemas"]["Refresh"] | components["schemas"]["Cancel"] | components["schemas"]["Save"] | components["schemas"]["Submit"];
             };
         };
         responses: {

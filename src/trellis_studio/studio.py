@@ -123,7 +123,14 @@ class Studio:
                 self.root / ".trellis" / "agent",
                 self.agent,
                 lambda: StudioOperations(
-                    tab, state, save, self.read, images, media=self.media, resolve_file=self.file
+                    tab,
+                    state,
+                    save,
+                    self.read,
+                    images,
+                    media=self.media,
+                    resolve_file=self.file,
+                    assignment=lambda name, failed: self.tabs.assignment(tab, name, failed),
                 ),
                 branch=tab,
                 feed=self.feed,
@@ -287,8 +294,7 @@ class Studio:
         attachments = request.attachments
         pictures = resolve(self.snapshot, request.pictures)
         labels = {
-            f"a{i}": str(self.attachments.file(key).relative_to(self.root))
-            for i, key in enumerate(attachments, 1)
+            f"a{i}": str(self.attachments.file(key).relative_to(self.root)) for i, key in enumerate(attachments, 1)
         }
         try:
             resources = await self.client.equipment(self.project)

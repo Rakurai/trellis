@@ -68,6 +68,7 @@ type Props = {
   project: string | undefined;
   disabled: boolean;
   errors: FieldError[];
+  onAssignment?: (name: string, error?: string) => void;
   onAssign: (name: string, path: string, from?: string) => void;
 };
 
@@ -86,7 +87,7 @@ export function ImageSlots({ slots, ...props }: Props & { slots: Slot[] }) {
 }
 
 /** Per-call mutation callbacks follow the newest upload only and detach if the destination changes. */
-function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, project, disabled, errors, onAssign }: Props & { slot: Slot }) {
+function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, project, disabled, errors, onAssign, onAssignment }: Props & { slot: Slot }) {
   const picker = useRef<HTMLInputElement>(null);
   const label = KIND_NAME[kind];
   const transfer = useMutation({
@@ -110,6 +111,7 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
   const inherited = assigned.length === 0 ? original : [];
   const field = `${override ? "execution." : ""}inputs.${name}`;
   const messages = messagesFor(errors, field);
+  const onError = (error: Error) => onAssignment?.(name, error.message);
   const choose = (path: string, from?: string) => {
     transfer.reset();
     onAssign(name, path, from);
@@ -139,7 +141,7 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
             label={`${name} preview`}
             style={{ width: 48, height: 48, objectFit: "contain", borderRadius: 4 }}
           />
-          <ImportInput project={project} path={path} disabled={disabled} choose={choose} accept={`${kind}/*`} />
+          <ImportInput project={project} path={path} disabled={disabled} onError={onError} choose={choose} accept={`${kind}/*`} />
           <Typography sx={{ ...quiet, overflowWrap: "anywhere" }}>{path.split("/").at(-1)}</Typography>
         </Box>
       ))}
@@ -153,7 +155,7 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
           {message}
         </Typography>
       ))}
-      {transfer.error && (
+      {transfer.error && !onAssignment && (
         <Typography color="error" variant="caption">
           {transfer.error.message}
         </Typography>
@@ -177,7 +179,7 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            if (file) transfer.mutate(file, { onSuccess: (uploaded) => onAssign(name, uploaded.path) });
+            if (file) transfer.mutate(file, { onError, onSuccess: (uploaded) => onAssign(name, uploaded.path) });
           }}
         />
         <ProjectFiles project={project} disabled={disabled} choose={(file) => choose(file.path)} kind={kind} />
@@ -193,7 +195,7 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
             onChange={(event) => {
               const from = event.target.value;
               const path = refPaths(build[from])[0];
-              if (path) transfer.mutate({ from, path }, { onSuccess: (file) => onAssign(name, file.path, file.from) });
+              if (path) transfer.mutate({ from, path }, { onError, onSuccess: (file) => onAssign(name, file.path, file.from) });
             }}
           >
             {available.map((key) => <MenuItem key={key} value={key}>{key}</MenuItem>)}

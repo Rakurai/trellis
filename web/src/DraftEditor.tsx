@@ -42,7 +42,7 @@ import { RubricEditor } from "./RubricEditor";
 import { metricLabel } from "./metrics";
 import { changeLabel } from "./TabSidebar";
 import { SeedEditor } from "./SeedEditor";
-import { failureEvidence, stable } from "./RunEvidence";
+import { diagnosticMessage, failureEvidence, stable } from "./RunEvidence";
 import { stringifyExact } from "./numbers";
 import { ScalarEditor } from "./ScalarEditor";
 import { ApprovalReview, LockPanel, inputNames, renderSources, type Summary } from "./DraftReview";
@@ -88,13 +88,20 @@ function RepairContext({ change }: { change: Change }) {
 
   return (
     <Box sx={{ ...quiet, overflowWrap: "anywhere" }}>
-      <Box sx={preview}><strong>Fix this</strong> · {cause?.message || "No cause recorded"}</Box>
+      <Box sx={preview}><strong>Fix this</strong> · {cause ? diagnosticMessage(cause) : "No cause recorded"}</Box>
       <Box>Use the retained workflow “{changeLabel(change)}”. Describe how to correct it in the new instruction.</Box>
       {intent && <Box sx={preview}>Intended edit: {intent}</Box>}
       <Box component="details">
         <Box component="summary" sx={{ cursor: "pointer" }}>Repair details</Box>
         Failed change {change.id}
         <Box sx={{ whiteSpace: "pre-wrap" }}>{edits.length ? stringifyExact(edits, 2) : intent}</Box>
+        {change.corrections?.map(correction => (
+          <Box key={correction.number}>
+            Before correction {correction.number}
+            {[correction.cause, ...correction.additional_causes ?? []].map((item, index) =>
+              <Box key={index}>{diagnosticMessage(item)}</Box>)}
+          </Box>
+        ))}
         {diagnostics.map((item, index) => (
           <Box key={index} sx={{ ...mono, whiteSpace: "pre-wrap" }}>{stringifyExact(item, 2)}</Box>
         ))}
@@ -225,6 +232,7 @@ function Editor({
   const patchInvalid = invalidJson || !!invalidScalar;
   const [expanded, setExpanded] = useState(true);
   const [working, setWorking] = useState(false);
+  const [assignmentErrors, setAssignmentErrors] = useState<FieldError[]>([]);
   const [uploadFailure, setUploadFailure] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
   const tabId = tab.id;
@@ -238,6 +246,7 @@ function Editor({
     onAdopt: () => {
       setPatchInvalid(false);
       setInvalidScalar(null);
+      setAssignmentErrors([]);
     },
   });
   const picker = useRef<HTMLInputElement>(null);
@@ -391,16 +400,42 @@ function Editor({
   const slots = mediaSlots(declaration);
   const typed = !!declaration?.controls?.slots?.length;
   const slotNames = slots.map(({ name }) => name);
+  const inputNotice = (override: boolean, name: string, failed: boolean) => run(async () => {
+    if (!await settle()) return;
+    const { draft_id, revision } = draftRef.current;
+    await act("input_notice", { tab: tabId, draft_id, revision, name, override, failed });
+  });
+  const assignment = (override: boolean, name: string, message?: string) => {
+    const field = (override ? "execution.inputs." : "inputs.") + name;
+    setAssignmentErrors(held => [
+      ...held.filter(issue => issue.field !== field),
+      ...(message ? [{ field, message }] : []),
+    ]);
+    if (message) void inputNotice(override, name, true);
+  };
+  const buildAssignment = (name: string, message?: string) => assignment(false, name, message);
+  const renderAssignment = (name: string, message?: string) => assignment(true, name, message);
   // Assigning a file answers whatever the service last objected to about that input.
   const assignFile = (override: boolean, name: string, path: string, from?: string) => {
     const current = override ? draftRef.current.execution?.inputs : draftRef.current.inputs;
     if (from) {
       const build = buildInputs(draftRef.current);
-      if (Array.isArray(build[from]) || refPaths(build[from])[0] !== path) return;
+      if (Array.isArray(build[from]) || refPaths(build[from])[0] !== path) {
+        assignment(override, name, "The source changed. Choose the file again.");
+        return;
+      }
     }
+    assignment(override, name);
     const field = `${override ? "execution." : ""}inputs.${name}`;
     setErrors((held) => held.filter((each) => each.field !== field && !each.field.startsWith(`${field}.`)));
     const inputs = withPaths(current ?? {}, name, path ? [path] : []);
+    // Reconfirming the same file has no binding change for the service to observe.
+    const notices = override ? tab.failed_overrides : tab.failed_inputs;
+    if (!from && stable(current?.[name]) === stable(inputs[name]) &&
+        (notices?.includes(name) || assignmentErrors.some(error => error.field === field))) {
+      void inputNotice(override, name, false);
+      return;
+    }
     if (override) {
       setExecution({ inputs });
       return;
@@ -478,6 +513,21 @@ function Editor({
     invalid.some(({ field }) => prefixes.some((prefix) => field === prefix || field.startsWith(`${prefix}.`)));
   const renderInputs = execution?.inputs ?? {};
   const bindings = buildInputs(draft);
+  const failedAssignments = [false, true].flatMap(override => {
+    const prefix = override ? "execution.inputs." : "inputs.";
+    const names = override ? tab.failed_overrides : tab.failed_inputs;
+    const saved = override ? tab.draft?.execution?.inputs : tab.draft?.inputs;
+    const current = override ? renderInputs : draft.inputs ?? {};
+    return [...new Set([
+      ...names ?? [],
+      ...assignmentErrors.filter(item => item.field.startsWith(prefix)).map(item => item.field.slice(prefix.length)),
+    ])].flatMap(name => {
+      const field = prefix + name;
+      const error = assignmentErrors.find(item => item.field === field);
+      if (!error && stable(saved?.[name]) !== stable(current[name])) return [];
+      return [{ override, field, name, message: error?.message ?? "File assignment failed." }];
+    });
+  });
   const loaders = slots.filter((slot) => slot.nodes.length).map((slot) => slot.name);
   const sources = renderSources(loaders, bindings, renderInputs, kind === "instruction");
   const unbound = (inputs: typeof bindings) =>
@@ -1004,6 +1054,7 @@ function Editor({
               icon={<Add />}
               attention={has("inputs", "references", "context", "execution.inputs")}
             >
+              <Typography sx={quiet}>To reuse an output, select it in history, then choose it here for the named input. Selection alone leaves the workflow unchanged.</Typography>
               {slots.length > 0 && (
                 <ImageSlots
                   key={JSON.stringify([tabId, review?.handle])}
@@ -1014,6 +1065,7 @@ function Editor({
                   project={project}
                   disabled={locked}
                   errors={invalid}
+                  onAssignment={buildAssignment}
                   onAssign={(...args) => assignFile(false, ...args)}
                 />
               )}
@@ -1027,6 +1079,7 @@ function Editor({
                 disabled={locked}
                 errors={shown.filter((each) => !slotNames.some((name) => messagesFor([each], `inputs.${name}`).length))}
                 prefix="inputs"
+                onAssignment={buildAssignment}
                 onChange={(inputs) => update({ inputs })}
               />
               {execution && kind !== "import" && (
@@ -1040,7 +1093,7 @@ function Editor({
                   {typed && <ImageSlots override key={JSON.stringify([tabId, review?.handle])}
                     revision={draft.revision} slots={slots} inputs={renderInputs}
                     captured={bindings} project={project} disabled={locked}
-                    errors={invalid} onAssign={(...args) => assignFile(true, ...args)} />}
+                    onAssignment={renderAssignment} errors={invalid} onAssign={(...args) => assignFile(true, ...args)} />}
                   <InputsEditor
                     revision={draft.revision}
                     hidden={typed ? slotNames : []}
@@ -1050,6 +1103,7 @@ function Editor({
                     disabled={locked}
                     errors={shown}
                     prefix="execution.inputs"
+                    onAssignment={renderAssignment}
                     onChange={(inputs) => setExecution({ inputs })}
                   />
                 </Box>
@@ -1347,6 +1401,19 @@ function Editor({
             zIndex: 2,
           }}
         >
+          {failedAssignments.map(({ field, message, name, override }) => {
+            const build = refPaths(bindings[name]).filter(Boolean).join(", ");
+            const render = refPaths(renderInputs[name]).filter(Boolean).join(", ");
+            const dismiss = () => {
+              assignment(override, name);
+              void inputNotice(override, name, false);
+            };
+            return <Alert key={field} severity="warning" sx={{ width: "100%", overflowWrap: "anywhere" }}
+              action={<Button size="small" disabled={locked} onClick={dismiss}>Dismiss</Button>}>
+              {override ? "Render override" : "Build input"} {name} · {message} Current build file · {build || "none"}.
+              {render && ` Render override · ${render}.`}
+            </Alert>;
+          })}
           <ApprovalReview summary={summary} canApprove={canApprove}>
             {draws > 0 && <MediaSavers review={declaration} inherited={kind === "instruction"} />}
             <details>

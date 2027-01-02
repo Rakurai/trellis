@@ -326,7 +326,10 @@ class StudioOperations:
         *,
         media: Media | None = None,
         resolve_file: Callable[[str], Path] | None = None,
+        assignment: Callable[[str, bool], None] | None = None,
     ) -> None:
+        self._assignment = assignment
+        self._pending_inputs: set[str] = set()
         self._media = media
         self._resolve_file = resolve_file
         self._sampling = Sampling()
@@ -464,6 +467,14 @@ class StudioOperations:
         except Exception as error:
             logger.error("Agent operation %s failed unexpectedly: %s", name, type(error).__name__)
             result = refused(Refusal.UNAVAILABLE, _FAILED)
+        # Capture malformed file labels too. These can fail before UseInput is constructed.
+        if name == "use_input" and self._assignment and isinstance(arguments, dict):
+            binding = arguments.get("name")
+            if isinstance(binding, str) and binding.strip() and self._seen == self._snapshot()["agent_draft"]:
+                if self._seen.get("draft_id"):
+                    self._assignment(binding, result.refused)
+                elif result.refused:
+                    self._pending_inputs.add(binding)
         if result.decision is not None and self.question is None:
             # The first question stays and closes admission now. Calls already admitted still finish.
             self.question = result.decision
@@ -719,4 +730,10 @@ class StudioOperations:
         except ValueError as exc:
             return refused(Refusal.INVALID_INPUT, str(exc))
         self._seen = self._snapshot()["agent_draft"]
+        # Refusal can precede the first edit of this reply. Never create a draft for a refusal.
+        if self._assignment and self._pending_inputs:
+            for name in self._pending_inputs:
+                if not isinstance(wanted, UseInput) or name != wanted.name:
+                    self._assignment(name, True)
+            self._pending_inputs.clear()
         return _receipt(draft, self._seen, wanted, changed, warning)

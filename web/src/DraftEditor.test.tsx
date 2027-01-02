@@ -57,7 +57,7 @@ const setup = (
       revision: Number(saved.revision) + 1,
     }),
   ),
-  options: { picture?: Picture; state?: StudioState; register?: (settle: (() => Promise<boolean>) | null) => void } = {},
+  options: { failed?: string[]; picture?: Picture; state?: StudioState; register?: (settle: (() => Promise<boolean>) | null) => void } = {},
 ) => {
   const act = vi.fn(async () => {});
   const client = new QueryClient();
@@ -73,7 +73,7 @@ const setup = (
         act={act}
         busy={false}
         saveDraft={saveDraft}
-        tab={tabOf(next)}
+        tab={{ ...tabOf(next), failed_inputs: options.failed }}
         register={options.register}
       />
       </PictureProvider>
@@ -865,4 +865,57 @@ it("does not infer an output from an instruction on an unknown graph", async () 
   fireEvent.click(approve());
   await tick();
   expect(act).toHaveBeenCalledExactlyOnceWith("submit", { tab:"t1", draft });
+});
+
+it.each([true, false])("approves only the explicitly assigned output after a refusal (override %s)", async override => {
+  const overrides = override ? { backdrop: OVERRIDE } : {};
+  const picture: Picture = {kind:"output", change:"c1", run:"r1", label:"Stage", path:"comfy/output/stage.png",
+    media_type:"image/png", facts:{kind:"image", media_type:"image/png"}};
+  const { act, saveDraft } = setup(draftOf({
+    source:{kind:"instruction",instruction:"Use this backdrop"}, inputs:{backdrop:KEPT},
+    controls:{slots:[{node:"7",widget:"image",binding:"backdrop",kind:"image"}]},
+    execution:{count:1,inputs:overrides,scoring:"none"},
+  }), undefined, {state:inUse,picture});
+  vi.mocked(upload).mockRejectedValueOnce(new Error("Unsupported media"));
+  slotUpload("backdrop");
+  await tick();
+  fireEvent.click(screen.getByRole("button",{name:/^Select Stage/}));
+  await settleTimers();
+  const warning = screen.getByRole("alert");
+  expect(warning).toHaveTextContent(KEPT.path);
+  if (override) expect(warning).toHaveTextContent(OVERRIDE.path);
+  expect(act).toHaveBeenCalledWith("input_notice",expect.objectContaining({name:"backdrop",failed:true,override:false}));
+  expect(saveDraft).not.toHaveBeenCalled();
+  fireEvent.mouseDown(slot("backdrop").getByRole("combobox",{name:"Use as input"}));
+  fireEvent.click(screen.getByRole("option",{name:"Stage"}));
+  expect(screen.queryByText(/Unsupported media/)).toBeNull();
+  fireEvent.click(approve());
+  await settleTimers();
+  expect(act).toHaveBeenCalledWith("submit", {tab:"t1", draft:expect.objectContaining({
+    inputs:{backdrop:{location:"project",path:picture.path}},
+    execution:expect.objectContaining({inputs:overrides}),
+  })});
+});
+
+it("allows an operator to withdraw a refused Studio assignment without approving anything", async () => {
+  const { act } = setup(draftOf({inputs:{sky:KEPT}}), undefined, {failed:["sky"]});
+  const notice = screen.getByRole("alert");
+  expect(notice).toHaveTextContent(KEPT.path);
+  fireEvent.click(within(notice).getByRole("button",{name:"Dismiss"}));
+  await tick();
+  expect(act).toHaveBeenCalledExactlyOnceWith("input_notice",{tab:"t1",draft_id:"d1",revision:1,name:"sky",override:false,failed:false});
+});
+
+it("clears a failed replacement when the operator explicitly reselects the same output", async () => {
+  const picture: Picture = {kind:"output", change:"c1", run:"r1", label:"Sky", path:"comfy/output/sky.png",
+    media_type:"image/png", facts:{kind:"image", media_type:"image/png"}};
+  const { act } = setup(draftOf({
+    inputs:{sky:{location:"project",path:picture.path}},
+    controls:{slots:[{node:"7",widget:"image",binding:"sky",kind:"image"}]},
+  }), undefined, {state:inUse,picture,failed:["sky"]});
+  fireEvent.click(screen.getByRole("button",{name:/^Select Sky/}));
+  fireEvent.mouseDown(slot("sky").getByRole("combobox",{name:"Use as input"}));
+  fireEvent.click(screen.getByRole("option",{name:"Sky"}));
+  await tick();
+  expect(act).toHaveBeenCalledExactlyOnceWith("input_notice",{tab:"t1",draft_id:"d1",revision:1,name:"sky",override:false,failed:false});
 });

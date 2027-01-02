@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 from loam.adapter import MediaFacts, MediaSaver, MediaSlot
 from loam.models import (
     Answer,
+    BuilderBatch,
     Companion,
     Correction,
     Diagnostic,
@@ -586,6 +587,8 @@ class ChangeView(Record):
     companions: list[Companion] = Field(default_factory=list)
     diff: list[FileDelta] = Field(default_factory=list)
     summary: str | None = None
+    builder_batch: BuilderBatch | None = None
+    warnings: list[str] = Field(default_factory=list)
     corrections: list[Correction] = Field(default_factory=list)
     queued: bool
     interrupted: bool = False
@@ -645,6 +648,8 @@ class Tab(BaseModel):
     """A branch with oldest-first entries. Its split basis belongs to another branch."""
 
     undo: AgentEdit | None = None
+    failed_inputs: list[str] = Field(default_factory=list)
+    failed_overrides: list[str] = Field(default_factory=list)
 
     basis: str | None = None
     entries: list[BranchChange | ExplorationGroup] = Field(default_factory=list)
@@ -933,6 +938,15 @@ class Send(TabCommand):
     attachments: list[str] = Field(default_factory=list)
 
 
+class InputNotice(TabCommand):
+    action: Literal["input_notice"]
+    failed: bool
+    override: bool
+    draft_id: str
+    revision: int
+    name: str
+
+
 class UndoEdit(TabCommand):
     action: Literal["undo_edit"]
     draft_id: str
@@ -1017,6 +1031,7 @@ Action = Annotated[
     | CreateWorkspace
     | RemoveWorkspace
     | Send
+    | InputNotice
     | UndoEdit
     | StopReply
     | NewDraft
@@ -1052,6 +1067,7 @@ ACTIONS = (
     "workspace",
     "remove_workspace",
     "send",
+    "input_notice",
     "undo_edit",
     "stop_reply",
     "draft",

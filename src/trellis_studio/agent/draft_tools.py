@@ -1,5 +1,6 @@
 """Small, validated changes to one operator draft. The caller owns revision checks and persistence."""
 
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -122,7 +123,6 @@ class UseInput(Arguments):
     name: str = Field(pattern=r"\S")
     picture: str | None = Field(
         default=None,
-        pattern=r"^([pa][1-9][0-9]*|u[a-zA-Z0-9]+)$",
         description="Selected picture p1, attachment a1 or project upload label from read_draft.",
     )
     from_input: str | None = Field(
@@ -369,7 +369,8 @@ def edit(args: Arguments, draft: Json, state: Json, images: dict[str, str]) -> J
                 raise ValueError("Fix: choose a single existing build input on this capture.")
             if args.from_input not in image_slots(draft):
                 del inputs[args.from_input]
-        elif args.picture and args.picture in images:
+        # Validate identity here so MCP returns an actionable refusal and Studio can record the failed binding.
+        elif args.picture and re.fullmatch(r"[pa][1-9][0-9]*|u[a-zA-Z0-9]+", args.picture) and args.picture in images:
             ref = _picture_ref(images[args.picture])
         else:
             raise ValueError("Fix: use a current attachment, selected picture or read_draft upload label.")

@@ -72,6 +72,8 @@ class _Record(BaseModel):
     pending: str | None
     draft: dict[str, Any] | None
     undo: _Undo | None = None
+    failed_inputs: list[str] = []
+    failed_overrides: list[str] = []
     agent_summary: bool = False
     parent_tab: str | None
     parent: str | None
@@ -253,6 +255,20 @@ class Tabs:
         """Whether Studio owns this draft's current history title. Unattributed titles belong to the operator."""
         return self._find(tab).get("agent_summary") is True
 
+    def assignment(self, tab: str, name: str, failed: bool, *, override: bool = False) -> None:
+        """Remember a refused assignment outside editable content and Undo."""
+        record = self._find(tab)
+        key = "failed_overrides" if override else "failed_inputs"
+        names = set(record.get(key, []))
+        if failed == (name in names):
+            return
+        if failed:
+            names.add(name)
+        else:
+            names.remove(name)
+        record[key] = sorted(names)
+        self._save()
+
     def draft(
         self,
         tab: str,
@@ -275,6 +291,17 @@ class Tabs:
             elif value.get("draft_id") != previous.get("draft_id") or value.get("summary") != previous.get("summary"):
                 record.pop("agent_summary", None)
             record["external"] = False
+        for key in ("failed_inputs", "failed_overrides"):
+            if not value or value.get("draft_id") != previous.get("draft_id"):
+                record.pop(key, None)
+            elif record.get(key):
+                before = previous if key == "failed_inputs" else previous.get("execution") or {}
+                after = value if key == "failed_inputs" else value.get("execution") or {}
+                record[key] = [
+                    name
+                    for name in record[key]
+                    if before.get("inputs", {}).get(name) == after.get("inputs", {}).get(name)
+                ]
         record["draft"] = value
         record["undo"] = undo
         self._save()
@@ -298,6 +325,11 @@ class Tabs:
         new["draft"], new["external"] = draft, False
         if "agent_summary" in source:
             new["agent_summary"] = source["agent_summary"]
+        for key in ("failed_inputs", "failed_overrides"):
+            if source.get(key):
+                new[key] = list(source[key])
+            if move:
+                source.pop(key, None)
         if move:
             source["draft"] = source["undo"] = None
             source.pop("agent_summary", None)
@@ -370,6 +402,8 @@ class Tabs:
                 last["follow_up"] = change
             entries.append(_entry(change))
         record["pending"] = change
+        record.pop("failed_inputs", None)
+        record.pop("failed_overrides", None)
         record["draft"] = record["undo"] = None
         record.pop("agent_summary", None)
         count = self._count(record["id"])
@@ -625,6 +659,8 @@ class Tabs:
             "tip": record["tip"],
             "pending": record["pending"],
             "draft": record["draft"],
+            "failed_inputs": list(record.get("failed_inputs", [])),
+            "failed_overrides": list(record.get("failed_overrides", [])),
             "replying": False,
             "parent_tab": record["parent_tab"],
             "parent": record["parent"],

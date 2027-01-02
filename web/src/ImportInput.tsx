@@ -4,13 +4,14 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { importInput, upload } from "./studio";
 
 /** Use the browser picker for an external path. Only recorded project files can be copied by the server. */
-export function ImportInput({ project, path, disabled, choose, accept = "image/*,video/*" }: {
+export function ImportInput({ project, path, disabled, choose, onError, accept = "image/*,video/*" }: {
   /** The picker filter for an external file. */
   accept?: string;
   project?: string;
   path: string;
   disabled: boolean;
   choose: (path: string) => void;
+  onError?: (reason: Error) => void;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -31,7 +32,10 @@ export function ImportInput({ project, path, disabled, choose, accept = "image/*
       if (input.media && !accept.includes(input.media.kind + "/*")) throw new Error("Wrong file type for this slot.");
       if (mounted.current) current.current(input.path);
     } catch (reason) {
-      if (mounted.current) setError(reason instanceof Error ? reason.message : "Could not import the file.");
+      if (!mounted.current) return;
+      const failure = reason instanceof Error ? reason : new Error("Could not import the file.");
+      if (onError) onError(failure);
+      else setError(failure.message);
     } finally {
       if (mounted.current) setPending(false);
     }

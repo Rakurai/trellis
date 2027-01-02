@@ -463,6 +463,13 @@ def test_reopened_recovery_keeps_the_right_parent_and_instruction(tmp_path: Path
             "rubric": {},
             "submission": {"kind": "instruction", "source": {"instruction": "Add a kite"}},
             "diagnostics": [{"message": "Missing image"}],
+            "corrections": [
+                {
+                    "number": 1,
+                    "cause": {"message": "Invalid output index"},
+                    "additional_causes": [{"message": "Expected 48 channels", "details": {"node": "node-42"}}],
+                }
+            ],
         },
     }
     asyncio.run(drafts.new(tab, kind, None))
@@ -473,6 +480,8 @@ def test_reopened_recovery_keeps_the_right_parent_and_instruction(tmp_path: Path
         assert draft["parent"] == "failed"
         assert draft["source"]["instruction"] == ""
         assert "Add a kite" in draft["context"] and "Missing image" in draft["context"]
+        assert "Invalid output index" in draft["context"]
+        assert "Expected 48 channels" in draft["context"] and "node-42" in draft["context"]
     else:
         assert draft["parent"] == "base"
         assert draft["retry_of"] == "failed"

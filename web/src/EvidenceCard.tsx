@@ -26,6 +26,7 @@ import { Comparison } from "./Comparison";
 import { changePictures, workspacePictures } from "./pictureData";
 import {
   Diagnostics,
+  diagnosticMessage,
   failureEvidence,
   RunEvidence,
   Summaries,
@@ -223,7 +224,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
   const latest = runs[0];
   const earlier = runs.slice(1);
   const title = changeLabel(change);
-  const { diagnostics, cause } = failureEvidence(change);
+  const { diagnostics, cause, renderFailure } = failureEvidence(change);
   const rows = summaryRows(change.combined);
   const observation = change.observations[0];
   const incomplete = change.combined.some(entry => entry.coverage.missing > 0);
@@ -273,9 +274,18 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
   const canGenerate = completed && change.eligible;
   const awaitingComfyUI = renderBlock(state);
   const generateLabel = single ? "Render one sample" : latest ? "Generate more samples" : "Generate samples";
-  const failure = failed ? cause?.message : latest?.outcome === "failed"
-    ? latest.diagnostics?.find((item): item is Schema["Diagnostic"] => "message" in item && !!item.message)?.message
-      ?? latest.limitation
+  const runCause = latest?.outcome === "failed"
+    ? latest.diagnostics?.find((item): item is Schema["Diagnostic"] => "message" in item && !!item.message)
+    : undefined;
+  const reported = failed ? cause ?? runCause : runCause;
+  const failure = reported ? diagnosticMessage(reported) : latest?.outcome === "failed" ? latest.limitation : null;
+  const batchStage = failed && change.builder_batch && !renderFailure
+    ? {
+        none: "Builder submitted no edits.",
+        submitted: "Builder submitted edits. Application unconfirmed.",
+        rejected: "The latest edits were rejected.",
+        applied: "The latest edits were applied.",
+      }[change.builder_batch]
     : null;
   const branch = () => perform("open", { tip: change.id, from: tab.id });
 
@@ -297,7 +307,8 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
         </Button>
       )}
       {tab.tip === change.id && <Typography sx={quiet}>
-        Edit the original request with its overrides {change.parent ? "from its previous basis" : "without a parent"}.
+        Review the original request and overrides{" "}
+        {change.parent ? `from basis ${change.parent}` : "without a parent"}.
       </Typography>}
       {failed && change.eligible && (
         <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("fix")}>
@@ -465,14 +476,13 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
             size="small"
             variant="outlined"
             color={outcomeColor(change.outcome)}
-            label={completed && change.eligible ? "Workflow ready" : "Build " + outcomeLabel(change)}
+            label={renderFailure ? "Execution failed" : completed && change.eligible ? "Workflow ready" : "Build " + outcomeLabel(change)}
           />
         )}
-        {!completed && change.artifact && (
-          <Typography variant="caption">
-            {change.artifact_present ? "Artifact retained" : "Artifact missing"}
-          </Typography>
+        {!completed && (change.artifact || change.artifact_present) && (
+          <Typography variant="caption">{change.artifact_present ? "Artifact retained" : "Artifact missing"}</Typography>
         )}
+        {batchStage && <Typography variant="caption">{batchStage}</Typography>}
         {(detail || renderTrouble) && !(latest?.outcome === "failed" && earlierFiles) && <Typography variant="caption">{readingStatus}</Typography>}
         {latest?.outcome === "failed" && earlierFiles && (
           <Typography variant="caption">Run {runs.length} failed. Earlier files are available.</Typography>
@@ -482,6 +492,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
           <Typography variant="caption" color="error">{`${failedSamples} ${failedSamples === 1 ? "sample" : "samples"} failed`}</Typography>
         )}
       </Box>
+      {change.warnings?.map((warning) => <Alert key={warning} severity="warning">{warning}</Alert>)}
       {failure && !detail && (
         <Typography variant="body2" color="error" sx={{ overflowWrap: "anywhere" }}>
           {failure}
@@ -663,7 +674,10 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
                     <Box key={correction.number}>
                       <Typography
                         sx={line}
-                      >{`Correction ${correction.number} · ${correction.cause?.category ?? "other"}: ${correction.cause?.message ?? ""}`}</Typography>
+                      >Correction {correction.number}</Typography>
+                      {[correction.cause, ...correction.additional_causes ?? []].map((item, index) => (
+                        <Typography key={index} variant="body2">{diagnosticMessage(item)}</Typography>
+                      ))}
                       {(correction.diff ?? []).length === 0 && <Typography sx={quiet}>No edit.</Typography>}
                       {(correction.diff ?? []).map((delta: Schema["FileDelta"]) => (
                         <Patch key={delta.path} delta={delta} />
