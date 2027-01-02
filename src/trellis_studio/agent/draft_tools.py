@@ -8,7 +8,7 @@ from loam.catalog import author_question, identify
 from loam.models import ExecutionSpec, PathRef, Predicate, Question, Summary
 from loam.reader import Reader
 from loam.validation import validate_rubric
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Json = dict[str, Any]
 
@@ -127,14 +127,20 @@ class UseInput(Arguments):
     )
     from_input: str | None = Field(
         default=None,
-        pattern=r"\S",
         description="Instead of picture, assign an existing build input by name. Moves unused names, keeps bound ones.",
     )
     replaces: str | None = Field(
         default=None,
-        pattern=r"\S",
         description="Current build path of an occupied input, exactly as input_files shows it. Omit if empty.",
     )
+
+    @field_validator("from_input", "replaces")
+    @classmethod
+    def nonblank(cls, value: str | None) -> str | None:
+        # Validate optional names here so MCP forwards malformed assignments to Studio.
+        if value is not None and not value.strip():
+            raise ValueError("Omit this argument or supply a nonblank value")
+        return value
 
 
 def image_slots(draft: Json) -> set[str]:

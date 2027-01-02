@@ -407,8 +407,11 @@ def test_search_decisions_wait_for_a_terminal_report(browser: TestClient, monkey
     assert browser.post("/api/action", json={**context, "action": "draft", "kind": "instruction"}).status_code == 422
 
 
+@pytest.mark.parametrize(
+    "attempt", [{"picture": "comfy/output/raw.mp4"}, {"picture": "p1", "replaces": ""}, {"from_input": "  "}]
+)
 def test_withdrawing_a_failed_assignment_after_reopen_preserves_undo_and_never_submits(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, attempt: dict[str, str]
 ) -> None:
     from collections.abc import AsyncIterator
 
@@ -421,7 +424,8 @@ def test_withdrawing_a_failed_assignment_after_reopen_preserves_undo_and_never_s
             from trellis_studio.agent.tools import tool_server
 
             async with ToolClient(tool_server(request.operations)["instance"]) as tools:
-                await tools.call_tool("use_input", {"name": "film", "picture": "comfy/output/raw.mp4"})
+                result = await tools.call_tool("use_input", {"name": "film", **attempt})
+                assert result.is_error
             await request.operations.edit("draft_samples", {"count": 4})
             return self
 
@@ -1115,6 +1119,10 @@ def test_browser_assignment_notices_follow_each_binding_through_unrelated_saves_
         response = browser.post("/api/action", json={**context, "action": action, **args})
         assert response.is_success, response.text
         tab: Json = browser.get("/api/state").json()["tabs"][0]
+        if action == "save":
+            ack = response.json()
+            assert ack["failed_inputs"] == tab["failed_inputs"]
+            assert ack["failed_overrides"] == tab["failed_overrides"]
         return tab
 
     draft = send("draft", kind="instruction")["draft"]

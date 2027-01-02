@@ -89,6 +89,8 @@ class Ack(Strict):
     id: str | None
     draft_id: str | None
     revision: int | None
+    failed_inputs: list[str] = Field(default_factory=list)
+    failed_overrides: list[str] = Field(default_factory=list)
 
 
 class Upload(Strict):

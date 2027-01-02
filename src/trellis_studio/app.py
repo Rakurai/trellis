@@ -335,8 +335,6 @@ def create_app(
 
     async def mutate(action: str, args: Json) -> Ack:
         nonlocal studio, feed, problem, preparing
-        revision = None
-        draft_id = None
         identifier = None
         if action in ("open_project", "create"):
             path = await asyncio.to_thread(lambda: Path(args["path"]).expanduser().resolve())
@@ -395,9 +393,17 @@ def create_app(
             seed_integers(args)
             identifier = await current.act(action, args)
             if action == "save":
-                draft = current.tabs.get(args["tab"])["draft"]
-                draft_id, revision = draft["draft_id"], draft["revision"]
-        return Ack(action=action, id=identifier, draft_id=draft_id, revision=revision)
+                tab = current.tabs.get(args["tab"])
+                draft = tab["draft"]
+                return Ack(
+                    action=action,
+                    id=identifier,
+                    draft_id=draft["draft_id"],
+                    revision=draft["revision"],
+                    failed_inputs=tab["failed_inputs"],
+                    failed_overrides=tab["failed_overrides"],
+                )
+        return Ack(action=action, id=identifier, draft_id=None, revision=None)
 
     @app.get("/api/workflows")
     def workflows(path: str = "") -> WorkflowListing:
@@ -409,7 +415,7 @@ def create_app(
         start = Path(path).expanduser() if path else (project_root if project_root.is_dir() else prefs)
         return list_directories(start.resolve())
 
-    @app.post("/api/action")
+    @app.post("/api/action", response_model_exclude_unset=True)
     async def act(body: Action) -> Ack:
         if isinstance(body, Send):
             async with mutations:

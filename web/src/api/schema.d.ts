@@ -254,6 +254,10 @@ export interface components {
             draft_id: string | null;
             /** Revision */
             revision: number | null;
+            /** Failed Inputs */
+            failed_inputs?: string[];
+            /** Failed Overrides */
+            failed_overrides?: string[];
         };
         /**
          * Activity

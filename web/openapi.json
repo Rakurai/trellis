@@ -1536,6 +1536,20 @@
               }
             ],
             "title": "Revision"
+          },
+          "failed_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed Inputs"
+          },
+          "failed_overrides": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed Overrides"
           }
         },
         "additionalProperties": false,
