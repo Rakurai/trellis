@@ -165,3 +165,43 @@ it("keeps a preview selected across branches and opens its original gallery unti
   rerender(view("b", "next"));
   expect(screen.queryByRole("region", { name: "Selected pictures" })).toBeNull();
 });
+
+it("retains an unsent first request and its file only on the original branch until Start succeeds", async () => {
+  const act = vi.fn().mockRejectedValueOnce(new Error("Busy")).mockResolvedValue(undefined);
+  const tab: Tab = {id:"first", title:"Lake", tip:null, pending:null, draft:null, replying:false, external:false, entries:[]};
+  const view = (active: string, path="/lake", preparing=false) => (
+    <Workspace act={act} busy={false} saveDraft={vi.fn()} state={{
+      project:{name:"Lake",path,adapter:"demo",activity_scope:path}, agent:false,service:true,limits:{},description:{},
+      preparing_workflow:preparing, suggested_directory:"",adapters:[],errors:[],active,
+      tabs:[tab,{...tab,id:"other",title:"Other"}],changes:[],activity:[],workspaces:[]
+    }} />
+  );
+  const start = () => screen.getByRole("button",{name:"Start draft"});
+  const instruction = () => screen.getByRole("textbox",{name:"Describe a workflow"});
+  const {rerender} = render(view("first"));
+  fireEvent.change(instruction(),{target:{value:"Blue light"}});
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json({
+    id:"comfy/input/lake.png",name:"lake.png",path:"comfy/input/lake.png",media_type:"image/png",size:12
+  })));
+  try {
+    fireEvent.change(screen.getByLabelText("Attach file"),{target:{files:[new File(["image"],"lake.png")]}});
+    await screen.findByRole("button",{name:/Build input.*lake.png/});
+  } finally { vi.unstubAllGlobals(); }
+  rerender(view("other"));
+  expect(instruction()).toHaveValue("");
+  rerender(view("first","/second",true));
+  expect(screen.queryByRole("textbox",{name:"Describe a workflow"})).toBeNull();
+  rerender(view("first","/second"));
+  expect(instruction()).toHaveValue("");
+  rerender(view("first"));
+  fireEvent.click(start());
+  await screen.findByText("Busy");
+  expect(instruction()).toHaveValue("Blue light");
+  fireEvent.click(start());
+  await waitFor(()=>expect(instruction()).toHaveValue(""));
+  expect(act).toHaveBeenLastCalledWith("draft",expect.objectContaining({
+    tab:"first",instruction:"Blue light",inputs:expect.objectContaining({
+      lake:expect.objectContaining({path:"comfy/input/lake.png"})
+    })
+  }));
+});

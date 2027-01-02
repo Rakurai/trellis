@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /** The message, uploads and drawer exclusions staged for exactly one project and branch. */
-type Attachment = { id: string; name: string };
+type Attachment = { id: string; name: string; path?: string };
 type PictureRef = import("./pictureData").PictureSource & { label: string };
 function pictureRef(p: unknown): p is PictureRef {
   if (!p || typeof p !== "object" || !("kind" in p) ||
@@ -30,7 +30,8 @@ function attachment(value: unknown): value is Attachment {
     "name" in value &&
     typeof value.name === "string" &&
     "id" in value &&
-    typeof value.id === "string"
+    typeof value.id === "string" &&
+    (!("path" in value) || typeof value.path === "string")
   );
 }
 
@@ -109,8 +110,8 @@ export function swapped(now: Unsent): Unsent {
 }
 
 /** An upload or send can settle after a switch. Update its original slot and notify any reopened composer. */
-export function useUnsent(project: string, branch: string) {
-  const key = "unsent:" + JSON.stringify([project, branch]);
+export function useUnsent(project: string, branch: string, slot: "unsent" | "first" = "unsent") {
+  const key = slot + ":" + JSON.stringify([project, branch]);
   const snapshot = () => sessionStorage.getItem(key);
   const value = read(useSyncExternalStore(subscribe, snapshot));
   /** Apply an edit to the slot read now and return what it replaced. */

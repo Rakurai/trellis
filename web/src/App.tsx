@@ -68,6 +68,15 @@ export function App() {
     const [action,args]=request;
     const tab=args&&"tab" in args&&typeof args.tab==="string"?args.tab:active;
     const draft=action==="submit" ? client.getQueryData<StudioState>(key)?.tabs.find(t=>t.id===tab)?.draft : null;
+    if (action === "create") {
+      try {
+        await command({tab,request:()=>send(path,...request)});
+      } finally {
+        // Creation can change project scope before preparation settles.
+        void client.invalidateQueries({queryKey:key});
+      }
+      return;
+    }
     const ack=await command({tab,request:()=>send(path,...request)});
     const current=client.getQueryData<StudioState>(key)?.project;
     if(current?.path!==path||current?.activity_scope!==scope)return;

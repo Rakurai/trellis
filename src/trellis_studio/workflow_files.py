@@ -61,6 +61,10 @@ class Capture:
         return str(destination.relative_to(project))
 
 
+class StaleWorkflow(InvalidAction):
+    """A workflow no longer matches the file the operator chose."""
+
+
 def _read(source: WorkflowFile, root: Path | None, project: Path | None) -> Capture:
     path = Path(source.path).expanduser()
     if project and not path.is_absolute():
@@ -75,11 +79,11 @@ def _read(source: WorkflowFile, root: Path | None, project: Path | None) -> Capt
         raise InvalidAction("Choose a regular workflow file.")
     before = _version(info)
     if source.version is not None and source.version != before:
-        raise InvalidAction("The workflow changed. Select it again.")
+        raise StaleWorkflow("The workflow changed. Select it again.")
     with path.open("rb") as f:
         data = f.read(WORKFLOW_LIMIT + 1)
         if _version(os.fstat(f.fileno())) != before or _version(path.stat()) != before:
-            raise InvalidAction("The workflow changed while reading. Select it again.")
+            raise StaleWorkflow("The workflow changed while reading. Select it again.")
     return Capture(path.name, data)
 
 
@@ -100,6 +104,8 @@ def capture(source: WorkflowFile | UploadedWorkflow, root: Path | None, project:
     except InvalidAction:
         raise
     except (OSError, RuntimeError, ValueError) as exc:
+        if isinstance(source, WorkflowFile) and source.version is not None and isinstance(exc, OSError):
+            raise StaleWorkflow("The selected workflow is unavailable. Select it again.") from exc
         raise InvalidAction("Could not read the selected JSON workflow. Select it again.") from exc
 
 

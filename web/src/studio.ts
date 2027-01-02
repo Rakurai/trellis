@@ -136,13 +136,17 @@ export async function upload(file: File, project: string | undefined) {
 }
 
 /** Loopback remains available without internet connectivity. Never replay a command. */
-export const studioQueries = () =>
-  new QueryClient({
+export const studioQueries = () => {
+  const client = new QueryClient({
     defaultOptions: {
       queries: { networkMode: "always", retry: false },
       mutations: { networkMode: "always", retry: false },
     },
   });
+  // Deep sharing turns JSON.rawJSON integers into ordinary objects on refresh.
+  client.setQueryDefaults(["state"], { structuralSharing: false });
+  return client;
+};
 
 export async function importInput(query: { project: string; path: string }) {
   return done<Upload>(await api.POST("/api/import-input", { params: { query }, parseAs: "text" }));

@@ -19,7 +19,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { fixedRandomness } from "./draws";
+import { renderBlock, singleRender } from "./draws";
 import { belongs, reading, stale, useFeed } from "./activity";
 import { AddEvaluations } from "./AddEvaluations";
 import { Comparison } from "./Comparison";
@@ -192,10 +192,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
   const workspaces = state.workspaces.filter((item) => item.parent === change.id && !item.published);
   // Editable copies retired when this change was published stay reachable here, apart from the immutable capture.
   const retired = state.workspaces.filter((item) => item.published === change.id);
-  // Only a completed workflow has authoritative controls. A new draft can still introduce seeds.
-  const controls = change.effective_controls;
-  const single = change.adapter.name === "comfy-opt" &&
-    (controls?.randomness == null || fixedRandomness(controls, true));
+  const single = singleRender(change);
   const parsed = single ? 1 : Number(count);
   const validCount = Number.isInteger(parsed) && parsed > 0;
 
@@ -229,10 +226,11 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
   const { diagnostics, cause } = failureEvidence(change);
   const rows = summaryRows(change.combined);
   const observation = change.observations[0];
+  const incomplete = change.combined.some(entry => entry.coverage.missing > 0);
   const scoring =
     observation && observation.outcome !== "completed"
       ? "Scoring " + outcomeLabel(observation)
-      : change.combined.some((entry) => entry.coverage.missing > 0)
+      : incomplete
         ? "Scoring incomplete"
         : change.combined.some((entry) => entry.coverage.available > 0)
           ? "Scored"
@@ -264,14 +262,16 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
   const keepInspected = () => {
     if (visible && !mode) setMode("preview");
   };
+  const earlierFiles = earlier.some(run => run.outputs.some(file => file.present));
   const readingStatus = latest ? "Render " + outcomeLabel(latest) : "No render";
   const corrections = change.corrections ?? [];
   const detail = mode === "detail";
   // What the operator still has to see without opening anything: a render or scoring that did not finish cleanly.
   const renderTrouble = latest ? latest.outcome !== "completed" : completed;
-  const scoringTrouble = scoring.startsWith("Scoring ");
+  const scoringTrouble = incomplete || (observation && observation.outcome !== "completed");
+  const hasMeasurements = rows.length > 0 || !!parent;
   const canGenerate = completed && change.eligible;
-  const awaitingComfyUI = state.comfyui?.status === "starting";
+  const awaitingComfyUI = renderBlock(state);
   const generateLabel = single ? "Render one sample" : latest ? "Generate more samples" : "Generate samples";
   const failure = failed ? cause?.message : latest?.outcome === "failed"
     ? latest.diagnostics?.find((item): item is Schema["Diagnostic"] => "message" in item && !!item.message)?.message
@@ -296,11 +296,15 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
           Retry
         </Button>
       )}
+      {tab.tip === change.id && <Typography sx={quiet}>
+        Edit the original request with its overrides {change.parent ? "from its previous basis" : "without a parent"}.
+      </Typography>}
       {failed && change.eligible && (
         <Button size="small" variant="outlined" disabled={continuing} onClick={() => draft("fix")}>
           Fix this
         </Button>
       )}
+      {change.eligible && <Typography sx={quiet}>Describe a repair to the retained workflow.</Typography>}
     </Box>
   ) : null;
 
@@ -432,7 +436,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
           {typeof defaults.trellis_request_seconds === "number" && (
             <Typography sx={quiet}>{defaults.trellis_request_seconds} s timeout</Typography>
           )}
-          {awaitingComfyUI && <Typography variant="body2" role="status">ComfyUI is starting…</Typography>}
+          {awaitingComfyUI && <Typography variant="body2" role="status">{awaitingComfyUI}</Typography>}
           {change.evaluation?.warning && <Alert severity="warning">{change.evaluation.warning}</Alert>}
           {change.evaluation?.pending && <Typography>Review the first render under Add evaluations.</Typography>}
         </DialogContent>
@@ -441,7 +445,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
           <Button
             variant="contained"
             disabled={
-              busy || awaitingComfyUI || !canGenerate || !validCount ||
+              busy || !!awaitingComfyUI || !canGenerate || !validCount ||
               Boolean(change.evaluation?.warning || change.evaluation?.pending)
             }
             onClick={generate}
@@ -469,8 +473,11 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
             {change.artifact_present ? "Artifact retained" : "Artifact missing"}
           </Typography>
         )}
-        {(detail || renderTrouble) && <Typography variant="caption">{readingStatus}</Typography>}
-        {(detail || scoringTrouble) && <Typography variant="caption">{scoring}</Typography>}
+        {(detail || renderTrouble) && !(latest?.outcome === "failed" && earlierFiles) && <Typography variant="caption">{readingStatus}</Typography>}
+        {latest?.outcome === "failed" && earlierFiles && (
+          <Typography variant="caption">Run {runs.length} failed. Earlier files are available.</Typography>
+        )}
+        {(detail ? !hasMeasurements : scoringTrouble) && <Typography variant="caption">{scoring}</Typography>}
         {failedSamples > 0 && (
           <Typography variant="caption" color="error">{`${failedSamples} ${failedSamples === 1 ? "sample" : "samples"} failed`}</Typography>
         )}
@@ -568,12 +575,11 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
                 />
               </Section>
             )}
-            {(rows.length > 0 || parent) && (
-              <Section title="Measurements" folded count={rows.length}>
+            {hasMeasurements && (
+              <Section title={scoringTrouble ? "Measurements · " + scoring : "Measurements"} folded count={rows.length}>
                 {parent ? <Comparison parent={parent} change={change} /> : <Summaries results={change.combined} />}
               </Section>
             )}
-            <Typography sx={mono}>{change.id}</Typography>
             {hasArtifact && (
               <Button size="small" sx={{ alignSelf: "start" }} component="a" href={fileUrl(String(change.artifact))} download>
                 Download workflow
@@ -610,6 +616,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
               </Section>
             )}
             <Section title="Request" folded>
+              <Typography sx={mono}>Change {change.id}</Typography>
               <Request change={change} parent={parent} open={(id) => void perform("open", { tip: id })} />
             </Section>
             {change.summary && (

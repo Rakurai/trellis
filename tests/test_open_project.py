@@ -100,6 +100,10 @@ def test_absent_last_project_is_silent_and_never_opens_a_different_recent(
 def test_create_with_workflow_retries_from_project_copy_and_requires_file_choice(
     base: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
     import httpx
 
     from trellis_studio.settings import read_settings
@@ -124,8 +128,18 @@ def test_create_with_workflow_retries_from_project_copy_and_requires_file_choice
     monkeypatch.setattr(Client, "create", AsyncMock(side_effect=create))
     chosen = {"location": "project", "path": "comfy/input/custom.png"}
     inferred = {"location": "project", "path": "comfy/input/example.png"}
-    review = {"handle": "held", "inputs": {"ref": inferred}, "controls": {}}
-    prepare = AsyncMock(side_effect=[httpx.ConnectError("starting"), review, {**review, "handle": "again"}])
+    review: dict[str, object] = {"handle": "held", "inputs": {"ref": inferred}, "controls": {}}
+    started, release = Event(), Event()
+    prepared = iter([review, {**review, "handle": "again"}])
+
+    async def prepare_workflow(*args: object) -> dict[str, object]:
+        if not started.is_set():
+            started.set()
+            assert await asyncio.to_thread(release.wait, 5)
+            raise httpx.ConnectError("starting")
+        return next(prepared)
+
+    prepare = AsyncMock(side_effect=prepare_workflow)
     monkeypatch.setattr(Client, "prepare", prepare)
     monkeypatch.setattr(Client, "discard", AsyncMock(return_value={}))
     app = create_app(home=base / "prefs", settings=settings)
@@ -144,14 +158,23 @@ def test_create_with_workflow_retries_from_project_copy_and_requires_file_choice
         }
         raw = b'{"nodes":[{"seed":9007199254740993}]}'
         workflow.write_bytes(raw)
-        assert http.post("/api/action", json=request).status_code == 422
+        stale = http.post("/api/action", json=request)
+        assert stale.status_code == 422 and stale.json()["errors"][0]["field"] == "workflow.version"
         assert not project.exists()
         (fresh,) = http.get("/api/workflows", params=source).json()["entries"]
         request["workflow"] = {"path": str(workflow), "version": fresh["version"]}
-        response = http.post("/api/action", json=request)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            creating = pool.submit(http.post, "/api/action", json=request)
+            try:
+                assert started.wait(5)
+                assert http.get("/api/state").json().get("preparing_workflow")
+            finally:
+                release.set()
+            response = creating.result()
         assert response.is_success, response.text
         workflow.unlink()
         state = http.get("/api/state").json()
+        assert not state.get("preparing_workflow")
         draft = state["tabs"][0]["draft"]
         saved = draft["prepare_source"]["path"]
         assert not Path(saved).is_absolute() and (project / saved).read_bytes() == raw

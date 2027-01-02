@@ -1,3 +1,4 @@
+import { useUnsent } from "./unsent";
 import { checkAssignment } from "./media";
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 import { ProjectFiles } from "./ProjectFiles";
@@ -7,6 +8,7 @@ import Add from "@mui/icons-material/Add";
 import EditOutlined from "@mui/icons-material/EditOutlined";
 import FileDownloadOutlined from "@mui/icons-material/FileDownloadOutlined";
 import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
+import Close from "@mui/icons-material/Close";
 import VerticalSplitOutlined from "@mui/icons-material/VerticalSplitOutlined";
 import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
 import { upload as storeFile, type Act, type Upload } from "./studio";
@@ -29,7 +31,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Chooser, ProjectDefaults } from "./Chooser";
 import { ImportDialog } from "./ImportDialog";
 import { PictureDrawer, PictureProvider } from "./Pictures";
-import { Conversation } from "./Conversation";
+import { AttachmentCount, Conversation } from "./Conversation";
 import { DraftEditor } from "./DraftEditor";
 import { EvidenceCard } from "./EvidenceCard";
 import type { Change, Schema, StudioProps, Tab } from "./studio";
@@ -81,6 +83,10 @@ export function Workspace({ state, scope, ...props }: LoadingProps) {
   const project = scope === undefined || (scope === matched && evidence !== undefined) ? evidence : scope;
   if (state && !state.project && !project) return <Chooser {...props} state={state} />;
   const current = state?.project && evidence === project ? state : undefined;
+  if (current?.preparing_workflow) return <Box role="status" sx={{ p: 2 }}>
+    Preparing workflow for {current.project?.name}…
+    <LinearProgress />
+  </Box>;
   return <Open key={project ?? state?.project?.path} {...props} state={current} scope={project} />;
 }
 
@@ -88,6 +94,17 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
   const tab: Tab | null = state?.tabs.find((listed) => listed.id === state.active) ?? state?.tabs[0] ?? null;
   const narrow = useMediaQuery("(max-width: 1119px)");
   const [drawer, setDrawer] = useState<"left" | "right" | null>(null);
+  const drawerOrigin = useRef<HTMLElement | null>(null);
+  const navigate = useCallback((edge: "left" | "right" | null) => {
+    if (edge && !drawer && document.activeElement instanceof HTMLElement)
+      drawerOrigin.current = document.activeElement;
+    setDrawer(edge);
+  }, [drawer]);
+  const dismiss = () => {
+    setDrawer(null);
+    const origin = drawerOrigin.current;
+    requestAnimationFrame(() => origin?.focus());
+  };
   const branches = usePanelRef();
   const chat = usePanelRef();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
@@ -165,9 +182,9 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const region = event.altKey ? REGIONS[event.code] : undefined;
-      if (!region || document.querySelector('[role="dialog"]')) return;
+      if (!region || document.querySelector('[role="dialog"]:not(.navigation-drawer), [role="alertdialog"]')) return;
       event.preventDefault();
-      if (narrow) setDrawer(region === "region-branches" ? "left" : region === "region-studio" ? "right" : null);
+      if (narrow) navigate(region === "region-branches" ? "left" : region === "region-studio" ? "right" : null);
       if (region === "region-branches") branches.current?.expand();
       if (region === "region-studio") chat.current?.expand();
       requestAnimationFrame(() => {
@@ -180,7 +197,7 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [branches, chat, narrow]);
+  }, [branches, chat, narrow, navigate]);
 
   // Leaving a branch, the project or the draft must never lose typing.
   const settleDraft = useRef<(() => Promise<boolean>) | null>(null);
@@ -285,15 +302,15 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
   const empty = tab && !tab.basis && !entries.length && !tab.pending && !draftOpen;
   const branchName = tab?.title || "this branch";
   const canDraft = !!tab && !busy && !tab.pending && !draftOpen && !tab.replying && !exploring;
-  const startDraft = (instruction?: string, file?: Upload) => {
+  const startDraft = async (instruction?: string, file?: InitialFile) => {
     if (tab)
-      void tool("draft", {
+      await tool("draft", {
         tab: tab.id,
         kind: "instruction",
         change: tab.tip,
         instruction,
         ...(file ? { inputs: withPaths({}, inputName(file.name, {}), [file.path]) } : {}),
-      }).catch((error) => setProblem(errorText(error)));
+      });
   };
   const starting = typeof tab?.pending === "string" && !byId.has(tab.pending);
   const basis = tab?.basis ? byId.get(tab.basis) : undefined;
@@ -357,9 +374,10 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
         </Menu>
         <Box sx={{ flex: 1 }} />
         {narrow && (
-          <Button color="inherit" onClick={() => setDrawer("left")}>
-            Branches
-          </Button>
+          <>
+            <Typography noWrap variant="body2" title={branchName} sx={{ maxWidth: "22vw" }}>{branchName}</Typography>
+            <Button color="inherit" onClick={() => navigate("left")}>Branches</Button>
+          </>
         )}
         {workspaces > 0 && (
           <Button
@@ -374,8 +392,8 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
           </Button>
         )}
         {narrow && (
-          <Button color="inherit" onClick={() => setDrawer("right")}>
-            Chat
+          <Button color="inherit" onClick={() => navigate("right")}>
+            Chat {" "}{tab && <AttachmentCount project={projectPath} branch={tab.id} />}
           </Button>
         )}
         <Tooltip title="Project settings">
@@ -392,7 +410,7 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
           narrow={narrow}
           panelRef={branches}
           drawerOpen={drawer === "left"}
-          onClose={() => setDrawer(null)}
+          onClose={dismiss}
           edge="left"
         >
           <TabSidebar
@@ -561,6 +579,7 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
                 {empty && (
                   <Box hidden={explore !== false}>
                     <FirstChange
+                      branch={tab.id}
                       project={projectPath}
                       key={tab.id}
                       disabled={!canDraft}
@@ -574,7 +593,7 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
                     startIcon={<Add />}
                     sx={{ alignSelf: "center" }}
                     aria-label={`New change on ${branchName}`}
-                    onClick={() => startDraft()}
+                    onClick={() => void startDraft().catch(error => setProblem(errorText(error)))}
                   >
                     New change
                   </Button>
@@ -592,9 +611,10 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
           narrow={narrow}
           panelRef={chat}
           drawerOpen={drawer === "right"}
-          onClose={() => setDrawer(null)}
+          onClose={dismiss}
           edge="right"
           context={branchName}
+          badge={tab && <AttachmentCount project={projectPath} branch={tab.id} />}
         >
           {tab ? (
             <Conversation key={tab.id} state={state} act={guarded} busy={busy} saveDraft={saveDraft} tab={tab} />
@@ -605,7 +625,7 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
           <ProjectDefaults state={state} act={guarded} busy={busy} onClose={() => setDefaultsOpen(false)} />
         )}
         {importing && tab && (
-          <ImportDialog project={state.project?.path} tab={tab} act={guarded} onClose={() => setImporting(false)} />
+          <ImportDialog target={`${state.project?.name} › ${branchName}`} project={state.project?.path} tab={tab} act={guarded} onClose={() => setImporting(false)} />
         )}
       </Group>
       <PictureDrawer state={state} />
@@ -613,7 +633,6 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
         <ActivityPanel
           state={state}
           inTab={inTab}
-          focus={null}
           onBrowse={jump}
           onTab={(id) => void attempt("select", { tab: id })}
         />
@@ -704,23 +723,31 @@ function TimelineItem({ number, children, hidden }: { number?: number; children:
   );
 }
 
+type InitialFile = Pick<Upload, "id" | "path" | "name">;
+
 function FirstChange({
   project,
+  branch,
   disabled,
   onStart,
   onImport,
 }: {
   disabled: boolean;
   project: string;
-  onStart: (instruction: string, file?: Upload) => void;
+  branch: string;
+  onStart: (instruction: string, file?: InitialFile) => Promise<void>;
   onImport: () => void;
 }) {
-  const [text, setText] = useState("");
-  const [attached, setAttached] = useState<Upload>();
-  const [uploading, setUploading] = useState(false);
+  const { text, files, uploading = false, change } = useUnsent(project, branch, "first");
+  const file = files[0];
+  const attached = file?.path ? { ...file, path: file.path } : undefined;
   const [error, setError] = useState("");
+  const setAttached = (item?: InitialFile) => change(now => ({
+    ...now, files: item ? [{ id: item.id, name: item.name, path: item.path }] : [],
+  }));
   const attach = async (file: File) => {
-    setUploading(true);
+    if (disabled || uploading) return;
+    change(now => ({...now, uploading: true}));
     setError("");
     try {
       const stored = await storeFile(file, project);
@@ -729,7 +756,17 @@ function FirstChange({
     } catch (e) {
       setError(errorText(e));
     } finally {
-      setUploading(false);
+      change(now => ({...now, uploading: false}));
+    }
+  };
+  const start = async () => {
+    setError("");
+    try {
+      await onStart(text, attached);
+      change(now => now.text === text && now.files[0]?.id === attached?.id
+        ? { ...now, text: "", files: [] } : now);
+    } catch (e) {
+      setError(errorText(e));
     }
   };
   return (
@@ -752,7 +789,7 @@ function FirstChange({
           fullWidth
           minRows={3}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => change(now => ({...now, text: e.target.value}))}
           disabled={disabled}
           placeholder="Describe a workflow…"
           inputProps={{ "aria-label": "Describe a workflow" }}
@@ -780,7 +817,7 @@ function FirstChange({
           <Button startIcon={<FileDownloadOutlined />} onClick={onImport} disabled={disabled || uploading}>
             Import workflow
           </Button>
-          <Button variant="contained" onClick={() => onStart(text, attached)} disabled={disabled || uploading}>
+          <Button variant="contained" onClick={() => void start()} disabled={disabled || uploading}>
             Start draft
           </Button>
         </Box>
@@ -817,6 +854,7 @@ function Side({
   onClose,
   edge,
   context,
+  badge,
   children,
 }: {
   id: string;
@@ -828,6 +866,7 @@ function Side({
   onClose: () => void;
   edge: "left" | "right";
   context?: string;
+  badge?: ReactNode;
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
@@ -857,7 +896,7 @@ function Side({
         sx={{
           minHeight: 56,
           display: "flex",
-          flexDirection: left ? "row" : "row-reverse",
+          flexDirection: !open ? "column" : left ? "row" : "row-reverse",
           alignItems: "center",
           justifyContent: open ? "space-between" : "center",
           gap: 1,
@@ -876,13 +915,15 @@ function Side({
             {context}
           </Typography>
         )}
+        {!open && badge}
         <IconButton
-          aria-label={open ? "Collapse " + label : "Expand " + label}
+          aria-label={narrow ? "Close " + label : open ? "Collapse " + label : "Expand " + label}
           aria-expanded={open}
           onClick={toggle}
           size="small"
         >
-          <VerticalSplitOutlined fontSize="small" sx={{ transform: left ? "rotate(180deg)" : undefined }} />
+          {narrow ? <Close fontSize="small" /> :
+            <VerticalSplitOutlined fontSize="small" sx={{ transform: left ? "rotate(180deg)" : undefined }} />}
         </IconButton>
       </Box>
       <Box sx={{ flex: 1, minHeight: 0, display: open ? "flex" : "none", flexDirection: "column", overflow: "auto" }}>
@@ -896,7 +937,8 @@ function Side({
         anchor={edge}
         open={drawerOpen}
         onClose={onClose}
-        slotProps={{ paper: { sx: { width: left ? 270 : 390, maxWidth: "95vw" } } }}
+        ModalProps={{ disableRestoreFocus: true }}
+        slotProps={{ paper: { className: "navigation-drawer", sx: { width: left ? 270 : 390, maxWidth: "95vw" } } }}
       >
         {content}
       </Drawer>

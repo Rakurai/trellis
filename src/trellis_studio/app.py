@@ -61,7 +61,7 @@ from trellis_studio.searches import OptimusFailure
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.studio import Studio
 from trellis_studio.tabs import IndexProblem
-from trellis_studio.workflow_files import capture, list_workflows, retained_source
+from trellis_studio.workflow_files import StaleWorkflow, capture, list_workflows, retained_source
 from trellis_studio.workspaces import WorkspaceError
 
 BUILT_WEB_APP = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -176,6 +176,7 @@ def create_app(
     client = Client()
     mutations = asyncio.Lock()
     studio: Studio | None = None
+    preparing: Path | None = None
     problem = ""
     feed = Feed(empty=True)
 
@@ -227,6 +228,8 @@ def create_app(
         )
 
     async def expected(request: Request, exc: Exception) -> JSONResponse:
+        if isinstance(exc, StaleWorkflow):
+            return JSONResponse({"errors": [{"field": "workflow.version", "message": str(exc)}]}, 422)
         if isinstance(exc, Refused):
             return JSONResponse(
                 {
@@ -284,6 +287,7 @@ def create_app(
         selected = studio
         data: Json = dict(
             project=None,
+            preparing_workflow=selected is not None and selected.root == preparing,
             adapters=[],
             description={},
             limits={},
@@ -330,7 +334,7 @@ def create_app(
             raise InvalidAction("Choose a positive request time within the service limit.")
 
     async def mutate(action: str, args: Json) -> Ack:
-        nonlocal studio, feed, problem
+        nonlocal studio, feed, problem, preparing
         revision = None
         draft_id = None
         identifier = None
@@ -346,16 +350,21 @@ def create_app(
                 uses_comfyui = "comfyui_url" in described.get("settings", {})
                 own = await asyncio.to_thread(project_settings, path, {}) if uses_comfyui else {}
                 await client.create(str(path), args["name"], args["adapter"], own, args.get("defaults", {}))
-            await switch(path)
-            if workflow:
-                project = opened(str(path))
-                project.drafts.defaults = args.get("defaults", {})
-                try:
-                    saved = await asyncio.to_thread(workflow.retain, path)
-                except (OSError, StudioError):
-                    problem = "Project created. Could not save the workflow. Choose Import workflow to try again."
-                else:
-                    await project.drafts.prepare(project.tabs.active, {"path": saved})
+            # Refreshes may see the new project before its initial draft is ready.
+            preparing = path if workflow else None
+            try:
+                await switch(path)
+                if workflow:
+                    project = opened(str(path))
+                    project.drafts.defaults = args.get("defaults", {})
+                    try:
+                        saved = await asyncio.to_thread(workflow.retain, path)
+                    except (OSError, StudioError):
+                        problem = "Project created. Could not save the workflow. Choose Import workflow to try again."
+                    else:
+                        await project.drafts.prepare(project.tabs.active, {"path": saved})
+            finally:
+                preparing = None
         elif action == "project_defaults":
             project = opened(args["project"])
             await check_seconds(args.get("seconds"))

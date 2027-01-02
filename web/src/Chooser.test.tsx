@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { Chooser } from "./Chooser";
-import { studioQueries, type StudioState } from "./studio";
+import { StudioFailure, studioQueries, type StudioState } from "./studio";
 
 const recent = (name: string, available = true) => ({ path: `/work/${name}`, name, available });
 
@@ -125,7 +125,7 @@ const workflowRoot = listing("/flows", null, [
 it("creates from a browsed workflow in a nested folder, naming the project after the file and sending its version", async () => {
   const fetchMock = vi.fn().mockImplementation(async (request: Request) =>
     new URL(request.url).searchParams.get("path") === "/flows/portraits"
-      ? listing("/flows/portraits", "/flows", [{ name: "Kite Study.JSON", path: "/flows/portraits/kite.json", directory: false, version: "abc" }])
+      ? listing("/flows/portraits", "/flows", [{ name: "Kite Study.JSON", path: "/flows/portraits/Kite Study.JSON", directory: false, version: "abc" }])
       : workflowRoot.clone(),
   );
   vi.stubGlobal("fetch", fetchMock);
@@ -138,15 +138,15 @@ it("creates from a browsed workflow in a nested folder, naming the project after
   await user.click(await screen.findByRole("button", { name: "Open folder portraits" }));
   await user.click(await screen.findByRole("button", { name: "Kite Study.JSON" }));
 
-  expect(screen.getByLabelText("Project name")).toHaveValue("kite");
+  expect(screen.getByLabelText("Project name")).toHaveValue("Kite Study");
   await user.click(screen.getByRole("button", { name: "Create project" }));
 
   expect(act).toHaveBeenCalledWith("create", {
-    path: "/home/me/Trellis/kite",
-    name: "kite",
+    path: "/home/me/Trellis/kite-study",
+    name: "Kite Study",
     adapter: "comfy",
     defaults: {},
-    workflow: { path: "/flows/portraits/kite.json", version: "abc" },
+    workflow: { path: "/flows/portraits/Kite Study.JSON", version: "abc" },
   });
 });
 
@@ -174,8 +174,10 @@ it("creates from an uploaded file's text, and a blank project leaves the workflo
 
   await user.click(screen.getByRole("button", { name: "New project" }));
   await user.click(screen.getByRole("button", { name: "From workflow" }));
-  const file = new File(["{}"], "Sky.json", { type: "application/json" });
-  Object.defineProperty(file, "text", { value: async () => '{"1":{}}' });
+  const bytes = '{"1":{}}';
+  const file = new File([bytes], "Sky.json", { type: "application/json" });
+  // jsdom's File has no text(); return the very bytes the file holds.
+  Object.defineProperty(file, "text", { value: async () => bytes });
   await user.upload(screen.getByLabelText("Upload a file instead"), file);
   expect(screen.getByLabelText("Project name")).toHaveValue("Sky");
   await user.click(screen.getByRole("button", { name: "Empty" }));
@@ -192,6 +194,60 @@ it("creates from an uploaded file's text, and a blank project leaves the workflo
     name: "Sky",
     adapter: "comfy",
     defaults: {},
-    workflow: { name: "Sky.json", content: '{"1":{}}' },
+    workflow: { name: "Sky.json", content: bytes },
   });
+});
+
+const refreshedRoot = (version: string, extra: string[] = []) =>
+  listing("/flows", null, [
+    { name: "city.json", path: "/flows/city.json", directory: false, version },
+    ...extra.map((name) => ({ name, path: `/flows/${name}`, directory: false, version: "x" })),
+  ]);
+
+it("refreshes the listing when the service refuses a stale version, keeps the name and requires choosing again", async () => {
+  let listed = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation(async () => (listed++ === 0 ? refreshedRoot("v1") : refreshedRoot("v2", ["dusk.json"]))),
+  );
+  const { act, user } = setup([]);
+  act.mockRejectedValueOnce(new StudioFailure([{field:"workflow.version",message:"Source updated"}]));
+
+  await user.click(screen.getByRole("button", { name: "New project" }));
+  await user.click(screen.getByRole("button", { name: "From workflow" }));
+  await user.click(screen.getByRole("button", { name: "Browse workflows" }));
+  await user.click(await screen.findByRole("button", { name: "city.json" }));
+  expect(screen.getByRole("button", { name: "city.json" })).toHaveAttribute("aria-pressed", "true");
+  await user.click(screen.getByRole("button", { name: "Create project" }));
+
+  expect(await screen.findByRole("button", { name: "dusk.json" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Project name")).toHaveValue("city");
+  expect(screen.getByLabelText("Workflow path")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
+
+  await user.click(screen.getByRole("button", { name: "city.json" }));
+  await user.click(screen.getByRole("button", { name: "Create project" }));
+
+  expect(act).toHaveBeenLastCalledWith("create", {
+    path: "/home/me/Trellis/city",
+    name: "city",
+    adapter: "comfy",
+    defaults: {},
+    workflow: { path: "/flows/city.json", version: "v2" },
+  });
+});
+
+it("shows any other refusal as an error and keeps the chosen version", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => refreshedRoot("v1")));
+  const { act, user } = setup([]);
+  act.mockRejectedValueOnce(new Error("Adapter is not installed"));
+
+  await user.click(screen.getByRole("button", { name: "New project" }));
+  await user.click(screen.getByRole("button", { name: "From workflow" }));
+  await user.click(screen.getByRole("button", { name: "Browse workflows" }));
+  await user.click(await screen.findByRole("button", { name: "city.json" }));
+  await user.click(screen.getByRole("button", { name: "Create project" }));
+
+  expect(await screen.findByText("Adapter is not installed")).toBeInTheDocument();
+  expect(screen.getByLabelText("Workflow path")).toHaveValue("/flows/city.json");
 });

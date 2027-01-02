@@ -145,6 +145,9 @@ export function ExplorationCard({
     setExpanded(true);
     onJump(id);
   };
+  const canAdopt = group.tries.some(attempt =>
+    state.changes.some(change => change.id === attempt.change && change.eligible && change.outcome === "completed")
+  );
   const adopted = group.tries.find((each) => each.change === group.adopted);
   const count = `${numbers.length} ${numbers.length === 1 ? "try" : "tries"}`;
   return (
@@ -206,6 +209,12 @@ export function ExplorationCard({
       {failure && (
         <Typography role="alert" color="error" variant="caption">
           {failure}
+        </Typography>
+      )}
+      {!decided && !live && group.finished && (
+        <Typography sx={quiet}>
+          Drafting is paused. {canAdopt ? "Adopt a completed try or dismiss" : "Dismiss"} to continue
+          {canAdopt ? ". Dismissing returns to the previous basis." : " from the previous basis."} The tries stay available.
         </Typography>
       )}
       {group.dismissed && !expanded && (

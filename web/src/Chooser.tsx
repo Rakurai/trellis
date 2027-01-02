@@ -30,8 +30,11 @@ import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { parseExact, stringifyExact } from "./numbers";
 import { fieldsOf, type FieldError, listDirectories, type StudioProps } from "./studio";
-import { type WorkflowChoice, WorkflowPicker, workflowStem } from "./WorkflowPicker";
+import { type WorkflowChoice, UploadButton, useStaleWorkflow, WorkflowPicker, workflowStem } from "./WorkflowPicker";
 import { mono, quiet, viewportHeight } from "./theme";
+
+/** A dialog form that lets the body scroll while the title and action row stay in view. */
+const dialogForm = { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 } as const;
 
 const isPath = (directory: string) => directory.startsWith("/") || directory.startsWith("~");
 /** A folder name from a project name: lower case, each run of other characters becomes one hyphen. */
@@ -124,7 +127,7 @@ function FolderBrowser({
           Use this folder
         </Button>
       </Box>
-      <List dense aria-label={`Folders in ${here}`} sx={{ maxHeight: 220, overflow: "auto", py: 0 }}>
+      <List dense aria-label={`Folders in ${here}`} sx={{ maxHeight: "min(220px, 30vh)", overflow: "auto", py: 0 }}>
         {entries.length === 0 && (
           <ListItem>
             <ListItemText secondary="No folders here." />
@@ -170,7 +173,7 @@ function OpenDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <Box component="form" onSubmit={submit}>
+      <Box component="form" onSubmit={submit} sx={dialogForm}>
         <DialogTitle>Open a project folder</DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
           <TextField
@@ -228,10 +231,16 @@ function CreateDialog({
   act,
   busy,
   existing,
+  initialStart,
   onClose,
-}: Pick<StudioProps, "state" | "act" | "busy"> & { existing: string[]; onClose: () => void }) {
+}: Pick<StudioProps, "state" | "act" | "busy"> & {
+  existing: string[];
+  initialStart: "empty" | "workflow";
+  onClose: () => void;
+}) {
   const [name, setName] = useState<string | null>(null);
-  const [start, setStart] = useState<"empty" | "workflow">("empty");
+  const [start, setStart] = useState<"empty" | "workflow">(initialStart);
+  const stale = useStaleWorkflow();
   const [choice, setChoice] = useState<WorkflowChoice>({ path: "" });
   const [reading, setReading] = useState(false);
   const [uploaded, setUploaded] = useState<{ name: string; content: string } | null>(null);
@@ -282,6 +291,7 @@ function CreateDialog({
     setFailure(null);
     setUploaded(null);
     setChoice({ path: "" });
+    stale.clear();
     setReading(true);
     try {
       if (file.size > 64 * 1024 * 1024) throw new Error("Workflow exceeds the 64 MiB limit.");
@@ -308,13 +318,17 @@ function CreateDialog({
           : { workflow: "path" in source ? withVersion(source) : source }),
       });
     } catch (error) {
-      setFailure(message(error));
+      if (stale.refused(error)) {
+        // Keep the name the operator sees, even one borrowed from the file, then require a fresh selection.
+        setName(shownName);
+        setChoice({ path: "" });
+      } else setFailure(message(error));
     }
   };
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <Box component="form" onSubmit={submit}>
+      <Box component="form" onSubmit={submit} sx={dialogForm}>
         <DialogTitle>New project</DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
           <TextField
@@ -356,30 +370,24 @@ function CreateDialog({
           </ToggleButtonGroup>
           {fromWorkflow && (
             <>
+              <Typography variant="body2" color="text.secondary">
+                The project keeps an independent copy of the workflow.
+              </Typography>
               <WorkflowPicker
                 choice={uploaded ? { path: "" } : choice}
+                stale={stale.stale}
                 onChoose={(next) => {
                   setFailure(null);
                   setUploaded(null);
+                  stale.clear();
                   setChoice(next);
                 }}
                 disabled={busy || reading}
               />
               <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
-                <Button component="label" size="small" variant="outlined" disabled={busy || reading}>
+                <UploadButton disabled={busy || reading} onFile={(file) => void readUpload(file)}>
                   {reading ? "Reading file…" : "Upload a file instead"}
-                  <input
-                    hidden
-                    disabled={busy || reading}
-                    type="file"
-                    accept=".json,application/json"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = "";
-                      if (file) void readUpload(file);
-                    }}
-                  />
-                </Button>
+                </UploadButton>
                 {uploaded && (
                   <Chip
                     size="small"
@@ -435,14 +443,16 @@ function CreateDialog({
           )}
           <Box>
             <Typography variant="body2" color="text.secondary">
-              Project folder
+              Project folder (created here)
             </Typography>
             <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
               <FolderOutlined fontSize="small" />
               <Typography data-testid="project-folder" sx={{ ...mono, flex: 1, overflowWrap: "anywhere" }}>
                 {directory}
               </Typography>
-              <Button onClick={() => setEditing((open) => !open)}>{editing ? "Done" : "Change…"}</Button>
+              <Button color="inherit" onClick={() => setEditing((open) => !open)}>
+                {editing ? "Done" : "Change…"}
+              </Button>
             </Stack>
             {fieldError("path") && (
               <Typography color="error" variant="caption">
@@ -497,7 +507,7 @@ function CreateDialog({
           </Accordion>
           <Failure failure={failure} />
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 3 }}>
+        <DialogActions sx={{ px: 3, py: 2 }}>
           <Button color="inherit" onClick={onClose}>
             Cancel
           </Button>
@@ -519,7 +529,7 @@ function CreateDialog({
 export function Chooser({ state, act, busy }: StudioProps) {
   const recents = (state.recent_projects ?? []).filter((recent) => recent.available);
   const [view, setView] = useState<"grid" | "list">("grid");
-  const [dialog, setDialog] = useState<"" | "open" | "create">("");
+  const [dialog, setDialog] = useState<"" | "open" | "create" | "create-workflow">("");
   const [menu, setMenu] = useState<{ anchor: HTMLElement; path: string } | null>(null);
   const [failure, setFailure] = useState<Failed | null>(null);
   const list = view === "list";
@@ -545,25 +555,21 @@ export function Chooser({ state, act, busy }: StudioProps) {
           Trellis
         </Typography>
         <Box sx={{ flex: 1 }} />
-        <Chip
-          size="small"
-          variant="outlined"
-          color={state.service ? "success" : "warning"}
-          label={state.service ? "Loam service ready" : "Loam service unavailable"}
-        />
-        <Chip
-          size="small"
-          variant="outlined"
-          color={state.agent ? "success" : "default"}
-          label={state.agent ? "Studio configured" : "Studio agent unavailable"}
-        />
+        {state.service && state.agent ? (
+          <Typography sx={quiet}>Loam ready · Studio configured</Typography>
+        ) : (
+          <>
+            {!state.service && <Chip size="small" variant="outlined" color="warning" label="Loam service unavailable" />}
+            {!state.agent && <Chip size="small" variant="outlined" label="Studio agent unavailable" />}
+          </>
+        )}
       </Stack>
       <Box sx={{ maxWidth: 1300, mx: "auto", px: "5vw", py: "clamp(48px, 12vh, 150px)" }}>
         <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: "center", flexWrap: "wrap", mb: 7 }}>
-          <Typography variant="h2" component="h2" sx={{ flex: 1, fontSize: "clamp(34px, 4vw, 52px)" }}>
+          <Typography variant="h2" component="h2" sx={{ flex: 1, fontSize: "clamp(34px, 4vw, 52px)", fontWeight: "bold" }}>
             Projects
           </Typography>
-          <Button color="inherit" variant="outlined" startIcon={<FolderOpen />} onClick={() => setDialog("open")}>
+          <Button color="inherit" startIcon={<FolderOpen />} onClick={() => setDialog("open")}>
             Open folder…
           </Button>
           <Button variant="contained" startIcon={<Add />} onClick={() => setDialog("create")}>
@@ -580,23 +586,37 @@ export function Chooser({ state, act, busy }: StudioProps) {
             <Failure failure={failure} />
           </Stack>
         )}
-        <Stack direction="row" sx={{ alignItems: "center", mb: 2.5 }}>
-          <Typography sx={{ flex: 1 }}>Recently opened</Typography>
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={view}
-            onChange={(_event, next: "grid" | "list" | null) => next && setView(next)}
-            aria-label="Project layout"
-          >
-            <ToggleButton value="grid" aria-label="grid view">
-              <GridView fontSize="small" />
-            </ToggleButton>
-            <ToggleButton value="list" aria-label="list view">
-              <ViewList fontSize="small" />
-            </ToggleButton>
-          </ToggleButtonGroup>
-        </Stack>
+        {recents.length === 0 ? (
+          <Stack spacing={2} sx={{ alignItems: "flex-start" }}>
+            <Typography color="text.secondary">No recent projects</Typography>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+              <Button variant="contained" onClick={() => setDialog("create")}>
+                Start empty
+              </Button>
+              <Button color="inherit" onClick={() => setDialog("create-workflow")}>
+                Use a workflow
+              </Button>
+            </Stack>
+          </Stack>
+        ) : (
+          <Stack direction="row" sx={{ alignItems: "center", mb: 2.5 }}>
+            <Typography sx={{ flex: 1 }}>Recently opened</Typography>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={view}
+              onChange={(_event, next: "grid" | "list" | null) => next && setView(next)}
+              aria-label="Project layout"
+            >
+              <ToggleButton value="grid" aria-label="grid view">
+                <GridView fontSize="small" />
+              </ToggleButton>
+              <ToggleButton value="list" aria-label="list view">
+                <ViewList fontSize="small" />
+              </ToggleButton>
+            </ToggleButtonGroup>
+          </Stack>
+        )}
         <Box
           component="ul"
           aria-label="Recent projects"
@@ -661,7 +681,6 @@ export function Chooser({ state, act, busy }: StudioProps) {
               </IconButton>
             </Box>
           ))}
-          {recents.length === 0 && <Typography color="text.secondary">No recent projects</Typography>}
         </Box>
       </Box>
       <Menu open={menu !== null} anchorEl={menu?.anchor} onClose={() => setMenu(null)}>
@@ -676,11 +695,12 @@ export function Chooser({ state, act, busy }: StudioProps) {
         </MenuItem>
       </Menu>
       {dialog === "open" && <OpenDialog state={state} act={act} busy={busy} onClose={() => setDialog("")} />}
-      {dialog === "create" && (
+      {(dialog === "create" || dialog === "create-workflow") && (
         <CreateDialog
           state={state}
           act={act}
           busy={busy}
+          initialStart={dialog === "create-workflow" ? "workflow" : "empty"}
           existing={recents.map((recent) => recent.path)}
           onClose={() => setDialog("")}
         />
