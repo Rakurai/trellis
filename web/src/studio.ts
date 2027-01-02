@@ -109,6 +109,12 @@ export async function listDirectories(path: string, signal: AbortSignal) {
     await api.GET("/api/directories", { params: { query: { path } }, signal, parseAs: "text" }),
   );
 }
+/** The workflow files and folders under a server folder; an empty path lists the configured workflow root. */
+export async function listWorkflows(path: string, signal: AbortSignal) {
+  return done<Schema["WorkflowListing"]>(
+    await api.GET("/api/workflows", { params: { query: { path } }, signal, parseAs: "text" }),
+  );
+}
 export async function projectUploads(project: string, signal: AbortSignal) {
   return done<Upload[]>(await api.GET("/api/uploads", {params:{query:{project}},signal,parseAs:"text"}));
 }

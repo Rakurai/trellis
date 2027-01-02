@@ -1,4 +1,4 @@
-import { Add, ExpandMore, FolderOpen, FolderOutlined, GridView, MoreHoriz, ViewList } from "@mui/icons-material";
+import { Add, Close, ExpandMore, FolderOpen, FolderOutlined, GridView, MoreHoriz, ViewList } from "@mui/icons-material";
 import {
   Accordion,
   AccordionDetails,
@@ -30,6 +30,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { parseExact, stringifyExact } from "./numbers";
 import { fieldsOf, type FieldError, listDirectories, type StudioProps } from "./studio";
+import { type WorkflowChoice, WorkflowPicker, workflowStem } from "./WorkflowPicker";
 import { mono, quiet, viewportHeight } from "./theme";
 
 const isPath = (directory: string) => directory.startsWith("/") || directory.startsWith("~");
@@ -42,6 +43,10 @@ const folderName = (name: string) =>
 const join = (root: string, name: string) => `${root.trim().replace(/\/+$/, "")}/${folderName(name)}`;
 const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : {};
+
+/** A picked file names its version; a typed path has none. */
+const withVersion = ({ path, version }: { path: string; version?: string }) =>
+  version === undefined ? { path } : { path, version };
 
 type Failed = { text: string; fields: FieldError[] };
 
@@ -225,7 +230,11 @@ function CreateDialog({
   existing,
   onClose,
 }: Pick<StudioProps, "state" | "act" | "busy"> & { existing: string[]; onClose: () => void }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState<string | null>(null);
+  const [start, setStart] = useState<"empty" | "workflow">("empty");
+  const [choice, setChoice] = useState<WorkflowChoice>({ path: "" });
+  const [reading, setReading] = useState(false);
+  const [uploaded, setUploaded] = useState<{ name: string; content: string } | null>(null);
   const [root, setRoot] = useState(state.suggested_directory);
   const [editing, setEditing] = useState(false);
   const [browsing, setBrowsing] = useState(false);
@@ -233,8 +242,15 @@ function CreateDialog({
   const [defaults, setDefaults] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failed | null>(null);
 
-  const clean = name.trim();
-  const directory = join(root, name);
+  const fromWorkflow = start === "workflow";
+  const source = !fromWorkflow
+    ? null
+    : uploaded ?? (choice.path.trim() === "" ? null : { path: choice.path.trim(), version: choice.version });
+  // Until the operator types a name, the chosen file's name stands in for it.
+  const suggestion = source === null ? "" : workflowStem("path" in source ? source.path : source.name);
+  const shownName = name ?? suggestion;
+  const clean = shownName.trim();
+  const directory = join(root, shownName);
   const chosenAdapter = adapter ?? state.adapters[0] ?? "";
   const defaultsText = defaults ?? stringifyExact(state.description?.defaults ?? {}, 2);
   const parsedDefaults = parseDefaults(defaultsText);
@@ -245,7 +261,14 @@ function CreateDialog({
   const namedFolder = folderName(clean) !== "";
   const duplicate = namedFolder && existing.includes(directory);
   const validRoot = isPath(root.trim());
-  const canCreate = namedFolder && !duplicate && validRoot && chosenAdapter !== "" && parsedDefaults !== null;
+  const canCreate =
+    namedFolder &&
+    !duplicate &&
+    validRoot &&
+    chosenAdapter !== "" &&
+    parsedDefaults !== null &&
+    !reading &&
+    (!fromWorkflow || source !== null);
 
   const setNumber = (key: string, text: string) => {
     if (!parsedDefaults) return;
@@ -255,12 +278,35 @@ function CreateDialog({
     setDefaults(stringifyExact(next, 2));
   };
 
+  const readUpload = async (file: File) => {
+    setFailure(null);
+    setUploaded(null);
+    setChoice({ path: "" });
+    setReading(true);
+    try {
+      if (file.size > 64 * 1024 * 1024) throw new Error("Workflow exceeds the 64 MiB limit.");
+      setUploaded({ name: file.name, content: await file.text() });
+    } catch (error) {
+      setFailure(message(error));
+    } finally {
+      setReading(false);
+    }
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!canCreate) return;
     setFailure(null);
     try {
-      await act("create", { path: directory, name: clean, adapter: chosenAdapter, defaults: parsedDefaults });
+      await act("create", {
+        path: directory,
+        name: clean,
+        adapter: chosenAdapter,
+        defaults: parsedDefaults,
+        ...(source === null
+          ? {}
+          : { workflow: "path" in source ? withVersion(source) : source }),
+      });
     } catch (error) {
       setFailure(message(error));
     }
@@ -275,7 +321,7 @@ function CreateDialog({
             autoFocus
             fullWidth
             label="Project name"
-            value={name}
+            value={shownName}
             onChange={(event) => {
               setFailure(null);
               setName(event.target.value);
@@ -291,6 +337,65 @@ function CreateDialog({
                   : fieldError("name")
             }
           />
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            fullWidth
+            value={start}
+            onChange={(_event, next: "empty" | "workflow" | null) => {
+              if (next) {
+                setFailure(null);
+                setStart(next);
+              }
+            }}
+            disabled={busy || reading}
+            aria-label="Starting point"
+          >
+            <ToggleButton value="empty">Empty</ToggleButton>
+            <ToggleButton value="workflow">From workflow</ToggleButton>
+          </ToggleButtonGroup>
+          {fromWorkflow && (
+            <>
+              <WorkflowPicker
+                choice={uploaded ? { path: "" } : choice}
+                onChoose={(next) => {
+                  setFailure(null);
+                  setUploaded(null);
+                  setChoice(next);
+                }}
+                disabled={busy || reading}
+              />
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
+                <Button component="label" size="small" variant="outlined" disabled={busy || reading}>
+                  {reading ? "Reading file…" : "Upload a file instead"}
+                  <input
+                    hidden
+                    disabled={busy || reading}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      if (file) void readUpload(file);
+                    }}
+                  />
+                </Button>
+                {uploaded && (
+                  <Chip
+                    size="small"
+                    label={`Uploaded ${uploaded.name}`}
+                    onDelete={busy ? undefined : () => setUploaded(null)}
+                    deleteIcon={<Close aria-label="Remove uploaded file" />}
+                  />
+                )}
+              </Stack>
+              {fieldError("workflow") && (
+                <Typography color="error" variant="caption">
+                  {fieldError("workflow")}
+                </Typography>
+              )}
+            </>
+          )}
           {editing && (
             <TextField
               fullWidth
@@ -412,7 +517,7 @@ function CreateDialog({
 
 /** The first screen with no project open: reopen a recent project, open or create one. Importing a workflow follows in the workspace. */
 export function Chooser({ state, act, busy }: StudioProps) {
-  const recents = state.recent_projects ?? [];
+  const recents = (state.recent_projects ?? []).filter((recent) => recent.available);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [dialog, setDialog] = useState<"" | "open" | "create">("");
   const [menu, setMenu] = useState<{ anchor: HTMLElement; path: string } | null>(null);
@@ -507,7 +612,7 @@ export function Chooser({ state, act, busy }: StudioProps) {
           {recents.map((recent) => (
             <Box component="li" key={recent.path} sx={{ position: "relative", maxWidth: list ? undefined : 450 }}>
               <ButtonBase
-                disabled={busy || !recent.available}
+                disabled={busy}
                 onClick={() => void run(() => act("open_project", { path: recent.path }))}
                 sx={{
                   width: "100%",
@@ -539,9 +644,9 @@ export function Chooser({ state, act, busy }: StudioProps) {
                   <Typography noWrap variant="h6" component="div">
                     {recent.name}
                   </Typography>
-                  {(list || !recent.available) && (
+                  {list && (
                     <Typography noWrap color="text.secondary" variant="body2">
-                      {recent.available ? recent.path : `${recent.path} · project unavailable`}
+                      {recent.path}
                     </Typography>
                   )}
                 </Box>
@@ -576,7 +681,7 @@ export function Chooser({ state, act, busy }: StudioProps) {
           state={state}
           act={act}
           busy={busy}
-          existing={recents.filter((recent) => recent.available).map((recent) => recent.path)}
+          existing={recents.map((recent) => recent.path)}
           onClose={() => setDialog("")}
         />
       )}

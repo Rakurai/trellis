@@ -15,10 +15,6 @@ import {
   Alert,
   Box,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Drawer,
   Menu,
   MenuItem,
@@ -27,11 +23,11 @@ import {
   useMediaQuery,
   IconButton,
   LinearProgress,
-  TextField,
   Typography,
 } from "@mui/material";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Chooser, ProjectDefaults } from "./Chooser";
+import { ImportDialog } from "./ImportDialog";
 import { PictureDrawer, PictureProvider } from "./Pictures";
 import { Conversation } from "./Conversation";
 import { DraftEditor } from "./DraftEditor";
@@ -661,83 +657,6 @@ function Attempts({
         </Box>
       )}
     </>
-  );
-}
-
-/** Import an existing workflow by its path or by uploading it. Nothing starts until the draft is approved. */
-function ImportDialog({
-  project,
-  tab,
-  act,
-  onClose,
-}: Pick<StudioProps, "act"> & { project: string | undefined; tab: Tab; onClose: () => void }) {
-  const [path, setPath] = useState("");
-  const [working, setWorking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const prepare = async (file: string) => {
-    setWorking(true);
-    setError(null);
-    try {
-      await act("prepare", { tab: tab.id, path: file });
-      onClose();
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setWorking(false);
-    }
-  };
-
-  const upload = async (file: File) => {
-    setWorking(true);
-    setError(null);
-    try {
-      const stored = await storeFile(file, project);
-      await prepare(stored.path);
-    } catch (failure) {
-      setError(errorText(failure));
-      setWorking(false);
-    }
-  };
-
-  return (
-    <Dialog open onClose={working ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Import a workflow</DialogTitle>
-      <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: "8px !important" }}>
-        <Typography sx={quiet}>Prepares a draft for review. Nothing runs until you approve it.</Typography>
-        <TextField
-          label="Workflow path"
-          value={path}
-          onChange={(event) => setPath(event.target.value)}
-          disabled={working}
-          size="small"
-          fullWidth
-          slotProps={{ htmlInput: { spellCheck: false } }}
-        />
-        <Button component="label" variant="outlined" disabled={working} sx={{ alignSelf: "flex-start" }}>
-          Upload a file instead
-          <input
-            hidden
-            type="file"
-            accept=".json,application/json"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void upload(file);
-            }}
-          />
-        </Button>
-        {error && <Alert severity="error">{error}</Alert>}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={working}>
-          Cancel
-        </Button>
-        <Button variant="contained" disabled={working || path.trim() === ""} onClick={() => void prepare(path.trim())}>
-          Prepare import
-        </Button>
-      </DialogActions>
-    </Dialog>
   );
 }
 

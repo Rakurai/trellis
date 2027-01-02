@@ -180,7 +180,7 @@ PrepareSource = PathSource | SubmissionSource
 
 
 class Review(Open):
-    """The captured review of an import or candidate, exactly as Loam returned it."""
+    """A captured review. Imports require explicit assignment of files inferred from names."""
 
     handle: str | None = None
     artifact: str | None = None
@@ -713,6 +713,19 @@ class Directories(BaseModel):
     entries: list[DirectoryEntry]
 
 
+class WorkflowEntry(BaseModel):
+    name: str
+    path: str
+    directory: bool
+    version: str | None
+
+
+class WorkflowListing(BaseModel):
+    path: str
+    parent: str | None
+    entries: list[WorkflowEntry]
+
+
 class MethodParameter(Open):
     name: str
     type: Literal["text", "number", "integer", "boolean", "choices", "reference"]
@@ -770,7 +783,18 @@ class OptionalTabCommand(Command):
     tab: str | None = None
 
 
+class WorkflowFile(Strict):
+    path: str
+    version: str | None = None
+
+
+class UploadedWorkflow(Strict):
+    name: str
+    content: str
+
+
 class Create(Strict):
+    workflow: WorkflowFile | UploadedWorkflow | None = None
     action: Literal["create"]
     path: str
     name: str
@@ -931,6 +955,7 @@ class Prepare(TabCommand):
     """Capture a candidate. `draft_id` and `revision` together name the existing draft whose review is refreshed."""
 
     action: Literal["prepare"]
+    version: str | None = None
     path: str
     workspace: str | None = None
     draft_id: str | None = None

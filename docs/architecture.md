@@ -17,7 +17,20 @@ and continue from a saved decision.
 The per-user list in `<TRELLIS_HOME>/.trellis/recent-loam-projects.json` keeps ten recent paths.
 Removing an entry clears its matching `last-loam-project.json` pointer without touching the
 project. `TRELLIS_HOME` defaults to the user's home. The loopback `/api/directories` picker
-identifies project roots.
+identifies project roots. Skip absent paths when listing recent projects and during automatic reopen.
+The two path files stay in place, so accessible projects can return without a preference migration.
+
+The [configured workflow browser](../README.md#configuration) lists JSON files under its server root
+via `/api/workflows`. The picker submits a file version so a replaced selection can be refused.
+An explicit typed path can identify a different source. Trellis reads the selected workflow before
+project creation and stores it as a private attachment before Loam prepares an import. Review and
+refresh use the project-relative copy. A failed initial preparation leaves an editable draft for retry.
+Inferred file matches become unresolved choices on import, preserving explicit assignments on refresh.
+Managed workspace publication keeps its existing bindings.
+
+The server disables request access logging and sends `Cache-Control: private, no-store` on files and
+posters to limit routine disclosure of paths and media. These settings do not control external proxies
+or ComfyUI browser persistence.
 
 Studio reads `defaults.count` with `defaults.samples` as a fallback. It maps the optional
 `defaults.trellis_request_seconds` to `limits.seconds` for fresh requests and repeat runs.

@@ -22,7 +22,7 @@ def main() -> None:
     project = args.project.resolve() if args.project else None
     settings = read_settings()
     app = create_app(project_path=project, agent=ClaudeAgentRuntime(settings.agent_model), settings=settings)
-    uvicorn.run(app, host=HOST, port=args.port, timeout_graceful_shutdown=2)
+    uvicorn.run(app, host=HOST, port=args.port, access_log=False, timeout_graceful_shutdown=2)
 
 
 if __name__ == "__main__":

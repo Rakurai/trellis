@@ -215,6 +215,18 @@ const imported = (review: Json, extra: Json = {}) =>
     ...extra,
   });
 
+it("retries an unavailable import review from the saved project source before approval", async () => {
+  const path = ".trellis/attachments/example/test.json";
+  const { act } = setup(imported(
+    { handle: null, unresolved: [{ field: "source.path", message: "Retry when ready." }] },
+    { source: { kind: "import", handle: null }, prepare_source: { path }, reviewed_source: { path } },
+  ));
+  expect(approve()).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh review" }));
+  await tick();
+  expect(act).toHaveBeenCalledWith("prepare", expect.objectContaining({ tab: "t1", path, draft_id: "d1" }));
+});
+
 it("blocks approval while a review blocker stands and allows it once none remain", () => {
   setup(imported({ unresolved: [{ field: "inputs.image", message: "Needs a file." }] }));
   expect(approve()).toBeDisabled();

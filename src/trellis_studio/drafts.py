@@ -19,6 +19,7 @@ from loam.client import Client, Refused
 from trellis_studio.agent.draft_tools import effective_inputs
 from trellis_studio.errors import InvalidAction
 from trellis_studio.tabs import Tabs
+from trellis_studio.workflow_files import is_snapshot
 from trellis_studio.workspaces import Workspaces
 
 Json = dict[str, Any]
@@ -362,8 +363,25 @@ class Drafts:
                 await self.client.discard(self.project, handle)
 
     async def review(self, draft: Json, source: Json, kind: str, preserve: bool = False) -> None:
-        review = await self.client.prepare(self.project, source, draft["parent"])
         prior = draft.get("review", {})
+        imported = kind == "import" and is_snapshot(source.get("path", "")) and not preserve
+        try:
+            review = await self.client.prepare(self.project, source, draft["parent"])
+        except (Refused, httpx.HTTPError) as exc:
+            if prior or not imported:
+                raise
+            # A new project's renderer may still be starting. Keep the retained file and allow Refresh.
+            message = "Workflow saved. Refresh review once the project services are ready."
+            if isinstance(exc, Refused):
+                message += " " + " ".join(issue["message"] for issue in exc.errors)
+            review = {"handle": None, "unresolved": [{"field": "source.path", "message": message}]}
+        if imported and review.get("inputs"):
+            # A filename match in a different project is never consent to use that project's media.
+            required = [
+                {"field": f"inputs.{name}", "message": f"Assign a project file to input {name!r}."}
+                for name in review["inputs"]
+            ]
+            review = {**review, "inputs": {}, "unresolved": [*review.get("unresolved", []), *required]}
         if draft.get("workspace") and not review.get("handle"):
             issues = review.get("unresolved", [])
             reason = " ".join(issue["message"] for issue in issues) or "No usable capture."

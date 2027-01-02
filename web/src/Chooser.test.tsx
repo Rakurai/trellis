@@ -45,8 +45,8 @@ it("shows a monogram, not a picture, and switches to a list that names each path
 it("does not offer to open a recent project whose folder no longer holds one", () => {
   setup([recent("gone", false)]);
 
-  expect(screen.getByRole("button", { name: /^gone/ })).toBeDisabled();
-  expect(screen.getByText(/project unavailable/)).toBeInTheDocument();
+  expect(screen.queryByText(/gone/)).not.toBeInTheDocument();
+  expect(screen.getByText("No recent projects")).toBeInTheDocument();
 });
 
 it("names the project first and derives a normalized folder under the editable root", async () => {
@@ -113,4 +113,85 @@ it("retires a failed opening when the operator corrects the folder", async () =>
   expect(await screen.findByText("Folder no longer exists")).toBeInTheDocument();
   await user.type(screen.getByLabelText("Project directory"),"/another");
   expect(screen.queryByText("Folder no longer exists")).toBeNull();
+});
+
+const listing = (path: string, parent: string | null, entries: { name: string; path: string; directory: boolean; version: string | null }[]) =>
+  Response.json({ path, parent, entries });
+const workflowRoot = listing("/flows", null, [
+  { name: "portraits", path: "/flows/portraits", directory: true, version: null },
+  { name: "city-night.json", path: "/flows/city-night.json", directory: false, version: "v7" },
+]);
+
+it("creates from a browsed workflow in a nested folder, naming the project after the file and sending its version", async () => {
+  const fetchMock = vi.fn().mockImplementation(async (request: Request) =>
+    new URL(request.url).searchParams.get("path") === "/flows/portraits"
+      ? listing("/flows/portraits", "/flows", [{ name: "Kite Study.JSON", path: "/flows/portraits/kite.json", directory: false, version: "abc" }])
+      : workflowRoot.clone(),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const { act, user } = setup([]);
+
+  await user.click(screen.getByRole("button", { name: "New project" }));
+  await user.click(screen.getByRole("button", { name: "From workflow" }));
+  expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Browse workflows" }));
+  await user.click(await screen.findByRole("button", { name: "Open folder portraits" }));
+  await user.click(await screen.findByRole("button", { name: "Kite Study.JSON" }));
+
+  expect(screen.getByLabelText("Project name")).toHaveValue("kite");
+  await user.click(screen.getByRole("button", { name: "Create project" }));
+
+  expect(act).toHaveBeenCalledWith("create", {
+    path: "/home/me/Trellis/kite",
+    name: "kite",
+    adapter: "comfy",
+    defaults: {},
+    workflow: { path: "/flows/portraits/kite.json", version: "abc" },
+  });
+});
+
+it("keeps a name the operator typed when a workflow is chosen and sends a typed path without a version", async () => {
+  const { act, user } = setup([]);
+
+  await user.click(screen.getByRole("button", { name: "New project" }));
+  await user.type(screen.getByLabelText("Project name"), "Mine");
+  await user.click(screen.getByRole("button", { name: "From workflow" }));
+  await user.type(screen.getByLabelText("Workflow path"), "/tmp/other.json");
+  expect(screen.getByLabelText("Project name")).toHaveValue("Mine");
+  await user.click(screen.getByRole("button", { name: "Create project" }));
+
+  expect(act).toHaveBeenCalledWith("create", {
+    path: "/home/me/Trellis/mine",
+    name: "Mine",
+    adapter: "comfy",
+    defaults: {},
+    workflow: { path: "/tmp/other.json" },
+  });
+});
+
+it("creates from an uploaded file's text, and a blank project leaves the workflow out", async () => {
+  const { act, user } = setup([]);
+
+  await user.click(screen.getByRole("button", { name: "New project" }));
+  await user.click(screen.getByRole("button", { name: "From workflow" }));
+  const file = new File(["{}"], "Sky.json", { type: "application/json" });
+  Object.defineProperty(file, "text", { value: async () => '{"1":{}}' });
+  await user.upload(screen.getByLabelText("Upload a file instead"), file);
+  expect(screen.getByLabelText("Project name")).toHaveValue("Sky");
+  await user.click(screen.getByRole("button", { name: "Empty" }));
+  expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
+  await user.type(screen.getByLabelText("Project name"), "Sky");
+  await user.click(screen.getByRole("button", { name: "Create project" }));
+
+  expect(act).toHaveBeenCalledWith("create", { path: "/home/me/Trellis/sky", name: "Sky", adapter: "comfy", defaults: {} });
+  await user.click(screen.getByRole("button", { name: "From workflow" }));
+  await user.click(screen.getByRole("button", { name: "Create project" }));
+
+  expect(act).toHaveBeenLastCalledWith("create", {
+    path: "/home/me/Trellis/sky",
+    name: "Sky",
+    adapter: "comfy",
+    defaults: {},
+    workflow: { name: "Sky.json", content: '{"1":{}}' },
+  });
 });

@@ -41,6 +41,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Workflows */
+        get: operations["workflows_api_workflows_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/directories": {
         parameters: {
             query?: never;
@@ -705,6 +722,8 @@ export interface components {
         };
         /** Create */
         Create: {
+            /** Workflow */
+            workflow?: components["schemas"]["WorkflowFile"] | components["schemas"]["UploadedWorkflow"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1802,6 +1821,8 @@ export interface components {
              * @enum {string}
              */
             action: "prepare";
+            /** Version */
+            version?: string | null;
             /** Path */
             path: string;
             /** Workspace */
@@ -2148,7 +2169,7 @@ export interface components {
         };
         /**
          * Review
-         * @description The captured review of an import or candidate, exactly as Loam returned it.
+         * @description A captured review. Imports require explicit assignment of files inferred from names.
          */
         Review: {
             /** Handle */
@@ -2725,6 +2746,13 @@ export interface components {
             /** Size */
             size: number;
         };
+        /** UploadedWorkflow */
+        UploadedWorkflow: {
+            /** Name */
+            name: string;
+            /** Content */
+            content: string;
+        };
         /** Usage */
         Usage: {
             /**
@@ -2745,6 +2773,33 @@ export interface components {
         };
         /** @enum {string} */
         Wait: "model" | "execution" | "target" | "samples";
+        /** WorkflowEntry */
+        WorkflowEntry: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Directory */
+            directory: boolean;
+            /** Version */
+            version: string | null;
+        };
+        /** WorkflowFile */
+        WorkflowFile: {
+            /** Path */
+            path: string;
+            /** Version */
+            version?: string | null;
+        };
+        /** WorkflowListing */
+        WorkflowListing: {
+            /** Path */
+            path: string;
+            /** Parent */
+            parent: string | null;
+            /** Entries */
+            entries: components["schemas"]["WorkflowEntry"][];
+        };
         /** Workspace */
         Workspace: {
             /** Tab */
@@ -2877,6 +2932,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudioState"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiFailure"];
+                };
+            };
+        };
+    };
+    workflows_api_workflows_get: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowListing"];
                 };
             };
             /** @description Not Found */

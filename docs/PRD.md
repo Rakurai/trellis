@@ -6,7 +6,9 @@ Trellis owns the working context and presentation. Loam supplies workflow facts 
 
 ## T1 · Open and work independently
 
-Accept local connections only. Open one project at a time and allow only one Studio per project. Offer direct path entry, local directory browsing, removable recent entries and reopening the last project. For a new project ask for a name, derive and preview a folder under a project root the operator can change, and keep optional configuration out of the way. An empty project offers a direct draft, Chat and workflow import. An operator can start a draft with a file or reuse a project upload in Chat or a named input. A build input alone never sets an execution override.
+Accept local connections only. Open one project at a time and allow only one Studio per project. Offer direct path entry, local directory browsing, removable recent entries and reopening the last project. For a new project ask for a name, derive and preview a folder under a project root the operator can change, and keep optional configuration out of the way. Allow an empty start or a saved workflow at creation. An empty project offers a direct draft, Chat and workflow import. An operator can start a draft with a file or reuse a project upload in Chat or a named input. A build input alone never sets an execution override.
+
+Keep workflow browsing and project creation roots independent. Retain the selected JSON in the project before review. A matching filename cannot authorize private media use. Require explicit assignment on import. Preserve the review path if the original disappears. Silently skip unavailable recent projects on startup and in the chooser without removing saved paths.
 
 Publish uploaded stills and movies once into the project's ComfyUI input directory, available before any render. List media added directly in ComfyUI. Keep same-name additions distinct and support explicit import of a prior private media file or an external file. Preserve project references across relocation. Treat the project's input and output directories as additive. The operator keeps originals unchanged.
 

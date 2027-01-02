@@ -39,9 +39,25 @@ Set these in the process environment. Keep credentials outside project directori
 | `TRELLIS_AGENT_MAX_TURNS` | Positive integer capping each reply. Defaults to 32. |
 | `TRELLIS_AGENT_THINKING` | SDK JSON object such as `{"type":"disabled"}`. Unset by default. |
 | `TRELLIS_AGENT_EFFORT` | SDK effort name such as `medium`. Unset by default. |
+| `TRELLIS_PROJECT_ROOT` | Suggested parent for new projects. Defaults to `<TRELLIS_HOME>/Trellis`. |
+| `TRELLIS_WORKFLOW_DIR` | Server folder for browsing saved JSON workflows. Defaults to `user/default/workflows` under `TRELLIS_COMFYUI_DIR` when available. Read access suffices. |
 | `TRELLIS_HOME` | Home for the recent and last-project lists. Defaults to your home directory. |
 
 The model server decides whether the model, thinking and effort settings take effect.
+
+## Start from a saved workflow
+
+Choose **New project → From workflow**. Use **Browse workflows** to pick a JSON file on the server,
+type a server path, or upload a file from your browser. Edit the suggested name and check the destination.
+An existing project offers the same choices under **Import workflow**.
+
+Trellis keeps an independent copy in the project. Assign project files to media inputs, even if a filename
+matches. If the renderer is still starting, choose **Refresh review** when ready. Approving an import
+records the workflow without running it. No agent is required.
+
+Absent projects disappear from Recents until accessible again. For privacy, media responses request
+no browser storage. ComfyUI can separately retain unsaved workflows in the browser. To avoid that,
+save edits explicitly and disable workflow persistence in the managed ComfyUI settings if available.
 
 ## Using Studio
 

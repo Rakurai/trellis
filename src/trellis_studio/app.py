@@ -40,6 +40,9 @@ from trellis_studio.api import (
     Send,
     StudioState,
     Upload,
+    UploadedWorkflow,
+    WorkflowFile,
+    WorkflowListing,
     field_path,
 )
 from trellis_studio.attachments import PNG_SIGNATURE
@@ -58,6 +61,7 @@ from trellis_studio.searches import OptimusFailure
 from trellis_studio.settings import Settings, read_settings
 from trellis_studio.studio import Studio
 from trellis_studio.tabs import IndexProblem
+from trellis_studio.workflow_files import capture, list_workflows, retained_source
 from trellis_studio.workspaces import WorkspaceError
 
 BUILT_WEB_APP = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -81,13 +85,13 @@ def report(exc: Exception, operation: str) -> str:
 
 
 def recent_views(home: Path) -> list[RecentProject]:
-    """Recent projects with whether each still holds a project, so the chooser can say which are gone."""
+    """Omit absent projects without changing the stored paths."""
     projects = []
     for path in read_recent_projects(home):
         try:
             name = Reader(path).project.name
         except (ReaderError, OSError):
-            projects.append(RecentProject(path=path, name=Path(path).name or path, available=False))
+            continue
         else:
             projects.append(RecentProject(path=path, name=name, available=True))
     return projects
@@ -165,6 +169,10 @@ def create_app(
 ) -> FastAPI:
     prefs = home or Path(os.getenv("TRELLIS_HOME", str(Path.home())))
     config = settings or read_settings()
+    project_root = config.project_root or prefs / "Trellis"
+    workflow_dir = config.workflow_dir
+    if workflow_dir is None and config.comfyui:
+        workflow_dir = config.comfyui / "user" / "default" / "workflows"
     client = Client()
     mutations = asyncio.Lock()
     studio: Studio | None = None
@@ -190,7 +198,7 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         nonlocal problem
         initial = project_path or read_last_project(prefs)
-        if initial:
+        if initial and (project_path is not None or (Path(initial) / "project.json").is_file()):
             try:
                 await switch(await asyncio.to_thread(Path(initial).resolve))
             except (ReaderError, IndexProblem, OSError, Timeout) as exc:
@@ -279,7 +287,7 @@ def create_app(
             adapters=[],
             description={},
             limits={},
-            suggested_directory=str(prefs / "Trellis"),
+            suggested_directory=str(project_root),
             recent_projects=[view.model_dump() for view in await asyncio.to_thread(recent_views, prefs)],
             tabs=[],
             active=None,
@@ -322,19 +330,32 @@ def create_app(
             raise InvalidAction("Choose a positive request time within the service limit.")
 
     async def mutate(action: str, args: Json) -> Ack:
-        nonlocal studio, feed
+        nonlocal studio, feed, problem
         revision = None
         draft_id = None
         identifier = None
         if action in ("open_project", "create"):
             path = await asyncio.to_thread(lambda: Path(args["path"]).expanduser().resolve())
+            workflow = None
             if action == "create":
+                if raw := args.get("workflow"):
+                    selection = UploadedWorkflow(**raw) if "content" in raw else WorkflowFile(**raw)
+                    workflow = await asyncio.to_thread(capture, selection, workflow_dir)
                 await check_seconds(args.get("defaults", {}).get("trellis_request_seconds"))
                 described = await client.describe(args["adapter"])
                 uses_comfyui = "comfyui_url" in described.get("settings", {})
                 own = await asyncio.to_thread(project_settings, path, {}) if uses_comfyui else {}
                 await client.create(str(path), args["name"], args["adapter"], own, args.get("defaults", {}))
             await switch(path)
+            if workflow:
+                project = opened(str(path))
+                project.drafts.defaults = args.get("defaults", {})
+                try:
+                    saved = await asyncio.to_thread(workflow.retain, path)
+                except (OSError, StudioError):
+                    problem = "Project created. Could not save the workflow. Choose Import workflow to try again."
+                else:
+                    await project.drafts.prepare(project.tabs.active, {"path": saved})
         elif action == "project_defaults":
             project = opened(args["project"])
             await check_seconds(args.get("seconds"))
@@ -356,6 +377,12 @@ def create_app(
             await previous.close()
         else:
             current = opened(args["project"])
+            if action == "prepare" and args.get("path"):
+                draft = current.tabs.get(args["tab"])["draft"] if args.get("draft_id") else None
+                workspace = draft.get("workspace") if draft else args.get("workspace")
+                if not workspace:
+                    source = WorkflowFile(path=args["path"], version=args.get("version"))
+                    args["path"] = await asyncio.to_thread(retained_source, current.root, source, workflow_dir)
             seed_integers(args)
             identifier = await current.act(action, args)
             if action == "save":
@@ -363,10 +390,14 @@ def create_app(
                 draft_id, revision = draft["draft_id"], draft["revision"]
         return Ack(action=action, id=identifier, draft_id=draft_id, revision=revision)
 
+    @app.get("/api/workflows")
+    def workflows(path: str = "") -> WorkflowListing:
+        return list_workflows(workflow_dir, path)
+
     @app.get("/api/directories")
     def directories(path: str = "") -> Directories:
         """Browse local directories for the project chooser. Only loopback callers reach this."""
-        start = Path(path).expanduser() if path else (prefs / "Trellis" if (prefs / "Trellis").is_dir() else prefs)
+        start = Path(path).expanduser() if path else (project_root if project_root.is_dir() else prefs)
         return list_directories(start.resolve())
 
     @app.post("/api/action")
@@ -505,7 +536,7 @@ def create_app(
             if isinstance(exc, MediaFrameError) and exc.issue in TRANSIENT_ISSUES:
                 raise HTTPException(503, str(exc), headers={"Retry-After": "1"}) from exc
             raise HTTPException(404, "No poster available") from exc
-        return Response(frame.content, media_type=frame.media_type, headers={"Cache-Control": "private, no-cache"})
+        return Response(frame.content, media_type=frame.media_type, headers={"Cache-Control": "private, no-store"})
 
     @app.get("/api/file")
     async def document(path: str, project: str, download: bool = False, still: bool = False) -> FileResponse:
@@ -525,7 +556,7 @@ def create_app(
             media_type=media_type,
             filename=file.name,
             content_disposition_type="attachment" if media_type == "application/octet-stream" else "inline",
-            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-cache"},
+            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
         )
 
     if (web_root / "index.html").is_file():

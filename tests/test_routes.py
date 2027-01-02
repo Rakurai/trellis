@@ -50,7 +50,9 @@ def test_approval_is_exact_and_survives_a_failed_refresh(
     def send(action: str, **args: Any) -> Any:
         return browser.post("/api/action", json={**context, "action": action, **args})
 
-    assert send("prepare", path="/example.json").is_success
+    source = tmp_path / "example.json"
+    source.write_text('{"nodes":[]}')
+    assert send("prepare", path=str(source)).is_success
     draft = browser.get("/api/state").json()["tabs"][0]["draft"]
     assert draft["execution"] is None
     assert draft["controls"]["randomness"][0]["start"] == seed
@@ -933,9 +935,11 @@ def test_authorized_movie_range_download_and_poster(
     for endpoint in ("file", "poster", "media"):
         assert browser.get(f"/api/{endpoint}", params={**source, "project": "/stale"}).status_code == 422
     assert browser.get("/api/media", params=source).json()["duration_seconds"] == 2
-    assert browser.get("/api/poster", params=source).content == b"poster"
+    poster = browser.get("/api/poster", params=source)
+    assert poster.content == b"poster" and "no-store" in poster.headers["cache-control"]
     part = browser.get("/api/file", params=source, headers={"Range": "bytes=4-6"})
     assert part.status_code == 206 and part.content == b"456"
+    assert "no-store" in part.headers["cache-control"]
     assert part.headers["content-type"] == "video/mp4" and part.headers["content-range"] == "bytes 4-6/10"
     assert browser.get("/api/file", params=source, headers={"Range": "bytes=30-"}).status_code == 416
     download = browser.get("/api/file", params={**source, "download": "true"})

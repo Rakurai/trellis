@@ -50,12 +50,14 @@ def test_removing_a_recent_project_leaves_the_project_and_stops_reopening_it(bro
     assert (project / "project.json").is_file()
 
 
-def test_a_recent_project_that_disappeared_is_reported_unavailable(browser: TestClient, base: Path) -> None:
+def test_absent_recent_is_hidden_and_returns_on_refresh(browser: TestClient, base: Path) -> None:
     project = base / "work" / "trial"
     assert browser.post("/api/action", json={"action": "close_project", "project": str(project)}).is_success
-    (project / "project.json").unlink()
-
-    assert [r["available"] for r in browser.get("/api/state").json()["recent_projects"]] == [False]
+    away = project.rename(base / "away")
+    assert browser.get("/api/state").json()["recent_projects"] == []
+    assert read_recent_projects(base / "home") == [str(project)]
+    away.rename(project)
+    assert [r["path"] for r in browser.get("/api/state").json()["recent_projects"]] == [str(project)]
 
 
 def test_browsing_lists_visible_folders_and_marks_projects(browser: TestClient, base: Path) -> None:
@@ -75,3 +77,93 @@ def test_browsing_a_missing_folder_is_refused_with_its_name(browser: TestClient,
 
     assert refused.status_code == 422
     assert "absent" in refused.json()["errors"][0]["message"]
+
+
+def test_absent_last_project_is_silent_and_never_opens_a_different_recent(
+    base: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = base / "other"
+    other.mkdir()
+    (other / "project.json").write_text('{"name":"Other","adapter":"synthetic"}')
+    absent = str(base / "absent")
+    write_last_project(base, str(other))
+    write_last_project(base, absent)
+    monkeypatch.setattr(Client, "status", AsyncMock(return_value={"ready": False, "adapters": []}))
+    with TestClient(create_app(home=base), base_url="http://127.0.0.1", client=("127.0.0.1", 14567)) as http:
+        state = http.get("/api/state").json()
+        assert state["project"] is None and absent not in str(state)
+        assert [r["path"] for r in state["recent_projects"]] == [str(other)]
+        assert read_last_project(base) == absent
+        assert http.post("/api/action", json={"action": "open_project", "path": absent}).is_error
+
+
+def test_create_with_workflow_retries_from_project_copy_and_requires_file_choice(
+    base: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    from trellis_studio.settings import read_settings
+
+    flows = base / "flows"
+    folder = flows / "examples"
+    folder.mkdir(parents=True)
+    (flows / "outside").symlink_to(base)
+    workflow = folder / "Bird.json"
+    workflow.write_text('{"nodes":[]}')
+    root = base / "work"
+    project = root / "bird"
+    settings = read_settings({"TRELLIS_PROJECT_ROOT": str(root), "TRELLIS_WORKFLOW_DIR": str(flows)})
+    monkeypatch.setattr(Client, "status", AsyncMock(return_value={"ready": False, "adapters": []}))
+    monkeypatch.setattr(Client, "describe", AsyncMock(return_value={}))
+    monkeypatch.setattr(Client, "limits", AsyncMock(return_value={}))
+
+    def create(path: str, *args: object) -> None:
+        Path(path).mkdir(parents=True)
+        (Path(path) / "project.json").write_text('{"name":"Bird","adapter":"synthetic"}')
+
+    monkeypatch.setattr(Client, "create", AsyncMock(side_effect=create))
+    chosen = {"location": "project", "path": "comfy/input/custom.png"}
+    inferred = {"location": "project", "path": "comfy/input/example.png"}
+    review = {"handle": "held", "inputs": {"ref": inferred}, "controls": {}}
+    prepare = AsyncMock(side_effect=[httpx.ConnectError("starting"), review, {**review, "handle": "again"}])
+    monkeypatch.setattr(Client, "prepare", prepare)
+    monkeypatch.setattr(Client, "discard", AsyncMock(return_value={}))
+    app = create_app(home=base / "prefs", settings=settings)
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 14567)) as http:
+        assert http.get("/api/state").json()["suggested_directory"] == str(root)
+        assert http.get("/api/workflows", params={"path": str(flows / "outside")}).status_code == 422
+        (entry,) = http.get("/api/workflows").json()["entries"]
+        source = {"path": entry["path"]}
+        (file,) = http.get("/api/workflows", params=source).json()["entries"]
+        request = {
+            "action": "create",
+            "adapter": "synthetic",
+            "path": str(project),
+            "name": "Bird",
+            "workflow": {"path": str(workflow), "version": file["version"]},
+        }
+        raw = b'{"nodes":[{"seed":9007199254740993}]}'
+        workflow.write_bytes(raw)
+        assert http.post("/api/action", json=request).status_code == 422
+        assert not project.exists()
+        (fresh,) = http.get("/api/workflows", params=source).json()["entries"]
+        request["workflow"] = {"path": str(workflow), "version": fresh["version"]}
+        response = http.post("/api/action", json=request)
+        assert response.is_success, response.text
+        workflow.unlink()
+        state = http.get("/api/state").json()
+        draft = state["tabs"][0]["draft"]
+        saved = draft["prepare_source"]["path"]
+        assert not Path(saved).is_absolute() and (project / saved).read_bytes() == raw
+        assert draft["execution"] is None and draft["review"]["unresolved"]
+        context = {"project": str(project), "tab": state["active"]}
+        retry = {**context, "action": "prepare", "path": saved, "draft_id": draft["draft_id"], "revision": 1}
+        assert http.post("/api/action", json=retry).is_success
+        draft = http.get("/api/state").json()["tabs"][0]["draft"]
+        assert draft["inputs"] == {} and draft["review"]["unresolved"][0]["field"] == "inputs.ref"
+        assert http.post("/api/action", json={**context, "action": "submit", "draft": draft}).status_code == 422
+        draft["inputs"]["ref"] = chosen
+        ack = http.post("/api/action", json={**context, "action": "save", "draft": draft})
+        assert http.post("/api/action", json={**retry, "revision": ack.json()["revision"]}).is_success
+        assert http.get("/api/state").json()["tabs"][0]["draft"]["inputs"]["ref"] == chosen
+        assert all(call.args[1] == {"path": saved} for call in prepare.await_args_list)
