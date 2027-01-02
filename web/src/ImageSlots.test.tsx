@@ -34,17 +34,16 @@ it("declares typed slots beside the legacy image map without renaming existing i
     { images: { "1": "photo" }, slots: [{ node: "7", widget: "file", kind: "video", binding: "clip" }] },
     [{ field: "inputs.extra", message: "Needs a file." }],
   ));
-  expect(slots).toEqual([
-    { name: "clip", nodes: ["7"], kind: "video" },
-    { name: "photo", nodes: ["1"], kind: "image" },
-    { name: "extra", nodes: [], kind: "image" },
-  ]);
+  mount(slots);
+  expect(screen.getByRole("group", { name: "Movie clip" })).toHaveTextContent(/node 7(?!\d)/);
+  expect(screen.getByRole("group", { name: "Image photo" })).toHaveTextContent(/node 1(?!\d)/);
+  expect(screen.getByRole("group", { name: "Image extra" })).toBeInTheDocument();
 });
 
-it("lists every expected saver with its kind and minimum, and nothing for an image-only workflow", () => {
+it("lists every expected saver with its kind and minimum, and nothing without declared savers", () => {
   const { unmount } = render(<MediaSavers review={review({ savers: [{ node: "9", kind: "video", minimum: 1 }, { node: "4", kind: "image", minimum: 2 }] })} />);
-  expect(screen.getByText("node 9 · movie · at least 1")).toBeInTheDocument();
-  expect(screen.getByText("node 4 · image · at least 2")).toBeInTheDocument();
+  expect(screen.getByText(/node 9\b.*movie.*at least 1\b/)).toBeInTheDocument();
+  expect(screen.getByText(/node 4\b.*image.*at least 2\b/)).toBeInTheDocument();
   unmount();
   render(<MediaSavers review={review({})} />);
   expect(screen.queryByRole("region", { name: "Expected saves" })).toBeNull();

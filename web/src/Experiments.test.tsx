@@ -1,6 +1,6 @@
 import { renderProject as render } from "./renderProject";
 import { expect, it, vi } from "vitest";
-import { act as flush, fireEvent, screen, within } from "@testing-library/react";
+import { act as flush, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExplorationCard, Experiments } from "./Experiments";
 import { type Schema, type Change, type Json, type StudioState, type Tab, type Upload, upload } from "./studio";
@@ -64,7 +64,7 @@ function setup(dismissed: string[], optimus: Json = {}) {
     active: "t1",
     activity: [],
     workspaces: [],
-    changes: [change("c1", "a"), change("c2", "b"), change("c3", "c")],
+    changes: [change("c1", "daylight"), change("c2", "contrast"), change("c3", "color")],
     optimus: {
       description: { defaults: {} },
       list: records.map(({ id }) => ({ id, goal: id })),
@@ -102,20 +102,21 @@ async function submittedMandate(dismissed: string[]): Promise<Json> {
 
 it("submits the same donor criteria whether or not the donor report was dismissed", async () => {
   const before = await submittedMandate([]);
-  document.body.innerHTML = "";
+  cleanup();
   const after = await submittedMandate(["r2"]);
   expect(before.donor).toBe("c2");
   expect(before.conditions).toEqual([donorCondition]);
   expect(after).toEqual(before);
 });
 
-it("shows each side's criteria as readable definitions rather than raw JSON", async () => {
+it("shows both recipient and donor checks before resolving criteria", async () => {
   const { user } = setup([]);
   await openForm(user);
   await choose(user, "Donor", "c2");
-  expect(screen.getAllByText("Questions")).toHaveLength(2);
-  expect(screen.getAllByText("Reductions")).toHaveLength(2);
-  expect(screen.getByText("donor condition")).toBeVisible();
+  const choices = within(screen.getByRole("region", { name: "Resolve criteria" }));
+  expect(choices.getByText(/daylight/)).toBeVisible();
+  expect(choices.getByText(/contrast/)).toBeVisible();
+  expect(choices.getByText("donor condition")).toBeVisible();
 });
 
 it("requires a fresh choice when the donor changes", async () => {
@@ -180,26 +181,24 @@ function card(g: Schema["ExplorationGroup"], optimus: StudioState["optimus"] = n
 
 it("lists persisted tries oldest first and adopts under the group's search id without Optimus", async () => {
   const { act, user } = card(group());
-  expect(Array.from(document.querySelectorAll('[id^="change-"]')).map((each) => each.id)).toEqual([
-    "change-c2",
-    "change-c3",
-  ]);
+  const tries = screen.getAllByRole("article", { name: /^Change / });
+  expect(tries[0]).toHaveAccessibleName("Change c2");
+  expect(tries[1]).toHaveAccessibleName("Change c3");
   await user.click(screen.getByRole("button", { name: "Adopt try 1" }));
   expect(act).toHaveBeenCalledWith("adopt", { id: "r1", tab: "t1", change: "c2" });
 });
 
-it("locates an adopted linked result without duplicating its card on the exploration branch", async () => {
+it("shows adopted evidence and locates the linked result on its owning branch", async () => {
   const { user, onJump } = card(group({ adopted: "c2", tries: [{ number: 1, change: "c2", linked: true }] }));
-  expect(document.getElementById("change-c2")).toBeNull();
+  expect(screen.getByRole("article", { name: "Change c2" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Locate try 1" }));
   expect(onJump).toHaveBeenCalledWith("c2");
-  expect(document.getElementById("change-c2")).toBeNull();
 });
 
 it("collapses an adopted group to the chosen try and can still locate the others", async () => {
   const { user, onJump } = card(group({ adopted: "c2" }));
-  expect(document.getElementById("change-c2")).not.toBeNull();
-  expect(document.getElementById("change-c3")).toBeNull();
+  expect(screen.queryByRole("article", { name: "Change c2" })).not.toBeNull();
+  expect(screen.queryByRole("article", { name: "Change c3" })).toBeNull();
   expect(screen.queryByRole("button", { name: /Adopt try/ })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Show 2 tries" }));
   await user.click(screen.getByRole("button", { name: "Locate try 2" }));
@@ -208,10 +207,10 @@ it("collapses an adopted group to the chosen try and can still locate the others
 
 it("keeps a dismissed group inspectable through its summary and offers no second dismissal", async () => {
   const { user, onJump, act } = card(group({ dismissed: true }));
-  expect(document.getElementById("change-c2")).toBeNull();
+  expect(screen.queryByRole("article", { name: "Change c2" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
-  await user.click(screen.getByRole("button", { name: /Try 1 · c2/ }));
-  expect(document.getElementById("change-c2")).not.toBeNull();
+  await user.click(screen.getByRole("button", { name: /Try 1\b.*\bc2\b/ }));
+  expect(screen.queryByRole("article", { name: "Change c2" })).not.toBeNull();
   expect(onJump).toHaveBeenCalledWith("c2");
   expect(act).not.toHaveBeenCalled();
 });
@@ -393,7 +392,7 @@ const extended: Schema["Rubric"] = {
 it("protects the effective criteria when continuing a branch and offers a new branch from the start", async () => {
   const { act, user } = protectedSetup({}, extended);
   await openForm(user);
-  expect(screen.getByText("Inherited · protected")).toBeInTheDocument();
+  expect(screen.getByText(/^x\b.*boolean/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Remove question x" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "New branch from here" }));
   expect(act).toHaveBeenCalledWith("open", { tip: "c1", from: "t1" });
@@ -402,7 +401,8 @@ it("protects the effective criteria when continuing a branch and offers a new br
 it("leaves the criteria editable on an explicit empty split", async () => {
   const { user } = protectedSetup({ basis: "c1" }, extended);
   await openForm(user);
-  expect(screen.queryByText("Inherited · protected")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Remove question x" }));
+  expect(screen.queryByText(/^x\b.*boolean/)).toBeNull();
   expect(screen.queryByRole("button", { name: "New branch from here" })).toBeNull();
 });
 

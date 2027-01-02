@@ -13,9 +13,9 @@ const evidence = {
   question: null,
   summary: rubric.summaries?.[0],
   value: 0.5,
-  total: 4,
-  available: 3,
-  missing: 1,
+  total: 23,
+  available: 17,
+  missing: 6,
 } as Schema["Evidence"];
 const assessment = (at: string, lesson: string): Schema["Assessment"] => ({
   at,
@@ -151,7 +151,7 @@ it("orders a refused attempt among the others and reads its diagnostic, proposal
   expect(order).toEqual(["Try 1", "Try 2", "Try 3"]);
   const refused = screen.getByRole("region", { name: "Try 2" });
   expect(within(refused).getByText("refused")).toBeInTheDocument();
-  expect(within(refused).getByText("controls.sky · outside bounds")).toBeInTheDocument();
+  expect(within(refused).getByText(/controls\.sky.*outside bounds/)).toBeInTheDocument();
   expect(within(refused).getByText("Proposal: Cool the sky")).toBeInTheDocument();
   expect(within(refused).getByText("Actual change: none")).toBeInTheDocument();
 });
@@ -164,11 +164,13 @@ it("keeps the original lesson beside reassessments in date order with named metr
     "Original assessment 2026-01-01",
     "Reassessment 2026-02-01",
   ]);
-  expect(
-    within(sections[0]!).getByText(/Median of Sky is warm \(warmth\) · 0\.5 · 3\/4 answers · 1 missing/),
-  ).toBeInTheDocument();
+  const original = sections[0]!;
+  expect(original).toHaveTextContent(/median.*Sky is warm/i);
+  expect(original).toHaveTextContent(/\b0\.5\b/);
+  expect(original).toHaveTextContent(/\b17\s*(?:\/|of)\s*23\s*answer/i);
+  expect(original).toHaveTextContent(/\b6\s*missing/i);
   expect(screen.getByText("Actual change: modify workflow.json")).toBeInTheDocument();
-  expect(screen.getByText("Objective: maximize Median of Sky is warm (warmth)")).toBeInTheDocument();
+  expect(screen.getByText(/maximize.*median.*Sky is warm/i)).toBeInTheDocument();
 });
 
 it("does not call an unfinished try underway unless the live search says so", () => {

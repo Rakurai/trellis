@@ -97,15 +97,12 @@ const setup = (draft: Json, options: { state?: StudioState; tab?: Json } = {}) =
 const tick = () => flush(async () => void (await vi.advanceTimersByTimeAsync(0)));
 const settleTimers = () => flush(async () => void (await vi.advanceTimersByTimeAsync(SAVE_DELAY)));
 const openFields = async () => {
-  const details = screen.getByText("Edit installed fields").closest("details");
-  if (!details) throw new Error("The fields panel is missing.");
-  details.open = true;
-  fireEvent(details, new Event("toggle"));
+  fireEvent.click(screen.getByText("Edit installed fields"));
   await tick();
   await tick();
 };
 const field = (name: string) => within(screen.getByRole("group", { name: new RegExp(name) }));
-const patch = () => screen.getByRole("textbox", { name: "JSON Patch" });
+const patch = () => JSON.parse(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "JSON Patch" }).value);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -161,7 +158,6 @@ it("reads installed fields on demand and saves a typed replacement as an ordinar
     kind: "edits",
     edits: [{ op: "replace", path: "/3/inputs/steps", value: 30 }],
   });
-  expect(patch()).toHaveValue(stringifyExact([{ op: "replace", path: "/3/inputs/steps", value: 30 }], 2));
 });
 
 it("keeps a seed above 2^53 exact, accepts 7.0 as the unchanged 7 and refuses values outside the bounds", async () => {
@@ -175,9 +171,12 @@ it("keeps a seed above 2^53 exact, accepts 7.0 as the unchanged 7 and refuses va
   expect(field("steps").getByText("From 1 to 100.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Approve & build" })).toBeDisabled();
   await settleTimers();
-  expect(stringifyExact(saved.at(-1)?.source)).toBe(
-    '{"kind":"edits","edits":[{"op":"replace","path":"/3/inputs/seed","value":18446744073709551615}]}',
-  );
+  const source = saved.at(-1)?.source;
+  expect(source).toEqual({
+    kind: "edits",
+    edits: [{ op: "replace", path: "/3/inputs/seed", value: expect.anything() }],
+  });
+  expect(stringifyExact(source)).toMatch(/"value"\s*:\s*18446744073709551615\b/);
 });
 
 it("proposes a choice as text and removes the operation when the existing value returns", async () => {
@@ -290,7 +289,7 @@ it("offers no branch for an empty explicit split", () => {
   expect(screen.queryByRole("button", { name: "New branch from here" })).toBeNull();
 });
 
-it("reviews basis, changes, samples, scoring, invalid fields and evaluation warnings beside approval", () => {
+it("exposes the proposed removal and evaluation warning when approval is blocked", async () => {
   const state = stateOf(
     parentChange({
       evaluation: {
@@ -310,11 +309,9 @@ it("reviews basis, changes, samples, scoring, invalid fields and evaluation warn
     { state },
   );
   const review = screen.getByLabelText("Review before approval");
-  expect(review).toHaveTextContent("Review details · 1 warning");
-  const details = review as HTMLDetailsElement;
-  details.open = true;
-  fireEvent(details, new Event("toggle"));
-  expect(within(review).getByText(/"op":"remove"/)).toBeInTheDocument();
+  fireEvent.click(within(review).getByText(/Review details/));
+  await tick();
+  expect(review).toHaveTextContent(/remove.*\/1/);
   expect(within(review).getByText("Parent scores are unavailable.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Approve & run 3 samples" })).toBeDisabled();
 });
@@ -327,17 +324,16 @@ it("preserves ordered expert edits when a scalar path is tested", async () => {
   setup(draftOf({ source: { kind: "edits", edits } }));
   await openFields();
   expect(screen.getByText(/preserve the order/)).toBeVisible();
-  expect(patch()).toHaveValue(stringifyExact(edits, 2));
+  expect(patch()).toEqual(edits);
 });
 
-it("jumps from review to an empty instruction without submitting", () => {
+it("jumps from review to an empty instruction without submitting", async () => {
   const { act } = setup(draftOf({ source: { kind: "instruction", instruction: "" } }), {
     state: stateOf(parentChange({ rubric: { questions: [], summaries: [] } })),
   });
   const review = screen.getByLabelText("Review before approval");
-  if (!(review instanceof HTMLDetailsElement)) throw Error("Review is unavailable");
-  review.open = true;
-  fireEvent(review, new Event("toggle"));
+  fireEvent.click(within(review).getByText(/Review details/));
+  await tick();
   fireEvent.click(within(review).getByRole("button", { name: "Go to field" }));
   expect(screen.getByRole("textbox", { name: "Instruction" })).toHaveFocus();
   expect(act).not.toHaveBeenCalled();

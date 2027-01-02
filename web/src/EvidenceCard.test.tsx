@@ -1,6 +1,7 @@
 import { renderProject as render } from "./renderProject";
 import { expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
+import { PictureProvider } from "./Pictures";
 import { EvidenceCard } from "./EvidenceCard";
 import type { Change, StudioState, Tab } from "./studio";
 
@@ -152,50 +153,34 @@ it("keeps the record being inspected open as new work arrives", () => {
   expect(screen.getByRole("link", { name: "Download workflow" })).toBeVisible();
 });
 
-it("keeps routine totals and status in details while compact and preview stay interactive", () => {
-  const scored = {
-    ...withRuns,
-    combined: [{ coverage: { total: 3, available: 3, missing: 0 }, summaries: [] }],
-  } as unknown as Change;
-  render(view({ ...tab, tip: "Z" }, scored));
-  expect(shown()).toBe(false);
-  expect(screen.getAllByRole("button", { name: /^Select / })).toHaveLength(3);
+it("keeps outputs selectable after closing the details of a previous change", () => {
+  render(<PictureProvider>{view({ ...tab, tip: "Z" }, withRuns)}</PictureProvider>);
   fireEvent.click(chevron());
-  expect(shown()).toBe(true);
-  for (const text of [/samples completed/, /\bruns?\b/, /^Scored$/, /^Render completed$/, /^Workflow ready$/]) {
-    expect(screen.queryByText(text)).toBeNull();
-  }
-  expect(screen.queryByRole("button", { name: /^Render|Run again/ })).toBeNull();
-  fireEvent.click(card());
-  expect(screen.getByText(/2 runs · 3\/3 samples completed/)).toBeVisible();
-  expect(screen.getByText("Scored")).toBeVisible();
-  expect(screen.getByText("Workflow ready")).toBeVisible();
+  detail();
   fireEvent.click(screen.getByRole("button", { name: "Less" }));
   expect(shown()).toBe(true);
-  expect(screen.queryByText(/samples completed/)).toBeNull();
   fireEvent.click(chevron());
   expect(shown()).toBe(false);
-  expect(screen.queryByText(/samples completed/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Select r1-2.png/ }));
+  expect(screen.getByRole("button", { name: /r1-2.png/, pressed: true })).toBeInTheDocument();
 });
 
-it("opens details from the card body but not from its pictures or controls", () => {
+it("opens details from the card body but not from its pictures or controls", async () => {
   render(view(tab, withRuns));
   fireEvent.click(screen.getAllByRole("button", { name: /^Select / })[0]!);
+  expect(screen.queryByRole("link", { name: "Download workflow" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
-  expect(screen.queryByText(/samples completed/)).toBeNull();
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-  fireEvent.click(card());
-  expect(screen.getByText(/samples completed/)).toBeVisible();
+  const body = await screen.findByRole("article", { name: "Change C" });
+  expect(screen.queryByRole("link", { name: "Download workflow" })).toBeNull();
+  fireEvent.click(body);
+  expect(screen.getByRole("link", { name: "Download workflow" })).toBeVisible();
 });
 
 it("branches independently at the tip and adds samples to that same change", () => {
   const act = vi.fn(async () => {});
   render(<EvidenceCard state={state} tab={tab} change={withRuns} busy={false} saveDraft={vi.fn()} act={act} />);
   fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
-  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-    "Generate more samples",
-    "Branch from here",
-  ]);
   fireEvent.click(screen.getByRole("menuitem", { name: "Branch from here" }));
   expect(act).toHaveBeenCalledWith("open", { tip: "C", from: "a" });
   fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));

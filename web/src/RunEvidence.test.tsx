@@ -34,14 +34,17 @@ it("keeps a newer unsuccessful attempt visible beside the latest value, and neve
   const change={combined:[{question,scope:"sample",subjects,summaries:[]}]} as unknown as Change;
   render(<><Answers change={change} kind="sample" id="s1" detailed={false}/><Answers change={change} kind="sample" id="s2" detailed={false}/></>);
   expect(screen.getByText("512 px")).toBeInTheDocument();
-  expect(screen.getByText(/newer attempt unavailable — judge timed out/)).toBeInTheDocument();
+  expect(screen.getByText(/newer attempt unavailable.*judge timed out/)).toBeInTheDocument();
   expect(screen.getByText("no answer")).toBeInTheDocument();
 });
 
 it("lists each usage entry by operation or role without inventing absent measurements",()=>{
   render(<Usage items={[{role:"judge",model:"m1",input_tokens:10,output_tokens:4},{role:"construct"}]}/>);
-  expect(screen.getByText("judge · m1 · 10 in / 4 out tokens")).toBeInTheDocument();
-  expect(screen.getByText("construct")).toBeInTheDocument();
+  const judge = screen.getByText(/judge/);
+  expect(judge).toHaveTextContent("m1");
+  expect(judge).toHaveTextContent(/\b10\s*in(?:put)?\b/i);
+  expect(judge).toHaveTextContent(/\b4\s*out(?:put)?\b/i);
+  expect(screen.getByText(/construct/)).not.toHaveTextContent(/\d/);
 });
 
 it("keeps counts and fractions dimensionless while preserving the measured threshold", () => {

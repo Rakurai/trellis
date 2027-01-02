@@ -230,12 +230,12 @@ it("retries an unavailable import review from the saved project source before ap
   expect(act).toHaveBeenCalledWith("prepare", expect.objectContaining({ tab: "t1", path, draft_id: "d1" }));
 });
 
-it("blocks approval while a review blocker stands and allows it once none remain", () => {
+it("blocks approval while an input is unresolved", () => {
   setup(imported({ unresolved: [{ field: "inputs.image", message: "Needs a file." }] }));
   expect(approve()).toBeDisabled();
 });
 
-it("refuses to publish a candidate without a fresh execution scored by the reviewed rubric", () => {
+it("refuses to publish a candidate without a fresh execution scored by the reviewed rubric", async () => {
   const candidate = (execution: Json | null) => imported({}, { source: { kind: "candidate", handle: "h" }, execution });
   const first = setup(candidate({ count: 1, inputs: {}, scoring: "none" }));
   expect(approve()).toBeDisabled();
@@ -245,9 +245,9 @@ it("refuses to publish a candidate without a fresh execution scored by the revie
   second.unmount();
   setup(candidate({ count: 4, inputs: {}, scoring: "original" }));
   expect(approve()).toBeEnabled();
-  const review = screen.getByLabelText<HTMLDetailsElement>("Review before approval");
-  review.open = true;
-  fireEvent(review, new Event("toggle"));
+  const review = screen.getByLabelText("Review before approval");
+  fireEvent.click(within(review).getByText(/Review details/));
+  await tick();
   expect(review).toHaveTextContent("render 1 sample");
 });
 
@@ -302,7 +302,7 @@ it("shows the chosen preview as an unscored reference with its capture, and expl
   );
   expect(screen.getByText(/never scored/)).toBeVisible();
   expect(screen.getByText("Companions: layout /cap/layout.json")).toBeVisible();
-  expect(screen.getByText(/Capture h · source \/ws\/w1.json/)).toBeVisible();
+  expect(screen.getByText(/Capture h.*source \/ws\/w1.json/)).toBeVisible();
   expect(screen.getByText(/operational, not creative edits/)).toBeVisible();
 });
 
@@ -356,10 +356,7 @@ const editsDraft = () => draftOf({ source: { kind: "edits", edits: [] }, parent:
 const patch = () => screen.getByRole("textbox", { name: "JSON Patch" });
 const sourceSelect = () => screen.getByRole("button", { name: "Describe" });
 const openParent = () => {
-  const details = screen.getByText("Parent workflow").closest("details");
-  if (!details) throw new Error("The parent panel is missing.");
-  details.open = true;
-  fireEvent(details, new Event("toggle"));
+  fireEvent.click(screen.getByText("Parent workflow"));
 };
 
 it("reads the parent workflow only once opened and retries a failed read only on request", async () => {
@@ -542,7 +539,7 @@ it("drops an upload when the project changes or the editor goes away", async () 
   expect(saveDraft).not.toHaveBeenCalled();
 });
 
-it("keeps the build file and its render override visible under the same name before approval", () => {
+it("keeps the build file and its render override visible under the same name before approval", async () => {
   const original = { location: "project", path: "portrait.png" };
   const alternate = { location: "project", path: "alternate.png" };
   setup(
@@ -553,11 +550,10 @@ it("keeps the build file and its render override visible under the same name bef
       execution: { count: 4, inputs: { portrait: alternate }, scoring: "original" },
     }),
   );
-  expect(screen.getByText(/Render overrides · portrait: alternate.png/)).toBeVisible();
+  expect(screen.getByText(/Render overrides.*portrait.*alternate\.png/)).toBeVisible();
   const review = screen.getByLabelText("Review before approval");
-  if (!(review instanceof HTMLDetailsElement)) throw Error("Review unavailable");
-  review.open = true;
-  fireEvent(review, new Event("toggle"));
+  fireEvent.click(within(review).getByText(/Review details/));
+  await tick();
   expect(review).toHaveTextContent("Build inputs portrait: portrait.png");
   expect(review).toHaveTextContent("Render overrides portrait: alternate.png");
 });
@@ -569,8 +565,8 @@ it("previews incremented seeds without losing integer precision", () => {
       execution: { count: 3, inputs: {}, scoring: "original" },
     }),
   );
-  fireEvent.click(screen.getByText("Seeds · 1"));
-  expect(screen.getByText(/9007199254740993 · 9007199254740994 · 9007199254740995/)).toBeVisible();
+  fireEvent.click(screen.getByText(/^Seeds\b/));
+  expect(screen.getByText(/9007199254740993\D+9007199254740994\D+9007199254740995/)).toBeVisible();
 });
 
 const KEPT = { location: "external", path: "/keep.png" };
@@ -690,18 +686,17 @@ it("clears a service objection to an input as soon as a file is assigned to it",
   expect(slot("portrait").getByText("fixed.png")).toBeVisible();
 });
 
-it("jumps from an approval objection to the missing image's slot inside the Files panel", () => {
+it("jumps from an approval objection to the missing image's slot inside the Files panel", async () => {
   const review = { controls: { images: { "12": "portrait" } }, unresolved: [{ field: "inputs.portrait", message: "Needs a file." }] };
   setup(slotted(review), undefined, { state: inUse });
-  const files = screen.getByText(/^Files/).closest("details");
-  const approval = screen.getByLabelText("Review before approval");
-  if (!files || !(approval instanceof HTMLDetailsElement)) throw Error("Panels unavailable");
-  files.open = false;
-  approval.open = true;
-  fireEvent(approval, new Event("toggle"));
+  fireEvent.click(screen.getByText(/^Files\b/));
+  expect(slot("portrait").getByRole("button", { name: "Upload file" })).not.toBeVisible();
+  fireEvent.click(screen.getByText(/Review details/));
+  await tick();
   fireEvent.click(screen.getByRole("button", { name: "Go to field" }));
-  expect(files.open).toBe(true);
-  expect(slot("portrait").getByRole("button", { name: "Upload file" })).toHaveFocus();
+  const upload = slot("portrait").getByRole("button", { name: "Upload file" });
+  expect(upload).toBeVisible();
+  expect(upload).toHaveFocus();
 });
 
 it("moves an unused input to a binding, reuses a bound photo and can clear one assignment", async () => {
@@ -776,7 +771,7 @@ it("keeps inherited clip bindings singular and replaces the render override inde
 
 it("shows inherited movie saves even with no file loader", () => {
   setup(draftOf({source:{kind:"edits", edits:[]}, controls:{slots:[], savers:[{node:"8", kind:"video", minimum:1}]}}));
-  expect(screen.getByText("node 8 · movie · at least 1")).toBeInTheDocument();
+  expect(screen.getByText(/node 8\b.*movie.*at least 1\b/)).toBeInTheDocument();
 });
 
 it("shows one draw for an exact workflow without seeds even when the draft requested four", () => {
