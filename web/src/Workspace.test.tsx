@@ -95,23 +95,31 @@ it("jumps from a split to a grouped basis and from activity into a hidden attemp
       <Workspace act={act} busy={false} saveDraft={vi.fn()} state={{ ...state, active }} />
     </ActivityContext.Provider>
   );
+  const focusedChange = (id: string) => waitFor(() => {
+    const timeline = screen.getByRole("main", { name: "Branch timeline" });
+    const card = screen.getByRole("article", { name: "Change " + id });
+    const target = document.activeElement as HTMLElement;
+    expect(timeline).not.toHaveFocus();
+    expect(timeline).toContainElement(target);
+    if (!card.contains(target)) expect(within(target).getByRole("article")).toBe(card);
+  });
   try {
     const { rerender } = render(view("b"));
-    expect(document.getElementById("change-D")).toBeNull();
+    expect(screen.queryByRole("article", { name: "Change D" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "View basis: Harbor" }));
     await waitFor(() => expect(act).toHaveBeenCalledWith("open", { tip: "D" }));
     rerender(view("a"));
-    await waitFor(() => expect(document.getElementById("change-D")).toHaveFocus());
+    await focusedChange("D");
     const activity = within(screen.getByRole("region", { name: "Project activity" }));
     fireEvent.click(activity.getByRole("button", { name: /Image C/ }));
     fireEvent.click(within(activity.getByRole("log")).getByRole("button", { name: "Image C" }));
-    await waitFor(() => expect(document.getElementById("change-C")).toHaveFocus());
+    await focusedChange("C");
     expect(act).toHaveBeenCalledTimes(1);
-    expect(document.getElementById("change-E")).toBeNull();
+    expect(screen.queryByRole("article", { name: "Change E" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Locate try 3" }));
     await waitFor(() => expect(act).toHaveBeenLastCalledWith("open", { tip: "E" }));
     rerender(view("renamed"));
-    await waitFor(() => expect(document.getElementById("change-E")).toHaveFocus());
+    await focusedChange("E");
   } finally {
     HTMLElement.prototype.scrollIntoView = original;
   }

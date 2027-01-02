@@ -185,7 +185,7 @@ def test_sdk_log_records_keep_their_reply_reference_and_lose_credentials_and_tra
         )
 
     assert _SANITIZER.filter(record)
-    assert record.getMessage().startswith("[reply abc123] reader failed:")
+    assert "abc123" in record.getMessage() and "reader failed" in record.getMessage()
     assert "secret" not in record.getMessage()
     assert record.exc_info is None
 

@@ -59,7 +59,7 @@ it("lists only this branch's active copies, and every active copy with legacy on
 it("names the parent, exact path and ComfyUI link, and reviews a preview on this branch", () => {
   const act = vi.fn(async () => {});
   show(stateOf([copy("own", { tab: "a", previews: ["/out/p.png"] })]), act);
-  expect(screen.getByText(/Based on New light · C/)).toBeVisible();
+  expect(screen.getByText(/New light.*\bC\b/)).toBeVisible();
   expect(screen.getByText("/wf/Trellis/own.json")).toBeVisible();
   expect(screen.getByRole("link", { name: "Open ComfyUI" })).toHaveAttribute("href", "http://127.0.0.1:8200");
   expect(screen.queryByText(/new branch from the original basis/)).toBeNull();

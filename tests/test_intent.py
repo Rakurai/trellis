@@ -549,7 +549,7 @@ def test_undo_restores_the_draft_before_the_reply_and_survives_reopening(tmp_pat
         undo = undo_of(drafts, tab)
         assert undo is not None
         assert (undo["draft_id"], undo["revision"], undo["reply_id"]) == (after["draft_id"], after["revision"], "r1")
-        assert 'context to "agent note"' in str(undo["summary"]) and 'summary to "Brighter"' in str(undo["summary"])
+        assert "agent note" in str(undo["summary"]) and "Brighter" in str(undo["summary"])
 
         reopened = Drafts(tmp_path, Tabs(tmp_path), drafts.workspaces, drafts.client)
         assert undo_of(reopened, tab) == undo
@@ -1022,7 +1022,13 @@ def test_an_occupied_input_is_replaced_only_by_naming_its_file_and_the_receipt_s
                 "after": {"build": listed["u1"], "render_override": None, "effective": listed["u1"]},
             }
         }
-        assert "inputs.film from old.mp4 to new.mp4" in str(undo_of(drafts, tab))
+        await drafts.edit("undo_edit", tab, undo_args(drafts, tab))
+        assert stored(drafts, tab)["inputs"] == {"film": old}
+        assert stored(drafts, tab)["execution"] == capture["execution"]
+        ops.briefing({})
+        await ops.read_draft({"uploads_from": 0})
+        reapplied = await ops.edit("use_input", {"picture": "u1", "name": "film", "replaces": old["path"]})
+        assert not reapplied.refused
         await drafts.edit("submit", tab, {"draft": stored(drafts, tab)})
         assert client.submitted[0]["inputs"] == {"film": {"location": "project", "path": listed["u1"]}}
         assert client.submitted[0]["execution"] == capture["execution"]

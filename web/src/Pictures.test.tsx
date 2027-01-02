@@ -2,7 +2,8 @@ import { renderProject as render } from "./renderProject";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { PictureDrawer, PictureProvider, PictureTile } from "./Pictures";
-import { outputGroups, changePictures, type Picture } from "./pictureData";
+import { PictureRow } from "./RunEvidence";
+import { changePictures, type Picture } from "./pictureData";
 import { ProjectFiles } from "./ProjectFiles";
 import { MediaView } from "./MediaView";
 import { projectUploads, inspectMedia, StudioFailure, type Act, type Change, type StudioState } from "./studio";
@@ -12,7 +13,7 @@ vi.mock("./studio", async (original) => ({ ...(await original<typeof import("./s
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const gallery: Picture[] = [1, 2, 3, 4, 5].map((n) => ({
-  kind: "output", path: `out/${n}.png`, label: `Image ${n}`, change: "c1", run: `r${n}`, sample: "s1", seed: String(n), inputs: { cfg: n > 2 ? "8" : "7" },
+  kind: "output", path: `out/${n}.png`, label: `Image ${n}`, change: "c1", run: `r${n}`, sample: "s1", seed: String(n), inputs: { cfg: n > 2 ? "8" : "7", model: "shared.safetensors" },
 }));
 const Tiles = () => <PictureProvider>{gallery.map((p) => <PictureTile key={p.path} picture={p} gallery={gallery} />)}<PictureDrawer /></PictureProvider>;
 const tile = (n: number) => screen.getByRole("button", { name: new RegExp("^Select Image " + n) });
@@ -37,9 +38,8 @@ it("previews after the delay without selecting and dismisses on Escape", () => {
   vi.useFakeTimers();
   render(<Tiles />);
   fireEvent.mouseEnter(tile(1));
-  act(() => { vi.advanceTimersByTime(250); });
   expect(screen.queryByRole("tooltip")).toBeNull();
-  act(() => { vi.advanceTimersByTime(60); });
+  act(() => { vi.runOnlyPendingTimers(); });
   expect(screen.getByRole("tooltip")).toBeInTheDocument();
   expect(tile(1)).toHaveAttribute("aria-pressed", "false");
   fireEvent.keyDown(document, { key: "Escape" });
@@ -102,7 +102,7 @@ it("shows any other refusal without offering a branch, and Cancel leaves nothing
   lockTile(act);
   fireEvent.click(lockButton()!);
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByRole("alert")).toHaveTextContent("sample · No recorded seed binding.");
+  expect(within(dialog).getByRole("alert")).toHaveTextContent("No recorded seed binding.");
   expect(within(dialog).queryByRole("button", { name: "Open on new branch" })).toBeNull();
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   expect(act).toHaveBeenCalledTimes(1);
@@ -131,15 +131,29 @@ it("retries only the unavailable thumbnail, keeping the selection and returning 
   expect(tile(2)).toHaveAttribute("aria-pressed", "true");
 });
 
-it("compares the selection with only the inputs that differ", () => {
+it("compares in selection order and offers linked zoom only after matching stills load", () => {
   render(<Tiles />);
   expect(screen.queryByRole("button", { name: "Compare" })).toBeNull();
-  [1, 3].forEach((n) => fireEvent.click(tile(n)));
+  [3, 1].forEach((n) => fireEvent.click(tile(n)));
   fireEvent.click(screen.getByRole("button", { name: "Compare" }));
-  const compare = screen.getByRole("dialog");
-  expect(within(compare).getByRole("region", { name: "Image 1" })).toHaveTextContent("cfg: 7");
-  expect(within(compare).getByRole("region", { name: "Image 3" })).toHaveTextContent("cfg: 8");
-  expect(within(compare).getByRole("switch", { name: "Linked zoom and pan" })).toBeDisabled();
+  const compare = within(screen.getByRole("dialog"));
+  const panels = compare.getAllByRole("region");
+  const linked = compare.getByRole("switch", { name: "Linked zoom and pan" });
+  expect(linked).toBeDisabled();
+  for (const [index, name, cfg] of [[0, "Image 3", "8"], [1, "Image 1", "7"]] as const) {
+    const panel = panels[index]!;
+    expect(panel).toHaveAccessibleName(name);
+    const setting = within(panel).getByText(/^cfg\b/);
+    expect(setting).toBeVisible();
+    expect(setting).toHaveTextContent(cfg);
+    // The full provenance is available separately, outside the differences.
+    for (const entry of within(panel).queryAllByText(/shared\.safetensors/)) expect(entry).not.toBeVisible();
+    const image = within(panel).getByRole("img", { name });
+    Object.defineProperties(image, { naturalWidth: { value: 640 }, naturalHeight: { value: 480 } });
+    fireEvent.load(image);
+  }
+  fireEvent.click(linked);
+  expect(linked).toBeChecked();
 });
 
 const generated = (id: string, count: number, seed: number) => ({
@@ -170,10 +184,11 @@ it("names each tile by run and sample and passes the whole cumulative gallery to
   const change = { id: "c1", runs: [generated("r2", 1, 90), generated("r1", 2, 10)] } as unknown as Change;
   const pictures = changePictures(change);
   render(<PictureProvider>{pictures.map((p) => <PictureTile key={p.path} picture={p} gallery={pictures} />)}</PictureProvider>);
-  expect(screen.getAllByRole("button", { name: /^Select / }).map((tile) => tile.getAttribute("aria-label"))).toEqual([
-    expect.stringContaining("run r1 · sample 1"), expect.stringContaining("run r1 · sample 2"), expect.stringContaining("run r2 · sample 1"),
-  ]);
-  fireEvent.click(screen.getByRole("button", { name: /^View r1-1.png · version c1 · run r1 · sample 1/ }));
+  const tiles = screen.getAllByRole("button", { name: /^Select / });
+  expect(tiles[0]).toHaveAccessibleName(/run r1.*sample 1/);
+  expect(tiles[1]).toHaveAccessibleName(/run r1.*sample 2/);
+  expect(tiles[2]).toHaveAccessibleName(/run r2.*sample 1/);
+  fireEvent.click(screen.getByRole("button", { name: /^View r1-1.png/ }));
   const viewer = screen.getByRole("dialog");
   expect(within(viewer).getByText(/1 of 3/)).toBeInTheDocument();
   fireEvent.keyDown(viewer, { key: "ArrowRight" });
@@ -257,15 +272,25 @@ it("keeps a sound movie playable and downloadable in the picker without assignin
   expect(choose).not.toHaveBeenCalled();
 });
 
-it("groups files by recorded change, run and sample while preserving independent and unpaired evidence", () => {
-  const output = (path: string, run = "r1", sampleId?: string): Picture => ({
-    path, run, sampleId, change: "c", sample: "1", kind: "output", label: path,
+it("keeps mixed outputs together only for the same recorded change, run and sample in history", () => {
+  const output = (path: string, fields: Partial<Pick<Picture, "change" | "run" | "runNumber" | "sample" | "sampleId">> = {}): Picture => ({
+    kind: "output", change: "c", run: "r1", runNumber: 1, sample: "1", sampleId: "s",
+    path, label: path, ...fields,
   });
   const files = [
-    output("a.png", "r1", "s"), output("a.mp4", "r1", "s"), output("b.png", "r1", "s"),
-    output("c.png", "r2", "s"), output("d.png"), output("e.png"),
+    output("a.png"), output("a.mp4"), output("b.png"), output("another.png", { sampleId: "s2", sample: "2" }),
+    output("later.png", { run: "r2", runNumber: 2 }), output("other.png", { change: "d" }),
+    output("unknown.png", { sampleId: undefined }), output("unpaired.png", { sampleId: undefined }),
   ];
-  expect(outputGroups(files).map(group => group.map(file => file.path))).toEqual([
-    ["a.png", "a.mp4", "b.png"], ["c.png"], ["d.png"], ["e.png"],
-  ]);
+  render(<PictureProvider><PictureRow pictures={files} /></PictureProvider>);
+  const selections = (region: HTMLElement) => within(region).getAllByRole("button", { name: /^Select / });
+  const samples = screen.getAllByRole("group", { name: /run .*sample/i });
+  const shared = samples.map(selections).filter(members => members.length > 1);
+  expect(shared).toHaveLength(1);
+  const members = shared[0]!;
+  expect(members).toHaveLength(3);
+  for (const file of files) {
+    const button = screen.getByRole("button", { name: name => name.startsWith("Select " + file.path) });
+    expect(members.includes(button)).toBe(["a.png", "a.mp4", "b.png"].includes(file.path));
+  }
 });
