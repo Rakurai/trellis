@@ -256,11 +256,61 @@ it("keeps additional samples available when one comfy-opt source can vary", () =
   expect(screen.getByLabelText("Execute count")).toBeEnabled();
 });
 
-it("shows recorded movie duration in expanded history without opening the viewer", () => {
+it.each([1, 12, undefined])("reports a one-frame movie only for a verified count of one (%s)", frame_count => {
   const clip = run("r1", 1);
   const output = { id:"o1", sample:"r1s1", present:true, path:"clip.mp4", media_type:"video/mp4",
-    media:{kind:"video",media_type:"video/mp4", duration_seconds:2.75, has_audio:true} };
+    media:{kind:"video",media_type:"video/mp4", duration_seconds:2.75, frame_count} };
   render(view(tab, {...change, runs:[{...clip, outputs:[output]}]}));
   if (!shown()) detail();
-  expect(screen.getByText(/2\.75 s.*Sound/)).toBeVisible();
+  const caption = screen.getByText(/2\.75/);
+  if (frame_count === 1) expect(caption).toHaveTextContent(/1 frame/i);
+  else expect(caption).not.toHaveTextContent(/1 frame/i);
+});
+
+it.each([
+  ["none", /no edits/i],
+  ["submitted", /unconfirmed/i],
+  ["rejected", /rejected/i],
+  ["applied", /applied/i],
+] as const)("reports the latest batch disposition (%s) independently of the retained workflow", (batch, stage) => {
+  render(view(tab, { ...change, outcome: "failed", builder_batch: batch }));
+  expect(screen.getByText(stage)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Fix this" })).toBeEnabled();
+});
+
+it("distinguishes a construction render failure and retains the actual node and shape in the diagnosis", () => {
+  const diagnostics = [
+    {category:"dependency" as const, message:"Optional output unavailable"},
+    {category:"candidate" as const, message:"Expected 48 channels, got 16", subject:"s1",
+    details: { node:"7", class_type:"VideoLatent" } }];
+  render(view(tab, { ...change, outcome:"failed", builder_batch:"applied", diagnostics:[{category:"dependency",message:"Earlier loader unavailable"},{run:"r1"}],
+    runs: [{ ...run("r1", 1, "failed"), origin:"construction", diagnostics }] }));
+  const cause = screen.getByText(/48 channels/);
+  expect(cause).toHaveTextContent("VideoLatent");
+  expect(cause).toHaveTextContent(/node 7/);
+  expect(screen.getAllByText(/(?:execution|render).*fail/i).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/build.*fail/i)).toBeNull();
+  detail();
+  expect(screen.getByText(/Earlier loader unavailable/)).toBeVisible();
+});
+
+it("keeps a workflow with disconnected sources usable and shows its warning", () => {
+  const warning = "Disconnected loader 4";
+  render(view(tab, { ...change, warnings: [warning] }));
+  expect(screen.getByText(warning)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Actions for New light" }));
+  expect(screen.getByRole("menuitem", { name: "Generate samples" })).toBeEnabled();
+});
+
+it("offers Retry at the tip and allows a retained workflow to be revised from an earlier card", () => {
+  const act = vi.fn(async () => {});
+  const failed: Change = { ...change, outcome: "failed", builder_batch: "rejected" };
+  const { unmount } = render(<EvidenceCard state={state} tab={tab} change={failed} busy={false} saveDraft={vi.fn()} act={act} />);
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(act).toHaveBeenLastCalledWith("draft", { tab: "a", kind: "retry", change: "C" });
+  unmount();
+  render(<EvidenceCard state={state} tab={{ ...tab, tip: "Z" }} change={failed} busy={false} saveDraft={vi.fn()} act={act} />);
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Fix this" }));
+  expect(act).toHaveBeenLastCalledWith("draft", { tab: "a", kind: "fix", change: "C" });
 });

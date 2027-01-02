@@ -75,12 +75,29 @@ export function Usage({ items }: { items: Schema["Usage"][] | undefined }) {
 const label = { ...sectionLabel, mb: 0.5 } as const;
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
 
+export function diagnosticMessage(item: Json) {
+  // Loam may attribute the diagnostic to a sample. The adapter retains the node in details.
+  const details = item.details;
+  const node = details && typeof details === "object" && "node" in details ? details.node : null;
+  const kind = details && typeof details === "object" && "class_type" in details ? details.class_type : null;
+  const where = typeof node === "string" || typeof node === "number"
+    ? [typeof kind === "string" ? kind : null, `node ${node}`].filter(Boolean).join(" ")
+    : item.subject;
+  return where ? `${where} · ${item.message}` : String(item.message ?? "");
+}
+
 export function failureEvidence(change: Change) {
   const diagnostics = (change.diagnostics ?? []).flatMap((item) =>
     "run" in item ? change.runs.find((run) => run.id === item.run)?.diagnostics ?? [item] : [item],
   );
-  const cause = diagnostics.find((item): item is Schema["Diagnostic"] => "message" in item && !!item.message);
-  return { diagnostics, cause };
+  const failedRun = change.outcome === "failed" && change.runs.find(run =>
+    run.origin === "construction" && run.outcome === "failed" &&
+    change.diagnostics?.some(item => "run" in item && item.run === run.id));
+  // Earlier attempts can leave dependency messages ahead of the terminal render.
+  const messages = (failedRun ? failedRun.diagnostics ?? [] : diagnostics)
+    .filter((item): item is Schema["Diagnostic"] => "message" in item && !!item.message);
+  const cause = messages.findLast(item => item.category === "candidate") ?? messages.at(-1);
+  return { diagnostics, cause, renderFailure: !!failedRun };
 }
 
 export function Diagnostics({ items, subject }: { items: Json[] | undefined; subject?: string }) {
@@ -90,8 +107,7 @@ export function Diagnostics({ items, subject }: { items: Json[] | undefined; sub
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
       {shown.map((item, position) => (
         <Typography key={position} sx={{ ...line, color: "error.main" }}>
-          {item.run ? `Cause recorded on run ${item.run}` : `${item.category ?? "other"}: ${item.message ?? ""}`}
-          {item.subject && subject === undefined ? ` (${item.subject})` : ""}
+          {item.run ? `Cause recorded on run ${item.run}` : `${item.category ?? "other"}: ${diagnosticMessage(item)}`}
         </Typography>
       ))}
     </Box>
