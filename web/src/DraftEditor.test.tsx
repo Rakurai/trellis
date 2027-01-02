@@ -57,7 +57,7 @@ const setup = (
       revision: Number(saved.revision) + 1,
     }),
   ),
-  options: { failed?: string[]; picture?: Picture; state?: StudioState; register?: (settle: (() => Promise<boolean>) | null) => void } = {},
+  options: { failed?: string[]; failedOverrides?: string[]; picture?: Picture; state?: StudioState; register?: (settle: (() => Promise<boolean>) | null) => void } = {},
 ) => {
   const act = vi.fn(async () => {});
   const client = new QueryClient();
@@ -73,7 +73,7 @@ const setup = (
         act={act}
         busy={false}
         saveDraft={saveDraft}
-        tab={{ ...tabOf(next), failed_inputs: options.failed }}
+        tab={{ ...tabOf(next), failed_inputs: options.failed, failed_overrides: options.failedOverrides }}
         register={options.register}
       />
       </PictureProvider>
@@ -918,4 +918,14 @@ it("clears a failed replacement when the operator explicitly reselects the same 
   fireEvent.click(screen.getByRole("option",{name:"Sky"}));
   await tick();
   expect(act).toHaveBeenCalledExactlyOnceWith("input_notice",{tab:"t1",draft_id:"d1",revision:1,name:"sky",override:false,failed:false});
+});
+
+it("reconfirms an override through the build picker even if its path is unchanged", async () => {
+  const draft = { ...pairDraft(), execution: { inputs: { portrait: KEPT }, count: 2, scoring: "none" } };
+  const { act } = setup(draft, undefined, { state: inUse, failedOverrides: ["portrait"] });
+  reuseBuildSource();
+  await tick();
+  expect(act).toHaveBeenCalledWith("input_notice", expect.objectContaining({
+    tab: "t1", name: "portrait", override: true, failed: false,
+  }));
 });

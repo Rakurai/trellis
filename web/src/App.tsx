@@ -60,7 +60,9 @@ export function App() {
     client.setQueryData<StudioState>(key,state=>{
       if(!state||state.project?.path!==path||state.project?.activity_scope!==scope)return state;
       return {...state,tabs:state.tabs.map(t=>t.id===tab&&t.draft?.draft_id===draft.draft_id&&t.draft.revision===draft.revision?
-        {...t,draft:{...draft,revision}}:t)};
+        {...t,draft:{...draft,revision},
+          failed_inputs:result.failed_inputs ?? t.failed_inputs,
+          failed_overrides:result.failed_overrides ?? t.failed_overrides}:t)};
     });
     return {draft_id:result.draft_id,revision};
   },[client,path,scope,save]);

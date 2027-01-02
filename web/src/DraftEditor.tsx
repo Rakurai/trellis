@@ -429,24 +429,24 @@ function Editor({
     const field = `${override ? "execution." : ""}inputs.${name}`;
     setErrors((held) => held.filter((each) => each.field !== field && !each.field.startsWith(`${field}.`)));
     const inputs = withPaths(current ?? {}, name, path ? [path] : []);
-    // Reconfirming the same file has no binding change for the service to observe.
+    if (!override) {
+      // Move an unused attachment, but leave other declared bindings intact.
+      const loose = Object.keys(inputs).filter((key) =>
+        !slotNames.includes(key) && !Array.isArray(inputs[key]) && refPaths(inputs[key])[0] === path,
+      );
+      const moved = from ?? (loose.length === 1 && path ? loose[0] : undefined);
+      if (moved && !slotNames.includes(moved)) delete inputs[moved];
+    }
+    if (stable(current ?? {}) !== stable(inputs)) {
+      if (override) setExecution({ inputs });
+      else update({ inputs });
+    }
+    // A save only clears notices for bindings whose value changed.
     const notices = override ? tab.failed_overrides : tab.failed_inputs;
-    if (!from && stable(current?.[name]) === stable(inputs[name]) &&
+    if (stable(current?.[name]) === stable(inputs[name]) &&
         (notices?.includes(name) || assignmentErrors.some(error => error.field === field))) {
       void inputNotice(override, name, false);
-      return;
     }
-    if (override) {
-      setExecution({ inputs });
-      return;
-    }
-    // Reuse an unrelated attachment under the binding name without duplicating it.
-    const loose = Object.keys(inputs).filter((key) =>
-      !slotNames.includes(key) && !Array.isArray(inputs[key]) && refPaths(inputs[key])[0] === path,
-    );
-    const moved = from ?? (loose.length === 1 && path ? loose[0] : undefined);
-    if (moved && !slotNames.includes(moved)) delete inputs[moved];
-    update({ inputs });
   };
   const warnings = (review?.warnings ?? []).filter((warning) =>
     !issues.some((issue) => issue.field.startsWith("inputs.") && issue.message === warning),

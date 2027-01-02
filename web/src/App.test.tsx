@@ -13,6 +13,8 @@ vi.mock("./Workspace",()=>({
       <button disabled={busy} onClick={()=>draft&&act("submit",{tab:tab.id,draft})}>{draft?"Approve":"Accepted"}</button>
       <button onClick={()=>draft&&saveDraft(tab.id,draft)}>Save</button>
       <button onClick={()=>act("stop",{id:"job"})}>Stop</button>
+      {tab.failed_inputs?.map(name => <span key={name}>Build {name}</span>)}
+      {tab.failed_overrides?.map(name => <span key={name}>Override {name}</span>)}
       <output>{tab.pending ?? JSON.stringify(draft?.source)}</output>
     </>;
   }
@@ -120,4 +122,21 @@ it("approves the exact large integer after a workflow refresh", async () => {
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(value));
   fireEvent.click(screen.getByText("Approve"));
   await waitFor(() => expect(submitted).toMatch(/"value"\s*:\s*9007199254740995\b/));
+});
+
+it("shows only outstanding assignment failures as soon as a save is acknowledged", async () => {
+  const initial = state("a");
+  const tab = { ...initial.tabs[0], failed_inputs: ["film", "sky"], failed_overrides: ["sky"] };
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(reply({ ...initial, tabs: [tab] }))
+    .mockResolvedValueOnce(reply({
+      action: "save", draft_id: "d", revision: 2, failed_inputs: ["sky"], failed_overrides: [],
+    })));
+  open();
+  expect(await screen.findByText("Build film")).toBeInTheDocument();
+  expect(screen.getByText("Override sky")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(screen.queryByText("Build film")).toBeNull());
+  expect(screen.queryByText("Override sky")).toBeNull();
+  expect(screen.getByText("Build sky")).toBeInTheDocument();
 });
