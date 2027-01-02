@@ -13,6 +13,8 @@ it("names a metric by its question and reduction with the identifier last", () =
   expect(metricLabel(rubric, "warmth")).toBe("Median of Sky is warm (warmth)");
   expect(metricLabel(rubric, "hot")).toBe("Fraction where Sky is warm ≥ 3 (hot)");
   expect(metricLabel(rubric, "gone")).toBe("gone");
+  const bare = { ...rubric, summaries: [{ id: "share", question: "q1", operation: "fraction" }] };
+  expect(metricLabel(bare, "share")).toBe("Fraction where Sky is warm (share)");
 });
 
 it("labels a condition with its comparator, threshold and baseline comparison", () => {

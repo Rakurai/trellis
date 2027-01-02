@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AddEvaluations } from "./AddEvaluations";
 import type { Change, Schema, StudioState, Tab } from "./studio";
 
@@ -40,10 +40,10 @@ const withEvaluation = (evaluation: Partial<Schema["Evaluation"]>): Change => ({
 const state = { project: { path: "/p" }, description: {}, changes: [] } as unknown as StudioState;
 const tab = { id: "a", title: "Morning", tip: "C" } as unknown as Tab;
 
-const view = (change: Change, act = vi.fn().mockResolvedValue(undefined), current = tab, idle = true) => {
+const view = (change: Change, act = vi.fn().mockResolvedValue(undefined), current = tab, idle = true, project = state) => {
   render(
     <AddEvaluations
-      state={state}
+      state={project}
       act={act}
       busy={false}
       saveDraft={vi.fn()}
@@ -125,4 +125,25 @@ it("restores ordinary rendering from an interrupted run", () => {
 it("offers no discard while the pending run is not confirmed interrupted", () => {
   view(withRun(false));
   expect(screen.queryByRole("button", { name: "Discard evaluation request" })).toBeNull();
+});
+
+it("waits for startup and submits one draw for a fixed workflow while retained evaluation stays available", () => {
+  const change = {
+    ...withEvaluation({ subjects: [], pending: { count: 3, rubric: proposed } }),
+    adapter: { name: "comfy-opt", revision: "1" },
+    effective_controls: { randomness: [] },
+  };
+  const starting: StudioState = { ...state, comfyui: { status: "starting", message: null, url: "" } };
+  const requests = vi.fn().mockResolvedValue(undefined);
+  view(change, requests, tab, true, starting);
+  fireEvent.click(screen.getByRole("button", { name: "Retry first execution" }));
+  expect(requests).not.toHaveBeenCalled();
+  cleanup();
+  view(withEvaluation({ subjects, pending: { count: 3, rubric: proposed } }), requests, tab, true, starting);
+  fireEvent.click(screen.getByRole("button", { name: "Evaluate additions" }));
+  expect(requests).toHaveBeenCalledWith("add_evaluations", { tab: "a", change: "C", rubric: proposed, subjects });
+  cleanup();
+  const ready = view(change);
+  fireEvent.click(screen.getByRole("button", { name: "Retry first execution" }));
+  expect(ready).toHaveBeenCalledWith("add_evaluations", expect.objectContaining({ count: 1, subjects: [] }));
 });

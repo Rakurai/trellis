@@ -157,7 +157,7 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
   };
 
   return (
-    <Box sx={{
+    <Box onFocus={(e) => e.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })} sx={{
       position: "relative", width: compact ? 80 : "clamp(140px, 19vh, 225px)", maxWidth: "100%",
       borderRadius: 1, overflow: "hidden", outline: on ? "2px solid" : undefined,
       outlineColor: "primary.main", outlineOffset: -2,
@@ -168,7 +168,7 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
       <ButtonBase ref={select} aria-label={`Select ${identity}`} aria-pressed={on} aria-keyshortcuts="P" aria-describedby={anchor ? "picture-preview" : undefined}
         onClick={() => toggle(picture)} onKeyDown={onKeyDown}
         onFocus={e=>{if(e.currentTarget.matches(":focus-visible")) hover(e.currentTarget)}} onMouseEnter={(e) => hover(e.currentTarget)} onMouseLeave={stop} onBlur={stop}
-        sx={{ position: "relative", display: "block", width: "100%", "&:focus-visible": { outline: "2px solid", outlineColor: "common.white", outlineOffset: -5 } }}>
+        sx={{ position: "relative", display: "block", width: "100%", "&:focus-visible": { outline: "3px dashed", outlineColor: "common.white", outlineOffset: -5, boxShadow: "inset 0 0 0 5px rgba(0,0,0,.6)" } }}>
         <Thumb key={tries} picture={picture} height={height} missing={missing} onMissing={() => setMissingPath(picture.path)} />
         {on && (
           <Box sx={{ position: "absolute", top: 4, left: 4, display: "flex", alignItems: "center", gap: 0.25, px: 0.5, borderRadius: 1, bgcolor: "primary.main", color: "primary.contrastText", typography: "caption", fontWeight: 700 }}>
@@ -178,9 +178,9 @@ export function PictureTile({ picture, gallery, compact = false }: { picture: Pi
       </ButtonBase>
       {picture.kind === "reference" && !on && <Typography variant="caption" sx={{ position: "absolute", top: 0, left: 0, px: 0.5, bgcolor: "background.paper", pointerEvents: "none" }}>Reference</Typography>}
       <Box className="picture-actions" sx={{ position: "absolute", bottom: 2, right: 2, display: "flex", borderRadius: 1, bgcolor: "rgba(0,0,0,.7)" }}>
-        {missing && <IconButton size="small" sx={{ p: 0.25 }} aria-label={`Retry loading ${identity}`} onClick={retry}><Refresh fontSize="small" /></IconButton>}
-        {lockable(picture) && <IconButton size="small" sx={{ p: 0.25 }} aria-label={`Lock settings of ${identity}`} onClick={() => lock(picture)}><LockOutlined fontSize="small" /></IconButton>}
-        <IconButton size="small" sx={{ p: 0.25 }} aria-label={`View ${identity}`} onClick={() => view(picture, gallery)}><VisibilityOutlined fontSize="small" /></IconButton>
+        {missing && <IconButton size="small" sx={{ p: 0.25 }} aria-label={`Retry loading ${identity}`} title="Retry loading" onClick={retry}><Refresh fontSize="small" /></IconButton>}
+        {lockable(picture) && <IconButton size="small" sx={{ p: 0.25 }} aria-label={`Lock settings of ${identity}`} title="Lock sample settings" onClick={() => lock(picture)}><LockOutlined fontSize="small" /></IconButton>}
+        <IconButton size="small" sx={{ p: 0.25 }} aria-label={`View ${identity}`} title="View" onClick={() => view(picture, gallery)}><VisibilityOutlined fontSize="small" /></IconButton>
       </Box>
       <Popper open={anchor !== null} anchorEl={anchor?.parentElement} placement="top" modifiers={[{name:"offset",options:{offset:[0,6]}},{name:"flip",options:{fallbackPlacements:["left","right","bottom"]}},{name:"preventOverflow",options:{padding:6}}]} id="picture-preview" role="tooltip" sx={{ zIndex: "tooltip", pointerEvents: "none" }}>
         <Box sx={{ p: 0.5, bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: 1, boxShadow: 6, maxWidth:"min(360px,90vw)" }}>
@@ -203,7 +203,8 @@ function DrawerItem({ picture, order, state }: { picture: Picture; order: number
   const viewButton = useRef<HTMLButtonElement>(null);
   const retry = () => { setMissingPath(null); setTries((n) => n + 1); viewButton.current?.focus(); };
   return (
-    <Box component="li" sx={{ display: "flex", alignItems: "center", flexShrink: 0, listStyle: "none", border: 1, borderColor: "divider", borderRadius: 1, overflow: "hidden" }}>
+    <Box component="li" onFocus={(e) => e.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })}
+      sx={{ display: "flex", alignItems: "center", flexShrink: 0, listStyle: "none", border: 1, borderColor: "divider", borderRadius: 1, overflow: "hidden" }}>
       <Box sx={{ position:"relative", width:76 }}>
         <Thumb key={tries} picture={picture} height={60} missing={missingPath === picture.path} onMissing={() => setMissingPath(picture.path)} />
         <Box sx={{ position: "absolute", top: 2, left: 2, px: 0.5, borderRadius: 1, bgcolor: "primary.main", color: "primary.contrastText", typography: "caption", fontWeight: 700 }} aria-label={`Selection ${order}`}>{order}</Box>
@@ -214,8 +215,8 @@ function DrawerItem({ picture, order, state }: { picture: Picture; order: number
       </Box>
       <Box sx={{ display: "flex", flexDirection: "column" }}>
         {missingPath === picture.path && <IconButton size="small" aria-label={`Retry loading ${identity}`} onClick={retry}><Refresh fontSize="small" /></IconButton>}
-        <IconButton ref={viewButton} size="small" aria-label={`View selected ${identity}`} onClick={open}><VisibilityOutlined fontSize="small" /></IconButton>
-        <IconButton size="small" aria-label={`Remove ${identity} from selection`} onClick={() => remove(picture.path)}><Close fontSize="small" /></IconButton>
+        <IconButton ref={viewButton} size="small" aria-label={`View selected ${identity}`} title="View" onClick={open}><VisibilityOutlined fontSize="small" /></IconButton>
+        <IconButton size="small" aria-label={`Remove ${identity} from selection`} title="Remove from selection" onClick={() => remove(picture.path)}><Close fontSize="small" /></IconButton>
       </Box>
     </Box>
   );
@@ -226,17 +227,22 @@ export function PictureDrawer({state}: {state?: StudioState}) {
   const {download: fileUrl} = useMediaUrls();
   const { selected, notice, clear, compare } = usePictures();
   if (selected.length === 0) return null;
+  const drafting = !!(state?.tabs.find((t) => t.id === state.active) ?? state?.tabs[0])?.draft;
   return (
-    <Box component="section" aria-label="Selected pictures" sx={{ display: "flex", alignItems: "center", gap: 1, minHeight: 72, px: 1, py: "6px", flexDirection: { xs: "column", sm:"row" }, borderTop: 1, borderColor: "divider", bgcolor: "background.paper" }}>
+    <Box component="section" aria-label="Selected pictures" sx={{ display: "flex", alignItems: "center", gap: 1, minHeight: 72, maxHeight: "40vh", overflowY: "auto", px: 1, py: "6px", flexDirection: { xs: "column", sm:"row" }, borderTop: 1, borderColor: "divider", bgcolor: "background.paper" }}>
       <Box component="ol" sx={{ display: "flex", gap: 1, m: 0, p: 0, width:"100%", flex:{xs:"none", sm:1}, minWidth: 0, overflowX: "auto" }}>
         {selected.map((p, i) => <DrawerItem key={p.path} picture={p} order={i + 1} state={state} />)}
       </Box>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", justifyContent: "flex-end" }}>
-        <Typography sx={quiet}>{selected.length} of {SELECTION_LIMIT} selected</Typography>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0, maxWidth: { sm: "58%", lg: 460 } }}>
+        <Typography sx={{ ...quiet, flexShrink: 0, display: { xs: "none", lg: "block" } }}>{selected.length} of {SELECTION_LIMIT} selected</Typography>
+        <Typography sx={{ ...quiet, display: { lg: "none" } }}>{selected.length}/{SELECTION_LIMIT}</Typography>
         {notice && <Typography role="status" sx={{ typography: "caption", color: "warning.main" }}>{notice}</Typography>}
-        <Button variant="contained" disabled={selected.length < 2} onClick={compare}>Compare</Button>
+        <Button variant={drafting ? "outlined" : "contained"} disabled={selected.length < 2} onClick={compare}>Compare</Button>
         <Button onClick={() => saveOriginals(selected, fileUrl)}>Save originals</Button>
-        <Button onClick={clear}>Clear</Button>
+        <Button onClick={clear} aria-describedby="clear-tray-scope">Clear tray</Button>
+        <Typography id="clear-tray-scope" sx={{ ...quiet, flexBasis: "100%", textAlign: "right" }}>
+          Clears tray links in Chat. Direct attachments, restored messages and workflow inputs stay.
+        </Typography>
       </Box>
     </Box>
   );

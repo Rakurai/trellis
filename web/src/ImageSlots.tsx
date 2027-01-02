@@ -34,12 +34,23 @@ export function mediaSlots(review: Schema["Review"] | null): Slot[] {
   return [...slots.values()];
 }
 
+export function expectedOutputs(review: Schema["Review"] | null, inherited: boolean) {
+  const kinds = new Set(review?.controls?.savers?.map((saver) => saver.kind));
+  if (!kinds.size) return "To be determined";
+  const outputs = [kinds.has("image") && "Still", kinds.has("video") && "Video"].filter(Boolean).join(" + ");
+  return inherited ? `Basis · ${outputs} (may change)` : outputs;
+}
+
 /** The outputs the workflow must deliver, as its adapter declares them. */
-export function MediaSavers({ review }: { review: Schema["Review"] | null }) {
+export function MediaSavers({ review, inherited }: { review: Schema["Review"] | null; inherited?: boolean }) {
   const savers = review?.controls?.savers ?? [];
   if (savers.length === 0) return null;
   return (
-    <Section title="Expected saves" note="Every listed saver must deliver a fresh result for a sample to complete.">
+    <Section
+      title={inherited ? "Basis saves" : "Expected saves"}
+      note={inherited ? "The instruction may change these requirements." :
+        "Every listed saver must deliver a fresh result for a sample to complete."}
+    >
       {savers.map(({ node, kind, minimum }) => (
         <Typography key={`${node}:${kind}`} sx={mono}>
           {`node ${node} · ${kind === "video" ? "movie" : "image"} · at least ${minimum}`}
@@ -103,8 +114,9 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
     transfer.reset();
     onAssign(name, path, from);
   };
-  const available = Object.keys(inputs).filter((key) =>
-    key !== name && !Array.isArray(inputs[key]) && refPaths(inputs[key])[0]?.trim()
+  const build = override ? captured : { ...captured, ...inputs };
+  const available = Object.keys(build).filter((key) =>
+    key !== name && !Array.isArray(build[key]) && refPaths(build[key])[0]?.trim()
   );
   return (
     <Box
@@ -180,7 +192,7 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
             value=""
             onChange={(event) => {
               const from = event.target.value;
-              const path = refPaths(inputs[from])[0];
+              const path = refPaths(build[from])[0];
               if (path) transfer.mutate({ from, path }, { onSuccess: (file) => onAssign(name, file.path, file.from) });
             }}
           >

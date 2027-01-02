@@ -342,3 +342,14 @@ it("jumps from review to an empty instruction without submitting", () => {
   expect(screen.getByRole("textbox", { name: "Instruction" })).toHaveFocus();
   expect(act).not.toHaveBeenCalled();
 });
+
+it("includes inherited checks in the saved draft and waits for explicit approval", async () => {
+  const { act, saved } = setup(draftOf({source:{kind:"instruction", instruction:"Adjust light"}}));
+  fireEvent.click(screen.getByRole("button", {name:"Include additions"}));
+  await settleTimers();
+  expect(act).not.toHaveBeenCalled();
+  expect(saved.at(-1)?.rubric).toEqual(parentChange().rubric);
+  fireEvent.click(screen.getByRole("button", {name:/Approve/}));
+  await tick();
+  expect(act).toHaveBeenCalledWith("submit", {tab:"t1", draft:expect.objectContaining({rubric:parentChange().rubric})});
+});

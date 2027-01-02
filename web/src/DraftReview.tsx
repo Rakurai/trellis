@@ -3,7 +3,7 @@ import { MediaPreview } from "./MediaView";
 import { useState } from "react";
 import { Alert, Box, Button, Chip, Typography } from "@mui/material";
 import { type FieldError, type Json, type Schema, useFileUrl } from "./studio";
-import { Section, asList, asRecord, str } from "./EditFields";
+import { Section, asList, asRecord, refPaths, str } from "./EditFields";
 import { stable } from "./RunEvidence";
 import { mono, quiet } from "./theme";
 
@@ -103,12 +103,40 @@ export function LockPanel({
   );
 }
 
+/** Use the same capture → construction → execution precedence as the reviewed request. */
+export function renderSources(names: string[], build: Json, overrides: Json) {
+  const bindings = new Set([...names, ...Object.keys(build), ...Object.keys(overrides)]);
+  const paths = new Set([...Object.values(build), ...Object.values(overrides)].flatMap(refPaths));
+  const namesByPath = new Map<string, string>();
+  for (const path of paths) {
+    const label = path.split("/").at(-1) || path;
+    namesByPath.set(label, namesByPath.has(label) ? "" : path);
+  }
+  const short = (value: unknown) =>
+    refPaths(value).filter((path) => path.trim()).map((path) => {
+      const label = path.split("/").at(-1) || path;
+      return namesByPath.get(label) ? label : path;
+    }).join(", ");
+  return [...bindings].map((key) => {
+    const original = short(build[key]);
+    const replacement = short(overrides[key]);
+    if (replacement) {
+      return `Render overrides · ${key}: ${replacement}${original ? " replaces " + original : ""}`;
+    }
+    return `Render input · ${key}: ${original || "to be determined"}`;
+  }).join(" · ");
+}
+
 export type Summary = {
+  branch: string;
+  captured: Json;
+  outputs: string;
+  render: string;
   locked: string;
   inputs: Json;
   overrides: Json;
   controls: Json;
-  basis: string;
+  basis: React.ReactNode;
   source: string;
   changes: string;
   samples: string;
@@ -156,15 +184,20 @@ export function ApprovalReview({
   canApprove: boolean;
   children: React.ReactNode;
 }) {
-  const rows: [string, string][] = [
+  const rows: [string, React.ReactNode][] = [
+    ["Branch", summary.branch],
     ["Basis", summary.basis],
     ["Source", summary.source],
     ["Changes", summary.changes],
     ["Sample lock", summary.locked],
+    ["Captured defaults", Object.keys(summary.captured).length ? inputNames(summary.captured) : ""],
     ["Build inputs", Object.keys(summary.inputs).length ? inputNames(summary.inputs) : ""],
     ["Render overrides", Object.keys(summary.overrides).length ? inputNames(summary.overrides) : ""],
+    ["Render sources", summary.render],
+    ["Frozen", asList(summary.controls.frozen).join(", ")],
     ["Seeds", asList(summary.controls.randomness).length ? seeds(summary.controls) : ""],
     ["Samples", summary.samples],
+    ["Expected outputs per sample", summary.outputs],
     ["Scoring", summary.scoring],
   ];
   const [open, setOpen] = useState(false);

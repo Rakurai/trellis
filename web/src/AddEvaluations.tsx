@@ -4,6 +4,7 @@ import { summaryRows } from "./RunEvidence";
 import { RubricEditor } from "./RubricEditor";
 import { fieldsOf, type Change, type Schema, type StudioProps, type Tab } from "./studio";
 import { quiet } from "./theme";
+import { renderBlock, singleRender } from "./draws";
 
 type Rubric = Schema["DraftRubric"];
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
@@ -99,7 +100,9 @@ export function AddEvaluations({ state, act, busy, change, tab, parent, idle, br
   const unrendered = subjects.length === 0;
   const applicable = subjects.filter((subject) => added.questions.some((q) => q.scope === subject.kind));
   const noTarget = !unrendered && added.questions.some((q) => !applicable.some((s) => s.kind === q.scope));
-  const parsed = Number(count);
+  const single = unrendered && singleRender(change);
+  const blocked = unrendered && renderBlock(state);
+  const parsed = single ? 1 : Number(count);
   const validCount = !unrendered || (Number.isInteger(parsed) && parsed > 0);
   const nothing = added.questions.length + added.summaries.length === 0;
   const warned = Boolean(evaluation.warning);
@@ -134,7 +137,7 @@ export function AddEvaluations({ state, act, busy, change, tab, parent, idle, br
 
   return (
     <Box component="section" aria-label="Add evaluations" sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-      {pending && (
+      {pending && unrendered && (
         <Alert severity="warning">
           The first execution produced no evaluation. Retry it, adjust the count or correct the additions.
         </Alert>
@@ -185,7 +188,8 @@ export function AddEvaluations({ state, act, busy, change, tab, parent, idle, br
             size="small"
             type="number"
             label="Samples to render"
-            value={count}
+            value={single ? "1" : count}
+            disabled={single}
             error={!validCount}
             onChange={(event) => setCount(event.target.value)}
             slotProps={{ htmlInput: { min: 1, step: 1 } }}
@@ -195,11 +199,13 @@ export function AddEvaluations({ state, act, busy, change, tab, parent, idle, br
         <Button
           variant="contained"
           size="small"
-          disabled={busy || accepted || warned || nothing || !validCount || noTarget}
+          disabled={!!blocked || busy || accepted || warned || nothing || !validCount || noTarget}
           onClick={() => void submit()}
         >
-          {pending ? "Retry first execution" : unrendered ? "Execute with additions" : "Evaluate additions"}
+          {!unrendered ? "Evaluate additions" : pending ? "Retry first execution" : "Execute with additions"}
         </Button>
+        {blocked && <Typography role="status">{blocked}</Typography>}
+        {single && <Typography sx={quiet}>One sample because this workflow has no varying seeds.</Typography>}
         {noTarget && <Alert severity="warning">No retained subject matches one of these questions.</Alert>}
         {accepted && <Typography>Accepted. Waiting for the updated evidence.</Typography>}
         {nothing && <Typography sx={quiet}>Add a question or summary first.</Typography>}

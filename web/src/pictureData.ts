@@ -35,6 +35,43 @@ export function mediaKind(path: string, mime?: string) {
   return /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(path) ? "image" : "unknown";
 }
 
+const typeLabel = (p: Picture) => ({ image: "Still", video: "Video", unknown: "File" })[mediaKind(p.path, p.media_type ?? p.facts?.media_type)];
+
+/** Type and, for a movie with a recorded length, its duration. Aligns under every tile. */
+export function captionOf(p: Picture): string {
+  const seconds = p.facts?.kind === "video" ? p.facts.duration_seconds : undefined;
+  return [typeLabel(p), typeof seconds === "number" && `${seconds.toFixed(2)} s`].filter(Boolean).join(" · ");
+}
+
+/**
+ * A short line for comparison and history: run position within its version, sample, type, duration and the seed.
+ * The run label counts runs of one version, so it is never a run identity. Exact identities belong in Details.
+ */
+export function shortLabel(p: Picture): string {
+  const origin = p.kind === "reference" ? "Reference" : p.kind === "preview" ? "Preview" : p.kind === "late" ? "Unrecorded" : undefined;
+  return [
+    origin,
+    p.runNumber !== undefined ? `Run ${p.runNumber}` : p.run && `Run ${p.run}`,
+    p.sample && `Sample ${p.sample}`,
+    captionOf(p),
+    p.seed && `seed ${p.seed}`,
+  ].filter(Boolean).join(" · ");
+}
+
+/** Keep unrelated files independent, including unpaired evidence without a managed sample. */
+export function outputGroups(pictures: Picture[]) {
+  const groups = new Map<string, Picture[]>();
+  for (const picture of pictures) {
+    const key = picture.kind === "output" && picture.sampleId
+      ? JSON.stringify([picture.change, picture.run, picture.sampleId])
+      : sourceKey(picture);
+    const group = groups.get(key);
+    if (group) group.push(picture);
+    else groups.set(key, [picture]);
+  }
+  return [...groups.values()];
+}
+
 /**
  * One change's cumulative gallery: a reference first, then every run's files oldest run first, so more samples
  * extend the gallery and never replace it. Runs arrive newest first; run numbers count from the earliest.

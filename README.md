@@ -65,7 +65,10 @@ save edits explicitly and disable workflow persistence in the managed ComfyUI se
    before creating it. Studio starts that project's ComfyUI. Only one Studio can hold a given project.
 2. Describe a workflow and choose **Start draft**, ask in Chat or import a workflow. Check the draft's
    title, instruction or exact edits. Adjust files, samples, seeds and evaluation as needed.
-   **Review details** shows the request. Approval submits it.
+   **Review details** shows the branch, basis and exact request. Check the render source for each input.
+   An override replaces the build file for execution only. Clear the override to use the build file again.
+   One sample can produce several files. An instruction may change the outputs declared by its basis.
+   Approval submits the saved request.
 3. Each branch reads from oldest to newest. Use the sidebar to find a change and **New change** to
    continue the branch. Open a card's menu and choose **Branch from here** to work independently.
 4. Click a card to inspect its evidence. **Generate more samples** adds to the same gallery and keeps
@@ -75,7 +78,10 @@ save edits explicitly and disable workflow persistence in the managed ComfyUI se
 6. The project menu offers **Explore** when Optimus is available. Review scope, budget and criteria,
    then approve. Adopt a try or dismiss the search to continue the branch.
 
-The Studio agent can inspect and draft but never submits. Check the branch and basis before sending.
+The Studio agent can inspect and draft but never submits. Check the branch, basis and next message before
+sending. Tray numbers identify the selected files included in that message. Removing one from Chat leaves
+it selected. **Clear tray** removes live selection references while keeping direct attachments, restored
+messages and workflow bindings. The number selected is independent of the sample count.
 If a send fails, recover that message separately from newer typing. Check the conversation before
 resending anything unconfirmed.
 
@@ -86,8 +92,10 @@ You can ask Studio to withdraw one exact edit if the others still apply.
 After the last withdrawal, add an instruction or edit before approving. Studio preserves a title
 you enter yourself.
 
-Use **Retry** to revise a failed construction request against its original parent. To build on a usable
-failed artifact instead, choose **Fix this**. If only execution failed, render the existing workflow.
+Use **Retry** to revise a failed construction request and its overrides against the original parent.
+The failed attempt remains in place until a replacement is accepted. **Fix this** starts from a retained,
+eligible workflow. Describe the correction in the new instruction. If only execution failed, render
+the existing workflow.
 For an unsuccessful first render with added evaluations, retry the request or explicitly discard it to
 return to ordinary rendering. Discard leaves earlier evidence intact.
 

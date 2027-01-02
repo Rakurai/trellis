@@ -2,7 +2,7 @@ import { renderProject as render } from "./renderProject";
 import { beforeEach, expect, it, vi } from "vitest";
 import { act as flush, fireEvent, screen } from "@testing-library/react";
 
-import { Conversation } from "./Conversation";
+import { AttachmentCount, Conversation } from "./Conversation";
 import type { Act, StudioState, Tab } from "./studio";
 
 type Entry = NonNullable<Tab["thread"]>["entries"][number];
@@ -462,4 +462,30 @@ it("does not replay a pending message on a fresh page or enable Send before a ch
   fireEvent.click(screen.getByRole("button", { name: "Keep current" }));
   await send();
   expect(act).toHaveBeenCalledWith("send", expect.objectContaining({ text: "check", basis: null }));
+});
+
+it("counts only the outgoing branch attachments and preserves direct uploads after clearing the tray", async () => {
+  const act = vi.fn(async () => {});
+  drawer.selected = [picture("a"), picture("b"), picture("c")];
+  const composer = () => <>
+    <AttachmentCount project="/a" branch={tab.id} />
+    {view(act)}
+  </>;
+  vi.stubGlobal("fetch", async () => Response.json({ name: "direct.png", id: "direct" }));
+  try {
+    const { container, rerender } = render(composer());
+    fireEvent.click(screen.getByLabelText("Remove b from message"));
+    await flush(async () => fireEvent.change(container.querySelector("input[type=file]")!, {
+      target: { files: [new File(["a"], "direct.png")] },
+    }));
+    expect(screen.getByLabelText(/message attachment/)).toHaveTextContent("3");
+    drawer.selected = [];
+    rerender(composer());
+    expect(screen.getByLabelText(/message attachment/)).toHaveTextContent("1");
+    type("inspect this");
+    await send();
+    expect(act).toHaveBeenCalledWith("send", { tab: tab.id, text: "inspect this", basis: null, pictures: [], attachments: ["direct"] });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

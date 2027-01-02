@@ -3,7 +3,7 @@ import ChevronLeft from "@mui/icons-material/ChevronLeft";
 import ChevronRight from "@mui/icons-material/ChevronRight";
 import { Box, Chip, IconButton, Link, Typography } from "@mui/material";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { sourceKey, changePictures, type Picture } from "./pictureData";
+import { captionOf, outputGroups, sourceKey, changePictures, type Picture } from "./pictureData";
 import { PictureTile } from "./Pictures";
 import { useFileUrl, type Change, type Json,type Schema } from "./studio";
 import { mono, quiet, sectionLabel } from "./theme";
@@ -105,6 +105,14 @@ function FileLink({ path }: {path:string}) {
   </Link>;
 }
 
+/** The type and duration under a tile, on a line of fixed height so captions stay aligned across tiles. */
+function Caption({ picture, detailed }: { picture: Picture; detailed: boolean }) {
+  const details = detailed && picture.facts?.kind === "video" ? mediaDetails(picture.facts) : "";
+  return <Typography variant="caption" noWrap component="div" title={details || undefined} sx={{ minHeight: "1.5em", color: "text.secondary" }}>
+    {captionOf(picture)}{picture.facts?.has_audio != null && (picture.facts.has_audio ? " · Sound" : " · Silent")}
+  </Typography>;
+}
+
 /** One row of picture tiles that scrolls sideways, with buttons for readers who cannot drag or swipe. */
 export function PictureRow({ pictures, label = "Pictures", after, compact = true, others = [], wrap = false }: { pictures: Picture[]; compact?: boolean; label?: string; after?: (picture: Picture) => ReactNode; others?: { path: string; media_type?: string }[]; wrap?: boolean }) {
   const row = useRef<HTMLDivElement>(null);
@@ -125,14 +133,25 @@ export function PictureRow({ pictures, label = "Pictures", after, compact = true
     <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
       {!wrap && more && <IconButton size="small" aria-label={`Scroll ${label.toLowerCase()} left`} onClick={() => scroll(-1)}><ChevronLeft/></IconButton>}
       <Box ref={row} role="group" aria-label={label} tabIndex={0} sx={{ display: "flex", gap: 0.75, alignItems: "center", flexWrap: wrap ? "wrap" : "nowrap", overflowX: wrap ? "visible" : "auto", flex: 1, minWidth: 0, py: compact ? 0 : 0.5 }}>
-        {pictures.map((picture) => (
-          <Box key={sourceKey(picture)} sx={{ flex: "none", textAlign: "center" }}>
-            <PictureTile picture={picture} gallery={pictures} compact={compact} />
-            {!compact && picture.facts?.kind === "video" &&
-              <Typography variant="caption" sx={{display:"block"}}>{mediaDetails(picture.facts)}</Typography>}
-            {after?.(picture)}
-          </Box>
-        ))}
+        {outputGroups(pictures).map((group) => {
+          const first = group[0];
+          if (!first) return null;
+          const grouped = group.length > 1;
+          return (
+            <Box key={sourceKey(first)} role={grouped ? "group" : undefined}
+              aria-label={grouped ? `Run ${first.runNumber} · Sample ${first.sample}` : undefined}
+              sx={{ display: "flex", flex: "none", flexWrap: wrap ? "wrap" : "nowrap", maxWidth: wrap ? "100%" : undefined,
+                gap: 0.5, borderRadius: 1, bgcolor: grouped ? "action.hover" : undefined }}>
+              {group.map((picture) => (
+                <Box key={sourceKey(picture)} sx={{ flex: "none", textAlign: "center" }}>
+                  <PictureTile picture={picture} gallery={pictures} compact={compact} />
+                  <Caption picture={picture} detailed={!compact} />
+                  {after?.(picture)}
+                </Box>
+              ))}
+            </Box>
+          );
+        })}
         {others.map((output) => (
           <Box key={output.path} sx={{ flex: "none" }}>
             <FileLink path={output.path}/>
@@ -151,7 +170,7 @@ function Output({ change, output, run, late }: { change: Change; run: string; la
   if (!picture) return <FileLink path={output.path}/>;
   return <Box>
     <PictureTile picture={picture} gallery={all} compact />
-    {picture.facts?.kind === "video" && <Typography variant="caption">{mediaDetails(picture.facts)}</Typography>}
+    <Caption picture={picture} detailed />
   </Box>;
 }
 
@@ -208,8 +227,8 @@ export function summaryRows(combined: Schema["Combined"][] | undefined) {
       comparison: summary.comparison,
       definition: summary.definition,
       question: entry.question,
-      result: summary.result ?? {value:null,available:0,total:0,missing:0},
-      error: summary.error as string | undefined,
+      result: summary.result ?? {value:null, ...entry.coverage},
+      error: summary.error,
     })),
   );
 }
@@ -222,20 +241,44 @@ export const summaryText = (definition: Schema["Summary"] | undefined, question:
 
 export const coverage = (result: Json) => `${result.available ?? 0} of ${result.total ?? 0} available${result.missing ? ` · ${result.missing} missing` : ""}`;
 
-/** Summary results as lines: the value, how many subjects it covers and the reduction asked for. */
+const answered = (result: Json) => `${result.available ?? 0} of ${result.total ?? 0} answered`;
+
+const head = { ...quiet, textAlign: "left", fontWeight: 600, pr: 1.5, pb: 0.25 } as const;
+const column = { ...line, verticalAlign: "top", pr: 1.5, py: 0.25 } as const;
+
+/**
+ * Summary results as aligned columns: the criterion with its operation, the value, how many subjects answered and how many
+ * are missing. A value that could not be computed keeps its error. No answer is ever shown as zero.
+ */
 export function Summaries({ results }: { results: Schema["Combined"][] | undefined }) {
   const rows = summaryRows(results);
   if (rows.length === 0) return null;
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
-      {rows.map(({ id, definition, question, result, error }) => (
-        <Typography key={id} sx={line}>
-          <b>{result.value === null || result.value === undefined ? "n/a" : `${show(result.value)}${question?.unit ? ` ${question.unit}` : ""}`}</b>
-          <Box component="span" sx={{ color: "text.secondary", ml: 0.75 }}>
-            {`${summaryText(definition, question)} · ${error ? `not computed: ${error}` : coverage(result)}`}
-          </Box>
-        </Typography>
-      ))}
+    <Box component="table" aria-label="Measurements" sx={{ borderCollapse: "collapse", width: "100%" }}>
+      <thead>
+        <tr>
+          <Box component="th" scope="col" sx={head}>Criterion and operation</Box>
+          <Box component="th" scope="col" sx={head}>Result</Box>
+          <Box component="th" scope="col" sx={head}>Answered</Box>
+          <Box component="th" scope="col" sx={head}>Missing</Box>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ id, definition, question, result, error }) => (
+          <tr key={id}>
+            <Box component="td" sx={{ ...column, color: "text.secondary" }}>{summaryText(definition, question)}</Box>
+            {error ? (
+              <Box component="td" colSpan={3} sx={{ ...column, color: "error.main" }}>{`not computed: ${error}`}</Box>
+            ) : (
+              <>
+                <Box component="td" sx={column}><b>{result.value === null || result.value === undefined ? "n/a" : `${show(result.value)}${question?.unit ? ` ${question.unit}` : ""}`}</b></Box>
+                <Box component="td" sx={column}>{answered(result)}</Box>
+                <Box component="td" sx={column}>{result.missing ? `${result.missing} missing` : "none missing"}</Box>
+              </>
+            )}
+          </tr>
+        ))}
+      </tbody>
     </Box>
   );
 }

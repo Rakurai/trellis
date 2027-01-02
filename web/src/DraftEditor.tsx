@@ -37,15 +37,16 @@ import {
   withPaths,
   refPaths,
 } from "./EditFields";
-import { ImageSlots, MediaSavers, mediaSlots } from "./ImageSlots";
+import { expectedOutputs, ImageSlots, MediaSavers, mediaSlots } from "./ImageSlots";
 import { RubricEditor } from "./RubricEditor";
+import { metricLabel } from "./metrics";
 import { changeLabel } from "./TabSidebar";
 import { SeedEditor } from "./SeedEditor";
 import { failureEvidence, stable } from "./RunEvidence";
 import { stringifyExact } from "./numbers";
 import { ScalarEditor } from "./ScalarEditor";
-import { ApprovalReview, LockPanel, inputNames, type Summary } from "./DraftReview";
-import { singleDraw } from "./draws";
+import { ApprovalReview, LockPanel, inputNames, renderSources, type Summary } from "./DraftReview";
+import { renderBlock, singleDraw } from "./draws";
 import { mono, panel, quiet } from "./theme";
 
 export { SAVE_DELAY };
@@ -74,6 +75,10 @@ const SAVE_LABEL: Record<SaveState, string> = {
   unsaved: "Not saved",
 };
 
+function buildInputs(draft: Draft) {
+  return { ...asRecord(draft.review?.inputs), ...draft.inputs };
+}
+
 function RepairContext({ change }: { change: Change }) {
   const source = change.submission.source;
   const edits = asList(source?.edits);
@@ -84,7 +89,8 @@ function RepairContext({ change }: { change: Change }) {
   return (
     <Box sx={{ ...quiet, overflowWrap: "anywhere" }}>
       <Box sx={preview}><strong>Fix this</strong> · {cause?.message || "No cause recorded"}</Box>
-      {intent && intent !== changeLabel(change) && <Box sx={preview}>Intended edit: {intent}</Box>}
+      <Box>Use the retained workflow “{changeLabel(change)}”. Describe how to correct it in the new instruction.</Box>
+      {intent && <Box sx={preview}>Intended edit: {intent}</Box>}
       <Box component="details">
         <Box component="summary" sx={{ cursor: "pointer" }}>Repair details</Box>
         Failed change {change.id}
@@ -151,6 +157,7 @@ function Disclosure({
       >
         {icon}
         {title}
+        {attention && <Typography component="span" color="warning.main">!</Typography>}
         <ExpandMore />
       </Box>
       <Box
@@ -378,24 +385,33 @@ function Editor({
     pendingPolicies.add(path);
     return true;
   });
-  const declaration = review ?? (draft.controls?.slots != null || draft.controls?.savers != null ? { controls: draft.controls } : null);
+  const declaration = review ?? {
+    controls: { ...parentChange?.effective_controls, ...draft.controls },
+  };
   const slots = mediaSlots(declaration);
   const typed = !!declaration?.controls?.slots?.length;
   const slotNames = slots.map(({ name }) => name);
   // Assigning a file answers whatever the service last objected to about that input.
   const assignFile = (override: boolean, name: string, path: string, from?: string) => {
     const current = override ? draftRef.current.execution?.inputs : draftRef.current.inputs;
-    if (from && refPaths(current?.[from])[0] !== path) return;
+    if (from) {
+      const build = buildInputs(draftRef.current);
+      if (Array.isArray(build[from]) || refPaths(build[from])[0] !== path) return;
+    }
     const field = `${override ? "execution." : ""}inputs.${name}`;
     setErrors((held) => held.filter((each) => each.field !== field && !each.field.startsWith(`${field}.`)));
     const inputs = withPaths(current ?? {}, name, path ? [path] : []);
+    if (override) {
+      setExecution({ inputs });
+      return;
+    }
     // Reuse an unrelated attachment under the binding name without duplicating it.
     const loose = Object.keys(inputs).filter((key) =>
       !slotNames.includes(key) && !Array.isArray(inputs[key]) && refPaths(inputs[key])[0] === path,
     );
     const moved = from ?? (loose.length === 1 && path ? loose[0] : undefined);
     if (moved && !slotNames.includes(moved)) delete inputs[moved];
-    if (override) setExecution({ inputs }); else update({ inputs });
+    update({ inputs });
   };
   const warnings = (review?.warnings ?? []).filter((warning) =>
     !issues.some((issue) => issue.field.startsWith("inputs.") && issue.message === warning),
@@ -421,7 +437,7 @@ function Editor({
   const needsSource = kind === "edits" ? !source.edits?.length : kind === "instruction" && !source.instruction?.trim();
   const single = singleDraw(draft);
   const draws = execution === null || kind === "import" ? 0 : single ? 1 : Math.max(1, Number(execution.count) || 1);
-  const awaitingComfyUI = draws > 0 && state.comfyui?.status === "starting";
+  const awaitingComfyUI = draws > 0 && renderBlock(state);
   const canApprove =
     !awaitingComfyUI &&
     !missingCriteria &&
@@ -461,8 +477,11 @@ function Editor({
   const has = (...prefixes: string[]) =>
     invalid.some(({ field }) => prefixes.some((prefix) => field === prefix || field.startsWith(`${prefix}.`)));
   const renderInputs = execution?.inputs ?? {};
+  const bindings = buildInputs(draft);
+  const sources = renderSources(slotNames, bindings, renderInputs);
+  const outputs = draws ? expectedOutputs(declaration, kind === "instruction") : "";
   const files = new Set(
-    [draft.inputs ?? {}, renderInputs].flatMap((inputs) =>
+    [bindings, renderInputs].flatMap((inputs) =>
       Object.values(inputs).flatMap((value) =>
         [value]
           .flat()
@@ -472,8 +491,20 @@ function Editor({
     ),
   );
   const build = parent ? `Build from ${basis}` : "Build a new workflow";
+  const owner = parent && [...(state.tabs ?? []), ...(state.archived ?? [])].find((branch) =>
+    branch.entries?.some((entry) => "change" in entry
+      ? entry.change === parent || entry.prior.includes(parent)
+      : entry.tries.some((attempt) => !attempt.linked && attempt.change === parent)));
   const summary: Summary = {
-    basis: parent ? `${basis} · ${parent}` : "No parent",
+    branch: tab.title || "Untitled branch",
+    basis: parent ? (
+      <Button size="small" onClick={() => void run(() => act("open", { tip: parent }))}>
+        {owner && owner.id !== tab.id ? (owner.title || "Untitled branch") + " · " : ""}{basis}
+      </Button>
+    ) : "No parent",
+    captured: asRecord(review?.inputs),
+    render: draws ? sources || "To be determined" : "",
+    outputs,
     source: KINDS.find(([id]) => id === kind)?.[1] ?? kind,
     locked: lock ? [lock.sample, lock.run, lock.output].join(" · ") : "",
     inputs: draft.inputs ?? {},
@@ -699,7 +730,12 @@ function Editor({
               </Typography>
             ))}
 
-            {parentChange?.outcome === "failed" && !draft.retry_of && !handleNeeded && (
+            {draft.retry_of && (
+              <Typography sx={quiet}>
+                Original request and overrides restored for editing. The failed attempt stays in place until approval is accepted.
+              </Typography>
+            )}
+            {(parentChange?.outcome === "failed" || parentChange?.outcome === "stopped" || parentChange?.interrupted) && !draft.retry_of && !handleNeeded && (
               <RepairContext change={parentChange} />
             )}
 
@@ -930,16 +966,21 @@ function Editor({
               />
             )}
           </Box>
-          {files.size > 0 && (
-            <Box sx={{ typography: "body2", overflowWrap: "anywhere", my: 0.5 }}>
-              {Object.keys(summary.inputs).length > 0 && <div>Build inputs · {inputNames(summary.inputs, true)}</div>}
-              {Object.keys(renderInputs).length > 0 && (
-                <div>
-                  Render overrides · {inputNames(renderInputs, true)} · {plural(draws, "sample")}
-                </div>
-              )}
-            </Box>
-          )}
+          <Box sx={{ typography: "body2", overflowWrap: "anywhere", my: 0.5 }}>
+            {draws ? (
+              <>
+                <Typography variant="body2" noWrap title={summary.render}>
+                  {sources || "Render inputs · To be determined"}
+                </Typography>
+                {summary.samples} · Expected outputs per sample · {outputs}
+              </>
+            ) : (
+              <Typography variant="body2" noWrap>
+                {kind === "import" ? "Import only" : "Build only"} · No render
+                {files.size > 0 && ` · Build inputs · ${inputNames(bindings, true)}`}
+              </Typography>
+            )}
+          </Box>
           <Box
             sx={{
               display: "flex",
@@ -969,7 +1010,7 @@ function Editor({
                   onAssign={(...args) => assignFile(false, ...args)}
                 />
               )}
-              <MediaSavers review={declaration} />
+              <MediaSavers review={declaration} inherited={kind === "instruction"} />
               <InputsEditor
                 revision={draft.revision}
                 title="Build inputs"
@@ -991,7 +1032,7 @@ function Editor({
                   </Box>
                   {typed && <ImageSlots override key={JSON.stringify([tabId, review?.handle])}
                     revision={draft.revision} slots={slots} inputs={renderInputs}
-                    captured={draft.inputs ?? {}} project={project} disabled={locked}
+                    captured={bindings} project={project} disabled={locked}
                     errors={invalid} onAssign={(...args) => assignFile(true, ...args)} />}
                   <InputsEditor
                     revision={draft.revision}
@@ -1230,19 +1271,13 @@ function Editor({
                       </Button>
                     }
                   >
-                    New evaluations were approved for this workflow. Include them or branch before approval.
+                    Include the missing checks in this draft, then review and approve.
+                    <ul>
+                      {missingQuestions.map((q) => <li key={q.id}>{q.text || q.id}</li>)}
+                      {missingSummaries.map((s) => <li key={s.id}>Summary · {metricLabel(inherited, s.id)}</li>)}
+                    </ul>
                   </Alert>
                 )}
-                <RubricEditor
-                  methods={state.description.methods}
-                  changes={state.changes}
-                  rubric={draft.rubric ?? EMPTY_RUBRIC}
-                  inherited={inherited}
-                  project={project}
-                  disabled={locked}
-                  errors={shown}
-                  onChange={(rubric) => update({ rubric })}
-                />
                 {inherited && (
                   <Box
                     sx={{
@@ -1269,6 +1304,16 @@ function Editor({
                     </Typography>
                   </Box>
                 )}
+                <RubricEditor
+                  methods={state.description.methods}
+                  changes={state.changes}
+                  rubric={draft.rubric ?? EMPTY_RUBRIC}
+                  inherited={inherited}
+                  project={project}
+                  disabled={locked}
+                  errors={shown}
+                  onChange={(rubric) => update({ rubric })}
+                />
               </Section>
             </Disclosure>
           </Box>
@@ -1296,6 +1341,7 @@ function Editor({
           }}
         >
           <ApprovalReview summary={summary} canApprove={canApprove}>
+            {draws > 0 && <MediaSavers review={declaration} inherited={kind === "instruction"} />}
             <details>
               <summary>Review complete request, defaults and limits</summary>
               <Box component="pre" sx={{ ...mono, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
@@ -1313,7 +1359,7 @@ function Editor({
           </ApprovalReview>
           {awaitingComfyUI && (
             <Typography variant="body2" role="status">
-              ComfyUI is starting…
+              {awaitingComfyUI}
             </Typography>
           )}
           <Button sx={{ ml: "auto" }} color="inherit" disabled={busy || working} onClick={() => void cancel()}>

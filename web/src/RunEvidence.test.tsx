@@ -1,6 +1,6 @@
 import { renderProject as render } from "./renderProject";
 import {expect,it} from "vitest";
-import {screen} from "@testing-library/react";
+import {screen,within} from "@testing-library/react";
 import {Answers,Summaries,Usage} from "./RunEvidence";
 import type {Change} from "./studio";
 
@@ -10,8 +10,17 @@ it("shows combined reductions with their definition, unit and distinct subject c
   const definition={id:"medianWidth",question:"width",operation:"median"} as const;
   const result={question,summary:definition,value:288,available:1,total:2,missing:1};
   render(<Summaries results={[{question,scope:"sample",subjects:[],question_ids:["width"],coverage:{total:2,available:1,missing:1},summaries:[{comparison:0,definition,result}]}]}/>);
-  expect(screen.getByText("288 px")).toBeInTheDocument();
-  expect(screen.getByText(/median of Image width · 1 of 2 available · 1 missing/)).toBeInTheDocument();
+  const row = within(screen.getByRole("row", { name: /median of Image width/ }));
+  expect(row.getByText("288 px")).toBeInTheDocument();
+  expect(row.getByText("1 of 2 answered")).toBeInTheDocument();
+  expect(row.getByText("1 missing")).toBeInTheDocument();
+});
+
+it("keeps a summary that could not be computed as its error rather than a number",()=>{
+  const definition={id:"medianWidth",question:"width",operation:"median"} as const;
+  render(<Summaries results={[{question,scope:"sample",subjects:[],question_ids:["width"],coverage:{total:2,available:0,missing:2},summaries:[{comparison:0,definition,error:"no numeric answers"}]}]}/>);
+  expect(screen.getByText(/no numeric answers/)).toBeInTheDocument();
+  expect(screen.queryByText("0 px")).toBeNull();
 });
 
 it("keeps a newer unsuccessful attempt visible beside the latest value, and never reads an unanswered subject as zero",()=>{

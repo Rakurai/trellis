@@ -55,7 +55,7 @@ export function metricLabel(rubric: unknown, summaryId: string): string {
   const question = list(questions).find((each) => each.id === summary.question);
   const name = str(question?.text) || str(question?.measurement) || str(summary.question);
   const predicate = asRecord(summary.predicate);
-  const subject = summary.operation === "fraction" ? `${name} ${symbol(predicate.op)} ${shown(predicate.value)}` : name;
+  const subject = summary.operation === "fraction" && predicate.op ? `${name} ${symbol(predicate.op)} ${shown(predicate.value)}` : name;
   return `${REDUCTIONS[str(summary.operation)] ?? str(summary.operation)} ${subject} (${summaryId})`;
 }
 

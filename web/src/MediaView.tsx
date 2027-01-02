@@ -42,15 +42,18 @@ export function MediaView({ picture, active, activate, children }: {
   const [failed, setFailed] = useState(false);
   if (kind === "image") return children;
   const playable = !failed && kind === "video" && facts?.kind === "video" && !facts.issue;
-  return <Box sx={{ display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", width:"100%", gap:1 }}>
+  return <Box sx={{ display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", width:"100%", minHeight:0, gap:1 }}>
     {playable && active ?
       <video ref={player} tabIndex={0} muted controls preload="metadata" aria-label={picture.label} src={file(picture.path)} poster={urls.poster(picture.path)}
-        style={{ width:"100%", minHeight:0, flex:1 }} onError={() => setFailed(true)}
+        style={{ width:"100%", minHeight:0, flex:1, objectFit:"contain" }} onError={() => setFailed(true)}
         onTimeUpdate={event => { setPosition(event.currentTarget.currentTime); }}
         onLoadedMetadata={event => { event.currentTarget.currentTime = position; }} />
-      : <MediaPreview path={picture.path} mediaType={picture.media_type} label={picture.label} style={{ maxHeight:"60%", maxWidth:"100%" }} />}
-    {playable && !active && <Button onClick={activate}>Activate {picture.label}</Button>}
-    {playable && !active && position > 0 && <Typography variant="caption">Paused at {position.toFixed(2)} s</Typography>}
+      : <Box sx={{ position:"relative", flex:1, minHeight:0, width:"100%", display:"flex" }}>
+        <MediaPreview path={picture.path} mediaType={picture.media_type} label={picture.label} style={{ width:"100%", height:"100%", objectFit:"contain" }} />
+        {playable && !active && <Button variant="contained" size="small" onClick={activate} aria-label={`Load video: ${picture.label}`}
+          sx={{ position:"absolute", left:"50%", bottom:8, transform:"translateX(-50%)" }}>Load video</Button>}
+      </Box>}
+    {playable && !active && position > 0 && <Typography variant="caption">Paused at {position.toFixed(2)} s · Load video resumes here</Typography>}
     {!playable && <Typography variant="caption">{facts?.reason || (inspection.isFetching ? "Inspecting…" : "Preview unavailable")}</Typography>}
     {(temporary(facts) || inspection.isError || failed) && <Button onClick={() => {
       setFailed(false);

@@ -42,15 +42,6 @@ export const changeLabel = (change: Change): string => {
   );
 };
 
-/** What the change is doing or how it ended, without interpreting its phase. */
-export function changeStatus(change: Change): { label: string; color: "success" | "error" | "warning" | "default" } {
-  if (change.interrupted) return { label: "interrupted", color: "warning" };
-  if (change.outcome === "completed") return { label: "done", color: "success" };
-  if (change.outcome === "failed") return { label: "failed", color: "error" };
-  if (change.outcome === "stopped") return { label: "stopped", color: "warning" };
-  return { label: "open", color: "default" };
-}
-
 /** The same basis is shown for the composer and the draft action, including failed roots. */
 export function draftBasis(tab: Tab, tip?: Change) {
   if (tab.draft) return tab.draft.parent;
@@ -136,7 +127,7 @@ export function TabSidebar({
                       <Chip size="small" label="failed tip" color="error" variant="outlined" />
                     )}
                     {tip?.outcome === "completed" && tip.runs[0]?.outcome === "failed" && (
-                      <Chip size="small" label="render failed" color="error" variant="outlined" />
+                      <Chip size="small" label="latest render failed" color="error" variant="outlined" />
                     )}
                   </Box>
                 </Box>

@@ -4,6 +4,7 @@ import { useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { Box, Button, Dialog, DialogTitle, FormControlLabel, IconButton, Stack, Switch, Typography } from "@mui/material";
 import ChevronLeft from "@mui/icons-material/ChevronLeft";
 import ChevronRight from "@mui/icons-material/ChevronRight";
+import Check from "@mui/icons-material/Check";
 import Close from "@mui/icons-material/Close";
 import Download from "@mui/icons-material/Download";
 import FitScreen from "@mui/icons-material/FitScreen";
@@ -11,7 +12,7 @@ import ZoomIn from "@mui/icons-material/ZoomIn";
 import ZoomOut from "@mui/icons-material/ZoomOut";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { usePictures } from "./Pictures";
-import { mediaKind, sourceKey, type Picture } from "./pictureData";
+import { mediaKind, shortLabel, sourceKey, type Picture } from "./pictureData";
 import { useFileUrl } from "./studio";
 import { mono, quiet } from "./theme";
 import { baseName, canLink, carriedTransform, inputDifferences, provenance, type Size, type Transform } from "./viewer";
@@ -101,7 +102,7 @@ function Viewing({ picture, gallery, index, onIndex, onClose }: { picture: Pictu
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography noWrap component="span" sx={{ fontWeight: 600 }}>{picture.label}</Typography>
           <Typography component="div" sx={quiet}>
-            {index + 1} of {gallery.length}{provenance(picture).map((part) => ` · ${part}`)}{image && size && !isMissing ? ` · ${size.width} × ${size.height}` : ""}
+            {index + 1} of {gallery.length} · {picture.workspace && `workspace ${picture.workspace} · `}{shortLabel(picture)}{image && size && !isMissing ? ` · ${size.width} × ${size.height}` : ""}
           </Typography>
         </Box>
         <IconButton aria-label="Close view" onClick={onClose}><Close /></IconButton>
@@ -113,8 +114,10 @@ function Viewing({ picture, gallery, index, onIndex, onClose }: { picture: Pictu
         <IconButton aria-label="Zoom in" onClick={() => void pane.current?.zoomIn(0.5, 0)}><ZoomIn /></IconButton>
         <Button startIcon={<FitScreen />} onClick={() => fit(pane.current)}>Fit</Button>
         <Button onClick={() => void pane.current?.centerView(1, 0)}>Actual size</Button></>}
+        <Details picture={picture} />
         <Box sx={{ flex: 1 }} />
-        <Button aria-pressed={on} variant={on ? "contained" : "outlined"} onClick={() => toggle(picture)}>{on ? "Selected" : "Select"}</Button>
+        <Button aria-pressed={on} variant={on ? "contained" : "outlined"} startIcon={on ? <Check /> : undefined} onClick={() => toggle(picture)}
+          title={on ? "Selected. Click to remove it from the selection." : "Add this file to the selection"}>Select</Button>
         <Button component="a" href={fileUrl(picture.path)} download={baseName(picture.path)} startIcon={<Download />} aria-label={`Save original of ${picture.label}`}>Save original</Button>
       </Stack>
       <Box sx={{ flex: 1, minHeight: 0, display: "flex", bgcolor: "background.default", overflow: "hidden" }}>
@@ -126,6 +129,19 @@ function Viewing({ picture, gallery, index, onIndex, onClose }: { picture: Pictu
       </Box>
       <Typography sx={{ ...quiet, px: 2, py: 1 }}>← → navigate{image && " · + − zoom · 0 Fit · 1 actual size · Shift+arrows pan"}</Typography>
     </Dialog>
+  );
+}
+
+function Details({ picture }: { picture: Picture }) {
+  const entries = [
+    ...provenance(picture), picture.sampleId, picture.outputId, picture.path,
+    ...Object.entries(picture.inputs ?? {}).map(([name, path]) => name + ": " + path),
+  ];
+  return (
+    <Box component="details" sx={{ ...quiet, minWidth: 0, overflowWrap: "anywhere", maxHeight: "16vh", overflow: "auto" }}>
+      <summary>Details</summary>
+      <Typography sx={{ ...quiet, ...mono }}>{entries.filter(Boolean).join(" · ")}</Typography>
+    </Box>
   );
 }
 
@@ -155,9 +171,11 @@ export function PictureCompare({ pictures, onClose }: { pictures: Picture[]; onC
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xl" aria-labelledby="picture-compare-title" slotProps={{ paper: { sx: { height: "92vh" } } }}>
       <DialogTitle id="picture-compare-title" sx={{ display: "flex", flexWrap:"wrap", alignItems: "center", gap: 1, py: 1 }}>
-        <Box sx={{ flex: 1 }}>Compare {pictures.length} pictures</Box>
-        <FormControlLabel disabled={!equal} control={<Switch checked={linked && equal} onChange={(e) => setLinked(e.target.checked)} />} label="Linked zoom and pan" />
-        <Typography sx={quiet}>{equal ? "" : "Sizes differ or are not loaded"}</Typography>
+        <Box sx={{ flex: 1 }}>Compare {pictures.length} files</Box>
+        <FormControlLabel disabled={!equal} control={<Switch checked={linked && equal} onChange={(e) => setLinked(e.target.checked)} slotProps={{ input: { "aria-describedby": "compare-linked-note" } }} />} label="Linked zoom and pan" />
+        <Typography id="compare-linked-note" sx={{ ...quiet, flexBasis: "100%" }}>
+          {equal ? "Every picture is a loaded still of the same size." : "Applies only when every picture is a loaded still of the same dimensions. Movies never enable it."}
+        </Typography>
         <Button startIcon={<FitScreen />} onClick={() => panes.current.forEach((p) => fit(p))}>Fit all</Button>
         <IconButton aria-label="Close compare" onClick={onClose}><Close /></IconButton>
       </DialogTitle>
@@ -180,13 +198,14 @@ export function PictureCompare({ pictures, onClose }: { pictures: Picture[]; onC
             <Box sx={{ p: 1, minHeight: 0, maxHeight: "34%", overflow: "auto", overflowWrap:"anywhere" }}>
               <Typography sx={{ fontWeight: 600 }}>{i + 1}. {picture.label}</Typography>
               <Typography sx={quiet}>
-                {[...provenance(picture), size && `${size.width} × ${size.height}`].filter(Boolean).join(" · ")}
+                {[shortLabel(picture), size && `${size.width} × ${size.height}`].filter(Boolean).join(" · ")}
               </Typography>
               {differing.map(({ key, values }) => (
-                <Typography key={key} sx={{ ...mono, color: "text.secondary", overflowWrap:"anywhere" }}>{key}: {values[i] ?? "not recorded"}</Typography>
+                <Typography key={key} sx={{ ...mono, color: "text.secondary", overflowWrap:"anywhere" }}>{key}: <span title={values[i]}>{values[i] ?? "not recorded"}</span></Typography>
               ))}
               {!recorded && <Typography sx={quiet}>Inputs not recorded for every picture.</Typography>}
               {recorded && differing.length === 0 && <Typography sx={quiet}>No input differences.</Typography>}
+              <Details picture={picture} />
             </Box>
           </Box>
           );

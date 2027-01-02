@@ -67,16 +67,37 @@ export function Conversation(props: StudioProps & { tab: Tab }) {
   return <Scoped key={JSON.stringify([props.state.project?.path ?? "", props.tab.id])} {...props} />;
 }
 
+function useOutgoing(project: string, branch: string) {
+  const message = useUnsent(project, branch);
+  const { selected } = usePictures();
+  const { excluded, pictures, change } = message;
+  const included = pictures ?? selected.filter((picture) => !excluded.includes(sourceKey(picture)));
+  // A selection removed from the drawer no longer needs an exclusion. Selecting it again includes it.
+  useEffect(() => {
+    if (excluded.some((path) => !selected.some((picture) => sourceKey(picture) === path)))
+      change((now) => ({
+        ...now,
+        excluded: now.excluded.filter((path) => selected.some((picture) => sourceKey(picture) === path)),
+      }));
+  }, [excluded, selected, change]);
+  return { ...message, included, selected, count: message.files.length + included.length };
+}
+
+export function AttachmentCount({ project, branch }: { project: string; branch: string }) {
+  const { count } = useOutgoing(project, branch);
+  return count ? (
+    <Typography component="span" variant="caption" aria-label={`${count} message attachment${count === 1 ? "" : "s"}`}>
+      {count}
+    </Typography>
+  ) : null;
+}
+
 function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
   const fileUrl = useFileUrl();
-  const { text, files, excluded, pictures, failed, blocked, pending, uploading, change } = useUnsent(
-    state.project?.path ?? "",
-    tab.id,
-  );
-  // While a parked message exists, an in-flight send freezes the composer so a refusal can return to it without merging.
+  const { text, files, pictures, failed, blocked, pending, uploading, change, included, selected, count } =
+    useOutgoing(state.project?.path ?? "", tab.id);
   const locked = !!pending && !!failed;
-  const { selected } = usePictures();
-  const included = pictures ?? selected.filter((picture) => !excluded.includes(sourceKey(picture)));
+  const ordinals = new Map(selected.map((picture, index) => [sourceKey(picture), index + 1]));
   const tip = state.changes?.find((item) => item.id === tab.tip);
   const basis = draftBasis(tab, tip);
   const parent = state.changes?.find((item) => item.id === basis);
@@ -95,14 +116,6 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
       setError(e instanceof Error ? e.message : "The request was refused.");
     }
   };
-  // A selection removed from the drawer no longer needs an exclusion. Selecting it again includes it.
-  useEffect(() => {
-    if (excluded.some((path) => !selected.some((picture) => sourceKey(picture) === path)))
-      change((now) => ({
-        ...now,
-        excluded: now.excluded.filter((path) => selected.some((picture) => sourceKey(picture) === path)),
-      }));
-  }, [excluded, selected, change]);
   const runtime = useExternalStoreRuntime({
     messages: entries,
     convertMessage: toMessage,
@@ -143,11 +156,10 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
     <AssistantRuntimeProvider runtime={runtime}>
       <Mirror text={text} />
       <Stack spacing={1} sx={{ p: 1.5, flex: 1, minHeight: 320 }}>
-        {basis && (
-          <Typography noWrap sx={{ flexShrink: 0, color: "text.secondary", typography: "caption" }}>
-            From {parent ? changeLabel(parent) : basis}
-          </Typography>
-        )}
+        <Typography noWrap sx={{ flexShrink: 0, color: "text.secondary", typography: "caption" }}>
+          <span>{basis ? `From ${parent ? changeLabel(parent) : basis}` : "No parent"}</span>
+          {" · Send can edit a draft without approving it"}
+        </Typography>
         {(reserved || tab.pending) && (
           <Typography variant="caption" color="text.secondary">
             Studio can inspect while work is pending.
@@ -264,7 +276,11 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
           <Stack spacing={1}>
             {!state.agent && (
               <Alert severity="info">
-                Configure the Studio model and ANTHROPIC_API_KEY to chat. Direct changes are available.
+                Chat unavailable. You can still import a workflow, start a draft or edit directly.
+                <details>
+                  <summary>Chat setup</summary>
+                  Configure the Studio model and ANTHROPIC_API_KEY to chat.
+                </details>
               </Alert>
             )}
             {error && <Alert severity="error">{error}</Alert>}
@@ -293,9 +309,13 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
             <ComposerPrimitive.Root render={<Stack component="form" spacing={1} />}>
               {(files.length > 0 || included.length > 0) && (
                 <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+                  <Typography variant="caption" sx={{ width: "100%" }}>
+                    Next message · {count} {count === 1 ? "attachment" : "attachments"}{pictures && " · Restored"}
+                  </Typography>
                   {files.map((file) => (
                     <Chip
                       key={file.id}
+                      sx={{ height: "auto", minHeight: 32 }}
                       label={<Stack>{file.name}<Sharing item={{ project: state.project?.path ?? "", source: { kind: "upload", id: file.id } }} /></Stack>}
                       onDelete={
                         locked
@@ -306,8 +326,18 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                   ))}
                   {included.map((picture) => (
                     <Chip
-                      key={picture.path}
-                      label={<Stack>{picture.label}<Sharing item={{ project: state.project?.path ?? "", source: sourceOf(picture) }} /></Stack>}
+                      key={sourceKey(picture)}
+                      title={picture.path}
+                      sx={{ height: "auto", minHeight: 32 }}
+                      label={
+                        <Stack>
+                          <span>
+                            {ordinals.has(sourceKey(picture)) && <strong>{ordinals.get(sourceKey(picture))} · </strong>}
+                            <span>{picture.label}</span>
+                          </span>
+                          <Sharing item={{ project: state.project?.path ?? "", source: sourceOf(picture) }} />
+                        </Stack>
+                      }
                       deleteIcon={
                         <span aria-label={"Remove " + picture.label + " from message"} title="Remove from this message">
                           ×
@@ -319,7 +349,7 @@ function Scoped({ state, act, busy, tab }: StudioProps & { tab: Tab }) {
                           : () =>
                               change((now) =>
                                 now.pictures
-                                  ? { ...now, pictures: now.pictures.filter((item) => item.path !== picture.path) }
+                                  ? { ...now, pictures: now.pictures.filter((item) => sourceKey(item) !== sourceKey(picture)) }
                                   : { ...now, excluded: [...now.excluded, sourceKey(picture)] },
                               )
                       }

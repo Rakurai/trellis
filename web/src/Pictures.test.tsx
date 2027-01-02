@@ -2,7 +2,7 @@ import { renderProject as render } from "./renderProject";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { PictureDrawer, PictureProvider, PictureTile } from "./Pictures";
-import { changePictures, type Picture } from "./pictureData";
+import { outputGroups, changePictures, type Picture } from "./pictureData";
 import { ProjectFiles } from "./ProjectFiles";
 import { MediaView } from "./MediaView";
 import { projectUploads, inspectMedia, StudioFailure, type Act, type Change, type StudioState } from "./studio";
@@ -29,7 +29,7 @@ it("selects in order, refuses a fifth with an explanation and removes individual
   expect(tile(5)).toHaveAttribute("aria-pressed", "false");
   fireEvent.click(within(drawer).getByRole("button", { name: /^Remove Image 1/ }));
   expect(order()).toEqual(["Image 3", "Image 2", "Image 4"]);
-  fireEvent.click(within(drawer).getByRole("button", { name: "Clear" }));
+  fireEvent.click(within(drawer).getByRole("button", { name: "Clear tray" }));
   expect(screen.queryByRole("region", { name: "Selected pictures" })).toBeNull();
 });
 
@@ -69,6 +69,10 @@ it("views along the gallery without selecting and keeps the drawer after closing
   expect(within(viewer).getByRole("link", { name: "Save original of Image 3" })).toHaveAttribute("href", "/api/file?path=out%2F3.png&project=%2Fexample&download=true");
   fireEvent.click(within(viewer).getByRole("button", { name: "Select" }));
   expect(screen.getByText("2 of 4 selected")).toBeInTheDocument();
+  expect(within(viewer).getByRole("button", { name: "Select" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(within(viewer).getByRole("button", { name: "Select" }));
+  expect(screen.getByText("1 of 4 selected")).toBeInTheDocument();
+  fireEvent.click(within(viewer).getByRole("button", { name: "Select" }));
   fireEvent.click(within(viewer).getByRole("button", { name: "Close view" }));
   expect(screen.getByText("2 of 4 selected")).toBeInTheDocument();
 });
@@ -195,13 +199,13 @@ it("requests only posters before activation and compares a mixed selection with 
   fireEvent.click(screen.getByRole("button", { name: "Compare" }));
   const dialog = screen.getByRole("dialog");
   expect(dialog.querySelector("video")).toBeNull();
-  fireEvent.click(within(dialog).getByText("Activate A"));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Load video: A" }));
   const a = within(dialog).getByLabelText("A", { selector: "video" });
   fireEvent.timeUpdate(a, { target: { currentTime: 1.25 } });
-  fireEvent.click(within(dialog).getByText("Activate B"));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Load video: B" }));
   expect(dialog.querySelectorAll("video")).toHaveLength(1);
   expect(a).not.toBeInTheDocument();
-  fireEvent.click(within(dialog).getByText("Activate A"));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Load video: A" }));
   const again = within(dialog).getByLabelText("A", { selector: "video" });
   expect(again).toHaveFocus();
   fireEvent.loadedMetadata(again);
@@ -251,4 +255,17 @@ it("keeps a sound movie playable and downloadable in the picker without assignin
   expect(playback.get("project")).toBe("/example");
   expect(playback.has("download")).toBe(false);
   expect(choose).not.toHaveBeenCalled();
+});
+
+it("groups files by recorded change, run and sample while preserving independent and unpaired evidence", () => {
+  const output = (path: string, run = "r1", sampleId?: string): Picture => ({
+    path, run, sampleId, change: "c", sample: "1", kind: "output", label: path,
+  });
+  const files = [
+    output("a.png", "r1", "s"), output("a.mp4", "r1", "s"), output("b.png", "r1", "s"),
+    output("c.png", "r2", "s"), output("d.png"), output("e.png"),
+  ];
+  expect(outputGroups(files).map(group => group.map(file => file.path))).toEqual([
+    ["a.png", "a.mp4", "b.png"], ["c.png"], ["d.png"], ["e.png"],
+  ]);
 });

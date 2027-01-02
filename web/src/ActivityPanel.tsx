@@ -10,7 +10,6 @@ import "./activity.css";
 type Props = {
   state?:StudioState;
   inTab?:Set<string>;
-  focus?:string|null;
   onTab?:(tab:string)=>void;
   onBrowse?:(change:string)=>void;
 };
@@ -52,7 +51,7 @@ function directory(state:StudioState|undefined, inTab:Set<string>|undefined) {
   };
 }
 
-export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
+export function ActivityPanel({state,inTab,onBrowse,onTab}:Props) {
   const feed=useFeed(state?.project?.activity_scope);
   const [open,setOpen]=useState(false);
   const [height,setHeight]=useState(310);
@@ -91,7 +90,6 @@ export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
   const health=disconnected?"Feed stale":loam==="live"?"":loam==="connecting"?"Loam connecting":"Loam stale";
   const live=roots.filter(r=>r.status!=="stale");
   const head=roots.find(r=>operation(r.item)===selected)
-    ?? live.find(r=>focus && r.info.change===focus)
     ?? live.find(r=>r.info.current) ?? live[0] ?? roots[0];
   const last=history.findLast(e=>terminal.has(e.kind));
   const title=head ? [head.info.title,head.status==="stale"&&"Last known",reading(head.item)].filter(Boolean).join(" · ")
@@ -125,7 +123,7 @@ export function ActivityPanel({state,inTab,focus,onBrowse,onTab}:Props) {
   return <section className="project-activity" aria-label="Project activity">
     <Button className="activity-bar" color="inherit" aria-expanded={open} onClick={()=>setOpen(!open)}>
       <span>Activity</span>
-      <strong data-health={health?"stale":head?"busy":"idle"}>{[...counts,health].filter(Boolean).join(" · ")||"Idle"}</strong>
+      <strong data-health={health?"stale":head?"busy":"idle"}>{[...counts,health].filter(Boolean).join(" · ")||"Idle now"}</strong>
       <span className="activity-title" title={title}>{title}</span>
       {head && <time>{clock(now,head.item,head.status==="stale")}</time>}
       {open?<ExpandMoreIcon fontSize="small"/>:<ExpandLessIcon fontSize="small"/>}

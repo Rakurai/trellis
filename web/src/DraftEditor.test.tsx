@@ -3,11 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act as flush, fireEvent, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { PictureProvider, PictureTile } from "./Pictures";
+import { PictureDrawer, PictureProvider, PictureTile } from "./Pictures";
 import type { Picture } from "./pictureData";
 import { DraftEditor, SAVE_DELAY } from "./DraftEditor";
 import { stringifyExact } from "./numbers";
-import { type Json, type StudioState, type Tab, type Upload, StudioFailure, projectUploads, upload } from "./studio";
+import { type Json, type StudioState, type Tab, type Upload, StudioFailure, inspectMedia, projectUploads, upload } from "./studio";
 
 vi.mock("./studio", async (original) => ({
   ...(await original<typeof import("./studio")>()),
@@ -64,7 +64,10 @@ const setup = (
   const view = (next: Json, state = options.state ?? STATE) => (
     <QueryClientProvider client={client}>
       <PictureProvider>
-      {options.picture && <PictureTile picture={options.picture} gallery={[options.picture]} />}
+      {options.picture && <>
+        <PictureTile picture={options.picture} gallery={[options.picture]} />
+        <PictureDrawer />
+      </>}
       <DraftEditor
         state={state}
         act={act}
@@ -779,4 +782,84 @@ it("shows one draw for an exact workflow without seeds even when the draft reque
   setup(draftOf({source:{kind:"edits", edits:[]}, controls:{randomness:[], slots:[], savers:[{node:"8",kind:"video",minimum:1}]},
     execution:{count:4, inputs:{}, scoring:"original"}}));
   expect(screen.getByRole("button", {name:"Approve & run 1 sample"})).toBeVisible();
+});
+
+const pairDraft = () => draftOf({
+  source: { kind: "instruction", instruction: "Keep the composition" },
+  inputs: { source: KEPT, portrait: { path: "face.png", location: "project" } },
+  controls: { slots: ["source", "portrait"].map((binding, i) => ({ binding, node: String(i), widget: "image", kind: "image" })) },
+  execution: { inputs: { source: OVERRIDE, portrait: OVERRIDE }, count: 2, scoring: "none" },
+});
+
+function reuseBuildSource() {
+  const target = within(screen.getByRole("group", { name: "Override Image portrait" }));
+  fireEvent.mouseDown(target.getByRole("combobox", { name: "Use build input" }));
+  fireEvent.click(screen.getByRole("option", { name: "source" }));
+}
+
+it("submits the chosen construction file for just one override and restores its build binding on clear", async () => {
+  const { act, saveDraft } = setup(pairDraft(), undefined, { state: inUse });
+  reuseBuildSource();
+  await tick();
+  await settleTimers();
+  fireEvent.click(approve());
+  await tick();
+  expect(act).toHaveBeenCalledWith("submit", { tab: "t1", draft: expect.objectContaining({
+    inputs: pairDraft().inputs,
+    execution: { count: 2, inputs: { source: OVERRIDE, portrait: KEPT }, scoring: "none" },
+  }) });
+  const target = within(screen.getByRole("group", { name: "Override Image portrait" }));
+  fireEvent.click(target.getByRole("button", { name: "Clear override" }));
+  await settleTimers();
+  expect(lastSaved(saveDraft)?.execution).toEqual({ count: 2, inputs: { source: OVERRIDE }, scoring: "none" });
+  expect(lastSaved(saveDraft)?.inputs).toEqual(pairDraft().inputs);
+});
+
+it("ignores an inspected file after its build binding changes during assignment", async () => {
+  let finish!: () => void;
+  vi.mocked(inspectMedia).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ kind: "image", media_type: "image/png" });
+  }));
+  const { saveDraft } = setup(pairDraft(), undefined, { state: inUse });
+  reuseBuildSource();
+  await tick();
+  fireEvent.click(within(screen.getByRole("group", { name: "Image source" })).getByRole("button", { name: "Clear" }));
+  await flush(async () => finish());
+  await settleTimers();
+  expect(lastSaved(saveDraft)?.execution).toEqual(pairDraft().execution);
+  expect(lastSaved(saveDraft)?.inputs).not.toHaveProperty("source");
+});
+
+it.each([1, 4])("approves %i samples independently of a cleared selection with an explicitly bound file", async count => {
+  const picture: Picture = { kind:"output", change:"c", run:"r", path:"out/sky.png", label:"Sky", media_type:"image/png" };
+  const inputs = { sky: { location:"project", path:picture.path } };
+  const controls = { savers: [{ node:"7", kind:"video", minimum:1 }, { node:"9", kind:"image", minimum:2 }] };
+  const { act } = setup(draftOf({
+    source: { kind:"instruction", instruction:"Make a still" },
+    inputs, controls, execution:{ count:1, inputs:{}, scoring:"none" },
+  }), undefined, { state:inUse, picture });
+  fireEvent.click(screen.getByRole("button", { name:/^Select Sky/ }));
+  fireEvent.change(screen.getByRole("spinbutton", {name:"Samples"}), { target:{ value:String(count) } });
+  fireEvent.click(screen.getByRole("button", { name:"Clear tray" }));
+  const review = screen.getByLabelText<HTMLDetailsElement>("Review before approval");
+  review.open = true;
+  fireEvent(review, new Event("toggle"));
+  expect(review).toHaveTextContent(/still.*video/i);
+  fireEvent.click(approve());
+  await settleTimers();
+  expect(act).toHaveBeenCalledExactlyOnceWith("submit", { tab:"t1", draft:expect.objectContaining({
+    inputs, controls, execution:{ count, inputs:{}, scoring:"none" },
+  }) });
+});
+
+it("does not infer an output from an instruction on an unknown graph", async () => {
+  const draft = draftOf({
+    source: { kind:"instruction", instruction:"Make a still" },
+    execution: { count:2, inputs:{}, scoring:"none" },
+  });
+  const { act } = setup(draft);
+  expect(screen.queryByRole("region", { name:"Expected saves" })).toBeNull();
+  fireEvent.click(approve());
+  await tick();
+  expect(act).toHaveBeenCalledExactlyOnceWith("submit", { tab:"t1", draft });
 });
