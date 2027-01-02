@@ -26,6 +26,7 @@ import { Comparison } from "./Comparison";
 import { changePictures, workspacePictures } from "./pictureData";
 import {
   Diagnostics,
+  correctionLabel,
   diagnosticMessage,
   failureEvidence,
   RunEvidence,
@@ -264,11 +265,16 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
     if (visible && !mode) setMode("preview");
   };
   const earlierFiles = earlier.some(run => run.outputs.some(file => file.present));
-  const readingStatus = latest ? "Render " + outcomeLabel(latest) : "No render";
   const corrections = change.corrections ?? [];
+  const priorExecution = corrections.some(correction => correction.stage === "execution");
+  const unknownStage = corrections.some(correction => !correction.stage);
+  const readingStatus = latest ? "Render " + outcomeLabel(latest)
+    : priorExecution ? "Execution failed before correction. No retained run."
+    : unknownStage ? "No retained run. Earlier execution unknown."
+    : "No render";
   const detail = mode === "detail";
   // What the operator still has to see without opening anything: a render or scoring that did not finish cleanly.
-  const renderTrouble = latest ? latest.outcome !== "completed" : completed;
+  const renderTrouble = latest ? latest.outcome !== "completed" : completed || priorExecution || unknownStage;
   const scoringTrouble = incomplete || (observation && observation.outcome !== "completed");
   const hasMeasurements = rows.length > 0 || !!parent;
   const canGenerate = completed && change.eligible;
@@ -674,7 +680,7 @@ export function EvidenceCard({ state, act, busy, saveDraft, change, tab, onExplo
                     <Box key={correction.number}>
                       <Typography
                         sx={line}
-                      >Correction {correction.number}</Typography>
+                      >{correctionLabel(correction)}</Typography>
                       {[correction.cause, ...correction.additional_causes ?? []].map((item, index) => (
                         <Typography key={index} variant="body2">{diagnosticMessage(item)}</Typography>
                       ))}

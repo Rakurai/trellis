@@ -226,7 +226,10 @@ def _repair_context(change: Json) -> str:
             details.append(json.dumps(item, ensure_ascii=False))
     for correction in change.get("corrections", []):
         causes = [correction["cause"], *correction.get("additional_causes", [])]
-        details.append(f"Before correction {correction['number']} · {json.dumps(causes, ensure_ascii=False)}")
+        stage = correction.get("stage") or "unknown"
+        details.append(
+            f"Before correction {correction['number']} · stage {stage} · {json.dumps(causes, ensure_ascii=False)}"
+        )
     return "\n".join(details)
 
 

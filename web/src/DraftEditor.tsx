@@ -4,7 +4,8 @@ import Add from "@mui/icons-material/Add";
 import PlayArrowOutlined from "@mui/icons-material/PlayArrowOutlined";
 import CasinoOutlined from "@mui/icons-material/CasinoOutlined";
 import Checklist from "@mui/icons-material/Checklist";
-import { useEffect, useRef, useState } from "react";
+import { AssignmentCount, useTransfers } from "./useTransfers";
+import { useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -42,7 +43,7 @@ import { RubricEditor } from "./RubricEditor";
 import { metricLabel } from "./metrics";
 import { changeLabel } from "./TabSidebar";
 import { SeedEditor } from "./SeedEditor";
-import { diagnosticMessage, failureEvidence, stable } from "./RunEvidence";
+import { correctionLabel, diagnosticMessage, failureEvidence, stable } from "./RunEvidence";
 import { stringifyExact } from "./numbers";
 import { ScalarEditor } from "./ScalarEditor";
 import { ApprovalReview, LockPanel, inputNames, renderSources, type Summary } from "./DraftReview";
@@ -97,7 +98,7 @@ function RepairContext({ change }: { change: Change }) {
         <Box sx={{ whiteSpace: "pre-wrap" }}>{edits.length ? stringifyExact(edits, 2) : intent}</Box>
         {change.corrections?.map(correction => (
           <Box key={correction.number}>
-            Before correction {correction.number}
+            {correctionLabel(correction)}
             {[correction.cause, ...correction.additional_causes ?? []].map((item, index) =>
               <Box key={index}>{diagnosticMessage(item)}</Box>)}
           </Box>
@@ -203,21 +204,26 @@ function Disclosure({
 /** The draft of one tab as a form: construction source, execution, controls and rubric, saved as typed and approved on submit. */
 type Registry = { register?: (settle: Settle | null) => void };
 export function DraftEditor({ state, act, busy, tab, saveDraft, register }: StudioProps & Registry & { tab: Tab }) {
+  const [pending, count] = useState(0);
   if (!tab.draft) return null;
   return (
-    <Editor
-      key={tab.draft.draft_id}
-      initial={tab.draft}
-      state={state}
-      act={act}
-      busy={busy}
-      tab={tab}
-      saveDraft={saveDraft}
-      register={register}
-    />
+    <AssignmentCount.Provider value={count}>
+      <Editor
+        pending={pending}
+        key={tab.draft.draft_id}
+        initial={tab.draft}
+        state={state}
+        act={act}
+        busy={busy}
+        tab={tab}
+        saveDraft={saveDraft}
+        register={register}
+      />
+    </AssignmentCount.Provider>
   );
 }
 function Editor({
+  pending,
   state,
   act,
   busy,
@@ -225,13 +231,15 @@ function Editor({
   saveDraft,
   initial,
   register,
-}: StudioProps & Registry & { tab: Tab; initial: Draft }) {
+}: StudioProps & Registry & { tab: Tab; pending: number; initial: Draft }) {
   const fileUrl = useFileUrl();
   const [invalidScalar, setInvalidScalar] = useState<string | null>(null);
   const [invalidJson, setPatchInvalid] = useState(false);
   const patchInvalid = invalidJson || !!invalidScalar;
   const [expanded, setExpanded] = useState(true);
   const [working, setWorking] = useState(false);
+  // Only a different incoming draft invalidates transfers. Our own autosaves also advance revision.
+  const [adoption, setAdoption] = useState(0);
   const [assignmentErrors, setAssignmentErrors] = useState<FieldError[]>([]);
   const [uploadFailure, setUploadFailure] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
@@ -244,19 +252,14 @@ function Editor({
     blocked: patchInvalid,
     register,
     onAdopt: () => {
+      setAdoption(value => value + 1);
       setPatchInvalid(false);
       setInvalidScalar(null);
       setAssignmentErrors([]);
     },
   });
   const picker = useRef<HTMLInputElement>(null);
-  const sourceUpload = useRef(0);
-  useEffect(
-    () => () => {
-      sourceUpload.current++;
-    },
-    [state.project?.path],
-  );
+  const sourceUpload = useTransfers(state.project?.path, adoption);
 
   if (!tab.draft) return null;
 
@@ -474,6 +477,7 @@ function Editor({
   const draws = execution === null || kind === "import" ? 0 : single ? 1 : Math.max(1, Number(execution.count) || 1);
   const awaitingComfyUI = draws > 0 && renderBlock(state);
   const canApprove =
+    pending === 0 &&
     !awaitingComfyUI &&
     !missingCriteria &&
     !needsSource &&
@@ -594,20 +598,13 @@ function Editor({
           ? `Approve & run ${plural(draws, "sample")}`
           : "Approve & build";
 
-  const submit = () =>
-    run(async () => {
-      if (patchInvalid) {
-        setErrors([
-          {
-            field: "source.edits",
-            message: "The JSON Patch is not valid JSON yet.",
-          },
-        ]);
-        return;
-      }
+  const submit = () => {
+    if (!canApprove) return;
+    return run(async () => {
       if (!(await settle())) return;
       await act("submit", { tab: tabId, draft: draftRef.current });
     });
+  };
   const fork = () =>
     run(async () => {
       if (patchInvalid) {
@@ -687,13 +684,13 @@ function Editor({
           const file = event.target.files?.[0];
           event.target.value = "";
           if (!file) return;
-          const request = ++sourceUpload.current;
+          const finish = sourceUpload.replace();
           try {
             setUploadFailure(null);
             const uploaded = await upload(file, project);
-            if (request === sourceUpload.current) await prepare(uploaded.path);
+            if (finish()) await prepare(uploaded.path);
           } catch (error) {
-            if (request === sourceUpload.current)
+            if (finish())
               setUploadFailure(error instanceof Error ? error.message : "Upload failed.");
           }
         }}
@@ -859,7 +856,7 @@ function Editor({
                     disabled={locked || !!draft.workspace}
                     {...problem(shown, "source")}
                     onChange={(event) => {
-                      sourceUpload.current++;
+                      sourceUpload.cancel();
                       update({ prepare_source: { path: event.target.value } });
                     }}
                     sx={{ flex: 1, minWidth: 260 }}
@@ -880,7 +877,7 @@ function Editor({
                     color="inherit"
                     disabled={locked || (sourcePath === "" && typeof prepareSource.submission_of !== "string")}
                     onClick={() => {
-                      sourceUpload.current++;
+                      sourceUpload.cancel();
                       void prepare(sourcePath);
                     }}
                   >
@@ -1058,7 +1055,7 @@ function Editor({
               {slots.length > 0 && (
                 <ImageSlots
                   key={JSON.stringify([tabId, review?.handle])}
-                  revision={draft.revision}
+                  adoption={adoption}
                   slots={slots}
                   inputs={draft.inputs ?? {}}
                   captured={asRecord(review?.inputs)}
@@ -1071,7 +1068,7 @@ function Editor({
               )}
               <MediaSavers review={declaration} inherited={kind === "instruction"} />
               <InputsEditor
-                revision={draft.revision}
+                adoption={adoption}
                 title="Build inputs"
                 inputs={draft.inputs ?? {}}
                 hidden={slotNames}
@@ -1091,11 +1088,11 @@ function Editor({
                     Override inputs for this render
                   </Box>
                   {typed && <ImageSlots override key={JSON.stringify([tabId, review?.handle])}
-                    revision={draft.revision} slots={slots} inputs={renderInputs}
+                    adoption={adoption} slots={slots} inputs={renderInputs}
                     captured={bindings} project={project} disabled={locked}
                     onAssignment={renderAssignment} errors={invalid} onAssign={(...args) => assignFile(true, ...args)} />}
                   <InputsEditor
-                    revision={draft.revision}
+                    adoption={adoption}
                     hidden={typed ? slotNames : []}
                     title="Render overrides"
                     inputs={execution.inputs ?? {}}
@@ -1414,6 +1411,7 @@ function Editor({
               {render && ` Render override · ${render}.`}
             </Alert>;
           })}
+          {pending > 0 && <Typography role="status">Waiting for file assignments…</Typography>}
           <ApprovalReview summary={summary} canApprove={canApprove}>
             {draws > 0 && <MediaSavers review={declaration} inherited={kind === "instruction"} />}
             <details>

@@ -1,7 +1,7 @@
 import { checkAssignment } from "./media";
 import { ImportInput } from "./ImportInput";
-import { useRef } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { useTransfers } from "./useTransfers";
 import { Box, Button, Chip, MenuItem, TextField, Typography } from "@mui/material";
 import { ProjectFiles } from "./ProjectFiles";
 import { type FieldError, type Json, type Schema, inspectMedia, upload } from "./studio";
@@ -61,7 +61,7 @@ export function MediaSavers({ review, inherited }: { review: Schema["Review"] | 
 }
 
 type Props = {
-  revision?: number;
+  adoption?: number;
   override?: boolean;
   inputs: Json;
   captured: Json;
@@ -77,7 +77,7 @@ export function ImageSlots({ slots, ...props }: Props & { slots: Slot[] }) {
     <Section title={props.override ? "Render override slots" : `${[...new Set(slots.map((slot) => KIND_NAME[slot.kind]))].join(" and ")} inputs`}>
       {slots.map((slot) => (
         <ImageSlot
-          key={JSON.stringify([slot, props.revision, props.project, props.disabled, props.inputs[slot.name]])}
+          key={JSON.stringify([slot, props.adoption, props.project, props.inputs[slot.name]])}
           slot={slot}
           {...props}
         />
@@ -86,34 +86,50 @@ export function ImageSlots({ slots, ...props }: Props & { slots: Slot[] }) {
   );
 }
 
-/** Per-call mutation callbacks follow the newest upload only and detach if the destination changes. */
+/** Import, upload and build-source inspection compete for the same binding. */
 function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, project, disabled, errors, onAssign, onAssignment }: Props & { slot: Slot }) {
   const picker = useRef<HTMLInputElement>(null);
   const label = KIND_NAME[kind];
-  const transfer = useMutation({
-    mutationFn: async (file: File | { from: string; path: string }) => {
-      if (!(file instanceof File)) {
-        if (!project) throw new Error("Open a project first.");
-        const facts = await inspectMedia(project, file.path);
-        checkAssignment(facts);
-        if (facts.kind !== kind) throw new Error(facts.reason ?? `${name} needs ${kind === "video" ? "a movie" : "an image"}.`);
-        return file;
-      }
-      const stored = await upload(file, project);
-      checkAssignment(stored.media);
-      if (stored.media ? stored.media.kind !== kind : !stored.media_type.startsWith(`${kind}/`))
-        throw new Error(`${name} needs ${kind === "video" ? "a movie" : "an image"}, not ${stored.media_type}.`);
-      return {path: stored.path, from: undefined};
-    },
-  });
+  const transfers = useTransfers();
+  const [failure, setFailure] = useState("");
+  const resolveFile = async (file: File | { from: string; path: string }) => {
+    if (!(file instanceof File)) {
+      if (!project) throw new Error("Open a project first.");
+      const facts = await inspectMedia(project, file.path);
+      checkAssignment(facts);
+      if (facts.kind !== kind) throw new Error(facts.reason ?? `${name} needs ${kind === "video" ? "a movie" : "an image"}.`);
+      return file.path;
+    }
+    const stored = await upload(file, project);
+    checkAssignment(stored.media);
+    if (stored.media ? stored.media.kind !== kind : !stored.media_type.startsWith(`${kind}/`))
+      throw new Error(`${name} needs ${kind === "video" ? "a movie" : "an image"}, not ${stored.media_type}.`);
+    return stored.path;
+  };
+  const transfer = async (file: File | { from: string; path: string }) => {
+    const finish = transfers.replace();
+    setFailure("");
+    let path: string;
+    try {
+      path = await resolveFile(file);
+    } catch (reason) {
+      if (finish()) onError(reason instanceof Error ? reason : new Error("File assignment failed."));
+      return;
+    }
+    if (finish()) onAssign(name, path, file instanceof File ? undefined : file.from);
+  };
   const assigned = refPaths(inputs[name]).filter(Boolean);
   const original = refPaths(captured[name]).filter(Boolean);
   const inherited = assigned.length === 0 ? original : [];
   const field = `${override ? "execution." : ""}inputs.${name}`;
   const messages = messagesFor(errors, field);
-  const onError = (error: Error) => onAssignment?.(name, error.message);
+  const onError = (error: Error) => {
+    if (onAssignment) onAssignment(name, error.message);
+    else setFailure(error.message);
+  };
   const choose = (path: string, from?: string) => {
-    transfer.reset();
+    transfers.cancel();
+    setFailure("");
     onAssign(name, path, from);
   };
   const build = override ? captured : { ...captured, ...inputs };
@@ -141,7 +157,7 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
             label={`${name} preview`}
             style={{ width: 48, height: 48, objectFit: "contain", borderRadius: 4 }}
           />
-          <ImportInput project={project} path={path} disabled={disabled} onError={onError} choose={choose} accept={`${kind}/*`} />
+          <ImportInput replace={transfers.replace} project={project} path={path} disabled={disabled} onError={onError} choose={choose} accept={`${kind}/*`} />
           <Typography sx={{ ...quiet, overflowWrap: "anywhere" }}>{path.split("/").at(-1)}</Typography>
         </Box>
       ))}
@@ -155,9 +171,9 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
           {message}
         </Typography>
       ))}
-      {transfer.error && !onAssignment && (
+      {failure && (
         <Typography color="error" variant="caption">
-          {transfer.error.message}
+          {failure}
         </Typography>
       )}
       <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
@@ -179,7 +195,7 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            if (file) transfer.mutate(file, { onError, onSuccess: (uploaded) => onAssign(name, uploaded.path) });
+            if (file) void transfer(file);
           }}
         />
         <ProjectFiles project={project} disabled={disabled} choose={(file) => choose(file.path)} kind={kind} />
@@ -195,7 +211,7 @@ function ImageSlot({ override, slot: { name, nodes, kind }, inputs, captured, pr
             onChange={(event) => {
               const from = event.target.value;
               const path = refPaths(build[from])[0];
-              if (path) transfer.mutate({ from, path }, { onError, onSuccess: (file) => onAssign(name, file.path, file.from) });
+              if (path) void transfer({ from, path });
             }}
           >
             {available.map((key) => <MenuItem key={key} value={key}>{key}</MenuItem>)}

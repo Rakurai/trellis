@@ -1,3 +1,4 @@
+import { useTransfers } from "./useTransfers";
 import { useAssignable, checkAssignment } from "./media";
 import { ImportInput } from "./ImportInput";
 import { ProjectFiles } from "./ProjectFiles";
@@ -220,31 +221,23 @@ export function UseSelected({ kind, label = "Use as input", disabled, onUse }: {
 }
 
 /** Named inputs, each an ordered list of path references; files can be uploaded or typed as absolute paths. An upload lands on the latest map when it finishes, unless its input, editor or project has gone. */
-export function InputsEditor({ revision, title, note, inputs, hidden = [], project, disabled, errors, prefix, onAssignment, onChange }: { onAssignment?: (name: string, error?: string) => void; revision?: number; title: string; note?: string; inputs: Json; hidden?: string[]; project: string | undefined; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
+export function InputsEditor({ adoption, title, note, inputs, hidden = [], project, disabled, errors, prefix, onAssignment, onChange }: { onAssignment?: (name: string, error?: string) => void; adoption?: number; title: string; note?: string; inputs: Json; hidden?: string[]; project: string | undefined; disabled: boolean; errors: FieldError[]; prefix: string; onChange: (inputs: Json) => void }) {
   const fileUrl = useFileUrl();
   const [name, setName] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const target = useRef<string>("");
-  const latest = useRef({ inputs, project, onChange, revision });
-  const mounted = useRef(false);
-  // Each present input has an identity that ends when it is removed, so a re-added name is a different target.
-  const live = useRef(new Map<string, symbol>());
+  const latest = useRef({ inputs, project, onChange });
+  const transfers = useTransfers(project, adoption);
   useLayoutEffect(() => {
-    latest.current = { inputs, project, onChange, revision };
-    for (const key of live.current.keys()) if (!(key in inputs)) live.current.delete(key);
-    for (const key of Object.keys(inputs)) if (!live.current.has(key)) live.current.set(key, Symbol(key));
-  }, [inputs, project, onChange, revision]);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+    for (const key of Object.keys(latest.current.inputs)) if (!(key in inputs)) transfers.cancel(key);
+    latest.current = { inputs, project, onChange };
+  }, [inputs, project, onChange, adoption, transfers]);
   // Inputs another editor owns stay in the map but are listed only there.
   const names = Object.keys(inputs).filter((key) => !hidden.includes(key));
   const commit = (next: Json) => {
     for (const key of Object.keys(latest.current.inputs)) {
+      if (!(key in next)) transfers.cancel(key);
       if (latest.current.inputs[key] !== next[key]) onAssignment?.(key);
     }
     latest.current = { ...latest.current, inputs: next };
@@ -261,23 +254,25 @@ export function InputsEditor({ revision, title, note, inputs, hidden = [], proje
   };
   const receive = async (file: File) => {
     const key = target.current;
-    const identity = live.current.get(key);
+    const finish = transfers.begin(key);
     const selected = latest.current.project;
     setFailure(null);
+    let uploaded;
     try {
-      const uploaded = await upload(file, selected);
-      const now = latest.current;
-      if (!mounted.current || now.project !== selected || now.revision !== revision) return;
+      uploaded = await upload(file, selected);
       checkAssignment(uploaded.media);
-      if (!key) return attach(uploaded);
-      if (identity === undefined || live.current.get(key) !== identity || !(key in now.inputs)) return;
-      commit(withPaths(now.inputs, key, [...refPaths(now.inputs[key]).filter(Boolean), uploaded.path]));
     } catch (error) {
-      if (!mounted.current || latest.current.project !== selected || live.current.get(key) !== identity) return;
+      if (!finish()) return;
       const reason = error instanceof Error ? error.message : "Upload failed.";
       if (key && onAssignment) onAssignment(key, reason);
       else setFailure(reason);
+      return;
     }
+    const now = latest.current;
+    if (!finish()) return;
+    if (!key) return attach(uploaded);
+    if (!(key in now.inputs)) return;
+    commit(withPaths(now.inputs, key, [...refPaths(now.inputs[key]).filter(Boolean), uploaded.path]));
   };
   const orphans = messagesFor(errors, prefix).filter((message) => !names.some((key) => messagesFor(errors, `${prefix}.${key}`).includes(message)));
   return (
@@ -323,7 +318,7 @@ export function InputsEditor({ revision, title, note, inputs, hidden = [], proje
                     Preview
                   </Button>
                 )}
-                <ImportInput key={JSON.stringify([project, key, path, disabled, revision])} project={project} path={path} disabled={disabled}
+                <ImportInput key={JSON.stringify([project, key, path, adoption])} project={project} path={path} disabled={disabled}
                   onError={onAssignment ? error => onAssignment(key, error.message) : undefined}
                   choose={(imported) => setPaths(key, paths.map((p, i) => i === at ? imported : p))} />
                 <IconButton size="small" aria-label={`Remove path ${at+1} from ${key}`} disabled={disabled} onClick={() => setPaths(key, paths.filter((_, i) => i !== at))}>

@@ -485,17 +485,18 @@ const lastSaved = (saveDraft: ReturnType<typeof setup>["saveDraft"]) => saveDraf
 it("keeps two independent uploads that finish in reverse order, with unrelated edits between them", async () => {
   const finishA = deferred();
   const finishB = deferred();
-  const { saveDraft } = setup(draftOf({ inputs: { image: { path: "/x" }, mask: { path: "/y" } } }), undefined, {
+  const { saveDraft } = setup(draftOf({ source: {kind:"instruction",instruction:"Blend"}, inputs: { image: { path: "/x" }, mask: { path: "/y" } } }), undefined, {
     state: inUse,
   });
+  expect(approve()).toBeEnabled();
   const section = choose("Build inputs");
   choose("Build inputs", 1);
   fireEvent.change(within(section).getByDisplayValue("/x"), { target: { value: "/typed" } });
   fireEvent.change(summary(), { target: { value: "typed meanwhile" } });
-  await flush(async () => {
-    finishB(stored("two.png"));
-    finishA(stored("one.png"));
-  });
+  await flush(async () => finishB(stored("two.png")));
+  await settleTimers();
+  expect(approve()).toBeDisabled();
+  await flush(async () => finishA(stored("one.png")));
   await settleTimers();
   expect(lastSaved(saveDraft)).toMatchObject({
     inputs: {
@@ -731,14 +732,18 @@ it("keeps a newer Studio assignment when a pending upload finishes", async () =>
 
 
 it("imports an external image only into the chosen binding and preserves the execution override", async () => {
-  vi.mocked(upload).mockResolvedValueOnce(stored("sky.png"));
-  const { saveDraft } = setup(uploadDraft(), undefined, { state: inUse });
+  const finish = deferred();
+  const draft = { ...uploadDraft(), source: { kind:"instruction", instruction:"Use sky" } };
+  const { saveDraft } = setup(draft, undefined, { state: inUse });
+  expect(approve()).toBeEnabled();
   const section = screen.getByRole("region", { name: "Build inputs" });
   const label = within(section).getByRole("button", { name: "Choose file to import" });
   const picker = label.querySelector('input[type="file"]');
   if (!picker) throw new Error("Missing external image picker");
   fireEvent.change(picker, { target: { files: [new File(["image"], "sky.png")] } });
-  await tick();
+  expect(approve()).toBeDisabled();
+  await flush(async () => finish(stored("sky.png")));
+  expect(approve()).toBeEnabled();
   await settleTimers();
   expect(lastSaved(saveDraft)).toMatchObject({
     inputs: { a: { location: "project", path: "comfy/input/sky.png" } },
@@ -787,6 +792,23 @@ const pairDraft = () => draftOf({
   execution: { inputs: { source: OVERRIDE, portrait: OVERRIDE }, count: 2, scoring: "none" },
 });
 
+it("releases approval when a pending upload is superseded and ignores its late result", async () => {
+  const late = deferred();
+  const finish = deferred();
+  const { act } = setup(pairDraft(), undefined, { state: inUse });
+  slotUpload("portrait");
+  slotUpload("portrait");
+  expect(approve()).toBeDisabled();
+  await flush(async () => finish(stored("replacement.png")));
+  expect(approve()).toBeEnabled();
+  await flush(async () => late(stored("abandoned.png")));
+  fireEvent.click(approve());
+  await tick();
+  expect(act).toHaveBeenCalledWith("submit", { tab: "t1", draft: expect.objectContaining({
+    inputs: { source: KEPT, portrait: { location: "project", path: "comfy/input/replacement.png" } },
+  }) });
+});
+
 function reuseBuildSource() {
   const target = within(screen.getByRole("group", { name: "Override Image portrait" }));
   fireEvent.mouseDown(target.getByRole("combobox", { name: "Use build input" }));
@@ -795,9 +817,20 @@ function reuseBuildSource() {
 
 it("submits the chosen construction file for just one override and restores its build binding on clear", async () => {
   const { act, saveDraft } = setup(pairDraft(), undefined, { state: inUse });
+  let finish!: () => void;
+  vi.mocked(inspectMedia).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ kind: "image", media_type: "image/png" });
+  }));
   reuseBuildSource();
-  await tick();
+  fireEvent.change(summary(), { target: { value: "Edited while checking the file" } });
   await settleTimers();
+  expect(approve()).toBeDisabled();
+  fireEvent.click(approve());
+  await tick();
+  expect(act).not.toHaveBeenCalled();
+  await flush(async () => finish());
+  await settleTimers();
+  expect(act).not.toHaveBeenCalled();
   fireEvent.click(approve());
   await tick();
   expect(act).toHaveBeenCalledWith("submit", { tab: "t1", draft: expect.objectContaining({

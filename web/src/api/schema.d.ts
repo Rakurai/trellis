@@ -709,6 +709,8 @@ export interface components {
         };
         /** Correction */
         Correction: {
+            /** Stage */
+            stage?: ("application" | "validation" | "execution") | null;
             /** Number */
             number: number;
             cause: components["schemas"]["Diagnostic"];

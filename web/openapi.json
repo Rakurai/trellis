@@ -2855,6 +2855,22 @@
       },
       "Correction": {
         "properties": {
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "application",
+                  "validation",
+                  "execution"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
           "number": {
             "type": "integer",
             "title": "Number"

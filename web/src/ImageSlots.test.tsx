@@ -83,7 +83,7 @@ it("does not assign an upload that completes after a newer draft revision takes 
   vi.mocked(upload).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   const onAssign = vi.fn();
   const view = (revision: number) => <ImageSlots slots={[{ name:"clip", kind:"video", nodes:["7"] }]}
-    revision={revision} project="/example" disabled={false} inputs={{}} captured={{}} errors={[]} onAssign={onAssign} />;
+    adoption={revision} project="/example" disabled={false} inputs={{}} captured={{}} errors={[]} onAssign={onAssign} />;
   const { container, rerender } = render(view(4));
   fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "clip.mp4")] } });
   await waitFor(() => expect(upload).toHaveBeenCalled());

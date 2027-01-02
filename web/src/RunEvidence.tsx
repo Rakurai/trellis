@@ -5,7 +5,7 @@ import { Box, Chip, IconButton, Link, Typography } from "@mui/material";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { captionOf, outputGroups, sourceKey, changePictures, type Picture } from "./pictureData";
 import { PictureTile } from "./Pictures";
-import { useFileUrl, type Change, type Json,type Schema } from "./studio";
+import { useFileUrl, type Change, type Schema } from "./studio";
 import { mono, quiet, sectionLabel } from "./theme";
 
 /** Evidence display for runs, samples, files and answers. Everything shown is what Loam recorded; nothing is ranked or judged. */
@@ -13,10 +13,9 @@ import { mono, quiet, sectionLabel } from "./theme";
 export const stable = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value !== null && typeof value === "object") {
-    const record = value as Json;
-    return `{${Object.keys(record)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${stable(record[key])}`)
+    return `{${Object.entries(value)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stable(item)}`)
       .join(",")}}`;
   }
   return JSON.stringify(value ?? null);
@@ -40,7 +39,13 @@ export const when = (time: unknown): string => {
 export const outcomeColor = (outcome: unknown): "success" | "error" | "warning" | "default" =>
   outcome === "completed" ? "success" : outcome === "failed" ? "error" : outcome === "stopped" ? "warning" : "default";
 
-export const outcomeLabel = (record: Json): string => {
+export const outcomeLabel = (record: {
+  interrupted?: boolean;
+  outcome?: string | null;
+  ended_at?: string | null;
+  queued?: boolean;
+  started_at?: string | null;
+}): string => {
   if (record.interrupted) return "interrupted";
   if (record.outcome) return String(record.outcome);
   return record.ended_at ? "ended" : record.queued ? "queued" : record.started_at ? "unfinished" : "accepted";
@@ -75,15 +80,20 @@ export function Usage({ items }: { items: Schema["Usage"][] | undefined }) {
 const label = { ...sectionLabel, mb: 0.5 } as const;
 const line = { fontSize: 13, overflowWrap: "anywhere" } as const;
 
-export function diagnosticMessage(item: Json) {
+type Cause = Schema["Diagnostic"] | Schema["DiagnosticRef"];
+
+export function correctionLabel({ number, stage }: Schema["Correction"]) {
+  return `Correction ${number} · ${stage ? "After " + stage + " failed" : "Failure stage unknown"}`;
+}
+
+export function diagnosticMessage(item: Schema["Diagnostic"]) {
   // Loam may attribute the diagnostic to a sample. The adapter retains the node in details.
-  const details = item.details;
-  const node = details && typeof details === "object" && "node" in details ? details.node : null;
-  const kind = details && typeof details === "object" && "class_type" in details ? details.class_type : null;
+  const node = item.details?.node;
+  const kind = item.details?.class_type;
   const where = typeof node === "string" || typeof node === "number"
     ? [typeof kind === "string" ? kind : null, `node ${node}`].filter(Boolean).join(" ")
     : item.subject;
-  return where ? `${where} · ${item.message}` : String(item.message ?? "");
+  return where ? `${where} · ${item.message}` : item.message;
 }
 
 export function failureEvidence(change: Change) {
@@ -100,14 +110,14 @@ export function failureEvidence(change: Change) {
   return { diagnostics, cause, renderFailure: !!failedRun };
 }
 
-export function Diagnostics({ items, subject }: { items: Json[] | undefined; subject?: string }) {
-  const shown = (items ?? []).filter((item) => subject === undefined || item.subject === subject);
+export function Diagnostics({ items, subject }: { items: Cause[] | undefined; subject?: string }) {
+  const shown = (items ?? []).filter((item) => subject === undefined || ("subject" in item && item.subject === subject));
   if (shown.length === 0) return null;
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
       {shown.map((item, position) => (
         <Typography key={position} sx={{ ...line, color: "error.main" }}>
-          {item.run ? `Cause recorded on run ${item.run}` : `${item.category ?? "other"}: ${diagnosticMessage(item)}`}
+          {"run" in item ? `Cause recorded on run ${item.run}` : `${item.category}: ${diagnosticMessage(item)}`}
         </Typography>
       ))}
     </Box>
@@ -249,7 +259,7 @@ export function summaryRows(combined: Schema["Combined"][] | undefined) {
   );
 }
 
-export const summaryText = (definition: Schema["Summary"] | undefined, question: Json | undefined) => {
+export const summaryText = (definition: Schema["Summary"] | undefined, question: Schema["Question"] | undefined) => {
   if (!definition) return "summary";
   const unit = question?.unit ? ` ${question.unit}` : "";
   const predicate = definition.predicate ? ` where ${definition.predicate.op} ${show(definition.predicate.value)}${unit}` : "";
@@ -265,9 +275,9 @@ export function SummaryValue({ row }: { row: ReturnType<typeof summaryRows>[numb
   return <b>{show(result.value)}{measured && question?.unit ? ` ${question.unit}` : ""}</b>;
 }
 
-export const coverage = (result: Json) => `${result.available ?? 0} of ${result.total ?? 0} available${result.missing ? ` · ${result.missing} missing` : ""}`;
+export const coverage = (result: Schema["Coverage"]) => `${result.available} of ${result.total} available${result.missing ? ` · ${result.missing} missing` : ""}`;
 
-const answered = (result: Json) => `${result.available ?? 0} of ${result.total ?? 0} answered`;
+const answered = (result: Schema["Coverage"]) => `${result.available} of ${result.total} answered`;
 
 const head = { ...quiet, textAlign: "left", fontWeight: 600, pr: 1.5, pb: 0.25 } as const;
 const column = { ...line, verticalAlign: "top", pr: 1.5, py: 0.25 } as const;
@@ -332,7 +342,7 @@ export function RunEvidence({ change, run, detailed = true }: { change: Change; 
       {run.queued && <Typography sx={quiet}>Queued: accepted but not yet started.</Typography>}
       {run.limitation && <Typography sx={quiet}>{`Limitation: ${run.limitation}`}</Typography>}
       <Usage items={run.usage} />
-      <Diagnostics items={(run.diagnostics ?? []).filter((item: Json) => !item.subject)} />
+      <Diagnostics items={(run.diagnostics ?? []).filter((item) => !("subject" in item && item.subject))} />
       {runAnswers}
       {samples.map((sample) => {
         const files = outputs.filter((output) => output.sample === sample.id);

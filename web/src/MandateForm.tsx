@@ -1,3 +1,4 @@
+import { AssignmentCount } from "./useTransfers";
 import { useState } from "react";
 import { Alert, Box, Button, MenuItem, TextField, Typography } from "@mui/material";
 import { type Change, type FieldError, type Json, type Schema, type StudioProps, type Tab, fieldsOf } from "./studio";
@@ -94,6 +95,7 @@ export function MandateForm({
   const [start, setStart] = useState(initial ? (initial.start ?? "") : (tip?.id ?? ""));
   const [donor, setDonor] = useState(initial?.donor ?? "");
   const [references, setReferences] = useState<string[]>(initial?.references ?? []);
+  const [pending, count] = useState(0);
   const [goal, setGoal] = useState(initial?.goal ?? "");
   const [scope, setScope] = useState(initial?.scope ?? "");
   const [context, setContext] = useState(initial?.context ?? "");
@@ -610,26 +612,28 @@ export function MandateForm({
         <Box component="summary" sx={{ cursor: "pointer" }}>
           Files and seeds
         </Box>
-        <InputsEditor
-          key={`inputs${pairKey}`}
-          title="Construction inputs"
-          inputs={asRecord(basis.inputs)}
-          project={project}
-          disabled={busy}
-          errors={errors}
-          prefix="inputs"
-          onChange={(inputs) => set({ inputs })}
-        />
-        <InputsEditor
-          key={`execution${pairKey}`}
-          title="Execution inputs"
-          inputs={asRecord(basis.execution_inputs)}
-          project={project}
-          disabled={busy}
-          errors={errors}
-          prefix="execution_inputs"
-          onChange={(execution_inputs) => set({ execution_inputs })}
-        />
+        <AssignmentCount.Provider value={count}>
+          <InputsEditor
+            key={`inputs${pairKey}`}
+            title="Construction inputs"
+            inputs={asRecord(basis.inputs)}
+            project={project}
+            disabled={busy}
+            errors={errors}
+            prefix="inputs"
+            onChange={(inputs) => set({ inputs })}
+          />
+          <InputsEditor
+            key={`execution${pairKey}`}
+            title="Execution inputs"
+            inputs={asRecord(basis.execution_inputs)}
+            project={project}
+            disabled={busy}
+            errors={errors}
+            prefix="execution_inputs"
+            onChange={(execution_inputs) => set({ execution_inputs })}
+          />
+        </AssignmentCount.Provider>
         <SeedEditor
           controls={asRecord(basis.controls)}
           proposed={asRecord(startChange?.effective_controls)}
@@ -669,6 +673,7 @@ export function MandateForm({
           variant="contained"
           disabled={
             busy ||
+            pending > 0 ||
             blocked ||
             outdated ||
             missing.length > 0 ||
@@ -682,6 +687,7 @@ export function MandateForm({
         >
           Start exploration
         </Button>
+        {pending > 0 && <Typography role="status">Waiting for file assignments…</Typography>}
         {unresolved && <Typography sx={quiet}>Resolve the differing criteria first.</Typography>}
       </Box>
     </Box>

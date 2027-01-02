@@ -1,18 +1,21 @@
+import { useTransfers } from "./useTransfers";
 import { checkAssignment } from "./media";
 import { Button, Typography } from "@mui/material";
 import { useLayoutEffect, useRef, useState } from "react";
 import { importInput, upload } from "./studio";
 
 /** Use the browser picker for an external path. Only recorded project files can be copied by the server. */
-export function ImportInput({ project, path, disabled, choose, onError, accept = "image/*,video/*" }: {
+export function ImportInput({ replace, project, path, disabled, choose, onError, accept = "image/*,video/*" }: {
   /** The picker filter for an external file. */
   accept?: string;
+  replace?: () => () => boolean;
   project?: string;
   path: string;
   disabled: boolean;
   choose: (path: string) => void;
   onError?: (reason: Error) => void;
 }) {
+  const transfers = useTransfers();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const current = useRef(choose);
@@ -24,21 +27,24 @@ export function ImportInput({ project, path, disabled, choose, onError, accept =
   }, [choose]);
   if (!project || !path || path.startsWith("comfy/input/") || path.startsWith("comfy/output/")) return null;
   const copy = async (file?: File) => {
+    const finish = (replace ?? transfers.replace)();
     setPending(true);
     setError("");
+    let input;
     try {
-      const input = file ? await upload(file, project) : await importInput({ project, path });
+      input = file ? await upload(file, project) : await importInput({ project, path });
       checkAssignment(input.media);
       if (input.media && !accept.includes(input.media.kind + "/*")) throw new Error("Wrong file type for this slot.");
-      if (mounted.current) current.current(input.path);
     } catch (reason) {
-      if (!mounted.current) return;
+      if (!finish() || !mounted.current) return;
       const failure = reason instanceof Error ? reason : new Error("Could not import the file.");
       if (onError) onError(failure);
       else setError(failure.message);
+      return;
     } finally {
       if (mounted.current) setPending(false);
     }
+    if (finish() && mounted.current) current.current(input.path);
   };
   return <>
     {path.startsWith("/") ? (

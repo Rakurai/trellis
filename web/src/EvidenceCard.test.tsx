@@ -314,3 +314,23 @@ it("offers Retry at the tip and allows a retained workflow to be revised from an
   fireEvent.click(screen.getByRole("button", { name: "Fix this" }));
   expect(act).toHaveBeenLastCalledWith("draft", { tab: "a", kind: "fix", change: "C" });
 });
+
+it.each([
+  ["execution", /execution.*failed/i],
+  [undefined, /execution.*unknown/i],
+] as const)("preserves what is known of an execution without a retained run (%s)", (stage, status) => {
+  render(view(tab, { ...change, outcome: "failed", builder_batch: "rejected", corrections: [{
+    number: 1, started_at: change.accepted_at, stage, cause: { category: "candidate", message: "Bad shape" },
+  }] }));
+  expect(screen.getByText(status)).toBeVisible();
+  expect(screen.getByText(/rejected/i)).toBeVisible();
+});
+
+
+it("distinguishes a validation correction from a failed render", () => {
+  render(view(tab, { ...change, corrections: [{
+    number: 1, started_at: change.accepted_at, stage: "validation", cause: { category: "candidate", message: "Bad shape" },
+  }] }));
+  expect(screen.queryByText(/execution.*failed/i)).toBeNull();
+  expect(screen.getByText(/no render/i)).toBeVisible();
+});
