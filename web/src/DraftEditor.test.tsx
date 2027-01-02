@@ -549,6 +549,7 @@ it("keeps the build file and its render override visible under the same name bef
     draftOf({
       source: { kind: "instruction", instruction: "Adjust the light" },
       inputs: { portrait: original },
+      controls: { images: { "2": "portrait" } },
       execution: { count: 4, inputs: { portrait: alternate }, scoring: "original" },
     }),
   );
@@ -833,7 +834,10 @@ it("ignores an inspected file after its build binding changes during assignment"
 it.each([1, 4])("approves %i samples independently of a cleared selection with an explicitly bound file", async count => {
   const picture: Picture = { kind:"output", change:"c", run:"r", path:"out/sky.png", label:"Sky", media_type:"image/png" };
   const inputs = { sky: { location:"project", path:picture.path } };
-  const controls = { savers: [{ node:"7", kind:"video", minimum:1 }, { node:"9", kind:"image", minimum:2 }] };
+  const controls = {
+    slots: [{ node:"1", kind:"image", binding:"sky", widget:"image" }],
+    savers: [{ node:"7", kind:"video", minimum:1 }, { node:"9", kind:"image", minimum:2 }],
+  };
   const { act } = setup(draftOf({
     source: { kind:"instruction", instruction:"Make a still" },
     inputs, controls, execution:{ count:1, inputs:{}, scoring:"none" },
@@ -841,10 +845,10 @@ it.each([1, 4])("approves %i samples independently of a cleared selection with a
   fireEvent.click(screen.getByRole("button", { name:/^Select Sky/ }));
   fireEvent.change(screen.getByRole("spinbutton", {name:"Samples"}), { target:{ value:String(count) } });
   fireEvent.click(screen.getByRole("button", { name:"Clear tray" }));
-  const review = screen.getByLabelText<HTMLDetailsElement>("Review before approval");
-  review.open = true;
-  fireEvent(review, new Event("toggle"));
-  expect(review).toHaveTextContent(/still.*video/i);
+  const outputs = screen.getByLabelText("Expected outputs per sample");
+  expect(outputs).toHaveTextContent(/still/i);
+  expect(outputs).toHaveTextContent(/video/i);
+  expect(screen.getByLabelText("Render sources")).toHaveTextContent("sky.png");
   fireEvent.click(approve());
   await settleTimers();
   expect(act).toHaveBeenCalledExactlyOnceWith("submit", { tab:"t1", draft:expect.objectContaining({
@@ -855,10 +859,16 @@ it.each([1, 4])("approves %i samples independently of a cleared selection with a
 it("does not infer an output from an instruction on an unknown graph", async () => {
   const draft = draftOf({
     source: { kind:"instruction", instruction:"Make a still" },
-    execution: { count:2, inputs:{}, scoring:"none" },
+    inputs: { inspiration: KEPT, guide: { location: "project", path: "guide.png" } },
+    execution: { count:2, inputs:{ inspiration: OVERRIDE }, scoring:"none" },
   });
   const { act } = setup(draft);
-  expect(screen.queryByRole("region", { name:"Expected saves" })).toBeNull();
+  const outputs = screen.getByLabelText("Expected outputs per sample");
+  expect(outputs).not.toHaveTextContent(/still|video/i);
+  expect(outputs).toHaveTextContent(/to be determined/i);
+  const sources = screen.getByLabelText("Render sources");
+  expect(sources).not.toHaveTextContent(/keep\.png|alternate\.png|guide\.png/);
+  expect(sources).toHaveTextContent(/to be determined/i);
   fireEvent.click(approve());
   await tick();
   expect(act).toHaveBeenCalledExactlyOnceWith("submit", { tab:"t1", draft });

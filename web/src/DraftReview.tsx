@@ -103,28 +103,32 @@ export function LockPanel({
   );
 }
 
-/** Use the same capture → construction → execution precedence as the reviewed request. */
-export function renderSources(names: string[], build: Json, overrides: Json) {
-  const bindings = new Set([...names, ...Object.keys(build), ...Object.keys(overrides)]);
+/** Only a declared loader consumes a file, using the first path in a list. An instruction can change loaders. */
+export function renderSources(names: string[], build: Json, overrides: Json, instruction: boolean) {
   const paths = new Set([...Object.values(build), ...Object.values(overrides)].flatMap(refPaths));
-  const namesByPath = new Map<string, string>();
+  const filename = (path: string) => path.split("/").at(-1) || path;
+  const labels = new Set<string>();
+  const ambiguous = new Set<string>();
   for (const path of paths) {
-    const label = path.split("/").at(-1) || path;
-    namesByPath.set(label, namesByPath.has(label) ? "" : path);
+    const label = filename(path);
+    if (labels.has(label)) ambiguous.add(label);
+    labels.add(label);
   }
-  const short = (value: unknown) =>
-    refPaths(value).filter((path) => path.trim()).map((path) => {
-      const label = path.split("/").at(-1) || path;
-      return namesByPath.get(label) ? label : path;
-    }).join(", ");
-  return [...bindings].map((key) => {
-    const original = short(build[key]);
-    const replacement = short(overrides[key]);
+  const first = (value: unknown) => {
+    const path = refPaths(value)[0];
+    if (!path?.trim()) return "";
+    return ambiguous.has(filename(path)) ? path : filename(path);
+  };
+  const sources = names.map((key) => {
+    const original = first(build[key]);
+    const replacement = first(overrides[key]);
     if (replacement) {
       return `Render overrides · ${key}: ${replacement}${original ? " replaces " + original : ""}`;
     }
     return `Render input · ${key}: ${original || "to be determined"}`;
-  }).join(" · ");
+  });
+  if (!sources.length) return instruction ? "Render inputs · To be determined" : "No render inputs declared";
+  return (instruction ? "Basis loaders (may change) · " : "") + sources.join(" · ");
 }
 
 export type Summary = {

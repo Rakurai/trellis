@@ -1,7 +1,7 @@
 import { Box, Typography } from "@mui/material";
 import { changePictures } from "./pictureData";
 import { PictureTile } from "./Pictures";
-import { PictureRow, coverage, inputsText, show, stable, summaryRows, summaryText } from "./RunEvidence";
+import { PictureRow, coverage, inputsText, SummaryValue, stable, summaryRows, summaryText } from "./RunEvidence";
 import type { Change, Json } from "./studio";
 import { mono, quiet, sectionLabel } from "./theme";
 
@@ -13,13 +13,11 @@ const method = (question: Json | undefined) =>
 /** What a side reports for one summary: value, coverage and how the question is answered. */
 function Side({ row }: { row: ReturnType<typeof summaryRows>[number] | undefined }) {
   if (!row) return <Typography sx={{ ...cell, color: "text.secondary" }}>not defined here</Typography>;
-  const { result, question, error } = row;
-  if (error) return <Typography sx={{ ...cell, color: "error.main" }}>{`not computed: ${error}`}</Typography>;
-  const value = result.value === null || result.value === undefined ? "n/a" : `${show(result.value)}${question?.unit ? ` ${question.unit}` : ""}`;
+  const { result, question } = row;
   return (
     <Box>
       <Typography sx={cell}>
-        <b>{value}</b>
+        <SummaryValue row={row} />
       </Typography>
       <Typography sx={quiet}>{`${coverage(result)}${method(question) ? ` · ${method(question)}` : ""}`}</Typography>
     </Box>

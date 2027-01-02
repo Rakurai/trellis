@@ -21,6 +21,8 @@ it("keeps a summary that could not be computed as its error rather than a number
   render(<Summaries results={[{question,scope:"sample",subjects:[],question_ids:["width"],coverage:{total:2,available:0,missing:2},summaries:[{comparison:0,definition,error:"no numeric answers"}]}]}/>);
   expect(screen.getByText(/no numeric answers/)).toBeInTheDocument();
   expect(screen.queryByText("0 px")).toBeNull();
+  expect(screen.getByText(/0 of 2/)).toBeInTheDocument();
+  expect(screen.getByText(/2 missing/)).toBeInTheDocument();
 });
 
 it("keeps a newer unsuccessful attempt visible beside the latest value, and never reads an unanswered subject as zero",()=>{
@@ -40,4 +42,17 @@ it("lists each usage entry by operation or role without inventing absent measure
   render(<Usage items={[{role:"judge",model:"m1",input_tokens:10,output_tokens:4},{role:"construct"}]}/>);
   expect(screen.getByText("judge · m1 · 10 in / 4 out tokens")).toBeInTheDocument();
   expect(screen.getByText("construct")).toBeInTheDocument();
+});
+
+it("keeps counts and fractions dimensionless while preserving the measured threshold", () => {
+  const count = {id:"n", question:"width", operation:"count"} as const;
+  const fraction = {id:"wide", question:"width", operation:"fraction", predicate:{op:"ge", value:200}} as const;
+  const coverage = {total:3, available:2, missing:1};
+  render(<Summaries results={[{question, scope:"sample", subjects:[], question_ids:["width"], coverage, summaries:[
+    {comparison:0, definition:count, result:{question, summary:count, value:2, ...coverage}},
+    {comparison:1, definition:fraction, result:{question, summary:fraction, value:0.5, ...coverage}},
+  ]}]}/>);
+  expect(screen.getByText("2")).toBeInTheDocument();
+  expect(screen.getByText("0.5")).toBeInTheDocument();
+  expect(screen.getByText(/200 px/)).toBeInTheDocument();
 });

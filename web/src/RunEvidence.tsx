@@ -235,9 +235,19 @@ export function summaryRows(combined: Schema["Combined"][] | undefined) {
 
 export const summaryText = (definition: Schema["Summary"] | undefined, question: Json | undefined) => {
   if (!definition) return "summary";
-  const predicate = definition.predicate ? ` where ${definition.predicate.op} ${show(definition.predicate.value)}` : "";
+  const unit = question?.unit ? ` ${question.unit}` : "";
+  const predicate = definition.predicate ? ` where ${definition.predicate.op} ${show(definition.predicate.value)}${unit}` : "";
   return `${definition.operation} of ${question?.text ?? definition.question}${predicate}`;
 };
+
+/** Counts and fractions are dimensionless. Only the measured threshold retains its unit. */
+export function SummaryValue({ row }: { row: ReturnType<typeof summaryRows>[number] }) {
+  const { definition, question, result, error } = row;
+  if (error) return <Box component="span" sx={{ color: "error.main" }}>not computed: {error}</Box>;
+  if (result.value == null) return <>n/a</>;
+  const measured = definition.operation === "median" || definition.operation === "range";
+  return <b>{show(result.value)}{measured && question?.unit ? ` ${question.unit}` : ""}</b>;
+}
 
 export const coverage = (result: Json) => `${result.available ?? 0} of ${result.total ?? 0} available${result.missing ? ` · ${result.missing} missing` : ""}`;
 
@@ -264,18 +274,12 @@ export function Summaries({ results }: { results: Schema["Combined"][] | undefin
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ id, definition, question, result, error }) => (
-          <tr key={id}>
-            <Box component="td" sx={{ ...column, color: "text.secondary" }}>{summaryText(definition, question)}</Box>
-            {error ? (
-              <Box component="td" colSpan={3} sx={{ ...column, color: "error.main" }}>{`not computed: ${error}`}</Box>
-            ) : (
-              <>
-                <Box component="td" sx={column}><b>{result.value === null || result.value === undefined ? "n/a" : `${show(result.value)}${question?.unit ? ` ${question.unit}` : ""}`}</b></Box>
-                <Box component="td" sx={column}>{answered(result)}</Box>
-                <Box component="td" sx={column}>{result.missing ? `${result.missing} missing` : "none missing"}</Box>
-              </>
-            )}
+        {rows.map((row) => (
+          <tr key={row.id}>
+            <Box component="td" sx={{ ...column, color: "text.secondary" }}>{summaryText(row.definition, row.question)}</Box>
+            <Box component="td" sx={column}><SummaryValue row={row} /></Box>
+            <Box component="td" sx={column}>{answered(row.result)}</Box>
+            <Box component="td" sx={column}>{row.result.missing ? `${row.result.missing} missing` : "none missing"}</Box>
           </tr>
         ))}
       </tbody>

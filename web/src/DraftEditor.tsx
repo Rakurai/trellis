@@ -478,7 +478,12 @@ function Editor({
     invalid.some(({ field }) => prefixes.some((prefix) => field === prefix || field.startsWith(`${prefix}.`)));
   const renderInputs = execution?.inputs ?? {};
   const bindings = buildInputs(draft);
-  const sources = renderSources(slotNames, bindings, renderInputs);
+  const loaders = slots.filter((slot) => slot.nodes.length).map((slot) => slot.name);
+  const sources = renderSources(loaders, bindings, renderInputs, kind === "instruction");
+  const unbound = (inputs: typeof bindings) =>
+    Object.fromEntries(Object.entries(inputs).filter(([name]) => !loaders.includes(name)));
+  const buildOnly = unbound(bindings);
+  const requested = unbound(renderInputs);
   const outputs = draws ? expectedOutputs(declaration, kind === "instruction") : "";
   const files = new Set(
     [bindings, renderInputs].flatMap((inputs) =>
@@ -503,7 +508,7 @@ function Editor({
       </Button>
     ) : "No parent",
     captured: asRecord(review?.inputs),
-    render: draws ? sources || "To be determined" : "",
+    render: draws ? sources : "",
     outputs,
     source: KINDS.find(([id]) => id === kind)?.[1] ?? kind,
     locked: lock ? [lock.sample, lock.run, lock.output].join(" · ") : "",
@@ -969,10 +974,12 @@ function Editor({
           <Box sx={{ typography: "body2", overflowWrap: "anywhere", my: 0.5 }}>
             {draws ? (
               <>
-                <Typography variant="body2" noWrap title={summary.render}>
-                  {sources || "Render inputs · To be determined"}
+                <Typography variant="body2" noWrap title={sources}>
+                  <output aria-label="Render sources">{sources}</output>
+                  {Object.keys(buildOnly).length > 0 && ` · Build inputs · ${inputNames(buildOnly, true)}`}
+                  {Object.keys(requested).length > 0 && ` · Requested overrides without a loader · ${inputNames(requested, true)}`}
                 </Typography>
-                {summary.samples} · Expected outputs per sample · {outputs}
+                {summary.samples} · Expected outputs per sample · <output aria-label="Expected outputs per sample">{outputs}</output>
               </>
             ) : (
               <Typography variant="body2" noWrap>
