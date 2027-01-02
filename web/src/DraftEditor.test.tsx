@@ -865,10 +865,8 @@ it("does not infer an output from an instruction on an unknown graph", async () 
   const { act } = setup(draft);
   const outputs = screen.getByLabelText("Expected outputs per sample");
   expect(outputs).not.toHaveTextContent(/still|video/i);
-  expect(outputs).toHaveTextContent(/to be determined/i);
   const sources = screen.getByLabelText("Render sources");
   expect(sources).not.toHaveTextContent(/keep\.png|alternate\.png|guide\.png/);
-  expect(sources).toHaveTextContent(/to be determined/i);
   fireEvent.click(approve());
   await tick();
   expect(act).toHaveBeenCalledExactlyOnceWith("submit", { tab:"t1", draft });

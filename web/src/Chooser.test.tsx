@@ -217,6 +217,7 @@ it("refreshes the listing when the service refuses a stale version, keeps the na
   await user.click(screen.getByRole("button", { name: "From workflow" }));
   await user.click(screen.getByRole("button", { name: "Browse workflows" }));
   await user.click(await screen.findByRole("button", { name: "city.json" }));
+  expect(screen.getByRole("button", { name: "city.json", pressed: true })).toBeInTheDocument();
   await user.clear(screen.getByLabelText("Project name"));
   await user.type(screen.getByLabelText("Project name"), "Night lights");
   await user.click(screen.getByRole("button", { name: "Create project" }));
@@ -226,7 +227,7 @@ it("refreshes the listing when the service refuses a stale version, keeps the na
   expect(screen.getByLabelText("Workflow path")).toHaveValue("");
   expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
 
-  await user.click(screen.getByRole("button", { name: "city.json" }));
+  await user.click(screen.getByRole("button", { name: "city.json", pressed: false }));
   await user.click(screen.getByRole("button", { name: "Create project" }));
 
   expect(act).toHaveBeenLastCalledWith("create", {

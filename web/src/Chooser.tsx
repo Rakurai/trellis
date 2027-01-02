@@ -525,7 +525,7 @@ function CreateDialog({
   );
 }
 
-/** The first screen with no project open: reopen a recent project, open or create one. Importing a workflow follows in the workspace. */
+/** Open an existing project or start one empty or from a workflow. */
 export function Chooser({ state, act, busy }: StudioProps) {
   const recents = (state.recent_projects ?? []).filter((recent) => recent.available);
   const [view, setView] = useState<"grid" | "list">("grid");
