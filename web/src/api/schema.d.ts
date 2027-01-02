@@ -2465,7 +2465,7 @@ export interface components {
         /** StudioState */
         StudioState: {
             /** Preparing Workflow */
-            preparing_workflow?: boolean | null;
+            preparing_workflow?: boolean;
             project: components["schemas"]["Project"] | null;
             /** Adapters */
             adapters: string[];

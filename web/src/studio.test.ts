@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fieldsOf, getState, studioQueries, send, StudioFailure, upload } from "./studio";
+import { fieldsOf, getState, send, StudioFailure, upload } from "./studio";
 
 const BEYOND_SAFE = "9007199254740993";
 
@@ -18,20 +18,6 @@ const sentRequest = (fetchStub: ReturnType<typeof stubFetch>) => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("state", () => {
-  it("submits the exact edited integer after two workflow refreshes", async () => {
-    const client = studioQueries();
-    const key = ["state"];
-    for (const seed of [BEYOND_SAFE, "9007199254740994"]) {
-      stubFetch(reply(`{"tabs":[{"draft":{"source":{"kind":"edits","edits":[{"op":"replace","path":"/1/inputs/seed","value":${seed}}]}}}]}`));
-      await client.fetchQuery({queryKey:key, queryFn:({signal})=>getState(signal)});
-    }
-    const draft = client.getQueryData<Awaited<ReturnType<typeof getState>>>(key)?.tabs[0]?.draft;
-    if (!draft) throw new Error("missing draft");
-    const request = stubFetch(reply('{"action":"submit","id":"c"}'));
-    await send("/demo","submit",{tab:"a",draft});
-    expect(await sentRequest(request).text()).toMatch(/"value"\s*:\s*9007199254740994\b/);
-    client.clear();
-  });
   it("keeps a seed start as text and every other number, string and boolean as sent", async () => {
     stubFetch(reply(`{"start":${BEYOND_SAFE},"seed":${BEYOND_SAFE},"count":4,"name":"${BEYOND_SAFE}","ready":true}`));
 

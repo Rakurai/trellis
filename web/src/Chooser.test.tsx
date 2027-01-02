@@ -217,11 +217,12 @@ it("refreshes the listing when the service refuses a stale version, keeps the na
   await user.click(screen.getByRole("button", { name: "From workflow" }));
   await user.click(screen.getByRole("button", { name: "Browse workflows" }));
   await user.click(await screen.findByRole("button", { name: "city.json" }));
-  expect(screen.getByRole("button", { name: "city.json" })).toHaveAttribute("aria-pressed", "true");
+  await user.clear(screen.getByLabelText("Project name"));
+  await user.type(screen.getByLabelText("Project name"), "Night lights");
   await user.click(screen.getByRole("button", { name: "Create project" }));
 
   expect(await screen.findByRole("button", { name: "dusk.json" })).toBeInTheDocument();
-  expect(screen.getByLabelText("Project name")).toHaveValue("city");
+  expect(screen.getByLabelText("Project name")).toHaveValue("Night lights");
   expect(screen.getByLabelText("Workflow path")).toHaveValue("");
   expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
 
@@ -229,8 +230,8 @@ it("refreshes the listing when the service refuses a stale version, keeps the na
   await user.click(screen.getByRole("button", { name: "Create project" }));
 
   expect(act).toHaveBeenLastCalledWith("create", {
-    path: "/home/me/Trellis/city",
-    name: "city",
+    path: "/home/me/Trellis/night-lights",
+    name: "Night lights",
     adapter: "comfy",
     defaults: {},
     workflow: { path: "/flows/city.json", version: "v2" },

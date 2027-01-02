@@ -13,7 +13,7 @@ vi.mock("./Workspace",()=>({
       <button disabled={busy} onClick={()=>draft&&act("submit",{tab:tab.id,draft})}>{draft?"Approve":"Accepted"}</button>
       <button onClick={()=>draft&&saveDraft(tab.id,draft)}>Save</button>
       <button onClick={()=>act("stop",{id:"job"})}>Stop</button>
-      <output>{tab.pending}</output>
+      <output>{tab.pending ?? JSON.stringify(draft?.source)}</output>
     </>;
   }
 }));
@@ -98,4 +98,26 @@ it("clears a refused stale refresh on the next branch snapshot",async()=>{
   await client.invalidateQueries({queryKey:["state"]});
   await screen.findByText("next");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("approves the exact large integer after a workflow refresh", async () => {
+  let value = "9007199254740993";
+  let submitted = "";
+  vi.stubGlobal("fetch", async (request: Request) => {
+    if (request.method === "POST") {
+      submitted = await request.text();
+      return reply({action:"submit",id:"c1"});
+    }
+    return new Response(`{"project":{"path":"a","activity_scope":"a"},"active":"tab","tabs":[{
+      "id":"tab","draft":{"draft_id":"d","revision":1,"source":{"kind":"edits",
+      "edits":[{"op":"replace","path":"/1/inputs/seed","value":${value}}]}},
+      "pending":null}]}`, {headers:{"Content-Type":"application/json"}});
+  });
+  const client = open();
+  await screen.findByText("Approve");
+  value = "9007199254740995";
+  await client.invalidateQueries({queryKey:["state"]});
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(value));
+  fireEvent.click(screen.getByText("Approve"));
+  await waitFor(() => expect(submitted).toMatch(/"value"\s*:\s*9007199254740995\b/));
 });

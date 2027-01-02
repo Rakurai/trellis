@@ -7765,14 +7765,7 @@
       "StudioState": {
         "properties": {
           "preparing_workflow": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "boolean",
             "title": "Preparing Workflow"
           },
           "project": {

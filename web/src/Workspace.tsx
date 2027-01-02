@@ -625,7 +625,13 @@ function Open({ state, act, busy, saveDraft, scope }: LoadingProps) {
           <ProjectDefaults state={state} act={guarded} busy={busy} onClose={() => setDefaultsOpen(false)} />
         )}
         {importing && tab && (
-          <ImportDialog target={`${state.project?.name} › ${branchName}`} project={state.project?.path} tab={tab} act={guarded} onClose={() => setImporting(false)} />
+          <ImportDialog
+            target={`${state.project?.name} › ${tab.tip || tab.pending || draftOpen || exploring ? "New independent branch" : branchName}`}
+            project={state.project?.path}
+            tab={tab}
+            act={guarded}
+            onClose={() => setImporting(false)}
+          />
         )}
       </Group>
       <PictureDrawer state={state} />

@@ -747,7 +747,7 @@ class AdapterDescription(Open):
 
 
 class StudioState(BaseModel):
-    preparing_workflow: bool | None = None
+    preparing_workflow: bool = Field(default_factory=bool)
     project: Project | None
     adapters: list[str]
     description: AdapterDescription
